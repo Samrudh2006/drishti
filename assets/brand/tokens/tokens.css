@@ -1,0 +1,13 @@
+:root{
+  --ink:#151B2B;
+  --cream:#FBF1DE;
+  --marigold:#E9A13B;
+  --font-wordmark:"Quicksand",system-ui,sans-serif;
+  --font-telugu:"Noto Sans Telugu",system-ui,sans-serif;
+  --font-body:"Noto Sans",system-ui,sans-serif;
+  --tracking-wordmark:-0.012em;
+  --size-display:48px; --size-h1:32px; --size-h2:24px; --size-h3:20px;
+  --size-body:16px; --size-small:14px; --size-caption:12px;
+  --mark-min:16px; --mark-clearspace:0.5;   /* x mark height */
+  --lockup-h-min:120px; --lockup-v-min:96px;
+}
