@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "drishti"
-version = "0.2.0"
-description = "Open-source, model-agnostic voice-and-screen computer-use agent for macOS, with an experimental Windows CLI"
+version = "0.1.0"
+description = "Drishti: a local screen-and-voice agent for Windows, with direct file generation and a task queue"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-authors = [{ name = "Freefall contributors" }]
+authors = [{ name = "Samrudh Dwivedula" }]
 classifiers = [
   "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",
@@ -112,6 +112,7 @@ where = ["src"]
 freefall = ["tested_models.json", "update_keys.json"]
 
 [tool.pytest.ini_options]
+markers = ["windows: needs a Windows machine"]
 testpaths = ["tests"]
 addopts = "-q"
 
@@ -136,14 +137,13 @@ line-ending = "lf"
 # until the count reaches zero; then make ci-lint runs it as a gate.
 [tool.mypy]
 python_version = "3.11"
-files = ["src/freefall"]
-ignore_missing_imports = true
-warn_unused_configs = true
+files = ["src/drishti"]
+strict = true
+warn_unused_ignores = true
 
 [tool.coverage.run]
-source = ["freefall"]
-branch = false
-data_file = ".scratch/coverage/.coverage"
+source = ["drishti"]
+branch = true
 
 [tool.coverage.report]
 precision = 2

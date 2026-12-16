@@ -43,6 +43,7 @@ def test_off_windows_it_refuses_instead_of_pretending() -> None:
     assert overlay.prepare_tk_window(object()) is None
 
 
+@pytest.mark.windows
 @WINDOWS
 def test_a_real_window_becomes_click_through_and_uncapturable() -> None:
     import tkinter as tk

@@ -6,7 +6,7 @@ from where. The upstream licence files are kept intact next to this one.
 
 Vendored engine: freefall
   Source:  https://github.com/walidboulanouar/freefall
-  Commit:  027b9aa6bb363acadb06f3843113fe5f9ee093ae (see vendor-freefall-PINNED.txt)
+  Commit:  027b9aa6bb363acadb06f3843113fe5f9ee093ae (see PINNED.txt)
   Licence: MIT (LICENSE)
   What we use: the whole source tree - the Python brain in src/freefall, the
   Rust clients in clients/ (Windows client: Windows.Graphics.Capture, UI

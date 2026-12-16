@@ -17,6 +17,7 @@ from drishti.client import dpi, win_input
 WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 
 
+@pytest.mark.windows
 @WINDOWS
 def test_input_structs_match_what_windows_expects() -> None:
     sizes = win_input.struct_sizes()
@@ -42,11 +43,13 @@ def test_a_non_windows_machine_refuses_instead_of_pretending() -> None:
         dpi.desktop()
 
 
+@pytest.mark.windows
 @WINDOWS
 def test_dpi_awareness_can_be_set() -> None:
     assert dpi.enable() is True
 
 
+@pytest.mark.windows
 @WINDOWS
 def test_the_desktop_rectangle_is_plausible() -> None:
     desktop = dpi.desktop()
@@ -54,6 +57,7 @@ def test_the_desktop_rectangle_is_plausible() -> None:
     assert desktop.contains(desktop.x, desktop.y)
 
 
+@pytest.mark.windows
 @WINDOWS
 def test_absolute_mapping_lands_inside_the_virtual_desktop() -> None:
     desktop = dpi.desktop()
