@@ -66,7 +66,7 @@ def test_a_screen_goal_says_what_actually_runs_it() -> None:
     said = _screen_runner("open chrome")
     assert said["ok"] is False
     assert said["reason"] == "no screen runner in this command"
-    assert "vendored run --text \"open chrome\"" in said["summary"]
+    assert 'drishti run --text "open chrome"' in said["summary"]
     assert "drishti serve" in said["summary"]
     assert "not reachable" not in said["summary"]
 

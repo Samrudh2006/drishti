@@ -26,7 +26,7 @@ from typing import Any
 
 import pytest
 
-MODULE = "vendored.cli"
+MODULE = "drishti.cli"
 
 cli = importlib.import_module(MODULE)
 
@@ -110,10 +110,11 @@ class Completed:
 # -- the parser -------------------------------------------------------------
 
 
-def test_the_parser_is_freefalls() -> None:
+def test_the_parser_is_drishtis() -> None:
+    """The one thing the port changes on purpose: the program says its own name."""
     parser = cli.build_parser()
-    assert parser.prog == "freefall"
-    assert "Voice-and-screen computer-use agent" in parser.description
+    assert parser.prog == "drishti"
+    assert "Drishti" in parser.description
 
 
 def test_the_commands_are_the_ones_the_readme_names() -> None:
@@ -143,11 +144,16 @@ def test_run_takes_a_text_and_a_mode() -> None:
         cli.build_parser().parse_args(["run", "--live", "--dry-run"])
 
 
-def test_models_requires_a_vendor_and_takes_two_filters() -> None:
+def test_models_takes_a_vendor_and_two_filters() -> None:
+    """With a vendor it lists that catalog; with none it is the command it was.
+
+    `models` printed the free vision ids before the port, so a bare `models` has
+    to keep working rather than turn into a usage error; the vendor argument is
+    what asks for a catalog.
+    """
     args = cli.build_parser().parse_args(["models", "--provider", "openrouter", "--vision", "--tools", "--json"])
     assert (args.catalog_vendor, args.vision, args.tools, args.json) == ("openrouter", True, True, True)
-    with pytest.raises(SystemExit):
-        cli.build_parser().parse_args(["models"])
+    assert cli.build_parser().parse_args(["models"]).catalog_vendor is None
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["models", "--provider", "nonsense"])
 
@@ -162,7 +168,7 @@ def test_version_prints_the_build_and_exits_zero(capsys: pytest.CaptureFixture[s
     with pytest.raises(SystemExit) as exit_code:
         cli.main(["--version"])
     assert exit_code.value.code == 0
-    assert capsys.readouterr().out.strip().startswith("freefall ")
+    assert capsys.readouterr().out.strip().startswith("Drishti ")
 
 
 # -- which key a spec needs -------------------------------------------------

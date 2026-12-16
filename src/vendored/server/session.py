@@ -946,7 +946,7 @@ class Session:
 
     def require_key(self, spec):
         """Raise MissingKey when `spec` needs an API key that is not set."""
-        from ..cli import _key_vendor
+        from drishti.cli import _key_vendor
 
         vendor = _key_vendor(spec)
         if vendor is not None and self.cfg.api_key(vendor) is None:

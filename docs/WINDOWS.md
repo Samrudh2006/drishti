@@ -124,6 +124,6 @@ which is not where any latency comes from - capture and encode in the client are
    That works; it just cannot tell "a cursor blinked" from "a dialog opened".
 2. Background input and DXGI capture are in the Rust client and unverified from
    our side: no command from this brain has reached that client on Windows.
-3. The measurement that matters is the engine's own: `python -m vendored bench
+3. The measurement that matters is the engine's own: `python -m drishti bench
    capture` and `bench live`, run on his machine. Nothing here quotes a number
    from a README.

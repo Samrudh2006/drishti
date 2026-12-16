@@ -69,12 +69,15 @@ def test_the_brain_listens_with_stdin_at_end_of_file(tmp_path: Path) -> None:
 
 
 def test_a_closed_stdin_does_not_end_the_server() -> None:
-    """The rule behind the test above, read off the source: no bare stdin read."""
+    """The rule behind the test above, read off the source: nothing reads stdin.
+
+    The command used to hold stdin open itself, so a closed stdin could not end
+    the brain. `serve` is the session server now, and it waits on a future that
+    nothing cancels; a stdin read anywhere in this module is the bug coming back.
+    """
     source = (ROOT / "src" / "drishti" / "cli.py").read_text(encoding="utf-8")
-    assert "_hold_open()" in source
-    assert "run_in_executor(None, sys.stdin.read)" in source  # only inside _hold_open
-    hold = source.split("async def _hold_open")[1].split("def _cmd_serve")[0]
-    assert "create_future" in hold
+    assert "sys.stdin.read" not in source
+    assert "from vendored.server import serve" in source
 
 
 @pytest.mark.parametrize("port", [0])
