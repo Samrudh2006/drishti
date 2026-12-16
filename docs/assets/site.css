@@ -3,25 +3,27 @@
    Tokens first. Components use tokens only: no literal colours below the
    token block except inside the brand mark's own SVG.
 
-   Type: one family (Geist, OFL, self-hosted, two static weights, latin
-   subset). Code and the element tree use the system monospace so no second
-   family is shipped.
+   Type: Fraunces for display, Instrument Sans for body and UI, both OFL and
+   both self-hosted here as one variable woff2 each. Code and the element
+   tree use the system monospace, so no third family is shipped and no font
+   request ever leaves this origin.
    ========================================================================== */
 
 @font-face {
-  font-family: "Geist";
-  src: url("fonts/geist-400.woff2") format("woff2");
-  font-weight: 400;
+  font-family: "Fraunces";
+  src: url("fonts/fraunces.woff2") format("woff2");
+  font-weight: 400 600;
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
+  font-variation-settings: "opsz" 72;
 }
 
 @font-face {
-  font-family: "Geist";
-  src: url("fonts/geist-600.woff2") format("woff2");
-  font-weight: 600;
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans.woff2") format("woff2");
+  font-weight: 400 600;
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
 }
 
 /* ---------- brand tokens, copied verbatim from the Peak bundle ----------
@@ -31,7 +33,8 @@
    --font-wordmark and --font-telugu are carried for reference only; the
    wordmark ships as outlined paths inside the lockup SVGs, so no second
    family is loaded. --font-body names Noto Sans for app UI; this page is set
-   in Geist, which is a deliberate, documented departure (see DESIGN.md). */
+   in Instrument Sans and Fraunces, a deliberate, documented departure (see
+   DESIGN.md). */
 
 :root {
   --ink-brand: #151b2b;
@@ -126,7 +129,8 @@
   --shadow-pill: 0 18px 34px -16px rgba(0, 0, 0, 0.7);
 
   /* Type */
-  --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   --telugu: "Noto Sans Telugu", "Nirmala UI", "Gautami", sans-serif;
 
@@ -2417,17 +2421,6 @@ html.js [data-reveal].is-in {
   background: var(--cream-50);
 }
 
-.fig--pill {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.fig--pill img {
-  width: 100%;
-  max-width: 900px;
-}
-
 .fig figcaption {
   margin-top: var(--s-4);
   font-size: var(--type-caption);
@@ -2447,8 +2440,7 @@ html.js [data-reveal].is-in {
 }
 
 @media (max-width: 760px) {
-  .fig--pill img { max-width: 100%; }
-  .fig { margin-top: var(--s-7); }
+    .fig { margin-top: var(--s-7); }
 
   /* A code panel keeps its real line width and scrolls sideways, rather than
      shrinking until the roles and names are unreadable. */
@@ -2464,26 +2456,711 @@ html.js [data-reveal].is-in {
   }
 }
 
-/* what this is built on: four lines in the limits section */
-.builton {
-  margin-top: var(--s-8);
-  padding-top: var(--s-5);
-  border-top: 1px solid var(--line);
-  max-width: 78ch;
+/* ---------- built in the open: the one full-bleed field ----------
+   The colours below are this section's own: a night field that stays dark in
+   both themes, with one warm bloom on the horizon. They are declared here as
+   tokens so nothing below restates a hex value twice. */
+
+.built {
+  --field-top: #060b13;
+  --field-a: #081320;
+  --field-b: #0a1a24;
+  --field-c: #0e2830;
+  --field-d: #14343a;
+  --field-e: #1a3f42;
+  --bloom-core: 255, 196, 120;
+  --bloom: 233, 161, 59;
+  --on-field: #f7f1e3;
+  --on-field-muted: rgba(247, 241, 227, 0.76);
+  --on-field-faint: rgba(247, 241, 227, 0.87);
+  --card: #fbf7ec;
+  --card-ink: #151b2b;
+  --card-body: #3c4454;
+  --card-faint: #5a6272;
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--field-top);
+  padding-block: clamp(76px, 9vw, 132px);
 }
 
-.builton h3 {
-  font-size: var(--type-h4, 1rem);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  margin: 0 0 var(--s-3);
+.built__field {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg,
+      rgba(4, 8, 12, 0) 72%,
+      rgba(4, 8, 12, 0.42) 90%,
+      rgba(3, 7, 10, 0.88) 100%),
+    radial-gradient(125% 50% at 50% 106%,
+      rgba(255, 208, 142, 0.9) 0%,
+      rgba(246, 176, 82, 0.62) 15%,
+      rgba(var(--bloom), 0.34) 33%,
+      rgba(226, 150, 50, 0.13) 52%,
+      rgba(226, 150, 50, 0) 70%),
+    linear-gradient(180deg,
+      rgba(5, 11, 15, 0) 80%,
+      rgba(5, 11, 15, 0.6) 92%,
+      rgba(4, 9, 12, 0.94) 100%),
+    radial-gradient(85% 30% at 50% 100%,
+      rgba(32, 74, 74, 0.5) 0%,
+      rgba(32, 74, 74, 0) 76%),
+    linear-gradient(180deg,
+      var(--field-top) 0%,
+      var(--field-a) 28%,
+      var(--field-b) 50%,
+      var(--field-c) 70%,
+      var(--field-d) 86%,
+      var(--field-e) 100%);
 }
 
-.builton p {
-  margin: 0 0 var(--s-2);
-  font-size: 1rem;
+/* grain, so the field is a surface and not a smooth ramp */
+.built__field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("grain.png");
+  background-size: 128px 128px;
+  opacity: 0.45;
+  mix-blend-mode: soft-light;
+}
+
+/* keeps the heading off any stray bloom light */
+.built__field::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 58% at 50% 0%,
+    rgba(4, 8, 14, 0.92) 0%,
+    rgba(4, 8, 14, 0.35) 42%,
+    rgba(4, 8, 14, 0) 72%);
+}
+
+.built__in { position: relative; z-index: 1; }
+
+.built .label { color: var(--on-field-faint); }
+.built h2 { color: var(--on-field); }
+.built .sechead__lede { color: var(--on-field-muted); }
+.built .sechead__lede code {
+  font: 400 0.92em/1 var(--mono);
+  color: var(--on-field);
+  background: rgba(255, 255, 255, 0.09);
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+
+/* ---------- the repository card ---------- */
+
+.repo {
+  position: relative;
+  margin-top: clamp(30px, 4vw, 52px);
+  max-width: 940px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--card);
+  color: var(--card-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 2px 4px rgba(0, 0, 0, 0.2),
+    0 24px 48px -22px rgba(0, 0, 0, 0.6),
+    0 64px 100px -46px rgba(0, 0, 0, 0.9);
+}
+
+.repo__chrome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #efe9db;
+  border-bottom: 1px solid rgba(21, 27, 43, 0.12);
+}
+
+.repo__dots { display: flex; gap: 6px; }
+.repo__dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(21, 27, 43, 0.22);
+}
+
+.repo__url {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  text-align: center;
+  font: 400 11.5px/1 var(--mono);
+  color: var(--card-faint);
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(21, 27, 43, 0.1);
+  border-radius: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo__body { padding: clamp(18px, 2.4vw, 26px); }
+
+.repo__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.repo__mark { display: block; width: 18px; height: 18px; }
+
+.repo__name {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 17px;
+  letter-spacing: -0.012em;
+  color: var(--card-ink);
+}
+
+.repo__name b { font-weight: 600; }
+.repo__slash { color: var(--card-faint); }
+
+.repo__pill {
+  font: 400 11px/1 var(--mono);
+  color: var(--card-faint);
+  border: 1px solid rgba(21, 27, 43, 0.22);
+  border-radius: 999px;
+  padding: 5px 10px 4px;
+}
+
+.repo__open {
+  margin-left: auto;
+  font: 400 12px/1 var(--mono);
+  color: var(--card-ink);
+  text-decoration: none;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(21, 27, 43, 0.3);
+  white-space: nowrap;
+}
+
+.repo__open:hover { border-bottom-color: var(--card-ink); }
+
+.repo__desc {
+  margin: 13px 0 0;
+  max-width: 62ch;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--card-body);
+}
+
+.repo__topics {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.repo__topics li {
+  font: 400 11px/1 var(--mono);
+  color: #2c5a67;
+  background: rgba(44, 90, 103, 0.08);
+  border-radius: 999px;
+  padding: 5px 9px 4px;
+}
+
+.repo__files {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 1px solid rgba(21, 27, 43, 0.1);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.repo__files li {
+  display: grid;
+  grid-template-columns: 15px 128px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  border-top: 1px solid rgba(21, 27, 43, 0.07);
+}
+
+.repo__files li:first-child { border-top: 0; }
+
+.repo__icon { width: 14px; height: 14px; color: #8b93a3; }
+
+.repo__path {
+  font: 400 12.5px/1.4 var(--mono);
+  color: var(--card-ink);
+}
+
+.repo__what {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--card-body);
+}
+
+.repo__what code {
+  font: 400 12px/1 var(--mono);
+  color: var(--card-ink);
+  background: rgba(21, 27, 43, 0.07);
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+
+.repo__langs { margin-top: 16px; }
+
+.repo__bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(21, 27, 43, 0.08);
+}
+
+.repo__bar i { display: block; height: 100%; }
+
+.repo__keys {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  font: 400 11.5px/1.7 var(--mono);
+  color: var(--card-body);
+}
+
+.repo__keys li { display: flex; align-items: center; gap: 6px; }
+.repo__keys i { width: 8px; height: 8px; border-radius: 50%; }
+.repo__keys b { font-weight: 400; color: var(--card-ink); }
+
+.repo__langnote {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--card-faint);
+}
+
+/* one constant, three effects: pill word, which link exists, star slot */
+.built[data-repo-visibility="private"] .when-public { display: none; }
+.built[data-repo-visibility="public"] .when-private { display: none; }
+
+.repo__note {
+  margin: 16px 0 0;
+  padding-top: 15px;
+  border-top: 1px solid rgba(21, 27, 43, 0.14);
+  font-size: 14.5px;
   line-height: 1.65;
-  color: var(--fg-muted);
+  color: var(--card-body);
 }
 
-.builton a { color: var(--fg); }
+.repo__note b { color: var(--card-ink); font-weight: 600; }
+
+/* ---------- the three small cards ---------- */
+
+.opencards {
+  list-style: none;
+  margin: clamp(26px, 3.4vw, 42px) 0 0;
+  padding: 0;
+  max-width: 940px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 1.5vw, 20px);
+}
+
+.opencard {
+  /* above the repository card's shadow: a card's shadow must not fall across
+     the card below it, and the licence tag was losing contrast to it */
+  position: relative;
+  z-index: 1;
+  background: var(--card);
+  border-radius: 14px;
+  padding: 20px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 16px 30px -20px rgba(0, 0, 0, 0.7),
+    0 34px 60px -34px rgba(0, 0, 0, 0.85);
+}
+
+.opencard__tag {
+  margin: 0;
+  font: 400 10px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #8a5a14;
+}
+
+.opencard__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  color: var(--card-ink);
+}
+
+a.opencard__title {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  align-self: flex-start;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(21, 27, 43, 0.3);
+}
+
+a.opencard__title:hover { border-bottom-color: var(--card-ink); }
+
+.opencard__d {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--card-body);
+}
+
+.built__fine {
+  margin: clamp(22px, 3vw, 32px) 0 0;
+  max-width: 68ch;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--on-field-faint);
+}
+
+@media (max-width: 860px) {
+  .opencards { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+  .repo { border-radius: 12px; }
+  .repo__body { padding: 16px; }
+  .repo__open { margin-left: 0; width: 100%; margin-top: 4px; }
+  .repo__files li { grid-template-columns: 15px 1fr; row-gap: 2px; }
+  .repo__what { grid-column: 2; }
+  .opencard { padding: 18px; }
+  .built__fine { font-size: 13px; }
+}
+
+/* ---------- the pill, as a scene ----------
+   The scene is its own dark island in both themes, so the product surface is
+   the same picture wherever the page is read. */
+
+.scene {
+  margin: clamp(32px, 4vw, 56px) 0 0;
+  padding: clamp(14px, 2vw, 26px);
+  border-radius: 18px;
+  background: #090f17;
+  border: 1px solid rgba(247, 241, 227, 0.08);
+}
+
+.scene__stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #060b12;
+}
+
+.scene__screen {
+  position: absolute;
+  z-index: 0;
+  inset: -10%;
+  background-image: url("screen-frame.png");
+  background-size: cover;
+  background-position: center;
+  filter: blur(8px) brightness(0.62) saturate(0.9);
+  opacity: 0.95;
+}
+
+.scene__scrim {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: radial-gradient(110% 90% at 50% 32%,
+    rgba(7, 11, 17, 0.08) 0%,
+    rgba(7, 11, 17, 0.7) 66%,
+    rgba(7, 11, 17, 0.94) 100%);
+}
+
+.scene__pillwrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  padding: clamp(34px, 5vw, 68px) clamp(16px, 4vw, 40px) clamp(92px, 8vw, 116px);
+}
+
+.scene__pill {
+  width: min(840px, 100%);
+  height: auto;
+  /* no CSS filter on this image: a filtered layer inside the rounded, clipped
+     stage dropped the render entirely in light mode */
+  filter: none;
+}
+
+.scene__callout {
+  position: absolute;
+  z-index: 3;
+  left: clamp(16px, 3vw, 30px);
+  right: clamp(16px, 3vw, 30px);
+  bottom: clamp(16px, 2.6vw, 24px);
+  margin: 0;
+  max-width: 56ch;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: rgba(247, 241, 227, 0.88);
+}
+
+.scene__callout b { color: #f7f1e3; font-weight: 600; }
+
+.scene__callout::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -13px;
+  width: 34px;
+  height: 2px;
+  background: var(--marigold-brand);
+}
+
+.scene__moments { margin-top: clamp(16px, 2.2vw, 24px); }
+
+.scene__moment {
+  display: grid;
+  grid-template-columns: minmax(0, 630px) minmax(0, 1fr);
+  gap: clamp(16px, 2.6vw, 34px);
+  align-items: center;
+  padding: clamp(14px, 1.8vw, 20px) 0;
+  border-top: 1px solid rgba(247, 241, 227, 0.08);
+}
+
+.scene__moment img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.5));
+}
+
+.scene__moment p {
+  margin: 0;
+  max-width: 48ch;
+  font-size: 15px;
+  line-height: 1.65;
+  color: rgba(247, 241, 227, 0.78);
+}
+
+.scene__moment b { color: #f7f1e3; font-weight: 600; }
+
+.scene__legend {
+  margin-top: clamp(18px, 2.4vw, 28px);
+  padding-top: 18px;
+  border-top: 1px solid rgba(247, 241, 227, 0.08);
+}
+
+.scene__legend__t {
+  margin: 0 0 12px;
+  font: 400 10.5px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(247, 241, 227, 0.6);
+}
+
+.scene__legend ul {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+}
+
+.scene__legend li { display: flex; flex-direction: column; gap: 6px; }
+
+.scene__legend img { display: block; width: 100%; height: auto; }
+
+.scene__legend span {
+  font: 400 11px/1 var(--mono);
+  color: rgba(247, 241, 227, 0.7);
+}
+
+.scene figcaption {
+  margin-top: clamp(18px, 2.4vw, 26px);
+  padding-top: 16px;
+  border-top: 1px solid rgba(247, 241, 227, 0.08);
+  max-width: 72ch;
+  font-size: var(--type-caption);
+  line-height: 1.6;
+  color: rgba(247, 241, 227, 0.62);
+}
+
+.scene figcaption b { color: rgba(247, 241, 227, 0.86); font-weight: 600; }
+
+@media (max-width: 900px) {
+  .scene__moment { grid-template-columns: 1fr; gap: 12px; }
+}
+
+@media (max-width: 760px) {
+  .scene { padding: 14px; border-radius: 14px; }
+  .scene__legend ul { grid-template-columns: 1fr; }
+  .scene__callout { font-size: 13.5px; }
+  .scene__moment p { font-size: 14px; }
+  .scene__moment { padding: 14px 0; }
+}
+
+/* ---------- light theme: no dark surfaces except the product itself ----------
+   The page's ground goes pale, the field becomes a light dusk, and the pill
+   panel becomes a light panel so the dark widget is the thing you land on. */
+
+@media (prefers-color-scheme: light) {
+  .built {
+    --field-top: #dcebf1;
+    --field-a: #e6eff0;
+    --field-b: #f1f1ea;
+    --field-c: #f7efe2;
+    --field-d: #fae7d2;
+    --field-e: #f9dfc8;
+    --on-field: #151b2b;
+    --on-field-muted: rgba(21, 27, 43, 0.76);
+    --on-field-faint: rgba(21, 27, 43, 0.66);
+    --card: #ffffff;
+    --card-body: #3c4454;
+    --card-faint: #5a6272;
+  }
+
+  .built__field {
+    background:
+      radial-gradient(125% 50% at 50% 106%,
+        rgba(255, 214, 160, 0.8) 0%,
+        rgba(246, 190, 120, 0.52) 18%,
+        rgba(233, 161, 59, 0.22) 40%,
+        rgba(233, 161, 59, 0.07) 58%,
+        rgba(233, 161, 59, 0) 72%),
+      linear-gradient(180deg,
+        rgba(255, 253, 247, 0) 74%,
+        rgba(255, 253, 247, 0.3) 90%,
+        rgba(255, 253, 247, 0.5) 100%),
+      linear-gradient(180deg,
+        var(--field-top) 0%,
+        var(--field-a) 28%,
+        var(--field-b) 50%,
+        var(--field-c) 70%,
+        var(--field-d) 86%,
+        var(--field-e) 100%);
+  }
+
+  .built__field::before {
+    background: radial-gradient(120% 58% at 50% 0%,
+      rgba(255, 253, 247, 0.9) 0%,
+      rgba(255, 253, 247, 0.35) 45%,
+      rgba(255, 253, 247, 0) 75%);
+  }
+
+  .built__field::after {
+    opacity: 0.3;
+    mix-blend-mode: multiply;
+  }
+
+  .built .label { color: rgba(21, 27, 43, 0.62); }
+  /* marigold at 11px on a pale field is 3.2:1; the darker tone keeps the
+     accent legible instead of dropping the number */
+  .built .label b { color: #8a5a14; }
+  .built .sechead__lede code {
+    color: #151b2b;
+    background: rgba(21, 27, 43, 0.07);
+  }
+
+  .repo {
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 1px 2px rgba(21, 27, 43, 0.08),
+      0 18px 34px -20px rgba(21, 27, 43, 0.28),
+      0 44px 80px -40px rgba(21, 27, 43, 0.32);
+  }
+
+  .repo__chrome { background: #f2eee4; }
+
+  .opencard {
+    box-shadow:
+      0 1px 2px rgba(21, 27, 43, 0.08),
+      0 14px 26px -18px rgba(21, 27, 43, 0.3),
+      0 30px 52px -34px rgba(21, 27, 43, 0.35);
+  }
+
+  .scene {
+    background: #f7f4ea;
+    border-color: rgba(21, 27, 43, 0.1);
+  }
+
+  .scene__stage { background: #efe9dc; }
+
+  /* in light mode the panel is a plain pale surface: the dark pill is the
+     object, and a blurred white frame behind it only washed it out */
+  .scene__screen { display: none; }
+  .scene__stage { overflow: visible; border-radius: 10px; }
+
+  .scene__scrim {
+    background: radial-gradient(110% 90% at 50% 32%,
+      rgba(255, 253, 247, 0.12) 0%,
+      rgba(255, 253, 247, 0.52) 66%,
+      rgba(255, 253, 247, 0.8) 100%);
+  }
+
+  .scene__callout { color: rgba(21, 27, 43, 0.8); }
+  .scene__callout b { color: #151b2b; }
+
+  .scene__moment { border-top-color: rgba(21, 27, 43, 0.12); }
+  .scene__moment p { color: rgba(21, 27, 43, 0.74); }
+  .scene__moment b { color: #151b2b; }
+
+  .scene__legend { border-top-color: rgba(21, 27, 43, 0.12); }
+  .scene__legend__t { color: rgba(21, 27, 43, 0.62); }
+  .scene__legend span { color: rgba(21, 27, 43, 0.68); }
+
+  .scene figcaption {
+    border-top-color: rgba(21, 27, 43, 0.12);
+    color: rgba(21, 27, 43, 0.64);
+  }
+
+  .scene figcaption b { color: rgba(21, 27, 43, 0.9); }
+}
+
+/* ---------- type: Fraunces for headings, Instrument Sans for everything else ---------- */
+
+h1, h2, h3,
+.hero h1,
+.sechead h2,
+.card h3,
+.steps h3,
+.close h2,
+.proof__item dt,
+.limits dt {
+  font-family: var(--display);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+}
+
+.hero h1 { letter-spacing: -0.028em; }
+
+/* the two small labels that survive are set in the body face, sentence case */
+.opencard__tag,
+.scene__legend__t {
+  font: 500 12.5px/1.2 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.repo__badge {
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.repo__topics li {
+  font: 500 11.5px/1 var(--sans);
+}

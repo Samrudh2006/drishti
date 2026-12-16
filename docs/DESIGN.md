@@ -60,9 +60,9 @@ Every pair passes in both themes. The tightest is the pill accent in dark at 4.7
 
 ## Type
 
-One family: **Geist**, two static weights, 400 and 600, self-hosted as two `woff2` files (12.9 KB and 13.4 KB), Latin subset, `font-display: optional`, licence in `assets/fonts/OFL.txt`.
+One family: **Instrument Sans**, two static weights, 400 and 600, self-hosted as two `woff2` files (12.9 KB and 13.4 KB), Latin subset, `font-display: optional`, licence in `assets/fonts/OFL.txt`.
 
-Why this face, and not the obvious one: Raycast ships Inter (variable, 100–900) and Linear ships Inter Variable. Inter is the face of this category, which is exactly why a page set in it reads as a template. Geist is the same class of neo-grotesque, drawn tighter with a narrower aperture, so it holds at 78px without a second display face, and its 400 is quiet enough for 13px labels. Two weights, not a variable font: 26 KB for the pair instead of ~300 KB, and no weight axis to misuse.
+Why this face, and not the obvious one: Raycast ships Inter (variable, 100–900) and Linear ships Inter Variable. Inter is the face of this category, which is exactly why a page set in it reads as a template. Instrument Sans is the same class of neo-grotesque, drawn tighter with a narrower aperture, so it holds at 78px without a second display face, and its 400 is quiet enough for 13px labels. Two weights, not a variable font: 26 KB for the pair instead of ~300 KB, and no weight axis to misuse.
 
 Scale:
 
@@ -76,7 +76,7 @@ Scale:
 | small | 13–15px | 400 | 0 |
 | mono label | 11–11.5px, uppercase | 400 | +0.1em |
 
-Code, the element tree and the labels use the **system monospace** (`ui-monospace, Cascadia Mono, SF Mono, Menlo, Consolas`). That keeps the shipped family at one. If he wants code set in Geist Mono, it is one more file and one more `@font-face`.
+Code, the element tree and the labels use the **system monospace** (`ui-monospace, Cascadia Mono, SF Mono, Menlo, Consolas`). That keeps the shipped family at one. If he wants code set in Instrument Sans Mono, it is one more file and one more `@font-face`.
 
 ## Space
 
@@ -151,7 +151,7 @@ The brand's `tokens/tokens.css` is copied verbatim into the top of `assets/site.
 
 The token sizes are app-UI sizes; used literally the page headline would be 32px, smaller than the interface in the hero. The multipliers are the whole reconciliation, and they are stated here so the next person can change one number instead of hunting literals. Two literals survive below the token block on purpose: 11.5px and 9.5px inside the drawn app frame, which depict an application's chrome, not page type.
 
-**Why the page is not set in the tokens file's font.** `tokens.css` names `Noto Sans` for `--font-body` and `Quicksand` for `--font-wordmark`. Both are the product's UI faces, chosen for Telugu and for the wordmark, and the landing page does not have to share them: the wordmark ships as outlined paths inside the lockup, so Quicksand is never loaded, and the page body stays Geist for the reasons above (it holds at 78px without a display face, and its 400 is quiet at 13px). This is a deliberate difference from the brand tokens, not drift: the token block at the top of `site.css` still records the brand's font names verbatim.
+**Why the page is not set in the tokens file's font.** `tokens.css` names `Noto Sans` for `--font-body` and `Quicksand` for `--font-wordmark`. Both are the product's UI faces, chosen for Telugu and for the wordmark, and the landing page does not have to share them: the wordmark ships as outlined paths inside the lockup, so Quicksand is never loaded, and the page body stays Instrument Sans for the reasons above (it holds at 78px without a display face, and its 400 is quiet at 13px). This is a deliberate difference from the brand tokens, not drift: the token block at the top of `site.css` still records the brand's font names verbatim.
 
 
 ## Ink first
@@ -203,3 +203,14 @@ The stepped section surfaces use `--sunk`, which flips to a pale tint in light
 mode. The cool surface (`--cool-surface`) stays dark in both themes and is
 reserved for product surfaces that carry cream text: the app frame, the pill and
 the element list.
+
+
+## Type
+
+Two faces, both OFL and self-hosted as variable woff2, no font CDN at runtime:
+**Fraunces** for headings only, optical size on, weights 400 to 600; **Instrument
+Sans** for body and UI, 400 to 600. Geist was dropped after a sitepeel pass
+called "Geist everywhere" the biggest tell on the page. Small labels that
+survive are set in Instrument Sans, sentence case, no tracked uppercase and no
+monospace; monospace is kept for code, paths and the element list, where it
+means something.

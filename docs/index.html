@@ -16,8 +16,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="assets/fonts/geist-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/geist-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 <!-- TODO before launch: add <link rel="canonical"> and og:url once the domain is chosen. -->
 <meta property="og:type" content="website">
@@ -123,7 +123,6 @@
   <section class="hero">
     <div class="wrap hero__grid">
       <div>
-        <p class="eyebrow"><i></i> Open source · Windows · Telugu first</p>
         <h1><span>It sees<em>.</em></span> <span>It does<em>.</em></span></h1>
         <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
         <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you, finds the control by <b>name</b>, and clicks it. Telugu, Hindi or English, one sentence at a time.</p>
@@ -228,7 +227,6 @@
   <section class="section" id="what">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>01</b> What you get</p>
         <h2>Six things it does, described by what lands on your screen.</h2>
         <p class="sechead__lede">The brain behind all six runs here and is tested on every push. What has not happened yet is the first run on a Windows desktop, so each card is worth reading together with the <a href="#limits">limits</a>.</p>
       </div>
@@ -241,7 +239,6 @@
 
       <div class="cards">
         <article class="card" data-reveal>
-          <div class="card__top"><span class="card__n">01</span></div>
           <h3>Hands-free control</h3>
           <p class="card__get">Your hands stay off the mouse.</p>
           <p>Hold <b>Ctrl+Alt+Space</b>, say what you want, and the work happens in the window in front of you. It reads the screen as a numbered list of controls, so a word the recogniser gets wrong still finds the right button. Dry run is the default: it plans, it shows every step, it clicks nothing.</p>
@@ -270,7 +267,6 @@
         </article>
 
         <article class="card" data-reveal>
-          <div class="card__top"><span class="card__n">02</span></div>
           <h3>Drafts that never send</h3>
           <p class="card__get">Replies waiting in Drafts, and nothing sent.</p>
           <p>Point it at your inbox and it decides what actually needs an answer, then writes the reply and leaves it in Drafts. Newsletters, one-time codes and receipts are skipped. There is no send path in the code, so it cannot send one even by mistake.</p>
@@ -298,7 +294,6 @@
         </article>
 
         <article class="card" data-reveal>
-          <div class="card__top"><span class="card__n">03</span></div>
           <h3>An answer for the error</h3>
           <p class="card__get">The fix, not the stack trace.</p>
           <p>Sixteen of the errors that stop people mid-task get their meaning and the fix: a missing package, a port already in use, permission denied. Ask about anything outside that set and it says it does not know this one, instead of inventing a fix.</p>
@@ -319,7 +314,6 @@
         </article>
 
         <article class="card" data-reveal>
-          <div class="card__top"><span class="card__n">04</span></div>
           <h3>It draws while it talks</h3>
           <p class="card__get">It points at the thing it means.</p>
           <p>Circle this. Box that. Arrow from here to there, with a label on it. The ink sits on the real rectangle of the control it is talking about, in marigold, and it is excluded from its own capture, so it never reads its own drawing back and starts looping on it.</p>
@@ -341,7 +335,6 @@
         </article>
 
         <article class="card" data-reveal>
-          <div class="card__top"><span class="card__n">05</span></div>
           <h3>A video editor you talk to</h3>
           <p class="card__get">An edit in a sentence, no timeline.</p>
           <p>Cut, trim, join, caption, straighten to vertical, export. ffmpeg does the work, so no timeline opens and the pointer stays where you left it. The tests run ffmpeg for real and probe the file it produces, rather than mocking it.</p>
@@ -364,7 +357,6 @@
         </article>
 
         <article class="card" data-reveal>
-          <div class="card__top"><span class="card__n">06</span></div>
           <h3>It repairs its own misses</h3>
           <p class="card__get">A miss that fixes itself, and remembers.</p>
           <p>When one route fails it tries the next, checks the result and tells you which one worked. If it typed into the wrong window it deletes what it wrote and types it again in the right one. A journal keeps which route failed and which worked, so the next attempt goes straight there.</p>
@@ -394,7 +386,6 @@
   <section class="section" id="who">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>02</b> Who it is for</p>
         <h2>For the people who cannot just click the thing.</h2>
         <p class="sechead__lede">Drishti exists because a pointer and a keyboard are not the only way, and for some people they are not a way at all. Each of these is a real path in the code, with its own status, because finding out after installing is not a fair thing to ask.</p>
       </div>
@@ -427,7 +418,6 @@
   <section class="section section--sunk" id="how">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>03</b> How it decides where to click</p>
         <h2>It clicks a name, not a pixel.</h2>
         <p class="sechead__lede">Every other agent we looked at clicks a coordinate, which means a misheard word becomes a click in the wrong place. Here the model answers with a number from a list of the controls actually on screen, and the action is checked against that control before it runs.</p>
       </div>
@@ -473,13 +463,57 @@
         </div>
       </div>
 
-      <figure class="fig fig--pill">
-        <picture>
-          <source media="(max-width: 760px)" srcset="assets/pill-states-phone.png">
-          <img src="assets/pill-states.png" width="1768" height="946" loading="lazy" decoding="async"
-               alt="The pill in each of its seven states: Hold, Listening, Heard, Say, Plan, Stopped and Error, each with its own line of text.">
-        </picture>
-        <figcaption><b>Every state the pill can be in, drawn by the pill's own renderer.</b> Same geometry and colour table as the widget, at 1:1 on a desktop screen. The waveform is a level history, not a recording. None of it has been seen on a Windows desktop yet.</figcaption>
+      <figure class="scene">
+        <div class="scene__stage">
+          <div class="scene__screen" aria-hidden="true"></div>
+          <div class="scene__scrim" aria-hidden="true"></div>
+          <div class="scene__pillwrap">
+            <img class="scene__pill" src="assets/pill-plan.png" width="1260" height="366" loading="lazy" decoding="async"
+                 alt="The pill mid-plan: the line Running your plan, the first step ticked, the second marked as running, and a stop control on the right.">
+          </div>
+          <p class="scene__callout"><b>Mid-plan.</b> The step that is running is marked, and the stop control sits inside the pill, so stopping is never a menu away.</p>
+        </div>
+
+        <div class="scene__moments">
+          <div class="scene__moment">
+            <img src="assets/pill-listening.png" width="1092" height="166" loading="lazy" decoding="async"
+                 alt="The pill listening: the line Listening and a moving waveform in place of the prompt.">
+            <p><b>Listening.</b> The waveform is the real microphone level, so a dead microphone shows a still line rather than a looping animation.</p>
+          </div>
+          <div class="scene__moment">
+            <img src="assets/pill-stopped.png" width="1092" height="166" loading="lazy" decoding="async"
+                 alt="The pill stopped: the headline Stopped with the reason Stopped by you under it.">
+            <p><b>Stopped.</b> A headline and the reason under it. A stop is never a silent disappearance.</p>
+          </div>
+          <div class="scene__moment">
+            <img src="assets/pill-error.png" width="1092" height="166" loading="lazy" decoding="async"
+                 alt="The pill in its error state: the headline Something went wrong, with the mark drawn in kumkum.">
+            <p><b>Error.</b> The mark turns kumkum and the headline carries what went wrong, so a failure is never just a mark.</p>
+          </div>
+        </div>
+
+        <div class="scene__legend">
+          <p class="scene__legend__t">The other three states, at the widget's own size</p>
+          <ul>
+            <li>
+              <img src="assets/pill-hold.png" width="840" height="128" loading="lazy" decoding="async"
+                   alt="The pill before you speak: a microphone and the line Hold Ctrl+Alt+Space to talk.">
+              <span>Hold</span>
+            </li>
+            <li>
+              <img src="assets/pill-heard.png" width="840" height="128" loading="lazy" decoding="async"
+                   alt="The pill showing the sentence it heard, before anything acts.">
+              <span>Heard</span>
+            </li>
+            <li>
+              <img src="assets/pill-say.png" width="840" height="128" loading="lazy" decoding="async"
+                   alt="The pill saying one line in its own words: a question or a refusal.">
+              <span>Say</span>
+            </li>
+          </ul>
+        </div>
+
+        <figcaption><b>All seven states the pill can be in, drawn by the pill's own renderer.</b> Same geometry and colour table as the widget, supersampled for a clean edge. The waveform is a level history, not a recording. In the dark theme the page&rsquo;s own frame sits behind the plan, out of focus. None of it has been seen on a Windows desktop yet.</figcaption>
       </figure>
     </div>
     </section>
@@ -488,7 +522,6 @@
   <section class="section" id="limits">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>04</b> What it won't do yet</p>
         <h2>The limits are the reason to believe the rest.</h2>
         <p class="sechead__lede">Nothing on this page is a benchmark, a review or a count of users. These are the things that are not finished, written the way the repository writes them.</p>
       </div>
@@ -528,20 +561,140 @@
         </div>
       </dl>
 
-      <div class="builton">
-        <h3>What this is built on</h3>
-        <p>The engine running today is <b>freefall</b>, MIT licensed, vendored whole at <code>027b9aa6bb</code>. Its licence and <code>NOTICE</code> sit beside the code in the repository, and the vendored copy is the only engine that ships.</p>
-        <p>Everything in <code>src/drishti</code> is ours: the intent gate, the splitter and scheduler, the file builder, the speech backends, the element vocabulary and the Windows reader, the pill, the recorder and the launcher. 502 tests are collected on every push; 497 pass, and the 5 that need Windows are skipped rather than run.</p>
-        <p>Our own engine is being written beside it, and the site says which parts are live and which are not. The vendored client stays the default until ours has run the same three tasks on the same machine.</p>
-      </div>
     </div>
   </section>
 
-  <!-- ============ 05 privacy ============ -->
+  <!-- ============ 05 built in the open ============ -->
+  <section class="section built" id="built" aria-labelledby="built-h" data-repo-visibility="private">
+    <!-- One constant decides three things: the visibility pill, whether any link
+         points at the repository, and whether a star count would be shown. Flip
+         data-repo-visibility above to "public" when the repository is public. -->
+
+    <div class="built__field" aria-hidden="true"></div>
+    <div class="wrap built__in">
+      <div class="sechead sechead--onfield">
+        <h2 id="built-h">All of it is readable, and all of it is MIT.</h2>
+        <p class="sechead__lede">Drishti is a layer on the freefall engine, and both live in one repository: the engine vendored whole at a single pinned commit, the layer that reads the screen and drives the pill in <code>src/drishti</code>. There is no closed half.</p>
+      </div>
+
+      <div class="repo">
+        <div class="repo__chrome">
+          <span class="repo__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="repo__url">github.com/Samrudh2006/drishti</span>
+        </div>
+
+        <div class="repo__body">
+          <div class="repo__head">
+            <img class="repo__mark" src="assets/peak-mark-ink.svg" width="20" height="20" alt="">
+            <p class="repo__name"><span class="repo__owner">Samrudh2006</span><span class="repo__slash">/</span><b>drishti</b></p>
+            <span class="repo__pill">
+              <span class="when-private">Private</span>
+              <span class="when-public">Public</span>
+            </span>
+            <a class="repo__open when-public" href="https://github.com/Samrudh2006/drishti">Open the repository <span aria-hidden="true">&#8599;</span></a>
+            <a class="repo__open when-private" href="https://github.com/walidboulanouar/freefall/releases/tag/v0.2.0">Get the Windows client <span aria-hidden="true">&#8599;</span></a>
+          </div>
+
+          <p class="repo__desc">A voice and screen agent for Windows, Telugu first. You talk, it looks, it does.</p>
+
+          <ul class="repo__topics">
+            <li>voice</li><li>screen-agent</li><li>windows</li><li>telugu</li><li>ui-automation</li><li>python</li><li>mit</li>
+          </ul>
+
+          <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+            <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.9 3.2h4.1l1.4 1.9h6.7v7.7H1.9z" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+            <symbol id="i-file" viewBox="0 0 16 16"><path d="M3.6 1.9h5.6L12.6 5.4v8.7H3.6z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M9.1 2v3.5h3.4" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+          </svg>
+
+          <ul class="repo__files">
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
+              <span class="repo__path">src/</span>
+              <span class="repo__what">Ours in <code>src/drishti</code>, the engine in <code>src/freefall</code></span>
+            </li>
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
+              <span class="repo__path">clients/</span>
+              <span class="repo__what">The Rust clients, the Windows one included</span>
+            </li>
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
+              <span class="repo__path">protocol/</span>
+              <span class="repo__what">The wire between brain and client, one JSON schema</span>
+            </li>
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
+              <span class="repo__path">tests/</span>
+              <span class="repo__what">497 passing, 5 skipped, no network and no model call</span>
+            </li>
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
+              <span class="repo__path">docs/</span>
+              <span class="repo__what">This site, and the design notes behind it</span>
+            </li>
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-file"/></svg>
+              <span class="repo__path">NOTICE</span>
+              <span class="repo__what">What came from where, and every engine file we edited</span>
+            </li>
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-file"/></svg>
+              <span class="repo__path">LICENSE</span>
+              <span class="repo__what">MIT, ours. The engine keeps its own, unchanged</span>
+            </li>
+            <li>
+              <svg class="repo__icon" aria-hidden="true"><use href="#i-file"/></svg>
+              <span class="repo__path">README.md</span>
+              <span class="repo__what">What it does, what it is not, what is missing</span>
+            </li>
+          </ul>
+
+          <div class="repo__langs">
+            <div class="repo__bar" role="img"
+                 aria-label="Language shares by file bytes: Python 74.4 percent, Rust 24.9 percent, Shell 0.3 percent, PowerShell 0.3 percent, Batchfile 0.1 percent.">
+              <i style="width:74.36%;background:#3572A5"></i><i style="width:24.87%;background:#dea584"></i><i style="width:0.33%;background:#89e051"></i><i style="width:0.28%;background:#012456"></i><i style="width:0.14%;background:#C1F12E"></i>
+            </div>
+            <ul class="repo__keys">
+              <li><i style="background:#3572A5"></i>Python <b>74.4%</b></li>
+              <li><i style="background:#dea584"></i>Rust <b>24.9%</b></li>
+              <li><i style="background:#89e051"></i>Shell <b>0.3%</b></li>
+              <li><i style="background:#012456"></i>PowerShell <b>0.3%</b></li>
+              <li><i style="background:#C1F12E"></i>Batchfile <b>0.1%</b></li>
+            </ul>
+            <p class="repo__langnote">File bytes, the way GitHub counts them: 2,481,644 bytes of code. Prose, JSON, images and this site's own assets are not counted.</p>
+          </div>
+
+          <p class="repo__note"><b>The client has not had its first run on Windows.</b> Every line above is true on Linux, where the tests run. That first run is the next thing on the roadmap, and it is the only thing that proves the application.</p>
+        </div>
+      </div>
+
+      <ul class="opencards">
+        <li class="opencard">
+          <p class="opencard__tag">Licence</p>
+          <a class="opencard__title when-public" href="https://github.com/Samrudh2006/drishti">Read the code <span aria-hidden="true">&#8599;</span></a>
+          <a class="opencard__title when-private" href="https://github.com/walidboulanouar/freefall/releases/tag/v0.2.0">Get the Windows client <span aria-hidden="true">&#8599;</span></a>
+          <p class="opencard__d">MIT for our layer, MIT for the engine. Both licences are in the repository, unchanged.</p>
+        </li>
+        <li class="opencard">
+          <p class="opencard__tag">Tests</p>
+          <p class="opencard__title">Tested offline</p>
+          <p class="opencard__d">No network and no model call. The tests that need Windows are skipped rather than run.</p>
+        </li>
+        <li class="opencard">
+          <p class="opencard__tag">Platform</p>
+          <p class="opencard__title">Windows first, nothing else</p>
+          <p class="opencard__d">The client is Windows. The brain runs and is tested on Linux. There is no macOS or Linux app.</p>
+        </li>
+      </ul>
+
+
+    </div>
+  </section>
+
+  <!-- ============ 06 privacy ============ -->
   <section class="section section--sunk" id="privacy">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>05</b> What leaves your machine</p>
         <h2>One setting decides it: which model you picked.</h2>
       </div>
 
@@ -560,12 +713,11 @@
     </div>
   </section>
 
-  <!-- ============ 06 install ============ -->
+  <!-- ============ 07 install ============ -->
   <section class="section section--install" id="install">
     <div class="cta">
       <div class="wrap cta__in">
         <div class="cta__text">
-          <p class="label"><b>06</b> Install</p>
           <h2>Two prerequisites, then one file.</h2>
           <p class="cta__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
           <p class="creditline creditline--on-cta">Drishti is a layer on the <b>freefall</b> engine. freefall is MIT, vendored at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> credits the projects whose ideas are in it.</p>
@@ -623,11 +775,10 @@
     </div>
   </section>
 
-  <!-- ============ 07 questions ============ -->
+  <!-- ============ 08 questions ============ -->
   <section class="section" id="questions">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>07</b> Questions</p>
         <h2>Short answers, the same ones the code would give.</h2>
       </div>
 
