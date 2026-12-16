@@ -251,7 +251,13 @@ def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
             )
     if seen.get("errors"):
         for error in seen["errors"]:
-            problems.append(f"FAIL: frame {scenario!r} reported an error: {error}")
+            message = str(error.get("message", "")) if isinstance(error, dict) else str(error)
+            if "waiting for a go" in message:
+                # The gate asked and nobody answered: say it in those words, because
+                # that is what happened and it is not the same as a refused line.
+                problems.append(f"FAIL: frame {scenario!r} was waiting for a go and got none: {message}")
+            else:
+                problems.append(f"FAIL: frame {scenario!r} reported an error: {error}")
     ticks = seen.get("ticks") or []
     plain_own = [_plain(line) for line in own]
     for tick in ticks:
@@ -388,6 +394,27 @@ def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) ->
     raise RuntimeError(f"the brain never said where it was listening; log at {log_path}")
 
 
+async def pump_and_answer(harness: Any, seen: dict[str, Any], seconds: float, stop_when: Any) -> None:
+    """Read events, and answer any plan the brain shows.
+
+    The brain shows a plan and waits: typing is one of the things the gate asks
+    about, and silence is not a yes. A frame that stands there mute photographs a
+    task that never ran, so this answers the go and records that it did - the frame
+    then proves the confirmation path rather than skipping it.
+    """
+    deadline = time.monotonic() + seconds
+    answered = len(harness.result.plans)
+    seen.setdefault("plans_answered", 0)
+    while time.monotonic() < deadline:
+        await harness.pump(seconds=0.5, stop_when=stop_when)
+        if stop_when(harness.result):
+            return
+        if len(harness.result.plans) > answered:
+            answered = len(harness.result.plans)
+            await harness.approve_plan(approved=True)
+            seen["plans_answered"] = int(seen.get("plans_answered", 0)) + 1
+
+
 async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "typing") -> dict[str, object]:
     spec = SCENARIOS[scenario]
     """Drive one task through the brain and collect what came back."""
@@ -430,9 +457,8 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     for utterance in spec["utterances"]:
         seen_before = len(harness.result.tasks)
         await harness.say(utterance)
-        await harness.pump(
-            seconds=60.0,
-            stop_when=lambda res, before=seen_before: len(res.tasks) > before and settled(res),
+        await pump_and_answer(
+            harness, seen, 60.0, lambda res, before=seen_before: len(res.tasks) > before and settled(res)
         )
     result = harness.result
     # One more frame after the task, at full resolution: this is the one that
