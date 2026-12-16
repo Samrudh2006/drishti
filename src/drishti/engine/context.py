@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 
 from drishti.engine.commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
-from vendored.platforms import PLATFORM_NAMES, local_platform, resolve_platform
+from vendored.platforms import PLATFORM_NAMES, resolve_platform
 from drishti.engine.types import Frame
 
 # Sequences in a user's note that could pass for prompt structure: code fences,
@@ -126,6 +126,21 @@ _PROMPTS = {
         os_name="Linux", modifier="ctrl", shortcuts=_LINUX_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
     ),
 }
+
+
+def client_platform(source: object | None = None) -> str:
+    """The platform the client declared, resolved to one of PLATFORM_NAMES.
+
+    This is the one place the engine asks that question. `source` is whatever
+    carries it - the session config, the brain's config - and the answer falls back
+    to the brain's own OS only when the client did not say, which is the case for a
+    terminal run with no client attached.
+
+    Nothing in the engine should name an OS in a prompt, a unit or a key table: on a
+    Windows laptop a macOS line is a silent wrong action, not a cosmetic one.
+    """
+    declared = getattr(source, "platform", None) if source is not None else None
+    return resolve_platform(declared if isinstance(declared, str) else None)
 
 
 def _platform_prompt(platform: str | None = None) -> str:
@@ -326,6 +341,7 @@ def build_context(
     elements_truncated: bool = False,
     guide: bool = False,
     app_notes: tuple[str, list[str]] | None = None,
+    platform: str | None = None,
 ) -> str:
     d = frame.display
     grid = space == "norm1000"
@@ -348,7 +364,9 @@ def build_context(
             lines.extend(f"- {line}" for line in app_lines)
     screen = f"Screenshot: {frame.width}x{frame.height} px"
     if d is not None:
-        unit = "px" if local_platform() == "windows" else "pt"  # the brain's own capture on Windows
+        # The client's capture decides the unit: a Windows client sends physical
+        # pixels even when the brain is running somewhere else.
+        unit = "px" if resolve_platform(platform) == "windows" else "pt"
         screen += f" of display {d.display_id} ({d.width_pt:.0f}x{d.height_pt:.0f} {unit})"
     screen += f", captured at t={frame.t:.2f}s"
     if grid:

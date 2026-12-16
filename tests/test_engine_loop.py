@@ -243,3 +243,60 @@ def test_a_request_that_names_a_thing_has_no_literal_to_compare() -> None:
 
     for task in ("type the draft", "type your name", "write a summary", "type this"):
         assert requested_text(task) is None, task
+
+
+def test_the_prompt_is_told_the_clients_platform_not_the_brains() -> None:
+    """A Linux brain driving a Windows client was writing the macOS prompt.
+
+    The planner was told cmd+space on a machine with no cmd key, which is a wrong
+    instruction delivered with confidence - the worst kind.
+    """
+    import sys
+
+    from drishti.engine import context
+
+    if sys.platform == "win32":
+        return  # the brain's own OS and the client's agree there, so this proves nothing
+    windows = context.system_prompt(platform="windows")
+    macos = context.system_prompt(platform="macos")
+    assert "cmd+space" not in windows
+    assert "cmd+space" in macos
+    assert windows != macos
+
+
+def test_the_screen_unit_follows_the_client_too() -> None:
+    """A Windows client sends physical pixels whatever the brain runs on."""
+    import sys
+
+    from drishti.engine.context import build_context
+    from drishti.engine.types import Frame
+
+    if sys.platform == "win32":
+        return
+    picture = Frame(width=800, height=600, t=0.0, jpeg=b"", meta={"display": 1})
+    text = build_context(
+        task="look",
+        frame=picture,
+        turn=1,
+        max_turns=3,
+        held="none",
+        confirmed=[],
+        feedback=[],
+        platform="windows",
+    )
+    assert "px" in text
+
+
+def test_one_function_answers_which_platform_the_client_is() -> None:
+    """The name to point at: `client_platform`. Nothing else may guess an OS."""
+    from drishti.engine.context import client_platform
+
+    class Config:
+        platform = "windows"
+
+    class Silent:
+        pass
+
+    assert client_platform(Config()) == "windows"
+    assert client_platform(None) in ("macos", "windows", "linux")  # the brain's own, last resort
+    assert client_platform(Silent()) == client_platform(None)

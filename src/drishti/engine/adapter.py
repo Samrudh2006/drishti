@@ -291,6 +291,10 @@ class OurBrain:
             pointer=bool(str(getattr(self.config, "pointer", "") or "")),
             elements=bool(elements),
             language=str(getattr(self.config, "stt_language", "") or ""),
+            # The client's OS, not the brain's: a Linux brain driving a Windows
+            # client was writing the macOS prompt, so the planner was told cmd+space
+            # on a machine that has no cmd key. One function answers that question.
+            platform=context_module.client_platform(self.config),
         )
         screen = VendoredFrame(
             jpeg=frame.jpeg,
