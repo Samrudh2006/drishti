@@ -27,7 +27,7 @@ MODULE = "drishti.brain.loop"
 brain = importlib.import_module(MODULE)
 
 from drishti.engine.commands import Command  # noqa: E402
-from vendored.clock import ActionTiming, SessionClock  # noqa: E402
+from drishti.clock import ActionTiming, SessionClock  # noqa: E402
 
 
 def cmd(verb: str, **args: Any) -> Any:

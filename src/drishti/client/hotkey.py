@@ -21,7 +21,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from vendored._win32 import OUR_TAG
+from drishti._win32 import OUR_TAG
 
 VK_CONTROL = 0x11
 VK_MENU = 0x12  # Alt

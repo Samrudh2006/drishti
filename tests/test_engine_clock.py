@@ -15,8 +15,8 @@ import sys
 import time
 from typing import Any
 
-CLOCK = os.environ.get("DRISHTI_CLOCK_MODULE", "vendored.clock")
-WIN32 = os.environ.get("DRISHTI_WIN32_MODULE", "vendored._win32")
+CLOCK = os.environ.get("DRISHTI_CLOCK_MODULE", "drishti.clock")
+WIN32 = os.environ.get("DRISHTI_WIN32_MODULE", "drishti._win32")
 
 
 def mod() -> Any:

@@ -11,7 +11,7 @@ import time
 from ctypes import wintypes
 from typing import Any
 
-from vendored._win32 import OUR_TAG, ensure_dpi_aware  # the tag our injected events carry
+from drishti._win32 import OUR_TAG, ensure_dpi_aware  # the tag our injected events carry
 
 from .events import OSEvent
 

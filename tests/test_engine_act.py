@@ -278,7 +278,7 @@ class Recording:
 def executor(live: bool = False, killswitch: Any = None) -> tuple[Any, Recording]:
     mod = sub("executor")
     backend = Recording()
-    clock = importlib.import_module("vendored.clock").SessionClock()
+    clock = importlib.import_module("drishti.clock").SessionClock()
     return mod.Executor(backend, clock, killswitch=killswitch, live=live), backend
 
 

@@ -21,7 +21,7 @@ from tests.test_engine_vendored_parity import Provider, Ring, Sink
 
 pytest.importorskip("drishti.brain.loop")
 from drishti.brain.loop import BrainConfig  # noqa: E402
-from vendored.clock import SessionClock  # noqa: E402
+from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402
 from vendored.safety.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402

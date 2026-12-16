@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from drishti.brain.loop import RunResult
-from vendored.clock import ActionTiming
+from drishti.clock import ActionTiming
 from drishti.engine.routines import Routine
 from drishti.server.dispatch import recoverable
 

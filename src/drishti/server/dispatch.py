@@ -13,7 +13,7 @@ from drishti import draw
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import Executor, ExecResult
 from drishti.brain.loop import STOPPED_BEFORE_SEND, Brain
-from vendored.clock import ActionTiming
+from drishti.clock import ActionTiming
 from drishti.engine.commands import (
     COORD_VERBS,
     ELEMENT_REF_VERBS,

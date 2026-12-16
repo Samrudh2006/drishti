@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from vendored._win32 import OUR_TAG  # the mark our own injected events carry
+from drishti._win32 import OUR_TAG  # the mark our own injected events carry
 from vendored.safety.killswitch import KillSwitch
 
 ESC_KEYCODE = 0x1B if sys.platform == "win32" else 53

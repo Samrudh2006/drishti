@@ -28,7 +28,7 @@ from drishti.engine.commands import PIXELS
 from drishti.config import split_spec
 from vendored.platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from drishti.capture.ring import FrameRing
-from vendored.clock import SessionClock
+from drishti.clock import SessionClock
 from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from drishti.decide import Question, get_decider
 from drishti.engine.provider import get_provider

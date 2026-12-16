@@ -13,7 +13,7 @@ import threading
 from ctypes import wintypes
 from typing import Any
 
-from vendored._win32 import OUR_TAG
+from drishti._win32 import OUR_TAG
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14

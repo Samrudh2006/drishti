@@ -16,7 +16,7 @@ import pytest
 from PIL import Image
 
 from drishti.engine.sink import CLIPBOARD_NOTICE, ClientSink
-from vendored.clock import SessionClock
+from drishti.clock import SessionClock
 from drishti.engine.commands import Command
 from drishti.server.dispatch import WireSink
 from drishti.engine.types import Frame

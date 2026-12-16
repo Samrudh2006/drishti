@@ -9,7 +9,7 @@ from typing import Any
 
 from PIL import Image
 
-from vendored.clock import SessionClock
+from drishti.clock import SessionClock
 from drishti.engine.types import DisplayGeometry, Frame
 from .gate import ChangeGate, encode_jpeg
 from .ring import FrameRing

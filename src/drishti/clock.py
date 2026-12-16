@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict, dataclass, field
+from typing import Any
 
 CLOCKS = ("observation", "transport", "inference", "dispatch", "app_response", "feedback")
 
@@ -62,7 +63,7 @@ class ActionTiming:
     dispatched_t: float | None = None
     app_response_t: float | None = None
     feedback_t: float | None = None
-    extra: dict = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
 
     def clocks(self) -> dict[str, float | None]:
         headers = self.headers_t if self.headers_t is not None else self.request_t
@@ -100,7 +101,7 @@ class ActionTiming:
             + " ms"
         )
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["clocks"] = self.clocks()
         return d

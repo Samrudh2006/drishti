@@ -13,7 +13,7 @@ from drishti.engine.types import Frame
 
 # Both still live in the vendored tree: the clock and the kill switch are theirs
 # until they are ported, and nothing in this module decides either one.
-from vendored.clock import SessionClock
+from drishti.clock import SessionClock
 from vendored.safety.killswitch import KillSwitch
 
 from .events import HeldState, OSEvent, plan_events, release_all

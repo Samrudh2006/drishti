@@ -739,7 +739,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from drishti.capture.displays import cursor_position, pick_display
     from drishti.capture.gate import ChangeGate
     from drishti.capture.ring import FrameRing
-    from vendored.clock import SessionClock
+    from drishti.clock import SessionClock
     from .decide import get_decider
     from drishti.engine.provider import get_provider
     from drishti.engine.provider._http import aclose_all
@@ -1096,7 +1096,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------- replay
 def cmd_replay(args: argparse.Namespace) -> int:
     from drishti.brain import timing_table
-    from vendored.clock import ActionTiming
+    from drishti.clock import ActionTiming
     from vendored.telemetry import RunRecordError, iter_run
 
     def emit(text: str, *, file: TextIO = sys.stdout) -> None:

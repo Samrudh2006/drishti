@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from .clock import SessionClock
+from drishti.clock import SessionClock
 
 
 class Telemetry:

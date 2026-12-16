@@ -14,7 +14,7 @@ from vendored.safety.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402
 
 from tests.test_engine_vendored_parity import Provider, Ring, Sink  # noqa: E402
-from vendored.clock import SessionClock  # noqa: E402
+from drishti.clock import SessionClock  # noqa: E402
 
 
 class FakeSession:
@@ -182,7 +182,7 @@ class RefusingSink(WireSinkLike):
 
 
 def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBrain:
-    from vendored.clock import SessionClock
+    from drishti.clock import SessionClock
     from drishti.engine.safety import SafetyGate
     from vendored.safety.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
