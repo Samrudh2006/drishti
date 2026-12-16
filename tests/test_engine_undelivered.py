@@ -16,6 +16,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from drishti.engine.session import SessionOurBrain
 
 
@@ -199,3 +201,48 @@ def test_an_instant_command_with_a_working_client_reaches_it() -> None:
     confirmed = asyncio.run(brain.raw(['open "Notepad"']))
     assert brain.sent == ['open "Notepad"'], brain.sent
     assert confirmed == ['open "Notepad" (ok)'], confirmed
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        "make a docx about password hygiene",  # "word" inside "password"
+        "a docx on knowledge management",  # "edge" inside "knowledge"
+        "a docx listing excellencies",  # "excel" inside "excellencies"
+    ],
+)
+def test_words_that_only_look_like_app_names_do_not_send_it_to_the_screen(tmp_path: Path, task: str) -> None:
+    """Substring matching sent ordinary document requests to the screen.
+
+    "word", "excel" and "edge" are app names only as whole words. The bug only bit
+    a request that asks for a file and happens to contain one of those inside
+    another word - each case here does - and then the artifact lane never ran. The
+    file these build is a .docx, not markdown, so the test looks for any file
+    rather than one extension. "a pptx on edge computing" is not one of them: there
+    "edge" is a whole word, and the list is right to hear the browser in it.
+    """
+    brain = brain_for(tmp_path, NoClient())
+    built = asyncio.run(brain.direct_artifact(task))
+    assert built is not None, task
+    assert list(tmp_path.iterdir()), f"no file was built for {task!r}"
+
+
+def test_an_excellent_summary_is_not_an_excel_request() -> None:
+    """"excel" inside "excellent" is not the app.
+
+    This one is a unit assertion rather than an artifact-lane one, because the
+    router never treats "an excellent summary" as a document request in the first
+    place - it has no create or write in it - so the lane it lands in says nothing
+    about the word list. What matters here is that the word list does not claim it.
+    """
+    from drishti.engine.session import names_a_window
+
+    assert not names_a_window("an excellent summary")  # "excel" inside "excellent"
+    assert not names_a_window("a report on knowledge work")  # "edge" inside "knowledge"
+    assert not names_a_window("a docx about password hygiene")  # "word" inside "password"
+
+
+def test_naming_a_window_explicitly_is_enough_on_its_own(tmp_path: Path) -> None:
+    """"into Notepad" with nothing in front still goes to the screen: the words named it."""
+    brain = brain_for(tmp_path, NoClient())
+    assert asyncio.run(brain.direct_artifact("type hello into Notepad")) is None
