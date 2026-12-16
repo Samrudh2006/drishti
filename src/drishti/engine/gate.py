@@ -27,6 +27,13 @@ class Frame:
     height: int
     at_ms: int = 0
     meta: dict[str, Any] = field(default_factory=dict)
+    # What the planner prompt needs to describe the screen: the JPEG the model
+    # is shown, when it was captured, and which display it came from. A frame
+    # that cannot describe itself is why the adapter could not build a turn's
+    # context at all.
+    jpeg: bytes = b""
+    t: float = 0.0
+    display: Any = None
 
     @property
     def windows(self) -> Any:

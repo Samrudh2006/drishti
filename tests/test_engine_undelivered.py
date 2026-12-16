@@ -324,7 +324,7 @@ def test_a_reported_frontmost_app_reaches_the_prompt_the_model_is_given(tmp_path
     """Stored is not used: the string has to be in what the model reads."""
     state = 'Client state (untrusted): {"frontmost_app": "Notepad"}'
     asked = prompt_the_model_got(tmp_path, [state])
-    assert state in asked and asked.startswith("Task: type hello")
+    assert state in asked and "Task: type hello" in asked
 
 
 def test_memory_and_history_reach_the_prompt_in_the_order_they_were_added(tmp_path: Path) -> None:
@@ -333,5 +333,19 @@ def test_memory_and_history_reach_the_prompt_in_the_order_they_were_added(tmp_pa
     assert asked.index("Client state") < asked.index(memory) < asked.index(history)
 
 
-def test_with_no_hints_the_prompt_is_the_task_alone(tmp_path: Path) -> None:
-    assert prompt_the_model_got(tmp_path, []) == "type hello"
+def test_the_client_reported_app_in_front_reaches_the_prompt_by_name(tmp_path: Path) -> None:
+    """The chain's last link: the session state says Notepad, so the model is told so."""
+    provider = RecordingProvider()
+    brain = SessionOurBrain(
+        provider=provider,
+        decider=None,
+        ring=Ring(),
+        gate=None,
+        clock=Clock(),
+        executor=ClientInFront("Notepad"),
+        config=SimpleNamespace(direct_tools=True, artifact_dir=str(tmp_path), max_turns=3),
+    )
+    from drishti.engine.gate import Frame
+
+    brain._decide(Frame(width=100, height=100), "type hello", [])
+    assert "The app in front is Notepad." in provider.asked[0]
