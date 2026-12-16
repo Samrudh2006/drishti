@@ -87,7 +87,10 @@ jobs:
   # task or was forced (frames-page/report.md).
   page-shots:
     if: github.event.inputs.page_shots == 'true'
-    runs-on: windows-latest
+    # Not windows-latest: that image boots in test mode and the desktop carries a
+    # "Test Mode / Windows Server ... Build ..." watermark in the bottom right,
+    # which a capture for a public page cannot have. windows-2022 is clean.
+    runs-on: windows-2022
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
