@@ -14,8 +14,15 @@ from dataclasses import dataclass, field
 from typing import Iterator
 
 
+# The variable this used to read carries another project's name, so it is now
+# DRISHTI_TIMING. The old name is still read as a fallback for anyone whose
+# shell or CI job sets it, and it goes once nothing sets it any more.
+LEGACY_TIMING_ENV = "LOCALDIVE_TIMING"
+
+
 def timing_enabled_default() -> bool:
-    return os.environ.get("LOCALDIVE_TIMING", "").strip().lower() in {"1", "true", "yes", "on"}
+    raw = os.environ.get("DRISHTI_TIMING") or os.environ.get(LEGACY_TIMING_ENV, "")
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass

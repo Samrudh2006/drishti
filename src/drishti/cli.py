@@ -291,9 +291,15 @@ KEY_ENV_FOR = {
 }
 
 # Drishti.app: provider names in Settings -> brain vendor. Keys live in the
-# login Keychain (service ai.vendored.app, account = env var name) and reach
+# login Keychain (service ai.drishti.app, account = env var name) and reach
 # only the brain the app starts, as that process's environment.
-APP_ID = "ai.vendored.app"
+APP_ID = "ai.drishti.app"
+# The service name before the rename. A key saved by an older Drishti.app is
+# still found: the lookup tries APP_ID first and then this one, so nobody has
+# to re-enter a key they already saved. Writing under APP_ID and removing the
+# old item is the app's job (this tree never writes to the Keychain), and it
+# can go from here once the app ships the migration.
+LEGACY_APP_ID = "ai.vendored.app"
 APP_PROVIDERS = {
     "openrouter": "openrouter",
     "openai": "openai",
@@ -312,6 +318,15 @@ APP_KEYS_ENV = "DRISHTI_APP_KEYS"
 
 def app_keychain_service() -> str:
     return os.environ.get("DRISHTI_KEYCHAIN_SERVICE") or APP_ID
+
+
+def app_keychain_services() -> list[str]:
+    """The services to look in, in order: the app's, then the one it renamed from.
+
+    An override names exactly one service: someone pointing the brain at their
+    own item does not want a second guess behind it."""
+    override = os.environ.get("DRISHTI_KEYCHAIN_SERVICE")
+    return [override] if override else [APP_ID, LEGACY_APP_ID]
 
 
 def _run_quiet(argv: list[str]) -> Any:
@@ -336,8 +351,12 @@ def app_selection(run: Any = _run_quiet) -> tuple[str | None, bool | None]:
     account = KEY_ENV_FOR.get(APP_PROVIDERS.get(name.lower(), ""))
     if account is None:
         return name, None
-    k = run(["/usr/bin/security", "find-generic-password", "-s", app_keychain_service(), "-a", account])
-    return name, (None if k is None else k.returncode == 0)
+    k: Any = None
+    for service in app_keychain_services():
+        k = run(["/usr/bin/security", "find-generic-password", "-s", service, "-a", account])
+        if k is not None and k.returncode == 0:
+            return name, True
+    return name, (None if k is None else False)
 
 
 def selected_key_report(cfg: Config, app_provider: str | None, app_key_saved: bool | None) -> list[str]:
@@ -1626,7 +1645,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         f"brain listening on ws://{args.host}:{port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
         flush=True,
     )
-    print(f"start the prebuilt client with: freefall-windows --brain ws://{args.host}:{port}/v1/session", flush=True)
+    print(f"start Drishti with: freefall-windows --brain ws://{args.host}:{port}/v1/session", flush=True)
     try:
         asyncio.run(serve(args.host, port, cfg))
     except OSError as exc:

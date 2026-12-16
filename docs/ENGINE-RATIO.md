@@ -6,11 +6,11 @@ by hand - run the script with `--write`.
 
 | | files | lines |
 |---|---|---|
-| ours: drishti (python) | 178 | 36529 |
+| ours: drishti (python) | 178 | 36542 |
 | vendored: upstream brain (python) | 4 | 97 |
 | vendored: upstream clients (rust) | 59 | 13273 |
 
-ours 36529 lines, vendored 13370 lines, 73.2% ours
+ours 36542 lines, vendored 13370 lines, 73.2% ours
 
 The vendored engine is the upstream Python brain plus its Rust clients. Both have to
 be replaced for the engine to be ours, so both are in the denominator. The ratio

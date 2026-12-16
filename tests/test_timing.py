@@ -62,7 +62,17 @@ def test_steps_accumulate_per_step() -> None:
 
 
 def test_env_flag_reads_the_variable(monkeypatch) -> None:
+    monkeypatch.setenv("DRISHTI_TIMING", "1")
+    assert timing_enabled_default() is True
+    monkeypatch.setenv("DRISHTI_TIMING", "0")
+    assert timing_enabled_default() is False
+
+
+def test_the_old_variable_name_still_turns_timing_on(monkeypatch) -> None:
+    """Another project's name used to hold this flag; a shell that sets it still works."""
+    monkeypatch.delenv("DRISHTI_TIMING", raising=False)
     monkeypatch.setenv("LOCALDIVE_TIMING", "1")
     assert timing_enabled_default() is True
-    monkeypatch.setenv("LOCALDIVE_TIMING", "0")
+    monkeypatch.setenv("DRISHTI_TIMING", "0")
+    # The new name wins when both are set.
     assert timing_enabled_default() is False

@@ -288,9 +288,34 @@ def test_a_server_with_no_model_is_not_up() -> None:
 
 def test_the_keychain_service_is_the_apps_and_can_be_overridden(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DRISHTI_KEYCHAIN_SERVICE", raising=False)
-    assert cli.app_keychain_service() == "ai.vendored.app"
+    assert cli.app_keychain_service() == "ai.drishti.app"
     monkeypatch.setenv("DRISHTI_KEYCHAIN_SERVICE", "ai.example.other")
     assert cli.app_keychain_service() == "ai.example.other"
+
+
+def test_the_old_service_is_looked_in_after_the_new_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DRISHTI_KEYCHAIN_SERVICE", raising=False)
+    assert cli.app_keychain_services() == ["ai.drishti.app", "ai.vendored.app"]
+    monkeypatch.setenv("DRISHTI_KEYCHAIN_SERVICE", "ai.example.other")
+    # An override names one item; nothing is guessed behind it.
+    assert cli.app_keychain_services() == ["ai.example.other"]
+
+
+def test_a_key_saved_under_the_old_service_is_still_found() -> None:
+    """The app renamed the service; a key someone already saved still counts."""
+    asked: list[list[str]] = []
+
+    def run(argv: list[str]) -> Any:
+        asked.append(argv)
+        if argv[1] == "read":
+            return Completed(0, "OpenRouter\n")
+        if argv[3] == "ai.drishti.app":
+            return Completed(44, "")  # errSecItemNotFound: nothing under the new name
+        return Completed(0, "")
+
+    assert cli.app_selection(run=run) == ("OpenRouter", True)
+    services = [call[3] for call in asked if call[1] == "find-generic-password"]
+    assert services == ["ai.drishti.app", "ai.vendored.app"]
 
 
 def test_no_app_settings_means_no_answer() -> None:
@@ -309,7 +334,7 @@ def test_the_apps_provider_and_whether_its_key_is_saved() -> None:
         return Completed(0, "")
 
     assert cli.app_selection(run=run) == ("OpenRouter", True)
-    assert asked[1][:5] == ["/usr/bin/security", "find-generic-password", "-s", "ai.vendored.app", "-a"]
+    assert asked[1][:5] == ["/usr/bin/security", "find-generic-password", "-s", "ai.drishti.app", "-a"]
     assert asked[1][5] == "OPENROUTER_API_KEY"
 
 
