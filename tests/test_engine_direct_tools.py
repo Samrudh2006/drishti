@@ -28,7 +28,7 @@ def start(tmp_path: Path, out_dir: Path) -> tuple[subprocess.Popen[bytes], Path,
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_ARTIFACTS"] = str(out_dir)
-    env["FREEFALL_FAKE_SCRIPT_FILE"] = str(plan)
+    env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
@@ -149,7 +149,7 @@ def test_the_replacement_can_be_written_for_us(tmp_path: Path) -> None:
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_ARTIFACTS"] = str(out)
-    env["FREEFALL_FAKE_SCRIPT_FILE"] = str(plan)
+    env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
@@ -194,7 +194,7 @@ def test_one_instruction_can_change_more_than_one_place(tmp_path: Path) -> None:
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_ARTIFACTS"] = str(out)
-    env["FREEFALL_FAKE_SCRIPT_FILE"] = str(plan)
+    env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
@@ -233,7 +233,7 @@ def _serve(tmp_path: Path, out: Path, script: str) -> tuple[subprocess.Popen[byt
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_ARTIFACTS"] = str(out)
-    env["FREEFALL_FAKE_SCRIPT_FILE"] = str(plan)
+    env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
@@ -356,7 +356,7 @@ def test_a_model_written_edit_lands_in_a_file_with_windows_line_endings(tmp_path
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_ARTIFACTS"] = str(out)
-    env["FREEFALL_FAKE_SCRIPT_FILE"] = str(plan)
+    env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     log = tmp_path / "brain.log"

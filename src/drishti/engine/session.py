@@ -216,7 +216,7 @@ class SessionOurBrain(OurBrain):
         """
         from .. import codetool
         from .adapter import Result
-        from freefall.types import Message
+        from vendored.types import Message
 
         wanted = codetool.parse_create(task)
         if wanted is None:
@@ -271,7 +271,7 @@ class SessionOurBrain(OurBrain):
         """
         from .. import codetool
         from .adapter import Result
-        from freefall.types import Message
+        from vendored.types import Message
 
         goal = codetool.parse_goal(task)
         if goal is None:

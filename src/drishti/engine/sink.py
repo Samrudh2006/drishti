@@ -15,10 +15,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from freefall.act.executor import ExecResult, Executor
-from freefall.act.quartz import DryRunBackend
-from freefall.brain.loop import STOPPED_BEFORE_SEND
-from freefall.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING
+from vendored.act.executor import ExecResult, Executor
+from vendored.act.quartz import DryRunBackend
+from vendored.brain.loop import STOPPED_BEFORE_SEND
+from vendored.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING
 
 from . import bridge
 

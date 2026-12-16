@@ -25,14 +25,14 @@ from drishti.engine.decide import Decision, parse
 from drishti.engine.gate import Frame as OurFrame
 from drishti.engine.loop import EngineLoop, Outcome
 
-vendored_brain = pytest.importorskip("freefall.brain.loop")
-from freefall.act.events import HeldState  # noqa: E402
-from freefall.act.executor import ExecResult  # noqa: E402
-from freefall.clock import SessionClock  # noqa: E402
-from freefall.safety.gate import SafetyGate  # noqa: E402
-from freefall.safety.killswitch import KillSwitch  # noqa: E402
-from freefall.tasks import TaskStore  # noqa: E402
-from freefall.types import Frame as VendoredFrame  # noqa: E402
+vendored_brain = pytest.importorskip("vendored.brain.loop")
+from vendored.act.events import HeldState  # noqa: E402
+from vendored.act.executor import ExecResult  # noqa: E402
+from vendored.clock import SessionClock  # noqa: E402
+from vendored.safety.gate import SafetyGate  # noqa: E402
+from vendored.safety.killswitch import KillSwitch  # noqa: E402
+from vendored.tasks import TaskStore  # noqa: E402
+from vendored.types import Frame as VendoredFrame  # noqa: E402
 
 Brain = vendored_brain.Brain
 BrainConfig = vendored_brain.BrainConfig

@@ -7,12 +7,12 @@ by hand - run the script with `--write`.
 | | files | lines |
 |---|---|---|
 | ours: drishti (python) | 88 | 14521 |
-| vendored: freefall brain (python) | 94 | 19612 |
-| vendored: freefall clients (rust) | 59 | 13273 |
+| vendored: upstream brain (python) | 94 | 19612 |
+| vendored: upstream clients (rust) | 59 | 13273 |
 
 ours 14521 lines, vendored 32885 lines, 30.6% ours
 
-The vendored engine is freefall's Python brain plus its Rust clients. Both have to
+The vendored engine is the upstream Python brain plus its Rust clients. Both have to
 be replaced for the engine to be ours, so both are in the denominator. The ratio
 only moves when a vendored module is replaced by ours, and the commit that does it
 deletes the vendored file in the same change.

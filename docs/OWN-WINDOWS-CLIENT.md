@@ -17,7 +17,7 @@ One process, one language, no Rust:
 | UIA tree | `comtypes` against UIAutomationCore, cached properties, control view, password values never read | 400 |
 | Drive input | `SendInput` via ctypes, per-monitor DPI v2, virtual-desktop normalisation | 250 |
 | Background input | UIA Invoke/SetValue first, PostMessage second, focus never stolen | 250 |
-| Protocol | WebSocket client speaking `protocol/freefall-protocol.v1.json` | 300 |
+| Protocol | WebSocket client speaking `protocol/drishti-protocol.v1.json` | 300 |
 | Indicator | already written (`drishti/indicator.py`) | 0 |
 | Packaging | PyInstaller one-folder build, no installer needed | 60 |
 

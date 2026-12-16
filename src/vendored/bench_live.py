@@ -326,7 +326,7 @@ class Bench:
         timeout_s: float,
         client: str = "headless",
     ) -> RunResult:
-        import freefall.server.session as session_mod
+        import vendored.server.session as session_mod
 
         from .telemetry import Telemetry, read_run
 
@@ -620,7 +620,7 @@ async def bench_live(args, cfg: Config) -> int:
     fixture = Path(args.fixture or root / "app/build/FixtureApp.app")
     for p in (freefall, fixture):
         if not p.exists():
-            print(f"missing {p}: build with `FREEFALL_CONFIG=debug app/scripts/bundle.sh`")
+            print(f"missing {p}: build with `DRISHTI_CONFIG=debug app/scripts/bundle.sh`")
             return 2
     clients = [c.strip() for c in getattr(args, "clients", "headless").split(",") if c.strip()]
     if unknown := [c for c in clients if c not in CLIENTS]:

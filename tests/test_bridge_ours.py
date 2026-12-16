@@ -14,9 +14,9 @@ import pytest
 from PIL import Image
 
 from drishti.engine import bridge as ours
-from freefall.commands import Command, parse_line
-from freefall.server import dispatch as vendored_dispatch
-from freefall.types import Frame
+from vendored.commands import Command, parse_line
+from vendored.server import dispatch as vendored_dispatch
+from vendored.types import Frame
 
 VENDORED = vendored_dispatch
 

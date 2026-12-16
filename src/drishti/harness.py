@@ -1,6 +1,6 @@
 """A client that exists only to prove the brain works.
 
-It speaks the vendored protocol (`protocol/freefall-protocol.v1.json`) over
+It speaks the vendored protocol (`protocol/drishti-protocol.v1.json`) over
 loopback WebSocket and does what a real client does: create a session, stream
 frames, hand over an instruction, answer the commands the brain sends back, and
 report what the brain said. It runs on Linux with no screen and no Windows, so

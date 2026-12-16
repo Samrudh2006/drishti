@@ -7,7 +7,7 @@ per-package numbers below are raw `wc -l` and include comments, so they read
 slightly higher than the ratio's total.
 
 Ours today: 14,655 lines in `src/drishti`. Vendored: 32,885 lines - 23,463 of
-Python in `src/freefall` and 13,273 of Rust in `clients/`. 30.8% ours.
+Python in `src/vendored` and 13,273 of Rust in `clients/`. 30.8% ours.
 
 ## What is vendored, what it does, and what we have
 
@@ -77,11 +77,11 @@ delete a vendored file in a commit that has not already made ours live.
 Has to change, because it is the product's name rather than a credit:
 
 - the package name `freefall` and every import of it;
-- `~/.config/freefall/config.toml` and the `FREEFALL_*` environment variables;
+- `~/.config/drishti/config.toml` and the `DRISHTI_*` environment variables;
 - the binary name `freefall-windows` and the MSI that installs it;
-- `protocol/freefall-protocol.v1.json` (the schema can stay, its filename should
+- `protocol/drishti-protocol.v1.json` (the schema can stay, its filename should
   not carry their name once it is ours to own);
-- `README-freefall.md`, `PINNED.txt` (once nothing is pinned), and the
+- `README-vendored.md`, `PINNED.txt` (once nothing is pinned), and the
   `docs/` references to their tree;
 - the pill's own window class and titles are already ours.
 

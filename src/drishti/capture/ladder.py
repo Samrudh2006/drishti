@@ -30,7 +30,7 @@ from typing import Callable, Protocol, Sequence, runtime_checkable
 
 from PIL import Image
 
-from freefall.capture.gate import downscale
+from vendored.capture.gate import downscale
 
 # One pixel at or below this luma counts as black when measuring a frame.
 BLACK_LEVEL = 8

@@ -57,7 +57,7 @@ Two things `run.bat` does not do: it sets no keys, and it does not check that po
 - **Chrome or Edge** if you want it to drive a browser.
 - No Rust toolchain. The client comes as a prebuilt installer.
 
-Keys live in the environment, never in a config file. To change the provider or the speech model, put your own `~/.config/freefall/config.toml` in place rather than editing anything in the tree.
+Keys live in the environment, never in a config file. To change the provider or the speech model, put your own `~/.config/drishti/config.toml` in place rather than editing anything in the tree.
 
 ## What it does not do yet
 

@@ -277,9 +277,9 @@ KEY_ENV_FOR = {
 }
 
 # Freefall.app: provider names in Settings -> brain vendor. Keys live in the
-# login Keychain (service ai.freefall.app, account = env var name) and reach
+# login Keychain (service ai.vendored.app, account = env var name) and reach
 # only the brain the app starts, as that process's environment.
-APP_ID = "ai.freefall.app"
+APP_ID = "ai.vendored.app"
 APP_PROVIDERS = {
     "openrouter": "openrouter",
     "openai": "openai",
@@ -293,11 +293,11 @@ APP_PROVIDERS = {
 }
 # Set by Freefall.app on the brain it starts: the key env var names it supplied
 # from the Keychain (names only, never values). Present = the app started us.
-APP_KEYS_ENV = "FREEFALL_APP_KEYS"
+APP_KEYS_ENV = "DRISHTI_APP_KEYS"
 
 
 def app_keychain_service() -> str:
-    return os.environ.get("FREEFALL_KEYCHAIN_SERVICE") or APP_ID
+    return os.environ.get("DRISHTI_KEYCHAIN_SERVICE") or APP_ID
 
 
 def _run_quiet(argv: list[str]):
@@ -487,7 +487,7 @@ def doctor_notes(cfg: Config) -> list[str]:
 def pointer_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     """(status line, fix or None) for the pointer lane. Sends no frames."""
     if not cfg.pointer or cfg.pointer.strip().lower() in ("off", "none"):
-        return "off (optional: FREEFALL_POINTER=dexter and FREEFALL_DEXTER_URL=ws://host:port/ws)", None
+        return "off (optional: DRISHTI_POINTER=dexter and DRISHTI_DEXTER_URL=ws://host:port/ws)", None
     from .point import PointerError, pointer_url
     from .point.dexter import cleartext_remote
     from .point.dexter import probe as dexter_probe
@@ -501,8 +501,8 @@ def pointer_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     except PointerError as exc:
         return f"NOT REACHABLE: {exc}", (
             f"The pointer lane is on but no dexter-server answers at {url}. Start one (on a Mac: "
-            "dexter-server serve --host 127.0.0.1 --port 8770 --device mlx), fix FREEFALL_DEXTER_URL, "
-            "or unset FREEFALL_POINTER."
+            "dexter-server serve --host 127.0.0.1 --port 8770 --device mlx), fix DRISHTI_DEXTER_URL, "
+            "or unset DRISHTI_POINTER."
         )
     line = f"{url} ok, {status}"
     if cleartext_remote(url):
@@ -543,7 +543,7 @@ def voice_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     if status.startswith("REFUSED"):
         return line, (
             f"The local speech-to-text URL is not on this Mac ({base}). Set "
-            "FREEFALL_WHISPER_LOCAL_BASE_URL=http://127.0.0.1:8178/v1."
+            "DRISHTI_WHISPER_LOCAL_BASE_URL=http://127.0.0.1:8178/v1."
         )
     return line, (
         f"Voice is set to stay on this Mac, but no local Whisper server answers at {base}. "
@@ -1324,7 +1324,7 @@ def build_parser() -> argparse.ArgumentParser:
     mcp.set_defaults(func=cmd_mcp)
     from .update import add_parser as add_update_parser
 
-    add_update_parser(sub)  # freefall update check|download (design: src/freefall/update.py)
+    add_update_parser(sub)  # freefall update check|download (design: src/vendored/update.py)
 
     notes = sub.add_parser("notes", help="per-app notes: instructions the model follows in one app only")
     notes.add_argument("--config", help="TOML config path")
@@ -1538,7 +1538,7 @@ def cmd_serve(args):
     print(interpreter_line(), flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
-    if os.environ.get("FREEFALL_EXIT_WITH_APP") == "1":
+    if os.environ.get("DRISHTI_EXIT_WITH_APP") == "1":
         exit_with_app()
     from .audio import local_speech
 

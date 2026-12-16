@@ -9,11 +9,11 @@ import pytest
 
 from drishti.engine.adapter import OurBrain, Result
 
-vendored_brain = pytest.importorskip("freefall.brain.loop")
-from freefall.clock import SessionClock  # noqa: E402
-from freefall.safety.gate import SafetyGate  # noqa: E402
-from freefall.safety.killswitch import KillSwitch  # noqa: E402
-from freefall.tasks import TaskStore  # noqa: E402
+vendored_brain = pytest.importorskip("vendored.brain.loop")
+from vendored.clock import SessionClock  # noqa: E402
+from vendored.safety.gate import SafetyGate  # noqa: E402
+from vendored.safety.killswitch import KillSwitch  # noqa: E402
+from vendored.tasks import TaskStore  # noqa: E402
 
 from tests.test_engine_vendored_parity import (  # noqa: E402
     Brain,
@@ -193,7 +193,7 @@ def test_the_args_match_the_shape() -> None:
 
 def test_the_provider_is_given_message_objects_not_dicts() -> None:
     """A dict here failed the first real run: "dict object has no attribute role"."""
-    from freefall.types import Message
+    from vendored.types import Message
 
     seen: list[object] = []
 

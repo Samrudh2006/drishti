@@ -11,7 +11,7 @@ from .base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpe
 
 __all__ = ["get_provider", "VENDORS", "Provider", "Message", "Frame", "ToolSpec", "StreamTiming", "ProviderError"]
 
-# vendor alias -> module name inside freefall.providers
+# vendor alias -> module name inside vendored.providers
 VENDORS: dict[str, str] = {
     "openai": "openai_responses",
     "openai-responses": "openai_responses",

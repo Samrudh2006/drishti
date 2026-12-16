@@ -32,7 +32,7 @@ def _cmd_make(args: argparse.Namespace) -> int:
 def _screen_runner(instruction: str) -> dict[str, Any]:
     """Hand one goal to the vendored engine's task runner when it is available."""
     try:
-        from freefall.tasks.routines import run_task  # type: ignore
+        from vendored.tasks.routines import run_task  # type: ignore
     except Exception:
         return {
             "ok": False,
@@ -87,7 +87,7 @@ def _cmd_do(args: argparse.Namespace) -> int:
     from .scheduler import Scheduler
 
     try:
-        from freefall.tasks import TaskStore
+        from vendored.tasks import TaskStore
     except Exception as exc:
         print(f"the engine's task store is not importable: {exc}")
         return 1
@@ -161,7 +161,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     checks.append(("python", sys.version_info >= (3, 11), sys.version.split()[0]))
     try:
-        import freefall  # noqa: F401
+        import vendored  # noqa: F401
 
         engine = True
         detail = "vendored engine imports"
@@ -216,8 +216,8 @@ def _cmd_status(args: argparse.Namespace) -> int:
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Run the brain the Windows client talks to, over loopback WebSocket."""
     try:
-        from freefall.config import Config
-        from freefall.server import Hub, ws_logger
+        from vendored.config import Config
+        from vendored.server import Hub, ws_logger
         from websockets.asyncio.server import serve
     except Exception as exc:
         print(f"the engine is not importable here: {exc}")

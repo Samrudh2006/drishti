@@ -42,7 +42,7 @@ def enabled(config: Any) -> bool:
 
 
 def known_verbs() -> set[str]:
-    from freefall.commands import VERBS
+    from vendored.commands import VERBS
 
     return set(VERBS)
 

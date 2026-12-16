@@ -19,11 +19,11 @@ from drishti.engine.provider import anthropic as ours_anthropic
 from drishti.engine.provider import gemini as ours_gemini
 from drishti.engine.provider import openai as ours_openai
 from drishti.engine.provider import wire as ours_wire
-from freefall.providers import _http as vendored_http
-from freefall.providers.anthropic import AnthropicProvider as VendoredAnthropic
-from freefall.providers.gemini import GeminiProvider as VendoredGemini
-from freefall.providers.openai_compatible import OpenAICompatibleProvider as VendoredChat
-from freefall.types import Frame, Message
+from vendored.providers import _http as vendored_http
+from vendored.providers.anthropic import AnthropicProvider as VendoredAnthropic
+from vendored.providers.gemini import GeminiProvider as VendoredGemini
+from vendored.providers.openai_compatible import OpenAICompatibleProvider as VendoredChat
+from vendored.types import Frame, Message
 
 
 def frames() -> list[Frame]:
@@ -70,7 +70,7 @@ def collect(
 
 def test_chat_body_matches() -> None:
     got = ours_openai.body("qwen3-vl:8b", messages(), frames(), 600)
-    want = __import__("freefall.providers.openai_compatible", fromlist=["build_payload"]).build_payload(
+    want = __import__("vendored.providers.openai_compatible", fromlist=["build_payload"]).build_payload(
         "qwen3-vl:8b", messages(), frames(), 600
     )
     assert got == want
@@ -78,14 +78,14 @@ def test_chat_body_matches() -> None:
 
 def test_anthropic_body_matches() -> None:
     got = ours_anthropic.body("claude-x", messages(), frames(), 600)
-    want = __import__("freefall.providers.anthropic", fromlist=["build_payload"]).build_payload(
+    want = __import__("vendored.providers.anthropic", fromlist=["build_payload"]).build_payload(
         "claude-x", messages(), frames(), 600
     )
     assert got == want
 
 
 def test_gemini_body_matches() -> None:
-    from freefall.providers.gemini import build_payload, default_thinking
+    from vendored.providers.gemini import build_payload, default_thinking
 
     thinking = default_thinking("gemini-2.5-flash")
     got = ours_gemini.body(messages(), frames(), 600, ours_gemini.lowest_thinking("gemini-2.5-flash"))
@@ -96,13 +96,13 @@ def test_gemini_body_matches() -> None:
     "model", ["gemini-2.5-flash", "gemini-3.1-flash", "gemini-3.8-flash", "gemini-4.0-flash", "gemini-2.5-pro"]
 )
 def test_gemini_thinking_choice_matches(model: str) -> None:
-    from freefall.providers.gemini import default_thinking
+    from vendored.providers.gemini import default_thinking
 
     assert ours_gemini.lowest_thinking(model) == default_thinking(model)
 
 
 def test_coordinate_space_matches() -> None:
-    from freefall.commands import model_space
+    from vendored.commands import model_space
 
     for model in ("qwen3-vl:8b", "gemini-2.5-flash", "gpt-6", "qwen2.5-vl-72b"):
         assert ours_openai.coordinate_space(model) == model_space(model)
@@ -212,7 +212,7 @@ def test_http_error_text_matches(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch,
             ours_wire,
         )
-    from freefall.providers.base import ProviderError as VendoredError
+    from vendored.providers.base import ProviderError as VendoredError
 
     with pytest.raises(VendoredError) as theirs:
         collect(
@@ -235,7 +235,7 @@ def test_truncated_anthropic_stream_matches(monkeypatch: pytest.MonkeyPatch) -> 
             monkeypatch,
             ours_wire,
         )
-    from freefall.providers.base import ProviderError as VendoredError
+    from vendored.providers.base import ProviderError as VendoredError
 
     with pytest.raises(VendoredError) as theirs:
         collect(VendoredAnthropic("c", "k", "https://api.anthropic.com/v1"), transport, monkeypatch, vendored_http)
@@ -263,8 +263,8 @@ def test_ours_is_off_until_asked(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_tree_builds_ours_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     """The seam: the vendored registry is the only place the tree asks for a provider."""
-    from freefall.providers import get_provider
-    from freefall.providers.anthropic import AnthropicProvider as Vendored
+    from vendored.providers import get_provider
+    from vendored.providers.anthropic import AnthropicProvider as Vendored
 
     monkeypatch.delenv("DRISHTI_PROVIDERS", raising=False)
     assert type(get_provider("anthropic:claude-x")) is Vendored

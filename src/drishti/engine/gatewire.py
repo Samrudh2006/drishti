@@ -16,8 +16,8 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from freefall.commands import describe_command
-from freefall.safety.gate import MODIFIER_KEYS, SafetyGate
+from vendored.commands import describe_command
+from vendored.safety.gate import MODIFIER_KEYS, SafetyGate
 
 __all__ = ["ClientGate", "reported_keys"]
 

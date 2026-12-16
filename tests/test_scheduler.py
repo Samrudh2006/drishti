@@ -6,7 +6,7 @@ import pytest
 
 from drishti.scheduler import Scheduler
 
-from freefall.tasks import TaskStore
+from vendored.tasks import TaskStore
 
 
 @pytest.fixture()

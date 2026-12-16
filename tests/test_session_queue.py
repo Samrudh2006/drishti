@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from freefall.config import Config
-from freefall.server.session import Session
+from vendored.config import Config
+from vendored.server.session import Session
 
 
 @pytest.fixture()

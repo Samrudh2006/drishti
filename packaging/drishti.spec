@@ -1,6 +1,6 @@
 # PyInstaller one-folder build of the Drishti brain.
 #   pyinstaller packaging/drishti.spec
-# The Windows screen client is a separate process (the vendored freefall MSI).
+# The Windows screen client is a separate process (a prebuilt client binary).
 
 block_cipher = None
 
@@ -10,10 +10,10 @@ a = Analysis(
     binaries=[],
     datas=[],
     hiddenimports=[
-        "freefall",
-        "freefall.server",
-        "freefall.providers",
-        "freefall.decide",
+        "vendored",
+        "vendored.server",
+        "vendored.providers",
+        "vendored.decide",
         "websockets",
         "websockets.asyncio.server",
         "PIL",

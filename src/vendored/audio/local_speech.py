@@ -168,7 +168,7 @@ def is_local(spec: str) -> bool:
 
 
 def models_root() -> Path:
-    root = os.environ.get("FREEFALL_MODELS_DIR")
+    root = os.environ.get("DRISHTI_MODELS_DIR")
     if root:
         return Path(root).expanduser()
     if sys.platform == "darwin":
@@ -305,7 +305,7 @@ def remove(spec: str) -> None:
 
 def language(supported: tuple[str, ...]) -> str:
     """The user's first preferred language the model knows, else its first."""
-    wanted = [os.environ.get("FREEFALL_SPEECH_LANGUAGE", "")]
+    wanted = [os.environ.get("DRISHTI_SPEECH_LANGUAGE", "")]
     if sys.platform == "darwin":
         try:
             from Foundation import NSLocale

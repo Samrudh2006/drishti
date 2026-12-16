@@ -7,7 +7,7 @@ deltas as soon as they arrive and never buffer the whole reply.
 Adapter conventions (all providers, including the OpenAI ones):
 
 - Module exposes `create(model: str, config) -> Provider`. `config` is an
-  `freefall.config.Config`; use `config.api_key(vendor)` and
+  `vendored.config.Config`; use `config.api_key(vendor)` and
   `config.base_url(vendor)` instead of reading env vars directly.
 - Set `self.timing` (a `StreamTiming`) at the start of every `stream()` call so
   the brain can split transport time from inference time. Optional: the brain
@@ -36,7 +36,7 @@ __all__ = [
 
 class ProviderError(RuntimeError):
     """Raised for HTTP or protocol errors. The message is scrubbed of
-    configured keys and token shapes (`freefall.redact`) as a backstop;
+    configured keys and token shapes (`vendored.redact`) as a backstop;
     adapters should still never put a key in it."""
 
     def __init__(self, *args: object) -> None:
