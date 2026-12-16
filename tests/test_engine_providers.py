@@ -2245,9 +2245,11 @@ def test_a_posix_system_without_uids_trusts_nothing(monkeypatch: pytest.MonkeyPa
 
 def test_the_windows_check_fails_closed_where_it_cannot_run() -> None:
     """Off Windows the ACL API is not there; the answer is no, never an exception
-    and never a yes."""
+    and never a yes, and the account of the refusal says why."""
     chatgpt = mod("chatgpt")
     assert chatgpt._windows_safe_owner(Path("/bin/sh")) is False
+    assert "could not be made" in chatgpt.last_refusal()
+    assert "could not be made" in chatgpt.acl_report("/bin/sh")
 
 
 def test_the_owner_check_is_the_acl_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2260,13 +2262,59 @@ def test_the_owner_check_is_the_acl_on_windows(monkeypatch: pytest.MonkeyPatch) 
     assert chatgpt.ownership_issue() is None
 
 
+USER_SID = "S-1-5-21-1-2-3-1001"
+ALLOWED = {"S-1-5-18", "S-1-5-32-544", USER_SID}
+
+
+def test_the_trust_decision_accepts_an_owner_nobody_else_may_touch() -> None:
+    judge = mod("chatgpt").judge_acl
+    assert judge("S-1-5-18", [], ALLOWED)[0] is True
+    assert judge(USER_SID, [(0, 0, 0x00000001, "S-1-1-0")], ALLOWED)[0] is True  # Everyone: read
+
+
+def test_the_trust_decision_refuses_an_owner_outside_the_set() -> None:
+    trusted, lines = mod("chatgpt").judge_acl("S-1-5-21-9-9-9-1002", [], ALLOWED)
+    assert trusted is False
+    assert "S-1-5-21-9-9-9-1002" in lines[0]
+
+
+def test_the_trust_decision_names_the_entry_that_grants_a_stranger_write() -> None:
+    trusted, lines = mod("chatgpt").judge_acl(USER_SID, [(0, 0, 0x00000002, "S-1-1-0")], ALLOWED)
+    assert trusted is False
+    assert "S-1-1-0" in lines[-1] and "write-data" in lines[-1]
+
+
+def test_an_entry_inherited_for_children_only_does_not_count() -> None:
+    """The runner's own temp folder carries CREATOR OWNER inherited for children
+    only, which grants nothing on the file itself."""
+    judge = mod("chatgpt").judge_acl
+    assert judge(USER_SID, [(0, 0x08, 0x1F01FF, "S-1-3-0")], ALLOWED)[0] is True
+    # And when it does apply to this object, it names the owner, who is trusted.
+    assert judge(USER_SID, [(0, 0, 0x1F01FF, "S-1-3-0")], ALLOWED)[0] is True
+
+
+def test_an_entry_inherited_for_the_other_kind_of_object_does_not_count() -> None:
+    """A file does not inherit an entry marked for containers, nor a folder one
+    marked for files: the flags say which objects the entry reaches."""
+    judge = mod("chatgpt").judge_acl
+    container_entry = (0, 0x02, 0x00000004, "S-1-5-11")  # Authenticated Users: append, containers only
+    assert judge(USER_SID, [container_entry], ALLOWED, is_dir=False)[0] is True
+    assert judge(USER_SID, [container_entry], ALLOWED, is_dir=True)[0] is False
+
+
+def test_a_denial_grants_nothing_and_an_object_entry_is_not_read() -> None:
+    judge = mod("chatgpt").judge_acl
+    assert judge(USER_SID, [(1, 0, 0x00000002, "S-1-1-0")], ALLOWED)[0] is True
+    assert judge(USER_SID, [(4, 0, 0x00000002, "")], ALLOWED)[0] is False
+
+
 @WINDOWS
 @pytest.mark.windows
 def test_windows_trusts_a_program_only_this_user_can_replace(tmp_path: Path) -> None:
     chatgpt = mod("chatgpt")
     binary = tmp_path / "codex.exe"
     binary.write_bytes(b"MZ")
-    assert chatgpt.trusted_executable(str(binary)) == str(binary)
+    assert chatgpt.trusted_executable(str(binary)) == str(binary), chatgpt.acl_report(binary)
 
 
 @WINDOWS
@@ -2279,7 +2327,8 @@ def test_windows_refuses_a_program_everyone_may_replace(tmp_path: Path) -> None:
     binary = tmp_path / "codex.exe"
     binary.write_bytes(b"MZ")
     subprocess.run(["icacls", str(binary), "/grant", "*S-1-1-0:(W)"], check=True, capture_output=True)
-    assert chatgpt.trusted_executable(str(binary)) is None
+    assert chatgpt.trusted_executable(str(binary)) is None, chatgpt.acl_report(binary)
+    assert "S-1-1-0" in chatgpt.acl_report(binary)
 
 
 def test_the_codex_environment_keeps_what_it_needs_and_no_keys(tmp_path: Path) -> None:
@@ -2302,6 +2351,7 @@ def test_the_codex_environment_keeps_what_it_needs_and_no_keys(tmp_path: Path) -
     assert "GEMINI_API_KEY" not in child
     assert "SOMETHING_ELSE" not in child
     # The folder Codex was found in comes first, so its own `#!/usr/bin/env node` resolves.
+    assert child["PATH"], f"no trusted folder kept: {chatgpt.acl_report(tmp_path)}"
     assert child["PATH"].split(os.pathsep)[0] == str(tmp_path)
 
 
@@ -2579,4 +2629,4 @@ def test_the_chatgpt_create_puts_its_work_folder_under_our_name() -> None:
         data_dir = "/tmp/drishti-data"
         codex_effort = "low"
 
-    assert chatgpt.create("gpt-5", Configured()).workdir == "/tmp/drishti-data/chatgpt-workdir"
+    assert chatgpt.create("gpt-5", Configured()).workdir == str(Path("/tmp/drishti-data") / "chatgpt-workdir")
