@@ -156,12 +156,24 @@ def test_a_title_shaped_instruction_goes_to_the_screen_when_a_window_is_in_front
     assert names_a_window("type hello into Notepad")
 
 
-def test_the_same_instruction_with_nothing_in_front_builds_the_file(tmp_path: Path) -> None:
-    """No window, no evidence, and building the file is the right answer."""
+def test_a_screen_verb_with_nothing_in_front_is_refused_in_words_and_builds_nothing(tmp_path: Path) -> None:
+    """No window to type into: say so and stop. A file nobody asked for is the wrong answer."""
+    from drishti.engine.session import NO_SCREEN_SAID
+
     brain = brain_for(tmp_path, NoClient())
-    built = asyncio.run(brain.direct_artifact("type release notes, first draft"))
-    assert built is not None and built.status == "error"  # built, but nobody was told
-    assert list(tmp_path.glob("*.md")), "the file was not built"
+    out = asyncio.run(brain.run("type release notes, first draft"))
+    assert out.status == "error" and out.summary == NO_SCREEN_SAID
+    assert not list(tmp_path.glob("*")), "something was built for a request to type"
+    assert NO_SCREEN_SAID in brain.said
+
+
+def test_a_screen_verb_is_decided_by_the_verb_not_the_shape() -> None:
+    from drishti.engine.session import asks_for_the_screen
+
+    for task in ("type release notes, first draft", "Enter the date", "fill in the form", "write into the box hello"):
+        assert asks_for_the_screen(task), task
+    for task in ("draft release notes", "write a document about hygiene", "make a note file", "open Notepad"):
+        assert not asks_for_the_screen(task), task
 
 
 def test_an_instant_command_with_a_working_client_reaches_it() -> None:
