@@ -108,6 +108,7 @@
       <a href="#what">What it does</a>
       <a href="#limits">Limits</a>
       <a href="#install">Install</a>
+      <a href="#questions">Questions</a>
       <a class="nav__star" href="https://github.com/Samrudh2006/drishti" hidden>
         <span data-stars></span>
       </a>
@@ -384,10 +385,44 @@
   </section>
 
   <!-- ============ 02 how it decides ============ -->
+  <!-- ============ 02 who it is for ============ -->
+  <section class="section" id="who">
+    <div class="wrap">
+      <div class="sechead">
+        <p class="label"><b>02</b> Who it is for</p>
+        <h2>For the people who cannot just click the thing.</h2>
+        <p class="sechead__lede">Drishti exists because a pointer and a keyboard are not the only way, and for some people they are not a way at all. Each of these is a real path in the code, with its own status, because finding out after installing is not a fair thing to ask.</p>
+      </div>
+
+      <div class="who">
+        <div class="who__item">
+          <h3>If landing a pointer on the right control is the hard part</h3>
+          <p>You say what you want in a sentence. It reads the window, lists the controls by name, and clicks the one you named, so the target is a word instead of a 20-pixel box.</p>
+          <p class="who__status"><svg class="state state--ok" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.4" fill="currentColor" stroke="none"/><path d="M3.9 6.7 5.7 8.5l3.4-3.7" stroke="var(--state-tick)" stroke-width="1.5"/></svg><span> The name-based path is written and tested, against real Chrome and against fakes for Windows. The Windows client has not had its first run.</span></p>
+        </div>
+        <div class="who__item">
+          <h3>If a menu is easier to describe than to navigate</h3>
+          <p>Hold Ctrl+Alt+Space, say it once, and read the plan before anything moves. Dry run is the default, so the first few times it tells you what it would click and clicks nothing.</p>
+          <p class="who__status"><svg class="state state--wait" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M6.5 4.2v3.1" stroke-width="1.5"/></svg><span> Dry run and the pill are written. The screen client that puts the pill on a real display has not run on Windows yet.</span></p>
+        </div>
+        <div class="who__item">
+          <h3>If typing hurts, or the answer has to be a document</h3>
+          <p>Ask for the file instead of the click. It builds it on your machine and nothing opens on screen: <code>drishti make "a report about the launch" --format docx</code>.</p>
+          <p class="who__status"><svg class="state state--ok" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.4" fill="currentColor" stroke="none"/><path d="M3.9 6.7 5.7 8.5l3.4-3.7" stroke="var(--state-tick)" stroke-width="1.5"/></svg><span> Proven: the brain and the file builder are what the 502 collected tests cover, 497 passing.</span></p>
+        </div>
+        <div class="who__item">
+          <h3>If you speak Telugu</h3>
+          <p>Then this is the section that has to be blunt: the recogniser that handles Telugu is not written. A Telugu sentence does not work today, and the page will not pretend otherwise until it does.</p>
+          <p class="who__status"><svg class="state state--no" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M4.2 6.5h4.6" stroke-width="1.5"/></svg><span> Not written. English and Hindi come through; Telugu falls back to the model and gets it wrong. <a href="#limits">The limits are listed here.</a></span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="section section--sunk" id="how">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>02</b> How it decides where to click</p>
+        <p class="label"><b>03</b> How it decides where to click</p>
         <h2>It clicks a name, not a pixel.</h2>
         <p class="sechead__lede">Every other agent we looked at clicks a coordinate, which means a misheard word becomes a click in the wrong place. Here the model answers with a number from a list of the controls actually on screen, and the action is checked against that control before it runs.</p>
       </div>
@@ -468,7 +503,7 @@
   <section class="section" id="limits">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>03</b> What it won't do yet</p>
+        <p class="label"><b>04</b> What it won't do yet</p>
         <h2>The limits are the reason to believe the rest.</h2>
         <p class="sechead__lede">Nothing on this page is a benchmark, a review or a count of users. These are the things that are not finished, written the way the repository writes them.</p>
       </div>
@@ -514,7 +549,7 @@
   <section class="section section--sunk" id="privacy">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>04</b> What leaves your machine</p>
+        <p class="label"><b>05</b> What leaves your machine</p>
         <h2>One setting decides it: which model you picked.</h2>
       </div>
 
@@ -538,7 +573,7 @@
     <div class="cta">
       <div class="wrap cta__in">
         <div class="cta__text">
-          <p class="label"><b>05</b> Install</p>
+          <p class="label"><b>06</b> Install</p>
           <h2>Two prerequisites, then one file.</h2>
           <p class="cta__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
           <p class="creditline creditline--on-cta">Drishti is a layer on the <b>freefall</b> engine. freefall is MIT, vendored at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> credits the projects whose ideas are in it.</p>
@@ -600,7 +635,7 @@
   <section class="section" id="questions">
     <div class="wrap">
       <div class="sechead">
-        <p class="label"><b>06</b> Questions</p>
+        <p class="label"><b>07</b> Questions</p>
         <h2>Short answers, the same ones the code would give.</h2>
       </div>
 
@@ -620,6 +655,14 @@
         <details>
           <summary>Does it work on a Mac?</summary>
           <div><p>No. Windows only for now. The brain runs on Linux, which is how it is tested, but the application is a Windows client.</p></div>
+        </details>
+        <details>
+          <summary>Will it take over my mouse?</summary>
+          <div><p>No. It does not move your pointer. It finds the control by name and sends the action to that control, which is why your pointer and your keyboard focus stay where you left them.</p></div>
+        </details>
+        <details>
+          <summary>How do I stop it?</summary>
+          <div><p>Esc twice, in every mode, including while it is acting. Dry run is the default and clicks nothing at all until you let it act, so the first stop is the one you never need.</p></div>
         </details>
         <details>
           <summary>What happens to my screen?</summary>

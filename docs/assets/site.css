@@ -107,7 +107,7 @@
   --bg-raised: var(--ink-700);
   --fg: var(--cream-100);
   --fg-muted: #a7aebc;
-  --fg-faint: #6f7788;
+  --fg-faint: #858e9f;
   --line: rgba(251, 241, 222, 0.14);
   --line-strong: rgba(251, 241, 222, 0.28);
   --accent: var(--cream-300);
@@ -158,6 +158,23 @@
   --cta-fg-2: var(--ink-600);
   --cta-fg-3: var(--ink-500);
   --cta-line: rgba(21, 27, 43, 0.35);
+
+  /* Four roles. One: warm accent, action (marigold, above). Two: cool accent,
+     surfaces the product owns, never body text. Three: status, one colour per
+     state, always paired with a shape. Four: everything else, ink and cream
+     tints. The defaults below are ink tints, so the shipped page is unchanged
+     until a palette is chosen. */
+  /* Shipped: teal base. A deep desaturated teal for surfaces the product
+     owns, so the cool role reads as a second colour rather than a shade of
+     ink. Status colours sit under it: a muted green, a muted amber, and a
+     neutral grey for absence. */
+  --cool-surface: #0e1f1e;
+  --cool-surface-2: #102423;
+  --cool-line: #3a6660;
+  --status-ok: #5fa88a;
+  --status-wait: #c99a5b;
+  --status-no: #8a90a0;
+  --state-tick: #102423;
 }
 
 /* Dark is the same tokens, inverted: ink becomes the ground, cream the text,
@@ -1068,16 +1085,16 @@ svg {
 }
 
 .dot--ok {
-  background: var(--ok);
+  background: var(--status-ok);
 }
 
 .dot--wait {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--fg-muted);
+  box-shadow: inset 0 0 0 1.5px var(--status-wait);
 }
 
 .dot--no {
-  background: var(--bad);
+  background: var(--status-no);
 }
 
 /* ---------- sections ---------- */
@@ -1088,7 +1105,7 @@ svg {
 }
 
 .section--sunk {
-  background: var(--bg-sunk);
+  background: var(--cool-surface-2);
 }
 
 .sechead {
@@ -2107,11 +2124,11 @@ svg {
    rather than ruled. Three places use the step, and the hairlines they replace
    are gone. */
 .section--sunk {
-  background: var(--bg-sunk);
+  background: var(--cool-surface-2);
 }
 
 .proof {
-  background: var(--bg-sunk);
+  background: var(--cool-surface-2);
   border-block: 0;
 }
 
@@ -2133,16 +2150,16 @@ svg {
 }
 
 .state--ok {
-  color: var(--ok);
+  color: var(--status-ok);
 }
 
 .state--wait {
-  color: var(--fg-muted);
+  color: var(--status-wait);
   stroke-dasharray: 2.4 2;
 }
 
 .state--no {
-  color: var(--bad);
+  color: var(--status-no);
 }
 
 .proof__item dt {
@@ -2222,8 +2239,8 @@ html.js [data-reveal].is-in {
    directly under the status strip. They were buried in a note at the
    bottom of the page. */
 .band {
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-sunk);
+  border-bottom: 1px solid var(--cool-line);
+  background: var(--cool-surface-2);
 }
 
 .band__row {
@@ -2259,7 +2276,7 @@ html.js [data-reveal].is-in {
 }
 
 .four li {
-  border-top: 1px solid var(--line-strong);
+  border-top: 1px solid var(--cool-line);
   padding-top: var(--s-4);
 }
 
@@ -2300,4 +2317,66 @@ html.js [data-reveal].is-in {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-4);
   }
+}
+
+/* ---------- who it is for ---------- */
+
+.who {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(24px, 3.4vw, 56px);
+}
+
+.who__item {
+  border-top: 1px solid var(--line);
+  padding: clamp(20px, 2.2vw, 28px) 0 clamp(28px, 3vw, 40px);
+}
+
+.who__item h3 {
+  margin: 0 0 var(--s-3);
+  font-size: var(--type-h3);
+  letter-spacing: -0.02em;
+  max-width: 30ch;
+}
+
+.who__item p {
+  margin: 0 0 var(--s-3);
+  font-size: var(--type-small);
+  line-height: 1.6;
+  color: var(--fg-muted);
+  max-width: 52ch;
+}
+
+.who__item code {
+  font-size: 0.92em;
+}
+
+.who__status {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+  margin-top: var(--s-4) !important;
+  color: var(--fg) !important;
+  font-size: var(--type-caption) !important;
+  line-height: 1.5;
+}
+
+.who__status .state {
+  margin-top: 2px;
+}
+
+@media (max-width: 760px) {
+  .who {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the app frame's chrome is a surface the product owns */
+.app {
+  background: var(--cool-surface);
+  border-color: var(--cool-line);
+}
+
+.four__n {
+  color: var(--fg-faint);
 }
