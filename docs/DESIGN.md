@@ -10,7 +10,7 @@ Three brand colours, one product colour, and four surfaces derived from them. No
 |---|---|---|
 | `--ink` | `#151B2B` | the brand's black. Text in daylight, ground at night |
 | `--cream` | `#F7F9FB` | the brand paper token, cooled. Text on ink; never a ground |
-| `--marigold` | `#E9A13B` | the action accent: the install block, the live step, the click |
+| `--marigold` | `#E9A13B` | the action accent: the run band, the live step, the click |
 | `--teal` | `#0E574F` (day) / `#77C9BB` (night) | the proof accent, deepened from the product's own colour for a route that worked |
 | `--bad` (kumkum) | `#B23A28` (day) / `#E47763` (night) | failure, the colour the pill's error state uses |
 | `--ink-950 … --ink-200` | `#0C1119` → `#B9BEC9` | nine steps of the ink, for surfaces and quiet text |
@@ -32,7 +32,7 @@ Depth comes from the step between surfaces, not from the saturation of any one o
 | `--warm` (paper) | `#F8F4EE` | `#221C14` | marigold hue 35 at 42% saturation: the honesty strip, and nothing else |
 | `--bg-raised` (card) | `#FFFFFF` | `#212633` | the lightest surface in both themes: a card always rises |
 
-The repo field in the next section keeps its own tokens and stays the deepest thing on the page in both themes, so the page has one dark moment of its own before the marigold install block.
+The repo field in the next section keeps its own tokens and stays the deepest thing on the page in both themes, so the page has one dark moment of its own before the marigold run band.
 
 ### Semantic tokens
 
@@ -191,8 +191,8 @@ Dark is the default theme. The page ground is the brand ink itself, `#151B2B`; t
 
 Marigold is a surface in exactly two places, and a text colour in one:
 
-1. **The hero action.** The Install button is marigold with ink text, 7.87:1 at 14.5px/600. It is the primary action, so it is the first place colour earns its keep.
-2. **The install band.** One full-bleed marigold block at section 05, carrying the install call to action, the lede and the freefall credit line. Ink on marigold.
+1. **The hero action.** The Source on GitHub button is marigold with ink text, 7.87:1 at 15px/500. It is the primary action, so it is the first place colour earns its keep.
+2. **The run band.** One full-bleed marigold block at section 05, carrying the call to run it from the repository, the lede and the vendored-engine credit line. Ink on marigold.
 3. **The pill's running step** (text, not surface). The plan row that is running turns `#9A5C12` on the cream pill, 7.87:1, and goes back to ink when it completes. The change is driven by the same 11-second loop as the marker, so the row and its marker always agree. This one is kept because it is the cue that makes the phone fold read as the product reacting; it is the first thing to drop if the count must be two.
 
 Everything else warm on the page is cream. The two tokens that used to carry the accent elsewhere were redefined for the ink theme rather than left to drift: `--accent-text` and `--accent-display` are cream steps, and `--accent` is cream too, so no component can leak marigold back in by accident. The proof strip lost its panel background and is one strip with hairlines. The six capability cards lost their boxes and their 1px-gap panel grid; they are separated by a top hairline and column space only.
@@ -204,7 +204,7 @@ Ink theme, sampled from computed styles with the effective background resolved t
 | Pair | Size | Ratio |
 |---|---|---|
 | Cream `#FBF1DE` on ink `#151B2B` (hero lede, proof, limits, card headings) | 14–18px | 15.32 |
-| Ink `#151B2B` on marigold `#E9A13B` (hero Install button) | 14.5px / 600 | 7.87 |
+| Ink `#151B2B` on marigold `#E9A13B` (hero Source on GitHub button) | 15px / 500 | 7.87 |
 | Muted `#A7AEBC` on ink (eyebrow and proof labels, nav) | 11–14.5px | 7.70 |
 | Cream pill `#FBF1DE` with ink text `#151B2B` | 12px | 15.32 |
 | Running step `#9A5C12` on the cream pill | 10.5px | 7.87 |

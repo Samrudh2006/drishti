@@ -2220,7 +2220,7 @@ html.js [data-reveal].is-in {
   }
 }
 
-/* ---------- from the freefall.run comparison ---------- */
+/* ---------- from the reference comparison ---------- */
 
 /* Their optical rule, which we can take without a third weight: tracking
    tightens as the size grows (-0.045em at display, -0.03em at section,
@@ -4824,26 +4824,41 @@ a.skip {
    The frame is hardware only. The picture inside it is the same file, at the
    same region, uncropped, so the caption under it stays true. No browser
    chrome, no panel, no logo on the lid, nothing invented on the screen.
+   What makes it read as a laptop is a lid plus a keyboard deck: one dark
+   plane below the lid, rotated back around the hinge so it recedes, with a
+   recessed keyboard well, a palm rest and a trackpad. No key caps, no
+   bevels, no legends, no ports, no vents.
    ========================================================================== */
 
-.device { position: relative; }
+.device {
+  /* one tilt for the whole deck, rotated around its top edge, which is the
+     lid's bottom edge, so the two meet flush at the hinge */
+  --deck-tilt: 58deg;
+  --deck-persp: 1400px;
+  /* the plane's height before projection; projected it is about 114px */
+  --deck-depth: 190px;
+  /* painted height after projection, so the band grows by exactly this */
+  --deck-painted: 115px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
 
+/* the lid is inset so the deck can project wider than it and still meet it
+   at the hinge */
 .device__lid {
-  padding: 8px 8px 16px;
-  border-radius: 12px 12px 4px 4px;
-  background: linear-gradient(180deg, #2d323b 0%, #23272e 58%, #1a1e24 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 34px 64px -36px rgba(21, 27, 43, 0.6),
-    0 10px 20px -12px rgba(21, 27, 43, 0.35);
+  width: 95.24%;
+  padding: 5px 5px 6px;
+  border-radius: 12px 12px 3px 3px;
+  background: linear-gradient(180deg, #30353f 0%, #262a31 62%, #1d2127 100%);
 }
 
 .device__screen {
   display: block;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 10px;
   background: #0d1117;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
 
 .device__screen img,
@@ -4856,25 +4871,70 @@ a.skip {
   box-shadow: none;
 }
 
-.device__base {
+/* The deck. The container reserves exactly the painted height so nothing
+   below it moves, while the plane itself is taller and hangs out of it. */
+.device__deck {
   position: relative;
-  height: 12px;
-  margin: 0;
-  border-radius: 0 0 9px 9px;
-  background: linear-gradient(180deg, #272c34 0%, #191d23 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 20px 30px -20px rgba(21, 27, 43, 0.5);
+  width: 100%;
+  height: var(--deck-painted);
+  margin-top: -1px;
+  perspective: var(--deck-persp);
+  perspective-origin: 50% 0%;
 }
 
-.device__base::before {
-  content: "";
+.device__deck-face {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 95.24%;
+  height: var(--deck-depth);
+  transform: translateX(-50%) rotateX(var(--deck-tilt));
+  transform-origin: 50% 0%;
+  overflow: hidden;
+  border-radius: 0 0 10px 10px;
+  /* darker at the hinge where the lid shadows it, catching light at the front */
+  background: linear-gradient(180deg, #171b20 0%, #1e2229 26%, #262b33 72%, #2d323b 100%);
+  /* the fold itself, and a soft contact shadow past the front edge */
+  box-shadow:
+    inset 0 5px 9px -5px rgba(0, 0, 0, 0.55),
+    0 14px 22px -14px rgba(21, 27, 43, 0.4);
+}
+
+/* the recessed well the keys sit in */
+.device__keys {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  top: 6%;
+  height: 64%;
+  border-radius: 3px;
+  background-color: #343a44;
+  background-image:
+    linear-gradient(90deg, #15181d 1px, transparent 1px),
+    linear-gradient(180deg, #15181d 1px, transparent 1px);
+  background-size: 5.55% 20%;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* the trackpad: a slightly lighter rectangle, centred, no glow */
+.device__pad {
   position: absolute;
   left: 50%;
-  top: 0;
-  width: 72px;
-  height: 4px;
-  margin-left: -36px;
-  border-radius: 0 0 6px 6px;
-  background: #101319;
+  bottom: 8%;
+  width: 21%;
+  height: 16%;
+  margin-left: -10.5%;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.045);
+}
+
+/* below 1100 the hero is one column, so the deck's projected front edge is
+   the widest thing on the page; shrink the lid so the front edge lands on
+   the column edge instead of running into the page padding */
+@media (max-width: 1100px) {
+  .device__lid,
+  .device__deck-face {
+    width: 88.5%;
+  }
 }

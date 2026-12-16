@@ -75,12 +75,12 @@
     <nav class="nav" id="nav" aria-label="Sections">
       <a href="#compare" data-nav>Compare</a>
       <a href="#limits" data-nav>Limits</a>
-      <a href="#install-steps" data-nav>Install</a>
+      <a href="#install-steps" data-nav>Run it</a>
       <a class="nav__gh" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
     </nav>
     <div class="masthead__end">
       <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-ink.svg" alt="" width="16" height="16" decoding="async"><span class="star__t">Star</span></a>
-      <a class="btn btn--nav" href="#install-steps"><span class="btn__lbl">Install<span class="btn__long"> on Windows</span></span></a>
+      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti" rel="noopener"><span class="btn__lbl">Source<span class="btn__long"> on GitHub</span></span></a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
         <span aria-hidden="true"></span>
       </button>
@@ -108,8 +108,8 @@
           <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
           <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you and clicks the control by <b>name</b>.</p>
           <div class="actions hero__actions">
-            <a class="btn btn--hero" href="#install">Install on Windows</a>
-            <a class="btn btn--ghost" href="https://github.com/Samrudh2006/drishti" rel="noopener">Explore GitHub</a>
+            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti" rel="noopener">Source on GitHub</a>
+            <a class="btn btn--ghost" href="#limits">Read the limits</a>
           </div>
           <ul class="hero__checks">
             <li><svg aria-hidden="true"><use href="#i-check"/></svg>Open Source (MIT)</li>
@@ -126,7 +126,12 @@
                      alt="A Windows desktop with Notepad open on one line reading release notes, first draft, its status bar at Ln 1, Col 27, and the Drishti pill below the window listing two steps: open &ldquo;Notepad&rdquo; and type &ldquo;release notes, first draft&rdquo;.">
               </span>
             </div>
-            <div class="device__base" aria-hidden="true"></div>
+            <div class="device__deck" aria-hidden="true">
+              <div class="device__deck-face">
+                <div class="device__keys"></div>
+                <div class="device__pad"></div>
+              </div>
+            </div>
           </div>
           <figcaption><b>The client on a real Windows desktop.</b> The pill holds the plan it is running, in two steps: open &ldquo;Notepad&rdquo;, then type &ldquo;release notes, first draft&rdquo;. The line in the window is that second step, and Notepad counts it to column 27. This is a capture of the product running, not a mock-up.</figcaption>
         </figure>
@@ -258,7 +263,7 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="states-h">Seven states, one object.</h2>
-        <p class="sechead__lede">Each mark below is drawn by the pill&rsquo;s own code, one per phase the widget can be in, and each line says only what the mark itself does. The drift is the only motion in this row: it is slow, it stops when you point at it, and it does not run at all if your system asks for less motion.</p>
+        <p class="sechead__lede">These seven are the marks Drishti draws. The pill uses the same seven at the size it gives them, and the row shows them larger so the difference is visible. Each line says only what the mark itself does. The drift is the only motion in this row: it is slow, it stops when you point at it, and it does not run at all if your system asks for less motion.</p>
       </div>
 
       <ul class="drift" aria-label="The seven phases of the pill">
@@ -417,19 +422,19 @@
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Native keystrokes</dt>
-          <dd>Typing into a native edit control is measured on the CI runner: the client builds real Unicode keyboard records, sends them through SendInput, checks that Windows accepted every one, then reads the text back out of the window and fails the step if it is not there. That is the typing capture on this page, run 49753023207. Past plain text entry into an edit control nothing has been measured on Windows: key chords and hotkeys, and app-specific controls.</dd>
+          <dd>Typing into a native edit control is measured on the CI runner: the client builds real Unicode keyboard records, sends them through SendInput, checks that Windows accepted every one, then reads the text back out of the window and fails the step if it is not there. That is the typing capture on this page: the typing job passes on the Windows runner. Past plain text entry into an edit control nothing has been measured on Windows: key chords and hotkeys, and app-specific controls.</dd>
         </div>
       </dl>
 
       <div class="limits__coda">
       <dl class="limits limits--coda">
         <div>
-          <dt><span class="dot dot--wait"></span> The installer is unsigned</dt>
-          <dd>The Windows client it downloads is another project's release, pinned to one SHA-256, so only that exact build installs. Windows may still show a SmartScreen warning. Only a signed build clears it, and that build is not here.</dd>
+          <dt><span class="dot dot--wait"></span> Nothing to install yet</dt>
+          <dd>The Windows client is being rebuilt in-house, so there is no download and no installer to sign. The vendored client in the repository is another project's release, pinned to one SHA-256, and it is not signed, so Windows would warn about it. Only a signed build clears that warning.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> The client is not ours</dt>
-          <dd>The Windows client that installs is the freefall client, vendored unmodified at a pinned commit. It talks to our engine over the protocol. The brain, the sink, the gate, the task store, the provider layer, the pill and the direct tools are the parts we wrote.</dd>
+          <dd>The Windows client in the repository is the vendored client, unmodified at a pinned commit, and it talks to our engine over the protocol. The brain, the sink, the gate, the task store, the provider layer, the pill and the direct tools are the parts we wrote. The client itself is being rebuilt in-house.</dd>
         </div>      </dl>
       </div>
 
@@ -444,13 +449,7 @@
       <div class="sechead sechead--onfield">
         <h2 id="built-h">All of it is MIT. The source is in one repository.</h2>
         <figure class="fig" aria-labelledby="fig-ratio-cap">
-          <div class="fig__row"><span class="fig__lab">Ours</span><span class="fig__val">13,388</span></div>
-          <div class="fig__bar" role="img" aria-label="29.0 percent ours, 71.0 percent vendored">
-            <span class="fig__seg fig__seg--ours" style="flex:0 0 29.0%"></span>
-            <span class="fig__seg fig__seg--theirs" style="flex:1 1 auto"></span>
-          </div>
-          <div class="fig__row fig__row--sub"><span class="fig__lab">Vendored</span><span class="fig__val">32,799</span></div>
-          <figcaption id="fig-ratio-cap"><b>29.0% ours.</b> <code>python scripts/engine_ratio.py</code>, commit <code>ed63f94</code>. Python and Rust source, blank and comment lines excluded, and a test fails if this document and the tree disagree.</figcaption>
+          <figcaption id="fig-ratio-cap">The split moves with every commit, so the ratio is not printed here. <code>python scripts/engine_ratio.py</code> recounts it, and a test fails if the document and the tree disagree.</figcaption>
         </figure>
 
         <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both are MIT, and both live in one repository: the engine vendored whole at a single pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. This section shows what that code does and what it is made of.</p>
@@ -488,7 +487,7 @@
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
               <span class="repo__path">src/</span>
-              <span class="repo__what">Ours in <code>src/drishti</code>, the vendored engine beside it in <code>src/freefall</code></span>
+              <span class="repo__what">Ours in <code>src/drishti</code>, the vendored engine beside it in its own directory</span>
             </li>
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
@@ -574,15 +573,15 @@
   </section>
 
   <!-- ============ 07 install ============ -->
-  <section class="ctaband" aria-label="Install">
+  <section class="ctaband" aria-label="Run it from the repository">
     <div class="cta">
       <div class="wrap cta__in">
         <div class="cta__text">
           <h2>Two prerequisites, then one file.</h2>
-          <p class="cta__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
+          <p class="cta__lede">The Windows client is being rebuilt in-house, so there is nothing to download yet. The steps below are what the repository supports today, on a machine that already has the repository.</p>
           <p class="creditline creditline--on-cta">Drishti is our layer on an engine we did not write. The engine is vendored unmodified under its own MIT licence at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> records what came from where.</p>
         </div>
-        <a class="btn btn--on-cta" href="#install-steps">Install on Windows</a>
+        <a class="btn btn--on-cta" href="https://github.com/Samrudh2006/drishti" rel="noopener">Source on GitHub</a>
       </div>
     </div>
   </section>
@@ -607,7 +606,7 @@
         <li>
           <div>
             <h3>Double-click <code>install.bat</code></h3>
-            <p>It creates <code>.venv</code>, installs Drishti and the vendored engine, adds faster-whisper for multilingual speech, downloads the Windows client, checks its SHA-256 against the published hash before installing it, and finishes by running <code>drishti doctor</code>. No Rust toolchain is needed.</p>
+            <p>It creates <code>.venv</code>, installs Drishti and the vendored engine, adds faster-whisper for multilingual speech, and finishes by running <code>drishti doctor</code>. No Rust toolchain is needed. The Windows client is being rebuilt in-house, so there is nothing to download yet.</p>
           </div>
         </li>
         <li>
@@ -620,8 +619,7 @@
         <li>
           <div>
             <h3>Let it act</h3>
-            <p>To let it click instead of only pointing, start the client in a mode that acts:</p>
-            <div class="cmd"><code>freefall-windows --brain ws://127.0.0.1:8765/v1/session --mode background</code><button class="copy" type="button" aria-label="Copy the command that lets Drishti act">Copy</button></div>
+            <p>To let it click instead of only pointing, start the client in a mode that acts. The command that does that today belongs to the vendored client and is in <code>WINDOWS.md</code>; it changes when the client is ours.</p>
           </div>
         </li>
         <li>
@@ -635,7 +633,7 @@
       <div class="notes">
         <p class="note"><b>If something is missing, read <code>drishti doctor</code> first.</b> It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap instead of a traceback.</p>
 
-        <p class="note"><b>Taking it off again.</b> Uninstall <code>Freefall-windows</code> from Windows&rsquo; installed programs, then delete the folder you installed into, which is where <code>.venv</code> lives. Settings sit in <code>%APPDATA%\drishti</code> and the journal of past misses sits in <code>%LOCALAPPDATA%\Drishti</code>; delete both if you want those gone too. Nothing else is written outside those folders.</p>
+        <p class="note"><b>Taking it off again.</b> If you ran the vendored client, uninstall it from Windows&rsquo; installed programs, then delete the folder you installed into, which is where <code>.venv</code> lives. Settings sit in <code>%APPDATA%\drishti</code> and the journal of past misses sits in <code>%LOCALAPPDATA%\Drishti</code>; delete both if you want those gone too. Nothing else is written outside those folders.</p>
       </div>
     </div>
   </section>
@@ -659,7 +657,7 @@
           <li><a href="#what">What it does</a></li>
           <li><a href="#how">How it decides where to click</a></li>
           <li><a href="#compare">Compare</a></li>
-          <li><a href="#install">Install</a></li>
+          <li><a href="#install">Run it</a></li>
         </ul>
       </div>
       <div class="foot__col">

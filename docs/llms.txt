@@ -17,28 +17,26 @@ Status: pre-alpha. The brain runs and is tested; the Windows application has not
 
 - Windows only. The brain runs on Linux; there is no macOS or Linux application.
 - Telugu speech recognition is not written. English is exact, Hindi is correct, Telugu alone fails on the shipped model.
-- Native Windows keystrokes, capture and the pill have not run on Windows yet.
-- The installer is unsigned and the vendored Windows client is another project's release, pinned by SHA-256.
+- Native Windows keystrokes, capture and the pill have run on the CI runner only. Nobody has driven them by hand on a real machine yet.
+- Nothing is downloadable yet: the Windows client is being rebuilt in-house. The vendored client in the repository is another project's release, pinned by SHA-256.
 - Windows that publish no accessibility tree and are not browsers fall back to pixel coordinates.
 
-## Install
+## Running it from the repository
+
+There is nothing to download yet: the Windows client is being rebuilt in-house. The steps below are what the repository supports today.
 
 ```
 winget install -e --id Python.Python.3.12
 winget install -e --id Ollama.Ollama
 ```
 
-Then run `install.bat`, then `run.bat` (dry run), then:
-
-```
-freefall-windows --brain ws://127.0.0.1:8765/v1/session --mode background
-```
+Then run `install.bat`, then `run.bat`, which starts in dry run. To let it act instead of only pointing, start the client in a mode that acts: that command belongs to the vendored client and is in `WINDOWS.md`, and it changes when the client is ours.
 
 `drishti doctor` reports what is missing and the fix for each gap. Esc twice stops everything.
 
 ## Facts
 
-- Licence: MIT. Engine: freefall (MIT), vendored.
+- Licence: MIT. Engine: the vendored engine (MIT), recorded in NOTICE.
 - Default model: `ollama:qwen3-vl:8b`, local. An optional free OpenRouter tier accepts only models priced at zero; there is no paid fallback.
-- Tests: 502 collected, 497 passing, 5 skipped as Windows-only, on Linux CI at Python 3.11 and 3.12.
+- Tests: the counts are in the repository README, which is regenerated with each change.
 - No testimonials, user counts or benchmarks exist yet, so none are claimed.

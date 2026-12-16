@@ -66,7 +66,7 @@ Every claim traces to the repository, not to a marketing template:
 - `502 tests collected, 497 passing, 5 skipped as Windows-only` is the count in the README's status section.
 - The element vocabulary in section 02 is the format from `docs/STRUCTURE-AND-SKILLS.md`, and the four resolvers are its table in its order.
 - The install commands are the ones in `README.md` and `WINDOWS.md`, unchanged.
-- The engine is credited plainly, near the install steps and in the footer: freefall, MIT, vendored at a pinned commit; the layer in `src/drishti` is ours.
+- The engine is credited plainly, near the install steps and in the footer: the vendored engine, MIT, pinned at a commit; the layer in `src/drishti` is ours.
 - No testimonials, no user counts, no benchmarks, no star counts. There are none to report yet, so there are none on the page.
 
 ## Measured
