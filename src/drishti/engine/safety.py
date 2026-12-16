@@ -529,10 +529,12 @@ class SafetyGate:
                     approved = await self.confirm(cmd, verdict)
                 except Exception:
                     approved = False
+            # These two sentences are read by a person in the pill, so they say what
+            # happened to the action, not which internal state it landed in.
             if approved:
-                verdict.action, verdict.reason = "allow", verdict.reason + " (confirmed by user)"
+                verdict.action, verdict.reason = "allow", verdict.reason + " - you confirmed it"
             else:
-                verdict.action, verdict.reason = "deny", verdict.reason + " (not confirmed)"
+                verdict.action, verdict.reason = "deny", verdict.reason + " - you did not confirm it, so nothing was done"
         if verdict.action != "deny":
             if cmd.verb == "hold":
                 self.held.add(cmd.args["key"])
