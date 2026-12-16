@@ -347,6 +347,37 @@ def _cmd_live(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_browser(args: argparse.Namespace) -> int:
+    """Read a page as elements, and act on one through the browser's own protocol."""
+    from .browser.act import execute
+    from .browser.cdp import BrowserUnavailable, CdpError, open_page
+    from .structure.elements import ActionError, Snapshot, parse_action
+
+    if not args.url:
+        print("give --url (a page to open, or about:blank)")
+        return 2
+    try:
+        chrome, page = open_page("about:blank")
+    except BrowserUnavailable as exc:
+        print(f"no browser to drive: {exc}")
+        return 1
+    try:
+        page.navigate(args.url)
+        snapshot = Snapshot(page.elements(), source=args.url)
+        print(snapshot.render(max_lines=args.max_lines))
+        if not args.action:
+            return 0
+        result = execute(page, snapshot, parse_action(args.action), token=snapshot.token)
+        print(f"did {result['did']} on {result['selector']} ({result['name']})")
+        return 0
+    except (CdpError, ActionError) as exc:
+        print(f"could not carry that out: {exc}")
+        return 1
+    finally:
+        page.close()
+        chrome.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -399,6 +430,12 @@ def build_parser() -> argparse.ArgumentParser:
     elements.add_argument("--action", default="", help='check one action against the tree, e.g. "click(2)"')
     elements.add_argument("--any-token", action="store_true", help="skip the snapshot-token check")
     elements.set_defaults(func=_cmd_elements)
+
+    browser = sub.add_parser("browser", help="read a page as elements and act on one through CDP")
+    browser.add_argument("--url", default="")
+    browser.add_argument("--action", default="", help='an action to carry out, e.g. "click(3)"')
+    browser.add_argument("--max-lines", type=int, default=40)
+    browser.set_defaults(func=_cmd_browser)
 
     live = sub.add_parser("live", help="run the whole loop; a dry run unless --listen")
     live.add_argument("--script", default="", help="a transcript to plan from, for a dry run")

@@ -205,6 +205,19 @@ class Snapshot:
     def __len__(self) -> int:
         return len(self._numbered)
 
+    def locate(self, index: int, token: str | None = None) -> Element:
+        """The element at this index, without asking whether it can take an action.
+
+        Scrolling to an element is about the viewport, not the element, so it
+        needs the position and not the element's permission.
+        """
+        if token is not None and token != self.token:
+            raise StaleSnapshot(f"that index came from snapshot {token}; this screen is {self.token}, read it again")
+        element = self._by_index.get(index)
+        if element is None:
+            raise ActionError(f"no element {index} in this snapshot (1..{len(self._by_index)})")
+        return element
+
     def resolve(self, action: Action, token: str | None = None) -> Element:
         """The element an action names, or an error saying exactly why not."""
         if token is not None and token != self.token:

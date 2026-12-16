@@ -80,7 +80,7 @@ Check the machine and see what is loaded:
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-9dc57256`: 331 test functions across 30 files (351 tests collected, 346 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-b43f1532`: 350 test functions across 31 files (370 tests collected, 365 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
@@ -101,6 +101,7 @@ Counted in the tree at `drishti-win-20261216-9dc57256`: 331 test functions acros
 | Pixel to absolute mapping, key combos, UTF-16 typing units | `tests/test_geometry.py` |
 | Element vocabulary: roles, names, boxes, numbered for the model | `tests/test_structure_elements.py` |
 | UI Automation reader, against fake controls | `tests/test_structure_uia.py` |
+| Browser resolver: a Chromium page read as the element vocabulary, clicked and typed through CDP without focusing its window | `tests/test_browser_cdp.py`, which launches real headless Chrome; attaching to an already-running browser is the part not exercised |
 | Capture ladder: which rung to try, what to do when one fails | `tests/test_capture_ladder.py` |
 | Capture probe, over injected DLLs | `tests/test_capture_probe.py` |
 | The pill's state model: hold, listen, confirm, plan, stopped, error | `tests/test_pill.py` |
