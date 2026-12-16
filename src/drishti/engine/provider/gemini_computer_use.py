@@ -110,7 +110,9 @@ def denormalize_magnitude(magnitude: int | float, axis_size: int) -> int:
     if isinstance(magnitude, bool) or not isinstance(magnitude, (int, float)) or not math.isfinite(magnitude):
         raise ValueError(f"invalid scroll magnitude: {magnitude!r}")
     clamped = max(0.0, min(float(GRID_SIZE), abs(float(magnitude))))
-    return max(1, int(round((clamped / float(GRID_SIZE)) * axis_size)))
+    # A magnitude of zero is a scroll of nothing. Rounding it up to one pixel
+    # would move the page when the model asked it not to.
+    return max(0, int(round((clamped / float(GRID_SIZE)) * axis_size)))
 
 
 def normalize_gemini_key(raw: str) -> str | None:
