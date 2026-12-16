@@ -13,6 +13,7 @@ switch rather than a rewrite.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import asyncio
@@ -44,6 +45,31 @@ class _LineTiming:
         if self.verdict != "allow" and self.detail:
             out["error"] = self.detail
         return out
+
+
+# Words that name a place on the screen. A request that uses one is asking for the
+# screen even when the rest of it sounds like a document to write.
+WINDOW_WORDS = (
+    "window",
+    "notepad",
+    "chrome",
+    "edge",
+    "firefox",
+    "explorer",
+    "excel",
+    "word",
+    "powerpoint",
+    "terminal",
+    "browser",
+)
+
+
+def names_a_window(task: str) -> bool:
+    """Whether the request names a window, so the screen answers it and not a file."""
+    text = " ".join((task or "").lower().split())
+    if any(word in text for word in WINDOW_WORDS):
+        return True
+    return re.search(r"\binto\s+(?:the\s+)?[a-z0-9]", text) is not None
 
 
 @dataclass
@@ -273,6 +299,12 @@ class SessionOurBrain(OurBrain):
     async def direct_artifact(self, task: str) -> Any | None:
         """Build the file the instruction asks for, or None to use the screen."""
         if not getattr(self.config, "direct_tools", True):
+            return None
+        # The screen is evidence the words do not have. A title-shaped instruction
+        # ("type release notes, first draft") reads as a document to write, but if
+        # there is a window in front, or the request names one, the person is
+        # looking at that window and meant it. Words must not outvote the screen.
+        if self.frontmost_app() or names_a_window(task):
             return None
         from .. import deliver
         from .adapter import Result
