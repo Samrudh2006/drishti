@@ -70,13 +70,13 @@ Keys live in the environment, never in a config file. To change the provider or 
 
 ## Tests
 
-1446 passed, 12 skipped, on Linux at 9c80b0a. Of the 12 skips, 7 are parity cases where a command is not accepted by both engines and 5 need Windows. `mypy --strict` and `ruff` are clean.
+1449 passed, 14 skipped, on Linux at 0245745. Of the 14 skips, 7 are parity cases where a command is not accepted by both engines, 5 need Windows and 2 need Xvfb and Chromium. `mypy --strict` and `ruff` are clean.
 
 ## What is ours and what is not
 
 The engine is vendored from Freefall, pinned at `027b9aa6bb363acadb06f3843113fe5f9ee093ae`, MIT. That is most of the code: the Python brain we started from, the Rust clients and the protocol.
 
-Ours is everything under `src/drishti`, plus `scripts/`, `skills/`, `tests/` and `docs/`. That is 14,502 lines against 32,885 vendored, 30.6% of the tree.
+Ours is everything under `src/drishti`, plus `scripts/`, `skills/`, `tests/` and `docs/`. That is 14,521 lines against 32,885 vendored, 30.6% of the tree.
 
 Ideas taken, with no code copied: [openskydive](https://github.com/wr-web/openskydive) (Apache-2.0) for cancelling a running task on a real click and ignoring injected input, and [localdive](https://github.com/EschatiaLabs/localdive) (Apache-2.0) for scoring a short list of labelled actions and reading first-token logprobs.
 
