@@ -24,13 +24,14 @@ from typing import Any, AsyncIterator
 
 import httpx
 
+from drishti import __version__
 from vendored.config import _is_loopback
 from vendored.redact import redact
 
 from .base import ProviderError, StreamTiming
 
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
-USER_AGENT = "freefall/0.1"
+USER_AGENT = f"drishti/{__version__}"
 
 # base URL -> (event loop, pooled client). See the first rule above.
 _clients: dict[str, tuple[asyncio.AbstractEventLoop, httpx.AsyncClient]] = {}

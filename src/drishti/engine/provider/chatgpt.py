@@ -22,7 +22,7 @@ What this adapter does and does not do:
   app-server must then report no MCP server on, or the provider stops), the
   sandbox is read-only, approvals are never granted, threads are ephemeral (not
   saved) and the working directory is an empty folder. The model gets exactly one
-  tool, `freefall_commands`, which hands command lines back.
+  tool, `drishti_commands`, which hands command lines back.
 - Lines from that tool are yielded as plain text, so they go through the same
   parser, safety gate and mode (dry-run, background, drive) as every other
   provider. If Codex starts any other tool, the turn is interrupted and the step
@@ -53,14 +53,14 @@ from vendored.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
 
-TOOL_NAME = "freefall_commands"
+TOOL_NAME = "drishti_commands"
 MAX_LINES_PER_CALL = 24
 MAX_LINE_CHARS = 2000
 
 TOOL_DESCRIPTION = (
-    "Hand Freefall the next command lines to run on the user's Mac. Each string is one command in the "
-    'Freefall grammar from your instructions (for example: press cmd+t, click 412 230, type "hello", '
-    'done "summary"). Freefall checks every line with its safety gate before anything happens.'
+    "Hand Drishti the next command lines to run on the user's Mac. Each string is one command in the "
+    'Drishti grammar from your instructions (for example: press cmd+t, click 412 230, type "hello", '
+    'done "summary"). Drishti checks every line with its safety gate before anything happens.'
 )
 TOOL_SPEC: dict[str, Any] = {
     "type": "function",
@@ -83,7 +83,7 @@ TOOL_SPEC: dict[str, Any] = {
 }
 
 TOOL_PREAMBLE = (
-    "You are running inside Freefall through the Codex CLI. You have exactly one tool, "
+    "You are running inside Drishti through the Codex CLI. You have exactly one tool, "
     f"{TOOL_NAME}. Deliver this turn's command lines by calling {TOOL_NAME} once with all of them, "
     "then end your turn. Do not write the commands as chat text and do not use any other tool.\n\n"
 )
@@ -125,7 +125,7 @@ _V2_APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/reque
 
 SIGN_IN_HINT = "Run `codex login` in Terminal and choose Sign in with ChatGPT."
 INSTALL_HINT = (
-    "Freefall could not find a trusted Codex CLI. Install it yourself (see developers.openai.com/codex), "
+    "Drishti could not find a trusted Codex CLI. Install it yourself (see developers.openai.com/codex), "
     "run `codex login`, or set codex_bin / DRISHTI_CODEX_BIN to its absolute path."
 )
 
@@ -163,7 +163,7 @@ def ownership_issue() -> str | None:
         return None
     if not hasattr(os, "getuid"):
         return (
-            "Freefall will not run a Codex CLI here: this platform cannot tell who is allowed "
+            "Drishti will not run a Codex CLI here: this platform cannot tell who is allowed "
             "to replace the program. Choose another provider."
         )
     return None
@@ -457,7 +457,7 @@ def available_features(codex: str, run: Callable[..., Any] = _run) -> set[str]:
     return {line.split()[0] for line in r.stdout.splitlines() if line.strip()}
 
 
-MCP_LIST_FAILED = "could not list Codex MCP servers, so Freefall cannot turn them off"
+MCP_LIST_FAILED = "could not list Codex MCP servers, so Drishti cannot turn them off"
 
 
 def mcp_server_names(codex: str, run: Callable[..., Any] = _run, flags: Sequence[str] = ()) -> list[str] | None:
@@ -489,7 +489,7 @@ def launch_argv(codex: str, run: Callable[..., Any] = _run) -> list[str]:
     missing = [f for f in REQUIRED_DISABLED if f not in features]
     if missing:
         raise ProviderError(
-            f"this Codex CLI cannot turn off {', '.join(missing)}, so Freefall will not run it. "
+            f"this Codex CLI cannot turn off {', '.join(missing)}, so Drishti will not run it. "
             "Update Codex (`codex --version`) and try again."
         )
     flags = [x for f in DISABLE_FEATURES if f in features for x in ("--disable", f)]
@@ -500,7 +500,7 @@ def launch_argv(codex: str, run: Callable[..., Any] = _run) -> list[str]:
     for name in names:  # every server, also those already off: the override is what we can prove
         if not _BARE_KEY.match(name):
             raise ProviderError(
-                f"cannot turn off the Codex MCP server {name!r} for Freefall; rename or disable "
+                f"cannot turn off the Codex MCP server {name!r} for Drishti; rename or disable "
                 "it in ~/.codex/config.toml"
             )
         argv += ["-c", f"mcp_servers.{name}.enabled=false"]
@@ -529,7 +529,7 @@ async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
             page = await client.request("mcpServerStatus/list", params, timeout=30)
         except ProviderError as exc:
             raise ProviderError(
-                f"could not confirm that Codex MCP servers are off ({exc}), so Freefall will not use this Codex"
+                f"could not confirm that Codex MCP servers are off ({exc}), so Drishti will not use this Codex"
             ) from exc
         data = page.get("data") if isinstance(page, dict) else None
         if not isinstance(data, list):
@@ -538,7 +538,7 @@ async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
             name = server.get("name") if isinstance(server, dict) else None
             if name not in disabled or server.get("tools"):
                 raise ProviderError(
-                    f"the Codex MCP server {name!r} is still on, so Freefall will not use this Codex. "
+                    f"the Codex MCP server {name!r} is still on, so Drishti will not use this Codex. "
                     "Disable it in ~/.codex/config.toml"
                 )
         cursor = page.get("nextCursor")
@@ -676,7 +676,7 @@ class CodexClient:
         await self.request(
             "initialize",
             {
-                "clientInfo": {"name": "freefall", "title": "Freefall", "version": __version__},
+                "clientInfo": {"name": "drishti", "title": "Drishti", "version": __version__},
                 "capabilities": {"experimentalApi": True},  # needed for dynamicTools
             },
             timeout=30,
@@ -714,7 +714,7 @@ class CodexClient:
                 q.put_nowait(None)
 
     async def _refuse(self, msg: dict) -> None:
-        await self.reply(msg, error={"code": -32601, "message": "not supported by Freefall"})
+        await self.reply(msg, error={"code": -32601, "message": "not supported by Drishti"})
 
     async def request(self, method: str, params: dict, timeout: float = 60) -> Any:
         if self.closed:
@@ -893,7 +893,7 @@ class ChatGPTProvider:
             "ephemeral": True,
             "dynamicTools": [TOOL_SPEC],
             "config": {"web_search": "disabled"},
-            "serviceName": "freefall",
+            "serviceName": "drishti",
         }
         if self.workdir:
             p["cwd"] = self.workdir
@@ -953,7 +953,7 @@ class ChatGPTProvider:
                                 "contentItems": [
                                     {
                                         "type": "inputText",
-                                        "text": f"Freefall received {len(lines)} line(s). Each one goes through its safety "
+                                        "text": f"Drishti received {len(lines)} line(s). Each one goes through its safety "
                                         "gate; you will see the result in the next screenshot. End your turn now.",
                                     }
                                 ],
@@ -966,14 +966,14 @@ class ChatGPTProvider:
                         continue
                     await self._deny(client, msg)
                     raise ProviderError(
-                        f"Codex asked for {method or 'a tool'}, which Freefall does not allow; the step was stopped"
+                        f"Codex asked for {method or 'a tool'}, which Drishti does not allow; the step was stopped"
                     )
                 if method == "item/started":
                     kind = (params.get("item") or {}).get("type")
                     tool = (params.get("item") or {}).get("tool")
                     if kind not in ALLOWED_ITEMS or (kind == "dynamicToolCall" and tool != TOOL_NAME):
                         raise ProviderError(
-                            f"Codex started a {kind} step, which Freefall does not allow; the step was stopped"
+                            f"Codex started a {kind} step, which Drishti does not allow; the step was stopped"
                         )
                 elif method == "item/agentMessage/delta":
                     text.append(str(params.get("delta") or ""))
@@ -1020,11 +1020,11 @@ class ChatGPTProvider:
         elif method in _V1_APPROVALS:
             await client.reply(msg, {"decision": "abort"})
         else:
-            await client.reply(msg, error={"code": -32601, "message": "not supported by Freefall"})
+            await client.reply(msg, error={"code": -32601, "message": "not supported by Drishti"})
 
 
 def create(model: str, config: Any) -> ChatGPTProvider:
-    data_dir = Path(getattr(config, "data_dir", "") or Path.home() / ".freefall").expanduser()
+    data_dir = Path(getattr(config, "data_dir", "") or Path.home() / ".drishti").expanduser()
     return ChatGPTProvider(
         model,
         codex_bin=find_codex(config),

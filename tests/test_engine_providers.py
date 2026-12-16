@@ -291,7 +291,7 @@ def test_the_demo_aims_at_the_middle_of_the_last_screenshot(monkeypatch: pytest.
         'say "This is a dry run. I plan every click and key, and post nothing."\n'
         "move 640 360\n"
         "click 640 360\n"
-        'type "hello from Freefall"\n'
+        'type "hello from Drishti"\n'
         'done "dry run finished, nothing was sent to your apps"\n'
     )
 
@@ -360,15 +360,16 @@ def test_the_contract_types_are_the_shared_ones() -> None:
 # ------------------------------------------------------------------------ the wire
 
 
-def test_every_request_carries_the_upstream_user_agent() -> None:
-    """Still the other project's name and version: the vendored tree's own identity."""
+def test_every_request_carries_our_name_and_version() -> None:
+    import drishti
+
     http = mod("_http")
-    assert http.USER_AGENT == "freefall/0.1"
+    assert http.USER_AGENT == f"drishti/{drishti.__version__}"
 
     async def run() -> httpx.Headers:
         return http.client("https://api.example.com/v1").headers
 
-    assert asyncio.run(run())["user-agent"] == "freefall/0.1"
+    assert asyncio.run(run())["user-agent"] == f"drishti/{drishti.__version__}"
 
 
 def test_the_timeouts_a_slow_model_gets() -> None:
@@ -1890,7 +1891,7 @@ def test_openrouter_says_who_it_is_and_asks_for_usage(monkeypatch: pytest.Monkey
     assert provider.headers() == {
         "content-type": "application/json",
         "authorization": "Bearer k",
-        "x-title": "Freefall",
+        "x-title": "Drishti",
     }
     body = provider.payload(MESSAGES, (), 600)
     assert body["reasoning"] == {"enabled": False}
@@ -2041,7 +2042,7 @@ def test_a_codex_that_cannot_be_locked_down_is_refused() -> None:
     with pytest.raises(mod("base").ProviderError) as caught:
         chatgpt.launch_argv("/fake/codex", run)
     assert str(caught.value) == (
-        "this Codex CLI cannot turn off shell_tool, so Freefall will not run it. "
+        "this Codex CLI cannot turn off shell_tool, so Drishti will not run it. "
         "Update Codex (`codex --version`) and try again."
     )
 
@@ -2102,7 +2103,7 @@ def test_an_mcp_server_that_cannot_be_named_stops_the_provider() -> None:
     with pytest.raises(mod("base").ProviderError) as caught:
         chatgpt.launch_argv("/fake/codex", run)
     assert str(caught.value) == (
-        "cannot turn off the Codex MCP server 'bad name!' for Freefall; rename or disable it in ~/.codex/config.toml"
+        "cannot turn off the Codex MCP server 'bad name!' for Drishti; rename or disable it in ~/.codex/config.toml"
     )
 
 
@@ -2117,7 +2118,7 @@ def test_an_mcp_list_that_cannot_be_read_stops_the_provider() -> None:
     with pytest.raises(mod("base").ProviderError) as caught:
         chatgpt.launch_argv("/fake/codex", run)
     assert str(caught.value) == chatgpt.MCP_LIST_FAILED
-    assert str(caught.value) == "could not list Codex MCP servers, so Freefall cannot turn them off"
+    assert str(caught.value) == "could not list Codex MCP servers, so Drishti cannot turn them off"
 
 
 def test_the_feature_and_server_lists_are_read_defensively() -> None:
@@ -2161,7 +2162,7 @@ def test_a_running_codex_that_still_has_a_server_on_is_refused() -> None:
             asyncio.run(chatgpt.verify_no_mcp(FakeRpc(page), {"one"}))
         name = page["data"][0]["name"]
         assert str(caught.value) == (
-            f"the Codex MCP server {name!r} is still on, so Freefall will not use this Codex. "
+            f"the Codex MCP server {name!r} is still on, so Drishti will not use this Codex. "
             "Disable it in ~/.codex/config.toml"
         )
 
@@ -2175,7 +2176,7 @@ def test_an_answer_about_the_servers_that_cannot_be_believed_is_refused() -> Non
     with pytest.raises(mod("base").ProviderError) as caught:
         asyncio.run(chatgpt.verify_no_mcp(FakeRpc(mod("base").ProviderError("boom")), set()))
     assert str(caught.value) == (
-        "could not confirm that Codex MCP servers are off (boom), so Freefall will not use this Codex"
+        "could not confirm that Codex MCP servers are off (boom), so Drishti will not use this Codex"
     )
 
     pages = [{"data": [], "nextCursor": "more"}] * 50
@@ -2226,7 +2227,7 @@ def test_a_posix_system_without_uids_trusts_nothing(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.delattr(os, "getuid", raising=False)
     assert chatgpt.ownership_issue() == (
-        "Freefall will not run a Codex CLI here: this platform cannot tell who is allowed "
+        "Drishti will not run a Codex CLI here: this platform cannot tell who is allowed "
         "to replace the program. Choose another provider."
     )
     assert chatgpt.find_codex(None, env={}, home=Path("/nonexistent")) is None
@@ -2234,7 +2235,7 @@ def test_a_posix_system_without_uids_trusts_nothing(monkeypatch: pytest.MonkeyPa
     # With no binary to run, the refusal is the one a person reads.
     with pytest.raises(mod("base").ProviderError) as caught:
         collect(chatgpt.ChatGPTProvider("", codex_bin=None))
-    assert str(caught.value).startswith("Freefall will not run a Codex CLI here")
+    assert str(caught.value).startswith("Drishti will not run a Codex CLI here")
 
 
 def test_the_owner_check_is_the_acl_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2390,7 +2391,7 @@ def test_the_codex_client_routes_a_notice_to_its_thread_and_refuses_a_stranger()
 
     note, sent = asyncio.run(run())
     assert note["params"]["item"]["type"] == "plan"
-    assert {"id": 42, "error": {"code": -32601, "message": "not supported by Freefall"}} in sent
+    assert {"id": 42, "error": {"code": -32601, "message": "not supported by Drishti"}} in sent
 
 
 def test_a_codex_turn_hands_back_the_lines_the_model_asked_for(chatgpt: Any) -> None:
@@ -2424,7 +2425,7 @@ def test_a_codex_turn_hands_back_the_lines_the_model_asked_for(chatgpt: Any) -> 
     assert thread["ephemeral"] is True
     assert thread["dynamicTools"] == [chatgpt.TOOL_SPEC]
     assert thread["config"] == {"web_search": "disabled"}
-    assert thread["serviceName"] == "freefall"
+    assert thread["serviceName"] == "drishti"
     assert thread["baseInstructions"].startswith(chatgpt.TOOL_PREAMBLE)
     assert "model" not in thread  # no model named: Codex's default
 
@@ -2437,7 +2438,7 @@ def test_a_codex_turn_hands_back_the_lines_the_model_asked_for(chatgpt: Any) -> 
     assert reply["result"]["success"] is True
     text = reply["result"]["contentItems"][0]["text"]
     assert reply["result"]["contentItems"][0]["type"] == "inputText"
-    assert text.startswith("Freefall received 2 line(s).")
+    assert text.startswith("Drishti received 2 line(s).")
 
 
 def test_a_codex_turn_that_wrote_prose_hands_it_back_as_text(chatgpt: Any) -> None:
@@ -2457,8 +2458,8 @@ def test_a_codex_turn_that_used_another_tool_is_stopped(chatgpt: Any) -> None:
         ]
     )
     provider = codex_provider(chatgpt, fake, "denied")
-    assert refusal(provider) == "Codex asked for item/tool/call, which Freefall does not allow; the step was stopped"
-    assert fake.answers[-1] == {"id": 7, "error": {"code": -32601, "message": "not supported by Freefall"}}
+    assert refusal(provider) == "Codex asked for item/tool/call, which Drishti does not allow; the step was stopped"
+    assert fake.answers[-1] == {"id": 7, "error": {"code": -32601, "message": "not supported by Drishti"}}
 
 
 def test_a_codex_turn_that_started_a_forbidden_step_is_stopped(chatgpt: Any) -> None:
@@ -2468,7 +2469,7 @@ def test_a_codex_turn_that_started_a_forbidden_step_is_stopped(chatgpt: Any) -> 
     ):
         fake = FakeCodex(notifications=[{"method": "item/started", "params": {"threadId": "thread-1", "item": item}}])
         assert refusal(codex_provider(chatgpt, fake, f"forbidden-{kind}")) == (
-            f"Codex started a {kind} step, which Freefall does not allow; the step was stopped"
+            f"Codex started a {kind} step, which Drishti does not allow; the step was stopped"
         )
 
 
@@ -2481,7 +2482,7 @@ def test_a_codex_approval_request_is_answered_with_a_refusal(chatgpt: Any) -> No
     ):
         fake = FakeCodex(notifications=[{"method": method, "id": 3, "params": {"threadId": "thread-1"}}])
         assert refusal(codex_provider(chatgpt, fake, f"approval-{method}")) == (
-            f"Codex asked for {method}, which Freefall does not allow; the step was stopped"
+            f"Codex asked for {method}, which Drishti does not allow; the step was stopped"
         )
         assert fake.answers[-1] == {"id": 3, "result": {"decision": decision}}
 
@@ -2551,8 +2552,7 @@ def test_a_named_model_and_effort_reach_the_thread(chatgpt: Any) -> None:
     assert fake.asked("turn/start")["params"]["effort"] == "high"
 
 
-def test_the_chatgpt_create_puts_its_work_folder_under_the_upstream_name() -> None:
-    """A wart: with no data_dir configured the folder is the other project's name."""
+def test_the_chatgpt_create_puts_its_work_folder_under_our_name() -> None:
 
     class Config:
         data_dir = ""
@@ -2560,7 +2560,7 @@ def test_the_chatgpt_create_puts_its_work_folder_under_the_upstream_name() -> No
 
     chatgpt = mod("chatgpt")
     provider = chatgpt.create("", Config())
-    assert provider.workdir == str(Path.home() / ".freefall" / "chatgpt-workdir")
+    assert provider.workdir == str(Path.home() / ".drishti" / "chatgpt-workdir")
     assert provider.effort == "medium"
 
     class Configured:
