@@ -46,7 +46,7 @@ import sys
 from collections import deque
 from glob import glob
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from vendored import __version__
 from vendored.types import Frame, Message, ToolSpec
@@ -177,7 +177,9 @@ def ownership_issue() -> str | None:
 # write data/append data/write EA/write attributes, delete, delete child, and
 # the two that rewrite the security descriptor itself.
 _WIN_WRITE_RIGHTS = 0x00000002 | 0x00000004 | 0x00000010 | 0x00000020 | 0x00000040 | 0x00010000
-_WIN_WRITE_RIGHTS |= 0x00040000 | 0x00080000 | 0x40000000 | 0x10000000  # WRITE_DAC, WRITE_OWNER, GENERIC_WRITE, GENERIC_ALL
+_WIN_WRITE_RIGHTS |= (
+    0x00040000 | 0x00080000 | 0x40000000 | 0x10000000
+)  # WRITE_DAC, WRITE_OWNER, GENERIC_WRITE, GENERIC_ALL
 _WIN_ACE_ALLOWED = 0
 _WIN_ACE_ALLOWED_OBJECT = 4
 _WIN_ACE_DENIED = 1
@@ -186,6 +188,12 @@ _WIN_ALLOWED_SIDS = {
     "S-1-5-32-544",  # Administrators
     "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",  # TrustedInstaller
 }
+
+
+# WinDLL and get_last_error exist only on Windows; fetched once so the module
+# imports, and type-checks, everywhere.
+_WIN_DLL: Any = getattr(ctypes, "WinDLL", None)
+_last_error: Any = getattr(ctypes, "get_last_error", None)
 
 
 class _AceHeader(ctypes.Structure):
@@ -200,19 +208,19 @@ class _AclSize(ctypes.Structure):
     ]
 
 
-def _advapi():  # type: ignore[no-untyped-def]
-    return ctypes.WinDLL("advapi32", use_last_error=True)
+def _advapi() -> Any:
+    return _WIN_DLL("advapi32", use_last_error=True)
 
 
-def _kernel32():  # type: ignore[no-untyped-def]
-    return ctypes.WinDLL("kernel32", use_last_error=True)
+def _kernel32() -> Any:
+    return _WIN_DLL("kernel32", use_last_error=True)
 
 
 def _sid_text(sid: int) -> str:
     """A SID as its string form, so it can be compared without EqualSid."""
     out = ctypes.c_wchar_p()
     if not _advapi().ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(out)):
-        raise OSError(ctypes.get_last_error(), "ConvertSidToStringSidW failed")
+        raise OSError(_last_error(), "ConvertSidToStringSidW failed")
     try:
         return out.value or ""
     finally:
@@ -224,13 +232,13 @@ def _this_user_sid() -> str:
     advapi, kernel32 = _advapi(), _kernel32()
     token = ctypes.c_void_p()
     if not advapi.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
-        raise OSError(ctypes.get_last_error(), "OpenProcessToken failed")
+        raise OSError(_last_error(), "OpenProcessToken failed")
     try:
         size = ctypes.c_uint32(0)
         advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser
         buf = ctypes.create_string_buffer(size.value)
         if not advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)):
-            raise OSError(ctypes.get_last_error(), "GetTokenInformation failed")
+            raise OSError(_last_error(), "GetTokenInformation failed")
         return _sid_text(ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0] or 0)
     finally:
         kernel32.CloseHandle(token)
@@ -263,11 +271,11 @@ def _acl_trusted(name: str) -> bool:
             return False  # a NULL DACL grants everyone everything
         size = _AclSize()
         if not advapi.GetAclInformation(dacl, ctypes.byref(size), ctypes.sizeof(size), 2):
-            raise OSError(ctypes.get_last_error(), "GetAclInformation failed")
+            raise OSError(_last_error(), "GetAclInformation failed")
         for index in range(size.AceCount):
             ace = ctypes.c_void_p()
             if not advapi.GetAce(dacl, index, ctypes.byref(ace)):
-                raise OSError(ctypes.get_last_error(), "GetAce failed")
+                raise OSError(_last_error(), "GetAce failed")
             header = ctypes.cast(ace, ctypes.POINTER(_AceHeader)).contents
             if header.AceType in (_WIN_ACE_DENIED,):
                 continue
@@ -275,7 +283,7 @@ def _acl_trusted(name: str) -> bool:
                 return False  # an object entry we cannot read: refuse rather than guess
             if header.AceType != _WIN_ACE_ALLOWED:
                 continue
-            base = ace.value
+            base = int(ace.value or 0)
             mask = ctypes.c_uint32.from_address(base + 4).value
             if not mask & _WIN_WRITE_RIGHTS:
                 continue
@@ -330,7 +338,7 @@ def trusted_executable(path: str | Path) -> str | None:
     return None
 
 
-def _path_dirs(env: dict[str, str]) -> list[str]:
+def _path_dirs(env: Mapping[str, str]) -> list[str]:
     """PATH folders that may be searched: absolute only, never empty, relative
     or the current folder."""
     try:
@@ -345,7 +353,7 @@ def _path_dirs(env: dict[str, str]) -> list[str]:
     return out
 
 
-def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path | None = None) -> str | None:
+def find_codex(config: Any = None, env: Mapping[str, str] | None = None, home: Path | None = None) -> str | None:
     """The absolute path to the user's Codex CLI, or None. It looks; it never installs.
 
     An explicit `codex_bin` / DRISHTI_CODEX_BIN must be an absolute path to a
@@ -356,13 +364,13 @@ def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path
     command they run."""
     if ownership_issue():
         return None
-    env = os.environ if env is None else env
-    explicit = (getattr(config, "codex_bin", "") or env.get("DRISHTI_CODEX_BIN") or "").strip()
+    source: Mapping[str, str] = os.environ if env is None else env
+    explicit = (getattr(config, "codex_bin", "") or source.get("DRISHTI_CODEX_BIN") or "").strip()
     if explicit:
         p = os.path.expanduser(explicit)
         return trusted_executable(p) if os.path.isabs(p) else None
     seen: set[str] = set()
-    for folder in [*_candidate_dirs(home or Path.home()), *_path_dirs(env)]:
+    for folder in [*_candidate_dirs(home or Path.home()), *_path_dirs(source)]:
         if folder in seen or not _safe_owner(Path(folder)):
             continue
         seen.add(folder)
@@ -397,12 +405,12 @@ _ENV_KEEP = {
 }
 
 
-def child_env(codex: str, env: dict[str, str] | None = None, home: Path | None = None) -> dict[str, str]:
+def child_env(codex: str, env: Mapping[str, str] | None = None, home: Path | None = None) -> dict[str, str]:
     """A trimmed environment for Codex. PATH holds only trusted folders: where
     `codex` was found, where it really lives (an npm install runs
     `#!/usr/bin/env node`), the usual install folders and the system ones."""
-    env = os.environ if env is None else env
-    out = {k: v for k, v in env.items() if k in _ENV_KEEP or k.startswith("LC_")}
+    source: Mapping[str, str] = os.environ if env is None else env
+    out = {k: v for k, v in source.items() if k in _ENV_KEEP or k.startswith("LC_")}
     folders = [
         os.path.dirname(codex),
         os.path.dirname(os.path.realpath(codex)),
@@ -417,7 +425,7 @@ def child_env(codex: str, env: dict[str, str] | None = None, home: Path | None =
     return out
 
 
-def _run(argv: list[str], timeout: float = 15) -> subprocess.CompletedProcess | None:
+def _run(argv: list[str], timeout: float = 15) -> subprocess.CompletedProcess[str] | None:
     """One Codex CLI command: trimmed environment, home folder as the working
     folder (so no project config from wherever the brain was started)."""
     try:
@@ -551,10 +559,10 @@ async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
 class Transport:
     """One JSON-RPC peer: newline-delimited JSON objects."""
 
-    async def send(self, msg: dict) -> None:
+    async def send(self, msg: dict[str, Any]) -> None:
         raise NotImplementedError
 
-    async def recv(self) -> dict | None:
+    async def recv(self) -> dict[str, Any] | None:
         """The next message, or None when the peer is gone."""
         raise NotImplementedError
 
@@ -585,7 +593,7 @@ class ProcessTransport(Transport):
         self.env = child_env(argv[0]) if env is None else env
         self.proc: asyncio.subprocess.Process | None = None
         self._err: deque[str] = deque(maxlen=20)
-        self._err_task: asyncio.Task | None = None
+        self._err_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         try:
@@ -611,7 +619,7 @@ class ProcessTransport(Transport):
     def stderr_tail(self) -> str:
         return " | ".join(list(self._err)[-3:])[-400:]
 
-    async def send(self, msg: dict) -> None:
+    async def send(self, msg: dict[str, Any]) -> None:
         if not self.proc or not self.proc.stdin or self.proc.stdin.is_closing():
             raise ProviderError("the Codex CLI is not running")
         self.proc.stdin.write((json.dumps(msg, separators=(",", ":")) + "\n").encode())
@@ -620,7 +628,7 @@ class ProcessTransport(Transport):
         except (BrokenPipeError, ConnectionResetError) as exc:
             raise ProviderError("the Codex CLI closed its input") from exc
 
-    async def recv(self) -> dict | None:
+    async def recv(self) -> dict[str, Any] | None:
         assert self.proc and self.proc.stdout
         while True:
             try:
@@ -664,11 +672,11 @@ class CodexClient:
     def __init__(self, transport: Transport):
         self.t = transport
         self._next = 0
-        self._pending: dict[Any, asyncio.Future] = {}
-        self._threads: dict[str, asyncio.Queue] = {}
-        self._reader: asyncio.Task | None = None
+        self._pending: dict[Any, "asyncio.Future[Any]"] = {}
+        self._threads: dict[str, "asyncio.Queue[dict[str, Any] | None]"] = {}
+        self._reader: asyncio.Task[None] | None = None
         self.closed = False
-        self.account: dict | None = None
+        self.account: dict[str, Any] | None = None
         self.loop = asyncio.get_running_loop()
 
     async def start(self) -> None:
@@ -713,10 +721,10 @@ class CodexClient:
             for q in self._threads.values():
                 q.put_nowait(None)
 
-    async def _refuse(self, msg: dict) -> None:
+    async def _refuse(self, msg: dict[str, Any]) -> None:
         await self.reply(msg, error={"code": -32601, "message": "not supported by Drishti"})
 
-    async def request(self, method: str, params: dict, timeout: float = 60) -> Any:
+    async def request(self, method: str, params: dict[str, Any], timeout: float = 60) -> Any:
         if self.closed:
             raise ProviderError("the Codex CLI is not running")
         self._next += 1
@@ -734,7 +742,7 @@ class CodexClient:
             raise ProviderError(f"Codex {method} failed: {str(err.get('message') or 'error')[:200]}")
         return msg.get("result")
 
-    async def reply(self, request: dict, result: Any = None, error: dict | None = None) -> None:
+    async def reply(self, request: dict[str, Any], result: Any = None, error: dict[str, Any] | None = None) -> None:
         body: dict[str, Any] = {"id": request["id"]}
         body.update({"error": error} if error is not None else {"result": result})
         try:
@@ -742,8 +750,8 @@ class CodexClient:
         except ProviderError:
             pass
 
-    def subscribe(self, thread_id: str) -> asyncio.Queue:
-        q: asyncio.Queue = asyncio.Queue()
+    def subscribe(self, thread_id: str) -> "asyncio.Queue[dict[str, Any] | None]":
+        q: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._threads[thread_id] = q
         if self.closed:
             q.put_nowait(None)
@@ -820,7 +828,7 @@ def split_lines(raw: Any) -> list[str]:
     return out[:MAX_LINES_PER_CALL]
 
 
-def build_input(messages: Sequence[Message], images: Sequence[Frame]) -> tuple[str, list[dict]]:
+def build_input(messages: Sequence[Message], images: Sequence[Frame]) -> tuple[str, list[dict[str, Any]]]:
     """(instructions, turn input). Images go inline as data URLs, never to disk."""
     system = "\n\n".join(m.content for m in messages if m.role == "system" and m.content)
     convo = [m for m in messages if m.role != "system" and m.content]
@@ -828,7 +836,7 @@ def build_input(messages: Sequence[Message], images: Sequence[Frame]) -> tuple[s
         text = convo[0].content
     else:
         text = "\n\n".join(f"[{m.role}]\n{m.content}" for m in convo)
-    items: list[dict] = [{"type": "image", "url": f.data_url()} for f in images]
+    items: list[dict[str, Any]] = [{"type": "image", "url": f.data_url()} for f in images]
     items.append(
         {"type": "text", "text": text or "Look at the screen and choose the next commands.", "text_elements": []}
     )
@@ -885,7 +893,7 @@ class ChatGPTProvider:
         changes nothing: the first request reports it as before."""
         await self._client()
 
-    def _thread_params(self, instructions: str) -> dict:
+    def _thread_params(self, instructions: str) -> dict[str, Any]:
         p: dict[str, Any] = {
             "baseInstructions": instructions,
             "sandbox": "read-only",
@@ -1013,7 +1021,7 @@ class ChatGPTProvider:
             self.timing.mark_done()
 
     @staticmethod
-    async def _deny(client: CodexClient, msg: dict) -> None:
+    async def _deny(client: CodexClient, msg: dict[str, Any]) -> None:
         method = msg.get("method")
         if method in _V2_APPROVALS:
             await client.reply(msg, {"decision": "cancel"})

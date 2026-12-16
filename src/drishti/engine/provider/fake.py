@@ -7,7 +7,7 @@ benchmark scripts a reply without writing code.
 from __future__ import annotations
 
 import asyncio
-from typing import AsyncIterator, Sequence
+from typing import Any, AsyncIterator, Sequence
 
 from vendored.types import Frame, Message
 
@@ -52,7 +52,7 @@ class FakeProvider:
         self.chunk = chunk
         self.delay_s = delay_s
         self.first_token_s = first_token_s  # simulated prefill: request -> headers and first token
-        self.calls: list[dict] = []
+        self.calls: list[dict[str, Any]] = []
         self.timing = StreamTiming()
 
     async def stream(
@@ -83,7 +83,7 @@ class FakeProvider:
         self.timing.mark_done()
 
 
-def create(model: str, config) -> FakeProvider:
+def create(model: str, config: Any) -> FakeProvider:
     """`fake:demo` plays the first-run dry run. An offline benchmark can script
     replies without code: DRISHTI_FAKE_SCRIPT_FILE names a text file with one
     reply per turn, separated by a line `---` (the last reply repeats; read when

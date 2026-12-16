@@ -7,7 +7,7 @@ sooner than a paragraph of reasoning.
 
 from __future__ import annotations
 
-from typing import AsyncIterator, Sequence
+from typing import Any, AsyncIterator, Sequence
 from urllib.parse import urlsplit
 
 from vendored.commands import model_space
@@ -25,14 +25,14 @@ OLLAMA_PORT = 11434
 OLLAMA_THINK_OFF = {"reasoning_effort": "none", "think": False}
 
 
-def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
+def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict[str, Any]:
     """The body every compatible server gets: text turns, frames as data URLs."""
-    out: list[dict] = [{"role": m.role, "content": m.content} for m in messages]
+    out: list[dict[str, Any]] = [{"role": m.role, "content": m.content} for m in messages]
     if images:
         if not out or out[-1]["role"] != "user":
             out.append({"role": "user", "content": ""})
         text = out[-1]["content"]
-        parts: list[dict] = [{"type": "image_url", "image_url": {"url": f.data_url()}} for f in images]
+        parts: list[dict[str, Any]] = [{"type": "image_url", "image_url": {"url": f.data_url()}} for f in images]
         if text:
             parts.append({"type": "text", "text": text})
         out[-1]["content"] = parts
@@ -79,7 +79,7 @@ class OpenAICompatibleProvider:
             h["authorization"] = f"Bearer {self._key}"
         return h
 
-    def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
+    def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict[str, Any]:
         p = build_payload(self.model, messages, images, max_tokens)
         if self.think_off:
             p.update(OLLAMA_THINK_OFF)
@@ -132,7 +132,7 @@ def is_ollama(vendor: str, base_url: str) -> bool:
         return False
 
 
-def create(model: str, config, vendor: str = "openai-compatible") -> OpenAICompatibleProvider:
+def create(model: str, config: Any, vendor: str = "openai-compatible") -> OpenAICompatibleProvider:
     key_vendor = vendor if vendor in config.key_envs else "openai-compatible"
     base_url = config.base_url(vendor)
     think_off = is_ollama(vendor, base_url) and not config.ollama_think(model)

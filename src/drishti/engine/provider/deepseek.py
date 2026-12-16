@@ -6,7 +6,7 @@ images. `deepseek-v4-pro` is text only, so it cannot plan from the screen.
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 
 from vendored.commands import NORM1000
 from vendored.types import Frame, Message
@@ -29,7 +29,7 @@ class DeepSeekProvider(OpenAICompatibleProvider):
             raise ProviderError("no DeepSeek API key (set DEEPSEEK_API_KEY)")
         return super().headers()
 
-    def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
+    def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict[str, Any]:
         p = super().payload(messages, images, max_tokens)
         # Thinking is on by default at high effort: it would delay the first
         # command and can spend max_tokens before any command is written.
@@ -37,5 +37,5 @@ class DeepSeekProvider(OpenAICompatibleProvider):
         return p
 
 
-def create(model: str, config) -> DeepSeekProvider:
+def create(model: str, config: Any) -> DeepSeekProvider:
     return DeepSeekProvider(model, config.api_key("deepseek"), config.base_url("deepseek"))

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import AsyncIterator, Sequence
+from typing import Any, AsyncIterator, Sequence, cast
 
 from vendored.redact import redact
 from vendored.types import Frame, Message, ToolSpec
@@ -12,7 +12,7 @@ from ._http import sse_json
 from .base import ProviderError, StreamTiming
 
 
-def default_thinking(model: str) -> dict | None:
+def default_thinking(model: str) -> dict[str, Any] | None:
     """The lowest-latency thinking setting a model accepts.
 
     Gemini 2.x Flash takes `thinkingBudget: 0`; Gemini 3.x Flash (except 3.8)
@@ -36,10 +36,12 @@ def default_thinking(model: str) -> dict | None:
     return {"thinkingLevel": "minimal"}
 
 
-def build_payload(messages: list[Message], images: Sequence[Frame], max_tokens: int, thinking: dict | None) -> dict:
+def build_payload(
+    messages: list[Message], images: Sequence[Frame], max_tokens: int, thinking: dict[str, Any] | None
+) -> dict[str, Any]:
     """System turns become `systemInstruction`; frames come first in the last user turn."""
     system = "\n\n".join(m.content for m in messages if m.role == "system")
-    contents: list[dict] = []
+    contents: list[dict[str, Any]] = []
     for m in messages:
         if m.role == "system":
             continue
@@ -50,16 +52,16 @@ def build_payload(messages: list[Message], images: Sequence[Frame], max_tokens: 
             contents.append({"role": "user", "parts": []})
         parts = [{"inline_data": {"mime_type": f.mime, "data": f.b64()}} for f in images]
         contents[-1]["parts"] = parts + contents[-1]["parts"]
-    gen: dict = {"maxOutputTokens": max_tokens, "temperature": 0.2}
+    gen: dict[str, Any] = {"maxOutputTokens": max_tokens, "temperature": 0.2}
     if thinking:
         gen["thinkingConfig"] = dict(thinking)
-    payload: dict = {"contents": contents, "generationConfig": gen}
+    payload: dict[str, Any] = {"contents": contents, "generationConfig": gen}
     if system:
         payload["systemInstruction"] = {"parts": [{"text": system}]}
     return payload
 
 
-def _drop_thinking_for_retry(payload: dict, exc: ProviderError) -> bool:
+def _drop_thinking_for_retry(payload: dict[str, Any], exc: ProviderError) -> bool:
     """Take the thinking setting out of a payload for one retry, or say no.
 
     Only a status from the HTTP layer counts: the error body, or an SSE error on
@@ -78,13 +80,13 @@ class GeminiProvider:
     # converts them with commands.grid_to_frame.
     coordinate_space = "norm1000"
 
-    def __init__(self, model: str, api_key: str | None, base_url: str, thinking: dict | None | str = "auto"):
+    def __init__(self, model: str, api_key: str | None, base_url: str, thinking: dict[str, Any] | None | str = "auto"):
         self.model = model.removeprefix("models/")
         self.name = f"gemini:{self.model}"
         self._key = api_key
         self.base_url = base_url
         # Flash models think by default; a control loop wants the first line sooner.
-        self.thinking = default_thinking(self.model) if thinking == "auto" else thinking
+        self.thinking: dict[str, Any] | None | str = default_thinking(self.model) if thinking == "auto" else thinking
         self.timing = StreamTiming()
 
     async def stream(
@@ -100,7 +102,7 @@ class GeminiProvider:
         url = f"{self.base_url}/models/{self.model}:streamGenerateContent?alt=sse"
         headers = {"x-goog-api-key": self._key, "content-type": "application/json"}
         self.timing = StreamTiming()
-        payload = build_payload(messages, images, max_tokens, self.thinking)
+        payload = build_payload(messages, images, max_tokens, cast("dict[str, Any] | None", self.thinking))
         retried = False
         while True:
             yielded = False
@@ -139,5 +141,5 @@ class GeminiProvider:
             return
 
 
-def create(model: str, config) -> GeminiProvider:
+def create(model: str, config: Any) -> GeminiProvider:
     return GeminiProvider(model, config.api_key("gemini"), config.base_url("gemini"))
