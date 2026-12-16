@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from drishti.engine import plan as plan_module
 from drishti.pill import draw, mark, preview, win
 from drishti.pill.model import HOLD_TEXT, MUTED_TEXT, PillModel, clean_transcript
 from drishti.pill.theme import PillTheme
@@ -241,6 +242,45 @@ def test_the_pill_sits_bottom_centre() -> None:
     x, y = window.position(1920, 1080)
     assert x == (1920 - theme.px_width) // 2
     assert y == 1080 - theme.px_height - theme.margin_bottom
+
+
+def test_the_placed_pill_is_inside_the_work_area_in_every_state() -> None:
+    """The tallest state must fit, not just the waiting one.
+
+    A pill placed for 64px while painting 188px puts its bottom edge on the
+    taskbar - which is what a real capture showed. The tallest state a plan can
+    reach is every row plus the queue line, and that is the one asserted.
+    """
+    theme = PillTheme()
+    work = (0, 0, 1366, 720)
+    window = win.PillWindow(theme, dlls=fake_loader(*with_work_area(*work)))
+    tallest = theme.plan_height(plan_module.MAX_STEPS, queued=2)
+    assert tallest > theme.px_height  # the state that broke it
+    for height in (theme.px_height, tallest):
+        _, y = window.position(1366, 768, height=height)
+        assert y >= work[1], f"top edge above the work area for {height}px"
+        assert y + height <= work[3], f"bottom edge below the work area for {height}px"
+    # And the bottom edge keeps its margin rather than sitting on the edge itself.
+    _, y = window.position(1366, 768, height=tallest)
+    assert y + tallest == work[3] - theme.margin_bottom
+
+
+def test_a_taller_pill_is_painted_where_it_fits() -> None:
+    """The window is placed from the image it is about to paint, not the base size."""
+    theme = PillTheme()
+    model = PillModel().plan(["open Chrome", "search flights"], queue=["type hello", "open Calculator"])
+    tallest = theme.height_for(model)
+    user32, gdi32 = with_work_area(0, 0, 1366, 720)
+    user32.GetSystemMetrics = lambda index: (1366, 768)[index]  # type: ignore[method-assign]
+    window = win.PillWindow(theme, dlls=fake_loader(user32, gdi32))
+    window.open()
+    window.show(draw.render(model))
+    assert user32.update_args is not None
+    painted = user32.update_args[3].contents
+    placed = user32.update_args[2].contents
+    assert painted.cy == tallest
+    assert placed.y == window.position(1366, 768, height=tallest)[1]
+    assert placed.y + painted.cy <= 720
 
 
 def test_premultiplied_bgra_is_what_the_layered_window_needs() -> None:

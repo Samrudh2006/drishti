@@ -38,7 +38,7 @@ Which file covers which tree:
                     and docs/ - and it is the licence GitHub reads for the repo.
   LICENSE-DRISHTI   the same MIT text under the same name, shipped a second time
                     because the README links to that filename.
-  LICENSE-freefall  freefall's own MIT, Copyright (c) 2026 Freefall contributors.
+  LICENSE-freefall  freefall's own MIT, Copyright (c) 2026 Freefall Contributors.
                     It covers the vendored tree only: src/freefall, clients/ and
                     protocol/. The root LICENSE does not cover those files.
 

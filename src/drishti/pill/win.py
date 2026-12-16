@@ -172,14 +172,26 @@ class PillWindow:
             return None
         return None
 
-    def position(self, screen_width: int, screen_height: int) -> tuple[int, int]:
-        """Bottom centre, `margin_bottom` above the edge, in physical pixels."""
+    def position(self, screen_width: int, screen_height: int, height: int | None = None) -> tuple[int, int]:
+        """Bottom centre, inside the work area, for the height actually being painted.
+
+        The pill is 64px tall while it is waiting and grows when it has a plan and
+        a queue behind it. Placing it for 64px puts the taller pill's bottom edge
+        on the taskbar or past the bottom of the screen - a real defect on a real
+        desktop, not only in a picture. So the height is the height being painted,
+        and both edges are kept inside the work area: the bottom edge first,
+        because that is where the pill lives, then the top, for a work area too
+        short to give it its margin at all.
+        """
         width = self.theme.px_width
-        height = self.theme.px_height
-        x = max(0, (screen_width - width) // 2)
+        painted = max(1, int(self.theme.px_height if height is None else height))
         work = self._work_area()
-        bottom = work[3] if work is not None else screen_height
-        y = max(0, bottom - height - int(round(self.theme.margin_bottom * self.theme.scale)))
+        left, top, right, bottom = work if work is not None else (0, 0, screen_width, screen_height)
+        margin = int(round(self.theme.margin_bottom * self.theme.scale))
+        x = max(left, min((screen_width - width) // 2, max(left, right - width)))
+        y = bottom - painted - margin
+        y = min(y, bottom - painted)
+        y = max(y, top)
         return (x, y)
 
     def style(self) -> int:
@@ -316,7 +328,7 @@ class PillWindow:
         user32.UpdateLayeredWindow(
             self._hwnd,
             screen_dc,
-            ctypes.pointer(POINT(*self.position(*_screen_size(self)))),
+            ctypes.pointer(POINT(*self.position(*_screen_size(self), height=height))),
             ctypes.pointer(SIZE(width, height)),
             mem_dc,
             ctypes.pointer(POINT(0, 0)),

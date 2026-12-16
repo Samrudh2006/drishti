@@ -102,3 +102,52 @@ def test_the_desktop_keeps_the_pill_readable_against_the_hero_it_replaces() -> N
     # margin the placement uses: 72px above the work area's bottom edge.
     plan_height = theme.plan_height(plan_module.MAX_STEPS, queued=2)
     assert plan_height + theme.margin_bottom < 768
+
+
+def _frame(path: Path, block: tuple[int, int, int, int] | None, colour: tuple[int, int, int]) -> bytes:
+    """A 1366x768 JPEG of a desktop, with an optional bright block on it."""
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (1366, 768), (20, 40, 80))
+    if block is not None:
+        ImageDraw.Draw(image).rectangle(block, fill=colour)
+    buffer = BytesIO()
+    image.save(buffer, format="JPEG", quality=95)
+    return buffer.getvalue()
+
+
+def test_the_watermark_is_located_on_the_frame_and_not_assumed(tmp_path: Path) -> None:
+    """The runner's watermark is found by looking, so the block is where it really is."""
+    shots = load()
+    frame = _frame(tmp_path / "a.png", (900, 660, 1300, 700), (250, 250, 250))
+    box = shots.watermark_box(frame)
+    assert box is not None
+    assert 880 <= box[0] <= 900 and 640 <= box[1] <= 660
+    assert 1300 <= box[2] <= 1320 and 700 <= box[3] <= 715
+
+
+def test_the_window_rect_covers_the_watermark_and_still_shows_desktop() -> None:
+    """It must reach the corner the text is in, and not become a maximised screen."""
+    shots = load()
+    box = (980, 655, 1310, 700)
+    rect = shots.cover_rect(box, (1366, 768), 720)
+    left, top, right, bottom = rect
+    assert left < box[0] and top < box[1] and right >= box[2] and bottom >= box[3]
+    assert left > 0 and top > 0  # some desktop is still visible
+    assert (right, bottom) == (1366, 720)  # and it does reach the corner
+
+
+def test_a_covered_block_reads_back_as_clean_and_an_uncovered_one_does_not(tmp_path: Path) -> None:
+    """The check is the block re-read from the saved frame, not a claim."""
+    shots = load()
+    box = (980, 655, 1310, 700)
+    baseline = _frame(tmp_path / "b.png", box, (250, 250, 250))
+    covered = tmp_path / "covered.png"
+    covered.write_bytes(_frame(tmp_path / "c.png", (0, 0, 1366, 720), (255, 255, 255)))
+    assert "clean" in shots.watermark_gone(baseline, box, covered)
+
+    uncovered = tmp_path / "uncovered.png"
+    uncovered.write_bytes(_frame(tmp_path / "d.png", box, (250, 250, 250)))
+    assert "still partly visible" in shots.watermark_gone(baseline, box, uncovered)

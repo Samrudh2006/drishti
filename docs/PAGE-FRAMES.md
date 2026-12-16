@@ -29,6 +29,7 @@ the pill state built from both - `tests/test_page_hero.py`.
 | plan | the engine's own preview, shown before acting and approved by the harness: 8 steps (open, then type/Enter three times, then the fourth line) |
 | queue | one instruction - "open Notepad, then type the release notes, then save them as notes.txt" - which the engine's splitter turns into three tasks; the first runs, two wait, and the pill's row reads "then 2 more · next: type the release notes" |
 | shutter | not a sleep: it fires on the moment the last typed line is in Notepad, which is the only moment the frame can hold text, a running plan and a waiting queue at once |
+| watermark | both hosted Windows images boot with test signing on and the shell paints a test-mode block in the bottom-right of the desktop. It is desktop text, so a real window in front of it hides it: the run locates the block in a baseline frame taken before anything opens, places Notepad to reach that corner (not maximised, desktop still visible), and then re-reads the saved frame's block and reports how many of its pixels changed. Nothing is cropped, painted or retouched |
 
 If `Set-DisplayResolution` fails on the runner the job continues at the default
 resolution and the report's first line says which desktop it actually got, so a
