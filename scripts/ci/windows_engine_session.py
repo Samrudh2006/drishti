@@ -82,6 +82,15 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "target": "",
         "window": False,
         "text": None,
+        # The refusal this scenario exists to produce, stated exactly: the line, the
+        # client's own error class and sentence, and the code the task reports. Only
+        # this refusal passes; any other refusal or error in the frame is still red.
+        "refusal": {
+            "line": 'open "nosuchapp.exe"',
+            "error": "WindowsRefused: nosuchapp.exe is not on this machine",
+            "code": "instant",
+            "names": "nosuchapp.exe",
+        },
     },
 }
 PROVIDER = "fake:"
@@ -240,7 +249,26 @@ def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
         line = str(command).strip()
         if line and line not in own:
             problems.append(f"FAIL: frame {scenario!r} carried out a line that is not its own: {line!r}")
+    wanted = SCENARIOS.get(scenario, {}).get("refusal")
+    if wanted:
+        # This scenario is a refusal on purpose. It passes only if the wanted
+        # refusal happened, exactly: the line, the client's sentence, the code.
+        refused = [s for s in (seen.get("steps") or []) if isinstance(s, dict) and s.get("ok") is False]
+        if not any(
+            s.get("line") == wanted["line"] and wanted["error"] in str(s.get("error", "")) for s in refused
+        ):
+            problems.append(
+                f"FAIL: frame {scenario!r} did not get the refusal it exists to show: "
+                f"{wanted['line']!r} - {wanted['error']!r}; steps were {seen.get('steps')}"
+            )
+        errors = [e for e in (seen.get("errors") or []) if isinstance(e, dict)]
+        if not any(e.get("code") == wanted["code"] and wanted["names"] in str(e.get("message", "")) for e in errors):
+            problems.append(
+                f"FAIL: frame {scenario!r} did not report the refusal with code {wanted['code']!r}: {errors}"
+            )
     for step in seen.get("steps") or []:
+        if wanted and isinstance(step, dict) and step.get("line") == wanted["line"] and step.get("ok") is False and wanted["error"] in str(step.get("error", "")):
+            continue  # the wanted refusal, already checked above
         if isinstance(step, dict) and step.get("ok") is False:
             # A line the client refused is the reason a window is empty. Name the
             # line and what the client said, so the frame report says why rather
@@ -252,6 +280,13 @@ def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
     if seen.get("errors"):
         for error in seen["errors"]:
             message = str(error.get("message", "")) if isinstance(error, dict) else str(error)
+            if (
+                wanted
+                and isinstance(error, dict)
+                and error.get("code") == wanted["code"]
+                and wanted["names"] in message
+            ):
+                continue  # the wanted refusal, already checked above
             if "waiting for a go" in message:
                 # The gate asked and nobody answered: say it in those words, because
                 # that is what happened and it is not the same as a refused line.
