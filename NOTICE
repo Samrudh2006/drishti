@@ -7,7 +7,7 @@ from where. The upstream licence files are kept intact next to this one.
 Vendored engine: freefall
   Source:  https://github.com/walidboulanouar/freefall
   Commit:  027b9aa6bb363acadb06f3843113fe5f9ee093ae (see PINNED.txt)
-  Licence: MIT (LICENSE)
+  Licence: MIT (LICENSE-freefall)
   What we use: the whole source tree - the Python brain in src/freefall, the
   Rust clients in clients/ (Windows client: Windows.Graphics.Capture, UI
   Automation, PostMessage background input, SendInput drive mode), and the
@@ -32,9 +32,15 @@ Ideas taken, no code: EschatiaLabs/localdive (Apache-2.0) - the decision path
 that scores a short list of labelled actions and reads first-token logprobs
 instead of generating a plan.
 
-Our code, licensed separately: LICENSE-DRISHTI (MIT, Copyright (c) 2026 Dwivedula
-Samrudh) covers src/drishti, scripts/, skills/, tests/ and docs/. The root LICENSE is
-freefall's and continues to cover the vendored tree only.
+Which file covers which tree:
+  LICENSE           the root licence, MIT, Copyright (c) 2026 Samrudh Dwivedula.
+                    It covers this project - src/drishti, scripts/, skills/, tests/
+                    and docs/ - and it is the licence GitHub reads for the repo.
+  LICENSE-DRISHTI   the same MIT text under the same name, shipped a second time
+                    because the README links to that filename.
+  LICENSE-freefall  freefall's own MIT, Copyright (c) 2026 Freefall contributors.
+                    It covers the vendored tree only: src/freefall, clients/ and
+                    protocol/. The root LICENSE does not cover those files.
 
 Patched vendored files (our changes, not upstream's)
   While any vendored code remains, every file we changed is recorded here, with the
