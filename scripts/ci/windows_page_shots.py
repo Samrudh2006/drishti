@@ -388,6 +388,77 @@ def display_scale(pill_width: int) -> str:
     )
 
 
+DESKTOP_COLOUR = (38, 40, 44)  # a flat dark slate: not photographic, not blue, no logo
+
+
+def neutral_desktop(out: Path) -> dict[str, str]:
+    """A plain wallpaper and no desktop icons, set the way Windows sets them.
+
+    The hosted runner's desktop is a bright default wallpaper with a stranger's
+    installed apps down the left edge - a borrowed dev VM, which is the first thing
+    anyone sees behind the product. Both are display settings, not retouching: the
+    wallpaper is set through SystemParametersInfoW and the icons through the
+    shell's own HideIcons setting plus the shell's own toggle.
+    """
+    from PIL import Image
+
+    notes: dict[str, str] = {}
+    image = out / "wallpaper.png"
+    Image.new("RGB", (64, 64), DESKTOP_COLOUR).save(image)
+    import ctypes
+
+    user32 = _user32()
+    user32.SystemParametersInfoW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
+    spi_setdeskwallpaper = 0x0014
+    spif_update_ini, spif_send_change = 0x01, 0x02
+    ok = user32.SystemParametersInfoW(
+        spi_setdeskwallpaper, 0, str(image.resolve()), spif_update_ini | spif_send_change
+    )
+    notes["wallpaper"] = f"{DESKTOP_COLOUR} via SystemParametersInfoW: {'set' if ok else 'refused'}"
+
+    try:
+        import winreg
+
+        key = winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            0,
+            winreg.KEY_READ | winreg.KEY_SET_VALUE,
+        )
+        with key:
+            was, _ = winreg.QueryValueEx(key, "HideIcons")
+            winreg.SetValueEx(key, "HideIcons", 0, winreg.REG_DWORD, 1)
+        # The shell reads that value at start; the toggle is what takes effect now.
+        if int(was) != 1:
+            progman = user32.FindWindowW("Progman", None)
+            user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+            user32.SendMessageW(progman, 0x0111, 0x7402, 0)  # WM_COMMAND, toggle desktop icons
+        notes["icons"] = f"HideIcons was {int(was)}, now 1; shell toggled"
+    except Exception as exc:
+        notes["icons"] = f"could not be set ({type(exc).__name__}: {exc})"
+    return notes
+
+
+def desktop_is_plain(frame: bytes, region: tuple[int, int, int, int] | None = None) -> str:
+    """Read a corner of the frame back and say whether the desktop there is the flat colour.
+
+    This is the check that the wallpaper really changed, taken from the saved
+    desktop rather than from the call's return value: the corner the window does
+    not reach should be the colour that was set, within a couple of levels.
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    image = Image.open(BytesIO(frame)).convert("RGB")
+    box = region or (0, 0, 240, 80)
+    pixels = list(image.crop(box).getdata())
+    count = len(pixels) or 1
+    mean = tuple(round(sum(p[i] for p in pixels) / count) for i in range(3))
+    close = all(abs(mean[i] - DESKTOP_COLOUR[i]) <= 6 for i in range(3))
+    return f"desktop corner {box} reads {mean}, {'the flat colour that was set' if close else 'not the colour that was set'}"
+
+
 def watermark_box(frame: bytes) -> tuple[int, int, int, int] | None:
     """Where the hosted runner's test-mode watermark is, found in a real frame.
 
@@ -465,7 +536,10 @@ def cover_rect(box: tuple[int, int, int, int], screen: tuple[int, int], work_bot
     width, height = screen
     left = min(int(width * 0.22), max(0, box[0] - 40))
     top = min(int(height * 0.12), max(0, box[1] - 40))
-    return (left, top, width, work_bottom)
+    # Down to the bottom of the screen, not the work area: the watermark block runs
+    # past the taskbar's top edge, and a window that stopped there left 32px of it
+    # showing. The part behind the taskbar is behind the taskbar, which is fine.
+    return (left, top, width, max(work_bottom, height))
 
 
 def _desktop_size() -> tuple[int, int]:
@@ -569,6 +643,9 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
         # on this desktop rather than assumed.
         baseline = base.capture_desktop(size=None)
         box = watermark_box(baseline)
+        desktop = neutral_desktop(out)
+        time.sleep(1.5)  # the shell repaints the wallpaper and the icons away
+        plain = desktop_is_plain(base.capture_desktop(size=None))
         for _ in range(3):
             await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
             await asyncio.sleep(0.3)
@@ -598,6 +675,7 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
             "window": getattr(actor, "title", ""),
             "window_text": actor.read_text() if actor is not None else None,
             "typed": typed(),
+            "desktop": {**desktop, "read_back": plain},
             "watermark": {
                 "box": box,
                 "placement": placement,

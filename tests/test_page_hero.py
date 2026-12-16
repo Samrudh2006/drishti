@@ -136,7 +136,11 @@ def test_the_window_rect_covers_the_watermark_and_still_shows_desktop() -> None:
     left, top, right, bottom = rect
     assert left < box[0] and top < box[1] and right >= box[2] and bottom >= box[3]
     assert left > 0 and top > 0  # some desktop is still visible
-    assert (right, bottom) == (1366, 720)  # and it does reach the corner
+    # Down to the bottom of the screen, not the work area: the runner's watermark
+    # block runs past the taskbar's top edge, and a window that stopped there left
+    # 32px of it showing across the bottom of the frame.
+    assert (right, bottom) == (1366, 768)
+    assert bottom >= 720 and bottom >= box[3]
 
 
 def test_a_covered_block_reads_back_as_clean_and_an_uncovered_one_does_not(tmp_path: Path) -> None:
