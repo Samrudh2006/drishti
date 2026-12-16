@@ -55,11 +55,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
+      # Python 3.11 or newer on purpose: the safety gate imports from a tree the box
+      # default Python 3.10 cannot load, so a 3.10 runner fails on the import and not
+      # on the code. -rs names every skip with its reason, which is how a Windows test
+      # that quietly stopped running gets noticed.
       - name: pytest (the windows-marked tests run here and only here)
         timeout-minutes: 15
-        run: pytest -q
+        run: pytest -q -rs
       - name: the client pieces that need a real desktop
-        run: pytest -q -m windows -v
+        run: pytest -q -m windows -v -rs
 
   package:
     runs-on: windows-latest
@@ -77,6 +81,10 @@ jobs:
         run: python scripts/engine_ratio.py --write docs/ENGINE-RATIO.md
       - name: build the brain
         run: pyinstaller packaging/drishti.spec
+      - name: the frozen build carries the update keys
+        # The updater opens update_keys.json next to itself and answers no_key forever
+        # when it is missing, without failing. Check the built folder, not the spec.
+        run: python -c "import pathlib, sys; p = pathlib.Path('dist/drishti/update_keys.json'); print('update_keys.json', p.stat().st_size if p.exists() else 'MISSING'); sys.exit(0 if p.exists() and p.stat().st_size > 0 else 1)"
       - name: smoke test the frozen build
         run: dist/drishti/drishti.exe doctor
       - uses: actions/upload-artifact@v4
