@@ -55,11 +55,24 @@ jobs:
       - name: the packaged client connects and exits cleanly
         shell: pwsh
         run: |
-          $out = & .\dist\drishti-client.exe --self-test --url ws://127.0.0.1:8791/v1/session 2>&1
-          $code = $LASTEXITCODE
-          $out | Write-Host
-          if ($code -ne 0) { throw "self-test exited $code" }
-          if ($out -notmatch "self-test ok") { throw "the exe did not confirm the session" }
+          # The exe is a windowed program. PowerShell does not wait for one and
+          # leaves $LASTEXITCODE null, which is what made this step throw
+          # "self-test exited " with nothing after it. Start-Process -Wait is the
+          # wait, and the exit code comes from the process object it returns.
+          $out = "client.out"
+          $err = "client.err"
+          Remove-Item $out, $err -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath .\dist\drishti-client.exe `
+                 -ArgumentList "--self-test", "--url", "ws://127.0.0.1:8791/v1/session" `
+                 -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -Wait -PassThru
+          $text = ""
+          foreach ($f in @($out, $err)) {
+            if (Test-Path $f) { $text += (Get-Content $f -Raw) + "`n" }
+          }
+          Write-Host $text
+          Write-Host "the exe exited $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
+          if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,3 +81,5 @@ jobs:
           path: |
             brain.log
             brain.err
+            client.out
+            client.err
