@@ -242,6 +242,7 @@ class LivePill:
         seen_steps = 0
         seen_plans = 0
         seen_errors = 0
+        seen_done = 0
         while not stop.is_set():
             commands = harness.result.commands
             steps = harness.result.steps
@@ -260,6 +261,13 @@ class LivePill:
             while seen_steps < len(steps):
                 self.feed.result(bool(steps[seen_steps].get("ok")))
                 seen_steps += 1
+                changed = True
+            done_now = sum(1 for task in getattr(harness.result, "tasks", []) if task.get("state") == "done")
+            if done_now > seen_done and seen_errors == len(harness.result.errors):
+                # A task that finished ends on the pill too: every step ticked, the
+                # closing `done` step included, so the frame shows a finished task.
+                self.feed.finished(ok=True)
+                seen_done = done_now
                 changed = True
             errors = harness.result.errors
             while seen_errors < len(errors):

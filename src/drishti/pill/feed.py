@@ -94,6 +94,10 @@ class PillFeed:
         for step in self.model.steps:
             if step.state == "running":
                 step.state = "done" if ok else "failed"
+            elif ok and step.state == "pending" and step.text.strip().lower().startswith("done"):
+                # The plan's own closing `done` step is never sent as a line, so it
+                # would stay unticked on a task that has finished.
+                step.state = "done"
         self._running = -1
         return self.model
 
