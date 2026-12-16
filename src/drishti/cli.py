@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import ctypes
+import time
 import json
 import shutil
 import sys
@@ -397,7 +398,7 @@ def _cmd_browser(args: argparse.Namespace) -> int:
         print("give --url (a page to open, or about:blank)")
         return 2
     try:
-        chrome, page = open_page("about:blank")
+        chrome, page = open_page("about:blank", headless=not args.headed)
     except BrowserUnavailable as exc:
         print(f"no browser to drive: {exc}")
         return 1
@@ -405,10 +406,16 @@ def _cmd_browser(args: argparse.Namespace) -> int:
         page.navigate(args.url)
         snapshot = Snapshot(page.elements(), source=args.url)
         print(snapshot.render(max_lines=args.max_lines))
-        if not args.action:
-            return 0
-        result = execute(page, snapshot, parse_action(args.action), token=snapshot.token)
-        print(f"did {result['did']} on {result['selector']} ({result['name']})")
+        if args.action:
+            result = execute(page, snapshot, parse_action(args.action), token=snapshot.token)
+            print(f"did {result['did']} on {result['selector']} ({result['name']}) via {result.get('mode', '')}")
+        if args.keep_open:
+            print("the window stays open; press Ctrl-C to close it")
+            try:
+                while True:
+                    time.sleep(0.5)
+            except KeyboardInterrupt:
+                pass
         return 0
     except (CdpError, ActionError) as exc:
         print(f"could not carry that out: {exc}")
@@ -537,6 +544,8 @@ def build_parser() -> argparse.ArgumentParser:
     browser.add_argument("--url", default="")
     browser.add_argument("--action", default="", help='an action to carry out, e.g. "click(3)"')
     browser.add_argument("--max-lines", type=int, default=40)
+    browser.add_argument("--headed", action="store_true", help="show the browser window instead of running headless")
+    browser.add_argument("--keep-open", action="store_true", help="leave the window open until Ctrl-C")
     browser.set_defaults(func=_cmd_browser)
 
     live = sub.add_parser("live", help="run the whole loop; a dry run unless --listen")

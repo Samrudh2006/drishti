@@ -90,12 +90,50 @@ def test_a_click_through_the_protocol_changes_the_page(page: Page) -> None:
     assert page.evaluate("document.getElementById('out').textContent") == "clicked"
 
 
-def test_a_click_uses_input_events_not_a_window_activation(page: Page) -> None:
+def test_the_default_click_sends_no_mouse_event_at_all(page: Page) -> None:
+    """The DOM click is the default because a mouse press makes Chrome activate."""
     page.sent.clear()
-    page.click("#go")
+    result = page.click("#go")
+    assert result["mode"] == "dom"
+    assert "Input.dispatchMouseEvent" not in page.sent
+    assert page.evaluate("document.getElementById('out').textContent") == "clicked"
+
+
+def test_the_mouse_path_is_still_there_when_it_is_asked_for(page: Page) -> None:
+    page.sent.clear()
+    result = page.click("#go", mode="mouse")
+    assert result["mode"] == "mouse"
     assert "Input.dispatchMouseEvent" in page.sent
-    # Nothing that could raise or activate the window is ever sent.
-    assert not any("activate" in method.lower() or "focus" in method.lower() for method in page.sent)
+    assert page.evaluate("document.getElementById('out').textContent") == "clicked"
+
+
+def test_a_no_op_click_does_not_fall_back_to_the_mouse(page: Page) -> None:
+    """Nothing changed, but the element has no pointer listener, so the DOM click
+    was the whole job - falling back would steal the user's focus for nothing."""
+    page.navigate("data:text/html,<button id='noop' onclick=\"void 0\">Nothing</button>")
+    result = page.click("#noop", mode="auto")
+    assert result["mode"] == "dom"
+    assert result["fell_back"] is False
+    assert result.get("inert") is True
+
+
+def test_auto_stays_on_the_dom_path_when_the_click_did_something(page: Page) -> None:
+    result = page.click("#go", mode="auto")
+    assert result["mode"] == "dom"
+    assert result["fell_back"] is False
+
+
+def test_a_dom_click_on_something_that_is_not_there_is_an_error(page: Page) -> None:
+    with pytest.raises(CdpError, match="no element matches"):
+        page.click("#nothing", mode="dom")
+
+
+def test_an_action_reports_which_click_path_it_used(page: Page) -> None:
+    snapshot = Snapshot(page.elements())
+    index = index_of(snapshot, "Go")
+    result = execute(page, snapshot, Action("click", index))
+    assert result["mode"] == "dom"
+    assert result["fell_back"] is False
 
 
 def test_typing_through_the_protocol_reaches_the_field(page: Page) -> None:
@@ -187,3 +225,44 @@ def test_the_cli_reads_a_page_and_clicks_through_it(capsys: pytest.CaptureFixtur
     out = capsys.readouterr().out
     assert '[1] button "Go" (click)' in out
     assert "did click on #go (Go)" in out
+
+
+def test_a_checkbox_is_clicked_through_the_dom_and_stays_checked(page: Page) -> None:
+    """A toggle changes state without mutating the DOM, so it must not look like a no-op."""
+    page.navigate("data:text/html,<input id='cb' type='checkbox'>")
+    result = page.click("#cb", mode="auto")
+    assert result["mode"] == "dom"
+    assert page.evaluate("document.getElementById('cb').checked") is True
+
+
+def test_an_element_that_needs_real_pointer_events_gets_the_mouse_path(page: Page) -> None:
+    page.navigate("data:text/html,<div id='p' style='width:80px;height:40px' onpointerdown=\"this.dataset.hit='1'\">p</div>")
+    result = page.click("#p", mode="auto")
+    assert result["mode"] == "mouse"
+    assert page.evaluate("document.getElementById('p').dataset.hit") == "1"
+
+
+def test_the_click_paths_by_element_type(page: Page) -> None:
+    """The measured rule: what the DOM click covers, and what it does not."""
+    cases = {
+        "<button id='t' onclick=\"this.dataset.hit='1'\">b</button>": "dom",
+        "<input id='t' type='checkbox'>": "dom",
+        "<details><summary id='t'>open</summary>x</details>": "dom",
+        "<div id='t' style='width:60px;height:30px' onmousedown=\"this.dataset.hit='1'\">m</div>": "mouse",
+        "<div id='t' style='width:60px;height:30px' onpointerdown=\"this.dataset.hit='1'\">p</div>": "mouse",
+        # Inert: nothing to change and no pointer listener, so no reason to click
+        # with the mouse and steal the user's focus.
+        "<span id='t'>label</span>": "dom",
+    }
+    import urllib.parse
+
+    for html, expected in cases.items():
+        page.navigate("data:text/html," + urllib.parse.quote(html))
+        assert page.click("#t", mode="auto")["mode"] == expected, html
+
+
+def test_a_click_on_something_inert_stays_on_the_dom_path(page: Page) -> None:
+    page.navigate("data:text/html,<span id='t'>just a label</span>")
+    result = page.click("#t", mode="auto")
+    assert result["mode"] == "dom"
+    assert result.get("inert") is True

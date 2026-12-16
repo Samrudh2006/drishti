@@ -120,3 +120,45 @@ the value reading, the JSON dump and its render - is tested on Linux with fake
 controls (95.42% of the reader's lines). A Windows box reads a real window with
 `drishti elements --dump tree.json --title Notepad`, and any other box renders
 that dump with `drishti elements --from-json tree.json`.
+
+## The browser click path, and what it costs
+
+Measured on X11 with two windows and `xdotool getwindowfocus`, one primitive at a
+time, with the second window holding the keyboard:
+
+| Primitive | Keyboard focus |
+|---|---|
+| `Runtime.evaluate` | unchanged |
+| DOM `focus()` | unchanged |
+| `Input.insertText` | unchanged |
+| `Input.dispatchMouseEvent` `mouseMoved` | unchanged |
+| `Input.dispatchMouseEvent` `mousePressed` | **moves to the browser** for about two seconds |
+
+So reading and typing are clean and clicking is not. That is why the default is
+now the DOM click - `element.click()` through `Runtime.evaluate`, which is a real
+click to the page and sends no mouse event - and the synthetic mouse is an
+explicit fallback.
+
+The fallback rule is measured too. After a DOM click the page is compared against
+a signature taken before it: URL, title, focused element, scroll, text length, and
+every form field's value and checked state, plus a MutationObserver count. If
+nothing changed **and** the element or an ancestor listens for `pointerdown`,
+`mousedown`, `pointerup`, `mouseup`, `contextmenu` or `pointerover`, the mouse
+path runs; otherwise the DOM click was the whole job and the mouse would only
+steal focus for nothing.
+
+What each element type does, measured on Chrome 159:
+
+| Element | Path | Why |
+|---|---|---|
+| button with a click handler | DOM | the handler runs, the page changes |
+| link | DOM | navigation happens |
+| checkbox, radio | DOM | `checked` changes; a state change is not a DOM mutation, so the signature has to include form state |
+| `details` / `summary` | DOM | opens |
+| inert element | DOM | nothing to do, and no pointer listener |
+| `pointerdown` / `mousedown` only | mouse | the DOM click never produces those events |
+| native `select` | DOM | neither path opens a native dropdown through CDP; drive it by typing or by keyboard |
+
+`tests/test_focus_x11.py` asserts the first two rows of the first table: a DOM
+click leaves the focus exactly where it was, and a mouse click moves it, so the
+measurement is known to be sensitive rather than merely quiet.

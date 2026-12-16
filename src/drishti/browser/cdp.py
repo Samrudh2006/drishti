@@ -303,11 +303,16 @@ class Page:
                 return
             self.events.append(message)
 
-    def evaluate(self, expression: str) -> Any:
-        result = self.send(
-            "Runtime.evaluate",
-            {"expression": expression, "returnByValue": True, "awaitPromise": True},
-        )
+    def evaluate(self, expression: str, *, cli_api: bool = False) -> Any:
+        params: dict[str, Any] = {"expression": expression, "returnByValue": True, "awaitPromise": True}
+        if cli_api:
+            # getEventListeners lives in the DevTools command-line API.
+            params["includeCommandLineAPI"] = True
+        result = self.send("Runtime.evaluate", params)
+        details = result.get("exceptionDetails")
+        if details:
+            text = (details.get("exception") or {}).get("description") or details.get("text") or "page error"
+            raise CdpError(f"the page raised: {str(text).splitlines()[0]}")
         return (result.get("result") or {}).get("value")
 
     # -- the element tree --------------------------------------------------
@@ -350,11 +355,104 @@ class Page:
         x, y, width, height = json.loads(payload)
         return Rect(int(x), int(y), int(width), int(height))
 
-    def click(self, selector: str) -> Rect:
-        """A real mouse press and release at the element's centre, through CDP.
+    # What "the click did something" means, measured rather than guessed. A
+    # MutationObserver alone is not enough: toggling a checkbox or focusing a
+    # field changes state without mutating the DOM.
+    _WATCH = """
+    (() => {
+      window.__drishtiMutations = 0;
+      if (window.__drishtiObserver) window.__drishtiObserver.disconnect();
+      window.__drishtiObserver = new MutationObserver((list) => { window.__drishtiMutations += list.length; });
+      window.__drishtiObserver.observe(document, {subtree: true, childList: true, attributes: true, characterData: true});
+      const fields = Array.from(document.querySelectorAll('input,select,textarea'))
+        .map((el) => [el.id || el.name || '', String(el.value || ''), el.checked === true]);
+      return JSON.stringify({
+        url: location.href,
+        title: document.title,
+        active: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : '',
+        scroll: Math.round(window.scrollY),
+        text: (document.body ? document.body.innerText.length : 0),
+        fields: fields
+      });
+    })()
+    """
 
-        The browser delivers it to the page whether or not the window is in front
-        or focused, so the user's own window keeps the keyboard.
+    _POINTER_EVENTS = ("pointerdown", "mousedown", "pointerup", "mouseup", "contextmenu", "pointerover")
+
+    def pointer_listeners(self, selector: str) -> list[str]:
+        """The pointer-type listeners on an element or its ancestors, if any."""
+        expression = (
+            "(() => { const el = document.querySelector(%s); if (!el) return '[]';"
+            " const names = new Set(); let node = el;"
+            " while (node) { Object.keys(getEventListeners(node)).forEach((k) => names.add(k)); node = node.parentElement; }"
+            " return JSON.stringify([...names]); })()" % json.dumps(selector)
+        )
+        try:
+            return list(json.loads(self.evaluate(expression, cli_api=True) or "[]"))
+        except Exception:
+            return []
+
+    def signature(self) -> str:
+        """Page state before a click, so the change can be measured after it."""
+        return str(self.evaluate(self._WATCH) or "")
+
+    def dom_click(self, selector: str) -> bool:
+        """Call the element's own click(), which is a real click to the page.
+
+        No mouse event is sent, so the browser never activates its window and the
+        user's keyboard stays where it was.
+        """
+        expression = (
+            "(() => { const el = document.querySelector(%s); if (!el) return false; el.click(); return true; })()"
+            % json.dumps(selector)
+        )
+        return bool(self.evaluate(expression))
+
+    def click(self, selector: str, *, mode: str = "auto") -> dict[str, Any]:
+        """Click an element, preferring the path that cannot steal focus.
+
+        * `dom`   - the element's own click(); no mouse event, no activation.
+        * `mouse` - a synthetic press and release at the element's centre; this is
+                    what some elements need, and it makes Chrome activate.
+        * `auto`  - dom first, and the mouse only when the page did not change.
+        """
+        if mode not in ("dom", "mouse", "auto"):
+            raise CdpError(f"unknown click mode {mode!r}")
+        if mode in ("dom", "auto"):
+            before = self.signature() if mode == "auto" else ""
+            clicked = self.dom_click(selector)
+            if not clicked:
+                raise CdpError(f"no element matches {selector!r}")
+            mutations = int(self.evaluate("window.__drishtiMutations || 0") or 0)
+            changed = True
+            if mode == "auto":
+                after = self.evaluate(
+                    "JSON.stringify({url: location.href, title: document.title,"
+                    " active: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : '',"
+                    " scroll: Math.round(window.scrollY), text: (document.body ? document.body.innerText.length : 0),"
+                    " fields: Array.from(document.querySelectorAll('input,select,textarea'))"
+                    ".map((el) => [el.id || el.name || '', String(el.value || ''), el.checked === true])})"
+                )
+                changed = mutations > 0 or str(after) != before
+            if mode == "dom" or changed:
+                box = self.box_of(selector) or Rect(0, 0, 0, 0)
+                return {"mode": "dom", "box": box, "mutations": mutations, "fell_back": False}
+            # Nothing changed. Only then is the mouse worth its cost - and only
+            # for an element that listens for pointer events the DOM click does
+            # not produce. A click on something inert stays on the DOM path.
+            listeners = self.pointer_listeners(selector)
+            if not any(name in self._POINTER_EVENTS for name in listeners):
+                box = self.box_of(selector) or Rect(0, 0, 0, 0)
+                return {"mode": "dom", "box": box, "mutations": mutations, "fell_back": False, "inert": True}
+        box = self.mouse_click(selector)
+        return {"mode": "mouse", "box": box, "mutations": 0, "fell_back": mode == "auto"}
+
+    def mouse_click(self, selector: str) -> Rect:
+        """A synthetic press and release at the element's centre.
+
+        Kept as an explicit fallback: it is the only way to reach elements that
+        need real pointer events, and it makes the browser activate its window,
+        which moves the user's keyboard into the browser for a moment.
         """
         box = self.box_of(selector)
         if box is None:
@@ -394,9 +492,13 @@ class Page:
             pass
 
 
-def open_page(url: str = "about:blank", *, chrome: Chrome | None = None) -> tuple[Chrome, Page]:
-    """Launch (or reuse) a browser and open one page in it."""
-    browser = chrome or Chrome.launch()
+def open_page(url: str = "about:blank", *, chrome: Chrome | None = None, headless: bool = True) -> tuple[Chrome, Page]:
+    """Launch (or reuse) a browser and open one page in it.
+
+    Headless by default, because automation wants a browser nobody has to look
+    at. `headless=False` is for showing a person what is happening.
+    """
+    browser = chrome or Chrome.launch(headless=headless)
     return browser, Page(browser.page_ws_url(url))
 
 

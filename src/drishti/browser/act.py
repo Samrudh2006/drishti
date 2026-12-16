@@ -25,8 +25,21 @@ def execute(page: Page, snapshot: Snapshot, action: Action, *, token: str | None
     if not selector:
         raise CdpError("that element has no selector, so it cannot be acted on")
     if action.kind == "click":
-        box = page.click(selector)
-        return {"ok": True, "did": "click", "selector": selector, "at": box.center, "name": element.label()}
+        # The DOM click is the default: it is a real click to the page and sends
+        # no mouse event, so the browser never activates and the user's keyboard
+        # stays where it was. The synthetic mouse is the fallback for elements
+        # that need real pointer events.
+        result = page.click(selector, mode="auto")
+        box = result["box"]
+        return {
+            "ok": True,
+            "did": "click",
+            "selector": selector,
+            "at": box.center,
+            "mode": result["mode"],
+            "fell_back": result["fell_back"],
+            "name": element.label(),
+        }
     if action.kind == "type":
         page.type_text(selector, action.argument)
         return {"ok": True, "did": "type", "selector": selector, "text": action.argument, "name": element.label()}
