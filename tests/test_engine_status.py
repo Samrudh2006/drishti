@@ -9,22 +9,23 @@ from drishti.engine.select import report
 
 def test_nothing_is_ours_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
-    monkeypatch.delenv("DRISHTI_PROVIDERS", raising=False)
     said = report()
     assert said["engine"] == said["sink"] == said["gate"] == said["task store"] == "vendored"
-    assert said["providers"] == "vendored"
+    # The provider layer has no other implementation left to fall back to.
+    assert said["providers"] == "ours"
 
 
 def test_the_switch_turns_every_piece_over(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DRISHTI_ENGINE", "ours")
-    monkeypatch.delenv("DRISHTI_PROVIDERS", raising=False)
     said = report()
     assert said["engine"] == said["sink"] == said["gate"] == said["task store"] == "ours"
-    assert said["providers"] == "vendored", "the provider layer has its own switch"
+    assert said["providers"] == "ours"
 
 
-def test_the_provider_layer_has_its_own_switch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DRISHTI_PROVIDERS", "ours")
+def test_the_old_provider_switch_no_longer_moves_anything(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DRISHTI_PROVIDERS is gone with the vendored adapters; a leftover value is
+    ignored rather than quietly selecting something that no longer exists."""
+    monkeypatch.setenv("DRISHTI_PROVIDERS", "vendored")
     assert report()["providers"] == "ours"
 
 

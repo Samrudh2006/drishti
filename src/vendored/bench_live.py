@@ -336,7 +336,7 @@ class Bench:
         session_mod.get_decider = lambda spec, cfg: CountingDecider(orig(spec, cfg), counter)
         orig_provider = session_mod.get_provider
         if planner.startswith("fake:fixture"):
-            from .providers.fake import FakeProvider
+            from drishti.engine.provider.fake import FakeProvider
 
             session_mod.get_provider = lambda spec, cfg: FakeProvider("fixture", script=self.planner_scripts)
         self.cfg.provider = planner

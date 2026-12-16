@@ -6,12 +6,16 @@ import json
 import os
 import ssl
 from dataclasses import asdict
+from typing import Any, AsyncIterator, Sequence, cast
 from urllib.parse import urlencode
 
 import certifi
 from websockets.asyncio.client import connect
 
-from ..config import ws_proxy
+from vendored.config import ws_proxy
+
+from vendored.types import Frame, Message, ToolSpec
+
 from .base import ProviderError, StreamTiming
 from .openai_responses import image_part
 
@@ -22,30 +26,40 @@ class OpenAIRealtime:
 
     def __init__(
         self,
-        model="gpt-realtime-2.1",
+        model: str = "gpt-realtime-2.1",
         *,
-        api_key=None,
-        base_url="https://api.openai.com/v1",
-    ):
+        api_key: str | None = None,
+        base_url: str = "https://api.openai.com/v1",
+    ) -> None:
         self.model = model
         self.name = f"openai-realtime:{model}"
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
 
-    async def stream(self, messages, *, images=(), tools=(), max_tokens=800, audio=None):
-        """Supply a finite async iterable of PCM chunks via audio to stream an utterance."""
+    async def stream(
+        self,
+        messages: list[Message],
+        *,
+        images: Sequence[Frame] = (),
+        tools: Sequence[ToolSpec] = (),
+        max_tokens: int = 800,
+        audio: AsyncIterator[bytes] | None = None,
+    ) -> AsyncIterator[str]:
+        """Hand `audio` a finite async iterable of PCM chunks to stream an utterance."""
         self.timing = StreamTiming()
-        key = self.api_key or os.environ["OPENAI_API_KEY"]
+        key = self.api_key or os.environ.get("OPENAI_API_KEY")
+        if not key:
+            raise ProviderError("no OpenAI API key (set OPENAI_API_KEY)")
         url = self.base_url.replace("https://", "wss://", 1) + "/realtime?" + urlencode({"model": self.model})
         async with connect(
             url,
             ssl=ssl.create_default_context(cafile=certifi.where()),
             additional_headers={"Authorization": f"Bearer {key}"},
-            proxy=ws_proxy(url),
+            proxy=cast(Any, ws_proxy(url)),
         ) as ws:
             self.timing.mark_headers()
 
-            async def send(kind, **fields):
+            async def send(kind: str, **fields: Any) -> None:
                 await ws.send(json.dumps({"type": kind, **fields}))
 
             session = {
@@ -113,7 +127,7 @@ class OpenAIRealtime:
                     return
 
 
-def create(model, config):
+def create(model: str, config: Any) -> OpenAIRealtime:
     return OpenAIRealtime(
         model,
         api_key=config.api_key("openai"),

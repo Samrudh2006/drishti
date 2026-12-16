@@ -87,10 +87,10 @@ def report(choice: str = "") -> dict[str, str]:
     for name, chosen in pieces.items():
         module = getattr(chosen, "__module__", "")
         out[name] = OURS if module.startswith("drishti.") else VENDORED
-    from .provider.registry import FAMILIES, mode as provider_mode
+    from .provider import VENDORS
 
-    out["providers"] = OURS if provider_mode() == "ours" else VENDORED
-    out["provider vendors we serve"] = ", ".join(sorted(FAMILIES))
+    out["providers"] = OURS
+    out["provider vendors we serve"] = ", ".join(sorted(VENDORS))
     return out
 
 

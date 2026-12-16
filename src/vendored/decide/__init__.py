@@ -17,7 +17,7 @@ from __future__ import annotations
 import importlib
 
 from ..config import Config, split_spec
-from ..providers import instantiate
+from drishti.engine.provider import instantiate
 from .base import Answer, Decider, Question
 
 __all__ = ["get_decider", "Answer", "Decider", "Question", "DECIDERS"]

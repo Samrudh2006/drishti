@@ -1,12 +1,12 @@
-"""Google Gemini Live API provider (bidirectional WebSocket).
+"""Gemini Live: one persistent bidirectional WebSocket session.
 
-Streams raw 16 kHz mono PCM16LE mic audio chunks and change-gated JPEG screen
-frames (strictly capped at <= 1 fps) over `BidiGenerateContent`, yields text
-deltas as they arrive (via `outputAudioTranscription` for native-audio models
-like `gemini-4-live`, plus any non-thought text parts), supports VAD and
-explicit client barge-in cancellation, and configures both
-`contextWindowCompression` and `sessionResumption` so audio+video sessions
-survive past the 2-minute uncompressed limit and 10-minute socket lifetime.
+Mic audio (raw 16 kHz mono PCM16LE) and change-gated JPEG frames (capped at one
+per second) go up as `realtimeInput`; text comes back as it is produced, from
+`outputAudioTranscription` on native-audio models and from any non-thought text
+part. VAD and an explicit client barge-in cancel a turn, and both
+`contextWindowCompression` and `sessionResumption` are configured so an
+audio+video session survives the two-minute uncompressed limit and the
+ten-minute socket lifetime.
 """
 
 from __future__ import annotations
@@ -17,27 +17,29 @@ import json
 import ssl
 import time
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Callable, Mapping, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence, cast
 from urllib.parse import urlparse
 
 import certifi
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from ..config import ws_proxy
-from ..redact import redact
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from vendored.config import ws_proxy
+from vendored.redact import redact
+from vendored.types import Frame, Message, ToolSpec
+
+from .base import ProviderError, StreamTiming
 
 DEFAULT_MODEL = "gemini-4-live"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_AUDIO_SAMPLE_RATE = 16_000
 MAX_VIDEO_FPS = 1.0
-RESUMPTION_HANDLE_TTL_S = 2 * 60 * 60  # 2 hours per Gemini Live API docs
+RESUMPTION_HANDLE_TTL_S = 2 * 60 * 60  # 2 hours, per the Live API docs
 DEFAULT_RECV_TIMEOUT_S = 60.0
 
 
 def build_ws_url(base_url: str = DEFAULT_BASE_URL) -> str:
-    """Build the BidiGenerateContent WebSocket URL from a Gemini REST base URL."""
+    """The BidiGenerateContent WebSocket URL for a Gemini REST base URL."""
     parsed = urlparse(base_url or DEFAULT_BASE_URL)
     if parsed.scheme in {"ws", "wss"} and "BidiGenerateContent" in parsed.path:
         return base_url
@@ -59,20 +61,20 @@ def _decode_ws_message(raw: str | bytes | bytearray) -> dict[str, Any]:
 
 @dataclass
 class LiveSessionConfig:
-    """Configuration for a Gemini Live API session."""
+    """What one Live session asks the server for."""
 
     response_modalities: tuple[str, ...] = ("AUDIO",)
     output_audio_transcription: bool = True
     input_audio_transcription: bool = False
     audio_sample_rate: int = DEFAULT_AUDIO_SAMPLE_RATE
     max_fps: float = MAX_VIDEO_FPS
-    # Context window compression keeps audio+video sessions running past 2 min.
+    # Context window compression keeps an audio+video session running past 2 minutes.
     enable_context_compression: bool = True
     compression_trigger_tokens: int | None = None
     compression_target_tokens: int | None = None
-    # Session resumption carries state across ~10 min WebSocket rotations.
+    # Session resumption carries the state across the ~10 minute socket rotations.
     enable_session_resumption: bool = True
-    # Barge-in: START_OF_ACTIVITY_INTERRUPTS cancels generation when user speaks.
+    # Barge-in: START_OF_ACTIVITY_INTERRUPTS cancels generation when the user speaks.
     activity_handling: str = "START_OF_ACTIVITY_INTERRUPTS"
     disable_automatic_vad: bool = False
     silence_duration_ms: int | None = None
@@ -98,7 +100,7 @@ def build_setup_message(
     max_tokens: int | None = None,
     resumption_handle: str | None = None,
 ) -> dict[str, Any]:
-    """Construct the initial `BidiGenerateContentSetup` client message."""
+    """The first `BidiGenerateContentSetup` message of a session."""
     model_resource = model if model.startswith("models/") else f"models/{model}"
     gen_cfg: dict[str, Any] = {
         "responseModalities": list(cfg.response_modalities),
@@ -117,7 +119,7 @@ def build_setup_message(
     if system_instruction:
         setup["systemInstruction"] = {"parts": [{"text": system_instruction}]}
     if tools:
-        # Deeper thinking on gemini-4-live (LOW/MEDIUM/HIGH) requires NON_BLOCKING declarations.
+        # Deeper thinking on gemini-4-live (LOW/MEDIUM/HIGH) needs NON_BLOCKING declarations.
         non_blocking = bool(cfg.thinking_level and cfg.thinking_level.strip().upper() in {"LOW", "MEDIUM", "HIGH"})
         setup["tools"] = [
             {
@@ -137,7 +139,7 @@ def build_setup_message(
     if cfg.input_audio_transcription:
         setup["inputAudioTranscription"] = {}
 
-    # Realtime input & barge-in configuration.
+    # Realtime input, and how a barge-in is signalled.
     rt_cfg: dict[str, Any] = {"activityHandling": cfg.activity_handling}
     aad: dict[str, Any] = {}
     if cfg.disable_automatic_vad:
@@ -175,7 +177,7 @@ def build_setup_message(
 
 @dataclass
 class LiveSessionState:
-    """Observable session state for resumption, GoAway, and barge-in tracking."""
+    """What a caller can observe about a session: resumption, rotation, barge-in."""
 
     resumption_handle: str | None = None
     resumption_handle_at: float | None = None
@@ -199,9 +201,7 @@ class LiveSessionState:
 
 
 class GeminiLiveSession:
-    """Managed persistent Gemini Live WebSocket session with 1 fps cap,
-    barge-in cancel, context compression, and automatic session resumption.
-    """
+    """A managed Live session: one socket, one frame a second, resumption, barge-in."""
 
     def __init__(
         self,
@@ -248,7 +248,7 @@ class GeminiLiveSession:
         await self.close()
 
     async def connect(self, timing: StreamTiming | None = None) -> None:
-        """Open the WebSocket, send `setup`, and wait for `setupComplete`."""
+        """Open the socket, send `setup`, and wait for `setupComplete`."""
         self._closed = False
         url = build_ws_url(self.base_url)
         ssl_ctx = ssl.create_default_context(cafile=certifi.where()) if url.startswith("wss://") else None
@@ -256,7 +256,7 @@ class GeminiLiveSession:
             url,
             ssl=ssl_ctx,
             additional_headers={"x-goog-api-key": self._key},
-            proxy=ws_proxy(url),
+            proxy=cast(Any, ws_proxy(url)),
         )
         self._ws = await self._ws_cm.__aenter__()
         if timing is not None:
@@ -308,7 +308,7 @@ class GeminiLiveSession:
                 pass
 
     async def reconnect(self, timing: StreamTiming | None = None) -> bool:
-        """Reconnect using the latest valid session resumption handle."""
+        """Reconnect on the newest valid resumption handle, within the budget."""
         if not self.config.enable_session_resumption:
             return False
         if self.state.reconnect_count >= self.config.max_reconnects:
@@ -323,7 +323,8 @@ class GeminiLiveSession:
 
     async def _send_json(self, payload: dict[str, Any]) -> None:
         if self._ws is None and not self._closed:
-            # A socket rotation (goAway or drop) is in progress: wait for it.
+            # A socket rotation (goAway or a drop) is in progress: give it a
+            # moment rather than failing a frame that is about to be sendable.
             for _ in range(50):
                 await asyncio.sleep(0.1)
                 if self._ws is not None or self._closed:
@@ -339,11 +340,10 @@ class GeminiLiveSession:
         await self._send_json({"toolResponse": {"functionResponses": [dict(r) for r in responses]}})
 
     async def recv_message(self) -> dict[str, Any]:
-        """Next server message for an always-on session (no turn boundaries).
+        """The next server message on an always-on session (there are no turn boundaries).
 
-        Reconnects with the saved resumption handle when the socket drops, and
-        rotates proactively after `goAway` so the 10-minute socket cap never
-        ends the session.
+        A dropped socket is reconnected on the saved handle, and a `goAway` is
+        acted on before it lands, so the ten-minute socket cap never ends a session.
         """
         while True:
             if self.state.go_away_received and self.state.valid_handle(self._clock()):
@@ -362,7 +362,7 @@ class GeminiLiveSession:
             return msg
 
     async def _rotate(self) -> bool:
-        """Open a new socket with the resumption handle (no reconnect budget)."""
+        """A new socket on the resumption handle. Outside the reconnect budget."""
         cm = self._ws_cm
         self._ws_cm = None
         self._ws = None
@@ -380,7 +380,7 @@ class GeminiLiveSession:
         return True
 
     async def send_audio(self, pcm_chunk: bytes, *, sample_rate: int | None = None) -> None:
-        """Send one raw 16-bit little-endian mono PCM audio chunk."""
+        """One raw 16-bit little-endian mono PCM chunk."""
         if not pcm_chunk:
             return
         rate = sample_rate or self.config.audio_sample_rate
@@ -397,14 +397,14 @@ class GeminiLiveSession:
         )
 
     async def send_audio_end(self) -> None:
-        """Flush cached server audio at end of utterance or mic pause."""
+        """Flush cached server audio at the end of an utterance or a mic pause."""
         await self._send_json({"realtimeInput": {"audioStreamEnd": True}})
 
     async def send_frame(self, frame: Frame, *, wait: bool = False) -> bool:
-        """Send a JPEG screen frame, enforcing Gemini Live's <= 1 fps cap.
+        """One JPEG screen frame, inside the one-a-second cap.
 
-        Returns True if the frame was sent, False if dropped due to rate cap.
-        When `wait=True`, sleeps until the next 1 fps slot instead of dropping.
+        True when it went out, False when the cap dropped it. `wait=True` sleeps
+        until the next slot instead of dropping.
         """
         min_interval = self.config.clamped_min_frame_interval()
         now = self._clock()
@@ -432,13 +432,13 @@ class GeminiLiveSession:
         return True
 
     async def send_text(self, text: str) -> None:
-        """Send realtime text input."""
+        """Realtime text input."""
         if not text:
             return
         await self._send_json({"realtimeInput": {"text": text}})
 
     async def send_client_content(self, messages: Sequence[Message], *, turn_complete: bool = True) -> None:
-        """Send structured conversation turns via `clientContent`."""
+        """Structured conversation turns, through `clientContent`."""
         turns: list[dict[str, Any]] = []
         for m in messages:
             if m.role == "system":
@@ -450,7 +450,7 @@ class GeminiLiveSession:
         await self._send_json({"clientContent": {"turns": turns, "turnComplete": turn_complete}})
 
     async def cancel(self) -> None:
-        """Barge-in cancel: stop yielding the active turn and interrupt server generation."""
+        """Barge-in: stop yielding the active turn and interrupt generation."""
         self._cancel_event.set()
         if self.on_interrupt is not None:
             self.on_interrupt()
@@ -459,8 +459,8 @@ class GeminiLiveSession:
                 if self.config.disable_automatic_vad:
                     await self._send_json({"realtimeInput": {"activityStart": {}}})
                 else:
-                    # Per BidiGenerateContentClientContent docs, a clientContent message
-                    # interrupts any in-flight model generation.
+                    # Per the clientContent docs, an empty turn interrupts any
+                    # in-flight model generation.
                     await self._send_json({"clientContent": {"turns": [], "turnComplete": False}})
             except Exception:
                 pass
@@ -491,10 +491,10 @@ class GeminiLiveSession:
                 self.state.cancelled_tool_ids.extend(str(i) for i in ids)
 
     async def receive_turn(self, *, timing: StreamTiming | None = None) -> AsyncIterator[str]:
-        """Yield text deltas for the active model turn until complete or cancelled.
+        """Text deltas for the active turn, until it completes or is cancelled.
 
-        Automatically reconnects with the saved session resumption handle if the
-        server rotates the WebSocket (`goAway` or connection drop).
+        The socket is reconnected on the saved resumption handle when the server
+        rotates it (a `goAway` or a drop).
         """
         self._cancel_event.clear()
         while True:
@@ -541,7 +541,7 @@ class GeminiLiveSession:
 
             server_content = msg.get("serverContent") or msg.get("server_content")
             if not isinstance(server_content, Mapping):
-                # Reconnect proactively on GoAway if we are between turns and have a handle.
+                # Between turns, a GoAway is worth acting on now.
                 if self.state.go_away_received and self.state.resumable and self.state.valid_handle(self._clock()):
                     if await self.reconnect(timing=timing):
                         continue
@@ -557,7 +557,7 @@ class GeminiLiveSession:
                 self.state.interrupted_count += 1
                 if self.on_interrupt is not None:
                     self.on_interrupt()
-                # Generation was cancelled by barge-in; stop yielding the interrupted turn.
+                # Barge-in cancelled generation: the rest of this turn is stale.
                 return
 
             model_turn = server_content.get("modelTurn") or server_content.get("model_turn")
@@ -593,7 +593,7 @@ class GeminiLiveSession:
 
 
 class GeminiLiveProvider:
-    """`Provider` adapter for the Gemini Live API (WebSocket)."""
+    """The `Provider` adapter for the Gemini Live API."""
 
     supports_images = True
     supports_audio_in = True
@@ -633,7 +633,7 @@ class GeminiLiveProvider:
         tools: Sequence[ToolSpec] = (),
         max_tokens: int | None = None,
     ) -> GeminiLiveSession:
-        """Create a persistent `GeminiLiveSession` async context manager."""
+        """A persistent session as an async context manager."""
         if not self._key:
             raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
         session_state = self.state if self.persist_resumption else LiveSessionState()
@@ -653,7 +653,7 @@ class GeminiLiveProvider:
         )
 
     async def cancel(self) -> None:
-        """Cancel the currently active `stream()` turn (barge-in)."""
+        """Cancel the turn `stream()` is running now (barge-in)."""
         if self._active_session is not None:
             await self._active_session.cancel()
 
@@ -668,9 +668,8 @@ class GeminiLiveProvider:
         frames: AsyncIterator[Frame] | None = None,
         pace_images: bool = False,
     ) -> AsyncIterator[str]:
-        """Run one Live turn: send screen frames (<= 1 fps), messages, and optional
-        mic PCM audio chunks, yielding text deltas as soon as they arrive.
-        """
+        """One Live turn: screen frames (<= 1 fps), the messages, and any mic PCM,
+        yielding text deltas as soon as they arrive."""
         if not self._key:
             raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
 
@@ -688,11 +687,11 @@ class GeminiLiveProvider:
         try:
             await session.connect(timing=self.timing)
 
-            # Send static batch of frames (respecting <= 1 fps cap).
+            # A batch of frames, inside the one-a-second cap.
             for frame in images:
                 await session.send_frame(frame, wait=pace_images)
 
-            # Stream concurrent live screen frames if caller supplied an async iterator.
+            # A live screen: whatever the caller's iterator produces, dropped by the cap.
             if frames is not None:
 
                 async def _pump_frames() -> None:
@@ -701,7 +700,6 @@ class GeminiLiveProvider:
 
                 frame_task = asyncio.create_task(_pump_frames())
 
-            # Stream mic PCM audio chunks if provided.
             sent_audio = False
             if audio is not None:
                 if non_system:

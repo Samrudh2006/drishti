@@ -1,15 +1,10 @@
-"""Vercel AI Gateway: one key (AI_GATEWAY_API_KEY), models from many labs.
+"""Vercel AI Gateway: one key, models from many labs.
 
-Spec `vercel:<provider/model>`, e.g. `vercel:google/gemini-3.1-flash-lite`.
-The gateway speaks OpenAI Chat Completions at https://ai-gateway.vercel.sh/v1,
-so frames travel as `image_url` parts. There is no default model yet: the
-spec must name one (`freefall models --provider vercel --vision --tools` lists the
-models that take images and call tools).
-
-Freefall drives models with command lines (the brain grammar). When the brain passes
-tools, they are sent as OpenAI function tools, and a streamed tool call comes
-back as one command line (`click 120 340`), so it goes through the same parser
-and safety gate as text.
+The gateway speaks Chat Completions at https://ai-gateway.vercel.sh/v1, so frames
+travel as `image_url` parts and a tool call comes back as an OpenAI function
+call. Our brain drives models with command lines, so a streamed call is turned
+back into one line (`click 120 340`) and goes through the same parser and safety
+gate as text.
 """
 
 from __future__ import annotations
@@ -17,10 +12,12 @@ from __future__ import annotations
 import json
 from typing import Any, AsyncIterator, Sequence
 
-from ..commands import quote
-from ..redact import redact
+from vendored.commands import quote
+from vendored.redact import redact
+from vendored.types import Frame, Message, ToolSpec
+
 from ._http import sse_json
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import ProviderError, StreamTiming
 from .openai_compatible import OpenAICompatibleProvider
 
 BASE_URL = "https://ai-gateway.vercel.sh/v1"
@@ -30,6 +27,7 @@ _LINE_ARGS = ("line", "command")
 
 
 def _arg(value: Any) -> str:
+    """One argument as the grammar writes it: numbers bare, text quoted."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, float) and value.is_integer():
@@ -40,8 +38,8 @@ def _arg(value: Any) -> str:
 
 
 def tool_call_line(name: str, arguments: str, tools: Sequence[ToolSpec] = ()) -> str:
-    """One command line for a function call: the verb, then its arguments in
-    the order the tool declares them (numbers bare, text quoted)."""
+    """A function call as one command line: the verb, then its arguments in the
+    order the tool declares them (numbers bare, text quoted)."""
     name = name.strip()
     try:
         args = json.loads(arguments) if arguments.strip() else {}
@@ -51,7 +49,7 @@ def tool_call_line(name: str, arguments: str, tools: Sequence[ToolSpec] = ()) ->
         args = {}
     for key in _LINE_ARGS:
         if isinstance(args.get(key), str) and len(args) == 1:
-            return args[key].strip()
+            return str(args[key]).strip()
     spec = next((t for t in tools if t.name == name), None)
     order = list((spec.parameters.get("properties") or {}) if spec else ())
     order += [k for k in args if k not in order]
@@ -69,7 +67,7 @@ class VercelProvider(OpenAICompatibleProvider):
 
     def request(
         self, messages: list[Message], images: Sequence[Frame], tools: Sequence[ToolSpec], max_tokens: int
-    ) -> dict:
+    ) -> dict[str, Any]:
         p = self.payload(messages, images, max_tokens)
         if tools:
             p["tools"] = [
@@ -131,5 +129,5 @@ class VercelProvider(OpenAICompatibleProvider):
         self.timing.mark_done()
 
 
-def create(model: str, config) -> VercelProvider:
+def create(model: str, config: Any) -> VercelProvider:
     return VercelProvider(model, config.api_key("vercel"), config.base_url("vercel") or BASE_URL)
