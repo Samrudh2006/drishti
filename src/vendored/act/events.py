@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from drishti.engine.commands import Command
 from drishti.engine.keys import KEY_CODES, MODIFIERS, flags_for
-from .mapping import Mapping
+from drishti.engine.mapping import Mapping
 
 
 @dataclass

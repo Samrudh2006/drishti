@@ -18,7 +18,7 @@ from typing import Callable, TextIO, Protocol
 
 from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult
-from ..act.mapping import Mapping
+from drishti.engine.mapping import Mapping
 from ..clock import ActionTiming, SessionClock
 from .. import draw
 from drishti.engine.commands import (
