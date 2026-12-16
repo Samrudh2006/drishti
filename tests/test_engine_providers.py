@@ -1797,14 +1797,13 @@ def test_a_realtime_error_names_the_code_and_a_bad_status_names_the_status(
     assert refusal(realtime.OpenAIRealtime("m", api_key="k")) == "Realtime response: failed"
 
 
-def test_a_realtime_provider_without_a_key_raises_a_bare_key_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A wart: every other adapter refuses with a sentence, this one raises KeyError."""
+def test_a_realtime_provider_without_a_key_refuses_with_a_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
     realtime = mod("openai_realtime")
     monkeypatch.setattr(realtime, "connect", FakeConnect(FakeWS([])))
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    with pytest.raises(KeyError) as caught:
+    with pytest.raises(mod("base").ProviderError) as caught:
         collect(realtime.OpenAIRealtime("m"))
-    assert "OPENAI_API_KEY" in str(caught.value)
+    assert str(caught.value) == "no OpenAI API key (set OPENAI_API_KEY)"
 
 
 # -------------------------------------------------------------------------- vercel
