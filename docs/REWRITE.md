@@ -19,7 +19,7 @@ to replace it feature by feature while the product keeps working.
 
 ## Where it stands
 
-Counted on 2026-12-17: **24,205 lines ours, 25,204 vendored, 49.0% ours.** The
+Counted on 2026-12-17: **25,786 lines ours, 23,635 vendored, 52.2% ours.** The
 denominator is the upstream Python brain plus its Rust clients, because both have to be
 replaced before the engine is ours.
 
@@ -29,12 +29,13 @@ replaced before the engine is ours.
 | Change gate (`engine/gate.py`) | ours, not live | frame matrix against the vendored `_small_change`, passing |
 | Core loop (`engine/loop.py`) | ours, not live | **same scripted session through both loops**, executed actions compared in order (`tests/test_engine_vendored_parity.py`) |
 | Task store and queue | **ours, live** | 25 cases pinned against the vendored store before it was deleted, then run against ours (`tests/test_task_store_characterization.py`) |
-| Providers and protocol | vendored | not started |
+| Providers | ours, live | every adapter is ours; `src/vendored/providers/` is deleted |
+| Command line (`cli.py`) | ours, live | 87 cases pinned against the vendored CLI, then run against ours (`tests/test_cli_characterization.py`); `src/vendored/cli.py` is deleted |
 | Windows client | vendored (Rust) | not started; plan in `docs/OWN-WINDOWS-CLIENT.md` |
 
-"Not live" means exactly that: nothing in the product calls it yet. The task store is
-the one piece that is live: the engine builds ours, its vendored file is deleted, and
-its own tests are what hold its contract.
+"Not live" means exactly that: nothing in the product calls it yet. Three pieces are
+live and their vendored files are deleted: the task store, the provider adapters and
+the command line. The zip still runs the vendored loop for everything else.
 
 ## The vendored-loop harness
 
