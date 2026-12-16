@@ -167,6 +167,22 @@ def test_a_screen_verb_with_nothing_in_front_is_refused_in_words_and_builds_noth
     assert NO_SCREEN_SAID in brain.said
 
 
+def test_a_request_for_a_file_with_a_window_in_front_builds_it_and_says_how_to_type_instead(tmp_path: Path) -> None:
+    class Said:
+        def __init__(self) -> None:
+            self.s = SimpleNamespace(state={"frontmost_app": "Notepad"}, emit=self.emit)
+            self.lines: list[str] = []
+
+        async def emit(self, kind: str, **data: Any) -> None:
+            self.lines.append(str(data.get("text", "")))
+
+    client = Said()
+    brain = brain_for(tmp_path, client)
+    built = asyncio.run(brain.direct_artifact("make a docx about release notes"))
+    assert built is not None and built.status == "done"
+    assert any("If you meant to type it into Notepad, say 'type it into Notepad'" in line for line in client.lines)
+
+
 def test_a_screen_verb_is_decided_by_the_verb_not_the_shape() -> None:
     from drishti.engine.session import asks_for_the_screen
 

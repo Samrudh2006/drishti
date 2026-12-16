@@ -363,7 +363,10 @@ class SessionOurBrain(OurBrain):
             said = f"could not build that file: {exc}"
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
-        said = f"built {artifact.path.name}"
+        said = f"I made {artifact.path.name}."
+        front = self.frontmost_app()
+        if front:
+            said += f" If you meant to type it into {front}, say 'type it into {front}'."
         summary = f"{said} at {artifact.path}"
         if not await self._say_line(said):
             return self._undelivered(summary, what="the file was built")
