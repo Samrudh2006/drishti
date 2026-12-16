@@ -765,16 +765,17 @@ def test_computer_use_quotes_arguments_the_grammar_can_read() -> None:
     [
         (0, 1280, 0),
         (500, 1280, 640),
-        (999, 1280, 1278),
+        (999, 1280, 1279),
         (999, 800, 799),
-        (1500, 1280, 1278),
+        (1500, 1280, 1279),
         (-5, 1280, 0),
         (500, 640, 320),
+        (250, 800, 200),
     ],
 )
 def test_computer_use_maps_the_zero_to_999_grid_onto_pixels(value: int, size: int, pixels: int) -> None:
-    """999 lands one pixel short of the edge on a 1280-wide screen: the far
-    column and row cannot be reached exactly."""
+    """Both ends of the grid are on the screen: 0 is the first pixel and 999 the
+    last, so a target in the far column or row can be hit."""
     assert mod("gemini_computer_use").denormalize_coord(value, size) == pixels
 
 
@@ -838,7 +839,7 @@ def test_computer_use_key_names_of_the_wrong_type_are_refused() -> None:
         ("middle_click", {"x": 250, "y": 250}, ["click 320 200 middle"]),
         ("move", {"x": 250, "y": 250}, ["move 320 200"]),
         ("hover_at", {"x": 250, "y": 250}, ["move 320 200"]),
-        ("drag_and_drop", {"start_x": 0, "start_y": 0, "end_x": 999, "end_y": 999}, ["drag 0 0 1278 799"]),
+        ("drag_and_drop", {"start_x": 0, "start_y": 0, "end_x": 999, "end_y": 999}, ["drag 0 0 1279 799"]),
         ("drag_and_drop", {"x": 0, "y": 0, "destination_x": 500, "destination_y": 500}, ["drag 0 0 640 400"]),
         ("scroll", {"x": 500, "y": 500, "direction": "down", "magnitude": 500}, ["scroll 640 400 0 400"]),
         ("scroll", {"x": 500, "y": 500, "direction": "up", "magnitude": 500}, ["scroll 640 400 0 -400"]),
