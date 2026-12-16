@@ -227,3 +227,17 @@ def test_a_question_answered_with_say_then_done_is_still_done() -> None:
     brain, sink = make_ours([['say "the window is Notepad"', 'done "answered"']])
     result = run(brain)
     assert result.status == "done"
+
+
+def test_a_task_that_sends_nothing_and_says_nothing_is_not_done() -> None:
+    """The shape of the typing defect: a task recorded done with no line behind it.
+
+    The run ends without a command reaching the client and without a word to the
+    user. That is not a finished task, and marking it done is how a broken split
+    looked like success for every Notepad frame we took.
+    """
+    brain, sink = make_ours([['say "thinking"']])
+    brain._decide = lambda *a, **k: []  # type: ignore[method-assign]  # a turn with nothing in it
+    result = run(brain)
+    assert result.status == "error"
+    assert "no line was sent" in (result.error or "")
