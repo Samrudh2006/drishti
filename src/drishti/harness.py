@@ -64,6 +64,7 @@ class Harness:
         size: tuple[int, int] = (640, 360),
         actor: Any = None,
         target_app: str = "",
+        approve: bool = True,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -75,6 +76,9 @@ class Harness:
         # acknowledging them, which is what makes a run end-to-end.
         self.actor = actor
         self.target_app = target_app
+        # A real client shows a confirmation and the user answers it. The
+        # harness answers, so a run that needs one is not a run that hangs.
+        self.approve = approve
         self._ws: Any = None
         self._seq = 0
         self._cmd_seq = 0
@@ -176,6 +180,8 @@ class Harness:
             for cmd in data.get("cmds", []):
                 self.result.commands.append(cmd)
                 await self._answer(cmd)
+        elif kind == "confirm.request":
+            await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": self.approve})
         elif kind == "computer.label.updated":
             self.result.labels.append(str(data.get("label", "")))
         elif kind == "say":

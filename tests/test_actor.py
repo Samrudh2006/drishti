@@ -166,3 +166,19 @@ def test_typing_that_landed_says_what_the_window_holds() -> None:
 
     done = Heard().run({"line": 'type "hello"'})
     assert done["text"] == "hello"
+
+
+def test_the_harness_answers_a_confirmation() -> None:
+    """A real client shows the question and the user answers; the stand-in answers,
+    so a run that needs a confirmation does not sit there until it times out."""
+    from drishti.harness import Harness
+
+    sent: list[dict[str, Any]] = []
+    harness = Harness("ws://127.0.0.1:1/v1/session", mode="background")
+
+    async def capture(kind: str, data: dict[str, Any]) -> None:
+        sent.append({"type": kind, "data": data})
+
+    harness.send = capture  # type: ignore[method-assign]
+    asyncio.run(harness._handle({"type": "confirm.request", "data": {"confirm_id": "k1", "summary": "type a draft"}}))
+    assert sent == [{"type": "confirm.reply", "data": {"confirm_id": "k1", "approved": True}}]
