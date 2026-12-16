@@ -1536,9 +1536,9 @@ def cmd_speech_model(args: argparse.Namespace) -> int:
 
 
 def cmd_mcp(args: argparse.Namespace) -> None:
-    from vendored.mcp import run
+    from .mcp import run
 
-    run(args.http)  # type: ignore[no-untyped-call]
+    run(args.http)
 
 
 def _machine_checks() -> list[tuple[str, bool, str]]:
