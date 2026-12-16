@@ -307,7 +307,7 @@ class MssRung:
 
     def grab(self, display: Display, max_edge: int) -> Image.Image:
         if self._backend is None:
-            from vendored.capture.backends import MSSBackend
+            from drishti.capture.backends import MSSBackend
 
             self._backend = MSSBackend()
         img: Image.Image = self._backend.grab(display, max_edge)

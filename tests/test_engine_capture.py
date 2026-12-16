@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-CAPTURE = os.environ.get("DRISHTI_CAPTURE_MODULE", "vendored.capture")
+CAPTURE = os.environ.get("DRISHTI_CAPTURE_MODULE", "drishti.capture")
 
 GATE = CAPTURE + ".gate"
 RING = CAPTURE + ".ring"

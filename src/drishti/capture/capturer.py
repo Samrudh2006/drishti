@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Callable
+from collections.abc import Callable
+from typing import Any
 
 from PIL import Image
 
-from ..clock import SessionClock
+from vendored.clock import SessionClock
 from drishti.engine.types import DisplayGeometry, Frame
 from .gate import ChangeGate, encode_jpeg
 from .ring import FrameRing
@@ -20,7 +21,7 @@ class Capturer:
 
     def __init__(
         self,
-        backend,
+        backend: Any,
         display: DisplayGeometry,
         clock: SessionClock,
         ring: FrameRing | None = None,
@@ -44,7 +45,7 @@ class Capturer:
         self.on_capture_lost = on_capture_lost
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self.stats = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
+        self.stats: dict[str, float] = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
         self.last_error: str | None = None
 
     def capture_once(self) -> Frame | None:
@@ -98,7 +99,7 @@ class Capturer:
 
     def start(self) -> "Capturer":
         if self._thread is None:
-            self._thread = threading.Thread(target=self._run, name="freefall-capture", daemon=True)
+            self._thread = threading.Thread(target=self._run, name="drishti-capture", daemon=True)
             self._thread.start()
         return self
 

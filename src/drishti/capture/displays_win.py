@@ -11,13 +11,14 @@ from __future__ import annotations
 import ctypes
 import re
 from ctypes import wintypes
+from typing import Any
 
-from .._win32 import ensure_dpi_aware
+from vendored._win32 import ensure_dpi_aware
 from drishti.engine.types import DisplayGeometry
 
 MONITORINFOF_PRIMARY = 1
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
+user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]  # Windows only
 
 
 class _MONITORINFOEXW(ctypes.Structure):
@@ -30,7 +31,7 @@ class _MONITORINFOEXW(ctypes.Structure):
     ]
 
 
-_MONITORENUMPROC = ctypes.WINFUNCTYPE(
+_MONITORENUMPROC = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined]  # Windows only
     wintypes.BOOL,
     wintypes.HMONITOR,
     wintypes.HDC,
@@ -55,7 +56,7 @@ def list_displays() -> list[DisplayGeometry]:
     ensure_dpi_aware()
     found: list[DisplayGeometry] = []
 
-    def collect(hmonitor, _hdc, _rect, _lparam):
+    def collect(hmonitor: Any, _hdc: Any, _rect: Any, _lparam: Any) -> bool:
         info = _MONITORINFOEXW()
         info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
         if not user32.GetMonitorInfoW(hmonitor, ctypes.byref(info)):
@@ -77,7 +78,7 @@ def list_displays() -> list[DisplayGeometry]:
     # Keep a reference to the callback for the duration of the call.
     callback = _MONITORENUMPROC(collect)
     if not user32.EnumDisplayMonitors(None, None, callback, 0):
-        raise OSError(ctypes.get_last_error(), "EnumDisplayMonitors failed")
+        raise OSError(ctypes.get_last_error(), "EnumDisplayMonitors failed")  # type: ignore[attr-defined]
     found.sort(key=lambda d: (not d.is_main, d.x, d.y))
     return found
 
@@ -86,5 +87,5 @@ def cursor_position() -> tuple[float, float]:
     ensure_dpi_aware()
     point = wintypes.POINT()
     if not user32.GetCursorPos(ctypes.byref(point)):
-        raise OSError(ctypes.get_last_error(), "GetCursorPos failed")
+        raise OSError(ctypes.get_last_error(), "GetCursorPos failed")  # type: ignore[attr-defined]
     return float(point.x), float(point.y)

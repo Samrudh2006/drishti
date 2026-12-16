@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 from drishti.engine.types import DisplayGeometry
 
 
-def _quartz():
-    import Quartz  # noqa: N813
+def _quartz() -> Any:
+    import Quartz  # type: ignore[import-not-found]  # noqa: N813
 
     return Quartz
 

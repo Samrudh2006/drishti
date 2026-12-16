@@ -212,7 +212,7 @@ def mark_window(dlls: Any = None) -> ClickMarker | None:
 
 def _monitors() -> list[Any]:  # pragma: no cover - Win32
     try:
-        from vendored.capture.displays_win import list_displays
+        from drishti.capture.displays_win import list_displays
 
         return list_displays()
     except Exception:

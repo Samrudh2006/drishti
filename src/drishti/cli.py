@@ -621,7 +621,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     for name, status, why in perms:
         print(f"  {name:<17} {status:<14} {why}")
     try:
-        from vendored.capture.displays import cursor_position, list_displays
+        from drishti.capture.displays import cursor_position, list_displays
         from vendored.platforms import local_platform
 
         print("\nDisplays:")
@@ -734,11 +734,11 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from .act.backend import make_input_backend
     from .act.executor import Executor
     from drishti.brain import Brain, BrainConfig, Printer, timing_table
-    from vendored.capture.backends import make_backend
-    from vendored.capture.capturer import Capturer
-    from vendored.capture.displays import cursor_position, pick_display
-    from vendored.capture.gate import ChangeGate
-    from vendored.capture.ring import FrameRing
+    from drishti.capture.backends import make_backend
+    from drishti.capture.capturer import Capturer
+    from drishti.capture.displays import cursor_position, pick_display
+    from drishti.capture.gate import ChangeGate
+    from drishti.capture.ring import FrameRing
     from vendored.clock import SessionClock
     from .decide import get_decider
     from drishti.engine.provider import get_provider
@@ -1170,9 +1170,9 @@ def cmd_bench(args: argparse.Namespace) -> int:
             return asyncio.run(bench_live(args, cfg))
         except KeyboardInterrupt:
             return 130
-    from vendored.capture.backends import make_backend
-    from vendored.capture.displays import pick_display
-    from vendored.capture.gate import encode_jpeg
+    from drishti.capture.backends import make_backend
+    from drishti.capture.displays import pick_display
+    from drishti.capture.gate import encode_jpeg
 
     cfg = _config_from_args(args)
     try:

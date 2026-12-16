@@ -41,7 +41,7 @@ def test_every_module_under_src_imports() -> None:
     # genuine ImportError on this platform is never excused by a platform accident.
     # The list stays short on purpose: it is asserted below, and a guard that only
     # works on the platform it was written on gets ignored within a week.
-    windows_only = {"vendored.capture.displays_win"}
+    windows_only = {"drishti.capture.displays_win"}
 
     broken: list[str] = []
     skipped: list[str] = []

@@ -27,7 +27,7 @@ from drishti.brain.prompt import BACKGROUND_HINT
 from drishti.engine.commands import PIXELS
 from drishti.config import split_spec
 from vendored.platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
-from vendored.capture.ring import FrameRing
+from drishti.capture.ring import FrameRing
 from vendored.clock import SessionClock
 from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from drishti.decide import Question, get_decider
@@ -1029,7 +1029,8 @@ class Session:
 
     async def fresh(self) -> Any:
         if self.fresh_after is not None:
-            if not await self.ring.wait_for(lambda f: f.t > self.fresh_after, 5):
+            after = self.fresh_after
+            if not await self.ring.wait_for(lambda f: f.t > after, 5):
                 raise ValueError("waiting for a fresh frame")
             self.fresh_after = None
 
@@ -1542,10 +1543,10 @@ class Session:
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:
-            from vendored.capture.backends import make_backend
-            from vendored.capture.capturer import Capturer
-            from vendored.capture.displays import pick_display
-            from vendored.capture.gate import ChangeGate
+            from drishti.capture.backends import make_backend
+            from drishti.capture.capturer import Capturer
+            from drishti.capture.displays import pick_display
+            from drishti.capture.gate import ChangeGate
 
             self.capture = Capturer(
                 make_backend("auto", self.cfg.exclude_bundle_ids),

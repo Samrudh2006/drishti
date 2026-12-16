@@ -308,13 +308,13 @@ def test_mss_rung_passes_through_an_injected_backend() -> None:
 
 
 def test_the_engine_can_be_asked_for_the_ladder() -> None:
-    from vendored.capture.backends import make_backend
+    from drishti.capture.backends import make_backend
 
     assert make_backend("ladder").names() == ["printwindow", "bitblt", "dxgi", "mss"]
 
 
 def test_the_default_backend_is_untouched() -> None:
-    from vendored.capture.backends import make_backend
+    from drishti.capture.backends import make_backend
 
     if sys.platform == "win32":
         assert type(make_backend("auto")).__name__ == "MSSBackend"

@@ -13,7 +13,7 @@ from io import BytesIO
 
 from PIL import Image
 
-from vendored.capture.ring import FrameRing
+from drishti.capture.ring import FrameRing
 from drishti.engine.types import Frame
 
 

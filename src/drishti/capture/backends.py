@@ -11,6 +11,8 @@ from __future__ import annotations
 import sys
 import threading
 import time
+from collections.abc import Callable
+from typing import Any
 
 from PIL import Image
 
@@ -22,8 +24,8 @@ class CaptureError(RuntimeError):
     pass
 
 
-def _cgimage_to_pil(cgimage) -> Image.Image:
-    import Quartz as Q
+def _cgimage_to_pil(cgimage: Any) -> Image.Image:
+    import Quartz as Q  # type: ignore[import-not-found]
 
     w = Q.CGImageGetWidth(cgimage)
     h = Q.CGImageGetHeight(cgimage)
@@ -33,12 +35,12 @@ def _cgimage_to_pil(cgimage) -> Image.Image:
     return img.convert("RGB")
 
 
-def _wait(fn, timeout: float = 5.0):
+def _wait(fn: Callable[..., Any], timeout: float = 5.0) -> Any:
     """Call an ObjC API that takes a completion handler; block for its result."""
     done = threading.Event()
-    box: dict = {}
+    box: dict[str, Any] = {}
 
-    def handler(*args):
+    def handler(*args: Any) -> None:
         box["args"] = args
         done.set()
 
@@ -52,15 +54,15 @@ class SCKBackend:
     name = "screencapturekit"
 
     def __init__(self, exclude_bundle_ids: list[str] | None = None, shows_cursor: bool = True):
-        import ScreenCaptureKit  # noqa: F401  (import check)
+        import ScreenCaptureKit  # type: ignore[import-not-found]  # noqa: F401  (import check)
 
         self.exclude = set(exclude_bundle_ids or [])
         self.shows_cursor = shows_cursor
-        self._filter = None
+        self._filter: Any = None
         self._filter_display: int | None = None
         self._filter_at = 0.0
 
-    def _content(self):
+    def _content(self) -> Any:
         import ScreenCaptureKit as SCK
 
         content, error = _wait(
@@ -74,7 +76,7 @@ class SCKBackend:
             raise CaptureError(f"no shareable content (Screen Recording permission?): {error}")
         return content
 
-    def _get_filter(self, display: DisplayGeometry):
+    def _get_filter(self, display: DisplayGeometry) -> Any:
         import ScreenCaptureKit as SCK
 
         now = time.monotonic()
@@ -138,8 +140,8 @@ class MSSBackend:
         return downscale(img, max_edge)
 
 
-def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = None):
-    errors = []
+def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = None) -> Any:
+    errors: list[str] = []
     if prefer == "ladder":
         # Drishti's own Windows capture ladder (PrintWindow -> BitBlt -> DXGI ->
         # mss). Opt-in: "auto" still picks the backend that works today, so the

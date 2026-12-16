@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections import deque
+from collections.abc import Callable
 
 from drishti.engine.types import Frame
 
@@ -74,7 +75,9 @@ class FrameRing:
                     return f
         return None
 
-    async def wait_for(self, predicate, timeout: float, poll: float | None = None) -> Frame | None:
+    async def wait_for(
+        self, predicate: Callable[[Frame], bool], timeout: float, poll: float | None = None
+    ) -> Frame | None:
         """Wait for a matching frame. Pass poll for predicates that can change without a push."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
