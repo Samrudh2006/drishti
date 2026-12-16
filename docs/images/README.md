@@ -13,6 +13,9 @@ Images used by the top-level README.
 
 ## Product
 
+- `drishti-queue.gif` and `drishti-browser.gif`: short recordings used in the README, one for the task queue and one for the browser resolver.
+- `drishti-architecture.svg`: the module map, generated from the tree. Its borders carry the same states as the README's status table, so it is regenerated when those states change.
+- `icons/`: the sixteen small line icons the README's section headings use.
 - `brain-run-linux.png`: a still from the recorded brain run on Linux, where one utterance becomes two tasks and both complete. The caption in the README says it is the brain, not the application.
 
 Application screenshots go here once the Windows build has run: the client attached to a session, the indicator, and one task carried out on screen.
