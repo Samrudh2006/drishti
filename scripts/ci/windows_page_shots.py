@@ -36,7 +36,9 @@ import windows_engine_session as base  # noqa: E402 - the CI script next door
 TYPING_PLAN = 'open "Notepad"\ntype "release notes, first draft"\ndone "typed the first line"\n'
 # A real page with real content on it: a blank white page is a real capture of
 # nothing, and the hero frame is the first thing anyone sees.
-SEARCH_URL = "https://en.wikipedia.org/wiki/Hyderabad"
+# Short enough that the pill shows the whole step: at the pill's width the
+# longer article URL was cut to 'open "chrome https://en.wikipedia.org/wiki/Hy...'.
+SEARCH_URL = "https://wikipedia.org"
 SEARCH_PLAN = f'open "chrome {SEARCH_URL}"\ndone "opened the page in Chrome"\n'
 FAIL_PLAN = 'open "nosuchapp.exe"\ndone "opened it"\n'
 
@@ -293,8 +295,12 @@ def element_tree_console(out: Path) -> dict[str, Any]:
     # A console of its own, made by CreateProcess rather than by `start`: start
     # re-parses the quoting, and the path it was handed came out as
     # "The filename, directory name, or volume label syntax is incorrect."
+    # `type` and the path are separate arguments. As one string it contains a
+    # space, so subprocess quotes the whole thing and the console is handed a
+    # command line whose quotes are doubled - which Windows answers with "The
+    # filename, directory name, or volume label syntax is incorrect."
     proc = subprocess.Popen(  # noqa: S603 - fixed command, fixed arguments
-        ["cmd.exe", "/k", f'type "{text}"'],
+        ["cmd.exe", "/k", "type", str(text)],
         close_fds=True,
         cwd=str(ROOT),
         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
@@ -378,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         url = base.brain_url(out / "brain.log", address, args.port)
 
         typed = asyncio.run(
-            drive(url, plan_file, ("open Notepad", "type release notes, first draft"), "Notepad", out, live)
+            drive(url, plan_file, ("open Notepad and type the first line",), "Notepad", out, live)
         )
         report.append(f"typing: {typed}")
         shots.append(
