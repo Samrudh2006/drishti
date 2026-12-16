@@ -118,7 +118,12 @@ class Harness:
         event = await asyncio.wait_for(self._next_json(), timeout)
         if event.get("type") != "session.created":
             raise RuntimeError(f"expected session.created, got {event.get('type')!r}")
-        self.result.session = event.get("data", {})
+        data = event.get("data", {})
+        if not isinstance(data, dict):
+            raise RuntimeError(
+                f"expected session.created data to be an object, got {type(data).__name__}"
+            )
+        self.result.session = data
         return self.result.session
 
     async def close(self) -> None:
