@@ -44,6 +44,10 @@ Vendored code stays under its own licence and is not ours: see
 - One utterance can carry several instructions: the splitter turns it into a
   queue of tasks and the engine's live session drains that queue after each task
   closes, so a second instruction is not lost while the first runs.
+- `src/drishti/changed_rect.py` is the frame-diff algorithm the Windows client
+  needs: it returns the bounding box of the blocks that actually changed, so the
+  brain can treat "nothing that matters moved" as such. The Rust call site is in
+  `patches/windows-changed-rect/` and is **a patch, not wired into the build**.
 - `drishti indicator` shows the floating listening strip and walks it through
   its states, so you can see it before you trust it.
 - `drishti doctor` checks the machine; `drishti serve` runs the brain on
@@ -67,7 +71,8 @@ Vendored code stays under its own licence and is not ours: see
   continuously and the loop reads a live frame buffer rather than one screenshot
   per step, but the Windows client sends `changed_rect: null`, so the brain
   compares whole frames. That works; it just cannot tell "a cursor blinked" from
-  "a dialog opened".
+  "a dialog opened". `changed_rect` is implemented and tested in Python here; the
+  client-side patch that would use it is not applied to the build.
 - **The live-session queue is covered by a test that stubs the plan body**, which
   needs a model and a screen. The queue itself, the drain after each task and the
   guard that fails safe to one task are exercised; the model call is not.
@@ -85,7 +90,7 @@ Vendored code stays under its own licence and is not ours: see
 python -m pytest
 ```
 
-Python 3.11 or newer. The suite has 77 tests and all of them pass on the tree in
+Python 3.11 or newer. The suite has 84 tests and all of them pass on the tree in
 this commit. No other test count or timing is claimed anywhere in this
 repository.
 
