@@ -22,6 +22,15 @@ What makes an update trusted:
 
 The behaviour is pinned in `tests/test_update_characterization.py`, message by
 message, because every refusal here is a sentence a person reads.
+
+Known defects, ported as they were and pinned by those tests rather than quietly
+changed. Each one is a decision for its own commit:
+
+TODO: the "older than the running version" refusal is unreachable, so rule 2 above
+      holds only through the manifest check, not through that message.
+TODO: the timeout sentence always says "10 seconds", whatever TIMEOUT is set to.
+TODO: `platform_id()` answers `system-machine` for anything it does not recognise,
+      which matches no release asset instead of saying the platform is unsupported.
 """
 
 from __future__ import annotations
