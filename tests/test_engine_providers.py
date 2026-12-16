@@ -35,8 +35,9 @@ ROOT = os.environ.get("DRISHTI_PROVIDERS_ROOT", "drishti.engine.provider")
 # Taken once, before any test replaces it: the openai modules build their own client.
 REAL_CLIENT = httpx.AsyncClient
 
-# File ownership is a POSIX idea; on Windows the module refuses every path instead.
+# File ownership is a POSIX idea; Windows answers it from the file's ACL instead.
 POSIX = pytest.mark.skipif(sys.platform == "win32", reason="file ownership needs a POSIX uid")
+WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 
 
 def pkg() -> Any:
@@ -2218,20 +2219,54 @@ def test_a_codex_file_is_only_trusted_when_nobody_else_can_replace_it(tmp_path: 
     assert chatgpt.trusted_executable(str(binary)) is None
 
 
-def test_without_a_uid_every_codex_path_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    """What Windows sees today: no uid, so no Codex, so no ChatGPT plan there."""
+def test_a_posix_system_without_uids_trusts_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows is answered from the file's ACL; a POSIX box with no uids has no
+    way to answer, so it refuses instead of trusting everything."""
     chatgpt = mod("chatgpt")
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.delattr(os, "getuid", raising=False)
     assert chatgpt.ownership_issue() == (
-        "Freefall could not find a trusted Codex CLI because file ownership checks are unavailable on "
-        "this platform. Choose another provider."
+        "Freefall will not run a Codex CLI here: this platform cannot tell who is allowed "
+        "to replace the program. Choose another provider."
     )
     assert chatgpt.find_codex(None, env={}, home=Path("/nonexistent")) is None
     assert chatgpt.trusted_executable("/bin/sh") is None
     # With no binary to run, the refusal is the one a person reads.
     with pytest.raises(mod("base").ProviderError) as caught:
         collect(chatgpt.ChatGPTProvider("", codex_bin=None))
-    assert str(caught.value).startswith("Freefall could not find a trusted Codex CLI")
+    assert str(caught.value).startswith("Freefall will not run a Codex CLI here")
+
+
+def test_the_owner_check_is_the_acl_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    chatgpt = mod("chatgpt")
+    asked: list[str] = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(chatgpt, "_windows_safe_owner", lambda path: asked.append(str(path)) or True)
+    assert chatgpt._safe_owner(Path("C:/Users/someone/bin/codex.exe")) is True
+    assert asked == [str(Path("C:/Users/someone/bin/codex.exe"))]
+    assert chatgpt.ownership_issue() is None
+
+
+@WINDOWS
+@pytest.mark.windows
+def test_windows_trusts_a_program_only_this_user_can_replace(tmp_path: Path) -> None:
+    chatgpt = mod("chatgpt")
+    binary = tmp_path / "codex.exe"
+    binary.write_bytes(b"MZ")
+    assert chatgpt.trusted_executable(str(binary)) == str(binary)
+
+
+@WINDOWS
+@pytest.mark.windows
+def test_windows_refuses_a_program_everyone_may_replace(tmp_path: Path) -> None:
+    """The check is worth something: a program any account can overwrite is refused."""
+    import subprocess
+
+    chatgpt = mod("chatgpt")
+    binary = tmp_path / "codex.exe"
+    binary.write_bytes(b"MZ")
+    subprocess.run(["icacls", str(binary), "/grant", "*S-1-1-0:(W)"], check=True, capture_output=True)
+    assert chatgpt.trusted_executable(str(binary)) is None
 
 
 def test_the_codex_environment_keeps_what_it_needs_and_no_keys(tmp_path: Path) -> None:
