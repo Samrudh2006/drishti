@@ -26,9 +26,9 @@ from typing import Any
 from PIL import Image, ImageChops
 
 from .. import draw
-from ..commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
+from drishti.engine.commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
 from ..decide.base import Question
-from ..types import Frame, ToolSpec
+from drishti.engine.types import Frame, ToolSpec
 from .base import LiveBackend, LiveEvent, Usage
 from .resolve import Found, Resolver
 

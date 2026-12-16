@@ -25,6 +25,7 @@ from .adapter import OurBrain
 from .flight import Flight
 from .policy import StrokeBudget, guide_refusal
 from .recover import Recovery
+from .sink import reaches_client
 from .wire import Wire
 
 
@@ -80,6 +81,23 @@ def names_a_window(task: str) -> bool:
     return re.search(r"\binto\s+(?:the\s+)?[a-z0-9]", text) is not None
 
 
+# The verb decides the lane. "Type", "enter", "fill in" and "write into" mean put
+# these characters on the screen; a request for a file or a document uses other
+# verbs ("draft", "make", "write a ..."). The shape of the rest of the sentence
+# (a title, a name) says nothing about which one the person meant.
+_SCREEN_VERB = re.compile(r"^\s*(?:please\s+)?(?:type|enter|fill\s+in|write\s+into)\b", re.IGNORECASE)
+
+NO_SCREEN_SAID = (
+    "I could not tell which window to type into, so I did not type anything. "
+    "Click the window you want and say it again."
+)
+
+
+def asks_for_the_screen(task: str) -> bool:
+    """Whether the instruction's verb is one that acts on the screen."""
+    return _SCREEN_VERB.match(task or "") is not None
+
+
 @dataclass
 class SessionOurBrain(OurBrain):
     """Our engine with the session hooks the client needs."""
@@ -93,6 +111,13 @@ class SessionOurBrain(OurBrain):
         for key in self.UNUSED:
             kwargs.pop(key, None)
         super().__init__(**kwargs)
+        # The session appends to these when it builds a brain: the client's state,
+        # memory, history, drawing notes. The vendored loop owns them; ours has to
+        # carry them too, or any client that reports its state crashes the task with
+        # an AttributeError. NOTE: this engine does not put them in the prompt yet,
+        # so what they hold is accepted and not used.
+        self.hints: list[str] = []
+        self.private_hints: list[str] = []
         # A drawing budget per session; a turn resets it.
         if self.strokes is None:
             self.strokes = StrokeBudget()
@@ -138,11 +163,23 @@ class SessionOurBrain(OurBrain):
         and the screen is never touched. Everything else goes to the screen
         agent as before.
         """
+        if asks_for_the_screen(task):
+            # A screen verb never reaches the file lanes. With a window to act on it
+            # goes to the screen agent; without one it is refused, because building
+            # something the person did not ask for is the plausible-but-wrong answer.
+            if not (self.notes_app() or names_a_window(task)):
+                from .adapter import Result
+
+                await self._say_line(NO_SCREEN_SAID)
+                return Result("error", error=NO_SCREEN_SAID, summary=NO_SCREEN_SAID)
+            return await super().run(task)
         edited = await self.direct_edit(task)
         if edited is not None:
+            print(f"engine: {task!r} answered by the direct edit lane, not the screen", flush=True)
             return edited
         built = await self.direct_artifact(task)
         if built is not None:
+            print(f"engine: {task!r} answered by the artifact lane, not the screen", flush=True)
             return built
         return await super().run(task)
 
@@ -190,6 +227,11 @@ class SessionOurBrain(OurBrain):
         emit = getattr(session, "emit", None)
         if emit is None:
             return False  # no client at all: the line exists only in memory
+        if reaches_client(session) is False:
+            # `emit` sends only when a websocket is attached and otherwise returns
+            # as if it had sent. Without this the line is dropped, no exception is
+            # raised, and the task reports the user was told.
+            return False
         try:
             await emit("say", text=text)
         except Exception:  # a client that will not take it has not been told
@@ -216,7 +258,7 @@ class SessionOurBrain(OurBrain):
         """
         from .. import codetool
         from .adapter import Result
-        from vendored.types import Message
+        from drishti.engine.types import Message
 
         wanted = codetool.parse_create(task)
         if wanted is None:
@@ -271,7 +313,7 @@ class SessionOurBrain(OurBrain):
         """
         from .. import codetool
         from .adapter import Result
-        from vendored.types import Message
+        from drishti.engine.types import Message
 
         goal = codetool.parse_goal(task)
         if goal is None:
@@ -312,7 +354,7 @@ class SessionOurBrain(OurBrain):
         # ("type release notes, first draft") reads as a document to write, but if
         # there is a window in front, or the request names one, the person is
         # looking at that window and meant it. Words must not outvote the screen.
-        if self.frontmost_app() or names_a_window(task):
+        if asks_for_the_screen(task) or names_a_window(task):
             return None
         from .. import deliver
         from .adapter import Result
@@ -328,7 +370,10 @@ class SessionOurBrain(OurBrain):
             said = f"could not build that file: {exc}"
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
-        said = f"built {artifact.path.name}"
+        said = f"I made {artifact.path.name}."
+        front = self.frontmost_app()
+        if front:
+            said += f" If you meant to type it into {front}, say 'type it into {front}'."
         summary = f"{said} at {artifact.path}"
         if not await self._say_line(said):
             return self._undelivered(summary, what="the file was built")

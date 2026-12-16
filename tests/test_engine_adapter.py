@@ -11,7 +11,7 @@ from drishti.engine.adapter import OurBrain, Result
 
 vendored_brain = pytest.importorskip("vendored.brain.loop")
 from vendored.clock import SessionClock  # noqa: E402
-from vendored.safety.gate import SafetyGate  # noqa: E402
+from drishti.engine.safety import SafetyGate  # noqa: E402
 from vendored.safety.killswitch import KillSwitch  # noqa: E402
 from vendored.tasks import TaskStore  # noqa: E402
 
@@ -193,7 +193,7 @@ def test_the_args_match_the_shape() -> None:
 
 def test_the_provider_is_given_message_objects_not_dicts() -> None:
     """A dict here failed the first real run: "dict object has no attribute role"."""
-    from vendored.types import Message
+    from drishti.engine.types import Message
 
     seen: list[object] = []
 

@@ -22,18 +22,18 @@ from ..audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
-from ..commands import PIXELS
+from drishti.engine.commands import PIXELS
 from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
-from ..commands import MAX_TYPE_CHARS, quote
+from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from drishti.engine.provider import get_provider
 from ..redact import error_text, redact
 from ..tasks.routines import Recording
 from ..elements import ElementStore
-from ..types import Frame
+from drishti.engine.types import Frame
 from .dispatch import DryRunOnly, MissingKey, scripted
 from . import routines
 
@@ -200,6 +200,11 @@ def failure_note(result, message: str) -> str:
 MAX_TALK_S = 120
 
 
+# Plan steps that act on nothing: they neither click, type nor open, so a plan
+# made only of these has nothing that must reach the client.
+_NON_ACTING_VERBS = {"done", "say", "wait", "note", "task", "answer"}
+
+
 @dataclass
 class _PlanWaiting:
     """The task's result while its plan waits for a go: not a failure, not done."""
@@ -240,6 +245,16 @@ class Session:
         # A plan shown and waiting for the user's go: (task id, steps). While it
         # is set, no acting line may be sent, whatever the client says.
         self.pending_plan: tuple[int, list[str]] | None = None
+        # The task whose line is being sent right now (None: not known, so the
+        # pending plan's own).
+        self.line_task: int | None = None
+        # Every acting line the client acknowledged: what the plan guard counts, because
+        # it is the one record both engines share (the brain's own `confirmed` is not).
+        self.posted_lines: list[str] = []
+        # Every acting line refused because a plan still looked pending. It is a
+        # refusal, not a no-op: the task it belongs to has to end as a failure, and
+        # the count is what a green run is allowed to leave at zero.
+        self.plan_refusals: list[dict] = []
         self._plan_reply: asyncio.Future[bool] | None = None
         # A Live `act` or `draw` batch holds the turn (live_turn). idle()
         # watches this as well as `job`: Live does not use `job`, and a second
@@ -1051,14 +1066,59 @@ class Session:
         try:
             approved = await self._await_go()
         finally:
-            self.pending_plan = None
+            # The slot belongs to this task and to no other. Left behind, it would
+            # refuse the next task's first acting line for a plan nobody is waiting on.
+            if self.pending_plan is not None and self.pending_plan[0] == t.id:
+                self.pending_plan = None
         if not approved:
             # Not a success: nothing ran. The task is ended as stopped so the
             # client cannot show a finished task that did nothing.
             self.stopped.add(t.id)
             self.tasks.note("the plan was shown and not approved; nothing was run", t.id)
             return _PlanWaiting(status="stopped", summary="plan shown, waiting for a go")
-        return await b.run(t.title)
+        refused_before = len(self.plan_refusals)
+        ran_before = len(self.posted_lines)
+        self.line_task = t.id
+        try:
+            result = await b.run(t.title)
+        finally:
+            self.line_task = None
+        return self._plan_ran(result, steps, refused_before, ran_before, b, t.id)
+
+    def _plan_ran(self, result, steps, refused_before, ran_before, b, task_id):
+        """A plan's acting steps must reach the client, or the task is not done.
+
+        Two ways a plan reports finished without its work happening: an acting
+        line refused because a plan still looked pending, and a run that posted no
+        line at all. Both end the task as a failure that says which line did not
+        go, because a step ticked with nothing behind it is a claim to the user's
+        face - the pill says "done" over a window that never changed.
+        """
+        if getattr(result, "status", "") != "done":
+            return result
+        refused = self.plan_refusals[refused_before:]
+        if refused:
+            first = refused[0]
+            line = str(first.get("line", ""))[:120]
+            self.tasks.note(f"not sent, waiting for approval: {line}", task_id)
+            return _PlanWaiting(
+                status="error",
+                summary=f"not sent, waiting for approval: {line}",
+                error=f"not sent, waiting for approval: {line}",
+            )
+        acting = [
+            step
+            for step in steps
+            if step.split(" ", 1)[0].strip().lower() not in _NON_ACTING_VERBS
+        ]
+        if acting and len(self.posted_lines) == ran_before:
+            self.tasks.note("the plan named acting steps and none reached the client", task_id)
+            return _PlanWaiting(
+                status="error",
+                summary="the plan named acting steps and none of them reached the client",
+                error="the plan named acting steps and none of them reached the client",
+            )
+        return result
 
     async def _await_go(self) -> bool:
         """Wait for the user's answer to a shown plan. Silence is not a yes."""

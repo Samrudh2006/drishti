@@ -18,14 +18,26 @@ from typing import Any
 from vendored.act.executor import ExecResult, Executor
 from vendored.act.quartz import DryRunBackend
 from vendored.brain.loop import STOPPED_BEFORE_SEND
-from vendored.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING
+from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING
 
 from . import bridge
 
-__all__ = ["CLIPBOARD_NOTICE", "ClientSink"]
+__all__ = ["CLIPBOARD_NOTICE", "ClientSink", "reaches_client"]
 
 CLIPBOARD_NOTICE = "I copied a picture to your clipboard. It replaced what you had copied before."
 ACK_TIMEOUT_S = 30
+
+
+def reaches_client(session: Any) -> bool | None:
+    """Whether a line emitted now can reach the client, or None when we cannot tell.
+
+    `Session.emit` sends only when a websocket is attached and otherwise returns
+    as if it had sent. That is the swallow this exists to close: with no client,
+    a line is dropped and the task goes on as though the user had seen it.
+    """
+    if not hasattr(session, "ws"):
+        return None  # a session that does not expose it: behave as before
+    return session.ws is not None
 
 
 class ClientSink(Executor):
@@ -41,20 +53,46 @@ class ClientSink(Executor):
         # is posted, because a stop can land while the label is going out.
         self.stopping: Any = lambda: False
 
+    @staticmethod
+    def _owned_by_pending(session: Any, pending: Any) -> bool:
+        """Whether the line being sent belongs to the task whose plan is waiting.
+
+        A plan preview gates the task that owns the plan and nothing else: another
+        task's approved lines are not its business. `line_task` is the id of the
+        task whose line this is; when nobody says, the line is treated as the
+        pending task's own, which is the safe side (refuse, never act early).
+        This is written before the scheduler that runs several tasks at once
+        exists, because that scheduler makes the state real by design, and a rule
+        added after it would be a retrofit across the sink and the plan slot.
+        """
+        owner = getattr(session, "line_task", None)
+        return owner is None or owner == pending[0]
+
     async def execute(self, cmd: Any, frame: Any) -> ExecResult:
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
             return ExecResult(cmd, error="dry_run_only")
         pending = getattr(s, "pending_plan", None)
-        if pending is not None and cmd.verb in MUTATING:
+        if pending is not None and cmd.verb in MUTATING and self._owned_by_pending(s, pending):
             # A plan is on screen waiting for a go. Nothing acts until the user
             # says so, whatever the client claims it will do with the line.
+            # Recorded, because a refusal is an outcome: the task this line
+            # belongs to must not end as done with the line never sent.
+            refusals = getattr(s, "plan_refusals", None)
+            if isinstance(refusals, list):
+                refusals.append({"line": cmd.raw, "task": pending[0] if pending else None})
             return ExecResult(cmd, error="plan_not_approved: the plan is waiting for a go")
         if s.mode == "guide" and cmd.verb not in GUIDE_VERBS:
             # The brain refuses these first; this holds even if a caller skips it.
             return ExecResult(cmd, error="guide_mode: Guide never acts")
 
         if cmd.verb == "say":
+            if reaches_client(s) is False:
+                # The line has nowhere to go: `emit` would drop it and report
+                # nothing, and the task would end with an empty screen and no
+                # error anywhere. Same shape as the direct tools swallow: a say
+                # that did not reach the client is an error with a reason.
+                return ExecResult(cmd, error="no client connected: the line cannot be shown")
             await s.emit("say", text=cmd.args["text"])
         if cmd.verb == "task":
             await s.publish_tasks()
@@ -101,6 +139,9 @@ class ClientSink(Executor):
         if not reply or reply.get("ok") is not True:
             return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
 
+        posted = getattr(s, "posted_lines", None)
+        if isinstance(posted, list):
+            posted.append(cmd.raw)
         if cmd.verb in MUTATING:
             acked = s.clock.now()
             s.acted.append((acked, cmd.verb, cmd.raw))

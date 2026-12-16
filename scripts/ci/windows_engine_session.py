@@ -50,6 +50,16 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "window": True,
         "text": "hello",
     },
+    "typing-into": {
+        # The phrase that used to be misrouted: "type hello into Notepad" names a
+        # window, so it goes to the screen and not to the file builder, and the
+        # frame shows the text in the box it named.
+        "utterances": ("type hello into Notepad",),
+        "plan": 'open "Notepad"\ntype "hello"\ndone "typed hello into Notepad"\n',
+        "target": "Notepad",
+        "window": True,
+        "text": "hello",
+    },
     "searching": {
         "utterances": ("open chrome https://example.com",),
         "plan": 'open "chrome https://example.com"\ndone "opened the page in Chrome"\n',
@@ -72,6 +82,15 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "target": "",
         "window": False,
         "text": None,
+        # The refusal this scenario exists to produce, stated exactly: the line, the
+        # client's own error class and sentence, and the code the task reports. Only
+        # this refusal passes; any other refusal or error in the frame is still red.
+        "refusal": {
+            "line": 'open "nosuchapp.exe"',
+            "error": "WindowsRefused: nosuchapp.exe is not on this machine",
+            "code": "instant",
+            "names": "nosuchapp.exe",
+        },
     },
 }
 PROVIDER = "fake:"
@@ -186,6 +205,101 @@ def save_frame(jpeg: bytes, path: Path) -> bool:
     # A blank capture has no variation at all in any band.
     blank = all(lo == hi for band in stat.extrema for lo, hi in [band])
     return not blank
+
+
+def plan_lines(scenario: str) -> list[str]:
+    """The lines this frame's own plan can put on the client, as written."""
+    plan = str(SCENARIOS[scenario]["plan"])
+    return [line.strip() for line in plan.splitlines() if line.strip()]
+
+
+def frame_report(scenario: str) -> str:
+    """One sentence for the page: what this frame proves, and what it does not."""
+    spec = SCENARIOS[scenario]
+    target = str(spec["target"]) or "no app"
+    said = ", ".join(f'"{u}"' for u in spec["utterances"])
+    proves = (
+        f"One instruction, {said}, run on a real Windows desktop: our brain decided it, "
+        f"the plan reached the client, the client worked {target}, and the frame is the "
+        "screen afterwards."
+    )
+    limits = (
+        "What it does not prove: the shipped client binary is not in this path - the "
+        "harness stands in for it - and nothing here is our own client yet."
+    )
+    return f"{proves} {limits}"
+
+
+def _plain(line: str) -> str:
+    """A line without its quoting, for comparing a tick with the line it came from."""
+    return " ".join(line.replace('"', "").replace("'", "").split()).lower()
+
+
+def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
+    """Every line this frame carried out must belong to this frame's own plan.
+
+    The failure this catches: a pill or a report showing ticks from another
+    scenario's task, which is what a feed built once and reused across frames does.
+    A foreign line is named with the frame it appeared in, because "some frame has
+    the wrong ticks" is not a report anyone can act on.
+    """
+    own = set(plan_lines(scenario))
+    problems: list[str] = []
+    for command in seen.get("commands") or []:
+        line = str(command).strip()
+        if line and line not in own:
+            problems.append(f"FAIL: frame {scenario!r} carried out a line that is not its own: {line!r}")
+    wanted = SCENARIOS.get(scenario, {}).get("refusal")
+    if wanted:
+        # This scenario is a refusal on purpose. It passes only if the wanted
+        # refusal happened, exactly: the line, the client's sentence, the code.
+        refused = [s for s in (seen.get("steps") or []) if isinstance(s, dict) and s.get("ok") is False]
+        if not any(
+            s.get("line") == wanted["line"] and wanted["error"] in str(s.get("error", "")) for s in refused
+        ):
+            problems.append(
+                f"FAIL: frame {scenario!r} did not get the refusal it exists to show: "
+                f"{wanted['line']!r} - {wanted['error']!r}; steps were {seen.get('steps')}"
+            )
+        errors = [e for e in (seen.get("errors") or []) if isinstance(e, dict)]
+        if not any(e.get("code") == wanted["code"] and wanted["names"] in str(e.get("message", "")) for e in errors):
+            problems.append(
+                f"FAIL: frame {scenario!r} did not report the refusal with code {wanted['code']!r}: {errors}"
+            )
+    for step in seen.get("steps") or []:
+        if wanted and isinstance(step, dict) and step.get("line") == wanted["line"] and step.get("ok") is False and wanted["error"] in str(step.get("error", "")):
+            continue  # the wanted refusal, already checked above
+        if isinstance(step, dict) and step.get("ok") is False:
+            # A line the client refused is the reason a window is empty. Name the
+            # line and what the client said, so the frame report says why rather
+            # than only that the text is not there.
+            problems.append(
+                f"FAIL: frame {scenario!r} had a line refused: {step.get('line', '')!r} - "
+                f"{step.get('error', '') or step.get('did', '')}"
+            )
+    if seen.get("errors"):
+        for error in seen["errors"]:
+            message = str(error.get("message", "")) if isinstance(error, dict) else str(error)
+            if (
+                wanted
+                and isinstance(error, dict)
+                and error.get("code") == wanted["code"]
+                and wanted["names"] in message
+            ):
+                continue  # the wanted refusal, already checked above
+            if "waiting for a go" in message:
+                # The gate asked and nobody answered: say it in those words, because
+                # that is what happened and it is not the same as a refused line.
+                problems.append(f"FAIL: frame {scenario!r} was waiting for a go and got none: {message}")
+            else:
+                problems.append(f"FAIL: frame {scenario!r} reported an error: {error}")
+    ticks = seen.get("ticks") or []
+    plain_own = [_plain(line) for line in own]
+    for tick in ticks:
+        text = str(tick).strip()
+        if text and not any(_plain(text) in line or line in _plain(text) for line in plain_own):
+            problems.append(f"FAIL: frame {scenario!r} shows a tick from another task: {text!r}")
+    return problems
 
 
 def write_plan(folder: Path, scenario: str) -> Path:
@@ -315,6 +429,27 @@ def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) ->
     raise RuntimeError(f"the brain never said where it was listening; log at {log_path}")
 
 
+async def pump_and_answer(harness: Any, seen: dict[str, Any], seconds: float, stop_when: Any) -> None:
+    """Read events, and answer any plan the brain shows.
+
+    The brain shows a plan and waits: typing is one of the things the gate asks
+    about, and silence is not a yes. A frame that stands there mute photographs a
+    task that never ran, so this answers the go and records that it did - the frame
+    then proves the confirmation path rather than skipping it.
+    """
+    deadline = time.monotonic() + seconds
+    answered = len(harness.result.plans)
+    seen.setdefault("plans_answered", 0)
+    while time.monotonic() < deadline:
+        await harness.pump(seconds=0.5, stop_when=stop_when)
+        if stop_when(harness.result):
+            return
+        if len(harness.result.plans) > answered:
+            answered = len(harness.result.plans)
+            await harness.approve_plan(approved=True)
+            seen["plans_answered"] = int(seen.get("plans_answered", 0)) + 1
+
+
 async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "typing") -> dict[str, object]:
     spec = SCENARIOS[scenario]
     """Drive one task through the brain and collect what came back."""
@@ -357,9 +492,11 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     for utterance in spec["utterances"]:
         seen_before = len(harness.result.tasks)
         await harness.say(utterance)
-        await harness.pump(
-            seconds=60.0,
-            stop_when=lambda res, before=seen_before: len(res.tasks) > before and settled(res),
+        # Three minutes, not one: this frame now covers a plan, a person's go and
+        # then the line. A human decision is legitimately slower than a model turn,
+        # and a shorter wait would only make the frame flaky rather than faster.
+        await pump_and_answer(
+            harness, seen, 180.0, lambda res, before=seen_before: len(res.tasks) > before and settled(res)
         )
     result = harness.result
     # One more frame after the task, at full resolution: this is the one that
@@ -516,6 +653,13 @@ def main(argv: list[str] | None = None) -> int:
             if expects_window and (not isinstance(crop, dict) or not crop.get("cropped")):
                 ok = False
                 lines.append(f"FAIL: no crop of the window was made: {crop}")
+            # This frame's lines must be its own: a tick from another scenario is
+            # the leak that put another task's steps in a hero frame.
+            foreign = check_frame(args.scenario, seen)
+            if foreign:
+                ok = False
+                lines.extend(foreign)
+            lines.append(f"frame report: {frame_report(args.scenario)}")
     except Exception as exc:  # a traceback in the report beats a bare exit code
         ok = False
         lines.append(f"FAIL: {type(exc).__name__}: {exc}")

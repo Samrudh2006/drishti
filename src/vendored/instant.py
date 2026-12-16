@@ -32,10 +32,10 @@ import math
 import re
 from dataclasses import dataclass
 
-from .act.keys import parse_combo
+from drishti.engine.keys import parse_combo
 from .platforms import resolve_platform
-from .commands import MAX_TYPE_CHARS, quote
-from .commands import MAX_OPEN_CHARS as MAX_LINK_CHARS
+from drishti.engine.commands import MAX_TYPE_CHARS, quote
+from drishti.engine.commands import MAX_OPEN_CHARS as MAX_LINK_CHARS
 from .open_links import instant_link, link_error
 
 REPEAT_WINDOW_S = 15.0

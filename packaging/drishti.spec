@@ -2,13 +2,24 @@
 #   pyinstaller packaging/drishti.spec
 # The Windows screen client is a separate process (a prebuilt client binary).
 
+import glob
+import os
+
 block_cipher = None
+
+# The pill's row marks are the brand orbs, rasterised by scripts/render_pill_marks.py.
+# They are package data, so the built app has to carry them too: a mark that exists
+# only in the source tree is a mark the shipped product does not have. Paths here are
+# relative to this spec's folder.
+_HERE = os.path.dirname(os.path.abspath(SPECPATH if "SPECPATH" in dir() else __file__))
+_ROOT = os.path.dirname(_HERE)
+_MARKS = sorted(glob.glob(os.path.join(_ROOT, "src", "drishti", "pill", "marks", "*.png")))
 
 a = Analysis(
     ["entry.py"],
     pathex=["src"],
     binaries=[],
-    datas=[],
+    datas=[(path, "drishti/pill/marks") for path in _MARKS],
     hiddenimports=[
         "vendored",
         "vendored.server",

@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Protocol, Sequence, runtime_checkable
 
-from vendored.types import Frame, Message, ToolSpec
+from drishti.engine.types import Frame, Message, ToolSpec
 
 __all__ = [
     "Frame",

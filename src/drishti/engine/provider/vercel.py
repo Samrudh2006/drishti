@@ -12,10 +12,8 @@ from __future__ import annotations
 import json
 from typing import Any, AsyncIterator, Sequence
 
-from vendored.commands import quote
+from drishti.engine.commands import quote
 from vendored.redact import redact
-from vendored.types import Frame, Message, ToolSpec
-
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
 from .openai_compatible import OpenAICompatibleProvider

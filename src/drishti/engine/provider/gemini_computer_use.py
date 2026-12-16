@@ -15,10 +15,8 @@ import math
 import sys
 from typing import Any, AsyncIterator, Mapping, Sequence
 
-from vendored.act.keys import normalize_key
-from vendored.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
-from vendored.types import Frame, Message, ToolSpec
-
+from drishti.engine.keys import normalize_key
+from drishti.engine.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
 from .gemini import _drop_thinking_for_retry, default_thinking
@@ -29,8 +27,8 @@ DEFAULT_ENVIRONMENT = "ENVIRONMENT_DESKTOP"
 GRID_SIZE = 1000
 DEFAULT_SCROLL_MAGNITUDE = 300
 
-# The key names this model emits (X11, Playwright and W3C spellings) and what
-# vendored.act.keys calls the same key.
+# Extra key aliases emitted by Gemini Computer Use (X11 / Playwright / W3C names)
+# mapped into canonical `drishti.engine.keys` names.
 _GEMINI_KEY_ALIASES: dict[str, str] = {
     "control_l": "control",
     "control_r": "rightcontrol",
@@ -116,7 +114,7 @@ def denormalize_magnitude(magnitude: int | float, axis_size: int) -> int:
 
 
 def normalize_gemini_key(raw: str) -> str | None:
-    """One key name in `vendored.act.keys` spelling, or None if it is unknown."""
+    """Normalize a Gemini Computer Use key name to `drishti.engine.keys`."""
     if not isinstance(raw, str):
         return None
     if raw == " ":
@@ -165,8 +163,8 @@ def action_to_lines(
 ) -> list[str]:
     """One computer-use function call as command lines.
 
-    Every line returned parses cleanly with `vendored.commands.parse_line(...,
-    width=width, height=height)`.
+    Every returned line conforms to the command grammar and parses
+    cleanly with `drishti.engine.commands.parse_line(..., width=width, height=height)`.
     """
     action = (name or "").strip().lower()
     data: Mapping[str, Any] = args if isinstance(args, Mapping) else {}

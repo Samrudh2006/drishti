@@ -22,12 +22,13 @@ disappears when the sink speaks our types.
 from __future__ import annotations
 
 import asyncio
+import sys
 
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
 from vendored.brain.loop import BrainConfig
-from vendored.types import Message
+from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import Frame as OurFrame
@@ -182,12 +183,26 @@ class OurBrain:
         except plan_module.PlanRefused:
             return []
 
+    def _prompt_text(self, task: str) -> str:
+        """What the model is told: the task, then the hints the session gathered.
+
+        The shape is the vendored loop's `build_context`: the task line first, and
+        every hint on a line of its own, in the order the session appended them
+        (client state, then memory, then history). Before this, the hints were
+        accepted and dropped, so a reported frontmost app never reached the model.
+        Without hints the text is the task alone, as it was.
+        """
+        hints = [str(h) for h in (getattr(self, "hints", None) or [])]
+        if not hints:
+            return task
+        return "\n".join([f"Task: {task}", *hints])
+
     def _decide(self, frame: OurFrame, task: str, said: Sequence[str]) -> list[Decision | Refusal]:
         """One provider stream -> our typed decisions, with the safety gate applied."""
         # A provider reads message objects, not dicts: every adapter in both
         # layers asks for `.role` and `.content`, and a dict here failed the
         # first real run with "dict object has no attribute role".
-        messages = [Message(role="user", content=task)]
+        messages = [Message(role="user", content=self._prompt_text(task))]
         lines = self._stream(messages)
         out: list[Decision | Refusal] = []
         for line in lines:
@@ -273,6 +288,18 @@ class OurBrain:
         return lines
 
     def _execute(self, decision: Decision) -> Outcome:
+        _trace(f"line handed to the sink: verb={decision.verb} line={decision.raw!r}")
+        try:
+            outcome = self._execute_traced(decision)
+        except BaseException as exc:
+            import traceback
+
+            _trace(f"line raised {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+            raise
+        _trace(f"sink returned for {decision.raw!r}: ok={outcome.ok} detail={outcome.detail!r}")
+        return outcome
+
+    def _execute_traced(self, decision: Decision) -> Outcome:
         if decision.verb == "ink":
             return self._execute_ink(decision)
         if decision.on_element:
@@ -341,11 +368,20 @@ class OurBrain:
         global _MAIN_LOOP
         running = asyncio.get_running_loop()
         _MAIN_LOOP = running
+        _trace(f"task starts: {task!r}")
         try:
             run = await running.run_in_executor(None, loop.run, task)
+        except BaseException as exc:
+            import traceback
+
+            _trace(f"loop raised {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+            raise
         finally:
             _MAIN_LOOP = None
         self.said.extend(run.said)
+        _trace(
+            f"loop ended: stopped={run.stopped!r} steps={[st.line() for st in run.steps]} said={run.said!r}"
+        )
         if not run.steps and not run.said:
             # A task that did nothing at all is not a finished task: no line to the
             # client and nothing said to the user. That is the shape of the typing
@@ -365,6 +401,11 @@ class OurBrain:
             turns=len({step.index for step in run.steps}) or 0,
             commands=len(run.steps),
         )
+
+
+def _trace(text: str) -> None:
+    """One line of the plan runner's own account, on the brain's log."""
+    print(f"engine: {text}", file=sys.stdout, flush=True)
 
 
 @dataclass
@@ -447,7 +488,7 @@ def _run(awaitable: Any) -> Any:
 
 def _ink_command(decision: Decision, shape: str) -> Any:
     """Our ink decision as the vendored drawing command the overlay expects."""
-    from vendored.commands import Command
+    from drishti.engine.commands import Command
 
     args: dict[str, Any] = {}
     if shape in ("box", "ellipse"):
@@ -477,7 +518,7 @@ def _ink_command(decision: Decision, shape: str) -> Any:
 
 def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
     """Our element decision as the vendored element command the client expects."""
-    from vendored.commands import Command
+    from drishti.engine.commands import Command
 
     verb = {
         "click": "el_press",
@@ -494,7 +535,7 @@ def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
 
 def _command_for(decision: Decision, verb: str) -> Any:
     """Our decision as the vendored command the sink expects."""
-    from vendored.commands import Command
+    from drishti.engine.commands import Command
 
     args: dict[str, Any] = {}
     if verb in ("click", "double", "move"):

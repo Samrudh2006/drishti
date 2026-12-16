@@ -6,7 +6,7 @@ import asyncio
 import threading
 from collections import deque
 
-from ..types import Frame
+from drishti.engine.types import Frame
 
 
 class FrameRing:

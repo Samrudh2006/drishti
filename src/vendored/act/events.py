@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..commands import Command
-from .keys import KEY_CODES, MODIFIERS, flags_for
-from .mapping import Mapping
+from drishti.engine.commands import Command
+from drishti.engine.keys import KEY_CODES, MODIFIERS, flags_for
+from drishti.engine.mapping import Mapping
 
 
 @dataclass

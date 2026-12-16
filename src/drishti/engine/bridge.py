@@ -13,7 +13,7 @@ mistake is visible to the person watching:
   it;
 - a client-clock time on the session clock, so a latency figure means something.
 
-The command grammar itself (`vendored.commands`) is still the vendored one; this
+The command grammar itself (`drishti.engine.commands`) is still the vendored one; this
 module asks it which verbs are element references and which carry coordinates,
 and answers everything else itself.
 """
@@ -22,11 +22,11 @@ from __future__ import annotations
 
 import base64
 from io import BytesIO
-from typing import Any
+from typing import Any, Sequence
 
 from PIL import Image
 
-from vendored.commands import COORD_VERBS, ELEMENT_REF_VERBS
+from drishti.engine.commands import COORD_VERBS, ELEMENT_REF_VERBS
 
 __all__ = [
     "MAX_RECOVERIES",
@@ -84,6 +84,39 @@ def aim_point(cmd: Any, frame: Any) -> dict[str, int] | None:
         "y": args.get("y", args.get("y1")),
         "display": frame.meta.get("display", 0),
     }
+
+
+def screen_point(aim: dict[str, int] | None, displays: Sequence[Any]) -> tuple[int, int] | None:
+    """The virtual-screen pixel an aim point lands on, or None if it cannot be placed.
+
+    A frame is one monitor, so its coordinates start at that monitor's top-left
+    corner, while an overlay window is positioned in the virtual-screen space that
+    spans every monitor. The monitor's own origin is added here and nowhere else:
+    this is the only arithmetic between the point a click uses and the point an
+    indicator is drawn at, so the two cannot drift apart.
+
+    `scale` is deliberately not applied. The process is per-monitor DPI aware, so
+    frame coordinates, display rects and injected clicks are all physical pixels
+    already; multiplying by the scale factor would put the indicator somewhere
+    else on a 150% display, which is the mistake this comment exists to prevent.
+
+    None means "do not draw": no point, no monitor that matches, or a point outside
+    the monitor it claims to be on.
+    """
+    if aim is None:
+        return None
+    wanted = aim.get("display", 0)
+    chosen = next((d for d in displays if d.display_id == wanted), None)
+    if chosen is None and len(displays) == 1:
+        chosen = displays[0]  # one monitor: the number cannot mean anything else
+    if chosen is None:
+        return None
+    x, y = aim.get("x"), aim.get("y")
+    if x is None or y is None:
+        return None
+    if not (0 <= x < chosen.width_pt and 0 <= y < chosen.height_pt):
+        return None
+    return int(chosen.x) + int(x), int(chosen.y) + int(y)
 
 
 def crop_png(frame: Any, args: dict[str, Any]) -> dict[str, Any] | None:

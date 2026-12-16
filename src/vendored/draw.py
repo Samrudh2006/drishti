@@ -182,7 +182,7 @@ class Bad:
 
 
 def unquote(text: str) -> str:
-    from .commands import _unquote
+    from drishti.engine.commands import _unquote
 
     return _unquote(text)
 
@@ -290,7 +290,7 @@ def parse(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bounds,
     `in_bounds(x, y)`: the point is inside the screenshot. `size`: (width,
     height) or (None, None). Returns a Command, a Rejected or None.
     """
-    from .commands import Rejected
+    from drishti.engine.commands import Rejected
 
     prose_ok = verb_word[:1].isupper()
 
@@ -451,7 +451,7 @@ def base_verb(verb: str) -> str:
 
 def format_line(cmd) -> str:
     """Canonical text of a draw line (what the client parses)."""
-    from .commands import quote
+    from drishti.engine.commands import quote
 
     a = cmd.args
     verb = base_verb(cmd.verb)
@@ -497,7 +497,7 @@ def to_frame(cmd, width: int, height: int):
     scaled like clicks, sizes like inspect and a radius by the mean side.
     Reject lines whose endpoints, or ink whose whole path, collapse to a
     single pixel."""
-    from .commands import Command, Rejected, grid_len_to_px, grid_to_px
+    from drishti.engine.commands import Command, Rejected, grid_len_to_px, grid_to_px
 
     if cmd.verb not in DRAW_VERBS:
         return cmd  # element shapes carry no coordinates

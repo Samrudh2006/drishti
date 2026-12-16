@@ -8,10 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from vendored.commands import NORM1000
-from vendored.types import Frame, Message
-
-from .base import ProviderError
+from drishti.engine.commands import NORM1000
+from .base import Frame, Message, ProviderError
 from .openai_compatible import OpenAICompatibleProvider
 
 

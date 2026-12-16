@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from vendored import __version__
-from vendored.types import Frame, Message, ToolSpec
+from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
 

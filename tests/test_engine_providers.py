@@ -28,7 +28,7 @@ from typing import Any, Sequence
 import httpx
 import pytest
 
-from vendored.types import Frame, Message, ToolSpec
+from drishti.engine.types import Frame, Message, ToolSpec
 
 ROOT = os.environ.get("DRISHTI_PROVIDERS_ROOT", "drishti.engine.provider")
 
@@ -351,7 +351,7 @@ def test_the_timing_marks_keep_the_first_of_each() -> None:
 
 
 def test_the_contract_types_are_the_shared_ones() -> None:
-    import vendored.types as shared
+    import drishti.engine.types as shared
 
     base = mod("base")
     assert (base.Frame, base.Message, base.ToolSpec) == (shared.Frame, shared.Message, shared.ToolSpec)
@@ -930,7 +930,7 @@ def test_computer_use_obeys_the_models_own_safety_verdict() -> None:
 
 @pytest.mark.parametrize("name", ["click", "triple_click", "scroll", "type", "press_key", "hotkey", "wait", "hold"])
 def test_computer_use_lines_parse_in_our_grammar(name: str) -> None:
-    from vendored.commands import parse_line
+    from drishti.engine.commands import parse_line
 
     cu = mod("gemini_computer_use")
     cases = {

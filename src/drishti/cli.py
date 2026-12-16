@@ -234,7 +234,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         ) as server:
             port = list(server.sockets)[0].getsockname()[1]
             print(f"{APP_NAME} brain listening on ws://127.0.0.1:{port}/v1/session", flush=True)
-            print("start the client with: freefall-windows --brain ws://127.0.0.1:%d/v1/session" % port)
+            print(f"start our client with: {APP_NAME.lower()} client --url ws://127.0.0.1:{port}/v1/session")
+            print("start the prebuilt client with: freefall-windows --brain ws://127.0.0.1:%d/v1/session" % port)
             await _hold_open()
 
     asyncio.run(main())

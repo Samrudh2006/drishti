@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, AsyncIterator, Sequence
 
-from vendored.types import Frame, Message, ToolSpec
+from drishti.engine.types import Frame, Message, ToolSpec
 
 from ._http import sse_json
 from .base import ProviderError, StreamTiming

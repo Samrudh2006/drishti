@@ -18,7 +18,7 @@ from drishti.engine.provider.gemini_live import (
     LiveSessionConfig,
     ProviderError,
 )
-from ..types import Frame, ToolSpec
+from drishti.engine.types import Frame, ToolSpec
 from .base import LiveEvent, Usage, resample_pcm16
 
 

@@ -14,7 +14,7 @@ from websockets.asyncio.client import connect
 
 from vendored.config import ws_proxy
 
-from vendored.types import Frame, Message, ToolSpec
+from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
 from .openai_responses import image_part

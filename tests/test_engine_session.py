@@ -9,7 +9,7 @@ import pytest
 from drishti.engine.session import SessionOurBrain
 
 vendored_brain = pytest.importorskip("vendored.brain.loop")
-from vendored.safety.gate import SafetyGate  # noqa: E402
+from drishti.engine.safety import SafetyGate  # noqa: E402
 from vendored.safety.killswitch import KillSwitch  # noqa: E402
 from vendored.tasks import TaskStore  # noqa: E402
 
@@ -183,7 +183,7 @@ class RefusingSink(WireSinkLike):
 
 def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBrain:
     from vendored.clock import SessionClock
-    from vendored.safety.gate import SafetyGate
+    from drishti.engine.safety import SafetyGate
     from vendored.safety.killswitch import KillSwitch
     from vendored.tasks import TaskStore
 
@@ -260,7 +260,7 @@ def test_the_safety_gate_is_asked_before_a_line_is_posted() -> None:
             self.asked: list[str] = []
 
         async def check(self, command, frame):  # type: ignore[no-untyped-def]
-            from vendored.safety.gate import Verdict
+            from drishti.engine.safety import Verdict
 
             self.asked.append(command.raw)
             return Verdict("deny", "deletes: cmd+delete", risk=0.9)
@@ -278,7 +278,7 @@ def test_the_safety_gate_is_asked_before_a_line_is_posted() -> None:
 def test_a_gate_that_allows_lets_the_line_through() -> None:
     class Allowing:
         async def check(self, command, frame):  # type: ignore[no-untyped-def]
-            from vendored.safety.gate import Verdict
+            from drishti.engine.safety import Verdict
 
             return Verdict("allow", "nothing risky", risk=0.1)
 

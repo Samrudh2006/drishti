@@ -26,7 +26,7 @@ from websockets.exceptions import ConnectionClosed
 
 from vendored.config import ws_proxy
 from vendored.redact import redact
-from vendored.types import Frame, Message, ToolSpec
+from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
 

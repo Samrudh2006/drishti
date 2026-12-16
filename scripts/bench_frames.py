@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image
 
 from vendored.capture.ring import FrameRing
-from vendored.types import Frame
+from drishti.engine.types import Frame
 
 
 def make_jpeg(width: int, height: int, shade: int) -> bytes:
