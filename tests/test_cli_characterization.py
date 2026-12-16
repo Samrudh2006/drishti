@@ -349,19 +349,21 @@ def test_a_missing_key_is_a_fail_line_not_a_note() -> None:
 
 
 def test_a_model_that_needs_no_key_says_so() -> None:
-    assert cli.selected_key_report(Cfg(provider="fake:demo"), None, None) == ["Selected model: fake:demo (needs no key)"]
+    assert cli.selected_key_report(Cfg(provider="fake:demo"), None, None) == [
+        "Selected model: fake:demo (needs no key)"
+    ]
 
 
 def test_the_apps_line_covers_saved_missing_and_unknown() -> None:
     cfg = Cfg(keys={"openrouter": "sk"}, sources={"openrouter": "OPENROUTER_API_KEY"})
     saved = cli.selected_key_report(cfg, "openrouter", True)[-1]
-    assert saved.startswith("Freefall.app uses openrouter. Its key OPENROUTER_API_KEY is saved in the Keychain")
+    assert saved.startswith("Drishti.app uses openrouter. Its key OPENROUTER_API_KEY is saved in the Keychain")
     missing = cli.selected_key_report(cfg, "openrouter", False)[-1]
-    assert missing.startswith("FAIL: Freefall.app uses openrouter, but no OPENROUTER_API_KEY is saved in the app yet")
+    assert missing.startswith("FAIL: Drishti.app uses openrouter, but no OPENROUTER_API_KEY is saved in the app yet")
     unknown = cli.selected_key_report(cfg, "openrouter", None)[-1]
-    assert unknown == "Freefall.app uses openrouter; could not check the Keychain for OPENROUTER_API_KEY."
+    assert unknown == "Drishti.app uses openrouter; could not check the Keychain for OPENROUTER_API_KEY."
     keyless = cli.selected_key_report(cfg, "demo", None)[-1]
-    assert keyless == "Freefall.app uses demo, which needs no key."
+    assert keyless == "Drishti.app uses demo, which needs no key."
 
 
 # -- the doctor's fixes -----------------------------------------------------
@@ -378,7 +380,7 @@ def test_a_permission_that_is_off_names_what_stops_working() -> None:
     perms = [("Screen Recording", "DENIED", "no frames"), ("Accessibility", "ok", ""), ("Input Monitoring", "off", "")]
     fixes = cli.doctor_fixes(perms, {"openrouter"}, set(), Cfg(keys={"openrouter": "sk"}), "iTerm")
     assert len(fixes) == 2
-    assert fixes[0].startswith("Screen Recording is off, so Freefall cannot see the screen")
+    assert fixes[0].startswith("Screen Recording is off, so Drishti cannot see the screen")
     assert "Privacy_ScreenCapture" in fixes[0]
     assert fixes[1].startswith("Input Monitoring is off, so Esc twice")
 
@@ -416,7 +418,7 @@ def test_a_local_model_that_is_not_serving_is_named_with_how_to_start_it() -> No
 def test_the_apps_unsaved_key_is_its_own_fix() -> None:
     cfg = Cfg(keys={"openrouter": "sk"}, sources={"openrouter": "OPENROUTER_API_KEY"})
     fixes = cli.doctor_fixes([], {"openrouter"}, set(), cfg, app=("openrouter", False))
-    assert any(fix.startswith("Freefall.app uses openrouter, which needs OPENROUTER_API_KEY") for fix in fixes)
+    assert any(fix.startswith("Drishti.app uses openrouter, which needs OPENROUTER_API_KEY") for fix in fixes)
 
 
 def test_a_working_setup_has_nothing_to_fix() -> None:
@@ -427,7 +429,9 @@ def test_a_working_setup_has_nothing_to_fix() -> None:
 def test_the_notes_are_about_what_works_but_could_be_better() -> None:
     cfg = Cfg(decider="openai:gpt-6-luna", keys={})
     (note,) = cli.doctor_notes(cfg)
-    assert note.startswith("The safety checker openai:gpt-6-luna has no key, so Freefall uses the offline 'local' checker.")
+    assert note.startswith(
+        "The safety checker openai:gpt-6-luna has no key, so Drishti uses the offline 'local' checker."
+    )
     assert cli.doctor_notes(Cfg(decider="local")) == []
 
 
@@ -448,7 +452,7 @@ def test_a_bundled_brain_is_named_as_bundled(tmp_path: Path) -> None:
     prefix.mkdir(parents=True)
     (prefix.parent / "manifest.json").write_text("{}", encoding="utf-8")
     line = cli.interpreter_line("/x/python", str(prefix), str(prefix))
-    assert line.endswith(", bundled in Freefall.app)")
+    assert line.endswith(", bundled in Drishti.app)")
 
 
 # -- the ChatGPT plan -------------------------------------------------------
@@ -587,17 +591,19 @@ def test_serve_says_where_the_key_came_from(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.delenv(cli.APP_KEYS_ENV, raising=False)
     assert "model openrouter:google/x uses OPENROUTER_API_KEY, from this environment" in cli.serve_notes(cfg)
     monkeypatch.setenv(cli.APP_KEYS_ENV, "OPENROUTER_API_KEY,OTHER")
-    assert "model openrouter:google/x uses OPENROUTER_API_KEY, from Freefall.app (Keychain)" in cli.serve_notes(cfg)
+    assert "model openrouter:google/x uses OPENROUTER_API_KEY, from Drishti.app (Keychain)" in cli.serve_notes(cfg)
 
 
 def test_serve_says_a_missing_key_will_fail_every_task(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = Cfg(provider="openrouter:google/x", keys={})
     monkeypatch.delenv(cli.APP_KEYS_ENV, raising=False)
     notes = cli.serve_notes(cfg)
-    assert any(note.startswith("model openrouter:google/x needs OPENROUTER_API_KEY, which is not set") for note in notes)
+    assert any(
+        note.startswith("model openrouter:google/x needs OPENROUTER_API_KEY, which is not set") for note in notes
+    )
     monkeypatch.setenv(cli.APP_KEYS_ENV, "OPENROUTER_API_KEY")
     notes = cli.serve_notes(cfg)
-    assert any("which is not saved in Freefall.app" in note for note in notes)
+    assert any("which is not saved in Drishti.app" in note for note in notes)
 
 
 # -- per-app notes ----------------------------------------------------------

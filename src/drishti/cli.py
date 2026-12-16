@@ -142,7 +142,7 @@ def _perm_checks_windows() -> list[tuple[str, str, str]]:
 
         rows.append(("Microphone", "ok", "--voice (optional extra installed)"))
     except Exception:
-        rows.append(("Microphone", "not checked", "--voice needs pip install 'freefall[voice]'"))
+        rows.append(("Microphone", "not checked", "--voice needs pip install 'drishti[voice]'"))
     return rows
 
 
@@ -290,7 +290,7 @@ KEY_ENV_FOR = {
     "vercel": "AI_GATEWAY_API_KEY",
 }
 
-# Freefall.app: provider names in Settings -> brain vendor. Keys live in the
+# Drishti.app: provider names in Settings -> brain vendor. Keys live in the
 # login Keychain (service ai.vendored.app, account = env var name) and reach
 # only the brain the app starts, as that process's environment.
 APP_ID = "ai.vendored.app"
@@ -305,7 +305,7 @@ APP_PROVIDERS = {
     "local": "ollama",
     "demo": "fake",
 }
-# Set by Freefall.app on the brain it starts: the key env var names it supplied
+# Set by Drishti.app on the brain it starts: the key env var names it supplied
 # from the Keychain (names only, never values). Present = the app started us.
 APP_KEYS_ENV = "DRISHTI_APP_KEYS"
 
@@ -324,7 +324,7 @@ def _run_quiet(argv: list[str]) -> Any:
 
 
 def app_selection(run: Any = _run_quiet) -> tuple[str | None, bool | None]:
-    """(provider picked in Freefall.app, is its key saved in the Keychain).
+    """(provider picked in Drishti.app, is its key saved in the Keychain).
 
     Reads the app's settings and asks the Keychain whether an item exists
     (`security find-generic-password` without -g/-w: attributes only, the key
@@ -358,19 +358,19 @@ def selected_key_report(cfg: Config, app_provider: str | None, app_key_saved: bo
     if app_provider:
         account = KEY_ENV_FOR.get(APP_PROVIDERS.get(app_provider.lower(), ""))
         if account is None:
-            lines.append(f"Freefall.app uses {app_provider}, which needs no key.")
+            lines.append(f"Drishti.app uses {app_provider}, which needs no key.")
         elif app_key_saved:
             lines.append(
-                f"Freefall.app uses {app_provider}. Its key {account} is saved in the Keychain and goes "
+                f"Drishti.app uses {app_provider}. Its key {account} is saved in the Keychain and goes "
                 "only to the brain the app starts. A brain you start here reads this terminal instead."
             )
         elif app_key_saved is False:
             lines.append(
-                f"FAIL: Freefall.app uses {app_provider}, but no {account} is saved in the app yet, so every "
-                "request in the app fails. Paste it in Freefall > Settings > Models."
+                f"FAIL: Drishti.app uses {app_provider}, but no {account} is saved in the app yet, so every "
+                "request in the app fails. Paste it in Drishti > Settings > Models."
             )
         else:
-            lines.append(f"Freefall.app uses {app_provider}; could not check the Keychain for {account}.")
+            lines.append(f"Drishti.app uses {app_provider}; could not check the Keychain for {account}.")
     return lines
 
 
@@ -378,9 +378,9 @@ PERM_PANES = {
     "Screen Recording": (
         "Privacy_ScreenCapture",
         "Screen & System Audio Recording",
-        "Freefall cannot see the screen, so the model gets no frames.",
+        "Drishti cannot see the screen, so the model gets no frames.",
     ),
-    "Accessibility": ("Privacy_Accessibility", "Accessibility", "Freefall cannot press buttons or type in live mode."),
+    "Accessibility": ("Privacy_Accessibility", "Accessibility", "Drishti cannot press buttons or type in live mode."),
     "Input Monitoring": (
         "Privacy_ListenEvent",
         "Input Monitoring",
@@ -413,7 +413,7 @@ def doctor_fixes(
 ) -> list[str]:
     """Plain-word fixes for what `doctor` found. Empty list = nothing to fix.
 
-    `app` is app_selection(): the provider picked in Freefall.app and whether
+    `app` is app_selection(): the provider picked in Drishti.app and whether
     its key is saved. A keyed provider with no key fails every request, so it
     is always a fix, never "All good"."""
     fixes: list[str] = []
@@ -438,16 +438,16 @@ def doctor_fixes(
     if not usable and sys.platform == "win32":
         fixes.append(
             "No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell or start Ollama. "
-            "For an offline demo run freefall run --provider fake:demo --text hi"
+            "For an offline demo run drishti run --provider fake:demo --text hi"
         )
     elif not usable:
         fixes.append(
             "No model is reachable: no API key in the environment and no local server running. Pick one: "
             "export OPENROUTER_API_KEY=... (one key, many models), start Ollama (ollama serve), or "
             "use your ChatGPT plan: install the Codex CLI, run codex login, then --provider chatgpt:. "
-            "Using the app instead? Paste the key in Freefall.app > Settings > Models; the app hands it "
+            "Using the app instead? Paste the key in Drishti.app > Settings > Models; the app hands it "
             "only to the brain it starts, not to this terminal. To try it with no model at all: "
-            "freefall run --provider fake:demo --text hi"
+            "drishti run --provider fake:demo --text hi"
         )
     elif not _vendor_has_key(cfg, cfg.provider):
         # The key's vendor, not the spec's: claude:... and openai-responses:...
@@ -459,7 +459,7 @@ def doctor_fixes(
         fix = f"The configured model {cfg.provider} needs {env}, which is not set. Set {env} in your environment{hint}."
         app_name = app[0]
         if app_name and APP_PROVIDERS.get(app_name.lower()) != key_vendor:
-            fix += f" This is only for a brain you start in this terminal: Freefall.app uses {app_name}."
+            fix += f" This is only for a brain you start in this terminal: Drishti.app uses {app_name}."
         fixes.append(fix)
     elif vendor in LOCAL_SERVERS and vendor not in local_up:
         name, start = LOCAL_SERVERS[vendor]
@@ -480,8 +480,8 @@ def doctor_fixes(
     app_account = KEY_ENV_FOR.get(APP_PROVIDERS.get((app_name or "").lower(), ""))
     if app_name and app_account and app_key_saved is False:
         fixes.append(
-            f"Freefall.app uses {app_name}, which needs {app_account}, but none is saved in the app, so "
-            f"every request in the app fails. Paste the key in Freefall > Settings > Models, or pick "
+            f"Drishti.app uses {app_name}, which needs {app_account}, but none is saved in the app, so "
+            f"every request in the app fails. Paste the key in Drishti > Settings > Models, or pick "
             "Local there to use Ollama on this Mac with no key."
         )
     return fixes
@@ -492,7 +492,7 @@ def doctor_notes(cfg: Config) -> list[str]:
     notes = []
     if not _vendor_has_key(cfg, cfg.decider):
         notes.append(
-            f"The safety checker {cfg.decider} has no key, so Freefall uses the offline 'local' checker. "
+            f"The safety checker {cfg.decider} has no key, so Drishti uses the offline 'local' checker. "
             "That works; set OPENAI_API_KEY for a smarter one."
         )
     return notes
@@ -577,10 +577,10 @@ def chatgpt_plan_check(cfg: Config, find: Any = None, status: Any = None) -> tup
     if not codex:
         if chatgpt.ownership_issue():
             line = "Codex CLI lookup skipped (file ownership checks unavailable on this platform)"
-            fix: str | None = "Freefall cannot verify Codex CLI file ownership. Choose another provider."
+            fix: str | None = "Drishti cannot verify Codex CLI file ownership. Choose another provider."
             return line, fix if selected else None
         return (
-            "Codex CLI not found (optional: lets Freefall use your ChatGPT plan, provider chatgpt:)",
+            "Codex CLI not found (optional: lets Drishti use your ChatGPT plan, provider chatgpt:)",
             chatgpt.INSTALL_HINT if selected else None,
         )
     state = (status or chatgpt.login_status)(codex)
@@ -615,7 +615,7 @@ def _port_open(host: str, port: int) -> bool:
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     cfg = _config_from_args(args)
-    print(f"freefall {__version__} doctor\n")
+    print(f"drishti {__version__} doctor\n")
     print("Permissions (granted to the app that runs this terminal):")
     perms = _perm_checks()
     for name, status, why in perms:
@@ -659,9 +659,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(line)
     brain_up = _port_open("127.0.0.1", 8765)
     if sys.platform == "win32":
-        how = "start with freefall serve"
+        how = "start with drishti serve"
     else:
-        how = "Freefall.app starts one by itself; by hand: freefall serve"
+        how = "Drishti.app starts one by itself; by hand: drishti serve"
     print("Brain on 127.0.0.1:8765: " + ("running" if brain_up else f"not running ({how})"))
     failed_pings = []
     if args.ping:
@@ -697,7 +697,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     for note in doctor_notes(cfg):
         print(f"\nNote: {note}")
     if not fixes:
-        print('\nAll good. Try a safe dry run: freefall run --text "open the Downloads folder"')
+        print('\nAll good. Try a safe dry run: drishti run --text "open the Downloads folder"')
     else:
         print(f"\nTo fix ({len(fixes)}):")
         for i, fix in enumerate(fixes, 1):
@@ -745,7 +745,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     out = Printer(clock)
     tele = Telemetry(cfg.runs_dir, clock)
     mode = "LIVE" if live else "dry-run (nothing is injected)"
-    out(f"freefall {__version__} | mode={mode} | session {tele.session_id}")
+    out(f"drishti {__version__} | mode={mode} | session {tele.session_id}")
 
     provider = get_provider(cfg.provider, cfg)
     decider_spec = cfg.decider
@@ -887,7 +887,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             except VoiceDecisionFailed:
                 out(
                     "voice decision failed. Speech was transcribed, but the model could not tell "
-                    "whether you were addressing Freefall. Check --decider and try again."
+                    "whether you were addressing Drishti. Check --decider and try again."
                 )
                 return 3
             except Exception as exc:
@@ -970,7 +970,7 @@ async def _voice_start(args: argparse.Namespace, cfg: Config, decider: Any, brai
         vendor = split_spec(stt.name)[0]
         raise SystemExit(
             f"No key for speech to text {stt.name}, so nothing was recorded. Set "
-            f"{KEY_ENV_FOR.get(vendor, 'an API key for ' + vendor)}, pick another --stt, or run freefall doctor."
+            f"{KEY_ENV_FOR.get(vendor, 'an API key for ' + vendor)}, pick another --stt, or run drishti doctor."
         )
     first: asyncio.Future[str | None] = asyncio.get_running_loop().create_future()
 
@@ -1001,7 +1001,7 @@ async def _voice_start(args: argparse.Namespace, cfg: Config, decider: Any, brai
                 warned_stt = True
             if not warned_decision and pipe.had_final_decision_failure:
                 out(
-                    "voice decision failed. Freefall could not tell if you were addressing it. "
+                    "voice decision failed. Drishti could not tell if you were addressing it. "
                     "Check --decider. Still listening."
                 )
                 warned_decision = True
@@ -1226,11 +1226,11 @@ def cmd_models(args: argparse.Namespace) -> int:
         f"(catalog from {cat.date}, {cat.source})"
     )
     for m in models:
-        mark = "  tested with Freefall" if m.tested else ""
+        mark = "  tested with Drishti" if m.tested else ""
         caps = ",".join(c for c, on in (("images", m.vision), ("tools", m.tools)) if on) or "-"
         print(f"  {cat.vendor}:{m.id:<48} {caps:<13}{mark}")
     if not args.vision or not args.tools:
-        print(f"Freefall needs both: freefall models --provider {cat.vendor} --vision --tools")
+        print(f"Drishti needs both: drishti models --provider {cat.vendor} --vision --tools")
     return 0
 
 
@@ -1266,7 +1266,7 @@ def cmd_notes(args: argparse.Namespace) -> int:
     except ConfigError as exc:
         if not getattr(args, "json", False):
             raise
-        # Freefall.app shows this line in Settings instead of a silent failure.
+        # Drishti.app shows this line in Settings instead of a silent failure.
         message = f"The brain's config file has an error, so notes cannot be read or changed until it is fixed: {exc}"
         print(json.dumps({"ok": False, "error": message, "app": None, "apps": {}, "enabled": True}))
         return 2
@@ -1281,7 +1281,7 @@ def cmd_notes(args: argparse.Namespace) -> int:
                 if shown := shown_name_hint(app, _running_apps()):
                     print(
                         f'note: macOS shows this app as "{shown}" here, and notes are matched by that name, '
-                        f'so these will not be used. Add them under it: freefall notes add "{shown}" "..."',
+                        f'so these will not be used. Add them under it: drishti notes add "{shown}" "..."',
                         file=sys.stderr,
                     )
             case "remove":
@@ -1296,7 +1296,7 @@ def cmd_notes(args: argparse.Namespace) -> int:
             case _:
                 notes = store.all()
                 if not notes:
-                    print('no app notes yet: freefall notes add <App> "<note>"')
+                    print('no app notes yet: drishti notes add <App> "<note>"')
                 for app, lines in notes.items():
                     print(f"{app}:")
                     for line in lines:
@@ -1314,7 +1314,7 @@ def cmd_notes(args: argparse.Namespace) -> int:
 
 
 def _notes_json(args: argparse.Namespace, cfg: Config, store: Any) -> int:
-    """One JSON object for Freefall.app (Settings > Privacy): the outcome, the
+    """One JSON object for Drishti.app (Settings > Privacy): the outcome, the
     app name the notes are stored under, every app's notes, and whether notes
     are sent at all. Exit 0 when the action worked. ASCII only (\\u escapes,
     which Swift decodes): the output survives any locale's stdout encoding."""
@@ -1362,19 +1362,19 @@ def serve_notes(cfg: Config) -> list[str]:
         env = KEY_ENV_FOR.get(key_vendor or "", f"a {key_vendor} key")
         if from_app is not None:
             notes.append(
-                f"model {cfg.provider} needs {env}, which is not saved in Freefall.app: tasks will fail "
+                f"model {cfg.provider} needs {env}, which is not saved in Drishti.app: tasks will fail "
                 "until you paste it in Settings > Models or pick another model"
             )
         else:
             notes.append(
                 f"model {cfg.provider} needs {env}, which is not set: tasks will fail until you export "
                 f"{env}=... before starting this brain, or pick another model. Keys saved in "
-                "Freefall.app reach only the brain the app starts"
+                "Drishti.app reach only the brain the app starts"
             )
     elif key_vendor is not None:
         src = cfg.api_key_source(key_vendor)
         supplied = set(filter(None, (from_app or "").split(",")))
-        where = "from Freefall.app (Keychain)" if src in supplied else "from this environment"
+        where = "from Drishti.app (Keychain)" if src in supplied else "from this environment"
         notes.append(f"model {cfg.provider} uses {src}, {where}")
     from drishti.audio.stt import LOCAL_VENDOR, LocalURLError, language_name, loopback_url
 
@@ -1401,7 +1401,7 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
     base_prefix = base_prefix or sys.base_prefix
     p = Path(prefix)
     if p.name == "python" and p.parent.name == "brain" and (p.parent / "manifest.json").exists():
-        origin = "bundled in Freefall.app"
+        origin = "bundled in Drishti.app"
     elif prefix != base_prefix:
         origin = f"venv {prefix}"
     else:
@@ -1410,7 +1410,7 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
 
 
 def exit_with_app(stdin: Any = None) -> None:
-    """Freefall.app keeps our stdin open; when the app goes away (even a crash
+    """Drishti.app keeps our stdin open; when the app goes away (even a crash
     or force quit) stdin closes and the brain it started exits with it, so a
     stale brain with old keys never outlives the app."""
     import signal
@@ -1481,7 +1481,7 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
 
 
 def cmd_speech_model(args: argparse.Namespace) -> int:
-    """Short lines Freefall.app reads. status: "unavailable" (wrong Python), or
+    """Short lines Drishti.app reads. status: "unavailable" (wrong Python), or
     "needs-runtime" if the local-stt extra is missing, then "<spec>
     ready|missing" per model. install: "progress 0.42" lines, then "ready"
     or "error <why>". The local-stt extra ships with the brain; nothing here
@@ -2414,7 +2414,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lb.add_argument("--decider", help="decider for the safety gate and check (default from config)")
     lb.add_argument("--stt", help="speech-to-text for the planner path")
-    lb.add_argument("--freefall", help="path to the native client (default app/build/freefall-client)")
+    lb.add_argument("--drishti", help="path to the native client (default app/build/drishti-client)")
     lb.add_argument("--fixture", help="path to FixtureApp.app (default app/build/FixtureApp.app)")
     lb.add_argument("--wav", help="request WAV (16-bit mono); default: generated with `say`")
     lb.add_argument("--timeout", type=float, default=40.0, help="seconds per run")
@@ -2444,14 +2444,14 @@ def build_parser() -> argparse.ArgumentParser:
     mcp.set_defaults(func=cmd_mcp)
     from .update import add_parser as add_update_parser
 
-    add_update_parser(sub)  # freefall update check|download (design: src/drishti/update.py)
+    add_update_parser(sub)  # drishti update check|download (design: src/drishti/update.py)
 
     notes = sub.add_parser("notes", help="per-app notes: instructions the model follows in one app only")
     notes.add_argument("--config", help="TOML config path")
-    notes.add_argument("--json", action="store_true", help="one JSON object (Freefall.app reads it)")
+    notes.add_argument("--json", action="store_true", help="one JSON object (Drishti.app reads it)")
     nsub = notes.add_subparsers(dest="notes_cmd")
     nsub.add_parser("list", help="show every app's notes (the default)")
-    na = nsub.add_parser("add", help='add a note for an app: freefall notes add Mail "Sign emails with Best, Sam"')
+    na = nsub.add_parser("add", help='add a note for an app: drishti notes add Mail "Sign emails with Best, Sam"')
     na.add_argument("app")
     na.add_argument("text")
     nr = nsub.add_parser("remove", help="forget every note for an app")
