@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, AsyncIterator, Sequence
 
-from vendored.types import Frame, Message
+from drishti.engine.types import Frame, Message
 
 from .base import StreamTiming, ToolSpec
 

@@ -12,9 +12,9 @@ from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
 from ..clock import ActionTiming
-from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
+from drishti.engine.commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
 from ..elements import _clean_text
-from ..safety.gate import MODIFIER_KEYS, SafetyGate
+from drishti.engine.safety import MODIFIER_KEYS, SafetyGate
 from ..tasks.routines import Recording
 
 

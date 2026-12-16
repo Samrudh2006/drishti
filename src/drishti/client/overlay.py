@@ -67,7 +67,10 @@ class Applied:
 
 
 def apply(hwnd: int, *, exclude: bool = True) -> Applied:  # pragma: no cover - Windows API
-    """Make `hwnd` click-through, no-activate, out of the taskbar, and uncapturable."""
+    """Make `hwnd` click-through, no-activate, out of the taskbar, and uncapturable.
+
+    `exclude=False` makes it capturable again, by clearing the affinity outright.
+    """
     if not IS_WIN:
         raise OSError("window styles are a Windows API")
     if not hwnd:
@@ -76,9 +79,13 @@ def apply(hwnd: int, *, exclude: bool = True) -> Applied:  # pragma: no cover - 
     current = int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE))
     style = overlay_style(current)
     user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
-    excluded = False
-    if exclude:
-        excluded = bool(user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE))
+    # `exclude=False` clears the affinity; it does not skip the call. Skipping left a
+    # window that was already excluded still excluded, so the one thing a caller asks
+    # for with False - a capturable window - silently did not happen. The clear is
+    # what the evidence path uses, and it is always followed by setting the exclusion
+    # again: the model must never be able to photograph our own overlay.
+    affinity = WDA_EXCLUDEFROMCAPTURE if exclude else WDA_NONE
+    excluded = bool(user32.SetWindowDisplayAffinity(hwnd, affinity)) and exclude
     return Applied(hwnd=hwnd, style=int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE)), excluded=excluded)
 
 

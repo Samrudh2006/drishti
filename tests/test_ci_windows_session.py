@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import importlib.util
 import socket
+from pathlib import Path
 import sys
 import time
-from pathlib import Path
 from types import ModuleType
 
 import pytest
@@ -252,3 +252,149 @@ def test_the_recording_is_cropped_to_the_window(tmp_path: Path) -> None:
         assert image.size == (200, 200)
     with Image.open(frames / "rec-0001.png") as original:
         assert original.size == (400, 300), "the recording itself is left untouched"
+
+
+def test_the_typing_into_scenario_runs_the_phrase_that_used_to_misroute() -> None:
+    """"type hello into Notepad" is one instruction, and it belongs on the screen.
+
+    It was the phrase that went to the artifact lane because it sounded like a
+    document, and it is the one the hero frame has to show: the text in the box the
+    instruction named, typed by the product, on a real window.
+    """
+    source = (Path(__file__).resolve().parents[1] / "scripts/ci/windows_engine_session.py").read_text(encoding="utf-8")
+    assert '"typing-into"' in source
+    assert '"type hello into Notepad",' in source
+    assert 'type "hello"' in source
+    # It is not in the workflow's matrix yet on purpose: the frames job has a state
+    # leak between scenarios (one LivePill built outside the loop, so the pill's
+    # ticks carry another scenario's lines), and a hero frame taken on top of that
+    # would show the wrong task. The scenario goes into the matrix when the fix
+    # lands, not before.
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/windows-engine.yml").read_text(encoding="utf-8")
+    assert "typing-into" not in workflow, "do not run this scenario until the per-frame state leak is fixed"
+
+
+def _session_module():
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("windows_engine_session_check", root / "scripts/ci/windows_engine_session.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_frame_that_carried_out_another_tasks_line_fails_and_names_it() -> None:
+    """The leak: one feed built once, so a frame shows ticks from the frame before it."""
+    module = _session_module()
+    own = module.check_frame("typing-into", {"commands": ['open "Notepad"', 'type "hello"']})
+    assert own == [], own
+    foreign = module.check_frame("typing-into", {"commands": ['open "Notepad"', 'type "the draft"']})
+    assert len(foreign) == 1 and "type \"the draft\"" in foreign[0], foreign
+    assert "typing-into" in foreign[0], "the failure has to name the frame"
+
+
+def test_a_tick_from_another_task_fails_and_names_the_frame_and_the_tick() -> None:
+    module = _session_module()
+    assert module.check_frame("typing-into", {"ticks": ["open Notepad", "type hello"]}) == []
+    problems = module.check_frame("typing-into", {"ticks": ["open Notepad", "write the release notes"]})
+    assert len(problems) == 1
+    assert "write the release notes" in problems[0] and "typing-into" in problems[0], problems
+
+
+def test_the_frame_report_says_what_it_proves_and_what_it_does_not() -> None:
+    """The sentence that goes on the page next to the picture."""
+    module = _session_module()
+    text = module.frame_report("typing-into")
+    assert "type hello into Notepad" in text
+    assert "real Windows desktop" in text
+    assert "does not prove" in text and "client binary is not in this path" in text, text
+
+
+def test_a_refused_line_or_a_reported_error_fails_the_frame_and_says_why() -> None:
+    """An empty window has a reason, and the frame report has to carry it."""
+    module = _session_module()
+    refused = module.check_frame(
+        "typing-into",
+        {"commands": ['type "hello"'], "steps": [{"line": 'type "hello"', "ok": False, "error": "stale_target"}]},
+    )
+    assert len(refused) == 1 and "stale_target" in refused[0] and "typing-into" in refused[0], refused
+    errored = module.check_frame("typing-into", {"commands": [], "errors": [{"code": "instant", "message": "did not run"}]})
+    assert len(errored) == 1 and "did not run" in errored[0], errored
+    clean = module.check_frame(
+        "typing-into",
+        {"commands": ['type "hello"'], "steps": [{"line": 'type "hello"', "ok": True, "did": "typed"}]},
+    )
+    assert clean == [], clean
+
+
+def test_the_frame_answers_the_plan_it_is_shown_and_records_that_it_did() -> None:
+    """The gate asks before it types, and the frame has to answer, not stand mute."""
+    import asyncio
+
+    module = _session_module()
+
+    class Result:
+        def __init__(self) -> None:
+            self.tasks: list[dict] = []
+            self.plans: list[dict] = []
+
+    class FakeHarness:
+        def __init__(self) -> None:
+            self.result = Result()
+            self.approved = 0
+
+        async def pump(self, seconds: float = 0.0, stop_when=None) -> None:  # noqa: ANN001
+            if not self.result.plans:
+                # The brain shows the plan before it acts, and waits.
+                self.result.tasks.append({"state": "active"})
+                self.result.plans.append({"steps": ["open Notepad"]})
+            return None
+
+        async def approve_plan(self, approved: bool = True) -> None:
+            self.approved += 1
+            self.result.tasks.append({"state": "done"})
+
+    seen: dict[str, object] = {}
+    harness = FakeHarness()
+    asyncio.run(module.pump_and_answer(harness, seen, 2.0, lambda res: bool(res.tasks) and res.tasks[-1]["state"] == "done"))
+    assert harness.approved == 1, "the frame never answered the plan"
+    assert seen["plans_answered"] == 1
+
+
+def test_waiting_for_a_go_is_named_in_those_words() -> None:
+    module = _session_module()
+    problems = module.check_frame(
+        "typing-into", {"errors": [{"code": "task", "message": "Task stopped: plan shown, waiting for a go"}]}
+    )
+    assert len(problems) == 1 and "waiting for a go" in problems[0], problems
+
+
+def test_the_failure_frame_passes_only_on_the_refusal_it_exists_to_show() -> None:
+    module = load()
+    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine, and no Edge was found"}]
+    errors = [{"code": "instant", "message": "open nosuchapp.exe did not run: WindowsRefused: nosuchapp.exe is not on this machine"}]
+    assert module.check_frame("failure", {"commands": ['open "nosuchapp.exe"'], "steps": steps, "errors": errors}) == []
+
+
+def test_the_failure_frame_is_red_when_the_wanted_refusal_does_not_happen() -> None:
+    module = load()
+    problems = module.check_frame("failure", {"commands": ['open "nosuchapp.exe"'], "steps": [], "errors": []})
+    assert any("did not get the refusal" in p for p in problems)
+
+
+def test_the_failure_frame_is_red_on_a_different_refusal() -> None:
+    module = load()
+    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "plan_not_approved: the plan is waiting for a go"}]
+    errors = [{"code": "error", "message": "Task failed"}]
+    problems = module.check_frame("failure", {"commands": ['open "nosuchapp.exe"'], "steps": steps, "errors": errors})
+    assert any("did not get the refusal" in p for p in problems)
+    assert any("did not report the refusal" in p or "reported an error" in p for p in problems)
+
+
+def test_a_refusal_in_another_frame_is_still_red() -> None:
+    module = load()
+    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine"}]
+    problems = module.check_frame("typing-into", {"steps": steps})
+    assert any("had a line refused" in p for p in problems)

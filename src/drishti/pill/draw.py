@@ -12,6 +12,8 @@ There is no image asset to ship, and nothing here needs a display.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -177,6 +179,28 @@ def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float
     )
 
 
+def _draw_step_mark(draw: ImageDraw.ImageDraw, state: str, x: float, y: float, scale: float, colour: Any) -> None:
+    """A step's mark, drawn as shapes: no font has to contain it.
+
+    The marks used to be characters (a tick, a chevron), and the chevron came out as
+    an empty box on Windows because the font had no glyph for it. A shape cannot be
+    missing from a font, and it scales with the pill.
+    """
+    u = scale
+    width = max(1, round(1.6 * u))
+    cx = x + 4 * u  # the mark sits in a 9px column; the step text starts 16px in
+    if state == "done":
+        draw.line([(cx - 3.5 * u, y), (cx - 1 * u, y + 3 * u), (cx + 4 * u, y - 3.5 * u)], fill=colour, width=width, joint="curve")
+    elif state == "running":
+        draw.line([(cx - 2 * u, y - 4 * u), (cx + 2.5 * u, y), (cx - 2 * u, y + 4 * u)], fill=colour, width=width, joint="curve")
+    elif state == "failed":
+        draw.line([(cx - 3 * u, y - 3 * u), (cx + 3 * u, y + 3 * u)], fill=colour, width=width)
+        draw.line([(cx - 3 * u, y + 3 * u), (cx + 3 * u, y - 3 * u)], fill=colour, width=width)
+    else:
+        r = 1.4 * u
+        draw.ellipse([(cx - r, y - r), (cx + r, y + r)], fill=colour)
+
+
 def _draw_steps(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_limit: float) -> None:
     """The plan as a list under a small heading: done, running, pending, each marked."""
     scale = theme.scale
@@ -194,14 +218,14 @@ def _draw_steps(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, l
     for index, step in enumerate(shown):
         y = top + index * 22 * scale
         if step.state == "done":
-            mark, colour = "\u2713", theme.step_done
+            colour = theme.step_done
         elif step.state == "running":
-            mark, colour = "\u203a", theme.step_running
+            colour = theme.step_running
         elif step.state == "failed":
-            mark, colour = "\u2715", theme.stop_hover
+            colour = theme.stop_hover
         else:
-            mark, colour = "\u00b7", theme.step_pending
-        draw.text((left, y), mark, font=line_font, fill=colour, anchor="lm")
+            colour = theme.step_pending
+        _draw_step_mark(draw, step.state, left, y, scale, colour)
         text = fit_text(draw, step.text, line_font, right_limit - left - 16 * scale)
         draw.text((left + 16 * scale, y), text, font=line_font, fill=colour, anchor="lm")
     if len(model.steps) > len(shown):
@@ -212,6 +236,132 @@ def _draw_steps(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, l
             fill=theme.text_dim,
             anchor="lm",
         )
+
+
+def _clock(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _took(seconds: float) -> str:
+    return f"{seconds:.1f} s"
+
+
+@lru_cache(maxsize=8)
+def _orb(state: str, scale: float) -> Image.Image | None:
+    """The brand orb for this step state, at the size the pill draws it."""
+    name = {"done": "confirm", "running": "plan", "failed": "error"}.get(state)
+    if name is None:
+        return None
+    size = 28 if scale > 1.5 else 14
+    path = Path(__file__).resolve().parent / "marks" / f"{name}-{size}.png"
+    try:
+        return Image.open(path).convert("RGBA")
+    except OSError:
+        return None
+
+
+def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
+    """Done: filled circle with a tick. Current: a thick accent ring. Pending: a dim ring. Failed: red, crossed."""
+    r = 7 * scale
+    box = (cx - r, cy - r, cx + r, cy + r)
+    if state == "pending":
+        # The artwork has no dim state, so the pending ring is drawn: a quiet ring
+        # that says "not yet" without asking to be read.
+        draw.ellipse(box, outline=theme.text_dim, width=max(1, round(1.2 * scale)))
+        return
+    # The product's own orbs, the files the film uses: done is the confirm orb,
+    # running the plan orb, failed the error orb. The PNGs are rendered from
+    # docs/assets/brand/orb-<state>.svg by scripts/render_pill_marks.py.
+    orb = _orb(state, scale)
+    if orb is None:
+        draw.ellipse(box, outline=theme.step_running, width=max(2, round(2 * scale)))
+        return
+    size = orb.width
+    draw._image.paste(orb, (int(round(cx - size / 2)), int(round(cy - size / 2))), orb)
+
+
+def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_edge: float, now: float) -> None:
+    """The task as a panel: its name and clock, a Stop pill, then one row per step.
+
+    Header: the user's own name for the task on the left, the elapsed time, and a
+    red Stop pill. Rows: a marker, the step in words, and a fixed-width column of
+    time (how long a finished step took, a countdown on the current one, nothing on
+    a pending one). The header follows the worst outcome in the list, so a failed
+    step never sits under a header that says it is running.
+    """
+    scale = theme.scale
+    small = font(int(theme.font_small * scale))
+    big = font(int(theme.font_size * scale))
+    worst = model.worst()
+
+    # The Stop pill, far right.
+    pill_w, pill_h = 68 * scale, 26 * scale
+    px1 = right_edge
+    px0 = px1 - pill_w
+    py0 = 12 * scale
+    draw.rounded_rectangle((px0, py0, px1, py0 + pill_h), radius=pill_h / 2, fill=theme.stop_hover)
+    sq = 9 * scale
+    sx, sy = px0 + 12 * scale, py0 + pill_h / 2
+    draw.rounded_rectangle((sx, sy - sq / 2, sx + sq, sy + sq / 2), radius=1.5 * scale, fill=theme.text)
+    draw.text((sx + sq + 7 * scale, sy), "Stop", font=small, fill=theme.text, anchor="lm")
+
+    # The elapsed time, just left of the Stop pill.
+    started = model.task_started
+    elapsed = _clock(now - started) if started is not None else "0:00"
+    clock_w = draw.textlength(elapsed, font=small)
+    clock_x = px0 - 12 * scale - clock_w
+    draw.text((clock_x, py0 + pill_h / 2), elapsed, font=small, fill=theme.text_dim, anchor="lm")
+
+    # The task's name, or what went wrong with it.
+    title = model.title or "Working"
+    if worst == "failed":
+        title = f"Stopped: {title}"
+    colour = theme.stop_hover if worst == "failed" else theme.text
+    draw.text(
+        (left, py0 + pill_h / 2),
+        fit_text(draw, title, big, clock_x - left - 12 * scale),
+        font=big,
+        fill=colour,
+        anchor="lm",
+    )
+
+    # The section label.
+    label = {"failed": "Stopped", "done": "Done"}.get(worst, "Now")
+    draw.text((left, 56 * scale), label, font=small, fill=theme.text_dim, anchor="lm")
+
+    time_w = 60 * scale
+    text_left = left + 22 * scale
+    text_right = right_edge - time_w - 8 * scale
+    y = 76 * scale + 12 * scale
+    shown = model.steps[: theme.max_steps]
+    for step in shown:
+        dim = step.state == "pending"
+        row_colour = theme.text_dim if dim else (theme.stop_hover if step.state == "failed" else theme.text)
+        _draw_row_marker(draw, step.state, left + 7 * scale, y, scale, theme)
+        draw.text((text_left, y), fit_text(draw, step.text, small, text_right - text_left), font=small, fill=row_colour, anchor="lm")
+        # The timing column: how long a finished step took, a countdown on the one
+        # about to act, and nothing on a step that never ran. A failed step has no
+        # duration worth printing, and 0.0 s reads as a measurement of nothing.
+        if step.state == "done" and step.took is not None:
+            draw.text((right_edge, y), _took(step.took), font=small, fill=theme.text_dim, anchor="rm")
+        elif step.state == "running" and step.due_at is not None:
+            draw.text((right_edge, y), f"in {max(0, int(round(step.due_at - now)))} s", font=small, fill=theme.text_dim, anchor="rm")
+        if step.state == "failed" and step.reason:
+            # The reason is the one thing a person needs when something stopped, so
+            # it gets its own line under the row rather than being cut off in the
+            # middle of a word in the row's own width.
+            y += 14 * scale
+            draw.text(
+                (text_left, y),
+                fit_text(draw, step.reason, small, right_edge - text_left),
+                font=small,
+                fill=theme.text_dim,
+                anchor="lm",
+            )
+        y += 24 * scale
+    if len(model.steps) > len(shown):
+        draw.text((left, y), f"+{len(model.steps) - len(shown)} more", font=small, fill=theme.text_dim, anchor="lm")
 
 
 def render(model: PillModel, theme: PillTheme | None = None, at: float | None = None) -> Image.Image:
@@ -257,14 +407,16 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
         _draw_mic(draw, (cursor, mid_y - icon / 2, cursor + icon, mid_y + icon / 2), theme, model.muted)
         cursor += icon + 12 * scale
 
-    stop_space = theme.stop_size * scale + 26 * scale if model.shows_stop() else 0
+    stop_space = theme.stop_size * scale + 26 * scale if model.shows_stop() and model.phase != "plan" else 0
     right_limit = width - pad - stop_space
 
     if model.phase == "plan":
-        _draw_steps(draw, model, theme, cursor, right_limit)
+        import time as _time
+
+        _draw_panel(draw, model, theme, cursor, width - pad, at if at is not None else _time.monotonic())
         if model.queue:
             rows = max(1, min(len(model.steps), theme.max_steps))
-            _draw_queue(draw, model, theme, cursor, 46 * scale + rows * 22 * scale)
+            _draw_queue(draw, model, theme, cursor, 76 * scale + rows * 24 * scale + 14 * scale)
     elif model.shows_wave() and not model.muted:
         _draw_wave(draw, model, theme, cursor, mid_y)
         cursor += theme.wave_span() * scale + 12 * scale
@@ -311,7 +463,7 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
         # in, because a lens that is open has to be visible wherever the pill is.
         camera_y = 22 * scale if model.phase == "plan" else mid_y
         _draw_camera(draw, theme, width - pad - (theme.camera_size * scale) / 2, camera_y)
-    if model.shows_stop():
+    if model.shows_stop() and model.phase != "plan":
         _draw_stop(draw, theme, width - pad - (theme.stop_size * scale) / 2, theme.px_height / 2)
     return image
 

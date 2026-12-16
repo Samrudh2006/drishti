@@ -241,6 +241,8 @@ class LivePill:
         seen_commands = 0
         seen_steps = 0
         seen_plans = 0
+        seen_errors = 0
+        seen_done = 0
         while not stop.is_set():
             commands = harness.result.commands
             steps = harness.result.steps
@@ -259,6 +261,22 @@ class LivePill:
             while seen_steps < len(steps):
                 self.feed.result(bool(steps[seen_steps].get("ok")))
                 seen_steps += 1
+                changed = True
+            done_now = sum(1 for task in getattr(harness.result, "tasks", []) if task.get("state") == "done")
+            if done_now > seen_done and seen_errors == len(harness.result.errors):
+                # A task that finished ends on the pill too: every step ticked, the
+                # closing `done` step included, so the frame shows a finished task.
+                self.feed.finished(ok=True)
+                seen_done = done_now
+                changed = True
+            errors = harness.result.errors
+            while seen_errors < len(errors):
+                # A task that ends in an error ends on the pill too, with the reason:
+                # a pill that keeps saying it is running after the task has given up
+                # tells the person something that is no longer true.
+                item = errors[seen_errors]
+                self.feed.failed(str(item.get("message") or item.get("code") or "the task failed"))
+                seen_errors += 1
                 changed = True
             if changed:
                 self.paint()
@@ -368,7 +386,9 @@ def ticks_from_another_task(result: dict[str, Any], feed: Any) -> list[str]:
     """
     own = {str(line) for line in result.get("lines") or []}
     for plan in result.get("plans") or []:
-        own |= {str(step) for step in plan}
+        # A plan may arrive as the steps or as the plan's own text, one line each.
+        steps = plan if isinstance(plan, (list, tuple)) else str(plan).splitlines()
+        own |= {str(step).strip() for step in steps if str(step).strip()}
     return [tick for tick in feed.ticked() if tick not in own]
 
 
@@ -620,6 +640,17 @@ def watermark_gone(
     return f"block {box} re-read from {target.name}: {changed} of {len(before)} pixels changed ({share:.1f}%), {verdict}"
 
 
+async def report_front(harness: Any, app: str) -> None:
+    """Tell the brain which app is in front, the way a real client does.
+
+    LITERAL, not a query: the harness already knows which app the scenario drives,
+    so it states it. A real client has to ask Windows (the foreground window), and
+    that client-side report is separate work; this literal must not be read as
+    evidence that the real client sends one.
+    """
+    await harness.send("client.state", {"held": [], "frontmost_app": app})
+
+
 async def pump_with_go(harness: Any, seconds: float, stop_when: Any = None) -> Any:
     """Pump the session, answering every plan the engine shows with a go.
 
@@ -631,9 +662,17 @@ async def pump_with_go(harness: Any, seconds: float, stop_when: Any = None) -> A
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         await harness.pump(seconds=0.25, stop_when=stop_when)
+        answered = 0
         while approved < len(harness.result.plans):
             await harness.approve_plan()
             approved += 1
+            answered += 1
+        if answered:
+            # A plan was answered this pass, so the task has to run it before
+            # anything is settled: a task that is "stopped, waiting for a go"
+            # satisfies the stop condition, and breaking here ended the pump with
+            # the plan shown, the go sent, and no line ever run.
+            continue
         if stop_when is not None and stop_when(harness.result):
             break
     return harness.result
@@ -655,6 +694,7 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
     live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app="Notepad")
     await harness.open()
+    await report_front(harness, "Notepad")
     stop_watching = threading.Event()
     watcher = threading.Thread(target=live.watch, args=(harness, stop_watching), daemon=True)
     watcher.start()
@@ -676,6 +716,7 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
             await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
             await asyncio.sleep(0.3)
         write(plan_file, HERO_PLAN)
+        live.feed.titled(HERO_UTTERANCE)
         await harness.say(HERO_UTTERANCE)
         # As soon as Notepad has a window, put it in front of the watermark corner
         # and let the rest of the plan type into it there.
@@ -731,6 +772,7 @@ async def drive(
     live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=target)
     await harness.open()
+    await report_front(harness, target)
     # The pill is painted from this session while it runs: a real step, a real tick.
     stop_watching = threading.Event()
     watcher = threading.Thread(target=live.watch, args=(harness, stop_watching), daemon=True)
@@ -743,6 +785,7 @@ async def drive(
         for index, utterance in enumerate(utterances):
             write(plan_file, plans[index])
             before = len(harness.result.tasks)
+            live.feed.titled(utterance)  # the user's own words head the panel
             await harness.say(utterance)
             await pump_with_go(
                 harness,
@@ -752,8 +795,16 @@ async def drive(
         await asyncio.sleep(1.0)
         result = harness.result
         return {
+            "refused": sum(
+                1
+                for item in result.errors
+                if "not sent, waiting for approval" in str(item.get("message", ""))
+            ),
             "states": result.states,
             "lines": [str(command.get("line", "")) for command in result.commands],
+            # The plan the engine really showed for this task, so a tick on its
+            # closing `done` step counts as this task's own, not another's.
+            "plans": [list(item.get("steps") or []) for item in result.plans],
             "steps": result.steps,
             "errors": list(result.errors),
             "window": getattr(actor, "title", ""),
@@ -828,6 +879,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         report.append(f"typing: {typed}")
+        report.append(f"plan refusals in the typing scenario: {typed.get('refused', 0)}")
         shots.append(
             {
                 **capture(out, "shot-01-notepad-typing.png", keep=(typed["window"], "Drishti")),

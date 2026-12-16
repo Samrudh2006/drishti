@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Sequence, cast
 
-from vendored.types import Frame, Message
+from drishti.engine.types import Frame, Message
 
 from .base import ProviderError
 from .openai_compatible import OpenAICompatibleProvider

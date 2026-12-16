@@ -14,7 +14,7 @@ import time
 
 from PIL import Image
 
-from ..types import DisplayGeometry
+from drishti.engine.types import DisplayGeometry
 from .gate import downscale, fit_size
 
 

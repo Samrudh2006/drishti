@@ -9,7 +9,7 @@ import httpx
 
 from typing import Any, AsyncIterator, Sequence
 
-from vendored.types import Frame, Message, ToolSpec
+from drishti.engine.types import Frame, Message, ToolSpec
 
 from . import _http
 from .base import ProviderError, StreamTiming

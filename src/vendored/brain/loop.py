@@ -18,10 +18,10 @@ from typing import Callable, TextIO, Protocol
 
 from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult
-from ..act.mapping import Mapping
+from drishti.engine.mapping import Mapping
 from ..clock import ActionTiming, SessionClock
 from .. import draw
-from ..commands import (
+from drishti.engine.commands import (
     GUIDE_VERBS,
     MAX_LABEL_CHARS,
     MAX_STROKE_POINTS,
@@ -42,11 +42,11 @@ from ..decide.base import Decider
 from ..open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
 from ..redact import error_text
-from ..safety.gate import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
+from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry
-from ..types import Frame
+from drishti.engine.types import Frame
 from ..platforms import resolve_platform
 from .prompt import build_context, system_prompt
 

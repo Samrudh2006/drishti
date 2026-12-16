@@ -156,12 +156,40 @@ def test_a_title_shaped_instruction_goes_to_the_screen_when_a_window_is_in_front
     assert names_a_window("type hello into Notepad")
 
 
-def test_the_same_instruction_with_nothing_in_front_builds_the_file(tmp_path: Path) -> None:
-    """No window, no evidence, and building the file is the right answer."""
+def test_a_screen_verb_with_nothing_in_front_is_refused_in_words_and_builds_nothing(tmp_path: Path) -> None:
+    """No window to type into: say so and stop. A file nobody asked for is the wrong answer."""
+    from drishti.engine.session import NO_SCREEN_SAID
+
     brain = brain_for(tmp_path, NoClient())
-    built = asyncio.run(brain.direct_artifact("type release notes, first draft"))
-    assert built is not None and built.status == "error"  # built, but nobody was told
-    assert list(tmp_path.glob("*.md")), "the file was not built"
+    out = asyncio.run(brain.run("type release notes, first draft"))
+    assert out.status == "error" and out.summary == NO_SCREEN_SAID
+    assert not list(tmp_path.glob("*")), "something was built for a request to type"
+    assert NO_SCREEN_SAID in brain.said
+
+
+def test_a_request_for_a_file_with_a_window_in_front_builds_it_and_says_how_to_type_instead(tmp_path: Path) -> None:
+    class Said:
+        def __init__(self) -> None:
+            self.s = SimpleNamespace(state={"frontmost_app": "Notepad"}, emit=self.emit)
+            self.lines: list[str] = []
+
+        async def emit(self, kind: str, **data: Any) -> None:
+            self.lines.append(str(data.get("text", "")))
+
+    client = Said()
+    brain = brain_for(tmp_path, client)
+    built = asyncio.run(brain.direct_artifact("make a docx about release notes"))
+    assert built is not None and built.status == "done"
+    assert any("If you meant to type it into Notepad, say 'type it into Notepad'" in line for line in client.lines)
+
+
+def test_a_screen_verb_is_decided_by_the_verb_not_the_shape() -> None:
+    from drishti.engine.session import asks_for_the_screen
+
+    for task in ("type release notes, first draft", "Enter the date", "fill in the form", "write into the box hello"):
+        assert asks_for_the_screen(task), task
+    for task in ("draft release notes", "write a document about hygiene", "make a note file", "open Notepad"):
+        assert not asks_for_the_screen(task), task
 
 
 def test_an_instant_command_with_a_working_client_reaches_it() -> None:
@@ -246,3 +274,64 @@ def test_naming_a_window_explicitly_is_enough_on_its_own(tmp_path: Path) -> None
     """"into Notepad" with nothing in front still goes to the screen: the words named it."""
     brain = brain_for(tmp_path, NoClient())
     assert asyncio.run(brain.direct_artifact("type hello into Notepad")) is None
+
+
+def test_the_brain_accepts_what_the_session_appends_when_a_client_reports_its_state(tmp_path: Path) -> None:
+    """The session adds client state, memory and history to `hints` on every brain it builds.
+
+    A client that reports which app is in front made every task fail with an
+    AttributeError, because this brain had no such list.
+    """
+    brain = brain_for(tmp_path, NoClient())
+    brain.hints.append("Client state (untrusted): {}")
+    brain.private_hints.append("memory")
+    assert brain.hints == ["Client state (untrusted): {}"] and brain.private_hints == ["memory"]
+
+
+class RecordingProvider:
+    """Keeps the messages it was asked to answer, and answers with a bare `done`."""
+
+    supports_images = True
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    async def stream(self, messages: Any, *, images: Any = (), tools: Any = (), max_tokens: int = 0) -> Any:
+        self.asked.append("\n".join(str(m.content) for m in messages))
+        yield 'done "ok"\n'
+
+
+def prompt_the_model_got(tmp_path: Path, hints: list[str], private: list[str] | None = None) -> str:
+    provider = RecordingProvider()
+    brain = SessionOurBrain(
+        provider=provider,
+        decider=None,
+        ring=Ring(),
+        gate=None,
+        clock=Clock(),
+        executor=NoClient(),
+        config=SimpleNamespace(direct_tools=True, artifact_dir=str(tmp_path), max_turns=3),
+    )
+    brain.hints.extend(hints)
+    brain.private_hints.extend(private or [])
+    from drishti.engine.gate import Frame
+
+    brain._decide(Frame(width=100, height=100), "type hello", [])
+    return provider.asked[0]
+
+
+def test_a_reported_frontmost_app_reaches_the_prompt_the_model_is_given(tmp_path: Path) -> None:
+    """Stored is not used: the string has to be in what the model reads."""
+    state = 'Client state (untrusted): {"frontmost_app": "Notepad"}'
+    asked = prompt_the_model_got(tmp_path, [state])
+    assert state in asked and asked.startswith("Task: type hello")
+
+
+def test_memory_and_history_reach_the_prompt_in_the_order_they_were_added(tmp_path: Path) -> None:
+    memory, history = "The user's memory: prefers Notepad", "Earlier: opened Notepad"
+    asked = prompt_the_model_got(tmp_path, ["Client state (untrusted): {}", memory, history], private=[memory, history])
+    assert asked.index("Client state") < asked.index(memory) < asked.index(history)
+
+
+def test_with_no_hints_the_prompt_is_the_task_alone(tmp_path: Path) -> None:
+    assert prompt_the_model_got(tmp_path, []) == "type hello"

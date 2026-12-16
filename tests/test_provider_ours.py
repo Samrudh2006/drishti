@@ -21,7 +21,8 @@ from drishti.engine.provider import _http as ours_http
 from drishti.engine.provider import gemini as ours_gemini
 from drishti.engine.provider import openai_compatible as ours_chat
 from drishti.engine.provider.base import ProviderError
-from vendored.types import Frame, Message
+# night2 moved the types out of the vendored tree; the rest of this file is main's body.
+from drishti.engine.types import Frame, Message
 
 
 def messages() -> list[Message]:
@@ -109,8 +110,8 @@ def test_the_thinking_setting_a_gemini_model_gets(model: str, thinking: dict | N
     assert ours_gemini.default_thinking(model) == thinking
 
 
-def test_the_coordinate_space_is_the_grammar_module_s() -> None:
-    from vendored.commands import model_space
+def test_coordinate_space_matches() -> None:
+    from drishti.engine.commands import model_space
 
     for model in ("qwen3-vl:8b", "gemini-2.5-flash", "gpt-6", "qwen2.5-vl-72b"):
         assert ours_chat.OpenAICompatibleProvider(model, None, "http://x/v1").coordinate_space == model_space(model)

@@ -18,10 +18,10 @@ import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-from ..commands import POINTER, Command, parse_line
+from drishti.engine.commands import POINTER, Command, parse_line
 from ..elements import ElementStore, ElementTable
-from drishti.engine.provider.base import Message
-from ..types import Frame
+from ..providers.base import Message
+from drishti.engine.types import Frame
 
 TEXT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"}
 BUTTON_ROLES = {
@@ -210,7 +210,7 @@ class ProviderGrounder:
         self.output_tokens = 0
 
     async def locate(self, target: str, frame: Frame) -> tuple[int, int] | None:
-        from ..commands import GRID, NORM1000, coordinate_space, grid_to_frame
+        from drishti.engine.commands import GRID, NORM1000, coordinate_space, grid_to_frame
 
         grid = coordinate_space(self.provider) == NORM1000  # e.g. Gemini models point on a 0-1000 grid
         units = (

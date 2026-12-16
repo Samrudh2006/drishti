@@ -10,11 +10,9 @@ from __future__ import annotations
 from typing import Any, AsyncIterator, Sequence
 from urllib.parse import urlsplit
 
-from vendored.commands import model_space
+from drishti.engine.commands import model_space
 from vendored.config import _is_loopback
 from vendored.redact import redact
-from vendored.types import Frame, Message, ToolSpec
-
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
 
