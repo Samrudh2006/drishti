@@ -61,3 +61,23 @@ def test_a_sentence_can_be_reworded_without_changing_the_branch() -> None:
     # No code means no target, whatever the sentence says, so an old sentence cannot
     # reach this branch by accident.
     assert target_of(Verdict("confirm", "target is button OK")) == ""
+
+
+def test_a_confirm_says_what_it_does_not_our_arithmetic() -> None:
+    """The sentence the parent decided on, pinned exactly, with the score kept."""
+    from drishti.decide.base import Answer
+
+    class High:
+        async def decide(self, questions, *, text="", images=(), state=None):  # noqa: ANN001, ANN201
+            return [Answer(name=q.name, kind="score", score=4.0) for q in questions]
+
+    built = SafetyGate(High(), platform="windows", confirmations=True, levels=5, threshold=0.6)
+    # A click at coordinates names its own target, so the unknown-focus floor does not
+    # fire and the score is what decides.
+    parsed = parse_line("click 100 100")
+    assert not isinstance(parsed, str)
+    verdict = asyncio.run(built.assess(parsed))
+    assert verdict.action == "confirm", verdict
+    assert verdict.reason == "this can change something that is hard to undo, so I am asking first", verdict.reason
+    assert ">=" not in verdict.reason
+    assert verdict.risk is not None, "the score has to survive on the verdict"

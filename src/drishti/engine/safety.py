@@ -279,7 +279,10 @@ class SafetyGate:
     def _combo(self, keys: set[str]) -> Verdict | None:
         combo = "+".join(sorted(keys))
         if any(wanted <= keys for wanted in self.confirm_combos):
-            return Verdict("confirm", f"deletes: {combo}")
+            # A person reading this needs to know what will happen to their work, not
+            # which chord does it: the chord is how they asked for a delete, so naming
+            # it back to them is noise.
+            return Verdict("confirm", "this deletes something that cannot be brought back, so I am asking first")
         if any(wanted <= keys for wanted in self.send_combos):
             return Verdict("confirm", f"sends: {combo}")
         return None
@@ -491,7 +494,15 @@ class SafetyGate:
             if score is None:
                 verdict = Verdict("confirm", f"no usable risk score: {backend}", None, milliseconds, backend)
             elif score >= self.threshold:
-                verdict = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, milliseconds, backend)
+                # The score stays on the verdict, where the log and the wire read it; a
+                # person gets the sentence. Our threshold arithmetic is not their news.
+                verdict = Verdict(
+                    "confirm",
+                    "this can change something that is hard to undo, so I am asking first",
+                    score,
+                    milliseconds,
+                    backend,
+                )
             elif floor:
                 verdict = Verdict("confirm", floor, score, milliseconds, backend, code=floor_code)
             else:
