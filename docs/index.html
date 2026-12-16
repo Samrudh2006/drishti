@@ -109,18 +109,34 @@
   <section class="platforms" aria-label="What it runs on">
     <div class="wrap platforms__row">
       <span class="platforms__label">Runs on</span>
-      <span class="platforms__item">
+      <div class="marquee">
+        <div class="marquee__track" id="runs-track">
+          <span class="platforms__item">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623"/></svg>
         Windows
       </span>
-      <span class="platforms__item">
+          <span class="platforms__item">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/></svg>
         Python 3.11 or newer
       </span>
-      <span class="platforms__item">
+          <span class="platforms__item">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></svg>
         Chrome, over CDP
       </span>
+          <span class="platforms__item">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623"/></svg>
+        Windows
+      </span>
+          <span class="platforms__item">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/></svg>
+        Python 3.11 or newer
+      </span>
+          <span class="platforms__item">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></svg>
+        Chrome, over CDP
+      </span>
+        </div>
+      </div>
       <span class="platforms__note">Only what the dependency list and the client actually use.</span>
     </div>
   </section>
@@ -144,13 +160,16 @@
     <div class="wrap">
       <div class="sechead">
         <h2>Four states of the widget, drawn by its own code.</h2>
-        <p class="sechead__lede">Every image below is cropped from the same real Windows capture, with <code>src/drishti/pill/draw.py</code> drawing one state over it at the place the widget puts itself: bottom centre, 72 px above the edge. They are composites of one run, not four screenshots of four separate runs.</p>
+        <p class="sechead__lede">Every band below is cropped from the same real Windows capture, with <code>src/drishti/pill/draw.py</code> drawing one state over it at the place the widget puts itself: bottom centre, 72 px above the edge. They are composites of one run, not four separate runs, and the recording replaces the still as each one lands.</p>
       </div>
 
       <div class="prow">
         <figure class="prow__fig prow__fig--shot">
-          <img src="assets/band-pill-plan.png" width="754" height="302" loading="lazy" decoding="async"
-               alt="The bottom of the real Notepad window, with the Drishti pill drawn at the bottom centre running a plan: open chrome ticked, search the weather in hyderabad as the running step in marigold, and a stop control at the right.">
+          <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
+                 poster="assets/band-pill-plan.png"
+                 aria-label="The bottom of the real Notepad window, with the Drishti pill drawn at the bottom centre running a plan: open chrome ticked, search the weather in hyderabad as the running step in marigold, and a stop control at the right."></video>
+          <!-- Recording slot: when the run is recorded, add
+               <source src="assets/band-plan.mp4" type="video/mp4"> inside the video above. -->
           <figcaption>A done step, the running step in marigold, and a stop control inside the pill.</figcaption>
         </figure>
         <div class="prow__text">
@@ -161,8 +180,11 @@
 
       <div class="prow prow--flip">
         <figure class="prow__fig prow__fig--shot">
-          <img src="assets/band-pill-listen.png" width="754" height="302" loading="lazy" decoding="async"
-               alt="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its listening state: a live waveform of the microphone level and the word Listening.">
+          <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
+                 poster="assets/band-pill-listen.png"
+                 aria-label="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its listening state: a live waveform of the microphone level and the word Listening."></video>
+          <!-- Recording slot: when the run is recorded, add
+               <source src="assets/band-listen.mp4" type="video/mp4"> inside the video above. -->
           <figcaption>The waveform is a recorded level history, drawn from the microphone&rsquo;s own samples.</figcaption>
         </figure>
         <div class="prow__text">
@@ -173,8 +195,11 @@
 
       <div class="prow">
         <figure class="prow__fig prow__fig--shot">
-          <img src="assets/band-pill-confirm.png" width="754" height="302" loading="lazy" decoding="async"
-               alt="The bottom of the real Notepad window, with the Drishti pill at the bottom centre showing what it heard: Got it, open chrome and search the weather in hyderabad.">
+          <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
+                 poster="assets/band-pill-confirm.png"
+                 aria-label="The bottom of the real Notepad window, with the Drishti pill at the bottom centre showing what it heard: Got it, open chrome and search the weather in hyderabad."></video>
+          <!-- Recording slot: when the run is recorded, add
+               <source src="assets/band-confirm.mp4" type="video/mp4"> inside the video above. -->
           <figcaption>The transcript, on screen before anything runs.</figcaption>
         </figure>
         <div class="prow__text">
@@ -185,8 +210,11 @@
 
       <div class="prow prow--flip">
         <figure class="prow__fig prow__fig--shot">
-          <img src="assets/band-pill-error.png" width="754" height="302" loading="lazy" decoding="async"
-               alt="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its error state: the mark drawn in kumkum and one line saying it could not find a Search box in this window.">
+          <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
+                 poster="assets/band-pill-error.png"
+                 aria-label="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its error state: the mark drawn in kumkum and one line saying it could not find a Search box in this window."></video>
+          <!-- Recording slot: when the run is recorded, add
+               <source src="assets/band-error.mp4" type="video/mp4"> inside the video above. -->
           <figcaption>The reason appears once, on one line, and the plan stops there.</figcaption>
         </figure>
         <div class="prow__text">
@@ -197,6 +225,53 @@
 
 
 
+    </div>
+  </section>
+
+
+  <!-- ============ 01b the mark, and the desktop ============ -->
+  <section class="section section--sunk" id="states" aria-labelledby="states-h">
+    <div class="wrap">
+      <div class="sechead">
+        <h2 id="states-h">Seven states, one object.</h2>
+        <p class="sechead__lede">Each mark below is drawn by the pill&rsquo;s own code, one per phase the widget can be in, and each line says only what the mark itself does. The drift is the only motion in this row: it is slow, it stops when you point at it, and it does not run at all if your system asks for less motion.</p>
+      </div>
+
+      <ul class="drift" aria-label="The seven phases of the pill">
+        <li class="drift__tile"><img src="assets/brand/orb-hold.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Hold</b><span>Still. No rings.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-listen.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Listen</b><span>Rings in, pupil drifts.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-confirm.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Confirm</b><span>One arc, left open.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-say.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Say</b><span>Rings out, brighter.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-plan.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Plan</b><span>Two arcs, turning.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-stopped.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Stopped</b><span>Wide lens, pause bars.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-error.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Error</b><span>Small pupil, one broken arc.</span></li>
+      </ul>
+
+      <div class="strip" data-strip>
+        <div class="strip__head">
+          <h3>Three real captures.</h3>
+          <div class="strip__nav">
+            <button type="button" class="strip__btn" data-strip-prev aria-controls="strip-track">Previous</button>
+            <button type="button" class="strip__btn" data-strip-next aria-controls="strip-track">Next</button>
+          </div>
+        </div>
+        <div class="strip__track" id="strip-track" tabindex="0" aria-label="Real captures, scroll or use the buttons">
+          <figure class="strip__card">
+            <img src="assets/window-hero.png" width="754" height="512" alt="A Windows desktop with Notepad open and the word hello typed into it, the caret after the last letter, and Ln 1, Col 6 in the status bar." loading="lazy" decoding="async">
+            <figcaption>A real Windows desktop with Notepad open and hello typed into it.</figcaption>
+          </figure>
+          <figure class="strip__card">
+            <img src="assets/cap-elements.png" width="1881" height="469" alt="Console output of the numbered element list: one numbered line per control, with its role, its name, its value and the actions it supports." loading="lazy" decoding="async">
+            <figcaption>The numbered element list the console prints: one line per control, before anything is clicked.</figcaption>
+          </figure>
+          <figure class="strip__card">
+            <img src="assets/cap-inbox-triage.png" width="1175" height="206" alt="Console output from the inbox module: three of five messages need an answer, two of them time-bound, then one line for each message that needs one." loading="lazy" decoding="async">
+            <figcaption>Console output from the inbox module: three of five messages need an answer, two do not.</figcaption>
+          </figure>
+          <!-- Recording slots: the searching and failure captures join this strip as two
+               more <figure class="strip__card"> blocks when the runs produce them. -->
+        </div>
+      </div>
     </div>
   </section>
 
@@ -607,6 +682,29 @@
 <script src="assets/site.js" defer></script>
 <script>
   (function () {
+    // Bands are muted loops; if the visitor asked for less motion, hold the poster.
+    var bands = [].slice.call(document.querySelectorAll("video.band"));
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      bands.forEach(function (v) { v.removeAttribute("autoplay"); v.pause(); });
+    }
+    // Capture strip: the buttons move one card, the track itself stays natively scrollable.
+    [].slice.call(document.querySelectorAll("[data-strip]")).forEach(function (strip) {
+      var track = strip.querySelector(".strip__track");
+      if (!track) return;
+      function step(dir) {
+        var card = track.querySelector(".strip__card");
+        var w = card ? card.getBoundingClientRect().width + 24 : track.clientWidth * 0.8;
+        track.scrollBy({ left: dir * w, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }
+      var prev = strip.querySelector("[data-strip-prev]"), next = strip.querySelector("[data-strip-next]");
+      if (prev) prev.addEventListener("click", function () { step(-1); });
+      if (next) next.addEventListener("click", function () { step(1); });
+    });
+    // The runs-on marquee is one set of marks repeated; the second copy is decoration only.
+    var runs = document.getElementById("runs-track");
+    if (runs) {
+      [].slice.call(runs.children).slice(3).forEach(function (el) { el.setAttribute("aria-hidden", "true"); });
+    }
     var els = [].slice.call(document.querySelectorAll("[data-reveal]"));
     if (!els.length) return;
     var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
