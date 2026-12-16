@@ -1,7 +1,7 @@
 """Typed configuration from TOML + environment + CLI overrides.
 
 Lookup order (later wins): defaults, ~/.config/drishti/config.toml,
-./vendored.toml, environment (DRISHTI_*), CLI flags. The
+./drishti.toml, environment (DRISHTI_*), CLI flags. The
 working-directory file may not set keys, endpoints or safety settings
 (CWD_CONFIG_UNTRUSTED).
 
@@ -84,7 +84,11 @@ DEFAULT_BASE_URLS: dict[str, str] = {
 }
 
 
-CWD_CONFIG = Path("vendored.toml")
+CWD_CONFIG = Path("drishti.toml")
+# The name this file had while the engine was vendored. Still read, so a repo
+# that already carries one keeps working, and it says once that it is old.
+LEGACY_CWD_CONFIG = Path("vendored.toml")
+_warned_legacy = False
 
 
 def config_paths() -> list[Path]:
@@ -94,6 +98,8 @@ def config_paths() -> list[Path]:
     it, the same as it moves the rest of Drishti's own files.
     """
     return [config_dir() / "config.toml", CWD_CONFIG]
+
+
 # A config file in the working directory can ride along with a cloned repo.
 # It may not reroute API traffic, screen frames or voice (provider, stt,
 # live_provider, grounder, decider), pick which env vars are
@@ -277,7 +283,7 @@ class Config:
     # ChatGPT plan (provider "chatgpt:"): runs the user's own Codex CLI. Off
     # unless that provider is picked. "" = find a trusted `codex` in the usual
     # install folders, then absolute PATH folders; else an absolute path. Never
-    # installed or downloaded by Freefall, and never set by ./vendored.toml.
+    # installed or downloaded by Freefall, and never set by ./drishti.toml.
     codex_bin: str = ""
     codex_effort: str = "low"  # reasoning effort per planner turn; "" = the model's default
 
@@ -479,6 +485,20 @@ def _untrusted(data: dict[str, Any], path: Path) -> dict[str, Any]:
     return {k: v for k, v in data.items() if k not in dropped}
 
 
+def _warn_legacy_name() -> None:
+    """Say once that the working-directory config has a new name."""
+    global _warned_legacy
+    if _warned_legacy:
+        return
+    _warned_legacy = True
+    print(
+        f"warning: ./{LEGACY_CWD_CONFIG} is the old name for the working-directory config; "
+        f"rename it to ./{CWD_CONFIG} (the old name is still read for now)",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
 def _only_adds_exclusions(cfg: Config, data: dict[str, Any]) -> dict[str, Any]:
     """A working-directory config may hide more apps from capture, never fewer:
     its exclude_bundle_ids joins the trusted list instead of replacing it (an
@@ -498,11 +518,15 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
     paths = [Path(path).expanduser()] if path is not None else config_paths()
     for p in paths:
         if path is None and not p.is_file():
-            continue
+            if p != CWD_CONFIG or not LEGACY_CWD_CONFIG.is_file():
+                continue
+            p = LEGACY_CWD_CONFIG
         try:
             # Windows PowerShell 5.1 writes a leading BOM with -Encoding UTF8.
             data = tomllib.loads(p.read_bytes().decode("utf-8-sig"))
-            if path is None and p == CWD_CONFIG:
+            if path is None and p in (CWD_CONFIG, LEGACY_CWD_CONFIG):
+                if p == LEGACY_CWD_CONFIG:
+                    _warn_legacy_name()
                 data = _only_adds_exclusions(cfg, _untrusted(data, p))
             _apply(cfg, data)
         except (OSError, ValueError) as exc:
