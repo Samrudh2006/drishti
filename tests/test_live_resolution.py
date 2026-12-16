@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+from pathlib import Path
 import inspect
 
 
@@ -26,7 +27,10 @@ def test_drishti_live_is_the_session_loop_module() -> None:
     spec = live.__spec__
     assert spec is not None and spec.origin is not None
     # A module file, not a package: src/drishti/live.py, never src/drishti/live/.
-    assert spec.origin.endswith("drishti/live.py"), spec.origin
+    # Compared by path parts, not by a "/"-joined suffix: on Windows the origin
+    # is D:\...\src\drishti\live.py and a forward-slash suffix never matches.
+    origin = Path(spec.origin)
+    assert (origin.parent.name, origin.name) == ("drishti", "live.py"), spec.origin
     assert hasattr(live, "LiveSession")
 
 

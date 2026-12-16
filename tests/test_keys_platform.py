@@ -1,5 +1,7 @@
 """A plan written for a client must mean the same keys wherever the brain runs."""
 
+import sys
+
 import pytest
 
 from drishti.engine.keys import declare_platform, normalize_key, parse_combo
@@ -33,6 +35,8 @@ def test_the_same_plan_means_different_keys_on_different_clients() -> None:
 
 def test_nothing_declared_falls_back_to_the_brain_own_os() -> None:
     declare_platform(None)
-    # This box is not Windows, so the macOS reading is the fallback: the terminal
-    # case with no client attached keeps the behaviour it always had.
-    assert normalize_key("delete") == "delete"
+    # With no client attached the reading is the brain's own OS, so what "delete"
+    # means depends on the box this runs on. That is the one place the local
+    # platform is the right question, and a Windows runner is a Windows answer.
+    expected = "forwarddelete" if sys.platform == "win32" else "delete"
+    assert normalize_key("delete") == expected

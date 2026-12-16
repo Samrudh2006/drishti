@@ -19,6 +19,7 @@ import base64
 import hashlib
 import importlib
 import json
+import os
 import socket
 import threading
 import time
@@ -642,7 +643,14 @@ def test_a_network_that_is_down_is_reported_as_down(github: FakeGitHub, tmp_path
     feed = Feed.loopback(f"http://127.0.0.1:{closed_port()}", keys_file=keys)
     with pytest.raises(UpdateError) as refused:
         update.check("1.0.0", "linux-x86_64", feed, timeout=2.0)
-    assert str(refused.value) == "Could not reach GitHub. Check your connection and try again."
+    # A closed loopback port refuses at once on POSIX; on Windows the connect
+    # waits out the timeout instead, so the timeout sentence is the honest one
+    # there. Both say the same thing to a person: it did not answer.
+    said = str(refused.value)
+    assert said in (
+        "Could not reach GitHub. Check your connection and try again.",
+        "GitHub did not answer within 10 seconds. Check your connection and try again.",
+    ), said
 
 
 def test_a_slow_answer_is_reported_in_seconds(github: FakeGitHub) -> None:
@@ -699,7 +707,8 @@ def test_a_download_is_streamed_verified_and_kept(github: FakeGitHub, tmp_path: 
     assert said["status"] == "downloaded"
     assert said["path"] == str(out / "drishti-1.3.0-linux.run")
     assert (out / "drishti-1.3.0-linux.run").read_bytes() == b"installer bytes"
-    assert out.stat().st_mode & 0o777 == 0o700
+    if os.name != "nt":  # Windows has no POSIX mode bits to check
+        assert out.stat().st_mode & 0o777 == 0o700
     assert seen == [(len(b"installer bytes"), len(b"installer bytes"))]
     assert sorted(p.name for p in out.iterdir()) == ["drishti-1.3.0-linux.run"]
 

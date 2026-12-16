@@ -238,7 +238,8 @@ def test_a_reopened_store_keeps_its_tasks_notes_and_note_ids() -> None:
         first.close()
 
         assert os.path.exists(path)
-        assert os.stat(os.path.dirname(path)).st_mode & 0o777 == 0o700
+        if os.name != "nt":  # Windows has no POSIX mode bits to check
+            assert os.stat(os.path.dirname(path)).st_mode & 0o777 == 0o700
 
         again = store(path)
         assert [shape(item) for item in again.list()] == [(1, "keep me", "active")]

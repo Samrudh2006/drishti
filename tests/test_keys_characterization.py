@@ -15,6 +15,8 @@ from __future__ import annotations
 import importlib
 import os
 
+import sys
+
 import pytest
 
 TARGET = os.environ.get("DRISHTI_KEYS_MODULE", "drishti.engine.keys")
@@ -81,7 +83,8 @@ def test_on_windows_the_delete_key_is_forward_delete() -> None:
         assert keys.normalize_key("backspace") == "delete"
     finally:
         keys.declare_platform(None)
-    assert keys.normalize_key("delete") == "delete"
+    # Undeclared reads the brain's own OS, so the answer differs by the box.
+    assert keys.normalize_key("delete") == ("forwarddelete" if sys.platform == "win32" else "delete")
 
 
 @pytest.mark.parametrize(
