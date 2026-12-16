@@ -1,5 +1,7 @@
 # Drishti
 
+![Drishti, it sees. it does.](docs/hero.png)
+
 A local screen-and-voice agent for Windows: you talk or type, it sees the screen
 and clicks, types and navigates for you, and it builds files directly when the
 result is a file rather than an app state.
