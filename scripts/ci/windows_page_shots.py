@@ -36,9 +36,7 @@ import windows_engine_session as base  # noqa: E402 - the CI script next door
 TYPING_PLAN = 'open "Notepad"\ntype "release notes, first draft"\ndone "typed the first line"\n'
 # A real page with real content on it: a blank white page is a real capture of
 # nothing, and the hero frame is the first thing anyone sees.
-# Short enough that the pill shows the whole step: at the pill's width the
-# longer article URL was cut to 'open "chrome https://en.wikipedia.org/wiki/Hy...'.
-SEARCH_URL = "https://wikipedia.org"
+SEARCH_URL = "https://en.wikipedia.org/wiki/Hyderabad"
 SEARCH_PLAN = f'open "chrome {SEARCH_URL}"\ndone "opened the page in Chrome"\n'
 FAIL_PLAN = 'open "nosuchapp.exe"\ndone "opened it"\n'
 
