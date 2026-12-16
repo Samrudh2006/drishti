@@ -28,6 +28,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 DISPLAY = ":97"
+# How long to give a window or a focus change before calling it a failure. A skip
+# here would hide a real "the window never opened" behind a green suite, which is
+# the one outcome this file must never produce.
+WINDOW_DEADLINE_S = 20.0
+FOCUS_DEADLINE_S = 5.0
 PAGE = "data:text/html,<button id='go' onclick=\"document.getElementById('out').textContent='clicked'\">Go</button><p id='out'>idle</p>"
 
 
@@ -85,16 +90,31 @@ def two_windows(xserver: str, tmp_path: "os.PathLike[str]") -> Iterator[tuple[Pa
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    time.sleep(3.0)
     try:
-        other_windows = _windows_of(other.pid)
+        deadline = time.monotonic() + WINDOW_DEADLINE_S
+        other_windows: list[str] = []
+        while time.monotonic() < deadline:
+            other_windows = _windows_of(other.pid)
+            if other_windows:
+                break
+            time.sleep(0.2)
         if not other_windows:
-            pytest.skip("the second window never appeared")
+            pytest.fail(
+                f"the second window never appeared within {WINDOW_DEADLINE_S:.0f}s "
+                f"(browser pid {other.pid}, display {xserver}): nothing to take focus with"
+            )
         target = other_windows[-1]
-        subprocess.run(["xdotool", "windowfocus", target], check=False)
-        time.sleep(0.5)
+        deadline = time.monotonic() + FOCUS_DEADLINE_S
+        while time.monotonic() < deadline:
+            subprocess.run(["xdotool", "windowfocus", target], check=False)
+            time.sleep(0.2)
+            if _focused() == target:
+                break
         if _focused() != target:
-            pytest.skip("could not put the focus on the second window")
+            pytest.fail(
+                f"the focus stayed on window {_focused() or 'none'} instead of {target} "
+                f"after {FOCUS_DEADLINE_S:.0f}s of asking: the measurement cannot run"
+            )
         yield page, target
     finally:
         page.close()
