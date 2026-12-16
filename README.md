@@ -1,6 +1,6 @@
 # Drishti
 
-A desktop agent for Windows that you talk to. Hold Ctrl+Alt+Space, say what you want, and it works the window in front of you: it reads what is on screen, clicks a control by its name where the app exposes one, types, and takes several instructions in a row, running them in order with the rest queued and visible in the pill.
+A desktop agent for Windows that you talk to. Hold Ctrl+Alt+Space, say what you want, and it works the window in front of you: it reads what is on screen, clicks a control by its name where the app exposes one, types, and takes several instructions in a row, running them in order with the rest queued and visible in the pill. It is built and tested, and it has not yet been driven by hand on a real desktop, so read the next section before you trust it with anything.
 
 Drishti is the Sanskrit word for sight.
 
