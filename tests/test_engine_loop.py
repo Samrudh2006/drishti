@@ -300,3 +300,34 @@ def test_one_function_answers_which_platform_the_client_is() -> None:
     assert client_platform(Config()) == "windows"
     assert client_platform(None) in ("macos", "windows", "linux")  # the brain's own, last resort
     assert client_platform(Silent()) == client_platform(None)
+
+
+def test_a_refused_done_goes_back_to_the_model_as_feedback() -> None:
+    """Refusing is right; refusing and ending leaves the person with a half-done task."""
+    engine, _ = loop(
+        [
+            [decision('type "lorem ipsum"')],
+            [decision('done "typed the draft"')],
+            [decision('type "first draft"')],
+            [decision('done "typed the draft"')],
+        ]
+    )
+    run = engine.run('type "first draft"')
+    assert run.finished
+    assert any("Not done" in line for line in run.said)
+
+
+def test_a_model_that_keeps_claiming_done_is_stopped_not_looped() -> None:
+    engine, _ = loop(
+        [
+            [decision('type "lorem ipsum"')],
+            [decision('done "typed it"')],
+            [decision('done "typed it"')],
+            [decision('done "typed it"')],
+        ]
+    )
+    run = engine.run('type "first draft"')
+    assert not run.finished
+    assert run.stopped == "done with unverified text"
+    assert run.unverified_dones == 2
+    assert "first draft" in run.detail

@@ -105,6 +105,8 @@ class Run:
     done_summary: str = ""
     # Why the run stopped, when the reason is more than the label.
     detail: str = ""
+    # How many times a done was refused because the effect did not match the ask.
+    unverified_dones: int = 0
 
     @property
     def finished(self) -> bool:
@@ -144,6 +146,7 @@ def unverified_typing(task: str, steps: list[Step]) -> str | None:
             return None
     return f"typed {typed[-1]!r} but the request was {wanted!r}"
 
+
 class EngineLoop:
     """The loop itself: no model, no client, no window - those are injected."""
 
@@ -156,6 +159,7 @@ class EngineLoop:
         min_area: float = 0.004,
         max_steps: int = MAX_STEPS,
         max_refusals: int = MAX_REFUSALS,
+        max_unverified_dones: int = 2,
     ) -> None:
         self.capture = capture
         self.decide = decide
@@ -163,6 +167,9 @@ class EngineLoop:
         self.min_area = min_area
         self.max_steps = max(1, max_steps)
         self.max_refusals = max(1, max_refusals)
+        # A model that says done twice without doing the work is not going to do it
+        # on the third try, and a loop that keeps asking is a hang with extra steps.
+        self.max_unverified_dones = max(1, max_unverified_dones)
         self._interrupted: str = ""
 
     def interrupt(self, reason: str = "user input") -> None:
@@ -203,11 +210,19 @@ class EngineLoop:
                 if decision.verb == "done":
                     mismatch = unverified_typing(task, run.steps)
                     if mismatch is not None:
-                        # The work is not what was asked for. Saying so is better
-                        # than a done nobody can trust.
-                        run.stopped = "done with unverified text"
-                        run.detail = mismatch
-                        return run
+                        # The work is not what was asked for. Refusing the done is
+                        # right, but refusing it and ending there would leave the
+                        # person with a half-done task and no chance to fix it, so
+                        # the refusal goes back to the model as feedback first. A
+                        # model that keeps claiming done without doing it is stopped
+                        # rather than looped.
+                        run.unverified_dones += 1
+                        if run.unverified_dones >= self.max_unverified_dones:
+                            run.stopped = "done with unverified text"
+                            run.detail = mismatch
+                            return run
+                        run.said.append(f"Not done: {mismatch}. Do that, then say done.")
+                        continue
                     # A task that says it is done without one line having gone
                     # out is a false success, and a false success is worse than
                     # a failure: it makes every other result untrustworthy.

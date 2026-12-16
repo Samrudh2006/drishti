@@ -110,14 +110,20 @@ def test_three_instructions_run_in_order(tmp_path: Path) -> None:
         for task in result.tasks:
             last[str(task.get("title"))] = str(task.get("state"))
         # The scripted provider answers every utterance with the same plan, so the
-        # "type hello" task never types anything. It used to be reported done
-        # anyway; a done for text that was never typed is the false success the
-        # loop now refuses, so that one task stops and the other two finish.
+        # first done it offers for "type hello" is "opened Notepad", which is not
+        # what was asked. The loop refuses it, says so, and the plan carries on to
+        # its own type step, which types the text that was asked for. All three
+        # tasks then finish on work that actually happened.
         assert last["open Notepad"] == "done"
         assert last["open Calculator"] == "done"
-        assert last["type hello"] == "stopped", last
+        assert last["type hello"] == "done", last
         lines = [str(command.get("line", "")) for command in result.commands]
-        assert lines == ['open "Notepad"'] * 3, lines
+        assert lines == [
+            'open "Notepad"',
+            'open "Notepad"',
+            'type "hello"',
+            'open "Notepad"',
+        ], lines
     finally:
         stop_after(proc, handle)
 
