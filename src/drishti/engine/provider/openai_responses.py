@@ -9,7 +9,7 @@ import httpx
 
 from vendored.types import Frame, Message
 
-from ._http import _safe_error_text
+from . import _http
 from .base import ProviderError, StreamTiming
 
 
@@ -53,19 +53,20 @@ class OpenAIResponses:
         key = self.api_key or os.environ.get("OPENAI_API_KEY")
         if not key:
             raise ProviderError("no OpenAI API key (set OPENAI_API_KEY)")
-        async with httpx.AsyncClient(timeout=60) as client:
-            async with client.stream(
-                "POST",
-                f"{self.base_url}/responses",
-                headers={"Authorization": f"Bearer {key}"},
-                json=body,
-            ) as response:
+        url = f"{self.base_url}/responses"
+        client = _http.client(self.base_url or _http._origin(url))
+        async with client.stream(
+            "POST",
+            url,
+            headers={"Authorization": f"Bearer {key}"},
+            json=body,
+        ) as response:
                 self.timing.mark_headers()
                 host = httpx.URL(self.base_url).host
                 if not response.is_success:
                     # The body says why (invalid_api_key, model_not_found,
                     # rate_limit_exceeded); any key in it is scrubbed.
-                    reason = _safe_error_text(await response.aread(), limit=200)
+                    reason = _http._safe_error_text(await response.aread(), limit=200)
                     raise ProviderError(f"HTTP {response.status_code} from {host}" + (f": {reason}" if reason else ""))
                 saw_event = False
                 async for line in response.aiter_lines():
@@ -111,7 +112,7 @@ def _event_reason(event: dict) -> str:
         err = response.get("error") or response.get("incomplete_details") if isinstance(response, dict) else None
     if not isinstance(err, dict):
         return ""
-    text = _safe_error_text(json.dumps({"error": err}).encode(), limit=200)
+    text = _http._safe_error_text(json.dumps({"error": err}).encode(), limit=200)
     return f": {text}" if text else ""
 
 

@@ -1606,16 +1606,6 @@ def test_a_chat_refusal_names_the_vendor_and_cuts_the_message(monkeypatch: pytes
 # ---------------------------------------------------------------- openai responses
 
 
-def own_client(monkeypatch: pytest.MonkeyPatch, module: Any, wire: Wire, seen: list[dict]) -> None:
-    """The openai modules build their own client: hand them a scripted one."""
-
-    def make(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
-        seen.append(dict(kwargs))
-        return REAL_CLIENT(transport=wire.transport())
-
-    monkeypatch.setattr(module.httpx, "AsyncClient", make)
-
-
 def test_the_responses_body_sends_the_frames_inline() -> None:
     responses = mod("openai_responses")
     frame = frames()[0]
@@ -1651,8 +1641,7 @@ def test_a_responses_stream_yields_text_and_counts(monkeypatch: pytest.MonkeyPat
             ]
         )
     )
-    seen: list[dict] = []
-    own_client(monkeypatch, responses, wire, seen)
+    faked(monkeypatch, wire)
     provider = responses.OpenAIResponses("gpt-6", api_key="k", base_url="https://api.example.com/v1/")
     assert collect(provider, images=frames(), tools=[ToolSpec("click", "click", {"type": "object"})]) == [
         "click ",
@@ -1667,8 +1656,23 @@ def test_a_responses_stream_yields_text_and_counts(monkeypatch: pytest.MonkeyPat
     assert wire.body["tools"] == [
         {"type": "function", "name": "click", "description": "click", "parameters": {"type": "object"}}
     ]
-    # One fresh client per stream, with a flat 60-second timeout and no proxy rule.
-    assert seen == [{"timeout": 60}]
+
+
+def test_the_responses_wire_uses_the_one_pooled_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same pool as every other adapter: one client per base URL and loop,
+    the shared timeout, and a local server that does not need NO_PROXY."""
+    responses = mod("openai_responses")
+    wire = Wire(event_stream([{"type": "response.completed", "response": {}}]))
+    asked: list[str] = []
+
+    def make(base_url: str = "") -> httpx.AsyncClient:
+        asked.append(base_url)
+        return REAL_CLIENT(transport=wire.transport())
+
+    monkeypatch.setattr(mod("_http"), "client", make)
+    provider = responses.OpenAIResponses("m", api_key="k", base_url="https://api.example.com/v1")
+    assert collect(provider) == []
+    assert asked == ["https://api.example.com/v1"]
 
 
 def test_a_responses_stream_stops_at_done(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1682,7 +1686,7 @@ def test_a_responses_stream_stops_at_done(monkeypatch: pytest.MonkeyPatch) -> No
             ]
         )
     )
-    own_client(monkeypatch, responses, wire, [])
+    faked(monkeypatch, wire)
     provider = responses.OpenAIResponses("m", api_key="k")
     assert collect(provider) == ["a"]
     assert provider.timing.done_at is not None
@@ -1690,7 +1694,7 @@ def test_a_responses_stream_stops_at_done(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_the_responses_refusals_are_whole_sentences(monkeypatch: pytest.MonkeyPatch) -> None:
     responses = mod("openai_responses")
-    own_client(monkeypatch, responses, Wire(event_stream([])), [])
+    faked(monkeypatch, Wire(event_stream([])))
     provider = responses.OpenAIResponses("m", api_key="k", base_url="https://api.example.com/v1")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     assert refusal(responses.OpenAIResponses("m", base_url="https://api.example.com/v1")) == (
@@ -1706,14 +1710,14 @@ def test_the_responses_refusals_are_whole_sentences(monkeypatch: pytest.MonkeyPa
         ([{"type": "response.incomplete"}], "OpenAI Responses: response.incomplete"),
         ([{"type": "response.output_text.delta", "delta": "a"}], "Responses stream ended prematurely"),
     ):
-        own_client(monkeypatch, responses, Wire(event_stream(events)), [])
+        faked(monkeypatch, Wire(event_stream(events)))
         assert refusal(provider) == expected, events
 
 
 def test_a_responses_reply_that_is_not_a_stream_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     responses = mod("openai_responses")
     wire = Wire(httpx.Response(200, content=b"hello", headers={"content-type": "text/plain; charset=utf-8"}))
-    own_client(monkeypatch, responses, wire, [])
+    faked(monkeypatch, wire)
     provider = responses.OpenAIResponses("m", api_key="k", base_url="https://api.example.com/v1")
     assert refusal(provider) == "api.example.com sent no stream events (reply type text/plain)"
 
@@ -1721,7 +1725,7 @@ def test_a_responses_reply_that_is_not_a_stream_says_so(monkeypatch: pytest.Monk
 def test_a_responses_event_that_is_not_json_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     responses = mod("openai_responses")
     wire = Wire(httpx.Response(200, content=b"data: {oops\n\n", headers={"content-type": "text/event-stream"}))
-    own_client(monkeypatch, responses, wire, [])
+    faked(monkeypatch, wire)
     provider = responses.OpenAIResponses("m", api_key="k", base_url="https://api.example.com/v1")
     assert refusal(provider) == "api.example.com sent a reply that is not valid JSON"
 
@@ -1729,7 +1733,7 @@ def test_a_responses_event_that_is_not_json_says_so(monkeypatch: pytest.MonkeyPa
 def test_a_responses_http_error_names_the_host_and_the_reason(monkeypatch: pytest.MonkeyPatch) -> None:
     responses = mod("openai_responses")
     wire = Wire(httpx.Response(401, content=b'{"error": {"message": "Incorrect API key", "code": "invalid_api_key"}}'))
-    own_client(monkeypatch, responses, wire, [])
+    faked(monkeypatch, wire)
     provider = responses.OpenAIResponses("m", api_key="k", base_url="https://api.example.com/v1")
     assert refusal(provider) == "HTTP 401 from api.example.com: Incorrect API key (invalid_api_key)"
 
