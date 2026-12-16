@@ -1,5 +1,5 @@
 # The freefall engine is vendored whole, not written here: the clients, the wire
-# protocol and the Python engine under src/freefall. GitHub's language bar should
+# protocol and the Python engine under src/freefall, all pinned in PINNED.txt. GitHub's language bar should
 # count the Drishti layer, so those trees are marked vendored. Nothing about the
 # repository changes: the files stay where they are, under the licences recorded
 # in NOTICE.
