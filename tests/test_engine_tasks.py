@@ -9,7 +9,7 @@ import pytest
 
 from drishti.engine.tasks import ACTIVE, DONE, QUEUED, MAX_TASKS, TaskStore
 
-vendored_tasks = pytest.importorskip("freefall.tasks")
+vendored_tasks = pytest.importorskip("vendored.tasks")
 
 
 def store(path: str = ":memory:") -> TaskStore:
@@ -189,7 +189,7 @@ def test_the_store_is_capped_and_keeps_the_active_task(tmp_path: Path) -> None:
 def test_the_session_builds_our_store_only_when_the_engine_is_ours(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     from drishti.engine.select import task_store_class
     from drishti.engine.tasks import TaskStore as OurStore
-    from freefall.tasks import TaskStore as VendoredStore
+    from vendored.tasks import TaskStore as VendoredStore
 
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
     assert task_store_class() is VendoredStore

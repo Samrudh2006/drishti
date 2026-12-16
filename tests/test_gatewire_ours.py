@@ -13,9 +13,9 @@ from typing import Any
 import pytest
 
 from drishti.engine.gatewire import ClientGate, reported_keys
-from freefall.commands import Command
-from freefall.safety.gate import MODIFIER_KEYS, SafetyGate, Verdict
-from freefall.server.dispatch import WireGate
+from vendored.commands import Command
+from vendored.safety.gate import MODIFIER_KEYS, SafetyGate, Verdict
+from vendored.server.dispatch import WireGate
 
 
 class FakeSession:
@@ -131,7 +131,7 @@ def test_our_gate_is_a_safety_gate() -> None:
 
 def test_the_session_builds_our_gate_only_when_the_engine_is_ours(monkeypatch: pytest.MonkeyPatch) -> None:
     from drishti.engine.select import gate_class
-    from freefall.server.dispatch import WireGate as VendoredGate
+    from vendored.server.dispatch import WireGate as VendoredGate
 
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
     assert gate_class() is VendoredGate

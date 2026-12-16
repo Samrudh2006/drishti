@@ -1,6 +1,6 @@
 # Making the engine ours
 
-The vendored engine is freefall. It is good work and it is not ours, and the goal is
+The vendored engine is vendored. It is good work and it is not ours, and the goal is
 to replace it feature by feature while the product keeps working.
 
 ## The rules this rewrite follows

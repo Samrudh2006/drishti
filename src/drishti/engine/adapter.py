@@ -26,8 +26,8 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
-from freefall.brain.loop import BrainConfig
-from freefall.types import Message
+from vendored.brain.loop import BrainConfig
+from vendored.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import Frame as OurFrame
@@ -447,7 +447,7 @@ def _run(awaitable: Any) -> Any:
 
 def _ink_command(decision: Decision, shape: str) -> Any:
     """Our ink decision as the vendored drawing command the overlay expects."""
-    from freefall.commands import Command
+    from vendored.commands import Command
 
     args: dict[str, Any] = {}
     if shape in ("box", "ellipse"):
@@ -477,7 +477,7 @@ def _ink_command(decision: Decision, shape: str) -> Any:
 
 def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
     """Our element decision as the vendored element command the client expects."""
-    from freefall.commands import Command
+    from vendored.commands import Command
 
     verb = {
         "click": "el_press",
@@ -494,7 +494,7 @@ def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
 
 def _command_for(decision: Decision, verb: str) -> Any:
     """Our decision as the vendored command the sink expects."""
-    from freefall.commands import Command
+    from vendored.commands import Command
 
     args: dict[str, Any] = {}
     if verb in ("click", "double", "move"):

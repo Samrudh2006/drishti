@@ -245,7 +245,7 @@ def start_brain(
     return spawn(
         [sys.executable, "-m", "drishti", "serve", "--port", str(port), "--provider", provider],
         log_path,
-        {"DRISHTI_ENGINE": "ours", "FREEFALL_FAKE_SCRIPT_FILE": str(plan_path)},
+        {"DRISHTI_ENGINE": "ours", "DRISHTI_FAKE_SCRIPT_FILE": str(plan_path)},
     )
 
 

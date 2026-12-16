@@ -8,13 +8,13 @@ import pytest
 
 from drishti.engine.session import SessionOurBrain
 
-vendored_brain = pytest.importorskip("freefall.brain.loop")
-from freefall.safety.gate import SafetyGate  # noqa: E402
-from freefall.safety.killswitch import KillSwitch  # noqa: E402
-from freefall.tasks import TaskStore  # noqa: E402
+vendored_brain = pytest.importorskip("vendored.brain.loop")
+from vendored.safety.gate import SafetyGate  # noqa: E402
+from vendored.safety.killswitch import KillSwitch  # noqa: E402
+from vendored.tasks import TaskStore  # noqa: E402
 
 from tests.test_engine_vendored_parity import Provider, Ring, Sink  # noqa: E402
-from freefall.clock import SessionClock  # noqa: E402
+from vendored.clock import SessionClock  # noqa: E402
 
 
 class FakeSession:
@@ -173,7 +173,7 @@ class RefusingSink(WireSinkLike):
         self.attempts = 0
 
     async def execute(self, cmd, frame=None):  # type: ignore[no-untyped-def]
-        from freefall.act.executor import ExecResult
+        from vendored.act.executor import ExecResult
 
         self.attempts += 1
         if self.attempts == 1:
@@ -182,10 +182,10 @@ class RefusingSink(WireSinkLike):
 
 
 def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBrain:
-    from freefall.clock import SessionClock
-    from freefall.safety.gate import SafetyGate
-    from freefall.safety.killswitch import KillSwitch
-    from freefall.tasks import TaskStore
+    from vendored.clock import SessionClock
+    from vendored.safety.gate import SafetyGate
+    from vendored.safety.killswitch import KillSwitch
+    from vendored.tasks import TaskStore
 
     from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring
 
@@ -260,7 +260,7 @@ def test_the_safety_gate_is_asked_before_a_line_is_posted() -> None:
             self.asked: list[str] = []
 
         async def check(self, command, frame):  # type: ignore[no-untyped-def]
-            from freefall.safety.gate import Verdict
+            from vendored.safety.gate import Verdict
 
             self.asked.append(command.raw)
             return Verdict("deny", "deletes: cmd+delete", risk=0.9)
@@ -278,7 +278,7 @@ def test_the_safety_gate_is_asked_before_a_line_is_posted() -> None:
 def test_a_gate_that_allows_lets_the_line_through() -> None:
     class Allowing:
         async def check(self, command, frame):  # type: ignore[no-untyped-def]
-            from freefall.safety.gate import Verdict
+            from vendored.safety.gate import Verdict
 
             return Verdict("allow", "nothing risky", risk=0.1)
 

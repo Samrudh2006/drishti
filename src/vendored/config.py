@@ -1,7 +1,7 @@
 """Typed configuration from TOML + environment + CLI overrides.
 
-Lookup order (later wins): defaults, ~/.config/freefall/config.toml,
-./freefall.toml, environment (FREEFALL_*), CLI flags. The
+Lookup order (later wins): defaults, ~/.config/drishti/config.toml,
+./vendored.toml, environment (DRISHTI_*), CLI flags. The
 working-directory file may not set keys, endpoints or safety settings
 (CWD_CONFIG_UNTRUSTED).
 
@@ -34,7 +34,7 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "typesafe": ["TYPESAFE_API_KEY"],
     "dashscope": ["DASHSCOPE_API_KEY"],
     # Bearer key of a dexter-server started with DEXTER_SERVER_KEY (optional).
-    "dexter": ["FREEFALL_DEXTER_KEY"],
+    "dexter": ["DRISHTI_DEXTER_KEY"],
 }
 
 DEFAULT_BASE_URLS: dict[str, str] = {
@@ -53,20 +53,20 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     "whisper-local": "http://127.0.0.1:8178/v1",
 }
 
-FREEFALL_ENVS = {
-    "FREEFALL_POINTER": "pointer",
-    "FREEFALL_DEXTER_URL": "dexter_url",
-    "FREEFALL_POINTER_GUARD_BOX": "pointer_guard_box",
-    "FREEFALL_DEXTER_ALLOW_CLEARTEXT": "dexter_allow_cleartext",
+DRISHTI_ENVS = {
+    "DRISHTI_POINTER": "pointer",
+    "DRISHTI_DEXTER_URL": "dexter_url",
+    "DRISHTI_POINTER_GUARD_BOX": "pointer_guard_box",
+    "DRISHTI_DEXTER_ALLOW_CLEARTEXT": "dexter_allow_cleartext",
     # Drishti: the priming words for mixed-language speech, and the language to
     # pin when the user wants one. Both empty by default.
-    "FREEFALL_STT_PROMPT": "stt_prompt",
-    "FREEFALL_STT_LANGUAGE": "stt_language",
+    "DRISHTI_STT_PROMPT": "stt_prompt",
+    "DRISHTI_STT_LANGUAGE": "stt_language",
 }
 
-CWD_CONFIG = Path("freefall.toml")
+CWD_CONFIG = Path("vendored.toml")
 CONFIG_PATHS = [
-    Path.home() / ".config" / "freefall" / "config.toml",
+    Path.home() / ".config" / "drishti" / "config.toml",
     CWD_CONFIG,
 ]
 # A config file in the working directory can ride along with a cloned repo.
@@ -157,11 +157,11 @@ def check_base_url(vendor: str, url: str) -> None:
         raise ValueError(f"base URL for {vendor!r} must not contain credentials")
     if parts.scheme not in ("http", "https") or not host:
         raise ValueError(f"base URL for {vendor!r} must be an http:// or https:// URL")
-    cleartext_ok = os.environ.get("FREEFALL_ALLOW_CLEARTEXT_BASE_URL") == "1"
+    cleartext_ok = os.environ.get("DRISHTI_ALLOW_CLEARTEXT_BASE_URL") == "1"
     if parts.scheme == "http" and not _is_loopback(host) and not cleartext_ok:
         raise ValueError(
             f"base URL for {vendor!r} uses cleartext http:// to {host!r}, which would send keys and screenshots "
-            "unencrypted; use https://, an SSH tunnel to a local port, or set FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1"
+            "unencrypted; use https://, an SSH tunnel to a local port, or set DRISHTI_ALLOW_CLEARTEXT_BASE_URL=1"
         )
 
 
@@ -191,7 +191,7 @@ class Config:
     # brain
     # 0: the mode's default, DRIVE_MAX_TURNS in Drive (and a live terminal
     # run), DEFAULT_MAX_TURNS otherwise. Any other value, from the config
-    # file, FREEFALL_MAX_TURNS or --max-turns, is used in every mode.
+    # file, DRISHTI_MAX_TURNS or --max-turns, is used in every mode.
     max_turns: int = 0
     max_seconds: float = 120.0
     max_tokens: int = 600
@@ -214,8 +214,8 @@ class Config:
     confirmations: bool = True
 
     # pointer lane: the planner writes `point "Click the Apply button"` and a
-    # pointer model does the mouse work. Off unless set. FREEFALL_POINTER and
-    # FREEFALL_DEXTER_URL set these from the environment.
+    # pointer model does the mouse work. Off unless set. DRISHTI_POINTER and
+    # DRISHTI_DEXTER_URL set these from the environment.
     pointer: str = ""  # "" | "dexter" | "dexter:ws://host:port/ws"
     dexter_url: str = ""
     pointer_max_seconds: float = 20.0
@@ -248,7 +248,7 @@ class Config:
     # ChatGPT plan (provider "chatgpt:"): runs the user's own Codex CLI. Off
     # unless that provider is picked. "" = find a trusted `codex` in the usual
     # install folders, then absolute PATH folders; else an absolute path. Never
-    # installed or downloaded by Freefall, and never set by ./freefall.toml.
+    # installed or downloaded by Freefall, and never set by ./vendored.toml.
     codex_bin: str = ""
     codex_effort: str = "low"  # reasoning effort per planner turn; "" = the model's default
 
@@ -265,7 +265,7 @@ class Config:
     # storage
     runs_dir: str = "runs"
     log_sessions: bool = False  # serve: write one JSONL timing log per app session to runs_dir
-    data_dir: str = str(Path.home() / ".freefall")
+    data_dir: str = str(Path.home() / ".drishti")
     # Per-app notes (data_dir/app-notes.json, `freefall notes`): sent to the
     # model only for the app they are written for. False: never sent. A
     # client can turn them off per session (session.create `app_notes: false`).
@@ -299,7 +299,7 @@ class Config:
         """The configured URL before check_base_url. Only for callers with a
         stricter check of their own (whisper-local: loopback only, in
         audio/stt.loopback_url)."""
-        env = os.environ.get(f"FREEFALL_{vendor.upper().replace('-', '_')}_BASE_URL")
+        env = os.environ.get(f"DRISHTI_{vendor.upper().replace('-', '_')}_BASE_URL")
         return (env or self.base_urls.get(vendor) or "").rstrip("/")
 
     def ollama_think(self, model: str) -> bool:
@@ -416,7 +416,7 @@ def _untrusted(data: dict[str, Any]) -> dict[str, Any]:
     dropped = [k for k in data if str(k).replace("-", "_") in CWD_CONFIG_UNTRUSTED]
     if dropped:
         print(
-            f"warning: ignoring {', '.join(dropped)} from ./freefall.toml (a working-directory "
+            f"warning: ignoring {', '.join(dropped)} from ./vendored.toml (a working-directory "
             "config may not change keys, endpoints or safety checks; use the user config or --config)",
             file=sys.stderr,
             flush=True,
@@ -454,10 +454,10 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             raise ConfigError(f"cannot read config {p}: {detail}") from exc
     for f in fields(cfg):
-        raw = os.environ.get(f"FREEFALL_{f.name.upper()}")
+        raw = os.environ.get(f"DRISHTI_{f.name.upper()}")
         if raw is not None and not isinstance(getattr(cfg, f.name), dict):
             setattr(cfg, f.name, _coerce(getattr(cfg, f.name), raw))
-    for env, name in FREEFALL_ENVS.items():
+    for env, name in DRISHTI_ENVS.items():
         if os.environ.get(env):
             setattr(cfg, name, _coerce(getattr(cfg, name), os.environ[env]))
     if overrides:
@@ -465,21 +465,21 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
     # Path("") is the current directory. Only store notes, tasks or logs
     # there if the user chose it explicitly (e.g. ".").
     if not cfg.data_dir.strip():
-        raise ConfigError("data_dir cannot be blank (check FREEFALL_DATA_DIR or the config file)")
+        raise ConfigError("data_dir cannot be blank (check DRISHTI_DATA_DIR or the config file)")
     if not cfg.runs_dir.strip():
-        raise ConfigError("runs_dir cannot be blank (check --runs-dir, FREEFALL_RUNS_DIR or the config file)")
+        raise ConfigError("runs_dir cannot be blank (check --runs-dir, DRISHTI_RUNS_DIR or the config file)")
     # A zero-length deque silently drops every frame. A turn needs at least one.
     if not 1 <= cfg.ring_size <= sys.maxsize:
         raise ConfigError(
-            f"ring_size must be between 1 and {sys.maxsize} (check FREEFALL_RING_SIZE or the config file)"
+            f"ring_size must be between 1 and {sys.maxsize} (check DRISHTI_RING_SIZE or the config file)"
         )
     if cfg.max_turns < 0:
         raise ConfigError(
             "max_turns must be 0 (the mode's default) or more "
-            "(check --max-turns, FREEFALL_MAX_TURNS or the config file)"
+            "(check --max-turns, DRISHTI_MAX_TURNS or the config file)"
         )
     if cfg.frames_per_turn < 1:
-        raise ConfigError("frames_per_turn must be at least 1 (check FREEFALL_FRAMES_PER_TURN or the config file)")
+        raise ConfigError("frames_per_turn must be at least 1 (check DRISHTI_FRAMES_PER_TURN or the config file)")
     return cfg
 
 

@@ -35,7 +35,7 @@ def start(tmp_path: Path) -> tuple[subprocess.Popen[bytes], Path, Any]:
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_PLAN_PREVIEW"] = "1"
-    env["FREEFALL_FAKE_SCRIPT_FILE"] = str(plan_path)
+    env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan_path)
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")

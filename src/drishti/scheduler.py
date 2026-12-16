@@ -20,7 +20,7 @@ from .tasks import MAX_TASKS, split_tasks
 class Step:
     """One turn of the queue."""
 
-    task: Any  # freefall.tasks.Task
+    task: Any  # vendored.tasks.Task
     index: int
     total: int
 

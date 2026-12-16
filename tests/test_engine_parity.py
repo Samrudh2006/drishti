@@ -13,7 +13,7 @@ import pytest
 
 from drishti.engine.decide import Decision, Refusal, parse, safety
 
-vendored = pytest.importorskip("freefall.commands")
+vendored = pytest.importorskip("vendored.commands")
 vendored_parse = vendored.parse_line
 
 ELEMENTS = {

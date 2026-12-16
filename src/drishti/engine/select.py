@@ -43,7 +43,7 @@ def brain_class(choice: str = "") -> Any:
     """The class a session should build. The vendored one unless asked otherwise."""
     resolved = resolve(choice)
     if resolved == VENDORED:
-        from freefall.server.dispatch import SessionBrain
+        from vendored.server.dispatch import SessionBrain
 
         return SessionBrain
     from .adapter import OurBrain
@@ -108,7 +108,7 @@ def task_store_class(choice: str = "") -> Any:
             return TaskStore
     except Exception:  # pragma: no cover - a broken install must still start
         pass
-    from freefall.tasks import TaskStore as VendoredTaskStore
+    from vendored.tasks import TaskStore as VendoredTaskStore
 
     return VendoredTaskStore
 
@@ -128,7 +128,7 @@ def gate_class(choice: str = "") -> Any:
             return ClientGate
     except Exception:  # pragma: no cover - a broken install must still start
         pass
-    from freefall.server.dispatch import WireGate
+    from vendored.server.dispatch import WireGate
 
     return WireGate
 
@@ -147,7 +147,7 @@ def sink_class(choice: str = "") -> Any:
             return ClientSink
     except Exception:  # pragma: no cover - a broken install must still start
         pass
-    from freefall.server.dispatch import WireSink
+    from vendored.server.dispatch import WireSink
 
     return WireSink
 
@@ -166,7 +166,7 @@ def session_brain_class(choice: str = "") -> Any:
             return SessionOurBrain
     except Exception:  # pragma: no cover - a broken install must still start
         pass
-    from freefall.server.dispatch import SessionBrain
+    from vendored.server.dispatch import SessionBrain
 
     return SessionBrain
 
@@ -180,7 +180,7 @@ def build_brain(choice: str = "", **kwargs: Any) -> Any:
     """
     resolved = resolve(choice)
     if resolved == VENDORED:
-        from freefall.server.dispatch import SessionBrain
+        from vendored.server.dispatch import SessionBrain
 
         builder: Any = SessionBrain
         return builder(**kwargs)

@@ -14,8 +14,8 @@ Counting rules, so two runs are comparable:
 * Blank lines and whole-line comments are not counted: they are not work, and
   counting them would make the number move for the wrong reasons.
 * `__pycache__` and `.venv` are skipped.
-* The vendored engine is `src/freefall` (the Python brain) plus `clients/` (the Rust
-  clients): both are freefall's, and both have to be replaced for the engine to be
+* The vendored engine is `src/vendored` (the Python brain) plus `clients/` (the Rust
+  clients): both are upstream code, and both have to be replaced for the engine to be
   ours.
 """
 
@@ -31,8 +31,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 OURS = (("drishti (python)", "src/drishti", ".py"),)
 VENDORED = (
-    ("freefall brain (python)", "src/freefall", ".py"),
-    ("freefall clients (rust)", "clients", ".rs"),
+    ("upstream brain (python)", "src/vendored", ".py"),
+    ("upstream clients (rust)", "clients", ".rs"),
 )
 SKIP = {"__pycache__", ".venv", ".git", "target", "node_modules"}
 
@@ -138,7 +138,7 @@ def markdown(ratio: Ratio, *, root: Path | None = None) -> str:
             "",
             render(ratio, root=root),
             "",
-            "The vendored engine is freefall's Python brain plus its Rust clients. Both have to",
+            "The vendored engine is the upstream Python brain plus its Rust clients. Both have to",
             "be replaced for the engine to be ours, so both are in the denominator. The ratio",
             "only moves when a vendored module is replaced by ours, and the commit that does it",
             "deletes the vendored file in the same change.",

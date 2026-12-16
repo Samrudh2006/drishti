@@ -13,8 +13,8 @@ from pathlib import Path
 from websockets.asyncio.server import serve
 
 from drishti.harness import Harness, run_utterance
-from freefall.config import Config
-from freefall.server import Hub
+from vendored.config import Config
+from vendored.server import Hub
 
 
 def brain(tmp_path: Path):

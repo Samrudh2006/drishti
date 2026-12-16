@@ -13,7 +13,7 @@ mistake is visible to the person watching:
   it;
 - a client-clock time on the session clock, so a latency figure means something.
 
-The command grammar itself (`freefall.commands`) is still the vendored one; this
+The command grammar itself (`vendored.commands`) is still the vendored one; this
 module asks it which verbs are element references and which carry coordinates,
 and answers everything else itself.
 """
@@ -26,7 +26,7 @@ from typing import Any
 
 from PIL import Image
 
-from freefall.commands import COORD_VERBS, ELEMENT_REF_VERBS
+from vendored.commands import COORD_VERBS, ELEMENT_REF_VERBS
 
 __all__ = [
     "MAX_RECOVERIES",

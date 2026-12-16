@@ -22,8 +22,8 @@ from typing import Any
 from websockets.asyncio.server import serve
 
 from drishti.harness import Harness
-from freefall.config import DEFAULT_BASE_URLS, Config
-from freefall.server import Hub
+from vendored.config import DEFAULT_BASE_URLS, Config
+from vendored.server import Hub
 
 
 class Endpoint:

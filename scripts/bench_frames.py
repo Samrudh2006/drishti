@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from PIL import Image
 
-from freefall.capture.ring import FrameRing
-from freefall.types import Frame
+from vendored.capture.ring import FrameRing
+from vendored.types import Frame
 
 
 def make_jpeg(width: int, height: int, shade: int) -> bytes:

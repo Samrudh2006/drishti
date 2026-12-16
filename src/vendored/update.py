@@ -61,8 +61,8 @@ KEYS_FILE = Path(__file__).with_name("update_keys.json")
 # End to end tests only (app/scripts/e2e_update.sh): a fake GitHub on this
 # machine. Honoured only for a loopback address, and only then is a test key
 # file read; the real feed always uses the keys shipped in this build.
-TEST_FEED_ENV = "FREEFALL_UPDATE_TEST_FEED"
-TEST_KEYS_ENV = "FREEFALL_UPDATE_TEST_KEYS"
+TEST_FEED_ENV = "DRISHTI_UPDATE_TEST_FEED"
+TEST_KEYS_ENV = "DRISHTI_UPDATE_TEST_KEYS"
 
 SEMVER = re.compile(r"(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})")
 TAG = re.compile(r"v" + SEMVER.pattern)

@@ -13,8 +13,8 @@ from io import BytesIO
 
 from PIL import Image
 
-from freefall.capture.ring import FrameRing
-from freefall.types import Frame
+from vendored.capture.ring import FrameRing
+from vendored.types import Frame
 
 
 def jpeg(shade: int, size: tuple[int, int] = (320, 180)) -> bytes:

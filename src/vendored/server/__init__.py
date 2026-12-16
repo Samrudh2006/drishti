@@ -171,7 +171,7 @@ class _ProbeFilter(logging.Filter):
 
 
 def ws_logger() -> logging.Logger:
-    log = logging.getLogger("freefall.server.ws")
+    log = logging.getLogger("vendored.server.ws")
     if not any(isinstance(f, _ProbeFilter) for f in log.filters):
         log.addFilter(_ProbeFilter())
     return log

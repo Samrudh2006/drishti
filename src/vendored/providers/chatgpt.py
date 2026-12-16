@@ -8,7 +8,7 @@ What Freefall does and does not do here:
 
 - It finds `codex` in the usual install folders, then absolute PATH folders
   (never empty, relative or current-folder entries), or takes an absolute
-  `codex_bin` / FREEFALL_CODEX_BIN. The file and its folder must be owned by
+  `codex_bin` / DRISHTI_CODEX_BIN. The file and its folder must be owned by
   root or the user and not writable by others. It never installs or downloads
   it, and every Codex command runs with that one path, a trimmed environment
   (no API keys) and the home or an empty folder as working folder.
@@ -122,7 +122,7 @@ _V2_APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/reque
 SIGN_IN_HINT = "Run `codex login` in Terminal and choose Sign in with ChatGPT."
 INSTALL_HINT = (
     "Freefall could not find a trusted Codex CLI. Install it yourself (see developers.openai.com/codex), "
-    "run `codex login`, or set codex_bin / FREEFALL_CODEX_BIN to its absolute path."
+    "run `codex login`, or set codex_bin / DRISHTI_CODEX_BIN to its absolute path."
 )
 
 
@@ -207,7 +207,7 @@ def _path_dirs(env: dict[str, str]) -> list[str]:
 def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path | None = None) -> str | None:
     """Absolute path to the user's Codex CLI, or None. Looks only; never installs.
 
-    An explicit `codex_bin` / FREEFALL_CODEX_BIN must be an absolute path to
+    An explicit `codex_bin` / DRISHTI_CODEX_BIN must be an absolute path to
     a trusted executable, and nothing else is tried. Otherwise the usual install
     folders come first, then absolute PATH folders (empty, relative and
     current-folder entries are skipped). Every candidate must pass
@@ -216,7 +216,7 @@ def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path
     if ownership_issue():
         return None
     env = os.environ if env is None else env
-    explicit = (getattr(config, "codex_bin", "") or env.get("FREEFALL_CODEX_BIN") or "").strip()
+    explicit = (getattr(config, "codex_bin", "") or env.get("DRISHTI_CODEX_BIN") or "").strip()
     if explicit:
         p = os.path.expanduser(explicit)
         return trusted_executable(p) if os.path.isabs(p) else None

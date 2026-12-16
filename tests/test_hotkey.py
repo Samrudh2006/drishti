@@ -158,7 +158,7 @@ def test_the_callback_ignores_our_own_injected_keys() -> None:
     import ctypes
 
     from drishti.client.hotkey import HOTKEYINPUT
-    from freefall._win32 import OUR_TAG
+    from vendored._win32 import OUR_TAG
 
     hot, rec = state()
     user32 = FakeUser32()

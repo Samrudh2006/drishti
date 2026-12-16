@@ -11,8 +11,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from freefall.audio.stt import make_stt
-from freefall.config import Config
+from vendored.audio.stt import make_stt
+from vendored.config import Config
 
 SPEC = "openai:gpt-4o-mini-transcribe"
 
