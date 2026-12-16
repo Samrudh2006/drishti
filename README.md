@@ -74,11 +74,13 @@ Check the machine and see what is loaded:
 | `drishti indicator` | walk the floating pill through its states |
 | `drishti elements` | render the numbered element vocabulary from a dumped tree |
 | `drishti capture-probe` | report which rung of the capture ladder works, optionally grabbing one frame |
+| `drishti live --check` | the six pieces the loop needs on this machine, and why each one is missing |
+| `drishti live --script "..."` | a dry run of the loop from a transcript, which cannot act |
 | `drishti serve` | the brain on its own, when you want it in a terminal |
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-583bf8e9`: 325 test functions across 29 files (345 tests collected, 340 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-e2b0db1a`: 328 test functions across 29 files (348 tests collected, 343 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 

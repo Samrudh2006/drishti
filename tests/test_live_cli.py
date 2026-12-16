@@ -25,3 +25,28 @@ def test_the_dry_run_shows_the_transcript_before_the_plan(capsys: pytest.Capture
 def test_without_a_script_it_asks_rather_than_guessing(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["live"]) == 2
     assert "--script" in capsys.readouterr().out
+
+
+def test_check_reports_every_piece_the_loop_needs(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["live", "--check"]) == 0
+    out = capsys.readouterr().out
+    for name in ("keyboard hold", "microphone", "speech recognition", "listening pill", "element tree", "screen capture"):
+        assert name in out
+
+
+def test_listen_says_what_is_missing_instead_of_crashing(capsys: pytest.CaptureFixture[str]) -> None:
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip("a Windows box may have every piece")
+    assert main(["live", "--listen"]) == 1
+    out = capsys.readouterr().out
+    assert "cannot run here yet" in out
+    assert "a dry run needs none of these" in out
+
+
+def test_readiness_agrees_with_itself() -> None:
+    from drishti.readiness import missing, pieces, ready
+
+    assert len(pieces()) == 6
+    assert ready() is (len(missing()) == 0)

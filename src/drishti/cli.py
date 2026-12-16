@@ -319,8 +319,26 @@ def _cmd_live(args: argparse.Namespace) -> int:
     transcriber = StreamingTranscriber(ScriptedBackend(answers=[args.script] if args.script else []))
     live = LiveSession(transcriber=transcriber, run_goal=dry_runner, on_paint=show)
 
+    if args.check:
+        from .readiness import pieces
+
+        for piece in pieces():
+            print(piece.line())
+        return 0
+    if args.listen:
+        from .readiness import missing
+
+        gaps = missing()
+        if gaps:
+            print("the real loop cannot run here yet; missing:")
+            for piece in gaps:
+                print("  " + piece.line())
+            print("a dry run needs none of these: drishti live --script \"...\"")
+            return 1
+        print("every piece is present; the real loop is wired in the next commit")
+        return 0
     if not args.script:
-        print("give --script \"open chrome and search for the weather\" for a dry run, or --listen for the real loop")
+        print("give --script \"open chrome and search for the weather\" for a dry run, --check, or --listen")
         return 2
     results = live.run_utterance(args.script)
     for result in results:
@@ -385,6 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
     live = sub.add_parser("live", help="run the whole loop; a dry run unless --listen")
     live.add_argument("--script", default="", help="a transcript to plan from, for a dry run")
     live.add_argument("--listen", action="store_true", help="use the real microphone and the real runner")
+    live.add_argument("--check", action="store_true", help="report which pieces this machine has")
     live.set_defaults(func=_cmd_live)
 
     probe = sub.add_parser("capture-probe", help="report the screen capture ladder, optionally grabbing one frame")
