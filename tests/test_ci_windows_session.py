@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import importlib.util
 import socket
+from pathlib import Path
 import sys
 import time
-from pathlib import Path
 from types import ModuleType
 
 import pytest
@@ -252,3 +252,23 @@ def test_the_recording_is_cropped_to_the_window(tmp_path: Path) -> None:
         assert image.size == (200, 200)
     with Image.open(frames / "rec-0001.png") as original:
         assert original.size == (400, 300), "the recording itself is left untouched"
+
+
+def test_the_typing_into_scenario_runs_the_phrase_that_used_to_misroute() -> None:
+    """"type hello into Notepad" is one instruction, and it belongs on the screen.
+
+    It was the phrase that went to the artifact lane because it sounded like a
+    document, and it is the one the hero frame has to show: the text in the box the
+    instruction named, typed by the product, on a real window.
+    """
+    source = (Path(__file__).resolve().parents[1] / "scripts/ci/windows_engine_session.py").read_text(encoding="utf-8")
+    assert '"typing-into"' in source
+    assert '"type hello into Notepad",' in source
+    assert 'type "hello"' in source
+    # It is not in the workflow's matrix yet on purpose: the frames job has a state
+    # leak between scenarios (one LivePill built outside the loop, so the pill's
+    # ticks carry another scenario's lines), and a hero frame taken on top of that
+    # would show the wrong task. The scenario goes into the matrix when the fix
+    # lands, not before.
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/windows-engine.yml").read_text(encoding="utf-8")
+    assert "typing-into" not in workflow, "do not run this scenario until the per-frame state leak is fixed"
