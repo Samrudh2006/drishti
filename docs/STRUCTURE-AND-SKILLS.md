@@ -1,0 +1,92 @@
+# Structure over pixels, and skills you record
+
+Two designs, both ours, both aimed at the same weakness: every one of the thirty
+projects we looked at clicks coordinates, so a wrong transcript becomes a wrong
+click.
+
+## 1. Resolve the target through structure, not pixels
+
+A target is a name, not a point. One interface, four resolvers, tried in order:
+
+| Order | Resolver | What it gives | Fails when |
+|---|---|---|---|
+| 1 | App HTTP surface (opt-in adapter) | the exact object, no screen at all | the app has no API |
+| 2 | DOM over CDP, for Chromium browsers and Electron apps | selector, box, and a click that never touches the pointer | not a browser window |
+| 3 | UIA, for native windows | name, role, patterns, box | canvas apps that publish no tree |
+| 4 | Pixel point from the vision model | something, at least | always, eventually |
+
+Two things make this worth more than the pixel path:
+
+- **A wrong transcript survives.** "Save" typed badly still matches the Save
+  button by name in the tree; a point does not.
+- **CDP clicks do not move the cursor.** `Input.dispatchMouseEvent` on a
+  background tab is structure *and* background input in one step, which is the
+  cleanest answer to "drive the app without stealing focus".
+
+Interface, ours:
+
+```python
+class Target:            # what a step points at
+    kind: str            # "dom" | "uia" | "http" | "point"
+    selector: str        # "#save", "role=button name=Save", "/orders/42", "640,360"
+    box: tuple[int, int, int, int] | None
+
+def resolve(name: str, *, window: str, timeout_s: float) -> Target | None
+def act(target: Target, action: str, value: str = "") -> None
+```
+
+Cost: **3.5 days**. UIA resolver 1 day (on top of item 4's vocabulary), CDP
+resolver 1.5 days including attach/launch and the box query, the HTTP adapter
+interface 0.5 day, wiring and tests 0.5 day. The CDP part is testable against a
+headless Chromium on Linux CI, so it is not a Windows-only gamble.
+
+## 2. Skills: a directory, and a recording inside it
+
+A skill is a folder:
+
+```
+skills/save-a-file/
+  SKILL.md      name, when-to-use phrases, human steps, guidance
+  replay.json   the recorded steps: kind, selector, value, window
+  run.py        optional scripts
+```
+
+`SKILL.md` is the readable half; `replay.json` is the exact half. Both are ours
+and deliberately plain.
+
+**Record mode.** He does the job once with the app watching. The recorder
+captures the events (a low-level input hook) and, for each one, resolves what
+was under the pointer *through the structure layer above*, so a recorded step
+names an element rather than a point. Values typed are kept with the step. The
+result is written as `replay.json`.
+
+**Replay.** Steps run in order. A step is deterministic when its selector
+resolves; the model is consulted in exactly two places: a value is missing, or
+the target cannot be found and the screen no longer matches the recording. That
+is what makes a skill reliable instead of a prompt.
+
+Cost, split by what it depends on:
+
+| Piece | Depends on | Cost | Done? |
+|---|---|---|---|
+| Skill format, loader, matcher | nothing | 0.5 day | **done** (`skills.py`, 7 tests) |
+| Recording format, replay engine, gap-asking | nothing | 0.5 day | **done** (`record.py`, 9 tests) |
+| The recorder itself (hook + selector resolution) | structure layer | 1.5 days | no |
+| Skills wired into `do`: match, then replay, then model | recorder | 0.5 day | no |
+
+## Ordering, answered
+
+Recording is **not** cheap enough to do before the capture ladder, but it does
+not have to wait for all of it either:
+
+- What is cheap is done: the format, the loader, the matcher, the replay engine
+  and the rule that the model is only asked at a gap. All tested here.
+- What is expensive is the recorder, and it is expensive for one reason: a
+  recorded step is only stable if it names an element, so the recorder needs the
+  structure layer. Structure needs the UIA work (item 4) and, for browsers, CDP.
+- So the order becomes: capture ladder (item 3) → structure layer (item 4 +
+  this design, 3.5 days) → recorder (1.5 days) → skills wired into `do`
+  (0.5 day) → streaming ASR (item 5).
+
+Total for these two additions: **5.5 days**, of which 1 day is already written
+and tested.

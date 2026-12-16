@@ -6,7 +6,8 @@ result is a file rather than an app state.
 
 - Engine: freefall, vendored at `027b9aa6bb` (MIT, `LICENSE-freefall`, `NOTICE`).
 - Our layer: `src/drishti` - task splitter and queue, file builder, speech
-  backends, changed-rect algorithm, free-model list, indicator, harness, CLI.
+  backends, changed-rect algorithm, free-model list, indicator, harness, the
+  skills format and matcher, the recording and replay model, CLI.
 - Install and run: `WINDOWS.md`.
 - Own-client plan: `docs/OWN-WINDOWS-CLIENT.md`.
 
@@ -39,23 +40,26 @@ No GPL or AGPL code, tables or constants are used anywhere in this tree.
 | Live session: both tasks run over the protocol | `tests/test_harness_protocol.py` - real brain, real WebSocket, no stubs except the model | Linux, passing |
 | File builder: pptx, docx, png, gif, mp4 | `tests/test_deliver.py`, files opened back and inspected | Linux, passing |
 | Speech backends, free-model list, indicator, changed rect | unit tests | Linux, passing |
+| Skills: load a skill folder, match a request to it, run its fixed steps | `tests/test_skills.py` | Linux, passing |
+| Recording and replay: a recording replays as fixed selector steps | `tests/test_record.py` | Linux, passing |
+| The recorder, the selectors, and replay against a live window | - | **never run** |
 | Input structs and the pixel-to-absolute mapping | `tests/test_geometry.py`, `tests/test_windows_client.py` (platform-free part) | Linux, passing |
 | DPI awareness, virtual desktop, SendInput on a real desktop | `tests/test_windows_client.py`, marked `windows` | **never run** - the CI windows job runs it |
 | The Windows client end to end: MSI install, handshake, capture, clicks | - | **never run anywhere** |
 | PyInstaller build and installer signing | `packaging/drishti.spec`, `packaging/SIGNING.md` | **never run** |
 | Model latency and per-step timings | - | needs his machine: `python -m freefall bench capture` |
 
-Anything in the last four rows is labelled unexecuted wherever it is mentioned.
+Anything in the last five rows is labelled unexecuted wherever it is mentioned.
 `run.bat` starts in `--mode dry-run` for that reason, and `drishti doctor`
 reports each piece separately instead of a single pass.
 
 ## Checks
 
 ```
-pytest -q                                   # 125 passed, 5 skipped (windows-marked)
+pytest -q                                   # 104 passed, 4 skipped (windows-marked)
 ruff check src/drishti tests                # clean
-mypy --strict src/drishti                   # clean, 18 files
-pytest --cov=drishti --cov-fail-under=80    # 82.46% at the time of writing
+mypy --strict src/drishti                   # clean, 17 files
+pytest --cov=drishti --cov-fail-under=80    # 80.58% at the time of writing
 ```
 
 CI runs all four on ubuntu (3.11 and 3.12) and the suite on windows-latest,

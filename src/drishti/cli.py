@@ -7,6 +7,7 @@ import asyncio
 import json
 import shutil
 import sys
+from pathlib import Path
 from typing import Any
 
 from . import APP_NAME, __version__
@@ -154,6 +155,34 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_skills(args: argparse.Namespace) -> int:
+    from .record import Recording
+    from .skills import load_skills, match
+
+    skills = load_skills(Path(args.root))
+    if not skills:
+        print(f"no skills under {args.root}")
+        return 0
+    if args.request:
+        chosen = match(args.request, skills)
+        if chosen is None:
+            print("no skill matches that request")
+            return 1
+        print(f"{chosen.name}  ({chosen.path})")
+        for step in chosen.steps:
+            print(f"  - {step}")
+        recording = Recording.load(chosen.path)
+        if recording is not None:
+            print(f"  recorded: {len(recording.steps)} steps"
+                  + (" (uses points - breaks if the window moves)" if recording.uses_points else ""))
+        return 0
+    for skill in skills:
+        recording = Recording.load(skill.path)
+        recorded = f", {len(recording.steps)} recorded steps" if recording else ""
+        print(f"{skill.name}: {len(skill.steps)} steps{recorded} - when: {', '.join(skill.when)}")
+    return 0
+
+
 def _cmd_indicator(args: argparse.Namespace) -> int:
     """Show the indicator and walk it through its states, so you can see it on this machine."""
     import time
@@ -201,6 +230,11 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--provider", default="ollama:qwen3-vl:8b")
     serve.add_argument("--decider", default="jev")
     serve.set_defaults(func=_cmd_serve)
+
+    skills = sub.add_parser("skills", help="list skills, or match one to a request")
+    skills.add_argument("request", nargs="?", default="")
+    skills.add_argument("--root", default="skills")
+    skills.set_defaults(func=_cmd_skills)
 
     indicator = sub.add_parser("indicator", help="show the floating listening indicator")
     indicator.add_argument("--seconds", type=float, default=1.2)
