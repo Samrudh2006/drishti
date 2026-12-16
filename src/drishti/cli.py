@@ -137,7 +137,14 @@ def _cmd_do(args: argparse.Namespace) -> int:
     for item in results:
         mark = "ok" if item.get("ok") else "failed"
         print(f"  {mark}: {item['task']} - {item.get('summary', '')}")
-    print(summarize([TaskOutcome(**{k: item.get(k, "") for k in ("task", "ok", "summary", "steps", "reason")}) for item in results]))
+    print(
+        summarize(
+            [
+                TaskOutcome(**{k: item.get(k, "") for k in ("task", "ok", "summary", "steps", "reason")})
+                for item in results
+            ]
+        )
+    )
     return 0 if all(item.get("ok") for item in results) else 1
 
 
@@ -180,6 +187,23 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if engine else 1
 
 
+async def _hold_open() -> None:
+    """Keep the server running until the process is stopped.
+
+    stdin held the brain open when a client launched it: the read returns when
+    that client goes away. But stdin already at end of file is not a
+    supervisor. Under CI it is /dev/null, and reading it ended the brain the
+    instant it printed its line, so nothing was ever listening and a client got
+    "connection refused" from a process that had exited 0. End of file on the
+    first read means there is no supervisor, so the server waits to be killed.
+    """
+    loop = asyncio.get_running_loop()
+    first = await loop.run_in_executor(None, sys.stdin.readline)
+    if first:
+        await loop.run_in_executor(None, sys.stdin.read)
+    await loop.create_future()
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Run the brain the Windows client talks to, over loopback WebSocket."""
     try:
@@ -197,7 +221,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             port = list(server.sockets)[0].getsockname()[1]
             print(f"{APP_NAME} brain listening on ws://127.0.0.1:{port}/v1/session", flush=True)
             print("start the client with: freefall-windows --brain ws://127.0.0.1:%d/v1/session" % port)
-            await asyncio.get_running_loop().run_in_executor(None, sys.stdin.read)
+            await _hold_open()
 
     asyncio.run(main())
     return 0
@@ -232,8 +256,10 @@ def _cmd_skills(args: argparse.Namespace) -> int:
             print(f"  - {step}")
         recording = Recording.load(chosen.path)
         if recording is not None:
-            print(f"  recorded: {len(recording.steps)} steps"
-                  + (" (uses points - breaks if the window moves)" if recording.uses_points else ""))
+            print(
+                f"  recorded: {len(recording.steps)} steps"
+                + (" (uses points - breaks if the window moves)" if recording.uses_points else "")
+            )
         return 0
     for skill in skills:
         recording = Recording.load(skill.path)
@@ -284,8 +310,10 @@ def _cmd_capture_probe(args: argparse.Namespace) -> int:
         print(json.dumps(ladder.describe(), indent=2))
         return 1
     stats = frame_stats(img)
-    print(f"rung={ladder.current} size={img.width}x{img.height} "
-          f"mean_luma={stats.mean_luma:.1f} black={stats.black_fraction:.3f}")
+    print(
+        f"rung={ladder.current} size={img.width}x{img.height} "
+        f"mean_luma={stats.mean_luma:.1f} black={stats.black_fraction:.3f}"
+    )
     print(json.dumps(ladder.describe(), indent=2))
     return 0
 
@@ -327,8 +355,10 @@ def _cmd_elements(args: argparse.Namespace) -> int:
         except UiaUnavailable as exc:
             print(f"UI Automation is not available here: {exc}")
             return 1
-        print(f"wrote {summary['elements']} elements to {summary['path']} "
-              f"(skipped {summary['skipped']}, errors {summary['errors']})")
+        print(
+            f"wrote {summary['elements']} elements to {summary['path']} "
+            f"(skipped {summary['skipped']}, errors {summary['errors']})"
+        )
         return 0
     if not args.from_json:
         print("nothing to read: give a dumped tree with --from-json, or read a live window with --dump")
@@ -391,12 +421,12 @@ def _cmd_live(args: argparse.Namespace) -> int:
             print("the real loop cannot run here yet; missing:")
             for piece in gaps:
                 print("  " + piece.line())
-            print("a dry run needs none of these: drishti live --script \"...\"")
+            print('a dry run needs none of these: drishti live --script "..."')
             return 1
         print("every piece is present; the real loop is wired in the next commit")
         return 0
     if not args.script:
-        print("give --script \"open chrome and search for the weather\" for a dry run, --check, or --listen")
+        print('give --script "open chrome and search for the weather" for a dry run, --check, or --listen')
         return 2
     results = live.run_utterance(args.script)
     for result in results:
@@ -665,7 +695,9 @@ def _cmd_first_run(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
+    parser = argparse.ArgumentParser(
+        prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent"
+    )
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -714,7 +746,9 @@ def build_parser() -> argparse.ArgumentParser:
     elements = sub.add_parser("elements", help="render the numbered element vocabulary from a dumped tree")
     elements.add_argument("--from-json", default="")
     elements.add_argument("--dump", default="", help="read the live Windows UI tree into this JSON file")
-    elements.add_argument("--title", default="", help="window whose title contains this text (default: the foreground window)")
+    elements.add_argument(
+        "--title", default="", help="window whose title contains this text (default: the foreground window)"
+    )
     elements.add_argument("--max-lines", type=int, default=80)
     elements.add_argument("--action", default="", help='check one action against the tree, e.g. "click(2)"')
     elements.add_argument("--any-token", action="store_true", help="skip the snapshot-token check")

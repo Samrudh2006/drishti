@@ -70,22 +70,31 @@ def start_brain(port: int, log_path: Path) -> tuple[subprocess.Popen[bytes], Any
     return spawn([sys.executable, "-m", "drishti", "serve", "--port", str(port)], log_path, {"DRISHTI_ENGINE": "ours"})
 
 
-def wait_for_port(port: int, proc: subprocess.Popen[bytes], seconds: float = 45.0) -> bool:
-    """Wait until the brain accepts a connection, or until it exits.
+ADDRESSES = ("127.0.0.1", "::1")
+
+
+def wait_for_port(port: int, proc: subprocess.Popen[bytes], seconds: float = 45.0) -> str | None:
+    """Wait until the brain accepts a connection; return the address that answered.
 
     Polling the port beats sleeping a fixed six seconds: a runner can be slower
-    than a laptop, and a sleep that is long enough is still a guess.
+    than a laptop, and a sleep that is long enough is still a guess. Both
+    loopback families are tried, because "localhost" resolves to either one and
+    a bind on one refuses a connection on the other. The answer is returned so
+    the report says which address the brain is actually reachable on.
     """
     deadline = time.monotonic() + seconds
+    refused = {address: 0 for address in ADDRESSES}
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            return False
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-                return True
-        except OSError:
-            time.sleep(0.2)
-    return False
+            return None
+        for address in ADDRESSES:
+            try:
+                with socket.create_connection((address, port), timeout=0.5):
+                    return address
+            except OSError:
+                refused[address] += 1
+        time.sleep(0.2)
+    return None
 
 
 async def run_task(port: int) -> dict[str, object]:
@@ -126,11 +135,14 @@ def main(argv: list[str] | None = None) -> int:
     lines: list[str] = []
     ok = True
     try:
-        if not wait_for_port(args.port, brain):
+        address = wait_for_port(args.port, brain)
+        if address is None:
             ok = False
-            lines.append(f"FAIL: the brain never accepted a connection on 127.0.0.1:{args.port}")
+            lines.append(f"FAIL: the brain never accepted a connection on port {args.port}")
+            lines.append(f"tried: {', '.join(f'{a}:{args.port}' for a in ADDRESSES)}")
             lines.append(f"brain exit code: {brain.poll()}")
         else:
+            lines.append(f"the brain answered on {address}:{args.port}")
             seen = asyncio.run(run_task(args.port))
             lines.append(f"session: {seen['session']}")
             lines.append(f"frames sent: {seen['frames']}")

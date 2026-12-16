@@ -17,8 +17,17 @@ from drishti.video import Clip, EditPlan, Step, VideoError, describe, plan_edit,
 
 
 def make_clip(path: Path, seconds: float = 3.0, size: str = "320x240", audio: bool = True) -> Clip:
-    args = [video.FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
-            "-f", "lavfi", "-i", f"testsrc=size={size}:rate=15:duration={seconds}"]
+    args = [
+        video.FFMPEG,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        f"testsrc=size={size}:rate=15:duration={seconds}",
+    ]
     if audio:
         args += ["-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}"]
     args += ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
@@ -56,6 +65,7 @@ def test_describe_says_length_size_and_sound(source: Clip) -> None:
     assert "3.0s" in said and "320x240" in said and "with sound" in said
 
 
+@requires_ffmpeg
 def test_probing_a_missing_file_is_an_error_not_a_zero_length_clip() -> None:
     with pytest.raises(VideoError):
         probe("/tmp/does-not-exist-1234.mp4")
@@ -122,8 +132,11 @@ def test_no_instruction_and_no_clip_are_both_refused() -> None:
 
 
 def test_the_plan_can_be_read_before_it_runs() -> None:
-    plan = EditPlan(steps=[Step("keep 2.0s from 0.0s to 2.0s", ("-i", "a.mp4"), "out.mp4")],
-                    out="out.mp4", note="the source is 3.0s long")
+    plan = EditPlan(
+        steps=[Step("keep 2.0s from 0.0s to 2.0s", ("-i", "a.mp4"), "out.mp4")],
+        out="out.mp4",
+        note="the source is 3.0s long",
+    )
     said = plan.render()
     assert said.startswith("1. keep 2.0s")
     assert "Output: out.mp4" in said and "3.0s long" in said

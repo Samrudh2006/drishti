@@ -259,3 +259,16 @@ def test_ours_is_off_until_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     assert registry.provider_from_env("anthropic:claude-x", None).name == "anthropic:claude-x"
     with pytest.raises(ValueError, match="does not serve 'openai'"):
         registry.provider_from_env("openai:gpt-6", None)
+
+
+def test_the_tree_builds_ours_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The seam: the vendored registry is the only place the tree asks for a provider."""
+    from freefall.providers import get_provider
+    from freefall.providers.anthropic import AnthropicProvider as Vendored
+
+    monkeypatch.delenv("DRISHTI_PROVIDERS", raising=False)
+    assert type(get_provider("anthropic:claude-x")) is Vendored
+    monkeypatch.setenv("DRISHTI_PROVIDERS", "ours")
+    built = get_provider("anthropic:claude-x")
+    assert type(built) is ours_anthropic.AnthropicProvider
+    assert built.name == "anthropic:claude-x"

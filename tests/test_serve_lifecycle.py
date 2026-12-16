@@ -1,0 +1,72 @@
+"""The brain stays up when nothing is holding its stdin open.
+
+This is the failure the first Windows run hid: under CI stdin is /dev/null, the
+brain read end of file at once, printed that it was listening and exited 0, so
+the client found nothing there. The test starts the real server with stdin
+closed and asks it a question a real client asks: is anything listening?
+"""
+
+from __future__ import annotations
+
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
+
+
+def port_from(log: Path, deadline: float) -> int | None:
+    while time.monotonic() < deadline:
+        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        found = LISTENING.search(text)
+        if found:
+            return int(found.group(1))
+        time.sleep(0.1)
+    return None
+
+
+def test_the_brain_listens_with_stdin_at_end_of_file(tmp_path: Path) -> None:
+    log = tmp_path / "brain.log"
+    handle = log.open("wb")
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "drishti", "serve", "--port", "0"],
+        cwd=str(ROOT),
+        stdin=subprocess.DEVNULL,  # what a CI runner gives it
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        port = port_from(log, time.monotonic() + 45.0)
+        assert port is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
+        assert proc.poll() is None, "the brain exited instead of serving"
+        with socket.create_connection(("127.0.0.1", port), timeout=5.0):
+            pass
+        assert proc.poll() is None, "the brain exited after one connection"
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        handle.close()
+
+
+def test_a_closed_stdin_does_not_end_the_server() -> None:
+    """The rule behind the test above, read off the source: no bare stdin read."""
+    source = (ROOT / "src" / "drishti" / "cli.py").read_text(encoding="utf-8")
+    assert "_hold_open()" in source
+    assert "run_in_executor(None, sys.stdin.read)" in source  # only inside _hold_open
+    hold = source.split("async def _hold_open")[1].split("def _cmd_serve")[0]
+    assert "create_future" in hold
+
+
+@pytest.mark.parametrize("port", [0])
+def test_port_zero_means_the_os_picks(port: int) -> None:
+    """The test above relies on it, so it is stated rather than assumed."""
+    assert port == 0

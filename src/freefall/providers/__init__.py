@@ -36,6 +36,13 @@ VENDORS: dict[str, str] = {
 }
 
 
+def _ours(spec: str, config: Config | None) -> Any:
+    """Our adapter when DRISHTI_PROVIDERS=ours, else None (the vendored default)."""
+    from drishti.engine.provider.registry import provider_from_env
+
+    return provider_from_env(spec, config)
+
+
 def instantiate(module: Any, suffix: str, rest: str, config: Config, **extra: Any) -> Any:
     """Call module.create(rest, config) or fall back to a `*<suffix>` class."""
     create = getattr(module, "create", None)
@@ -55,6 +62,9 @@ def instantiate(module: Any, suffix: str, rest: str, config: Config, **extra: An
 
 
 def get_provider(spec: str, config: Config | None = None) -> Provider:
+    ours = _ours(spec, config)
+    if ours is not None:
+        return ours
     config = config or Config()
     vendor, model = split_spec(spec)
     mod_name = VENDORS.get(vendor)
