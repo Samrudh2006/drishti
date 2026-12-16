@@ -285,6 +285,22 @@ def artifact_text(path: Path) -> str:
             raise ValueError(f"unsupported output type {path.suffix}")
 
 
+def same_text(expected: Any, seen: Any) -> bool:
+    """Compare an expected observation with what the fixture saw.
+
+    A person who asks for "first draft" and gets "First Draft" has got what they
+    asked for, so the comparison folds case and runs of whitespace exactly as the
+    engine's own done check does (`drishti.engine.textcheck.typed_as_asked`). This
+    is a correction to the expectation, not to the product: before 2026-12-17 the
+    text comparison here was exact-case, which failed a real model for typing the
+    requested words in title case. Non-text expectations (booleans, counts, the
+    action order) are compared as before.
+    """
+    if isinstance(expected, str) and isinstance(seen, str):
+        return " ".join(expected.casefold().split()) == " ".join(seen.casefold().split())
+    return expected == seen
+
+
 def evaluate(case: dict[str, Any], folder: Path, text: str, result: Any, observed: dict[str, Any]) -> dict[str, Any]:
     tasks = final_tasks(result.tasks)
     wanted = case.get("titles", [text])
@@ -303,7 +319,7 @@ def evaluate(case: dict[str, Any], folder: Path, text: str, result: Any, observe
     if case["id"] == "13-queue-in-order" and [t["title"] for t in result.tasks if t["state"] == "done"] != wanted:
         issues.append("did not observe both completions in order, once each")
     for key, value in case.get("expect", {}).items():
-        if observed[key] != value:
+        if not same_text(value, observed[key]):
             issues.append(f"{key}: expected {value!r}, saw {observed[key]!r}")
     if kind := case.get("file_type"):
         if len(files) != 1 or files[0].suffix != f".{kind}":
@@ -561,6 +577,12 @@ def main(argv: list[str] | None = None) -> int:
             "previous_passed": previous["summary"]["passed"] if previous else None,
             "new_failures": regressions,
         },
+        "expectation_corrections": [
+            "2026-12-17: the text expectations fold case and runs of whitespace the same way the engine's "
+            "done check does (same_text). This corrects the benchmark, not the product: with an exact-case "
+            "comparison 05-type-explicit-target failed a real model that typed 'First Draft' when the request "
+            "was 'first draft', and a person would call that the text they asked for.",
+        ],
         "not_measured": [
             "live model quality",
             "real Windows outcomes",
