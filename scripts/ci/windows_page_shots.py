@@ -47,39 +47,109 @@ def write(path: Path, text: str) -> Path:
     return path
 
 
+BROWSER_CLASSES = ("Chrome_WidgetWin_1", "MozillaWindowClass")
+
+
+def _user32() -> Any:
+    """user32 with the argument types set, so a 64-bit handle cannot overflow."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    return user32
+
+
+def _window_callback(fn: Any) -> Any:
+    import ctypes
+    from ctypes import wintypes
+
+    prototype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+    return prototype(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(fn)
+
+
+def _window_text(user32: Any, hwnd: Any) -> str:
+    import ctypes
+
+    length = int(user32.GetWindowTextLengthW(hwnd))
+    if length <= 0:
+        return ""
+    buffer = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buffer, length + 1)
+    return buffer.value
+
+
 def hide_foreign_windows(keep: tuple[str, ...] = ()) -> list[str]:
     """Minimise every window this run did not open, before the shutter.
 
     A frame that shows the runner's own console advertises the machine that took
     the photo, which is the one thing a real capture must never do. Only the
     windows the product opened - and the pill - may be in frame.
-    """
-    import ctypes
-    from ctypes import wintypes
 
-    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    An empty keep list minimises nothing. A lookup that failed would otherwise
+    empty the whole desktop, and an empty desktop is a frame that lies about the
+    product: a bad frame is better than a false one.
+    """
+    words = [word for word in keep if word]
+    if not words:
+        return []
+    user32 = _user32()
     sw_minimize = 6
     hidden: list[str] = []
-    prototype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
-    callback_type = prototype(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
 
     def callback(hwnd: Any, _param: Any) -> bool:
         if not user32.IsWindowVisible(hwnd):
             return True
-        length = int(user32.GetWindowTextLengthW(hwnd))
-        if length <= 0:
+        title = _window_text(user32, hwnd)
+        if not title:
             return True
-        buffer = ctypes.create_unicode_buffer(length + 1)
-        user32.GetWindowTextW(hwnd, buffer, length + 1)
-        title = buffer.value
-        if any(word.lower() in title.lower() for word in keep if word):
+        if any(word.lower() in title.lower() for word in words):
             return True
         user32.ShowWindow(hwnd, sw_minimize)
         hidden.append(title)
         return True
 
-    user32.EnumWindows(callback_type(callback), 0)
+    user32.EnumWindows(_window_callback(callback), 0)
     return hidden
+
+
+def browser_window(timeout: float = 20.0) -> str:
+    """The title of the browser window that is on screen, found by window class.
+
+    The actor's title lookup runs once, three seconds after the launch, and a
+    browser can appear later than that: Chrome starts, hands off to an existing
+    process, and paints after. So the window is found the way Windows names it,
+    by the class Chrome and Edge both register, and the search is allowed to take
+    longer than one look.
+    """
+    user32 = _user32()
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        found: list[str] = []
+
+        def callback(hwnd: Any, _param: Any) -> bool:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            import ctypes
+
+            buffer = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, buffer, 256)
+            if buffer.value not in BROWSER_CLASSES:
+                return True
+            title = _window_text(user32, hwnd)
+            if title:
+                found.append(title)
+            return True
+
+        user32.EnumWindows(_window_callback(callback), 0)
+        if found:
+            return found[0]
+        time.sleep(0.5)
+    return ""
 
 
 def capture(out: Path, name: str, keep: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -220,10 +290,14 @@ def element_tree_console(out: Path) -> dict[str, Any]:
     if not ok:
         shot.update({"saved": False, "bytes": 0, "why": f"the element dump failed: {text.read_text()[:300]}"})
         return shot
+    # A console of its own, made by CreateProcess rather than by `start`: start
+    # re-parses the quoting, and the path it was handed came out as
+    # "The filename, directory name, or volume label syntax is incorrect."
     proc = subprocess.Popen(  # noqa: S603 - fixed command, fixed arguments
-        ["cmd.exe", "/c", "start", "", "cmd.exe", "/k", f'type "{text}" & pause'],
+        ["cmd.exe", "/k", f'type "{text}"'],
         close_fds=True,
         cwd=str(ROOT),
+        creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
     )
     time.sleep(6.0)
     shot.update(capture(out, "shot-06-element-tree.png", keep=("cmd.exe", "Administrator:")))
@@ -321,6 +395,14 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), "chrome", out, live))
+        # The actor looks for the window once, three seconds in, and a browser can
+        # appear after that. Find it the way Windows names it before the shutter,
+        # or the frame is of whatever happened to be on the desktop.
+        if not searched["window"]:
+            late = browser_window()
+            if late:
+                searched["window"] = late
+                searched["notes"].append(f"window found by class after the drive: {late!r}")
         report.append(f"searching: {searched}")
         hero = capture(out, "shot-05-hero.png", keep=(searched["window"], "Drishti"))
         hero.update(
