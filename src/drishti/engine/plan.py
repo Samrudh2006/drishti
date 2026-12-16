@@ -42,7 +42,7 @@ def enabled(config: Any) -> bool:
 
 
 def known_verbs() -> set[str]:
-    from vendored.commands import VERBS
+    from drishti.engine.commands import VERBS
 
     return set(VERBS)
 

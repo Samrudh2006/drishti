@@ -102,7 +102,7 @@ def test_gemini_thinking_choice_matches(model: str) -> None:
 
 
 def test_coordinate_space_matches() -> None:
-    from vendored.commands import model_space
+    from drishti.engine.commands import model_space
 
     for model in ("qwen3-vl:8b", "gemini-2.5-flash", "gpt-6", "qwen2.5-vl-72b"):
         assert ours_openai.coordinate_space(model) == model_space(model)

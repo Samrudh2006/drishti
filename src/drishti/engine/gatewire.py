@@ -16,7 +16,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from vendored.commands import describe_command
+from drishti.engine.commands import describe_command
 from vendored.safety.gate import MODIFIER_KEYS, SafetyGate
 
 __all__ = ["ClientGate", "reported_keys"]
