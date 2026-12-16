@@ -265,13 +265,13 @@ def test_the_typing_into_scenario_runs_the_phrase_that_used_to_misroute() -> Non
     assert '"typing-into"' in source
     assert '"type hello into Notepad",' in source
     assert 'type "hello"' in source
-    # It is not in the workflow's matrix yet on purpose: the frames job has a state
-    # leak between scenarios (one LivePill built outside the loop, so the pill's
-    # ticks carry another scenario's lines), and a hero frame taken on top of that
-    # would show the wrong task. The scenario goes into the matrix when the fix
-    # lands, not before.
+    # It is in the workflow's matrix now that the per-frame state leak is fixed: the
+    # frames job used to share one LivePill across scenarios, so the pill's ticks
+    # carried another scenario's lines and a hero frame could show the wrong task.
+    # The assertion below is the reverse of what it was, and it moves in the same
+    # commit as the matrix line so the two can never disagree.
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/windows-engine.yml").read_text(encoding="utf-8")
-    assert "typing-into" not in workflow, "do not run this scenario until the per-frame state leak is fixed"
+    assert "typing-into" in workflow, "the scenario must run once its leak is fixed"
 
 
 def _session_module():
