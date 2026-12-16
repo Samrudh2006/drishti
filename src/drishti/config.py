@@ -283,7 +283,7 @@ class Config:
     # ChatGPT plan (provider "chatgpt:"): runs the user's own Codex CLI. Off
     # unless that provider is picked. "" = find a trusted `codex` in the usual
     # install folders, then absolute PATH folders; else an absolute path. Never
-    # installed or downloaded by Freefall, and never set by ./drishti.toml.
+    # installed or downloaded by the app, and never set by ./drishti.toml.
     codex_bin: str = ""
     codex_effort: str = "low"  # reasoning effort per planner turn; "" = the model's default
 
@@ -301,7 +301,7 @@ class Config:
     runs_dir: str = "runs"
     log_sessions: bool = False  # serve: write one JSONL timing log per app session to runs_dir
     data_dir: str = str(Path.home() / ".drishti")
-    # Per-app notes (data_dir/app-notes.json, `freefall notes`): sent to the
+    # Per-app notes (data_dir/app-notes.json, `drishti notes`): sent to the
     # model only for the app they are written for. False: never sent. A
     # client can turn them off per session (session.create `app_notes: false`).
     app_notes: bool = True

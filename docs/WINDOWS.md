@@ -4,9 +4,9 @@ A local screen-and-voice agent: you talk or type, it sees the screen and clicks,
 types and navigates for you, and it builds files directly when the result is a
 file rather than an app state.
 
-Engine: freefall (MIT), vendored at `027b9aa6bb`, with its official Windows
-client. Our layer sits on top: task splitter, file builder, speech backends,
-free-model list, command line. Attribution in `NOTICE`.
+Engine: the upstream project this began as (MIT), vendored at `027b9aa6bb`, with
+its official Windows client. Our layer sits on top: task splitter, file builder,
+speech backends, free-model list, command line. Attribution in `docs/ATTRIBUTION.md`.
 
 ## Install, once
 
@@ -16,7 +16,7 @@ free-model list, command line. Attribution in `NOTICE`.
 
 `install.bat` creates `.venv`, installs Drishti and the vendored engine, adds
 multilingual speech support, downloads the official Windows client MSI
-(`Freefall-windows-x64.msi`, v0.2.0), **checks its SHA-256 against the published
+(the upstream project's v0.2.0 build), **checks its SHA-256 against the published
 one before installing**, and runs `drishti doctor` at the end. No Rust toolchain
 is needed.
 
@@ -124,6 +124,6 @@ which is not where any latency comes from - capture and encode in the client are
    That works; it just cannot tell "a cursor blinked" from "a dialog opened".
 2. Background input and DXGI capture are in the Rust client and unverified from
    our side: no command from this brain has reached that client on Windows.
-3. The measurement that matters is the engine's own: `python -m freefall bench
+3. The measurement that matters is the engine's own: `python -m vendored bench
    capture` and `bench live`, run on his machine. Nothing here quotes a number
    from a README.

@@ -6,6 +6,7 @@ loop: ours does not yet implement the hooks the server's session brain needs, an
 listing them here is more useful than pretending they are done.
 
 `choice` is the string a command line or a config carries: "", "freefall", "vendored"
+("freefall" is kept because a saved config may carry it; it means the vendored engine)
 for the default; "ours" for our own loop.
 """
 

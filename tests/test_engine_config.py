@@ -514,9 +514,9 @@ def test_a_setting_that_cannot_work_is_refused_by_name(
 
 def test_a_model_drives_drishti_only_with_eyes_and_tools() -> None:
     mod = cat_mod()
-    assert mod.Model("m", "m", vision=True, tools=True).drives_freefall() is True
-    assert mod.Model("m", "m", vision=True, tools=False).drives_freefall() is False
-    assert mod.Model("m", "m", vision=False, tools=True).drives_freefall() is False
+    assert mod.Model("m", "m", vision=True, tools=True).drives_drishti() is True
+    assert mod.Model("m", "m", vision=True, tools=False).drives_drishti() is False
+    assert mod.Model("m", "m", vision=False, tools=True).drives_drishti() is False
 
 
 def test_a_catalog_reads_its_date_and_filters() -> None:

@@ -31,7 +31,7 @@ About 1,600 lines in this repository under `src/drishti/client/`, no separate cr
 4. **UIA tree** (windows-latest runner). Same fixture: a button, a text field, a password field. Assert all three are found, the password value is never read, and boxes are physical pixels at 150% scaling.
 5. **Drive input** (windows-latest runner). Type into the fixture field, read it back through UIA.
 6. **Background input** (windows-latest runner, best effort). Invoke the fixture button with the window unfocused; assert the click landed and the foreground window never changed. Most likely to need the real machine; will be labelled so.
-7. **Swap** (his machine). `drishti run --client ours` beside `--client freefall`, same brain, same three tasks; compare steps and failures. Only then does ours become the default.
+7. **Swap** (his machine). `drishti run --client ours` beside the upstream client, same brain, same three tasks; compare steps and failures. Only then does ours become the default.
 
 ## What stays unprovable from here
 

@@ -32,12 +32,12 @@ echo Installing the multilingual speech model support ...
 python -m pip install faster-whisper --quiet
 
 echo.
-echo Windows engine: Freefall client
+echo Windows client: the upstream one, pinned and hash-checked
 set "MSI=%TEMP%\Freefall-windows-x64.msi"
 set "WANT=2ffaef857ce97a0719af6f79349a1a11cac9f1d2ec482842788fdda46cc37ab4"
 where freefall-windows >nul 2>nul
 if not errorlevel 1 (
-  echo Already installed: freefall-windows is on PATH.
+  echo Already installed: the Windows client is on PATH.
   goto engine_done
 )
 echo Downloading the official Windows client ...

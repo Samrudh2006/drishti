@@ -42,7 +42,7 @@ ROWS: list[tuple[str, list[tuple[str, str, str, tuple[str, ...]]]]] = [
         [
             ("Intent gate", "instruction, question, aside, dictation", "solid", ("intent.py",)),
             ("Two lanes", "audio and action never block", "solid", ("lanes.py", "scheduler.py")),
-            ("Brain", "freefall hub, session, task store (MIT)", "solid", ("tasks.py", "session_build.py")),
+            ("Brain", "upstream hub, session, task store (MIT)", "solid", ("tasks.py", "session_build.py")),
             ("Model choice", "free models first, no paid fallback", "solid", ("free_models.py",)),
         ],
     ),

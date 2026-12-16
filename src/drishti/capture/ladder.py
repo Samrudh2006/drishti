@@ -56,7 +56,7 @@ class FrameStats:
 
 @runtime_checkable
 class Display(Protocol):
-    """The slice of a display geometry a rung needs (freefall's DisplayGeometry)."""
+    """The slice of a display geometry a rung needs (the vendored DisplayGeometry)."""
 
     x: float
     y: float

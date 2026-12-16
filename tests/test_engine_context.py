@@ -215,7 +215,7 @@ def test_without_drawing_the_drawing_section_is_gone() -> None:
 
 
 def test_the_model_never_reads_the_upstream_product_name() -> None:
-    """The prompt is what a model reads, and it said Freefall. That is the
+    """The prompt is what a model reads, and it used to say the upstream name. That is the
     upstream product, not ours."""
     mod = prompt_mod()
     assert "Freefall" not in mod.system_prompt()
