@@ -238,3 +238,24 @@ def test_a_file_with_windows_line_endings_is_edited_without_changing_them(tmp_pa
         assert line in on_disk, f"the diff claims a line the file does not have: {line!r}"
     codetool.undo(edit)
     assert path.read_bytes() == original
+
+
+def test_a_two_line_search_finds_text_in_a_file_with_windows_line_endings(tmp_path: Path) -> None:
+    """The instruction says \\n; the file holds \\r\\n. The text is still on disk.
+
+    Four edit-tool failures on Windows were this: the search compared the
+    instruction's line endings against the file's, found nothing, and reported text
+    that the disk plainly had as missing. Linux was green because Linux files are
+    \\n, which is why it took a runner to see it.
+    """
+    path = tmp_path / "app.py"
+    path.write_bytes(b"def total(xs):\r\n    return sum(xs)\r\n")
+    request = codetool.EditRequest(path=path, old="def total(xs):\n    return sum(xs):", new="x")
+    with pytest.raises(codetool.EditRefused):
+        codetool.apply(request)  # the new text is not the old one: still refused
+    request = codetool.EditRequest(
+        path=path, old="def total(xs):\n    return sum(xs)", new="def total(xs):\n    return sum(xs) or 0"
+    )
+    edit = codetool.apply(request)
+    assert path.read_bytes() == b"def total(xs):\r\n    return sum(xs) or 0\r\n"
+    assert "\r\n" in edit.diff
