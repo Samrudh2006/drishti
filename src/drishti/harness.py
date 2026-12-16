@@ -212,6 +212,9 @@ class Harness:
                         "ok": ok,
                         "at": time.time(),
                         "observed": observed,
+                        # The brain reports a refusal's words from here; without
+                        # it every refusal reads as "no acknowledgement".
+                        **({"error": observed["error"]} if not ok and "error" in observed else {}),
                     }
                 ]
             },

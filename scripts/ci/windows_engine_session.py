@@ -26,6 +26,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 from io import BytesIO
 from pathlib import Path
@@ -111,6 +112,65 @@ def spawn(
     return proc, handle
 
 
+RECORD_FPS = 4.0
+
+
+def record_desktop(stop: Any, out_dir: Path, fps: float = RECORD_FPS) -> int:
+    """Capture the real desktop until `stop` is set. Returns how many frames.
+
+    Every frame is a capture of the screen, so the clip is a recording of the run
+    rather than a slideshow of chosen stills. Muted by construction: there is no
+    audio to carry.
+    """
+    from PIL import ImageGrab
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    count = 0
+    while not stop.is_set():
+        started = time.monotonic()
+        try:
+            ImageGrab.grab().convert("RGB").save(out_dir / f"rec-{count + 1:04d}.png", format="PNG")
+            count += 1
+        except Exception:
+            pass
+        time.sleep(max(0.0, (1.0 / fps) - (time.monotonic() - started)))
+    return count
+
+
+def encode_video(frames_dir: Path, out: Path, fps: float = RECORD_FPS) -> dict[str, object]:
+    """Encode the recorded frames to a muted mp4, cropped to the window if there is one."""
+    import shutil
+
+    frames = sorted(frames_dir.glob("rec-*.png"))
+    if not frames:
+        return {"video": False, "reason": "no frames were recorded"}
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"video": False, "reason": "ffmpeg is not installed on this machine"}
+    command = [
+        ffmpeg,
+        "-y",
+        "-loglevel",
+        "error",
+        "-framerate",
+        str(fps),
+        "-i",
+        str(frames_dir / "rec-%04d.png"),
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-an",
+        "-movflags",
+        "+faststart",
+        str(out),
+    ]
+    done = subprocess.run(command, capture_output=True, text=True)  # noqa: S603 - fixed argv
+    if done.returncode != 0:
+        return {"video": False, "reason": done.stderr.strip()[-300:]}
+    return {"video": True, "file": out.name, "frames": len(frames), "fps": fps, "bytes": out.stat().st_size}
+
+
 def save_frame(jpeg: bytes, path: Path) -> bool:
     """Write the frame to `path` as PNG. False when it came out blank.
 
@@ -152,6 +212,24 @@ def crop_to(jpeg: bytes, rect: tuple[int, int, int, int], path: Path) -> dict[st
         return {"cropped": False, "reason": "the window is outside the captured frame"}
     image.crop((left, top, right, bottom)).save(path, format="PNG")
     return {"cropped": True, "file": path.name, "size": [right - left, bottom - top]}
+
+
+def crop_recording(rec_dir: Path, rect: tuple[int, int, int, int]) -> int:
+    """Crop every recorded frame to the window rectangle, in place."""
+    from PIL import Image
+
+    cropped = 0
+    for path in sorted(rec_dir.glob("rec-*.png")):
+        with Image.open(path) as image:
+            left = max(0, rect[0])
+            top = max(0, rect[1])
+            right = min(image.width, rect[2])
+            bottom = min(image.height, rect[3])
+            if right - left < 10 or bottom - top < 10:
+                return cropped
+            image.crop((left, top, right, bottom)).save(path, format="PNG")
+            cropped += 1
+    return cropped
 
 
 def start_brain(
@@ -247,6 +325,13 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     await harness.open()
     seen["session"] = harness.result.session
 
+    # A recording of the run, not a slideshow: the desktop is captured while the
+    # flow happens, and the frames are encoded afterwards.
+    stop = threading.Event()
+    rec_dir = (frames_dir or Path(".")) / "recording"
+    recorder = threading.Thread(target=record_desktop, args=(stop, rec_dir), daemon=True)
+    recorder.start()
+
     frame = capture_desktop()
     saved: list[str] = []
     blank: list[str] = []
@@ -274,6 +359,7 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     # One more frame after the task, at full resolution: this is the one that
     # shows what the run did, and it is cropped to the window the actor used.
     seen["window"] = getattr(actor, "title", "")
+    seen["notes"] = list(getattr(actor, "notes", []) or [])
     if actor is not None:
         # What the window holds after the run: the run proves itself here rather
         # than leaving an empty box to be noticed in a picture.
@@ -292,6 +378,20 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
         if rect is not None:
             crop = crop_to(after, rect, frames_dir / "window.png")
             seen["window_crop"] = {"rect": rect, **crop}
+            if crop.get("cropped"):
+                saved.append("window.png")
+        # The clip is cropped to the same window, so the band on the page shows
+        # the app and not the runner's console.
+        if rect is not None:
+            crop_recording(rec_dir, rect)
+        seen["video"] = encode_video(rec_dir, frames_dir / "run.mp4")
+        if seen["video"].get("video"):
+            # The clip is the artifact; the frames it was made from are not
+            # worth uploading twice.
+            for leftover in rec_dir.glob("rec-*.png"):
+                leftover.unlink(missing_ok=True)
+    stop.set()
+    recorder.join(timeout=5)
     await harness.close()
     seen["events"] = [title for title in result.done_titles]
     seen["states"] = result.states
@@ -347,7 +447,15 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"tasks done: {seen['events']}")
             lines.append(f"lines that reached the client: {seen.get('commands', [])}")
             lines.append(f"frames saved: {seen.get('saved_frames', [])}")
+            poster = "frame-after-task.png" if "frame-after-task.png" in str(seen.get("saved_frames", [])) else ""
+            if "frame-after-task.png" in seen.get("saved_frames", []):
+                poster = "frames/frame-after-task.png"
+            elif "window.png" in seen.get("saved_frames", []):
+                poster = "frames/window.png"
+            lines.append(f"poster: {poster}")
+            lines.append(f"video: {seen.get('video', {})}")
             lines.append(f"window: {seen.get('window', '')} crop: {seen.get('window_crop', {})}")
+            lines.append(f"actor notes: {seen.get('notes', [])}")
             lines.append(f"window text after the task: {seen.get('window_text')!r}")
             lines.append(f"task errors: {seen.get('errors', [])}")
             if seen.get("blank_frames"):

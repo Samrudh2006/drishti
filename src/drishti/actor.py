@@ -105,6 +105,8 @@ class DesktopActor:
         self.window: int = 0  # the window this actor opened or focused
         self.title: str = ""
         self.exe: str = ""  # the app it launched, for a window that shows up later
+        self.notes: list[str] = []  # what happened, in order, for the report
+        self.candidates: tuple[str, ...] = ()  # window images to look for
         self._make_dpi_aware()
 
     # -- the verbs ----------------------------------------------------------
@@ -119,7 +121,7 @@ class DesktopActor:
         if verb == "open":
             target = rest.strip().strip('"')
             self._open(target)
-            return {"via": "harness-actor", "did": f"open {target}", "window": self.title}
+            return {"via": "harness-actor", "did": f"open {target}", "window": self.title, "notes": self.notes}
         if verb == "type":
             text = rest.strip().strip('"')
             typed = self._type(text)
@@ -171,13 +173,26 @@ class DesktopActor:
         name = name.strip()
         exe = EXECUTABLES.get(name.lower(), name)
         argv = [exe] + ([argument.strip()] if argument.strip() else [])
+        self.candidates = (exe.lower(),)
         existing = self._window_of(exe)
         if existing:
             self.window = existing
             self.title = self._title(existing)
             self._focus(existing)
             return
-        subprocess.Popen(argv, close_fds=True)  # noqa: S603 - a fixed name or the plan's own text
+        try:
+            subprocess.Popen(argv, close_fds=True)  # noqa: S603 - a fixed name or the plan's own text
+            self.notes.append(f"launched {' '.join(argv)}")
+        except FileNotFoundError:
+            # Chrome is not on PATH on a fresh runner; Edge is. A URL opens in
+            # whichever browser the machine actually has.
+            fallback = "msedge.exe" if argument.strip() else ""
+            if not fallback:
+                raise WindowsRefused(f"{exe} is not on this machine") from None
+            self.notes.append(f"{exe} is not on this machine, trying {fallback}")
+            subprocess.Popen([fallback, argument.strip()], close_fds=True)  # noqa: S603
+            exe = fallback
+            self.candidates = (fallback.lower(),)
         self.exe = exe
         # Acknowledge when the app is launched, not when its window appears: a
         # browser can take longer to paint than a client waits for an ack, and a
@@ -186,9 +201,11 @@ class DesktopActor:
         while time.monotonic() < deadline:
             time.sleep(0.25)
             if self._resolve_window():
+                self.notes.append(f"window appeared: {self.title!r}")
                 self._focus(self.window)
                 time.sleep(0.3)  # let the window paint before the next frame
                 return
+        self.notes.append("no window yet after 3s; it is looked for again before the crop")
 
     def _type(self, text: str) -> int:
         """Type text as unicode key events, then check Windows took every one."""
@@ -241,7 +258,11 @@ class DesktopActor:
             return True
         if not self.exe:
             return False
-        found = self._window_of(self.exe)
+        found = 0
+        for image in self.candidates or (self.exe,):
+            found = self._window_of(image)
+            if found:
+                break
         if not found:
             return False
         self.window = found

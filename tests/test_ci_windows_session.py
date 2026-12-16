@@ -206,3 +206,46 @@ def test_the_failure_scenario_checks_the_reason_not_just_the_outcome() -> None:
     source = (ROOT / "scripts" / "ci" / "windows_engine_session.py").read_text(encoding="utf-8")
     assert "failed without naming the missing app" in source
     assert "nosuchapp" in source
+
+
+def test_the_recording_is_encoded_to_a_muted_clip(tmp_path: Path) -> None:
+    """The clip is a recording of real frames, encoded; no audio track at all."""
+    import shutil
+
+    from PIL import Image
+
+    ci = load()
+    frames = tmp_path / "recording"
+    frames.mkdir()
+    for index in range(8):
+        Image.new("RGB", (320, 200), (index * 20 % 255, 40, 90)).save(frames / f"rec-{index + 1:04d}.png", "PNG")
+
+    if not shutil.which("ffmpeg"):
+        result = ci.encode_video(frames, tmp_path / "run.mp4")
+        assert result["video"] is False and "ffmpeg" in str(result["reason"])
+        return
+
+    result = ci.encode_video(frames, tmp_path / "run.mp4")
+    assert result["video"] is True, result
+    assert (tmp_path / "run.mp4").stat().st_size > 0
+    assert result["frames"] == 8
+
+
+def test_a_recording_with_no_frames_says_so(tmp_path: Path) -> None:
+    ci = load()
+    result = ci.encode_video(tmp_path / "empty", tmp_path / "run.mp4")
+    assert result["video"] is False
+    assert "no frames" in str(result["reason"])
+
+
+def test_the_recording_is_cropped_to_the_window(tmp_path: Path) -> None:
+    from PIL import Image
+
+    ci = load()
+    frames = tmp_path / "recording"
+    frames.mkdir()
+    for index in range(3):
+        Image.new("RGB", (400, 300), (10, 10, 10)).save(frames / f"rec-{index + 1:04d}.png", "PNG")
+    assert ci.crop_recording(frames, (100, 50, 300, 250)) == 3
+    with Image.open(frames / "rec-0001.png") as image:
+        assert image.size == (200, 200)
