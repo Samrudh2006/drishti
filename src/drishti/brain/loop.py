@@ -39,7 +39,7 @@ from drishti.engine.commands import (
 )
 from drishti.decide import base as dq
 from drishti.decide.base import Decider
-from vendored.open_links import SCHEME
+from drishti.open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
 from drishti.redact import error_text
 from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
@@ -47,7 +47,7 @@ from vendored.safety.killswitch import KillSwitch
 from drishti.engine.tasks import TaskStore
 from vendored.telemetry import Telemetry
 from drishti.engine.types import Frame
-from vendored.platforms import resolve_platform
+from drishti.platforms import resolve_platform
 from drishti.brain.prompt import build_context, system_prompt
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)

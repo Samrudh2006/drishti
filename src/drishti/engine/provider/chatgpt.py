@@ -51,7 +51,7 @@ from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 from vendored import __version__
 from drishti.engine.keys import platform_now
 from drishti.engine.types import Frame, Message, ToolSpec
-from vendored.platforms import PLATFORM_NAMES
+from drishti.platforms import PLATFORM_NAMES
 
 from .base import ProviderError, StreamTiming
 

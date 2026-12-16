@@ -26,7 +26,7 @@ from drishti.brain import BrainConfig
 from drishti.brain.prompt import BACKGROUND_HINT
 from drishti.engine.commands import PIXELS
 from drishti.config import split_spec
-from vendored.platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
+from drishti.platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from drishti.capture.ring import FrameRing
 from drishti.clock import SessionClock
 from drishti.engine.commands import MAX_TYPE_CHARS, quote

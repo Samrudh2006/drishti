@@ -622,7 +622,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"  {name:<17} {status:<14} {why}")
     try:
         from drishti.capture.displays import cursor_position, list_displays
-        from vendored.platforms import local_platform
+        from drishti.platforms import local_platform
 
         print("\nDisplays:")
         # The displays listed here are this machine's own, so this is the one place

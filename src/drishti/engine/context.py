@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 
 from drishti.engine.commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
-from vendored.platforms import PLATFORM_NAMES, resolve_platform
+from drishti.platforms import PLATFORM_NAMES, resolve_platform
 from drishti.engine.types import Frame
 
 # Sequences in a user's note that could pass for prompt structure: code fences,

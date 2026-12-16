@@ -17,8 +17,8 @@ from typing import Any
 
 import pytest
 
-PLATFORMS = os.environ.get("DRISHTI_PLATFORMS_MODULE", "vendored.platforms")
-LINKS = os.environ.get("DRISHTI_LINKS_MODULE", "vendored.open_links")
+PLATFORMS = os.environ.get("DRISHTI_PLATFORMS_MODULE", "drishti.platforms")
+LINKS = os.environ.get("DRISHTI_LINKS_MODULE", "drishti.open_links")
 
 
 def plats() -> Any:

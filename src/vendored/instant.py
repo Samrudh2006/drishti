@@ -33,10 +33,10 @@ import re
 from dataclasses import dataclass
 
 from drishti.engine.keys import parse_combo
-from .platforms import resolve_platform
+from drishti.platforms import resolve_platform
 from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from drishti.engine.commands import MAX_OPEN_CHARS as MAX_LINK_CHARS
-from .open_links import instant_link, link_error
+from drishti.open_links import instant_link, link_error
 
 REPEAT_WINDOW_S = 15.0
 NOTCH_PX = 120  # one scroll notch: 3 lines of 40 px in screenshot space

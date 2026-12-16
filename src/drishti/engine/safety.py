@@ -38,7 +38,7 @@ from typing import Any, Awaitable, Callable, Iterable, Sequence
 from drishti.decide import base as q
 from drishti.decide.base import Answer, Decider, MalformedDecision
 from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
-from vendored.platforms import resolve_platform
+from drishti.platforms import resolve_platform
 
 from . import gate_rules as rules
 from .commands import (

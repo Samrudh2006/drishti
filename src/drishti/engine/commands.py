@@ -29,7 +29,7 @@ from typing import Any, Union
 
 from drishti import draw
 from drishti.engine.keys import MODIFIERS, normalize_key, parse_combo
-from vendored.open_links import link_error
+from drishti.open_links import link_error
 
 # ----------------------------------------------------------------- the surface
 # The drawing module owns its own verbs and aliases; this module only needs to
