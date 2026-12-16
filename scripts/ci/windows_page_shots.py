@@ -752,6 +752,11 @@ async def drive(
         await asyncio.sleep(1.0)
         result = harness.result
         return {
+            "refused": sum(
+                1
+                for item in result.errors
+                if "not sent, waiting for approval" in str(item.get("message", ""))
+            ),
             "states": result.states,
             "lines": [str(command.get("line", "")) for command in result.commands],
             "steps": result.steps,
@@ -828,6 +833,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         report.append(f"typing: {typed}")
+        report.append(f"plan refusals in the typing scenario: {typed.get('refused', 0)}")
         shots.append(
             {
                 **capture(out, "shot-01-notepad-typing.png", keep=(typed["window"], "Drishti")),
