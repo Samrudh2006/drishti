@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from ..brain.loop import RunResult
-from ..clock import ActionTiming
-from ..tasks.routines import Routine
-from .dispatch import recoverable
+from typing import Any
+
+from vendored.brain.loop import RunResult
+from vendored.clock import ActionTiming
+from vendored.tasks.routines import Routine
+from vendored.server.dispatch import recoverable
 
 
 def _key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
-def catalog(data: dict) -> dict[str, Routine]:
+def catalog(data: dict[str, Any]) -> dict[str, Routine]:
     rows = data.get("routines")
     if not isinstance(rows, list) or len(rows) > 32:
         raise ValueError("invalid routine list")
@@ -40,7 +42,7 @@ def match(routines: dict[str, Routine], text: str, *, exact: bool = False) -> Ro
     return routines.get(name.removesuffix("."))
 
 
-async def replay(brain, routine: Routine) -> RunResult | None:
+async def replay(brain: Any, routine: Routine) -> RunResult | None:
     """None means the planner can take over. Never retry a possibly posted action."""
     session = brain.executor.s
     brain.task = routine.request
@@ -83,7 +85,7 @@ async def replay(brain, routine: Routine) -> RunResult | None:
     return result
 
 
-def handoff(brain, routine: Routine) -> str:
+def handoff(brain: Any, routine: Routine) -> str:
     completed = sum(not t.extra.get("error") for t in brain.timings)
     step = routine.steps[completed]
     label = f" Next target (untrusted app text): {step.role} {step.label!r}." if step.label else ""

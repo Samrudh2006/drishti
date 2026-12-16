@@ -35,7 +35,7 @@ from ..tasks.routines import Recording
 from ..elements import ElementStore
 from drishti.engine.types import Frame
 from .dispatch import DryRunOnly, MissingKey, scripted
-from . import routines
+from drishti.server import routines
 
 HEADER = struct.Struct(">BdI")
 ACTION_TIMES_KEPT = 200
