@@ -36,7 +36,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:  # the command classes import this module, so only for the checker
+    from drishti.engine.commands import Command, Rejected
 
 # Verbs the model writes. `highlight` stays its own verb (an older client
 # draws it); `box` is the same shape.
@@ -108,15 +111,18 @@ COLORS = (
     "white",
     "black",
 )
-_ID = re.compile(r"[A-Za-z0-9_-]{1,24}")
+draw_id = re.compile(r"[A-Za-z0-9_-]{1,24}")
 _HEX = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 _ICON = re.compile(r"[a-z0-9.]{1,48}")
 # Icons a drawing may not wear: they would pass a mark off as the system's.
 REFUSED_ICONS = ("apple.logo", "applelogo")
 # A colour's alpha (#RRGGBBAA) is at least this: no near-invisible marks.
 MIN_ALPHA = 0x40
-# Text that asks the user for a credential: Freefall never asks on screen
-# (a drawing that did could pass for a system prompt). Mirror: DrawParser.asksForSecret.
+# Text that asks the user for a credential: Drishti never asks on screen
+# (a drawing that did could pass for a system prompt). This is the only ask
+# matcher in the tree: the client is src/drishti/client/ and it asks nothing,
+# and clients/ is upstream Rust we are replacing, not a second place to keep
+# in step.
 _ASKS_SECRET = re.compile(
     r"\b(?:enter|type|give|send|share|tell|provide|paste|input|write|re-?enter|confirm|submit|say|read out|"
     r"what(?:'s| is))\b[^.\n]{0,30}?\b(?:password|passcode|passphrase|pin|"
@@ -192,7 +198,8 @@ def tokens(rest: str) -> list[str] | Bad:
     out: list[str] = []
     i = 0
     while True:
-        i = _SEP.match(rest, i).end()
+        sep = _SEP.match(rest, i)
+        i = sep.end() if sep is not None else i
         if i >= len(rest):
             return out
         m = _TOKEN.match(rest, i)
@@ -235,7 +242,7 @@ def _text(raw: str, verb: str) -> str | Bad:
         if len(text) > limit or not text.isprintable():
             return Bad(f"{verb} text must be 1-{limit} printable chars on one line")
     if asks_for_secret(text):
-        return Bad(f"{verb} text asks for a password or code: Freefall never asks for one on screen")
+        return Bad(f"{verb} text asks for a password or code: Drishti never asks for one on screen")
     return text
 
 
@@ -246,7 +253,7 @@ def _options(verb: str, opts: list[str]) -> dict[str, Any] | Bad:
         key = key.lower()
         if o.startswith("@") or key == "id" and eq:
             name = o[1:] if o.startswith("@") else value
-            if not _ID.fullmatch(name):
+            if not draw_id.fullmatch(name):
                 return Bad(f"bad id {o!r}: 1-24 letters, digits, - or _")
             out["id"] = name
         elif key == "keep" and not eq:
@@ -284,7 +291,17 @@ def _options(verb: str, opts: list[str]) -> dict[str, Any] | Bad:
     return out
 
 
-def parse(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bounds, size, elements, command_cls):
+def parse(
+    verb: str,
+    verb_word: str,
+    rest: str,
+    raw: str,
+    index: int,
+    in_bounds: Callable[[int, int], bool],
+    size: tuple[int | None, int | None],
+    elements: Any,
+    command_cls: Any,
+) -> Command | Rejected | None:
     """One draw line, or None for prose ("Label the field", "Step 1: open it").
 
     `in_bounds(x, y)`: the point is inside the screenshot. `size`: (width,
@@ -294,7 +311,7 @@ def parse(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bounds,
 
     prose_ok = verb_word[:1].isupper()
 
-    def bad(reason: str):
+    def bad(reason: str) -> Command | Rejected | None:
         return None if prose_ok else Rejected(raw=raw, reason=reason, index=index)
 
     if verb == "clear":
@@ -438,7 +455,7 @@ def parse(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bounds,
     if text is not None:
         args["text" if verb in NEEDS_TEXT else "label"] = text
     args.update(opts)
-    cmd = command_cls(kind, args, raw, index)
+    cmd: Command = command_cls(kind, args, raw, index)
     cmd.raw = format_line(cmd)
     if cmd.raw != raw:
         cmd.source = raw
@@ -449,7 +466,7 @@ def base_verb(verb: str) -> str:
     return verb[3:] if verb in ELEMENT_DRAW_VERBS else verb
 
 
-def format_line(cmd) -> str:
+def format_line(cmd: Command) -> str:
     """Canonical text of a draw line (what the client parses)."""
     from drishti.engine.commands import quote
 
@@ -492,7 +509,7 @@ def format_line(cmd) -> str:
     return " ".join(parts)
 
 
-def to_frame(cmd, width: int, height: int):
+def to_frame(cmd: Command, width: int, height: int) -> Command | Rejected:
     """A draw line written on the 0-1000 grid, in frame pixels. Places are
     scaled like clicks, sizes like inspect and a radius by the mean side.
     Reject lines whose endpoints, or ink whose whole path, collapse to a
@@ -535,13 +552,13 @@ def to_frame(cmd, width: int, height: int):
     return out
 
 
-def is_legacy(cmd) -> bool:
+def is_legacy(cmd: Command) -> bool:
     """True for the four v1 ink lines with nothing new on them: every client draws these."""
     keys = LEGACY_KEYS.get(cmd.verb)
     return keys is not None and set(cmd.args) <= keys
 
 
-def text_of(cmd) -> str:
+def text_of(cmd: Command) -> str:
     """The words a draw line shows (labels, cards, answers), for history and logs."""
     return cmd.args.get("text") or cmd.args.get("label") or ""
 
@@ -573,7 +590,7 @@ class DrawBudget:
         self.turn_count = 0
         self.turn_answers = 0
 
-    def check(self, cmd, now: float) -> str | None:
+    def check(self, cmd: Command, now: float) -> str | None:
         """None when the line may go out (and it is counted), else why not."""
         verb = base_verb(cmd.verb)
         if verb == "clear":
@@ -611,7 +628,7 @@ class DrawBudget:
         self.kept.clear()
         self.kept_anonymous = 0
 
-    def release(self, cmd) -> None:
+    def release(self, cmd: Command) -> None:
         """A kept line counted by `check` never stayed on screen (the gate or
         the client refused it): its kept slot is free again."""
         if not cmd.args.get("keep") or base_verb(cmd.verb) in ("clear", "erase"):

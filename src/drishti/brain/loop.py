@@ -20,7 +20,7 @@ from drishti.act.events import HeldState, OSEvent
 from drishti.act.executor import ExecResult
 from drishti.engine.mapping import Mapping
 from vendored.clock import ActionTiming, SessionClock
-from vendored import draw
+from drishti import draw
 from drishti.engine.commands import (
     GUIDE_VERBS,
     MAX_LABEL_CHARS,

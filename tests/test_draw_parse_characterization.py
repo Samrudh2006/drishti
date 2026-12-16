@@ -14,7 +14,7 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
-MODULE = "vendored.draw"
+MODULE = "drishti.draw"
 
 draw = importlib.import_module(MODULE)
 

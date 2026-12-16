@@ -25,7 +25,7 @@ from typing import Any
 
 from PIL import Image, ImageChops
 
-from vendored import draw  # still vendored: draw is the next package to port after live
+from drishti import draw
 from drishti.engine.commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
 from drishti.decide.base import Question
 from drishti.engine.types import Frame, ToolSpec

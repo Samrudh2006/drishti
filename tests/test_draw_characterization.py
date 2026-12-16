@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import pytest
 
-MODULE = "vendored.draw"
+MODULE = "drishti.draw"
 
 draw = importlib.import_module(MODULE)
 
@@ -42,10 +42,10 @@ def test_event_kinds_are_the_five_the_client_reports() -> None:
 
 
 def test_an_id_is_one_to_twenty_four_of_letters_digits_dash_underscore() -> None:
-    assert draw._ID.fullmatch("a" * 24) is not None
-    assert draw._ID.fullmatch("a" * 25) is None
-    assert draw._ID.fullmatch("my-box_2") is not None
-    assert draw._ID.fullmatch("has space") is None
+    assert draw.draw_id.fullmatch("a" * 24) is not None
+    assert draw.draw_id.fullmatch("a" * 25) is None
+    assert draw.draw_id.fullmatch("my-box_2") is not None
+    assert draw.draw_id.fullmatch("has space") is None
 
 
 @pytest.mark.parametrize(

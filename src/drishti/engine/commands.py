@@ -27,7 +27,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Union
 
-from vendored import draw
+from drishti import draw
 from drishti.engine.keys import MODIFIERS, normalize_key, parse_combo
 from vendored.open_links import link_error
 

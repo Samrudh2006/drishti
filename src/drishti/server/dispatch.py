@@ -9,7 +9,7 @@ from collections.abc import Callable
 from typing import Any, cast
 
 from PIL import Image
-from vendored import draw
+from drishti import draw
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import Executor, ExecResult
 from drishti.brain.loop import STOPPED_BEFORE_SEND, Brain

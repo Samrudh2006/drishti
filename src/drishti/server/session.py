@@ -16,7 +16,8 @@ from io import BytesIO
 
 from PIL import Image
 
-from vendored import draw, instant
+from drishti import draw
+from vendored import instant
 from drishti.app_notes import AppNotes
 from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
@@ -785,7 +786,7 @@ class Session:
         if (
             not isinstance(ids, list)
             or len(ids) > 32
-            or not all(isinstance(i, str) and draw._ID.fullmatch(i) for i in ids)
+            or not all(isinstance(i, str) and draw.draw_id.fullmatch(i) for i in ids)
         ):
             raise ValueError("invalid draw ids")
         if self.planning is not None:
