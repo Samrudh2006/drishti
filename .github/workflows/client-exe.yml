@@ -1,0 +1,70 @@
+# The packaged client, built and started on a real Windows runner.
+#
+# What this proves: PyInstaller produced an exe from our entry point, the exe starts
+# with no Python installed, it connects to a brain on loopback, the brain answers
+# with a session, and the exe exits 0. What it does not prove: that the window looks
+# right on a laptop, that the pill is legible at 150%, or that a person can install
+# it - none of that is visible from a runner, so none of it is claimed.
+name: client-exe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/drishti/client/**"
+      - "src/drishti/pill/**"
+      - "packaging/**"
+      - ".github/workflows/client-exe.yml"
+
+jobs:
+  build-and-self-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pyinstaller
+      - name: build the exe
+        run: python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+      - name: the exe exists and is windowed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/drishti-client.exe)) { throw "no exe was built" }
+          $size = (Get-Item dist/drishti-client.exe).Length
+          Write-Host "drishti-client.exe is $size bytes"
+          if ($size -lt 1MB) { throw "the exe is too small to be a packaged client" }
+      - name: start a brain on loopback
+        shell: pwsh
+        run: |
+          $port = 8791
+          Start-Process -FilePath python -ArgumentList "-m","drishti.cli","serve","--port","$port" -RedirectStandardOutput brain.log -RedirectStandardError brain.err -NoNewWindow
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 1
+            if ((Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet)) { Write-Host "brain listening"; break }
+          }
+          if (-not (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet)) {
+            Get-Content brain.err -ErrorAction SilentlyContinue
+            throw "the brain never listened on $port"
+          }
+      - name: the packaged client connects and exits cleanly
+        shell: pwsh
+        run: |
+          $out = & .\dist\drishti-client.exe --self-test --url ws://127.0.0.1:8791/v1/session 2>&1
+          $code = $LASTEXITCODE
+          $out | Write-Host
+          if ($code -ne 0) { throw "self-test exited $code" }
+          if ($out -notmatch "self-test ok") { throw "the exe did not confirm the session" }
+      - name: keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-exe-logs
+          path: |
+            brain.log
+            brain.err

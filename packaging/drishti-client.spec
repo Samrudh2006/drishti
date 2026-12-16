@@ -1,0 +1,63 @@
+# One exe, double-clicked. No pip, no WSL, no model download at install.
+#
+# The window is the product, so the build is windowed: a console subsystem binary
+# flashes a black box on launch and a person who sees that assumes something broke.
+#
+# What is bundled: our package (the client, the pill, the engine), the vendored
+# brain the client talks to only for its protocol types, and the runtime data the
+# pill draws with. Fonts come from C:/Windows/Fonts at run time, which every Windows
+# machine has, so nothing is shipped that Windows already owns.
+#
+# What is deliberately not bundled: any model weights. The brain is a separate
+# process; the exe connects to it over loopback.
+
+from pathlib import Path
+
+ROOT = Path(SPECPATH).parent
+
+a = Analysis(
+    [str(ROOT / "src" / "drishti" / "client" / "__main__.py")],
+    pathex=[str(ROOT / "src")],
+    binaries=[],
+    datas=[],
+    hiddenimports=[
+        "websockets",
+        "websockets.asyncio.client",
+        "PIL._tkinter_finder",
+        "drishti.pill.draw",
+        "drishti.pill.model",
+        "drishti.pill.palette",
+        "drishti.pill.theme",
+        "drishti.pill.win",
+        "drishti.pill.mark",
+        "drishti.pill.point",
+        "drishti.client.hotkey",
+        "drishti.client.overlay",
+        "drishti.client.win_input",
+        "drishti.client.dispatch",
+        "drishti.client.lines",
+    ],
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=["tkinter", "matplotlib", "numpy", "pytest"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name="drishti-client",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,  # windowed: no console window on a double-click
+    disable_windowed_traceback=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+)

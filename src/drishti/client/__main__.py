@@ -1,0 +1,74 @@
+"""`drishti-client`: the thing a person double-clicks.
+
+One window, one brain on loopback, no terminal. This module is the entry point the
+packaged exe runs, so it is deliberately small: parse the few arguments the product
+needs, then hand over to `Client`.
+
+`--self-test` is for the build, not for the product: it connects to a brain that is
+already listening, waits for the session to be created, and exits with a status. A
+packaged binary that starts, talks to a real brain and exits cleanly is the most a
+CI runner can honestly prove about an exe - it does not prove the window is pretty
+on a laptop, and nothing here claims that.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from typing import Sequence
+
+DEFAULT_URL = "ws://127.0.0.1:8765/v1/session"
+
+
+def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    """The product's arguments, and nothing an installer would have to explain."""
+    parser = argparse.ArgumentParser(prog="drishti-client", description="the Drishti client")
+    parser.add_argument("--url", default=DEFAULT_URL, help="the brain to talk to")
+    parser.add_argument("--mode", default="dry-run", choices=("dry-run", "background", "drive", "guide"))
+    parser.add_argument("--utterance", default="", help="say this instead of waiting for the microphone")
+    parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
+    parser.add_argument("--seconds", type=float, default=30.0, help="how long to stay open")
+    parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
+    return parser.parse_args(argv)
+
+
+def self_test(args: argparse.Namespace) -> int:
+    """Connect, confirm the brain answered with a session, and close. Exit 0 or 1."""
+    from .app import Client
+
+    client = Client(args.url, mode=args.mode, platform="windows", seconds=min(args.seconds, 20.0))
+    try:
+        asyncio.run(client.open())
+    except Exception as exc:  # a brain that is not there is the failure this checks for
+        print(f"self-test failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        try:
+            asyncio.run(client.close())
+        except Exception:
+            pass
+    print(f"self-test ok: {client.report.session.get('brain', 'a brain')} answered")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse(argv)
+    if args.self_test:
+        return self_test(args)
+    from .app import Client
+
+    client = Client(
+        args.url,
+        mode=args.mode,
+        platform="windows",
+        seconds=args.seconds,
+        utterance=args.utterance,
+        frames=args.frames or None,
+    )
+    report = asyncio.run(client.run())
+    return 0 if report.session else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
