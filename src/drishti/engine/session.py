@@ -135,21 +135,38 @@ class SessionOurBrain(OurBrain):
             said = f"not edited: {exc}"
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
-        await self._say_line(edit.summary)
-        await self._say_line(edit.diff.rstrip())
-        return Result("done", summary=f"{edit.summary}; the file as it was is at {edit.backup}", turns=0, commands=0)
+        summary = f"{edit.summary}; the file as it was is at {edit.backup}"
+        told = await self._say_line(edit.summary)
+        told = await self._say_line(edit.diff.rstrip()) or told
+        if not told:
+            return self._undelivered(summary, what="the edit was applied")
+        return Result("done", summary=summary, turns=0, commands=0)
 
-    async def _say_line(self, text: str) -> None:
-        """Say a line to the client, the same way a planned say reaches it."""
+    async def _say_line(self, text: str) -> bool:
+        """Say a line to the client, and say whether it was actually delivered.
+
+        The return value is the point. Every direct tool - an edit, a created file,
+        a built artifact - has no command to acknowledge, so its only evidence that
+        the person was told is this line. Swallowing a failed emit and reporting the
+        task done is how a task ends with nothing on screen and nothing said, which
+        is the same shape as the instant lane that raised into a done result.
+        """
         self.said.append(text)
         session = getattr(self.executor, "s", None)
         emit = getattr(session, "emit", None)
         if emit is None:
-            return
+            return False  # no client at all: the line exists only in memory
         try:
             await emit("say", text=text)
-        except Exception:  # no client connected: the line is still in said
-            return
+        except Exception:  # a client that will not take it has not been told
+            return False
+        return True
+
+    def _undelivered(self, said: str, *, what: str) -> Any:
+        """The work happened and nobody was told: an error, not a done task."""
+        from .adapter import Result
+
+        return Result("error", error=f"{what}, but nothing reached the user: {said}", summary=said)
 
     def artifact_dir(self) -> Path:
         """Where a built file goes: the user's Documents, unless configured."""
@@ -187,12 +204,15 @@ class SessionOurBrain(OurBrain):
             said = f"could not write the file: {exc}"
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
-        await self._say_line(f"created {edit.path.name}")
-        await self._say_line(edit.diff.rstrip())
+        told = await self._say_line(f"created {edit.path.name}")
+        told = await self._say_line(edit.diff.rstrip()) or told
         checked, line = await self._report_tests(edit)
+        summary = f"created {edit.path}; {line or 'not checked'}"
+        if not told:
+            return self._undelivered(summary, what="the file was created")
         if not checked:
             return Result("error", error=line, summary=f"created {edit.path.name}; {line}", turns=1, commands=0)
-        return Result("done", summary=f"created {edit.path}; {line or 'not checked'}", turns=1, commands=0)
+        return Result("done", summary=summary, turns=1, commands=0)
 
     async def _report_tests(self, edit: Any) -> tuple[bool, str]:
         """Run the project's own tests after a change, and say exactly what they said."""
@@ -239,13 +259,15 @@ class SessionOurBrain(OurBrain):
             said = f"could not write the change: {exc}"
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
-        await self._say_line(edit.summary)
-        await self._say_line(edit.diff.rstrip())
+        told = await self._say_line(edit.summary)
+        told = await self._say_line(edit.diff.rstrip()) or told
         checked, line = await self._report_tests(edit)
         if not checked:
             # The change is in and the tests disagree: he decides what happens
             # next, so nothing is reverted behind his back.
             return Result("error", error=line, summary=f"{edit.summary}; {line}", turns=1, commands=0)
+        if not told:
+            return self._undelivered(f"{edit.summary}; {line or 'not checked'}", what="the edit was applied")
         return Result("done", summary=f"{edit.summary}; {line or 'not checked'}", turns=1, commands=0)
 
     async def direct_artifact(self, task: str) -> Any | None:
@@ -267,8 +289,10 @@ class SessionOurBrain(OurBrain):
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
         said = f"built {artifact.path.name}"
-        await self._say_line(said)
-        return Result("done", summary=f"{said} at {artifact.path}", turns=0, commands=0)
+        summary = f"{said} at {artifact.path}"
+        if not await self._say_line(said):
+            return self._undelivered(summary, what="the file was built")
+        return Result("done", summary=summary, turns=0, commands=0)
 
     # -- the client's view --------------------------------------------------
 
@@ -404,7 +428,18 @@ class SessionOurBrain(OurBrain):
         self.timings = []
         self.confirmed = []
         for decision in decisions:
-            outcome = self._execute(decision)
+            try:
+                outcome = self._execute(decision)
+            except Exception as exc:
+                # A client that raises is a line that did not run. Left to escape,
+                # the batch ended half-recorded and the instant lane read an empty
+                # timings list as "nothing failed"; recorded here, it reads as the
+                # failure it is. The batch stops at this line: the next one was
+                # planned on this one having happened.
+                self.timings.append(
+                    _LineTiming(decision.raw, "deny", f"the line did not run: {type(exc).__name__}: {exc}")
+                )
+                break
             self.timings.append(_LineTiming(decision.raw, "allow" if outcome.ok else "deny", outcome.detail))
             if not outcome.ok:
                 break
