@@ -229,19 +229,77 @@ class _AclSize(ctypes.Structure):
     ]
 
 
-def _advapi() -> Any:
-    return _WIN_DLL("advapi32", use_last_error=True)
+# Every Win32 function below is declared with its real return and argument
+# types, once. ctypes guesses C int for an undeclared return, and a guessed
+# HANDLE is silent and fatal: the pseudo-handle GetCurrentProcess() returns is
+# -1, arrives as a 32-bit int, and every call after it fails with
+# ERROR_INVALID_HANDLE (6). That is what a wrong signature looks like from the
+# outside, so no call in this path is left to the guess.
+_HANDLE = ctypes.c_void_p
+_DWORD = ctypes.c_uint32
+_BOOL = ctypes.c_int
+_PVOID = ctypes.c_void_p
+_PPWSTR = ctypes.POINTER(ctypes.c_wchar_p)
+_PHANDLE = ctypes.POINTER(ctypes.c_void_p)
+_PDWORD = ctypes.POINTER(ctypes.c_uint32)
+
+_KERNEL32: Any = None
+_ADVAPI32: Any = None
+
+
+def _win_check(ok: Any, what: str) -> None:
+    """Raise with the call's own name and GetLastError when Windows says no."""
+    if not ok:
+        raise OSError(_last_error(), f"{what} failed")
 
 
 def _kernel32() -> Any:
-    return _WIN_DLL("kernel32", use_last_error=True)
+    global _KERNEL32
+    if _KERNEL32 is None:
+        k = _WIN_DLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = _HANDLE
+        k.GetCurrentProcess.argtypes = []
+        k.CloseHandle.restype = _BOOL
+        k.CloseHandle.argtypes = [_HANDLE]
+        k.LocalFree.restype = _PVOID
+        k.LocalFree.argtypes = [_PVOID]
+        _KERNEL32 = k
+    return _KERNEL32
+
+
+def _advapi() -> Any:
+    global _ADVAPI32
+    if _ADVAPI32 is None:
+        a = _WIN_DLL("advapi32", use_last_error=True)
+        a.OpenProcessToken.restype = _BOOL
+        a.OpenProcessToken.argtypes = [_HANDLE, _DWORD, _PHANDLE]
+        a.GetTokenInformation.restype = _BOOL
+        a.GetTokenInformation.argtypes = [_HANDLE, ctypes.c_int, _PVOID, _DWORD, _PDWORD]
+        a.ConvertSidToStringSidW.restype = _BOOL
+        a.ConvertSidToStringSidW.argtypes = [_PVOID, _PPWSTR]
+        a.GetNamedSecurityInfoW.restype = _DWORD
+        a.GetNamedSecurityInfoW.argtypes = [
+            ctypes.c_wchar_p,
+            ctypes.c_int,
+            _DWORD,
+            ctypes.POINTER(_PVOID),
+            _PVOID,
+            ctypes.POINTER(_PVOID),
+            _PVOID,
+            ctypes.POINTER(_PVOID),
+        ]
+        a.GetAclInformation.restype = _BOOL
+        a.GetAclInformation.argtypes = [_PVOID, _PVOID, _DWORD, ctypes.c_int]
+        a.GetAce.restype = _BOOL
+        a.GetAce.argtypes = [_PVOID, _DWORD, ctypes.POINTER(_PVOID)]
+        _ADVAPI32 = a
+    return _ADVAPI32
 
 
 def _sid_text(sid: int) -> str:
     """A SID as its string form, so it can be compared without EqualSid."""
     out = ctypes.c_wchar_p()
-    if not _advapi().ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(out)):
-        raise OSError(_last_error(), "ConvertSidToStringSidW failed")
+    _win_check(_advapi().ConvertSidToStringSidW(_PVOID(sid), ctypes.byref(out)), "ConvertSidToStringSidW")
     try:
         return out.value or ""
     finally:
@@ -251,15 +309,14 @@ def _sid_text(sid: int) -> str:
 def _this_user_sid() -> str:
     """The SID of the account this process runs as."""
     advapi, kernel32 = _advapi(), _kernel32()
-    token = ctypes.c_void_p()
-    if not advapi.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
-        raise OSError(_last_error(), "OpenProcessToken failed")
+    token = _HANDLE()
+    _win_check(advapi.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)), "OpenProcessToken")
     try:
-        size = ctypes.c_uint32(0)
-        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser
+        size = _DWORD(0)
+        # The size probe is supposed to fail with ERROR_INSUFFICIENT_BUFFER.
+        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
         buf = ctypes.create_string_buffer(size.value)
-        if not advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)):
-            raise OSError(_last_error(), "GetTokenInformation failed")
+        _win_check(advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)), "GetTokenInformation")
         return _sid_text(ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0] or 0)
     finally:
         kernel32.CloseHandle(token)
@@ -343,7 +400,7 @@ def _acl_verdict(name: str) -> tuple[bool, str]:
         ctypes.byref(descriptor),
     )
     if rc != 0:
-        raise OSError(rc, f"GetNamedSecurityInfo failed for {name}")
+        raise OSError(rc, f"GetNamedSecurityInfoW failed for {name}")
     try:
         allowed = _WIN_ALLOWED_SIDS | {_this_user_sid()}
         if not owner.value:
@@ -352,12 +409,10 @@ def _acl_verdict(name: str) -> tuple[bool, str]:
         if not dacl.value:
             return False, f"{name}: a NULL DACL grants everyone everything"
         size = _AclSize()
-        if not advapi.GetAclInformation(dacl, ctypes.byref(size), ctypes.sizeof(size), 2):
-            raise OSError(_last_error(), "GetAclInformation failed")
+        _win_check(advapi.GetAclInformation(dacl, ctypes.byref(size), ctypes.sizeof(size), 2), "GetAclInformation")
         for index in range(size.AceCount):
             ace = ctypes.c_void_p()
-            if not advapi.GetAce(dacl, index, ctypes.byref(ace)):
-                raise OSError(_last_error(), "GetAce failed")
+            _win_check(advapi.GetAce(dacl, index, ctypes.byref(ace)), "GetAce")
             header = ctypes.cast(ace, ctypes.POINTER(_AceHeader)).contents
             base = int(ace.value or 0)
             mask = ctypes.c_uint32.from_address(base + 4).value if header.AceType != _WIN_ACE_ALLOWED_OBJECT else 0

@@ -2243,6 +2243,60 @@ def test_a_posix_system_without_uids_trusts_nothing(monkeypatch: pytest.MonkeyPa
     assert str(caught.value).startswith("Drishti will not run a Codex CLI here")
 
 
+def test_every_win32_call_is_declared_with_its_real_types(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An undeclared return is C int, and a guessed HANDLE is what failed on the
+    runner: the pseudo-handle arrived as 32 bits and every call after it said
+    ERROR_INVALID_HANDLE. So every function this path calls must carry both."""
+    import ctypes
+
+    chatgpt = mod("chatgpt")
+
+    class Fn:
+        def __init__(self) -> None:
+            self.restype: Any = None
+            self.argtypes: Any = None
+
+        def __call__(self, *args: Any) -> int:
+            return 1
+
+    class Dll:
+        def __init__(self, *names: str) -> None:
+            for name in names:
+                setattr(self, name, Fn())
+
+    kernel = Dll("GetCurrentProcess", "CloseHandle", "LocalFree")
+    advapi = Dll(
+        "OpenProcessToken",
+        "GetTokenInformation",
+        "ConvertSidToStringSidW",
+        "GetNamedSecurityInfoW",
+        "GetAclInformation",
+        "GetAce",
+    )
+    monkeypatch.setattr(chatgpt, "_WIN_DLL", lambda name, use_last_error=True: kernel if name == "kernel32" else advapi)
+    monkeypatch.setattr(chatgpt, "_KERNEL32", None)
+    monkeypatch.setattr(chatgpt, "_ADVAPI32", None)
+    chatgpt._kernel32()
+    chatgpt._advapi()
+    for dll in (kernel, advapi):
+        for name, value in vars(dll).items():
+            assert value.restype is not None, f"{name} has no restype"
+            assert value.argtypes is not None, f"{name} has no argtypes"
+    assert kernel.GetCurrentProcess.restype is ctypes.c_void_p
+    assert advapi.OpenProcessToken.argtypes[0] is ctypes.c_void_p
+    assert advapi.GetAce.argtypes[2]._type_ is ctypes.c_void_p
+
+
+def test_a_win32_call_that_says_no_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    chatgpt = mod("chatgpt")
+    monkeypatch.setattr(chatgpt, "_last_error", lambda: 6)
+    with pytest.raises(OSError) as caught:
+        chatgpt._win_check(0, "GetAce")
+    assert "GetAce failed" in str(caught.value)
+    assert caught.value.errno == 6
+    assert chatgpt._win_check(1, "GetAce") is None
+
+
 def test_the_windows_check_fails_closed_where_it_cannot_run() -> None:
     """Off Windows the ACL API is not there; the answer is no, never an exception
     and never a yes, and the account of the refusal says why."""
