@@ -346,6 +346,16 @@ class OurBrain:
         finally:
             _MAIN_LOOP = None
         self.said.extend(run.said)
+        if not run.steps and not run.said:
+            # A task that did nothing at all is not a finished task: no line to the
+            # client and nothing said to the user. That is the shape of the typing
+            # defect - the task was marked done with no line behind it and nobody
+            # told. A task that only answered with a say line is a real answer and
+            # stays done, which is why both are checked.
+            return Result(
+                "error",
+                error=f"no line was sent for {task!r}: {run.stopped or 'the loop stopped without acting'}",
+            )
         status = STATUS.get(run.stopped, "error")
         if run.stopped.startswith("interrupted"):
             status = "stopped"
