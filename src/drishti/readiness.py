@@ -67,6 +67,17 @@ def pieces() -> list[Piece]:
         )
     )
     found.append(Piece("screen capture", windows, "capture ladder" if windows else "needs Windows"))
+    found.append(
+        Piece(
+            # Reading the tree and acting on it are different abilities: a machine
+            # can list elements and still have to move the pointer to press one.
+            "element actions (UIA patterns)",
+            windows and _has("uiautomation"),
+            "Invoke, SetValue, Select: the pointer stays put"
+            if windows and _has("uiautomation")
+            else ("needs Windows" if not windows else "install the 'uia' extra (uiautomation)"),
+        )
+    )
     return found
 
 

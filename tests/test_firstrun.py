@@ -29,7 +29,7 @@ def test_a_missing_recogniser_is_manual() -> None:
 
 def test_run_reports_every_piece_and_what_is_left() -> None:
     result = run()
-    assert isinstance(result["before"], list) and len(result["before"]) == 6
+    assert isinstance(result["before"], list) and len(result["before"]) == 7
     assert result["ready"] is (not result["remaining"])
 
 

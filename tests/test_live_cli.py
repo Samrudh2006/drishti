@@ -50,7 +50,7 @@ def test_listen_says_what_is_missing_instead_of_crashing(capsys: pytest.CaptureF
 def test_readiness_agrees_with_itself() -> None:
     from drishti.readiness import missing, pieces, ready
 
-    assert len(pieces()) == 6
+    assert len(pieces()) == 7
     assert ready() is (len(missing()) == 0)
 
 
