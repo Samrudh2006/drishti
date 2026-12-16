@@ -358,6 +358,63 @@ def plan_module_steps(text: str) -> list[str]:
     return plan_module.steps(text)
 
 
+def outside_text(titles: tuple[str, ...] = ("Notepad",)) -> tuple[str | None, str]:
+    """A window's text as a second tool reads it, or None and why it could not.
+
+    pywinauto has no stake in our code: the actor reads the window back through our
+    own ctypes calls, and this reads it through a different library. When the two
+    disagree the frame is wrong, and that disagreement is worth more than either
+    reading on its own. UIA first, because it sees the modern Notepad as well as the
+    classic one, then the win32 backend.
+    """
+    try:
+        from pywinauto import Desktop
+    except Exception as exc:  # a box without the extra: say so, do not guess
+        return None, f"pywinauto is not installed here: {type(exc).__name__}: {exc}"
+    last = ""
+    for backend in ("uia", "win32"):
+        try:
+            desktop = Desktop(backend=backend)
+            for title in titles:
+                matches = desktop.windows(title_re=f".*{title}.*")
+                if not matches:
+                    last = f"{backend}: no window matching {title!r}"
+                    continue
+                window = matches[0]
+                text = window.window_text()
+                if not text:
+                    edits = window.descendants(control_type="Edit") if backend == "uia" else []
+                    if edits:
+                        text = edits[0].window_text()
+                if text:
+                    return text, f"pywinauto {backend}"
+                last = f"{backend}: window {title!r} answered with no text"
+        except Exception as exc:
+            last = f"{backend}: {type(exc).__name__}: {exc}"
+    return None, last or "no backend could read it"
+
+
+def outside_pill() -> tuple[bool, str]:
+    """Whether a window of the pill's own class exists, and where it is.
+
+    Only the window is checked. The pill paints itself and exposes no automation
+    providers, so nothing inside it is visible to this or any other outside tool -
+    that limit is written down in docs/PAGE-FRAMES.md rather than worked around.
+    """
+    try:
+        from pywinauto import Desktop
+    except Exception as exc:
+        return False, f"pywinauto is not installed here: {type(exc).__name__}: {exc}"
+    try:
+        window = Desktop(backend="win32").window(class_name="DrishtiPillWindow")
+        if not window.exists(timeout=2):
+            return False, "no window of class DrishtiPillWindow"
+        rect = window.rectangle()
+        return True, f"DrishtiPillWindow at ({rect.left},{rect.top}) {rect.width()}x{rect.height()}"
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
 def ticks_from_another_task(result: dict[str, Any], feed: Any) -> list[str]:
     """Ticks on the pill that this scenario never sent.
 
@@ -843,6 +900,12 @@ def main(argv: list[str] | None = None) -> int:
         stray = ticks_from_another_task(typed, live.feed)
         if stray:
             typed_shot["why"] = f"the pill is showing another task's ticks: {stray}"
+        outside, how = outside_text()
+        typed_shot["outside"] = f"{how}: {outside!r}" if outside is not None else how
+        if outside is not None and str(typed.get("window_text") or "").strip() not in ("", outside.strip()):
+            typed_shot["why"] = (
+                f"the outside tool reads {outside!r}, we reported {typed.get('window_text')!r}"
+            )
 
         # The hero is the frame the page leads with: four lines the product typed,
         # the plan it showed before acting, and two instructions still waiting
@@ -864,8 +927,18 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
         stray = ticks_from_another_task(hero_run, live.feed)
+        pill_seen, pill_where = outside_pill()
+        hero_shot["outside_pill"] = pill_where
+        outside, how = outside_text()
+        hero_shot["outside"] = f"{how}: {outside!r}" if outside is not None else how
         if stray:
             hero_shot["why"] = f"the pill is showing another task's ticks: {stray}"
+        elif live.window is not None and not pill_seen:
+            hero_shot["why"] = f"the outside tool cannot see the pill's window: {pill_where}"
+        elif outside is not None and outside.strip() != str(hero_run.get("window_text") or "").strip():
+            hero_shot["why"] = (
+                f"the outside tool reads {outside!r}, we reported {hero_run.get('window_text')!r}"
+            )
         elif not hero_run["typed"]:
             hero_shot["why"] = f"the four typed lines are not all in Notepad: {hero_run['window_text']!r}"
         elif not hero_run["plans"]:
@@ -937,7 +1010,7 @@ def main(argv: list[str] | None = None) -> int:
     lines = ["# page frames", ""]
     for shot in shots:
         lines.append(f"- {shot.get('file')}: {shot.get('bytes', 0)} bytes, saved={shot.get('saved')}")
-        for key in ("ran", "window", "pill", "real", "why", "exit"):
+        for key in ("ran", "window", "pill", "outside", "outside_pill", "real", "why", "exit"):
             if shot.get(key):
                 lines.append(f"    {key}: {shot[key]}")
     lines.append("")

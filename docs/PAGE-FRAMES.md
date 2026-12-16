@@ -40,3 +40,23 @@ factor Windows applies on top of a 100% layout, whether this process is DPI awar
 and so whether the pill's 420px is drawn at 420 physical pixels or stretched to
 420 times that factor. A 125% runner would change the pill's size in the frame, and
 that is a line in the report rather than something to notice in the picture.
+
+## What an outside tool can and cannot confirm
+
+Each frame is read back by two tools that share no code: the actor, through our own
+ctypes calls, and `pywinauto` (BSD 3-clause, pinned in the `uia` extra), which has no
+stake in this product. The report carries both readings as `outside:` and
+`outside_pill:`, and a frame fails when the two disagree - a disagreement is worth
+more than either reading alone.
+
+**The window's text is confirmed from outside.** Notepad's edit control is a standard
+one, so `pywinauto` reads the same characters we say the product typed.
+
+**The pill's contents are not, and cannot be.** The pill paints its own surface and
+exposes no automation providers, so an outside tool sees the window - its class,
+`DrishtiPillWindow`, and its geometry - and nothing inside it. What is confirmed
+from outside is that the window exists at the size and place the run expects. What
+the pill shows is the product's own report of its state, checked against the task
+lines by `tests/test_page_hero.py` and by the per-frame tick check in the script,
+not by a second tool. Nobody should read a green frames run as an outside
+confirmation of the pill's pixels.
