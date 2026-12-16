@@ -1,0 +1,118 @@
+"""Getting a fresh Windows machine from installed to usable.
+
+Every piece the client needs has one of three answers: it is here, we can install
+it, or he has to do something by hand. This module says which, in that order, so
+the first run is a list of steps rather than a hunt through a README.
+
+The installer is injected, so the decision logic is tested on a machine where
+nothing can be installed.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from dataclasses import dataclass
+from typing import Callable
+
+from .readiness import Piece, pieces
+
+Installer = Callable[[str], tuple[bool, str]]
+
+
+@dataclass(frozen=True)
+class Task:
+    """One thing standing between this machine and a working client."""
+
+    name: str
+    kind: str  # "install" | "manual"
+    command: str
+    why: str
+
+    def line(self) -> str:
+        return f"[{self.kind}] {self.name}: {self.command}" + (f"  ({self.why})" if self.why else "")
+
+
+def _pip_extra(extra: str) -> str:
+    return f'{sys.executable} -m pip install -e ".[{extra}]"'
+
+
+def tasks(found: list[Piece] | None = None) -> list[Task]:
+    """What is missing, and how to get it."""
+    gaps = [piece for piece in (found if found is not None else pieces()) if not piece.ok]
+    out: list[Task] = []
+    for piece in gaps:
+        detail = piece.detail
+        if "sounddevice" in detail:
+            out.append(Task(piece.name, "install", _pip_extra("voice"), "live microphone input"))
+        elif "uiautomation" in detail:
+            out.append(Task(piece.name, "install", _pip_extra("uia"), "reading native windows"))
+        elif "faster-whisper" in detail or "recogniser" in detail:
+            out.append(Task(piece.name, "manual", "install faster-whisper, or set a command backend", "speech recognition"))
+        elif "Windows" in detail:
+            out.append(Task(piece.name, "manual", "run this on Windows", "the Windows APIs do not exist here"))
+        else:
+            out.append(Task(piece.name, "manual", detail, ""))
+    return out
+
+
+def default_installer(command: str) -> tuple[bool, str]:
+    """Run one install command and report what happened."""
+    try:
+        finished = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=900)
+    except Exception as exc:
+        return (False, f"{type(exc).__name__}: {exc}")
+    if finished.returncode != 0:
+        tail = (finished.stderr or finished.stdout or "").strip().splitlines()[-1:]
+        return (False, tail[0] if tail else f"exit {finished.returncode}")
+    return (True, "installed")
+
+
+def run(*, fix: bool = False, installer: Installer | None = None) -> dict[str, object]:
+    """Check every piece, optionally installing the ones we can install."""
+    before = pieces()
+    todo = tasks(before)
+    installed: list[tuple[str, bool, str]] = []
+    if fix:
+        install = installer or default_installer
+        seen: set[str] = set()
+        for task in todo:
+            if task.kind != "install" or task.command in seen:
+                continue
+            seen.add(task.command)
+            ok, detail = install(task.command)
+            installed.append((task.command, ok, detail))
+    after = pieces()
+    return {
+        "ready": all(piece.ok for piece in after),
+        "before": [piece.line() for piece in before],
+        "after": [piece.line() for piece in after],
+        "tasks": [task.line() for task in todo],
+        "installed": installed,
+        "remaining": [task.line() for task in tasks(after)],
+    }
+
+
+def report(result: dict[str, object]) -> str:
+    """The text a user reads: what is here, what was installed, what is left."""
+    lines: list[str] = []
+    raw_after = result["after"]
+    after: list[str] = [str(line) for line in raw_after] if isinstance(raw_after, list) else []
+    lines.extend(after)
+    raw_installed = result["installed"]
+    installed: list[tuple[str, bool, str]] = list(raw_installed) if isinstance(raw_installed, list) else []
+    if installed:
+        lines.append("")
+        lines.append("installed:")
+        for command, ok, detail in installed:
+            lines.append(f"  {'ok  ' if ok else 'FAIL'} {command} ({detail})")
+    raw_remaining = result["remaining"]
+    remaining: list[str] = [str(line) for line in raw_remaining] if isinstance(raw_remaining, list) else []
+    if remaining:
+        lines.append("")
+        lines.append("still needed:")
+        lines.extend(f"  {line}" for line in remaining)
+    elif result["ready"]:
+        lines.append("")
+        lines.append("every piece is here: drishti live --listen should start the loop")
+    return "\n".join(lines)

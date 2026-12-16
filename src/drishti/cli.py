@@ -457,6 +457,15 @@ def _cmd_record(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_first_run(args: argparse.Namespace) -> int:
+    """Check every piece the client needs, and install what can be installed."""
+    from .firstrun import report, run
+
+    result = run(fix=args.fix)
+    print(report(result))
+    return 0 if result["ready"] or not args.fix else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -510,6 +519,10 @@ def build_parser() -> argparse.ArgumentParser:
     elements.add_argument("--action", default="", help='check one action against the tree, e.g. "click(2)"')
     elements.add_argument("--any-token", action="store_true", help="skip the snapshot-token check")
     elements.set_defaults(func=_cmd_elements)
+
+    first = sub.add_parser("first-run", help="check every piece, and install what can be installed")
+    first.add_argument("--fix", action="store_true", help="run the install commands for what is missing")
+    first.set_defaults(func=_cmd_first_run)
 
     record = sub.add_parser("record", help="turn a captured event log into a skill's replay.json")
     record.add_argument("--events", default="")

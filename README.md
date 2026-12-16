@@ -28,6 +28,8 @@ Start Ollama once so the service exists. Then double-click `install.bat`. It cre
 
 `drishti doctor` is the first thing to read if something is missing. It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap.
 
+`drishti first-run` goes further: it sorts every piece the client needs into present, installable, or a step for you, and `drishti first-run --fix` runs the installs it is allowed to run, once each, and tells you what is left to do by hand.
+
 ## Run
 
 Double-click `run.bat`. It starts the brain on `ws://127.0.0.1:8765/v1/session` and then starts the screen client in dry-run: it looks, it plans, it does not click. Dry-run is the default everywhere.
@@ -74,13 +76,15 @@ Check the machine and see what is loaded:
 | `drishti indicator` | walk the floating pill through its states |
 | `drishti elements` | render the numbered element vocabulary from a dumped tree |
 | `drishti capture-probe` | report which rung of the capture ladder works, optionally grabbing one frame |
+| `drishti first-run` | every piece the client needs: present, installable, or a step for you |
+| `drishti first-run --fix` | the same check, and it runs the installs it is allowed to run, once each |
 | `drishti live --check` | the six pieces the loop needs on this machine, and why each one is missing |
 | `drishti live --script "..."` | a dry run of the loop from a transcript, which cannot act |
 | `drishti serve` | the brain on its own, when you want it in a terminal |
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-3a1c1a17`: 382 test functions across 33 files (402 tests collected, 397 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-3a1c1a17`: 390 test functions across 34 files (410 tests collected, 405 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
