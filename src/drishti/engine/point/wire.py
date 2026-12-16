@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -68,9 +69,27 @@ def pack(kind: str, **fields: Any) -> bytes:
     return cast(bytes, msgpack.packb({"type": kind, **fields}, use_bin_type=True))
 
 
+def platform_name() -> str:
+    """The OS this client runs on, in the names dexter-server uses.
+
+    It said "macos" on every machine, which is a lie to the server on Windows and
+    on Linux. Only "macos" was ever exercised upstream, so the other two names are
+    our reading of the same vocabulary: windows, macos, linux.
+    """
+    if sys.platform.startswith("win"):
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    return "linux"
+
+
 def config(package_version: str) -> bytes:
     return pack(
-        "config", protocol_version=PROTOCOL_VERSION, package_version=package_version, platform="macos", features=[]
+        "config",
+        protocol_version=PROTOCOL_VERSION,
+        package_version=package_version,
+        platform=platform_name(),
+        features=[],
     )
 
 

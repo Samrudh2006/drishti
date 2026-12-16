@@ -187,12 +187,36 @@ def test_what_the_client_sends_is_msgpack_with_its_type() -> None:
     assert msgpack.unpackb(wire().warmup(b"jpeg"), raw=False) == {"type": "warmup", "frame": b"jpeg"}
 
 
-def test_the_config_message_names_the_protocol() -> None:
+def test_the_config_message_names_the_protocol_and_this_operating_system() -> None:
     import msgpack
 
     data = msgpack.unpackb(wire().config("0.1.0"), raw=False)
-    assert (data["type"], data["protocol_version"], data["platform"]) == ("config", 106, "macos")
+    assert (data["type"], data["protocol_version"]) == ("config", 106)
+    assert data["platform"] == wire().platform_name()
     assert data["features"] == []
+
+
+@pytest.mark.parametrize(
+    ("sys_platform", "name"),
+    [("win32", "windows"), ("darwin", "macos"), ("linux", "linux"), ("linux2", "linux")],
+)
+def test_the_platform_is_the_machine_it_runs_on(sys_platform: str, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It said macos on every machine, which on a Windows product is a lie told
+    to the server in the first message."""
+    monkeypatch.setattr("sys.platform", sys_platform)
+    assert wire().platform_name() == name
+
+
+def test_nothing_the_client_sends_calls_this_freefall() -> None:
+    import msgpack
+
+    for message in (wire().config("0.1.0"), wire().keepalive(), wire().session("session_begin", "abc")):
+        assert b"freefall" not in message.lower()
+    assert msgpack.unpackb(wire().config("drishti"), raw=False)["package_version"] == "drishti"
+
+
+def test_the_client_introduces_itself_as_drishti() -> None:
+    assert dexter().DexterPointer("ws://127.0.0.1:8765/ws").package_version == "drishti"
 
 
 @pytest.mark.parametrize("kind", ["session_begin", "session_end"])
