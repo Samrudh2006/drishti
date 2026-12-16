@@ -173,20 +173,41 @@ def ownership_issue() -> str | None:
 # Windows has no uid. What it has is an owner SID and a DACL, so "nobody but me
 # can replace this program" is read from those two: the owner must be this user,
 # SYSTEM, Administrators or TrustedInstaller, and no access-allowed entry may
-# give the right to write to anyone else. The rights that can replace a file:
-# write data/append data/write EA/write attributes, delete, delete child, and
-# the two that rewrite the security descriptor itself.
+# give the right to replace the file to anyone else.
+#
+# The rights that can replace a file: write data, append data, write extended
+# attributes, write attributes, delete, delete child, and the two that rewrite
+# the security descriptor itself. Reading a file is not one of them.
 _WIN_WRITE_RIGHTS = 0x00000002 | 0x00000004 | 0x00000010 | 0x00000020 | 0x00000040 | 0x00010000
-_WIN_WRITE_RIGHTS |= (
-    0x00040000 | 0x00080000 | 0x40000000 | 0x10000000
-)  # WRITE_DAC, WRITE_OWNER, GENERIC_WRITE, GENERIC_ALL
+_WIN_WRITE_RIGHTS |= 0x00040000 | 0x00080000 | 0x40000000 | 0x10000000  # WRITE_DAC, WRITE_OWNER, GENERIC_WRITE, GENERIC_ALL
+_WIN_RIGHT_NAMES = (
+    (0x00000002, "write-data"),
+    (0x00000004, "append-data"),
+    (0x00000010, "write-ea"),
+    (0x00000020, "write-attributes"),
+    (0x00000040, "delete-child"),
+    (0x00010000, "delete"),
+    (0x00040000, "write-dac"),
+    (0x00080000, "write-owner"),
+    (0x40000000, "generic-write"),
+    (0x10000000, "generic-all"),
+)
 _WIN_ACE_ALLOWED = 0
-_WIN_ACE_ALLOWED_OBJECT = 4
 _WIN_ACE_DENIED = 1
+_WIN_ACE_ALLOWED_OBJECT = 4
+_WIN_ACE_INHERIT_ONLY = 0x08
+_WIN_ACE_CONTAINER_INHERIT = 0x02
+_WIN_ACE_OBJECT_INHERIT = 0x01
 _WIN_ALLOWED_SIDS = {
     "S-1-5-18",  # SYSTEM
     "S-1-5-32-544",  # Administrators
     "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",  # TrustedInstaller
+}
+# Entries that name the owner rather than a separate trustee. The owner is
+# already required to be trusted, so these add nobody new.
+_WIN_OWNER_ALIASES = {
+    "S-1-3-0",  # CREATOR OWNER
+    "S-1-3-4",  # OWNER RIGHTS
 }
 
 
@@ -244,9 +265,69 @@ def _this_user_sid() -> str:
         kernel32.CloseHandle(token)
 
 
-def _acl_trusted(name: str) -> bool:
-    """True when only this user, SYSTEM, Administrators or TrustedInstaller may
-    replace `name`. Raises OSError when the question cannot be answered."""
+def rights_text(mask: int) -> str:
+    """The rights in a mask that can replace a file, by name, or "none"."""
+    names = [name for bit, name in _WIN_RIGHT_NAMES if mask & bit]
+    return "|".join(names) or "none"
+
+
+def judge_acl(
+    owner: str, entries: Sequence[tuple[int, int, int, str]], allowed: set[str], *, is_dir: bool = False
+) -> tuple[bool, list[str]]:
+    """The trust decision for one object, apart from the Win32 calls that read it.
+
+    `entries` are (ace type, ace flags, access mask, trustee SID) in the order the
+    DACL holds them. Returns (trusted, one line per thing it looked at), so a
+    refusal says which entry did it and a person can check the reasoning against
+    `icacls` instead of guessing.
+    """
+    lines: list[str] = []
+    if owner not in allowed:
+        lines.append(f"owner {owner} is not this user, SYSTEM, Administrators or TrustedInstaller")
+        return False, lines
+    lines.append(f"owner {owner}: trusted")
+    for index, (ace_type, ace_flags, mask, trustee) in enumerate(entries):
+        where = f"entry {index}: type {ace_type}, flags 0x{ace_flags:02x}, mask 0x{mask:08x} ({rights_text(mask)}), trustee {trustee}"
+        if ace_type == _WIN_ACE_DENIED:
+            lines.append(f"{where}: a denial, which grants nothing")
+            continue
+        if ace_flags & _WIN_ACE_INHERIT_ONLY:
+            lines.append(f"{where}: inherited for children only, so it does not apply here")
+            continue
+        container_only = ace_flags & _WIN_ACE_CONTAINER_INHERIT and not ace_flags & _WIN_ACE_OBJECT_INHERIT
+        object_only = ace_flags & _WIN_ACE_OBJECT_INHERIT and not ace_flags & _WIN_ACE_CONTAINER_INHERIT
+        if (container_only and not is_dir) or (object_only and is_dir):
+            lines.append(f"{where}: inherited for the other kind of object, so it does not apply here")
+            continue
+        if ace_type == _WIN_ACE_ALLOWED_OBJECT:
+            lines.append(f"{where}: an object entry this check cannot read")
+            return False, lines
+        if ace_type != _WIN_ACE_ALLOWED:
+            lines.append(f"{where}: not an access-allowed entry")
+            continue
+        if not mask & _WIN_WRITE_RIGHTS:
+            lines.append(f"{where}: no right that can replace the file")
+            continue
+        if trustee in allowed or trustee in _WIN_OWNER_ALIASES:
+            lines.append(f"{where}: the owner or an administrator may replace it, which is fine")
+            continue
+        lines.append(f"{where}: may replace the file")
+        return False, lines
+    lines.append("trusted: nobody outside that set may replace it")
+    return True, lines
+
+
+# The last refusal this process made, so a caller can say why instead of only no.
+_LAST_REFUSAL = ""
+
+
+def last_refusal() -> str:
+    """The account of the last Windows trust refusal, or "" when there was none."""
+    return _LAST_REFUSAL
+
+
+def _acl_verdict(name: str) -> tuple[bool, str]:
+    """Ask Windows about one path: (trusted, the account of what was read)."""
     advapi, kernel32 = _advapi(), _kernel32()
     owner = ctypes.c_void_p()
     dacl = ctypes.c_void_p()
@@ -265,10 +346,11 @@ def _acl_trusted(name: str) -> bool:
         raise OSError(rc, f"GetNamedSecurityInfo failed for {name}")
     try:
         allowed = _WIN_ALLOWED_SIDS | {_this_user_sid()}
-        if not owner.value or _sid_text(owner.value) not in allowed:
-            return False
+        if not owner.value:
+            return False, f"{name}: the owner could not be read"
+        entries: list[tuple[int, int, int, str]] = []
         if not dacl.value:
-            return False  # a NULL DACL grants everyone everything
+            return False, f"{name}: a NULL DACL grants everyone everything"
         size = _AclSize()
         if not advapi.GetAclInformation(dacl, ctypes.byref(size), ctypes.sizeof(size), 2):
             raise OSError(_last_error(), "GetAclInformation failed")
@@ -277,28 +359,46 @@ def _acl_trusted(name: str) -> bool:
             if not advapi.GetAce(dacl, index, ctypes.byref(ace)):
                 raise OSError(_last_error(), "GetAce failed")
             header = ctypes.cast(ace, ctypes.POINTER(_AceHeader)).contents
-            if header.AceType in (_WIN_ACE_DENIED,):
-                continue
-            if header.AceType == _WIN_ACE_ALLOWED_OBJECT:
-                return False  # an object entry we cannot read: refuse rather than guess
-            if header.AceType != _WIN_ACE_ALLOWED:
-                continue
             base = int(ace.value or 0)
-            mask = ctypes.c_uint32.from_address(base + 4).value
-            if not mask & _WIN_WRITE_RIGHTS:
-                continue
-            if _sid_text(base + 8) not in allowed:
-                return False
-        return True
+            mask = ctypes.c_uint32.from_address(base + 4).value if header.AceType != _WIN_ACE_ALLOWED_OBJECT else 0
+            trustee = "" if header.AceType == _WIN_ACE_ALLOWED_OBJECT else _sid_text(base + 8)
+            entries.append((header.AceType, header.AceFlags, mask, trustee))
+        trusted, lines = judge_acl(_sid_text(owner.value), entries, allowed, is_dir=os.path.isdir(name))
+        return trusted, f"{name}: " + "\n  ".join(lines)
     finally:
         if descriptor.value:
             kernel32.LocalFree(descriptor)
 
 
+def acl_report(path: str | Path) -> str:
+    """Why this path is or is not trusted, as the check saw it.
+
+    A refusal on a machine that is not Windows is reported as the refusal it is;
+    nothing here raises, so a failing test prints the account instead of a
+    traceback.
+    """
+    try:
+        return _acl_verdict(str(path))[1]
+    except Exception as exc:  # noqa: BLE001 - the report is what a person reads
+        return f"{path}: the check could not be made ({type(exc).__name__}: {exc})"
+
+
+def _acl_trusted(name: str) -> bool:
+    """True when only this user, SYSTEM, Administrators or TrustedInstaller may
+    replace `name`. Raises OSError when the question cannot be answered."""
+    trusted, report = _acl_verdict(name)
+    if not trusted:
+        global _LAST_REFUSAL
+        _LAST_REFUSAL = report
+    return trusted
+
+
 def _windows_safe_owner(path: Path) -> bool:
     try:
         return _acl_trusted(str(path))
-    except Exception:  # noqa: BLE001 - a question we could not answer is a no
+    except Exception as exc:  # noqa: BLE001 - a question we could not answer is a no
+        global _LAST_REFUSAL
+        _LAST_REFUSAL = f"{path}: the check could not be made ({type(exc).__name__}: {exc})"
         return False
 
 
