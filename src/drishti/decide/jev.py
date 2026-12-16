@@ -11,26 +11,29 @@ import os
 from time import perf_counter
 from uuid import uuid4
 
+from typing import Any, Sequence
+
 import httpx
 
+from .base import Answer, Question
 from .structured import answers, levels, validate
 
 
-def systemone_questions(questions):
+def systemone_questions(questions: Sequence[Question]) -> dict[str, Any]:
     items = {}
     for q in questions:
-        item = {"instructions": q.instructions, "type": q.kind}
+        item: dict[str, Any] = {"instructions": q.instructions, "type": q.kind}
         if q.kind == "predicate":
             item["type"] = "noul"
         elif q.kind == "choice":
-            item["criteria"] = {option: option for option in q.options}
+            item["criteria"] = {option: option for option in (q.options or [])}
         else:
             item["criteria"] = levels(q)
         items[q.name] = item
     return items
 
 
-def systemone_answers(questions, reply, backend, start):
+def systemone_answers(questions: Sequence[Question], reply: Any, backend: str, start: float) -> list[Answer]:
     """Answers from a System One reply; ValueError when it is malformed."""
     table = reply.get("answers") if isinstance(reply, dict) else None
     if not isinstance(table, dict):
@@ -48,7 +51,14 @@ def systemone_answers(questions, reply, backend, start):
 
 
 class JevDecider:
-    def __init__(self, model="jev-latest", *, api_key=None, base_url="https://api.typesafe.ai/v1", openrouter=False):
+    def __init__(
+        self,
+        model: str = "jev-latest",
+        *,
+        api_key: str | None = None,
+        base_url: str = "https://api.typesafe.ai/v1",
+        openrouter: bool = False,
+    ) -> None:
         self.model = model
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
@@ -56,14 +66,21 @@ class JevDecider:
         self.openrouter = openrouter
         self.name = f"openrouter:{model}" if openrouter else f"typesafe:{model}"
 
-    async def decide(self, questions, *, text="", images=(), state=None):
+    async def decide(
+        self,
+        questions: list[Question],
+        *,
+        text: str = "",
+        images: Sequence[Any] = (),
+        state: dict[str, Any] | None = None,
+    ) -> list[Answer]:
         if not questions:
             return []
         validate(questions)
         key = self.api_key or os.environ["OPENROUTER_API_KEY" if self.openrouter else "TYPESAFE_API_KEY"]
         start = perf_counter()
         evidence = {"text": text, "context": state or {}}
-        body = {"model": self.model, "state": evidence, "questions": systemone_questions(questions)}
+        body: dict[str, Any] = {"model": self.model, "state": evidence, "questions": systemone_questions(questions)}
         path = "systemone"
         if self.openrouter:
             # OpenRouter takes inline image parts in a `state` array.
@@ -99,7 +116,7 @@ class JevDecider:
             return systemone_answers(questions, response.json(), self.name, start)
 
 
-def create(model, config):
+def create(model: str, config: Any) -> JevDecider:
     if model and model.startswith("openrouter:"):
         # jev:openrouter:typesafe/jev-1.14 -> OpenRouter Decisions API
         return JevDecider(

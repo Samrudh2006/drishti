@@ -19,7 +19,12 @@ class FakeDecider:
         self.calls: list[dict[str, Any]] = []
 
     async def decide(
-        self, questions: list[Question], *, text: str = "", images: Sequence[Frame] = (), state: dict | None = None
+        self,
+        questions: list[Question],
+        *,
+        text: str = "",
+        images: Sequence[Frame] = (),
+        state: dict[str, Any] | None = None,
     ) -> list[Answer]:
         self.calls.append({"questions": [q.name for q in questions], "text": text, "images": len(images)})
         if self.delay_s:
@@ -31,14 +36,14 @@ class FakeDecider:
             if q.kind == "predicate":
                 a.probability = 0.5 if v is None else float(v)
             elif q.kind == "choice":
-                a.choice = v if v is not None else (q.options or [None])[0]
+                a.choice = v if v is not None else next(iter(q.options or []), None)
             else:
                 a.score = 0.0 if v is None else float(v)
             out.append(a)
         return out
 
 
-def create(spec_rest: str, config) -> FakeDecider:
+def create(spec_rest: str, config: Any) -> FakeDecider:
     """Offline benchmarks can set DRISHTI_FAKE_ANSWERS (JSON, question
     name -> answer) and DRISHTI_FAKE_DECIDE_MS (simulated latency)."""
     import json

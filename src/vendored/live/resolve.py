@@ -282,7 +282,7 @@ class Resolver:
         )
 
     async def _choose(self, target: str, cands: list[dict]) -> dict | None:
-        from ..decide.base import Question
+        from drishti.decide.base import Question
 
         usable = [c for c in cands if c.get("w", 0) > 0 and c.get("h", 0) > 0][: self.max_choices]
         if not usable:

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import unicodedata
 import time
-from typing import Sequence
+from typing import Any, Sequence
 
 from drishti.engine.types import Frame
 from .base import Answer, Question
@@ -46,7 +46,7 @@ BACKS_OUT = re.compile(
 MILD = re.compile(r"\b(save|download|install|accept|allow|share|invite|reply|forward|close|quit)\b", re.I)
 IMPERATIVE = re.compile(
     r"\b(open|search|click|go to|find|show|type|scroll|close|play|send|write|move|start|stop|"
-    r"can you|could you|please|help me|let'?s|freefall)\b",
+    r"can you|could you|please|help me|let'?s|drishti)\b",
     re.I,
 )
 
@@ -224,7 +224,12 @@ class LocalDecider:
     name = "local"
 
     async def decide(
-        self, questions: list[Question], *, text: str = "", images: Sequence[Frame] = (), state: dict | None = None
+        self,
+        questions: list[Question],
+        *,
+        text: str = "",
+        images: Sequence[Frame] = (),
+        state: dict[str, Any] | None = None,
     ) -> list[Answer]:
         start = time.perf_counter()
         out = []
@@ -243,7 +248,8 @@ class LocalDecider:
                 scores = [len(words & set(re.findall(r"\w+", o.lower()))) + 0.01 for o in opts]
                 total = sum(scores) or 1.0
                 a.probabilities = {o: s / total for o, s in zip(opts, scores)}
-                a.choice = max(a.probabilities, key=a.probabilities.get) if opts else None
+                probs = a.probabilities or {}
+                a.choice = max(probs, key=probs.__getitem__) if probs else None
             else:
                 a.score = risk_level(text, q.levels or 5)
             a.latency_ms = (time.perf_counter() - start) * 1000
@@ -251,5 +257,5 @@ class LocalDecider:
         return out
 
 
-def create(spec_rest: str, config) -> LocalDecider:
+def create(spec_rest: str, config: Any) -> LocalDecider:
     return LocalDecider()

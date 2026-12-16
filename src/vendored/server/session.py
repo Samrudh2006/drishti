@@ -28,7 +28,7 @@ from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.cre
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
 from drishti.engine.commands import MAX_TYPE_CHARS, quote
-from ..decide import Question, get_decider
+from drishti.decide import Question, get_decider
 from drishti.engine.provider import get_provider
 from drishti.redact import error_text, redact
 from ..tasks.routines import Recording

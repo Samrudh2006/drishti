@@ -37,8 +37,8 @@ from drishti.engine.commands import (
     parse_line,
     quote,
 )
-from ..decide import base as dq
-from ..decide.base import Decider
+from drishti.decide import base as dq
+from drishti.decide.base import Decider
 from ..open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
 from drishti.redact import error_text

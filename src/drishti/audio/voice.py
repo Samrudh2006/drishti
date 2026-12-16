@@ -16,9 +16,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable
 
-# decide/base.py has not been ported yet; these two lines move with it.
-from vendored.decide import base as dq
-from vendored.decide.base import Decider
+from drishti.decide import base as dq
+from drishti.decide.base import Decider
 from drishti.audio.stt import STT
 from .utterance import clean_transcript
 from .vad import EnergyVAD

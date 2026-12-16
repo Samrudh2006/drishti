@@ -732,7 +732,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from vendored.capture.gate import ChangeGate
     from vendored.capture.ring import FrameRing
     from vendored.clock import SessionClock
-    from vendored.decide import get_decider
+    from .decide import get_decider
     from drishti.engine.provider import get_provider
     from drishti.engine.provider._http import aclose_all
     from drishti.engine.safety import SafetyGate, terminal_confirm

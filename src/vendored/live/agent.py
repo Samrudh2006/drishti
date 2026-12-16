@@ -27,7 +27,7 @@ from PIL import Image, ImageChops
 
 from .. import draw
 from drishti.engine.commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
-from ..decide.base import Question
+from drishti.decide.base import Question
 from drishti.engine.types import Frame, ToolSpec
 from .base import LiveBackend, LiveEvent, Usage
 from .resolve import Found, Resolver

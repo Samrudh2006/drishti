@@ -14,7 +14,7 @@ string after the first colon (for "structured:openrouter:x/y" it is
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Protocol, Sequence, runtime_checkable
+from typing import Any, Literal, Protocol, Sequence, runtime_checkable
 
 from drishti.engine.types import Frame
 
@@ -72,7 +72,7 @@ class Decider(Protocol):
         *,
         text: str = "",
         images: Sequence[Frame] = (),
-        state: dict | None = None,
+        state: dict[str, Any] | None = None,
     ) -> list[Answer]: ...
 
 
