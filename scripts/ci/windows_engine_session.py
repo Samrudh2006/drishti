@@ -193,6 +193,19 @@ def wait_for_port(port: int, proc: subprocess.Popen[bytes], seconds: float = 45.
     return None
 
 
+def unfinished(states: list[tuple[str, str]]) -> dict[str, str]:
+    """Tasks whose last state is not done, from the client's state history.
+
+    The history carries every change, so a task that went active then done is
+    finished. Reading the history as a set of states counted that `active` as
+    unfinished and failed a run that had worked.
+    """
+    last: dict[str, str] = {}
+    for title, state in states:
+        last[title] = state
+    return {title: state for title, state in last.items() if state != "done"}
+
+
 def settled(result: Any) -> bool:
     """Every task has finished: nothing is still running or waiting its turn."""
     if not result.tasks:
@@ -266,7 +279,9 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
         # than leaving an empty box to be noticed in a picture.
         seen["window_text"] = actor.read_text()
     if frames_dir is not None:
-        await asyncio.sleep(0.5)
+        # A browser can still be painting its window: give it a moment, then
+        # capture, then ask for the window rectangle.
+        await asyncio.sleep(1.5)
         after = capture_desktop(size=None)
         path = frames_dir / "frame-after-task.png"
         if save_frame(after, path):
@@ -344,12 +359,12 @@ def main(argv: list[str] | None = None) -> int:
             if not expects_window and seen["events"]:
                 ok = False
                 lines.append("FAIL: the failure scenario finished a task, so it is not a failure")
-            stopped = [state for _title, state in seen["states"] if state not in ("done",)]
-            if expects_window and stopped:
+            unfinished_tasks = unfinished(seen["states"])
+            if expects_window and unfinished_tasks:
                 # A stopped task can leave its effect on the screen: the window
                 # may hold the text while the run was not a success.
                 ok = False
-                lines.append(f"FAIL: a task did not finish: {seen['states']}")
+                lines.append(f"FAIL: a task did not finish: {unfinished_tasks} (history: {seen['states']})")
             if not seen.get("commands"):
                 ok = False
                 lines.append("FAIL: no command reached the client")

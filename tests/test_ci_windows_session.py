@@ -176,3 +176,26 @@ def test_the_run_fails_when_there_is_no_window_to_photograph() -> None:
     source = (ROOT / "scripts" / "ci" / "windows_engine_session.py").read_text(encoding="utf-8")
     assert "no window was opened, so there is nothing to photograph" in source
     assert "no crop of the window was made" in source
+
+
+def test_a_history_whose_tasks_end_done_passes() -> None:
+    """Active then done is a finished task; the history is not a set of states."""
+    ci = load()
+    history = [
+        ("open Notepad", "active"),
+        ("open Notepad", "done"),
+        ("type hello", "active"),
+        ("type hello", "done"),
+    ]
+    assert ci.unfinished(history) == {}
+
+
+def test_a_history_with_a_task_ending_stopped_fails() -> None:
+    ci = load()
+    history = [
+        ("open Notepad", "active"),
+        ("open Notepad", "done"),
+        ("type hello", "active"),
+        ("type hello", "stopped"),
+    ]
+    assert ci.unfinished(history) == {"type hello": "stopped"}

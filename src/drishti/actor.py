@@ -104,6 +104,7 @@ class DesktopActor:
             raise RuntimeError("the desktop actor drives a real Windows desktop; this is not one")
         self.window: int = 0  # the window this actor opened or focused
         self.title: str = ""
+        self.exe: str = ""  # the app it launched, for a window that shows up later
         self._make_dpi_aware()
 
     # -- the verbs ----------------------------------------------------------
@@ -177,17 +178,17 @@ class DesktopActor:
             self._focus(existing)
             return
         subprocess.Popen(argv, close_fds=True)  # noqa: S603 - a fixed name or the plan's own text
-        deadline = time.monotonic() + 15.0
+        self.exe = exe
+        # Acknowledge when the app is launched, not when its window appears: a
+        # browser can take longer to paint than a client waits for an ack, and a
+        # slow launch is not a failure. The window is found when it is needed.
+        deadline = time.monotonic() + 3.0
         while time.monotonic() < deadline:
             time.sleep(0.25)
-            found = self._window_of(exe)
-            if found:
-                self.window = found
-                self.title = self._title(found)
-                self._focus(found)
-                time.sleep(0.4)  # let the window paint before the next frame
+            if self._resolve_window():
+                self._focus(self.window)
+                time.sleep(0.3)  # let the window paint before the next frame
                 return
-        raise WindowsRefused(f"{exe} started but never showed a window")
 
     def _type(self, text: str) -> int:
         """Type text as unicode key events, then check Windows took every one."""
@@ -233,6 +234,19 @@ class DesktopActor:
         time.sleep(0.1)
 
     # -- window lookups -----------------------------------------------------
+
+    def _resolve_window(self) -> bool:
+        """Find this actor's window if it is not known yet. True when it is."""
+        if self.window:
+            return True
+        if not self.exe:
+            return False
+        found = self._window_of(self.exe)
+        if not found:
+            return False
+        self.window = found
+        self.title = self._title(found)
+        return True
 
     def _title(self, hwnd: int) -> str:
         length = self._user32().GetWindowTextLengthW(hwnd)
@@ -280,7 +294,7 @@ class DesktopActor:
 
     def read_text(self) -> str | None:
         """What the window's edit control holds, or None when it cannot be read."""
-        if not self.window:
+        if not self._resolve_window():
             return None
         user32 = self._user32()
         for klass in ("Edit", "RichEditD2DPT", "RichEdit20W"):
@@ -298,7 +312,7 @@ class DesktopActor:
         put around a window, which shows up as a sliver of desktop in a crop.
         The compositor's own bounds do not.
         """
-        if not self.window:
+        if not self._resolve_window():
             return None
         rect = wintypes.RECT()
         try:
