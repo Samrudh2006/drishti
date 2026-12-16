@@ -12,6 +12,7 @@ This walks the trees instead of trusting that something happens to import each f
 from __future__ import annotations
 
 import importlib
+import os
 import pkgutil
 import subprocess
 import sys
@@ -58,6 +59,25 @@ def test_every_module_under_src_imports() -> None:
     print(f"{len(names)} modules imported, {len(skipped)} skipped as Windows-only")
 
 
+def cli_env() -> dict[str, str]:
+    """A clean environment, except where a stripped one breaks Windows.
+
+    On POSIX the point is that PATH and HOME are ours and nothing leaks in from an
+    installed package. On Windows a subprocess with no SystemRoot, SystemDrive,
+    WINDIR or System32 on PATH cannot load the Winsock provider, and
+    `python -m drishti --help` dies with "WinError 10106, the requested service
+    provider could not be loaded" before it imports anything of ours.
+    """
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(SRC)
+    env["PYTHONHASHSEED"] = "0"
+    if os.name == "nt":
+        return env
+    env["PATH"] = "/usr/bin:/bin"
+    env["HOME"] = "/tmp"
+    return env
+
+
 def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "drishti", *args],
@@ -65,7 +85,7 @@ def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         cwd=str(ROOT),
         timeout=120,
-        env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(SRC), "HOME": "/tmp", "PYTHONHASHSEED": "0"},
+        env=cli_env(),
     )
 
 
