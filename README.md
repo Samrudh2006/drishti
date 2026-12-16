@@ -78,7 +78,7 @@ Check the machine and see what is loaded:
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-45d02f87`: 310 test functions across 27 files (330 tests collected, 325 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-583bf8e9`: 325 test functions across 29 files (345 tests collected, 340 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
@@ -90,7 +90,7 @@ Counted in the tree at `drishti-win-20261216-45d02f87`: 310 test functions acros
 | Continuous frames: ring buffer, changed frames, wait for a change | `tests/test_frame_stream.py` |
 | Changed rectangle, and the rule for a small change | `tests/test_changed_rect.py` |
 | File building: pptx, docx, png, gif, md, csv, mp4 through ffmpeg | `tests/test_deliver.py` |
-| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `elements`, `capture-probe` | `tests/test_cli.py` |
+| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `elements`, `capture-probe`, `live` | `tests/test_cli.py`, `tests/test_live_cli.py` |
 | Speech backends behind one interface: whisper, sherpa, command | `tests/test_pluggable.py` |
 | Streaming speech: voice activity detection, partials, finals | `tests/test_voice_stream.py` |
 | Free-model list, with paid models refused | `tests/test_free_models.py` |
@@ -115,6 +115,7 @@ Counted in the tree at `drishti-win-20261216-45d02f87`: 310 test functions acros
 | The pill as a window on screen | `tests/test_pill.py` covers the state model only | rendering, and the six phases on a real display |
 | Changed rectangle sent by the Windows client | `patches/windows-changed-rect/` | it has not been compiled |
 | Vendored client end to end: MSI install, handshake, capture, clicks | none | everything |
+| The hold chord's keyboard hook | `tests/test_hotkey.py` covers the chord logic only | that Windows delivers the events, and that the hook never swallows a key |
 | PyInstaller build and the frozen `drishti doctor` | `packaging/drishti.spec` | the build itself |
 
 **Not written.** Named here so nobody goes looking.

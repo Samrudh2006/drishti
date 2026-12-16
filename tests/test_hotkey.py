@@ -1,0 +1,171 @@
+"""Holding Ctrl+Alt+Space: the chord logic, and the hook that feeds it."""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+import pytest
+
+from drishti.client.hotkey import (
+    VK_CONTROL,
+    VK_MENU,
+    VK_SPACE,
+    HotkeyState,
+    KeyboardHook,
+    make_hotkey,
+)
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.events: list[str] = []
+
+    def start(self) -> None:
+        self.events.append("start")
+
+    def end(self) -> None:
+        self.events.append("end")
+
+
+def state() -> tuple[HotkeyState, Recorder]:
+    rec = Recorder()
+    return make_hotkey(rec.start, rec.end), rec
+
+
+def test_the_chord_starts_a_hold_once_all_three_keys_are_down() -> None:
+    hot, rec = state()
+    hot.key_down(VK_CONTROL)
+    hot.key_down(VK_MENU)
+    assert hot.holding is False
+    hot.key_down(VK_SPACE)
+    assert hot.holding is True
+    assert rec.events == ["start"]
+
+
+def test_the_hold_ends_when_any_key_comes_up() -> None:
+    hot, rec = state()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        hot.key_down(vk)
+    hot.key_up(VK_SPACE)
+    assert hot.holding is False
+    assert rec.events == ["start", "end"]
+
+
+def test_releasing_an_unrelated_key_does_not_end_the_hold() -> None:
+    hot, rec = state()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        hot.key_down(vk)
+    hot.key_up(0x41)  # the letter A
+    assert hot.holding is True
+    assert rec.events == ["start"]
+
+
+def test_pressing_the_chord_twice_is_two_holds_not_one() -> None:
+    hot, rec = state()
+    for _ in range(2):
+        for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+            hot.key_down(vk)
+        hot.key_up(VK_SPACE)
+    assert hot.started == 2 and hot.ended == 2
+    assert rec.events == ["start", "end", "start", "end"]
+
+
+def test_injected_keys_never_trigger_the_hotkey() -> None:
+    hot, rec = state()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        assert hot.handle(vk, True, injected=True) is True
+    assert hot.holding is False
+    assert rec.events == []
+    assert hot.ignored == 3
+
+
+def test_a_real_key_is_not_ignored() -> None:
+    hot, _ = state()
+    assert hot.handle(VK_SPACE, True) is False
+
+
+def test_reset_ends_a_hold_that_is_in_progress() -> None:
+    hot, rec = state()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        hot.key_down(vk)
+    hot.reset()
+    assert hot.holding is False
+    assert rec.events == ["start", "end"]
+
+
+def test_reset_without_a_hold_does_nothing() -> None:
+    hot, rec = state()
+    hot.reset()
+    assert rec.events == []
+
+
+def test_the_hook_cannot_install_without_windows() -> None:
+    if sys.platform == "win32":
+        pytest.skip("a Windows box has the DLLs")
+    hot, _ = state()
+    assert KeyboardHook(hot).install() is False
+
+
+class FakeUser32:
+    def __init__(self) -> None:
+        self.hook = 99
+        self.calls: list[str] = []
+        self.next_hook_result: int = 0
+
+    def SetWindowsHookExW(self, kind: int, proc: Any, module: int, thread: int) -> int:
+        self.calls.append(f"set:{kind}")
+        return self.next_hook_result
+
+    def CallNextHookEx(self, hook: Any, code: int, wparam: Any, lparam: Any) -> int:
+        self.calls.append("next")
+        return 0
+
+    def UnhookWindowsHookEx(self, hook: int) -> int:
+        self.calls.append("unhook")
+        return 1
+
+    def GetModuleHandleW(self, name: Any) -> int:
+        return 0
+
+
+def test_the_hook_installs_and_uninstalls_with_the_right_kind() -> None:
+    hot, _ = state()
+    user32 = FakeUser32()
+    hook = KeyboardHook(hot, dlls=lambda name: user32)
+    assert hook.install() is False  # no hook handle came back
+    user32.next_hook_result = 77
+    assert hook.install() is True
+    hook.uninstall()
+    assert "set:13" in user32.calls  # WH_KEYBOARD_LL
+    assert "unhook" in user32.calls
+
+
+def test_the_callback_passes_every_key_on() -> None:
+    hot, _ = state()
+    user32 = FakeUser32()
+    hook = KeyboardHook(hot, dlls=lambda name: user32)
+    hook.install()
+    from drishti.client.hotkey import HOTKEYINPUT
+    import ctypes
+
+    info = HOTKEYINPUT(vkCode=VK_SPACE, scanCode=0, flags=0, time=0, dwExtraInfo=0)
+    hook._callback(0, 0x0100, ctypes.addressof(info))
+    assert "next" in user32.calls
+
+
+def test_the_callback_ignores_our_own_injected_keys() -> None:
+    import ctypes
+
+    from drishti.client.hotkey import HOTKEYINPUT
+    from freefall._win32 import OUR_TAG
+
+    hot, rec = state()
+    user32 = FakeUser32()
+    hook = KeyboardHook(hot, dlls=lambda name: user32)
+    hook.install()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0, time=0, dwExtraInfo=OUR_TAG)
+        hook._callback(0, 0x0100, ctypes.addressof(info))
+    assert rec.events == []
+    assert hot.ignored == 3

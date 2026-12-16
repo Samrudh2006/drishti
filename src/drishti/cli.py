@@ -295,6 +295,40 @@ def _cmd_elements(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_live(args: argparse.Namespace) -> int:
+    """The whole loop. Without --listen it is a dry run: it plans, it never acts."""
+    from .live import LiveSession
+    from .voice.stream import ScriptedBackend, StreamingTranscriber
+
+    painted: list[str] = []
+
+    def show(model: object) -> None:
+        phase = str(getattr(model, "phase", ""))
+        if painted and painted[-1] == phase:
+            return
+        painted.append(phase)
+        headline = str(getattr(model, "headline", lambda: "")())
+        detail = str(getattr(model, "detail", lambda: "")())
+        print(f"[pill] {phase}: {headline}" + (f" ({detail})" if detail else ""))
+
+    def dry_runner(goal: str) -> dict[str, Any]:
+        # A dry run must not touch the machine: it says what it would do.
+        kind = route(goal)
+        return {"ok": True, "summary": f"would {kind}: {goal}", "steps": 0, "dry_run": True}
+
+    transcriber = StreamingTranscriber(ScriptedBackend(answers=[args.script] if args.script else []))
+    live = LiveSession(transcriber=transcriber, run_goal=dry_runner, on_paint=show)
+
+    if not args.script:
+        print("give --script \"open chrome and search for the weather\" for a dry run, or --listen for the real loop")
+        return 2
+    results = live.run_utterance(args.script)
+    for result in results:
+        print(f"  - {result.get('summary')}")
+    print(f"dry run: {len(results)} task(s) planned, nothing was executed")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -347,6 +381,11 @@ def build_parser() -> argparse.ArgumentParser:
     elements.add_argument("--action", default="", help='check one action against the tree, e.g. "click(2)"')
     elements.add_argument("--any-token", action="store_true", help="skip the snapshot-token check")
     elements.set_defaults(func=_cmd_elements)
+
+    live = sub.add_parser("live", help="run the whole loop; a dry run unless --listen")
+    live.add_argument("--script", default="", help="a transcript to plan from, for a dry run")
+    live.add_argument("--listen", action="store_true", help="use the real microphone and the real runner")
+    live.set_defaults(func=_cmd_live)
 
     probe = sub.add_parser("capture-probe", help="report the screen capture ladder, optionally grabbing one frame")
     probe.add_argument("--grab", action="store_true")
