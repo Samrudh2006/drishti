@@ -1,0 +1,162 @@
+"""What the platform resolver and the link rules decide, pinned before they move.
+
+`platforms` is how the brain knows which keyboard it is writing for; `open_links`
+is the whole policy for what may be opened, and it is the last thing between a
+model's sentence and a URL. Both are small and pure, which is exactly why they
+are worth pinning: nothing else in the tree can tell when they change.
+
+The modules are named once, so the same tests run after they move.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import sys
+from typing import Any
+
+import pytest
+
+PLATFORMS = os.environ.get("DRISHTI_PLATFORMS_MODULE", "vendored.platforms")
+LINKS = os.environ.get("DRISHTI_LINKS_MODULE", "vendored.open_links")
+
+
+def plats() -> Any:
+    return importlib.import_module(PLATFORMS)
+
+
+def links() -> Any:
+    return importlib.import_module(LINKS)
+
+
+# --------------------------------------------------------------- the platform
+
+
+def test_the_three_platforms_are_named_and_labelled() -> None:
+    p = plats()
+    assert p.PLATFORMS == ("macos", "windows", "linux")
+    assert p.PLATFORM_NAMES == {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
+
+
+def test_a_named_platform_is_taken_as_given() -> None:
+    p = plats()
+    for name in p.PLATFORMS:
+        assert p.resolve_platform(name) == name
+
+
+def test_no_platform_means_the_brains_own() -> None:
+    p = plats()
+    assert p.resolve_platform(None) == p.local_platform()
+
+
+def test_the_brains_own_platform_is_windows_here_and_macos_anywhere_else() -> None:
+    """Not the truth about Linux, but it is what the client is told today: a
+    Linux brain asks for the macOS keyboard. Pinned so the move does not quietly
+    change it; changing it is its own decision."""
+    p = plats()
+    assert p.local_platform() == ("windows" if sys.platform == "win32" else "macos")
+
+
+def test_an_unknown_platform_is_refused() -> None:
+    p = plats()
+    with pytest.raises(ValueError, match="unknown platform 'beos'"):
+        p.resolve_platform("beos")
+
+
+def test_an_empty_platform_is_not_no_platform() -> None:
+    p = plats()
+    with pytest.raises(ValueError):
+        p.resolve_platform("")
+
+
+# ------------------------------------------------------------------ the links
+
+
+def test_a_bare_domain_becomes_an_https_link() -> None:
+    assert links().instant_link("example.com") == "https://example.com"
+    assert links().instant_link("www.example.co.uk/path?q=1") == "https://www.example.co.uk/path?q=1"
+
+
+def test_a_domain_with_a_numeric_port_is_a_link() -> None:
+    assert links().instant_link("localhost.example.com:8080") == "https://localhost.example.com:8080"
+
+
+def test_a_domain_followed_by_a_colon_reads_as_a_scheme_and_is_passed_through() -> None:
+    """'example.com:http' matches the scheme pattern, so it is handed on
+    unchanged for the client to refuse. Pinned as it is: tightening it is a
+    separate decision, not part of a move."""
+    assert links().instant_link("example.com:http") == "example.com:http"
+
+
+def test_a_bundle_id_or_an_app_name_is_never_made_into_a_web_address() -> None:
+    assert links().instant_link("com.apple.Notes") is None
+    assert links().instant_link("Notes.app") is None
+    assert links().instant_link("readme.md") is None
+
+
+def test_an_explicit_scheme_is_kept_even_when_the_rest_is_not_a_domain() -> None:
+    assert links().instant_link("mailto:sam@example.com") == "mailto:sam@example.com"
+    assert links().instant_link("notion://page/123") == "notion://page/123"
+
+
+def test_a_plain_name_is_not_a_link_at_all() -> None:
+    assert links().instant_link("Notes") is None
+    assert links().instant_link("my folder") is None
+
+
+def test_a_plain_name_has_no_error_either() -> None:
+    """Plain app and folder names are the client's business, not a refusal."""
+    assert links().link_error("Notes") is None
+    assert links().link_error("  Documents  ") is None
+
+
+def test_http_https_and_mailto_are_the_only_schemes_allowed() -> None:
+    l = links()
+    assert l.link_error("https://example.com") is None
+    assert l.link_error("http://example.com") is None
+    assert l.link_error("mailto:sam@example.com") is None
+    assert l.link_error("file:///etc/passwd") == l.REFUSED
+    assert l.link_error("javascript:alert(1)") == l.REFUSED
+
+
+def test_a_space_or_a_stray_percent_sign_is_refused() -> None:
+    l = links()
+    assert l.link_error("https://example.com/a b") == l.INVALID
+    assert l.link_error("https://example.com/100%") == l.INVALID
+    assert l.link_error("https://example.com/a%20b") is None
+
+
+def test_a_link_with_no_host_or_with_credentials_in_it_is_refused() -> None:
+    l = links()
+    assert l.link_error("https://") == l.INVALID
+    assert l.link_error("https://user:pw@example.com") == l.INVALID
+    assert l.link_error("https://example.com:") == l.INVALID
+
+
+def test_a_mailto_must_be_one_plain_address() -> None:
+    l = links()
+    assert l.link_error("mailto:sam@example.com?subject=Hi&body=There") is None
+    assert l.link_error("mailto:sam@example.com?cc=other@example.com") == l.INVALID
+    assert l.link_error("mailto:not-an-address") == l.INVALID
+    assert l.link_error("mailto://sam@example.com") == l.INVALID
+
+
+def test_a_mailto_body_may_not_smuggle_another_field() -> None:
+    l = links()
+    assert l.link_error("mailto:sam@example.com?subject=Hi&bcc=other@example.com") == l.INVALID
+    assert l.link_error("mailto:sam@example.com?subject") == l.INVALID
+
+
+def test_the_refusals_say_what_to_do_instead() -> None:
+    l = links()
+    assert l.REFUSED.startswith("open_scheme_refused:")
+    assert l.INVALID.startswith("open_invalid_url:")
+    assert "%20" in l.INVALID
+
+
+def test_the_scheme_pattern_is_anchored_and_allows_the_usual_characters() -> None:
+    l = links()
+    assert l.SCHEME.match("https:") is not None
+    assert l.SCHEME.match("web+app:") is not None
+    assert l.SCHEME.match("1http:") is None
+    assert l.SCHEME.match("a-b.c:") is not None
