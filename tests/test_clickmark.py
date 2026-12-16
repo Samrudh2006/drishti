@@ -150,3 +150,14 @@ def test_a_say_draws_no_mark() -> None:
     sink = ClientSink(FakeSession(), marker=watcher)
     asyncio.run(sink.execute(cmd("say", "say hello", text="hello"), frame()))
     assert watcher.aims == []
+
+
+def test_the_product_marker_is_none_off_windows_rather_than_broken() -> None:
+    """A machine with no layered windows has no mark, and that is not an error."""
+    import sys
+
+    from drishti.clickmark import mark_window
+
+    if sys.platform != "win32":
+        assert mark_window() is None
+
