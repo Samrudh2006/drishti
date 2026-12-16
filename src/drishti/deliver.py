@@ -1,0 +1,318 @@
+"""The second execution path: produce the file instead of clicking to make it.
+
+One instruction, two ways to carry it out. A task that lives in an app goes to
+the screen agent; a task whose result is a file is built directly here, because
+writing a real .pptx is faster and more reliable than driving PowerPoint.
+
+Everything is local: python-pptx, python-docx, Pillow, and ffmpeg when it is
+installed. Nothing is uploaded.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+ARTIFACT_EXTENSIONS = {
+    "pptx": ".pptx",
+    "docx": ".docx",
+    "png": ".png",
+    "gif": ".gif",
+    "mp4": ".mp4",
+    "md": ".md",
+    "txt": ".txt",
+    "csv": ".csv",
+}
+
+_ARTIFACT_WORDS = {
+    "pptx": ("ppt", "pptx", "slide", "slides", "deck", "presentation", "powerpoint"),
+    "docx": ("doc", "docx", "document", "report", "letter", "resume", "cv", "word file", "writeup"),
+    "png": ("image", "poster", "picture", "graphic", "banner", "cover", "card", "wallpaper"),
+    "mp4": ("video", "clip", "reel", "animation", "movie"),
+    "md": ("markdown", "readme", "notes"),
+    "csv": ("csv", "spreadsheet", "sheet"),
+}
+_MAKE_VERBS = ("make", "create", "generate", "build", "write", "draft", "prepare", "design", "produce", "compose")
+_SCREEN_HINTS = (
+    "click", "open ", "close ", "type ", "scroll", "settings", "browser", "chrome", "app",
+    "window", "tab", "button", "menu", "install", "log in", "login", "sign in", "download",
+)
+
+
+@dataclass
+class ArtifactPlan:
+    kind: str
+    title: str
+    instruction: str
+    filename: str
+
+
+@dataclass
+class Artifact:
+    path: Path
+    kind: str
+    bytes: int
+    title: str
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "kind": self.kind,
+            "path": str(self.path),
+            "bytes": self.bytes,
+            "title": self.title,
+            "notes": self.notes,
+        }
+
+
+def detect_kind(instruction: str) -> str | None:
+    text = instruction.lower()
+    for kind, words in _ARTIFACT_WORDS.items():
+        for word in words:
+            if re.search(r"\b%s\b" % re.escape(word), text):
+                return kind
+    if re.search(r"\.(pptx|docx|png|gif|mp4|md|csv)\b", text):
+        return re.search(r"\.(pptx|docx|png|gif|mp4|md|csv)\b", text).group(1)
+    return None
+
+
+def route(instruction: str) -> str:
+    """'artifact' when the result is a file, 'screen' when the result is an app state."""
+    text = instruction.lower().strip()
+    if not text:
+        return "screen"
+    kind = detect_kind(text)
+    makes = any(re.search(r"\b%s\b" % verb, text) for verb in _MAKE_VERBS)
+    screeny = any(hint in text for hint in _SCREEN_HINTS)
+    if kind and (makes or not screeny):
+        return "artifact"
+    return "screen"
+
+
+def _slug(text: str, limit: int = 40) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "-", text.strip().lower()).strip("-")
+    return (cleaned[:limit] or "artifact").strip("-")
+
+
+def plan(instruction: str, out_dir: str | Path = ".", kind: str | None = None) -> ArtifactPlan:
+    chosen = (kind or detect_kind(instruction) or "docx").lower()
+    if chosen not in ARTIFACT_EXTENSIONS:
+        raise ValueError(f"cannot build {chosen!r}; pick one of {', '.join(ARTIFACT_EXTENSIONS)}")
+    title = re.sub(
+        r"^\s*(please\s+)?(make|create|generate|build|write|draft|prepare|design|produce|compose)\s+"
+        r"(me\s+)?(a|an|the)?\s*",
+        "",
+        instruction.strip(),
+        flags=re.IGNORECASE,
+    ).strip(" .")
+    title = re.sub(
+        r"^(presentation|ppt|pptx|slide deck|deck|document|docx|report|poster|image|video|notes|markdown)"
+        r"\s+(about|on|for|of)\s+",
+        "",
+        title,
+        flags=re.IGNORECASE,
+    ).strip(" .")
+    title = re.sub(
+        r"\s*(as\s+)?(a\s+)?(ppt|pptx|presentation|slide deck|deck|document|docx|doc|report|image|poster|video)\s*$",
+        "",
+        title,
+        flags=re.IGNORECASE,
+    ).strip(" .") or "Untitled"
+    title = title[:1].upper() + title[1:]
+    filename = f"{_slug(title)}{ARTIFACT_EXTENSIONS[chosen]}"
+    return ArtifactPlan(kind=chosen, title=title, instruction=instruction.strip(), filename=filename)
+
+
+def outline(instruction: str, title: str | None = None, *, points: int = 4) -> list[tuple[str, list[str]]]:
+    """A deterministic outline. A brain can replace it; this never fails."""
+    heading = title or plan(instruction).title
+    topic = re.sub(r"\s+", " ", heading).strip()
+    sections = [
+        (f"What {topic} is", [f"A short definition of {topic}", "Who it is for", "Why it matters now"]),
+        ("How it works", ["The main moving parts", "What happens step by step", "Where it usually breaks"]),
+        ("What it costs", ["Time to set up", "Running cost", "What you get back"]),
+        ("Next steps", ["The first thing to try", "How to tell it worked", "What to do next"]),
+    ]
+    return sections[: max(1, points)]
+
+
+# ------------------------------------------------------------------ writers
+
+def write_text(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
+    lines = [f"# {title}", ""]
+    for heading, bullets in sections:
+        lines.append(f"## {heading}")
+        lines.extend(f"- {bullet}" for bullet in bullets)
+        lines.append("")
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+def write_docx(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
+    from docx import Document
+
+    document = Document()
+    document.add_heading(title, level=0)
+    for heading, bullets in sections:
+        document.add_heading(heading, level=1)
+        for bullet in bullets:
+            document.add_paragraph(str(bullet), style="List Bullet")
+    document.save(str(path))
+    return path
+
+
+def write_pptx(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
+    from pptx import Presentation
+    from pptx.util import Pt
+
+    deck = Presentation()
+    cover = deck.slides.add_slide(deck.slide_layouts[0])
+    cover.shapes.title.text = title
+    if len(cover.placeholders) > 1:
+        cover.placeholders[1].text = "Built by Drishti"
+    for heading, bullets in sections:
+        slide = deck.slides.add_slide(deck.slide_layouts[1])
+        slide.shapes.title.text = heading
+        body = slide.placeholders[1].text_frame
+        body.text = str(bullets[0]) if bullets else ""
+        for bullet in list(bullets)[1:]:
+            paragraph = body.add_paragraph()
+            paragraph.text = str(bullet)
+            paragraph.level = 0
+            for run in paragraph.runs:
+                run.font.size = Pt(20)
+    deck.save(str(path))
+    return path
+
+
+def _wrap(draw: Any, text: str, font: Any, width: int) -> list[str]:
+    words = text.split()
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        trial = (current + " " + word).strip()
+        if draw.textlength(trial, font=font) <= width or not current:
+            current = trial
+        else:
+            lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _poster(title: str, sections: Sequence[tuple[str, Sequence[str]]], size: tuple[int, int] = (1600, 900)) -> Any:
+    from PIL import Image, ImageDraw, ImageFont
+
+    width, height = size
+    image = Image.new("RGB", size, (18, 20, 24))
+    draw = ImageDraw.Draw(image)
+    try:
+        big = ImageFont.truetype("DejaVuSans-Bold.ttf", 78)
+        mid = ImageFont.truetype("DejaVuSans.ttf", 34)
+        small = ImageFont.truetype("DejaVuSans.ttf", 26)
+    except Exception:  # pragma: no cover - depends on fonts present
+        big = mid = small = ImageFont.load_default()
+    draw.rectangle((0, 0, width, 10), fill=(70, 140, 220))
+    y = 90
+    for line in _wrap(draw, title, big, width - 160):
+        draw.text((80, y), line, font=big, fill=(245, 246, 248))
+        y += 88
+    y += 20
+    for heading, bullets in sections[:3]:
+        draw.text((80, y), heading.upper(), font=small, fill=(120, 180, 240))
+        y += 40
+        for bullet in bullets[:2]:
+            for line in _wrap(draw, str(bullet), mid, width - 200):
+                draw.text((110, y), line, font=mid, fill=(205, 210, 218))
+                y += 42
+            y += 6
+        y += 18
+        if y > height - 120:
+            break
+    return image
+
+
+def write_png(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
+    _poster(title, sections).save(str(path))
+    return path
+
+
+def write_gif(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
+    frames = []
+    for index, (heading, bullets) in enumerate(sections[:4], start=1):
+        frames.append(_poster(f"{title}\n{index}/{min(4, len(sections))}", [(heading, bullets)]))
+    if not frames:
+        frames = [_poster(title, [])]
+    frames[0].save(str(path), save_all=True, append_images=frames[1:], duration=1600, loop=0)
+    return path
+
+
+def write_mp4(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("mp4 needs ffmpeg on PATH; install it, or ask for a gif instead")
+    with tempfile.TemporaryDirectory(prefix="Drishti-video-") as folder:
+        frames = []
+        for index, (heading, bullets) in enumerate(sections[:4], start=1):
+            frame = _poster(f"{title}\n{index}/{min(4, len(sections))}", [(heading, bullets)])
+            frame_path = Path(folder) / f"frame-{index:03d}.png"
+            frame.save(str(frame_path))
+            frames.append(frame_path)
+        listing = Path(folder) / "frames.txt"
+        listing.write_text(
+            "\n".join(f"file '{frame.as_posix()}'\nduration 2" for frame in frames) + "\n",
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            [ffmpeg, "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+             "-vf", "format=yuv420p", "-r", "25", str(path)],
+            capture_output=True,
+            text=True,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(f"ffmpeg failed: {completed.stderr.strip()[:300]}")
+    return path
+
+
+_WRITERS = {
+    "pptx": write_pptx,
+    "docx": write_docx,
+    "png": write_png,
+    "gif": write_gif,
+    "mp4": write_mp4,
+    "md": write_text,
+    "txt": write_text,
+}
+
+
+def build(
+    instruction: str,
+    out_dir: str | Path = ".",
+    *,
+    kind: str | None = None,
+    sections: Sequence[tuple[str, Sequence[str]]] | None = None,
+) -> Artifact:
+    """Write a real file and return where it is."""
+    target = plan(instruction, out_dir, kind)
+    folder = Path(out_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / target.filename
+    body = list(sections) if sections else outline(instruction, target.title)
+    writer = _WRITERS.get(target.kind)
+    if writer is None:
+        raise ValueError(f"cannot build {target.kind!r}")
+    writer(path, target.title, body)
+    if not path.exists() or path.stat().st_size == 0:
+        raise RuntimeError(f"{path} was not written")
+    notes = [f"{len(body)} sections", f"{path.stat().st_size} bytes"]
+    if target.kind == "mp4":
+        notes.append("rendered with ffmpeg")
+    return Artifact(path=path, kind=target.kind, bytes=path.stat().st_size, title=target.title, notes=notes)

@@ -1,0 +1,203 @@
+"""The Drishti command line."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import shutil
+import sys
+from pathlib import Path
+
+from . import APP_NAME, __version__
+from .config import config_dir, ensure_config_dir
+from .deliver import build, route
+from .free_models import FREE_VISION_MODELS, config_block, pick
+from .tasks import TaskOutcome, split_tasks, summarize
+
+
+def _cmd_make(args: argparse.Namespace) -> int:
+    try:
+        artifact = build(args.instruction, args.out, kind=args.format)
+    except Exception as exc:
+        print(f"could not build the file: {exc}")
+        return 1
+    print(f"{artifact.kind}: {artifact.path}  ({artifact.bytes} bytes)")
+    return 0
+
+
+def _screen_runner(instruction: str) -> dict:
+    """Hand one goal to the vendored engine's task runner when it is available."""
+    try:
+        from freefall.tasks.routines import run_task  # type: ignore
+    except Exception:
+        return {
+            "ok": False,
+            "summary": "the screen engine is not reachable in this install",
+            "reason": "freefall engine import failed",
+            "steps": 0,
+        }
+    try:
+        result = run_task(instruction)
+        return {
+            "ok": bool(getattr(result, "ok", True)),
+            "summary": str(getattr(result, "summary", "done")),
+            "steps": int(getattr(result, "steps", 0) or 0),
+            "reason": str(getattr(result, "reason", "") or ""),
+        }
+    except Exception as exc:
+        return {"ok": False, "summary": f"{type(exc).__name__}: {exc}", "reason": str(exc), "steps": 0}
+
+
+def _cmd_do(args: argparse.Namespace) -> int:
+    """Several instructions in one breath, run in order, recorded in the task store."""
+    from .scheduler import Scheduler
+
+    try:
+        from freefall.tasks import TaskStore
+    except Exception as exc:
+        print(f"the engine's task store is not importable: {exc}")
+        return 1
+    try:
+        store = TaskStore(str(ensure_config_dir() / "tasks.sqlite"))
+    except Exception:
+        store = TaskStore(":memory:")
+
+    def run_one(goal: str) -> dict:
+        if route(goal) == "artifact":
+            try:
+                artifact = build(goal, args.out)
+            except Exception as exc:
+                return {"ok": False, "summary": f"{type(exc).__name__}: {exc}", "steps": 0, "reason": str(exc)}
+            return {"ok": True, "summary": f"{artifact.kind}: {artifact.path}", "steps": 1, "reason": ""}
+        return _screen_runner(goal)
+
+    splitter = (lambda text: [text.strip()] if text.strip() else []) if args.no_split else split_tasks
+    scheduler = Scheduler(store, split=splitter)
+    try:
+        results = scheduler.run(
+            args.instruction,
+            run_one,
+            on_start=lambda step: print(f"[{step.index}/{step.total}] {step.task.title}"),
+        )
+    finally:
+        store.close()
+    if not results:
+        print("nothing to do")
+        return 1
+    for item in results:
+        mark = "ok" if item.get("ok") else "failed"
+        print(f"  {mark}: {item['task']} - {item.get('summary', '')}")
+    print(summarize([TaskOutcome(**{k: item.get(k, "") for k in ("task", "ok", "summary", "steps", "reason")}) for item in results]))
+    return 0 if all(item.get("ok") for item in results) else 1
+
+
+def _cmd_free_models(args: argparse.Namespace) -> int:
+    for model in FREE_VISION_MODELS:
+        print(f"{model.id}\n  ctx {model.context:,}  in {'+'.join(model.inputs)}\n  {model.note}")
+    print()
+    print(config_block())
+    return 0
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    checks: list[tuple[str, bool, str]] = []
+
+    checks.append(("python", sys.version_info >= (3, 11), sys.version.split()[0]))
+    try:
+        import freefall  # noqa: F401
+
+        engine = True
+        detail = "vendored engine imports"
+    except Exception as exc:
+        engine = False
+        detail = str(exc)
+    checks.append(("engine", engine, detail))
+    client = shutil.which("freefall-windows") or shutil.which("freefall-windows.exe")
+    checks.append(("windows client", bool(client), client or "not on PATH; install the MSI"))
+    checks.append(("ffmpeg (mp4)", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "optional"))
+    try:
+        import faster_whisper  # noqa: F401
+
+        whisper = True
+        detail = "installed"
+    except Exception:
+        whisper = False
+        detail = "pip install faster-whisper (needed for stt.backend=whisper)"
+    checks.append(("faster-whisper", whisper, detail))
+    checks.append(("config dir", True, str(ensure_config_dir())))
+    for name, ok, detail in checks:
+        print(f"{'OK ' if ok else 'FIX'} {name}: {detail}")
+    return 0 if engine else 1
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    """Run the brain the Windows client talks to, over loopback WebSocket."""
+    try:
+        from freefall.config import Config
+        from freefall.server import Hub
+        from websockets.asyncio.server import serve
+    except Exception as exc:
+        print(f"the engine is not importable here: {exc}")
+        return 1
+
+    async def main() -> None:
+        cfg = Config(provider=args.provider, decider=args.decider, data_dir=str(ensure_config_dir()))
+        hub = Hub(cfg)
+        async with serve(hub.websocket, "127.0.0.1", args.port, max_size=8 << 20, origins=[None]) as server:
+            port = server.sockets[0].getsockname()[1]
+            print(f"{APP_NAME} brain listening on ws://127.0.0.1:{port}/v1/session", flush=True)
+            print("start the client with: freefall-windows --brain ws://127.0.0.1:%d/v1/session" % port)
+            await asyncio.get_running_loop().run_in_executor(None, sys.stdin.read)
+
+    asyncio.run(main())
+    return 0
+
+
+def _cmd_models(args: argparse.Namespace) -> int:
+    print(json.dumps([m.id for m in FREE_VISION_MODELS], indent=2))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
+    parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    make = sub.add_parser("make", help="build a document, deck, image or video file")
+    make.add_argument("instruction")
+    make.add_argument("--out", default=".")
+    make.add_argument("--format", default=None, choices=["pptx", "docx", "png", "gif", "mp4", "md", "txt", "csv"])
+    make.set_defaults(func=_cmd_make)
+
+    do = sub.add_parser("do", help="carry out one or several instructions in order")
+    do.add_argument("instruction")
+    do.add_argument("--out", default=".")
+    do.add_argument("--no-split", action="store_true")
+    do.set_defaults(func=_cmd_do)
+
+    free = sub.add_parser("free-models", help="the OpenRouter free models that can see a screen")
+    free.set_defaults(func=_cmd_free_models)
+
+    doctor = sub.add_parser("doctor", help="check this machine")
+    doctor.set_defaults(func=_cmd_doctor)
+
+    serve = sub.add_parser("serve", help="run the brain the Windows client talks to")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--provider", default="ollama:qwen3-vl:8b")
+    serve.add_argument("--decider", default="jev")
+    serve.set_defaults(func=_cmd_serve)
+
+    models = sub.add_parser("models", help="print the free model ids as json")
+    models.set_defaults(func=_cmd_models)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

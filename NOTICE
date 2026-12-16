@@ -1,0 +1,31 @@
+Drishti
+=======
+
+Drishti is our layer on top of open-source work. This file records what came
+from where. The upstream licence files are kept intact next to this one.
+
+Vendored engine: freefall
+  Source:  https://github.com/walidboulanouar/freefall
+  Commit:  027b9aa6bb363acadb06f3843113fe5f9ee093ae (see vendor-freefall-PINNED.txt)
+  Licence: MIT (LICENSE)
+  What we use: the whole source tree - the Python brain in src/freefall, the
+  Rust clients in clients/ (Windows client: Windows.Graphics.Capture, UI
+  Automation, PostMessage background input, SendInput drive mode), and the
+  protocol in protocol/freefall-protocol.v1.json.
+  Windows binary: the official release asset Freefall-windows-x64.msi from
+  v0.2.0, verified against the release's SHA256SUMS before install. No Rust
+  toolchain is needed on the machine.
+
+Ported piece: mouse takeover
+  Source:  https://github.com/wr-web/openskydive (commit fc4362a4f1d60e9e933a5f11f6c4d4cb8077796f)
+  Licence: Apache-2.0
+  What we use: the low-level mouse hook idea - a real click by the person
+  cancels the task, injected input is ignored. Adapted, not copied wholesale.
+
+Ideas taken, no code: EschatiaLabs/localdive (Apache-2.0) - the decision path
+that scores a short list of labelled actions and reads first-token logprobs
+instead of generating a plan.
+
+Our code: everything in src/drishti - the task splitter, the file builder, the
+speech backends, the free-model list, the command line, the install and run
+scripts, the Windows notes.

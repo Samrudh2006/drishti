@@ -1,0 +1,83 @@
+# Drishti
+
+A local voice-and-screen agent for Windows: you talk or type, it sees the screen
+and clicks, types and navigates for you, and it builds the files a screen agent
+is bad at (documents, decks, images, video) directly.
+
+This is an early build. It is Windows-only for now, and parts of it have not
+been run on Windows yet. Read "What works" and "What is not verified" before you
+rely on it.
+
+## How it is built
+
+Drishti is a layer on top of **freefall**, an open-source computer-use engine
+(MIT). The engine is vendored whole in this repository at commit
+`027b9aa6bb363acadb06f3843113fe5f9ee093ae`:
+
+- `src/freefall/` - the Python brain: WebSocket hub, decider, providers, task store
+- `clients/` - the Rust clients, including the Windows client
+  (Windows.Graphics.Capture, UI Automation, PostMessage background input,
+  SendInput drive mode)
+- `protocol/freefall-protocol.v1.json` - the wire protocol
+
+Our own code is in `src/drishti/`: the task splitter, the file builder, the
+speech backends, the free-model list, the command line, and the install and run
+scripts.
+
+Vendored code stays under its own licence and is not ours: see
+`LICENSE-freefall`, `NOTICE` and `PINNED.txt`. The upstream README is kept as
+`README-freefall.md`.
+
+## What works today
+
+- `drishti make "<ask>" [--format pptx|docx|png|mp4]` builds a real file on disk
+  (python-pptx, python-docx, Pillow, and ffmpeg for video).
+- `drishti do "<one or several instructions>"` splits one utterance into several
+  tasks and runs them in order. A failed task does not drop the rest; the
+  summary says what failed and why.
+- `drishti free-models` (and `drishti models` for JSON) lists the OpenRouter
+  free vision models: every ID ends in `:free`, has image input, and was checked
+  against the models API for zero prompt and completion price. There is no paid
+  fallback anywhere.
+- Speech backends behind one interface: `whisper` (faster-whisper) and
+  `command` (your own STT or TTS program).
+- `drishti doctor` checks the machine; `drishti serve` runs the brain on
+  `ws://127.0.0.1:8765/v1/session`.
+- `install.bat` sets up the virtual environment, installs Drishti and the
+  engine, adds multilingual speech, downloads the official Windows client MSI
+  (`Freefall-windows-x64.msi`, v0.2.0), checks its SHA-256 against the published
+  one before installing, and runs `drishti doctor`. No Rust toolchain is needed.
+- `run.bat` starts the brain and then the screen client.
+
+## What is not verified
+
+- **The Windows path has not been run end to end by us.** `install.bat`, the
+  MSI, the client and the brain have not been run together on a Windows machine.
+  The Python side is exercised by the test suite; the Windows side is not.
+- **Continuous capture and the live-session queue wiring are not verified on
+  Windows.** The vendored Rust client carries capture and background input, but
+  no command from this brain has driven that client on a real screen yet.
+- **A live session still runs one task at a time.** The splitter is wired into
+  the `drishti do` command; it is not yet wired into the engine's session loop.
+- **Telugu speech is not reliable.** With `whisper small`: English is exact,
+  Hindi comes out correct in Devanagari, Tenglish keeps the English words and
+  the intent, and Telugu alone fails. Use the `command` backend with your own
+  Telugu model for that.
+- **No benchmarks are quoted here.** Numbers that matter are the engine's own
+  and have to come from the machine it runs on: `drishti doctor`,
+  `python -m freefall bench`.
+
+## Tests
+
+```
+python -m pytest
+```
+
+Python 3.11 or newer. The suite has 55 tests and all of them pass on the tree in
+this commit. No other test count or timing is claimed anywhere in this
+repository.
+
+## Licence
+
+MIT for our layer (`LICENSE`). The vendored engine is MIT
+(`LICENSE-freefall`); see `NOTICE` for what came from where.
