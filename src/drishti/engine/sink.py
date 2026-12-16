@@ -22,10 +22,22 @@ from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING
 
 from . import bridge
 
-__all__ = ["CLIPBOARD_NOTICE", "ClientSink"]
+__all__ = ["CLIPBOARD_NOTICE", "ClientSink", "reaches_client"]
 
 CLIPBOARD_NOTICE = "I copied a picture to your clipboard. It replaced what you had copied before."
 ACK_TIMEOUT_S = 30
+
+
+def reaches_client(session: Any) -> bool | None:
+    """Whether a line emitted now can reach the client, or None when we cannot tell.
+
+    `Session.emit` sends only when a websocket is attached and otherwise returns
+    as if it had sent. That is the swallow this exists to close: with no client,
+    a line is dropped and the task goes on as though the user had seen it.
+    """
+    if not hasattr(session, "ws"):
+        return None  # a session that does not expose it: behave as before
+    return session.ws is not None
 
 
 class ClientSink(Executor):
@@ -55,6 +67,12 @@ class ClientSink(Executor):
             return ExecResult(cmd, error="guide_mode: Guide never acts")
 
         if cmd.verb == "say":
+            if reaches_client(s) is False:
+                # The line has nowhere to go: `emit` would drop it and report
+                # nothing, and the task would end with an empty screen and no
+                # error anywhere. Same shape as the direct tools swallow: a say
+                # that did not reach the client is an error with a reason.
+                return ExecResult(cmd, error="no client connected: the line cannot be shown")
             await s.emit("say", text=cmd.args["text"])
         if cmd.verb == "task":
             await s.publish_tasks()
