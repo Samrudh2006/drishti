@@ -51,13 +51,19 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit
 
-# The repository the releases come from. scripts/export_public.py rewrites it to
-# whatever repo the public build is published under.
-FEED_REPO = "walidboulanouar/freefall"
-USER_AGENT = "Freefall-update-check"
+# Drishti has no release repository of its own yet, so there is nothing to check
+# against and nothing to install. Until a Drishti feed exists, with Drishti's own
+# signing key behind it, the checker is inert: `check` answers no_feed and
+# `download` refuses, and neither touches the network. The feed, the user agent,
+# the manifest and the signature carry Drishti's names, so that a feed that does
+# exist one day cannot be mistaken for another project's.
+FEED_REPO = ""
+USER_AGENT = "Drishti-update-check"
 TIMEOUT = 10.0  # seconds, per connect and per read
-MANIFEST_NAME = "freefall-update.json"
+MANIFEST_NAME = "drishti-update.json"
 SIGNATURE_NAME = MANIFEST_NAME + ".sig"
+# The fake feed the end-to-end tests serve on 127.0.0.1. Not a real repository.
+TEST_FEED_REPO = "drishti/test-feed"
 MAX_API_BYTES = 4 * 1024 * 1024
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_SIGNATURE_BYTES = 4 * 1024
@@ -112,8 +118,13 @@ class Feed:
         return f"{self.api_base}/repos/{self.repo}/releases?per_page=20"
 
     @property
+    def configured(self) -> bool:
+        """Whether there is a feed at all. A build with no feed checks nothing."""
+        return bool(self.repo)
+
+    @property
     def releases_page(self) -> str:
-        return f"{self.download_base}/{self.repo}/releases"
+        return f"{self.download_base}/{self.repo}/releases" if self.repo else ""
 
     def asset_url(self, tag: str, name: str) -> str:
         return f"{self.download_base}/{self.repo}/releases/download/{tag}/{name}"
@@ -129,7 +140,7 @@ class Feed:
             )
 
     @classmethod
-    def loopback(cls, base: str, keys_file: Path | None = None, repo: str = FEED_REPO) -> Feed:
+    def loopback(cls, base: str, keys_file: Path | None = None, repo: str = TEST_FEED_REPO) -> Feed:
         """The fake GitHub the end-to-end tests run against. Any other address is refused."""
         parts = urlsplit(base.rstrip("/"))
         host = (parts.hostname or "").lower()
@@ -331,7 +342,7 @@ def verify_signature(manifest: bytes, signature_b64: bytes, keys: list[bytes]) -
             return
         except InvalidSignature:
             continue
-    raise UpdateError("The update is not signed by Freefall's update key, so it was refused.")
+    raise UpdateError("The update is not signed by Drishti's update key, so it was refused.")
 
 
 # -- the manifest -----------------------------------------------------------
@@ -456,10 +467,22 @@ def check(
 ) -> dict[str, Any]:
     """Ask GitHub once whether a verified newer release exists.
 
-    Answers a JSON-able dict whose `status` is available, up_to_date, no_key or
-    no_build. Raises UpdateError for anything refused or failed.
+    Answers a JSON-able dict whose `status` is available, up_to_date, no_key,
+    no_build or no_feed. Raises UpdateError for anything refused or failed.
+
+    A build with no feed answers no_feed before anything else happens: no request,
+    no download, no key read. That is the shipped state until Drishti has a release
+    repository and its own signing key.
     """
     feed = feed or default_feed()
+    if not feed.configured:
+        return {
+            "current": current_version,
+            "platform": platform or platform_id(),
+            "releases_url": "",
+            "status": "no_feed",
+            "message": "This build has no update feed yet, so it does not check for or download updates.",
+        }
     current = parse_version(current_version)
     platform = platform or platform_id()
     base: dict[str, Any] = {"current": current_version, "platform": platform, "releases_url": feed.releases_page}
@@ -524,6 +547,8 @@ def download(
     fails leaves no file behind.
     """
     feed = feed or default_feed()
+    if not feed.configured:
+        raise UpdateError("This build has no update feed yet, so it does not check for or download updates.")
     current = parse_version(current_version)
     platform = platform or platform_id()
     keys = load_keys(feed.keys_file)

@@ -162,16 +162,16 @@ class Release:
                 {"draft": False, "prerelease": False, "tag_name": self.tag, "assets": [{"name": MANIFEST}, {"name": SIGNATURE}]}
             ],
         )
-        self.github.route(f"/{update.FEED_REPO}/releases/download/{self.tag}/{MANIFEST}", body)
-        self.github.route(f"/{update.FEED_REPO}/releases/download/{self.tag}/{SIGNATURE}", signed)
+        self.github.route(f"/{update.TEST_FEED_REPO}/releases/download/{self.tag}/{MANIFEST}", body)
+        self.github.route(f"/{update.TEST_FEED_REPO}/releases/download/{self.tag}/{SIGNATURE}", signed)
         self.github.route(
-            f"/{update.FEED_REPO}/releases/download/{self.tag}/{asset_name}",
+            f"/{update.TEST_FEED_REPO}/releases/download/{self.tag}/{asset_name}",
             self.installer,
         )
         return Feed.loopback(self.github.base, keys_file=keys)
 
     def releases_path(self) -> str:
-        return f"/api/repos/{update.FEED_REPO}/releases?per_page=20"
+        return f"/api/repos/{update.TEST_FEED_REPO}/releases?per_page=20"
 
 
 def closed_port() -> int:
@@ -219,13 +219,54 @@ def test_the_platform_id_names_the_build_a_release_ships() -> None:
 # -- the feed ---------------------------------------------------------------
 
 
-def test_the_real_feed_is_github_over_https() -> None:
+def test_a_build_with_no_feed_has_nothing_to_check_against() -> None:
     feed = Feed()
-    assert feed.releases_api == f"https://api.github.com/repos/{update.FEED_REPO}/releases?per_page=20"
-    assert feed.releases_page == f"https://github.com/{update.FEED_REPO}/releases"
+    assert update.FEED_REPO == "", "a shipped build points at no release repository until Drishti has one"
+    assert feed.configured is False
+    assert feed.releases_page == ""
+    # The names are Drishti's, so a feed that exists one day cannot be another project's.
+    assert update.MANIFEST_NAME == "drishti-update.json"
+    assert update.SIGNATURE_NAME == "drishti-update.json.sig"
+    assert update.USER_AGENT == "Drishti-update-check"
+
+
+def test_the_urls_are_built_from_the_feed_it_was_given() -> None:
+    feed = Feed(repo="drishti/releases")
+    assert feed.configured is True
+    assert feed.releases_api == "https://api.github.com/repos/drishti/releases/releases?per_page=20"
+    assert feed.releases_page == "https://github.com/drishti/releases/releases"
     assert feed.asset_url("v1.0.0", MANIFEST) == (
-        f"https://github.com/{update.FEED_REPO}/releases/download/v1.0.0/{MANIFEST}"
+        f"https://github.com/drishti/releases/releases/download/v1.0.0/{MANIFEST}"
     )
+
+
+def test_a_build_with_no_feed_never_touches_the_network(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def refuse_to_open(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("the update checker opened a connection with no feed configured")
+
+    monkeypatch.setattr(update, "_open", refuse_to_open)
+    monkeypatch.setattr(update, "fetch", refuse_to_open)
+    monkeypatch.delenv(update.TEST_FEED_ENV, raising=False)
+    said = update.check("1.0.0", "linux-x86_64")
+    assert said["status"] == "no_feed"
+    assert said["message"] == "This build has no update feed yet, so it does not check for or download updates."
+    assert said["releases_url"] == ""
+    with pytest.raises(UpdateError) as refused:
+        update.download("1.0.0", tmp_path / "downloads", "linux-x86_64")
+    assert str(refused.value) == said["message"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_command_answers_no_feed_and_exits_zero(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(update.TEST_FEED_ENV, raising=False)
+    assert update.cmd_update(namespace(json=True)) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["status"] == "no_feed"
+    assert "no update feed yet" in said["message"]
 
 
 def test_a_url_off_the_allowed_hosts_is_refused() -> None:
@@ -326,7 +367,7 @@ def test_a_signature_from_another_key_is_refused() -> None:
         update.verify_signature(
             b"manifest", base64.b64encode(signer.sign(b"manifest")), [other.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)]
         )
-    assert str(refused.value) == "The update is not signed by Freefall's update key, so it was refused."
+    assert str(refused.value) == "The update is not signed by Drishti's update key, so it was refused."
 
 
 def test_a_build_with_no_key_verifies_nothing() -> None:
@@ -507,9 +548,9 @@ def test_a_newer_signed_release_is_available(github: FakeGitHub, tmp_path: Path)
     }
     # One request for the list, one for the manifest, one for the signature. No cookies, no auth.
     assert [r["path"] for r in github.requests] == [
-        f"/api/repos/{update.FEED_REPO}/releases?per_page=20",
-        f"/{update.FEED_REPO}/releases/download/v1.3.0/{MANIFEST}",
-        f"/{update.FEED_REPO}/releases/download/v1.3.0/{SIGNATURE}",
+        f"/api/repos/{update.TEST_FEED_REPO}/releases?per_page=20",
+        f"/{update.TEST_FEED_REPO}/releases/download/v1.3.0/{MANIFEST}",
+        f"/{update.TEST_FEED_REPO}/releases/download/v1.3.0/{SIGNATURE}",
     ]
     assert {r["user_agent"] for r in github.requests} == {update.USER_AGENT}
 
@@ -567,12 +608,12 @@ def test_a_signature_from_another_key_is_refused_over_the_wire(github: FakeGitHu
     feed = release.publish(tmp_path, signature=base64.b64encode(stranger.sign(release.manifest_bytes())))
     with pytest.raises(UpdateError) as refused:
         update.check("1.0.0", "linux-x86_64", feed)
-    assert str(refused.value) == "The update is not signed by Freefall's update key, so it was refused."
+    assert str(refused.value) == "The update is not signed by Drishti's update key, so it was refused."
 
 
 def test_an_answer_that_is_not_json_is_refused(github: FakeGitHub, tmp_path: Path) -> None:
     feed = Release(github).publish(tmp_path)
-    github.route(f"/api/repos/{update.FEED_REPO}/releases?per_page=20", b"<html>", 200)
+    github.route(f"/api/repos/{update.TEST_FEED_REPO}/releases?per_page=20", b"<html>", 200)
     with pytest.raises(UpdateError) as refused:
         update.check("1.0.0", "linux-x86_64", feed)
     assert str(refused.value) == "GitHub's answer was not readable. Try again later."
@@ -590,7 +631,7 @@ def test_an_answer_that_is_not_json_is_refused(github: FakeGitHub, tmp_path: Pat
 )
 def test_an_answer_that_is_not_200_is_refused_in_words(github: FakeGitHub, tmp_path: Path, status: int, expected: str) -> None:
     feed = Release(github).publish(tmp_path)
-    github.route(f"/api/repos/{update.FEED_REPO}/releases?per_page=20", b"", status)
+    github.route(f"/api/repos/{update.TEST_FEED_REPO}/releases?per_page=20", b"", status)
     with pytest.raises(UpdateError) as refused:
         update.check("1.0.0", "linux-x86_64", feed)
     assert str(refused.value) == expected
@@ -767,7 +808,7 @@ def test_the_command_prints_a_sentence_when_it_is_not_json(
     out = capsys.readouterr()
     assert out.out.strip() == (
         "Freefall 1.3.0 is available (you have 1.0.0). Notes: "
-        f"{feed.download_base}/{update.FEED_REPO}/releases/tag/v1.3.0"
+        f"{feed.download_base}/{update.TEST_FEED_REPO}/releases/tag/v1.3.0"
     )
 
 
@@ -776,7 +817,7 @@ def test_a_failure_is_status_error_and_exit_one(
 ) -> None:
     release = Release(github)
     feed = release.publish(tmp_path)
-    github.route(f"/api/repos/{update.FEED_REPO}/releases?per_page=20", b"", 500)
+    github.route(f"/api/repos/{update.TEST_FEED_REPO}/releases?per_page=20", b"", 500)
     monkeypatch.setenv(update.TEST_FEED_ENV, github.base)
     monkeypatch.setenv(update.TEST_KEYS_ENV, str(feed.keys_file))
     assert update.cmd_update(namespace(json=True)) == 1
