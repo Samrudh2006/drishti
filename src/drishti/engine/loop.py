@@ -32,7 +32,23 @@ class Capture(Protocol):
     def newest(self) -> Frame | None: ...
 
 
-Decide = Callable[[Frame, str, Sequence[str]], Sequence[Decision | Refusal]]
+@dataclass(frozen=True)
+class Turn:
+    """What the loop knows about the turn it is asking for.
+
+    The loop is the one place that knows how far a run has got, so the turn
+    number and the commands already confirmed come from here rather than from a
+    counter in the adapter that would drift the first time a turn is retried.
+    """
+
+    turn: int
+    max_turns: int
+    confirmed: tuple[str, ...] = ()
+    held: str = "none"
+    feedback: tuple[str, ...] = ()
+
+
+Decide = Callable[[Frame, str, Sequence[str], Turn], Sequence[Decision | Refusal]]
 Execute = Callable[[Decision], "Outcome"]
 
 
@@ -76,6 +92,9 @@ class Run:
     task: str = ""
     steps: list[Step] = field(default_factory=list)
     said: list[str] = field(default_factory=list)
+    # Every command that went to the sink, in order, so the next turn can say
+    # what was already confirmed and the model does not repeat it.
+    confirmed: list[str] = field(default_factory=list)
     stopped: str = "budget"
     done_summary: str = ""
 
@@ -137,7 +156,8 @@ class EngineLoop:
                 # Nothing that matters moved: keep waiting rather than re-deciding.
                 base = frame
                 continue
-            decisions = list(self.decide(frame, task, run.said[-3:]))
+            turn = Turn(turn=_turn + 1, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
+            decisions = list(self.decide(frame, task, run.said[-3:], turn))
             if not decisions:
                 run.stopped = "nothing to do"
                 return run
@@ -164,10 +184,9 @@ class EngineLoop:
                     run.said.append(decision.text)
                     continue
                 outcome = self.execute(decision)
+                run.confirmed.append(decision.raw or decision.summary())
                 steps += 1
-                run.steps.append(
-                    Step(steps, decision.summary(), outcome.ok, outcome.verified, outcome.detail)
-                )
+                run.steps.append(Step(steps, decision.summary(), outcome.ok, outcome.verified, outcome.detail))
                 if not outcome.counts:
                     # A step that did not work ends the turn: the retry ladder is the
                     # repair module's job, and inventing a second one here would mean

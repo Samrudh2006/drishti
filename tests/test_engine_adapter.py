@@ -211,8 +211,12 @@ def test_the_provider_is_given_message_objects_not_dicts() -> None:
     run(brain)
     assert seen, "the provider was never called"
     assert all(isinstance(message, Message) for message in seen), [type(m) for m in seen]
-    assert seen[0].role == "user"
-    assert "do the thing" in seen[0].content
+    # The turn is a system message teaching the command language, then a user
+    # message saying what this turn knows. It used to be the task string alone,
+    # which no scripted provider could notice.
+    assert [message.role for message in seen] == ["system", "user"]
+    assert "click" in seen[0].content
+    assert "Task: do the thing" in seen[1].content
 
 
 def test_a_task_that_claims_done_without_sending_anything_fails() -> None:

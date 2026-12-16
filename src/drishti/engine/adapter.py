@@ -142,6 +142,9 @@ class OurBrain:
                     width=frame.width,
                     height=frame.height,
                     at_ms=int(getattr(frame, "t", 0) * 1000),
+                    jpeg=getattr(frame, "jpeg", b"") or b"",
+                    t=float(getattr(frame, "t", 0.0) or 0.0),
+                    display=getattr(frame, "display", None),
                     meta={
                         "windows": (frame.meta or {}).get("windows"),
                         **({"changed_rect": rect} if isinstance(rect, list) else {}),
@@ -160,6 +163,9 @@ class OurBrain:
         return OurFrame(
             width=newest.width,
             height=newest.height,
+            jpeg=getattr(newest, "jpeg", b"") or b"",
+            t=float(getattr(newest, "t", 0.0) or 0.0),
+            display=getattr(newest, "display", None),
             meta={
                 "windows": (newest.meta or {}).get("windows"),
                 "changed_rect": (newest.meta or {}).get("changed_rect"),
@@ -183,26 +189,12 @@ class OurBrain:
         except plan_module.PlanRefused:
             return []
 
-    def _prompt_text(self, task: str) -> str:
-        """What the model is told: the task, then the hints the session gathered.
-
-        The shape is the vendored loop's `build_context`: the task line first, and
-        every hint on a line of its own, in the order the session appended them
-        (client state, then memory, then history). Before this, the hints were
-        accepted and dropped, so a reported frontmost app never reached the model.
-        Without hints the text is the task alone, as it was.
-        """
-        hints = [str(h) for h in (getattr(self, "hints", None) or [])]
-        if not hints:
-            return task
-        return "\n".join([f"Task: {task}", *hints])
-
-    def _decide(self, frame: OurFrame, task: str, said: Sequence[str]) -> list[Decision | Refusal]:
+    def _decide(self, frame: OurFrame, task: str, said: Sequence[str], turn: Any = None) -> list[Decision | Refusal]:
         """One provider stream -> our typed decisions, with the safety gate applied."""
         # A provider reads message objects, not dicts: every adapter in both
         # layers asks for `.role` and `.content`, and a dict here failed the
         # first real run with "dict object has no attribute role".
-        messages = [Message(role="user", content=self._prompt_text(task))]
+        messages = self._messages(frame, task, said, turn)
         lines = self._stream(messages)
         out: list[Decision | Refusal] = []
         for line in lines:
@@ -224,6 +216,103 @@ class OurBrain:
                     continue
             out.append(parsed)
         return out
+
+    def _space(self) -> str:
+        """The coordinate space the model writes, as the config names it."""
+        space = str(getattr(self.config, "coordinate_space", "") or "")
+        return "norm1000" if space == "norm1000" else "pixels"
+
+    def _element_lines(self, frame: OurFrame, space: str) -> list[str]:
+        """The element table as prompt lines: `#2 button "Search" @734,144`.
+
+        The shape is the vendored one, because the prompt teaches the model to
+        read those lines. Geometry is only written when the payload carries it:
+        a line without a centre is still useful, and a made-up centre would put
+        a click somewhere the element is not.
+        """
+        table = self._rows()
+        if not table:
+            return []
+        items = table.items() if isinstance(table, Mapping) else [(None, item) for item in table]
+        out: list[str] = []
+        for key, item in items:
+            if isinstance(item, Mapping):
+                payload = dict(item)
+            else:
+                payload = {
+                    name: getattr(item, name)
+                    for name in ("id", "eid", "role", "name", "value", "x", "y")
+                    if getattr(item, name, None) is not None
+                }
+            number = payload.get("id", payload.get("eid", key if key is not None else 0))
+            role = str(payload.get("role", "") or "element")
+            line = f"#{int(number or 0)} {role}"
+            name = str(payload.get("name", "") or "")
+            if name:
+                line += f' "{name}"'
+            value = str(payload.get("value", "") or "")
+            if value and value != name:
+                line += f' = "{value}"'
+            x, y = payload.get("x"), payload.get("y")
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                cx, cy = int(x), int(y)
+                if space == "norm1000":
+                    cx, cy = round(cx * 1000 / max(1, frame.width)), round(cy * 1000 / max(1, frame.height))
+                line += f" @{cx},{cy}"
+            out.append(line)
+        return out
+
+    def _front_app(self) -> str:
+        """The app the client reports in front; the base brain has no client to ask."""
+        return ""
+
+    def _messages(self, frame: OurFrame, task: str, said: Sequence[str], turn: Any = None) -> list[Message]:
+        """The system prompt and this turn's context, as the vendored loop sends them.
+
+        Without the system message the model is never taught the command language
+        it is supposed to answer in; without the context it gets a task string and
+        a picture and nothing about the screen.
+        """
+        from . import context as context_module
+        from vendored.types import Frame as VendoredFrame
+
+        space = self._space()
+        elements = self._element_lines(frame, space)
+        # What the session gathered (client state, memory, history), in the order it
+        # added them: the same hints the vendored loop puts after the feedback.
+        hints: list[str] = [str(h) for h in (getattr(self, "hints", None) or [])]
+        # The app in front: the frame's own name for it when the capture layer gives
+        # one, else the app the client last reported in its state.
+        app = str(frame.meta.get("app") or "") or self._front_app()
+        if app:
+            hints.append(f"The app in front is {app}.")
+        system = context_module.system_prompt(
+            space=space,
+            pointer=bool(str(getattr(self.config, "pointer", "") or "")),
+            elements=bool(elements),
+            language=str(getattr(self.config, "stt_language", "") or ""),
+        )
+        screen = VendoredFrame(
+            jpeg=frame.jpeg,
+            width=frame.width,
+            height=frame.height,
+            t=frame.t or (frame.at_ms / 1000.0),
+            display=frame.display,
+        )
+        context_text = context_module.build_context(
+            task=task,
+            frame=screen,
+            turn=int(getattr(turn, "turn", 1) or 1),
+            max_turns=int(getattr(turn, "max_turns", 0) or 0),
+            held=str(getattr(turn, "held", "none") or "none"),
+            confirmed=list(getattr(turn, "confirmed", ()) or ()),
+            feedback=list(getattr(turn, "feedback", ()) or ()),
+            transcript=list(said),
+            hints=hints,
+            elements=elements,
+            space=space,
+        )
+        return [Message(role="system", content=system), Message(role="user", content=context_text)]
 
     def _rows(self) -> Any:
         """The element table this turn was shown, however the caller handed it over.
