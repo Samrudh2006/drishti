@@ -57,18 +57,43 @@ def test_an_id_is_one_to_twenty_four_of_letters_digits_dash_underscore() -> None
         "what is your password",
         "enter the verification code",
         "confirm your one-time code",
+        "enter the 6-digit code",
+        "enter the 6-digit code from your authenticator",
+        "type your OTP",
+        "send the 2FA code",
+        "paste the recovery code",
+        "type the security code",
+        "provide the authentication code",
+        "give me the CVV",
+        "enter your card number",
+        "read out the verification code",
     ],
 )
 def test_a_drawing_never_asks_for_a_secret(text: str) -> None:
     assert draw.asks_for_secret(text) is True
 
 
-@pytest.mark.parametrize("text", ["enter the 6-digit code", "type the code from the email", "your password is set"])
-def test_a_secret_ask_it_does_not_recognise_is_a_real_gap(text: str) -> None:
-    """Pinned as it behaves today: the matcher needs a word it knows before "code".
+@pytest.mark.parametrize(
+    "text",
+    [
+        "enter your name",
+        "type the tracking number",
+        "click Save",
+        "open Settings",
+    ],
+)
+def test_an_ordinary_ask_is_not_a_secret_ask(text: str) -> None:
+    assert draw.asks_for_secret(text) is False
 
-    "6-digit code" and "the code from the email" get past it. This is a note for
-    later, not something to fix inside a port: the port keeps the words.
+
+@pytest.mark.parametrize("text", ["type the code from the email", "type the code you see", "your password is set"])
+def test_a_bare_code_is_still_a_gap(text: str) -> None:
+    """A bare "the code" is not refused: too many ordinary sentences say "code".
+
+    The matcher refuses the codes that name themselves - digit, one-time,
+    verification, security, recovery, 2FA - and a password or card by name. A
+    model that says "type the code from the email" still gets a label. Pinned
+    as a known gap, with the reason it is not simply widened.
     """
     assert draw.asks_for_secret(text) is False
 

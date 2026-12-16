@@ -124,9 +124,10 @@ MIN_ALPHA = 0x40
 # and clients/ is upstream Rust we are replacing, not a second place to keep
 # in step.
 _ASKS_SECRET = re.compile(
-    r"\b(?:enter|type|give|send|share|tell|provide|paste|input|write|re-?enter|confirm|submit|say|read out|"
-    r"what(?:'s| is))\b[^.\n]{0,30}?\b(?:password|passcode|passphrase|pin|"
-    r"(?:verification|security|one[- ]time|2fa|login|sms|authentication) code)s?\b",
+    r"\b(?:enter|type|give(?:\s+me)?|send|share|tell|provide|paste|input|write|re-?enter|confirm|submit|say|"
+    r"read out|what(?:'s| is))\b[^.\n]{0,40}?\b(?:password|passcode|passphrase|pin|otp|cvv|cvc|card number|"
+    r"(?:verification|security|one[- ]time|2fa|login|sms|authentication|recovery|confirmation|access|digit|"
+    r"digital)\s*code|\d+[- ]digit code)s?\b",
     re.IGNORECASE,
 )
 # Markdown links in card and answer text become their plain text: nothing on
