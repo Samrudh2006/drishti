@@ -25,7 +25,7 @@ from typing import Any, AsyncIterator, cast
 import httpx
 
 from drishti import __version__
-from vendored.config import _is_loopback
+from drishti.config import _is_loopback
 from vendored.redact import redact
 
 from .base import ProviderError, StreamTiming
