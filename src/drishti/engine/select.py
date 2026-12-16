@@ -69,6 +69,31 @@ def engine_from_env(environ: Any = None) -> str:
 _NOT_OURS = ("pointer", "app_notes", "telemetry", "cursor", "ax_chain", "user_idle")
 
 
+def report(choice: str = "") -> dict[str, str]:
+    """Which layer serves each piece right now, for a person to read.
+
+    Every one of these is chosen by the same switch, so a session either runs
+    ours or the vendored one; this says which, by module, so the answer comes
+    from the code that would actually be built rather than from a document.
+    """
+    choice = choice or engine_from_env()
+    pieces = {
+        "engine": session_brain_class(choice),
+        "sink": sink_class(choice),
+        "gate": gate_class(choice),
+        "task store": task_store_class(choice),
+    }
+    out: dict[str, str] = {}
+    for name, chosen in pieces.items():
+        module = getattr(chosen, "__module__", "")
+        out[name] = OURS if module.startswith("drishti.") else VENDORED
+    from .provider.registry import FAMILIES, mode as provider_mode
+
+    out["providers"] = OURS if provider_mode() == "ours" else VENDORED
+    out["provider vendors we serve"] = ", ".join(sorted(FAMILIES))
+    return out
+
+
 def task_store_class(choice: str = "") -> Any:
     """The task store a live session should build, from the same engine choice.
 

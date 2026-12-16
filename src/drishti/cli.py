@@ -204,6 +204,15 @@ async def _hold_open() -> None:
     await loop.create_future()
 
 
+def _cmd_status(args: argparse.Namespace) -> int:
+    """Say, from the code that would be built, which pieces are ours."""
+    from .engine.select import report
+
+    for name, value in report(args.engine).items():
+        print(f"{name}: {value}")
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Run the brain the Windows client talks to, over loopback WebSocket."""
     try:
@@ -725,10 +734,13 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="check this machine")
     doctor.set_defaults(func=_cmd_doctor)
 
+    status = sub.add_parser("status", help="which layer serves each piece: ours or the vendored one")
+    status.add_argument("--engine", default="")
     serve = sub.add_parser("serve", help="run the brain the Windows client talks to")
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--provider", default="ollama:qwen3-vl:8b")
     serve.add_argument("--decider", default="jev")
+    status.set_defaults(func=_cmd_status)
     serve.set_defaults(func=_cmd_serve)
 
     skills = sub.add_parser("skills", help="list skills, match one to a request, or import one")

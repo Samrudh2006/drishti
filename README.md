@@ -20,8 +20,8 @@ The client binary is unsigned and comes from another project's release page, so 
 ## How much of the engine is ours
 
 The engine is being replaced feature by feature, so the number that matters is a
-counted ratio, not a claim. As of this commit: **13,098 lines ours, 32,799 lines
-vendored, 28.5% ours** (Python and Rust source, blank and comment lines excluded).
+counted ratio, not a claim. As of this commit: **13,128 lines ours, 32,799 lines
+vendored, 28.6% ours** (Python and Rust source, blank and comment lines excluded).
 `python scripts/engine_ratio.py` recounts it; `docs/ENGINE-RATIO.md` carries the same
 numbers and a test fails if the document and the tree disagree.
 
