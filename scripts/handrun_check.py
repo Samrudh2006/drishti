@@ -46,7 +46,7 @@ class Check:
 
 def config_checks(env: dict[str, str] | None = None) -> list[Check]:
     """The settings the hand-run needs, from the same config the product reads."""
-    from vendored.config import Config, split_spec
+    from drishti.config import Config, split_spec
 
     environ = dict(os.environ if env is None else env)
     config = Config()

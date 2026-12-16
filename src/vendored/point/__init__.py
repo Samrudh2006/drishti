@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from ..config import Config, split_spec
+from drishti.config import Config, split_spec
 from .dexter import DexterPointer, PointerError, PointResult, check_url, cleartext_remote
 
 __all__ = ["Pointer", "PointResult", "PointerError", "get_pointer", "pointer_url", "guard_for"]

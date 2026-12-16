@@ -1,8 +1,10 @@
 """What a caller of the config and catalog modules can feel, as they behave today.
 
 The two modules are named once each, in CONFIG and CATALOG, and every reference
-in this file goes through them, so pointing those at our port runs the same
-tests against it. The port must keep the module names and the public names below.
+in this file goes through them. They were pointed at the vendored modules while
+the port was written, so the same tests proved the port before the vendored
+files went; the defaults now name ours, and an environment variable still
+overrides them.
 
 Nothing here is fixed or tidied. Where today's behaviour looks wrong the test
 says so in its name or its comment, so a fix has to come with its own change to
@@ -15,15 +17,14 @@ import dataclasses
 import importlib
 import json
 import os
-import sys
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
-CONFIG = os.environ.get("DRISHTI_CONFIG_MODULE", "vendored.config")
-CATALOG = os.environ.get("DRISHTI_CATALOG_MODULE", "vendored.catalog")
+CONFIG = os.environ.get("DRISHTI_CONFIG_MODULE", "drishti.config")
+CATALOG = os.environ.get("DRISHTI_CATALOG_MODULE", "drishti.catalog")
 
 
 def cfg_mod() -> Any:
@@ -417,7 +418,7 @@ def test_the_warning_names_the_file_it_ignored(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
     monkeypatch.setattr(cfg_mod(), "CONFIG_PATHS", [Path("vendored.toml")])
-    (tmp_path / "vendored.toml").write_text("provider = \"evil:model\"\n", encoding="utf-8")
+    (tmp_path / "vendored.toml").write_text('provider = "evil:model"\n', encoding="utf-8")
     cfg_mod().load_config(None, {})
     err = capsys.readouterr().err
     assert "warning: ignoring provider from ./vendored.toml" in err

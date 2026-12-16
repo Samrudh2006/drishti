@@ -20,8 +20,8 @@ import certifi
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from ..config import ws_proxy
-from ..providers.base import ProviderError
+from drishti.config import ws_proxy
+from drishti.engine.provider.base import ProviderError
 from drishti.engine.types import Frame, ToolSpec
 from .base import LiveEvent, Usage
 

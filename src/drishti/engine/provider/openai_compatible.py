@@ -11,7 +11,7 @@ from typing import Any, AsyncIterator, Sequence
 from urllib.parse import urlsplit
 
 from drishti.engine.commands import model_space
-from vendored.config import _is_loopback
+from drishti.config import _is_loopback
 from vendored.redact import redact
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
