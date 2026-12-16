@@ -53,6 +53,24 @@ def test_version_string() -> None:
     assert __version__.count(".") == 2
 
 
+def test_a_screen_goal_says_what_actually_runs_it() -> None:
+    """`drishti do` has no screen runner, and the old code blamed a missing engine.
+
+    It imported `run_task` from `vendored.tasks.routines`, a name that module never
+    had, so every screen goal said the engine was not reachable in the install while
+    the engine was there. The report has to be true: what this command cannot do, and
+    the two things that can.
+    """
+    from drishti.cli import _screen_runner
+
+    said = _screen_runner("open chrome")
+    assert said["ok"] is False
+    assert said["reason"] == "no screen runner in this command"
+    assert "vendored run --text \"open chrome\"" in said["summary"]
+    assert "drishti serve" in said["summary"]
+    assert "not reachable" not in said["summary"]
+
+
 def test_a_character_the_console_cannot_encode_does_not_kill_the_command(monkeypatch: Any) -> None:
     """A window name with U+200E in it killed `drishti elements` on cp1252.
 

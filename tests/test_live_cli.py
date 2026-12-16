@@ -62,8 +62,9 @@ def test_do_refuses_a_question_instead_of_acting(capsys: pytest.CaptureFixture[s
 
 
 def test_do_still_runs_an_instruction(capsys: pytest.CaptureFixture[str]) -> None:
-    # The screen engine is not reachable on this box, so the run fails honestly;
-    # what matters here is that the instruction was not refused as a question.
+    # This command has no screen runner, so the run reports that and names what does
+    # run a screen task; what matters here is that the instruction was not refused as
+    # a question.
     main(["do", "open chrome"])
     out = capsys.readouterr().out
     assert "open chrome" in out

@@ -30,26 +30,28 @@ def _cmd_make(args: argparse.Namespace) -> int:
 
 
 def _screen_runner(instruction: str) -> dict[str, Any]:
-    """Hand one goal to the vendored engine's task runner when it is available."""
-    try:
-        from vendored.tasks.routines import run_task  # type: ignore
-    except Exception:
-        return {
-            "ok": False,
-            "summary": "the screen engine is not reachable in this install",
-            "reason": "the vendored engine failed to import",
-            "steps": 0,
-        }
-    try:
-        result = run_task(instruction)
-        return {
-            "ok": bool(getattr(result, "ok", True)),
-            "summary": str(getattr(result, "summary", "done")),
-            "steps": int(getattr(result, "steps", 0) or 0),
-            "reason": str(getattr(result, "reason", "") or ""),
-        }
-    except Exception as exc:
-        return {"ok": False, "summary": f"{type(exc).__name__}: {exc}", "reason": str(exc), "steps": 0}
+    """No screen runner is wired into this command, and this says so.
+
+    `drishti do` builds files, runs recorded skills and answers questions. Running a
+    task on the screen is a session operation: the `run_task` op the brain serves over
+    its websocket (`drishti serve` plus the client), or the engine's own
+    `python -m vendored run --text ...`. Neither is a function this command can call,
+    and `vendored.tasks.routines` never held a runner at all: it has Step, Routine and
+    Recording, and no `run_task`.
+
+    The old code imported that missing name, so every screen goal reported "the screen
+    engine is not reachable in this install" while the engine was there and simply was
+    not this command's to run. Until this command has a runner, it says that instead.
+    """
+    return {
+        "ok": False,
+        "summary": (
+            f'no screen runner in this command: run `python -m vendored run --text "{instruction}"`, '
+            "or `drishti serve` with the client"
+        ),
+        "reason": "no screen runner in this command",
+        "steps": 0,
+    }
 
 
 def _run_skill_with_browser(goal: str, skills_root: str) -> Any:
