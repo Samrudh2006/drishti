@@ -182,3 +182,22 @@ def test_the_harness_answers_a_confirmation() -> None:
     harness.send = capture  # type: ignore[method-assign]
     asyncio.run(harness._handle({"type": "confirm.request", "data": {"confirm_id": "k1", "summary": "type a draft"}}))
     assert sent == [{"type": "confirm.reply", "data": {"confirm_id": "k1", "approved": True}}]
+
+
+def test_a_browser_installed_but_not_on_path_is_found_where_windows_puts_it(monkeypatch) -> None:
+    """The runner has Edge and cannot start it by name: the bare fallback dies."""
+    import os
+
+    from drishti import actor
+
+    wanted = os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe")
+    monkeypatch.setattr(actor.os.path, "isfile", lambda path: path == wanted)
+    assert actor.resolve_executable("msedge.exe") == wanted
+    assert actor.resolve_executable("chrome.exe") == "chrome.exe"
+
+
+def test_a_browser_that_is_nowhere_is_reported_as_missing(monkeypatch) -> None:
+    from drishti import actor
+
+    monkeypatch.setattr(actor.os.path, "isfile", lambda path: False)
+    assert actor.resolve_executable("msedge.exe") == "msedge.exe"

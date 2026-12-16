@@ -473,3 +473,67 @@ def test_a_stopped_pill_still_says_why_below_its_headline() -> None:
     pill = PillModel().stopped("the user pressed stop")
     assert pill.headline() == "Stopped"
     assert pill.detail() == "the user pressed stop"
+
+
+class _Proc:
+    """A window procedure with ctypes metadata, the way the real one has it."""
+
+    def __init__(self) -> None:
+        self.argtypes: Any = None
+        self.restype: Any = None
+        self.called: tuple[Any, ...] | None = None
+
+    def __call__(self, *args: Any) -> int:
+        self.called = args
+        return 7
+
+
+def test_the_window_procedure_handles_a_64_bit_message_value() -> None:
+    """Windows sends 64-bit values in lparam; without argtypes ctypes overflows.
+
+    That overflow happens inside the window procedure, so the window opens and
+    never paints: it looks like a rendering bug and is a calling-convention one.
+    """
+    import ctypes
+
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    proc = _Proc()
+    user32.DefWindowProcW = proc  # type: ignore[method-assign]
+    window = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    big = (1 << 40) + 12345
+    assert window._default_proc(None, 0x000F, 0, big) == 7
+    assert proc.argtypes == [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    assert proc.restype is ctypes.c_void_p
+    assert proc.called is not None and proc.called[3] == big
+
+
+def test_the_pill_sits_above_the_taskbar_not_on_it() -> None:
+    """The bottom margin is measured from the work area, not the screen edge.
+
+    Windows counts the taskbar as part of the screen, so a pill placed 72px above
+    the screen's bottom lands on the taskbar - which is what the first real
+    capture showed.
+    """
+    import ctypes
+
+    from ctypes import wintypes
+
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+
+    def SystemParametersInfoW(action: int, param: int, ptr: Any, winini: int) -> int:
+        rect = ctypes.cast(ptr, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left, rect.top, rect.right, rect.bottom = 0, 0, 1920, 1032
+        return 1
+
+    user32.SystemParametersInfoW = SystemParametersInfoW  # type: ignore[method-assign]
+    theme = win.PillTheme()
+    window = win.PillWindow(theme, dlls=fake_loader(user32, gdi32))
+    _, y = window.position(1920, 1080)
+    assert y == 1032 - theme.px_height - theme.margin_bottom
+    assert y < 1080 - theme.px_height - theme.margin_bottom
+
+
+def test_without_a_work_area_it_falls_back_to_the_screen_edge() -> None:
+    theme = win.PillTheme()
+    _, y = win.PillWindow(theme).position(1920, 1080)
+    assert y == 1080 - theme.px_height - theme.margin_bottom
