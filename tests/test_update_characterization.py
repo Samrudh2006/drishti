@@ -30,7 +30,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-MODULE = "vendored.update"
+MODULE = "drishti.update"
 
 update = importlib.import_module(MODULE)
 UpdateError = update.UpdateError
