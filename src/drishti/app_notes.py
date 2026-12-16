@@ -16,7 +16,10 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any, Callable
 
+fcntl: Any
+msvcrt: Any
 try:
     import fcntl
 except ImportError:  # Windows: msvcrt.locking below instead
@@ -55,7 +58,7 @@ def _lock_windows(fd: int) -> None:
             time.sleep(0.01)
 
 
-def _while_shared(op):
+def _while_shared(op: Callable[[], Any]) -> Any:
     """Run `op`, retrying when Windows says another program has the file open
     (winerror 5 or 32); any other error is raised at once."""
     for delay in SHARING_RETRY_S:
@@ -82,7 +85,7 @@ def app_key(name: str) -> str:
     return key.strip()
 
 
-def shown_name_hint(app: str, running) -> str | None:
+def shown_name_hint(app: str, running: Any) -> str | None:
     """The name macOS shows for a running app that `app` names only by its
     bundle ("Mail" typed, "Mail.app" running, shown as "Courrier" on a
     French Mac), or None. Notes match the name the client reports, which is
@@ -91,7 +94,7 @@ def shown_name_hint(app: str, running) -> str | None:
     key = app_key(app)
     for bundle, shown in running:
         if key and app_key(bundle) == key and app_key(shown) != key:
-            return shown
+            return str(shown)
     return None
 
 
@@ -177,7 +180,7 @@ class AppNotes:
 
     # ----------------------------------------------------------------- write
     @contextmanager
-    def _locked(self):
+    def _locked(self) -> Any:
         """One writer at a time (the app and a terminal can both change notes):
         an exclusive lock on a lock file next to the notes for the whole
         read-modify-write, flock on macOS and Linux and msvcrt.locking on

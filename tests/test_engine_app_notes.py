@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-NOTES = os.environ.get("DRISHTI_APP_NOTES_MODULE", "vendored.app_notes")
+NOTES = os.environ.get("DRISHTI_APP_NOTES_MODULE", "drishti.app_notes")
 
 
 def mod() -> Any:

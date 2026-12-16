@@ -1359,7 +1359,7 @@ def _running_apps() -> list[tuple[str, str]]:
 
 
 def cmd_notes(args) -> int:
-    from .app_notes import MAX_APPS, MAX_CHARS, MAX_LINES, AppNotes, AppNotesError, shown_name_hint
+    from drishti.app_notes import MAX_APPS, MAX_CHARS, MAX_LINES, AppNotes, AppNotesError, shown_name_hint
 
     try:
         cfg = _config_from_args(args)
@@ -1418,7 +1418,7 @@ def _notes_json(args, cfg, store) -> int:
     app name the notes are stored under, every app's notes, and whether notes
     are sent at all. Exit 0 when the action worked. ASCII only (\\u escapes,
     which Swift decodes): the output survives any locale's stdout encoding."""
-    from .app_notes import AppNotesError
+    from drishti.app_notes import AppNotesError
 
     out = {"ok": True, "error": None, "app": None, "apps": {}, "enabled": bool(cfg.app_notes)}
     try:
