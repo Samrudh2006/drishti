@@ -829,7 +829,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def safe_console() -> None:
+    """Make the console able to print any character the product reads.
+
+    Windows consoles default to cp1252, and a window whose accessibility name
+    carries U+200E (a left-to-right mark, which real apps put in their names) kills
+    `drishti elements` with UnicodeEncodeError while it is printing the tree it has
+    already read. That crash happens in his own terminal, not only in CI, so the
+    fix is here: UTF-8 where the stream allows it, replacement characters where it
+    does not. A name is data; losing one character of it beats losing the command.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError, UnicodeError):
+            try:
+                reconfigure(errors="replace")
+            except (ValueError, OSError, UnicodeError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    safe_console()
     parser = build_parser()
     args = parser.parse_args(argv)
     return int(args.func(args))
