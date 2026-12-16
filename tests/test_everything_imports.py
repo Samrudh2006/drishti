@@ -39,13 +39,23 @@ def test_every_module_under_src_imports() -> None:
             names.extend(modules_under(base, tree))
     assert names, "no modules found: the walk is looking in the wrong place"
 
+    # Modules that can only work on Windows are skipped by name, with the reason, so
+    # a genuine ImportError on this platform is never excused by a platform accident.
+    windows_only = {"vendored.capture.displays_win"}
+
     broken: list[str] = []
+    skipped: list[str] = []
     for name in sorted(names):
         try:
             importlib.import_module(name)
-        except Exception as exc:  # an ImportError is the case; anything else is worse
+        except Exception as exc:
+            if name in windows_only and sys.platform != "win32":
+                skipped.append(f"{name}: needs Windows ({type(exc).__name__})")
+                continue
             broken.append(f"{name}: {type(exc).__name__}: {exc}")
+    assert skipped == [] or sys.platform != "win32"
     assert not broken, "modules that do not import:\n" + "\n".join(broken)
+    print(f"{len(names)} modules imported, {len(skipped)} skipped as Windows-only")
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess[str]:

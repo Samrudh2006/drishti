@@ -1,0 +1,38 @@
+"""Wait for a test brain to be ready, by its port rather than by its log line.
+
+Five test files spawn `drishti serve --port 0` and then connect to it. Each of them
+waited for the "listening" line in the log, which says the brain meant to listen, not
+that the socket accepts connections. Three tests failed in one full run and passed in
+the next and in isolation for that reason: the client's connect lost the race.
+
+`ready_url` keeps the log read, because the port is only in the line, and then polls a
+TCP connect before anyone tries to use the address.
+"""
+
+from __future__ import annotations
+
+import re
+import socket
+import time
+from pathlib import Path
+
+LISTENING = re.compile(r"listening on ws://127\.0\.0\.1:(\d+)")
+
+
+def ready_url(log: Path, seconds: float = 45.0) -> str | None:
+    """The brain's address, once its port really accepts a connection."""
+    deadline = time.monotonic() + seconds
+    port: int | None = None
+    while time.monotonic() < deadline:
+        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        if port is None:
+            if found := LISTENING.search(text):
+                port = int(found.group(1))
+        if port is not None:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                    return f"ws://127.0.0.1:{port}/v1/session"
+            except OSError:
+                pass
+        time.sleep(0.02)
+    return None

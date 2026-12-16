@@ -44,14 +44,10 @@ def start(tmp_path: Path, out_dir: Path) -> tuple[subprocess.Popen[bytes], Path,
 
 
 def url_from(log: Path, seconds: float = 45.0) -> str | None:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-        found = LISTENING.search(text)
-        if found:
-            return f"ws://127.0.0.1:{found.group(1)}/v1/session"
-        time.sleep(0.1)
-    return None
+    """The brain's address once its port accepts a connection, not just its log line."""
+    from tests.brainport import ready_url
+
+    return ready_url(log, seconds)
 
 
 def say(url: str, utterance: str, seconds: float = 30.0) -> Any:
