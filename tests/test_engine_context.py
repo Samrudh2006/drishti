@@ -16,7 +16,7 @@ import os
 from typing import Any
 
 
-PROMPT = os.environ.get("DRISHTI_PROMPT_MODULE", "vendored.brain.prompt")
+PROMPT = os.environ.get("DRISHTI_PROMPT_MODULE", "drishti.engine.context")
 
 
 def prompt_mod() -> Any:
