@@ -22,7 +22,7 @@ on a machine that is not Windows, says plainly which pieces it could only assume
    installs the package, installs `faster-whisper`, and installs the Windows client
    from the pinned MSI (`freefall-windows`, checked against its SHA256 before use).
    If it says the client is missing afterwards, the MSI install failed: run it by hand
-   from `%TEMP%\Freefall-windows-x64.msi` and re-run `install.bat`.
+   from `%TEMP%` and re-run `install.bat`.
 
 2. **Set the keys** in the same window you will start it from:
    `set OPENROUTER_API_KEY=...` and, if you want voice, `set OPENAI_API_KEY=...`.

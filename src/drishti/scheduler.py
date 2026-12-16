@@ -1,6 +1,6 @@
 """Several instructions given at once, run in order, on the engine's own task store.
 
-The engine (freefall) already has a task store with one active task and a queue
+The vendored engine already has a task store with one active task and a queue
 behind it. What it does not have is a way to take one utterance containing three
 asks and turn it into three tasks that run in turn. That is this module: split,
 enqueue, run the active one, advance, repeat - and leave a record in the store

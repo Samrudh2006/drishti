@@ -76,9 +76,9 @@ delete a vendored file in a commit that has not already made ours live.
 
 Has to change, because it is the product's name rather than a credit:
 
-- the package name `freefall` and every import of it;
+- the upstream package name and every import of it;
 - `~/.config/drishti/config.toml` and the `DRISHTI_*` environment variables;
-- the binary name `freefall-windows` and the MSI that installs it;
+- the installed client's binary name and the MSI that installs it;
 - `protocol/drishti-protocol.v1.json` (the schema can stay, its filename should
   not carry their name once it is ours to own);
 - `README-vendored.md`, `PINNED.txt` (once nothing is pinned), and the
@@ -87,10 +87,11 @@ Has to change, because it is the product's name rather than a credit:
 
 Has to stay, because it is a licence obligation:
 
-- `LICENSE-freefall`, the MIT text of the vendored tree, for as long as any of
-  their code is in the repository - and it stays in the history afterwards;
-- `NOTICE`, which records what came from where, including the two idea-only
-  credits (openskydive, localdive) that no rewrite removes;
+- the upstream MIT notice, now the second half of the single `LICENSE` file, for as
+  long as any of their code is in the repository - and it stays in the history
+  afterwards;
+- `docs/ATTRIBUTION.md`, which records what came from where, including the two
+  idea-only credits (openskydive, localdive) that no rewrite removes;
 - the copyright headers inside vendored files, until each file is deleted.
 
 The line between them: a name in a path, an env var, a binary or a config file

@@ -560,7 +560,7 @@ def test_nothing_newer_is_up_to_date(github: FakeGitHub, tmp_path: Path) -> None
     feed = release.publish(tmp_path)
     said = update.check("1.3.0", "linux-x86_64", feed)
     assert said["status"] == "up_to_date"
-    assert said["message"] == "Freefall is up to date."
+    assert said["message"] == "Drishti is up to date."
 
 
 def test_a_build_with_no_key_asks_nothing(github: FakeGitHub, tmp_path: Path) -> None:
@@ -576,7 +576,7 @@ def test_a_release_with_no_build_for_this_computer_says_so(github: FakeGitHub, t
     feed = Release(github).publish(tmp_path)
     said = update.check("1.0.0", "windows-x64", feed)
     assert said["status"] == "no_build"
-    assert said["message"] == "Freefall 1.3.0 has no build for this computer (windows-x64)."
+    assert said["message"] == "Drishti 1.3.0 has no build for this computer (windows-x64)."
 
 
 def test_a_manifest_for_another_tag_is_refused(github: FakeGitHub, tmp_path: Path) -> None:
@@ -749,7 +749,7 @@ def test_downloading_when_there_is_nothing_newer_refuses_with_its_reason(github:
     feed = release.publish(tmp_path)
     with pytest.raises(UpdateError) as refused:
         update.download("1.3.0", tmp_path / "downloads", "linux-x86_64", feed)
-    assert str(refused.value) == "Freefall is up to date."
+    assert str(refused.value) == "Drishti is up to date."
 
 
 def test_downloading_with_no_key_refuses_before_asking(github: FakeGitHub, tmp_path: Path) -> None:
@@ -807,7 +807,7 @@ def test_the_command_prints_a_sentence_when_it_is_not_json(
     assert update.cmd_update(namespace()) == 0
     out = capsys.readouterr()
     assert out.out.strip() == (
-        "Freefall 1.3.0 is available (you have 1.0.0). Notes: "
+        "Drishti 1.3.0 is available (you have 1.0.0). Notes: "
         f"{feed.download_base}/{update.TEST_FEED_REPO}/releases/tag/v1.3.0"
     )
 
@@ -860,5 +860,5 @@ def test_the_command_defaults_to_this_builds_version(
 
 def test_the_sentence_for_a_download_names_the_file() -> None:
     assert update._sentence({"status": "downloaded", "version": "1.3.0", "path": "/tmp/x/drishti.run"}) == (
-        "Freefall 1.3.0 downloaded and verified: /tmp/x/drishti.run"
+        "Drishti 1.3.0 downloaded and verified: /tmp/x/drishti.run"
     )

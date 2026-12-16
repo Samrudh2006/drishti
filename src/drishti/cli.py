@@ -37,7 +37,7 @@ def _screen_runner(instruction: str) -> dict[str, Any]:
         return {
             "ok": False,
             "summary": "the screen engine is not reachable in this install",
-            "reason": "freefall engine import failed",
+            "reason": "the vendored engine failed to import",
             "steps": 0,
         }
     try:

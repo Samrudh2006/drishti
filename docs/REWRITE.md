@@ -20,7 +20,7 @@ to replace it feature by feature while the product keeps working.
 ## Where it stands
 
 Counted on 2026-12-16: **10,682 lines ours, 32,789 vendored, 24.6% ours.** The
-denominator is freefall's Python brain plus its Rust clients, because both have to be
+denominator is the upstream Python brain plus its Rust clients, because both have to be
 replaced before the engine is ours.
 
 | Piece | Status | Parity |
@@ -79,7 +79,7 @@ one thing left, so nothing here can be mistaken for done.
 
 ## For anyone describing this product
 
-Drishti is a layer on freefall until the engine is ours. That is the accurate
+Drishti is a layer on the upstream project until the engine is ours. That is the accurate
 sentence today, and it should be used until the ratio reads 100% and the vendored
 tree is gone. The number to quote is the one in `docs/ENGINE-RATIO.md`, not an
 estimate, and the honest caveat is the row above: three modules are written and

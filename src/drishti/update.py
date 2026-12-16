@@ -509,7 +509,7 @@ def _find(feed: Feed, current: Version, platform: str, keys: list[bytes], timeou
         raise UpdateError("GitHub's answer was not readable. Try again later.") from None
     release = pick_release(releases, current)
     if release is None:
-        return {"status": "up_to_date", "message": "Freefall is up to date."}
+        return {"status": "up_to_date", "message": "Drishti is up to date."}
     tag = release["tag_name"]
     manifest_raw = fetch(feed, feed.asset_url(tag, MANIFEST_NAME), MAX_MANIFEST_BYTES, timeout=timeout)
     signature = fetch(feed, feed.asset_url(tag, SIGNATURE_NAME), MAX_SIGNATURE_BYTES, timeout=timeout)
@@ -524,7 +524,7 @@ def _find(feed: Feed, current: Version, platform: str, keys: list[bytes], timeou
         return {
             "status": "no_build",
             "version": manifest.version,
-            "message": f"Freefall {manifest.version} has no build for this computer ({platform}).",
+            "message": f"Drishti {manifest.version} has no build for this computer ({platform}).",
         }
     return Found(manifest, asset, feed.download_base + f"/{feed.repo}/releases/tag/{tag}")
 
@@ -655,8 +655,8 @@ def _progress_printer() -> Callable[[int, int], None]:
 
 def _sentence(out: dict[str, Any]) -> str:
     if out["status"] == "downloaded":
-        return f"Freefall {out['version']} downloaded and verified: {out['path']}"
-    return f"Freefall {out['version']} is available (you have {out['current']}). Notes: {out['notes_url']}"
+        return f"Drishti {out['version']} downloaded and verified: {out['path']}"
+    return f"Drishti {out['version']} is available (you have {out['current']}). Notes: {out['notes_url']}"
 
 
 def _own_version() -> str:
