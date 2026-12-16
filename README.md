@@ -8,10 +8,10 @@ Drishti is the Sanskrit word for sight.
 
 This is early, and the honest state matters more than the pitch.
 
-- **Built and tested, not yet verified on a real desktop.** Every model call in the suite is a mock or a scripted plan, every screen is a frame built in code, every key press is a table lookup and voice is audio buffers. The only test that measures a real program is the X11 focus test, and that is not Windows. Nobody has yet sat in front of a Windows laptop and used this.
+- **Built and tested, not yet verified on a real desktop.** Every model call in the suite is a mock or a scripted plan, every screen is a frame built in code, every key press is a table lookup and voice is audio buffers. Two tests do measure real programs: `tests/test_browser_cdp.py` launches a real headless Chromium and drives its own clicks and keystrokes through it, and `tests/test_focus_x11.py` does the same for X11 focus. Neither is a Windows desktop. Nobody has yet sat in front of a Windows laptop and used this.
 - **Our own Windows client now builds and starts.** `drishti-client.exe` is built on a Windows runner, started, connected to a brain on loopback, completes a session and exits 0 - that check is in CI and passes. It is not published yet: there is a draft release with the binary and the film, and until it is published `install.bat` still fetches the pinned upstream client it always fetched.
 - **Voice is wired, not proven.** The speech path is built and tested against buffers; it has not met a real microphone in this build.
-- **You need a model.** Typing, the direct file tools and everything that does not plan need no key; anything that plans does.
+- **You need a model.** The default is a hosted provider, `openrouter:google/gemini-3.1-flash-lite`, read from `OPENROUTER_API_KEY`; with no key a task that needs a model fails with a sentence naming it. A local model is supported and is the setting to choose if nothing should leave the machine. Typing and the direct file tools need no key.
 
 ## What it does
 
@@ -19,7 +19,7 @@ You speak or type. It decides what the request means, splits it into the separat
 
 While a task runs, a small pill sits at the bottom of the screen and shows the plan: which step is running, which are done, which are queued behind, and what comes next. You can stop it, and the stop takes effect immediately for anything that has not been sent. A line already sent to the client has already happened and cannot be recalled.
 
-The pill has seven states: hold, listen, confirm, say, plan, stopped, error. Each has its own mark, drawn by `src/drishti/pill/draw.py`.
+The pill has seven states - hold, listen, confirm, say, plan, stopped, error - drawn as five marks by `src/drishti/pill/mark.py`: confirm and say share the thinking mark, and hold and stopped share the idle one.
 
 Some requests are better done without touching the screen, so those go to direct tools instead: editing a file, creating one, having a model write an edit, and building a document. When one of those runs you are told what happened. If that message cannot be delivered, the task ends with an error saying what could not be delivered rather than quietly reporting success, because a task you were not told about is not finished.
 
@@ -50,16 +50,16 @@ The client we build ourselves is `drishti-client.exe`, produced by `.github/work
 - **Chrome or Edge** if you want it to drive a browser.
 - No Rust toolchain. The client comes prebuilt.
 
-Keys live in the environment, never in a config file. To change the provider, put your own `~/.config/drishti/config.toml` in place rather than editing anything in the tree.
+Keys live in the environment, never in a config file. To change the provider, put your own `%APPDATA%\drishti\config.toml` in place on Windows (`~/.config/drishti/config.toml` elsewhere) rather than editing anything in the tree.
 
 ## Where the code stands
 
 Everything here is measured on the commit that carried this file.
 
-- **Tests:** 3,463 in the suite, 3,441 passed, 22 skipped, 0 failed, 0 errors. The skips are named in the CI log; every one is a platform guard or a parity exclusion, not a test that quietly stopped running.
+- **Tests:** 3,477 in the suite, 3,455 passed, 22 skipped, 0 failed, 0 errors, measured at `8c00bd6`. The skips are named in the CI log; every one is a platform guard or a parity exclusion, not a test that quietly stopped running.
 - **Types and lint:** `mypy --strict src/drishti` reports 0 errors in 178 files under the version pyproject pins (2.4.1). `ruff check src tests` is clean.
 - **Coverage:** 75.29% statement and branch over `src/drishti`. The CI floor is 80% and it is **red** until it is met. The exclusions are named on the lines they exclude: the Windows injection calls in `actor.py`, the model download and removal in `audio/local_speech.py`, and `bench_live.py` whole, which drives a real provider against a real desktop by design.
-- **The engine is ours:** 73.2% of the Python in this tree is Drishti's own code (36,542 lines against 13,370 in the vendored tree), and the number is regenerated by `scripts/engine_ratio.py` into `docs/ENGINE-RATIO.md`.
+- **The engine is ours:** 73.2% of the Python in this tree is Drishti's own code (36,563 lines against 13,370 in the vendored tree), and the number is regenerated by `scripts/engine_ratio.py` into `docs/ENGINE-RATIO.md`.
 - **The benchmark:** `scripts/benchmark_desktop.py` runs 20 fixed desktop tasks against a scripted provider and a bounded desktop substitute - offline, loopback, no model. It passes 20/20 with 0 false successes, 0 silent failures and 0 infrastructure errors. That is a score for the harness and the routing, not for a model or a Windows desktop.
 
 ## What it does not do yet

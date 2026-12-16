@@ -198,19 +198,19 @@
   <section class="statrow" aria-label="Where the code stands">
     <div class="wrap">
       <div class="statrow__row">
-        <div class="stat"><b>3,463</b><span>tests passing</span></div>
+        <div class="stat"><b>3,455</b><span>tests passing</span></div>
         <div class="stat"><b>22</b><span>skipped, each named</span></div>
         <div class="stat"><b>MIT</b><span>ours, and the engine&rsquo;s</span></div>
         <div class="stat"><b>Windows</b><span>the client it drives</span></div>
       </div>
       
       <figure class="fig fig--tests" aria-labelledby="fig-tests-cap">
-        <div class="fig__bar" role="img" aria-label="3463 passed, 22 skipped">
+        <div class="fig__bar" role="img" aria-label="3455 passed, 22 skipped">
           <span class="fig__seg fig__seg--ours" style="flex:0 0 99.37%"></span>
           <span class="fig__seg fig__seg--skip" style="flex:1 1 auto"></span>
         </div>
-        <div class="fig__row fig__row--sub"><span class="fig__lab">3,463 passed</span><span class="fig__val">22 skipped</span></div>
-        <figcaption id="fig-tests-cap">pytest on Linux: 3,463 tests, 3,441 passed, 22 skipped, 0 failed, 0 errors. Coverage is 75.29% (statement and branch over <code>src/drishti</code>) and the 80% floor in CI is red until it is met; the exclusions are named on the lines they exclude. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
+        <div class="fig__row fig__row--sub"><span class="fig__lab">3,455 passed</span><span class="fig__val">22 skipped</span></div>
+        <figcaption id="fig-tests-cap">pytest on Linux at <code>8c00bd6</code>: 3,477 tests, 3,455 passed, 22 skipped, 0 failed, 0 errors. Coverage is 75.29% (statement and branch over <code>src/drishti</code>) and the 80% floor in CI is red until it is met; the exclusions are named on the lines they exclude. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
       </figure>
       <p class="statrow__note">The Telugu speech model is not written yet, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
@@ -279,7 +279,7 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="states-h">Seven states, one object.</h2>
-        <p class="sechead__lede">These seven are the marks Drishti draws. The pill uses the same seven at the size it gives them, and the row shows them larger so the difference is visible. Each line says only what the mark itself does. The drift is the only motion in this row: it is slow, it stops when you point at it, and it does not run at all if your system asks for less motion.</p>
+        <p class="sechead__lede">Seven states, five marks: <i>confirm</i> and <i>say</i> both draw the thinking mark, and <i>hold</i> and <i>stopped</i> both draw the idle one. The row shows them larger than the pill draws them so the difference is visible, and each line says only what the mark itself does. The drift is the only motion in this row: it is slow, it stops when you point at it, and it does not run at all if your system asks for less motion.</p>
       </div>
 
       <ul class="drift" aria-label="The seven phases of the pill">
@@ -518,7 +518,7 @@
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
               <span class="repo__path">tests/</span>
-              <span class="repo__what">2,486 passing, 21 skipped, no network and no model call</span>
+              <span class="repo__what">3,455 passing, 22 skipped, no network and no model call</span>
             </li>
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
@@ -578,13 +578,14 @@
           <tr><th scope="col">Where the model runs</th><th scope="col">What leaves the machine</th></tr>
         </thead>
         <tbody>
-          <tr><td>Local, in Ollama<br><span style="font-weight:400;color:var(--ink-55)">the default</span></td><td>Nothing. Screen frames, audio and the element text all stay in the process on your disk.</td></tr>
+          <tr><td>A hosted model<br><span style="font-weight:400;color:var(--ink-55)">the default</span></td><td>What that model is sent: screen frames, the voice audio while you hold the keys, and the element text of the window it is acting on. The default provider is <code>openrouter:google/gemini-3.1-flash-lite</code>.</td></tr>
+          <tr><td>A local model<br><span style="font-weight:400;color:var(--ink-55)">optional</span></td><td>Nothing. Screen frames, audio and the element text all stay on your disk. This is the setting to choose if nothing should leave the machine.</td></tr>
           <tr><td>A free OpenRouter model<br><span style="font-weight:400;color:var(--ink-55)">optional, needs your key</span></td><td>Screen frames, the voice audio while you hold the keys, and the element text of the window it is acting on. Nothing else, and only to that provider.</td></tr>
           <tr><td>Your own <code>command</code> backend</td><td>Whatever your program does with the audio file it is handed. That part is yours to read.</td></tr>
         </tbody>
       </table>
 
-      <p class="note"><b>No paid fallback anywhere in the tree.</b> OpenRouter stays off until you put a key in the config, and a free model that rate-limits hands over to the local one instead of a bill. Settings live in <code>%APPDATA%\drishti</code>.</p>
+      <p class="note"><b>No paid fallback, and no automatic provider switch.</b> With no key for the default provider, a task that needs a model ends with a sentence naming the missing key rather than quietly billing another one. A 429 is waited out and retried, not handed to a different provider. Settings live in <code>%APPDATA%\drishti</code>.</p>
     </div>
   </section>
 
@@ -615,7 +616,7 @@
         <li>
           <div>
             <h3><span class="step__panel"><img src="assets/brand/ollama-mark.png" alt="" width="17" height="24" decoding="async"></span>Ollama</h3>
-            <p>The default model runs here, on your machine. Start Ollama once after installing so the service exists.</p>
+            <p>Optional, and the way to keep everything on your machine: point the config at a local model. It is not the default.</p>
             <div class="cmd"><code>winget install -e --id Ollama.Ollama</code><button class="copy" type="button" aria-label="Copy the Ollama install command">Copy</button></div>
           </div>
         </li>
