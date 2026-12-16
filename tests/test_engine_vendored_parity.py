@@ -49,7 +49,12 @@ JPEG = jpeg()
 
 def vendored_frame(seq: int = 1) -> VendoredFrame:
     return VendoredFrame(
-        jpeg=JPEG, width=320, height=200, t=0.0, seq=seq, changed=True,
+        jpeg=JPEG,
+        width=320,
+        height=200,
+        t=0.0,
+        seq=seq,
+        changed=True,
         meta={"windows": 1, "changed_rect": [0, 0, 320, 200]},
     )
 
@@ -121,9 +126,7 @@ def run_vendored(turns: list[list[str]], task: str = "do the thing") -> tuple[st
         clock=SessionClock(),
         tasks=TaskStore(),
         killswitch=KillSwitch(),
-        config=BrainConfig(
-            dry_run=False, verify_done=False, max_turns=max(2, len(turns)), early_done_threshold=None
-        ),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=max(2, len(turns)), early_done_threshold=None),
         printer=lambda message: None,
     )
     result = asyncio.run(brain.run(task))
@@ -132,9 +135,9 @@ def run_vendored(turns: list[list[str]], task: str = "do the thing") -> tuple[st
 
 @dataclass
 class OurFrames:
-    frames: list[OurFrame] = field(default_factory=lambda: [
-        OurFrame(width=320, height=200, meta={"windows": 1, "changed_rect": [0, 0, 320, 200]})
-    ])
+    frames: list[OurFrame] = field(
+        default_factory=lambda: [OurFrame(width=320, height=200, meta={"windows": 1, "changed_rect": [0, 0, 320, 200]})]
+    )
 
     def newest(self) -> OurFrame:
         return self.frames[0]
@@ -144,7 +147,7 @@ def run_ours(turns: list[list[str]], task: str = "do the thing") -> tuple[str, l
     script = [list(turn) for turn in turns]
     executed: list[str] = []
 
-    def decide(frame: OurFrame, task_text: str, said: Any) -> list[Any]:
+    def decide(frame: OurFrame, task_text: str, said: Any, turn: Any = None) -> list[Any]:
         lines = script.pop(0) if script else ['done "finished"']
         return [parsed for parsed in (parse(line) for line in lines) if parsed is not None]
 

@@ -390,6 +390,9 @@ class SessionOurBrain(OurBrain):
         name = state.get("frontmost_app")
         return name if isinstance(name, str) else None
 
+    def _front_app(self) -> str:
+        return self.frontmost_app() or ""
+
     def notes_app(self) -> str | None:
         """The target app when the session has one, else the app in front."""
         session = getattr(self.executor, "s", None)
