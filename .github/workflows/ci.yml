@@ -40,9 +40,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # Tk is needed here: tests/test_overlay.py opens a real Tk window to read its
+      # display affinity back from Windows, which is the check that the pill is kept
+      # out of the model's own view of the screen. The cached 3.12.10 on the image
+      # has Tk without its icons.tcl, so Tk fails to start; check-latest takes the
+      # newest 3.12 build instead of the cached one.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          check-latest: true
+      - name: Tk starts (the overlay test needs a real window)
+        run: python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
       - name: install
         run: |
           python -m pip install --upgrade pip
