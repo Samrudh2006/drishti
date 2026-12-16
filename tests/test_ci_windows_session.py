@@ -327,3 +327,45 @@ def test_a_refused_line_or_a_reported_error_fails_the_frame_and_says_why() -> No
         {"commands": ['type "hello"'], "steps": [{"line": 'type "hello"', "ok": True, "did": "typed"}]},
     )
     assert clean == [], clean
+
+
+def test_the_frame_answers_the_plan_it_is_shown_and_records_that_it_did() -> None:
+    """The gate asks before it types, and the frame has to answer, not stand mute."""
+    import asyncio
+
+    module = _session_module()
+
+    class Result:
+        def __init__(self) -> None:
+            self.tasks: list[dict] = []
+            self.plans: list[dict] = []
+
+    class FakeHarness:
+        def __init__(self) -> None:
+            self.result = Result()
+            self.approved = 0
+
+        async def pump(self, seconds: float = 0.0, stop_when=None) -> None:  # noqa: ANN001
+            if not self.result.plans:
+                # The brain shows the plan before it acts, and waits.
+                self.result.tasks.append({"state": "active"})
+                self.result.plans.append({"steps": ["open Notepad"]})
+            return None
+
+        async def approve_plan(self, approved: bool = True) -> None:
+            self.approved += 1
+            self.result.tasks.append({"state": "done"})
+
+    seen: dict[str, object] = {}
+    harness = FakeHarness()
+    asyncio.run(module.pump_and_answer(harness, seen, 2.0, lambda res: bool(res.tasks) and res.tasks[-1]["state"] == "done"))
+    assert harness.approved == 1, "the frame never answered the plan"
+    assert seen["plans_answered"] == 1
+
+
+def test_waiting_for_a_go_is_named_in_those_words() -> None:
+    module = _session_module()
+    problems = module.check_frame(
+        "typing-into", {"errors": [{"code": "task", "message": "Task stopped: plan shown, waiting for a go"}]}
+    )
+    assert len(problems) == 1 and "waiting for a go" in problems[0], problems
