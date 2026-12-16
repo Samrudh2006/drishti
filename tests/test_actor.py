@@ -1,0 +1,129 @@
+"""The harness actor: what it carries out, and what it refuses to pretend."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from drishti.actor import DesktopActor, Unsupported, actor_for_platform
+
+
+class Recorder(DesktopActor):
+    """A Windows actor whose OS calls are recorded instead of made."""
+
+    def __init__(self) -> None:
+        super().__init__(platform="win32")
+        self.calls: list[tuple[str, Any]] = []
+
+    def _open(self, target: str) -> None:
+        self.calls.append(("open", target))
+
+    def _type(self, text: str) -> None:
+        self.calls.append(("type", text))
+
+    def _point(self, x: int, y: int) -> None:
+        self.calls.append(("point", (x, y)))
+
+    def _click(self) -> None:
+        self.calls.append(("click", None))
+
+
+def test_it_opens_an_app() -> None:
+    actor = Recorder()
+    done = actor.run({"line": 'open "Notepad"'})
+    assert actor.calls == [("open", "Notepad")]
+    assert "open Notepad" in str(done)
+
+
+def test_it_types_the_text() -> None:
+    actor = Recorder()
+    done = actor.run({"line": 'type "hello"'})
+    assert actor.calls == [("type", "hello")]
+    assert "5 chars" in str(done)
+
+
+def test_it_moves_and_clicks() -> None:
+    actor = Recorder()
+    actor.run({"line": "move 320 200"})
+    actor.run({"line": "click 320 200"})
+    assert actor.calls == [("point", (320, 200)), ("point", (320, 200)), ("click", None)]
+
+
+@pytest.mark.parametrize("line", ["scroll 0 0 0 100", "press cmd+a", "say hello", 'done "x"'])
+def test_it_refuses_what_it_does_not_carry_out(line: str) -> None:
+    actor = Recorder()
+    with pytest.raises(Unsupported):
+        actor.run({"line": line})
+    assert actor.calls == []
+
+
+def test_a_point_it_cannot_read_is_refused() -> None:
+    actor = Recorder()
+    with pytest.raises(Unsupported, match="needs a point"):
+        actor.run({"line": "click nowhere"})
+
+
+def test_it_does_not_exist_off_windows() -> None:
+    assert actor_for_platform("linux") is None
+    with pytest.raises(RuntimeError, match="real Windows desktop"):
+        DesktopActor(platform="linux")
+
+
+def test_the_harness_reports_a_refusal_instead_of_success() -> None:
+    """A command the actor will not carry out must come back as a refusal."""
+    from drishti.harness import Harness
+
+    sent: list[dict[str, Any]] = []
+
+    class Capture(Recorder):
+        pass
+
+    harness = Harness("ws://127.0.0.1:1/v1/session", mode="background", actor=Capture())
+
+    async def capture(kind: str, data: dict[str, Any]) -> None:
+        sent.append({"type": kind, "data": data})
+
+    harness.send = capture  # type: ignore[method-assign]
+    asyncio.run(harness._answer({"cmd_id": "c_1", "line": "scroll 0 0 0 100", "mode": "background"}))
+    assert sent[0]["data"]["results"][0]["ok"] is False
+    assert "Unsupported" in sent[0]["data"]["results"][0]["observed"]["error"]
+
+    sent.clear()
+    asyncio.run(harness._answer({"cmd_id": "c_2", "line": 'type "hi"', "mode": "background"}))
+    assert sent[0]["data"]["results"][0]["ok"] is True
+    assert sent[0]["data"]["results"][0]["observed"]["did"] == "type 2 chars"
+
+
+def test_a_dry_run_command_is_never_carried_out() -> None:
+    from drishti.harness import Harness
+
+    actor = Recorder()
+    sent: list[dict[str, Any]] = []
+    harness = Harness("ws://127.0.0.1:1/v1/session", mode="dry-run", actor=actor)
+
+    async def capture(kind: str, data: dict[str, Any]) -> None:
+        sent.append({"type": kind, "data": data})
+
+    harness.send = capture  # type: ignore[method-assign]
+    asyncio.run(harness._answer({"cmd_id": "c_3", "line": 'type "hi"', "mode": "dry-run"}))
+    assert actor.calls == []
+    assert sent[0]["data"]["results"][0]["ok"] is True
+
+
+def test_the_plan_file_is_the_script_the_brain_reads(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "windows_engine_session", Path(__file__).resolve().parents[1] / "scripts" / "ci" / "windows_engine_session.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    path = module.write_plan(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert 'open "Notepad"' in text
+    assert 'type "hello"' in text
+    assert "done" in text

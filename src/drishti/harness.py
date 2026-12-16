@@ -62,6 +62,8 @@ class Harness:
         platform: str = "windows",
         client: str = "drishti-harness/0.1",
         size: tuple[int, int] = (640, 360),
+        actor: Any = None,
+        target_app: str = "",
     ) -> None:
         self.url = url
         self.mode = mode
@@ -69,6 +71,10 @@ class Harness:
         self.client_name = client
         self.size = size
         self.result = HarnessResult()
+        # With an actor the harness carries the commands out instead of only
+        # acknowledging them, which is what makes a run end-to-end.
+        self.actor = actor
+        self.target_app = target_app
         self._ws: Any = None
         self._seq = 0
         self._cmd_seq = 0
@@ -86,6 +92,7 @@ class Harness:
                 "client": self.client_name,
                 "platform": self.platform,
                 "capture": "screen",
+                **({"target_app": self.target_app} if self.target_app else {}),
                 "capabilities": ["frames", "ax", "commands"],
                 "displays": [
                     {
@@ -180,15 +187,25 @@ class Harness:
 
     async def _answer(self, cmd: dict[str, Any]) -> None:
         self._cmd_seq += 1
+        ok = True
+        observed: dict[str, Any] = {"via": "harness", "planned": [cmd.get("line", "")]}
+        if self.actor is not None and cmd.get("mode") != "dry-run":
+            # The client's job: carry the line out, then say what was done.
+            try:
+                done = self.actor.run(cmd)
+                observed = dict(done)
+            except Exception as exc:  # a refused command is a refusal, not a success
+                ok = False
+                observed = {"via": "harness-actor", "error": f"{type(exc).__name__}: {exc}"}
         await self.send(
             "computer.command.results",
             {
                 "results": [
                     {
                         "cmd_id": cmd.get("cmd_id", str(self._cmd_seq)),
-                        "ok": True,
+                        "ok": ok,
                         "at": time.time(),
-                        "observed": {"via": "harness", "planned": [cmd.get("line", "")]},
+                        "observed": observed,
                     }
                 ]
             },

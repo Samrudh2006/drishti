@@ -409,8 +409,21 @@ def _ink(verb: str, rest: str, raw: str) -> Parsed | None:
     return None
 
 
-def _known_elements(elements: Mapping[int, Any] | Iterable[int] | None) -> set[int] | None:
+def _known_elements(elements: Any) -> set[int] | None:
     """The element numbers this turn was shown, or None when no table was given."""
+    if elements is None:
+        return None
+    # A live session hands over the store that keeps the newest table; a test
+    # hands over a dict or a list. Reading the store as an iterable raised
+    # "ElementStore object is not iterable" on the first background run. A
+    # store with no table yet is no table, not an empty one.
+    for _ in range(3):
+        if elements is None or isinstance(elements, (Mapping, list, tuple, set, frozenset)):
+            break
+        inner = getattr(elements, "latest", None)
+        if inner is None:
+            inner = getattr(elements, "elements", None)
+        elements = inner
     if elements is None:
         return None
     if isinstance(elements, Mapping):

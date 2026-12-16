@@ -35,10 +35,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 TASK = "open Notepad and type hello"
+TARGET_APP = "Notepad"
 # What the scripted planner writes. No model, no key, no bill: the job is about
 # our engine, sink and protocol, and a scripted plan answers that on its own.
-PLAN = 'open "Notepad"\ntype "hello"\ndone "typed hello into Notepad"\n'
-PROVIDER = "fake:" + PLAN
+PLAN = 'open "Notepad"\ntype "hello"\ndone "opened Notepad and typed hello"\n'
+PROVIDER = "fake:"
 
 
 def capture_desktop(size: tuple[int, int] = (960, 600)) -> bytes:
@@ -88,9 +89,22 @@ def save_frame(jpeg: bytes, path: Path) -> bool:
     return not blank
 
 
-def start_brain(port: int, log_path: Path) -> tuple[subprocess.Popen[bytes], Any]:
-    """Start the brain with our engine selected."""
-    return spawn([sys.executable, "-m", "drishti", "serve", "--port", str(port)], log_path, {"DRISHTI_ENGINE": "ours"})
+def write_plan(folder: Path) -> Path:
+    """The scripted planner's plan, as a file the fake provider reads."""
+    path = folder / "plan.txt"
+    path.write_text(PLAN, encoding="utf-8")
+    return path
+
+
+def start_brain(
+    port: int, log_path: Path, plan_path: Path, provider: str = PROVIDER
+) -> tuple[subprocess.Popen[bytes], Any]:
+    """Start the brain with our engine and the scripted planner."""
+    return spawn(
+        [sys.executable, "-m", "drishti", "serve", "--port", str(port), "--provider", provider],
+        log_path,
+        {"DRISHTI_ENGINE": "ours", "FREEFALL_FAKE_SCRIPT_FILE": str(plan_path)},
+    )
 
 
 ADDRESSES = ("127.0.0.1", "::1")
@@ -148,12 +162,17 @@ def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) ->
 
 async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object]:
     """Drive one task through the brain and collect what came back."""
+    from drishti.actor import actor_for_platform
     from drishti.harness import Harness
 
     seen: dict[str, object] = {"events": [], "frames": 0, "session": {}, "states": []}
     # dry-run is what a scripted planner is allowed to drive, and it still posts
     # every line to the client: the protocol path is the thing being proved here.
-    harness = Harness(url, mode="dry-run", platform="windows")
+    # Background, not dry-run: this run is meant to act on the desktop. The
+    # actor is what carries the commands out; without it the harness only acks.
+    harness = Harness(
+        url, mode="background", platform="windows", actor=actor_for_platform(sys.platform), target_app=TARGET_APP
+    )
     await harness.open()
     seen["session"] = harness.result.session
 
@@ -174,7 +193,16 @@ async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object
     seen["blank_frames"] = blank
 
     await harness.say(TASK)
-    result = await harness.pump(seconds=45.0, stop_when=lambda res: settled(res))
+    result = await harness.pump(seconds=60.0, stop_when=lambda res: settled(res))
+    # One more frame after the task: this is the one that shows what the run did.
+    if frames_dir is not None:
+        await asyncio.sleep(0.5)
+        after = capture_desktop()
+        path = frames_dir / "frame-after-task.png"
+        if save_frame(after, path):
+            saved.append(path.name)
+        else:
+            blank.append(path.name)
     await harness.close()
     seen["events"] = [title for title in result.done_titles]
     seen["states"] = result.states
@@ -194,7 +222,8 @@ def main(argv: list[str] | None = None) -> int:
     log_path = Path(args.report).with_suffix(".brain.log") if args.report else Path("windows-engine.brain.log")
     frames_dir = (Path(args.report).parent if args.report else Path(".")) / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
-    brain, log = start_brain(args.port, log_path)
+    plan_path = write_plan(frames_dir.parent)
+    brain, log = start_brain(args.port, log_path, plan_path)
     lines: list[str] = []
     ok = True
     try:

@@ -180,9 +180,26 @@ class OurBrain:
             out.append(parsed)
         return out
 
+    def _rows(self) -> Any:
+        """The element table this turn was shown, however the caller handed it over.
+
+        A live session passes the store that keeps the newest table; a test passes
+        a dict or a list. Reading the store as an iterable failed the first
+        background run with "ElementStore object is not iterable".
+        """
+        table = self.elements
+        for _ in range(3):
+            if table is None or isinstance(table, (Mapping, list, tuple, set, frozenset)):
+                break
+            inner = getattr(table, "latest", None)
+            if inner is None:
+                inner = getattr(table, "elements", None)
+            table = inner
+        return table
+
     def _element_known(self, element: int) -> bool:
         """Is this element number in the table the turn was shown?"""
-        table = self.elements
+        table = self._rows()
         if table is None:
             return False
         if isinstance(table, Mapping):
@@ -191,7 +208,7 @@ class OurBrain:
 
     def _element_payload(self, element: int) -> dict[str, Any]:
         """The element as the client's command carries it."""
-        table = self.elements
+        table = self._rows()
         item: Any = None
         if isinstance(table, Mapping):
             item = table.get(element)

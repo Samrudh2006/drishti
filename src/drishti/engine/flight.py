@@ -49,7 +49,15 @@ def target_rect(decision: Any, elements: Mapping[int, Any] | Sequence[Any] | Non
     return None
 
 
-def _element_rect(element: int, elements: Mapping[int, Any] | Sequence[Any] | None) -> Rect | None:
+def _element_rect(element: int, elements: Any) -> Rect | None:
+    # A live session hands over the store that keeps the newest table.
+    for _ in range(3):
+        if elements is None or isinstance(elements, (Mapping, list, tuple, set, frozenset)):
+            break
+        inner = getattr(elements, "latest", None)
+        if inner is None:
+            inner = getattr(elements, "elements", None)
+        elements = inner
     if elements is None:
         return None
     item: Any = None
