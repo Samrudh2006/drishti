@@ -366,41 +366,62 @@ def outside_text(titles: tuple[str, ...] = ("Notepad",)) -> tuple[str | None, st
     disagree the frame is wrong, and that disagreement is worth more than either
     reading on its own.
 
-    It reads the edit control, not the window: a top-level window's own text is its
-    title, and a title compared against typed lines would fail every frame. UIA
-    first, because it sees the modern Notepad as well as the classic one, then the
-    win32 backend, whose Edit answers WM_GETTEXT.
+    The routes are tried in order and the longest answer wins, because the obvious
+    one is a trap: on the modern Notepad the edit control's own text is the words
+    "Text Editor" - its accessible name - while the document's text is what was
+    typed. Every route is recorded in the reason, so a frame that fails says which
+    answers the outside tool got rather than only that it disagreed.
     """
     try:
         from pywinauto import Desktop
     except Exception as exc:  # a box without the extra: say so, do not guess
         return None, f"pywinauto is not installed here: {type(exc).__name__}: {exc}"
-    last = ""
+    seen: list[str] = []
+    best: tuple[str, str] = ("", "")
     for backend in ("uia", "win32"):
         try:
             desktop = Desktop(backend=backend)
             for title in titles:
                 matches = desktop.windows(title_re=f".*{title}.*")
                 if not matches:
-                    last = f"{backend}: no window matching {title!r}"
+                    seen.append(f"{backend}: no window matching {title!r}")
                     continue
                 window = matches[0]
-                text = ""
+                candidates: list[tuple[str, str]] = []
                 if backend == "uia":
-                    edits = window.descendants(control_type="Edit")
-                    if edits:
-                        text = edits[0].window_text() or str(edits[0].get_value() or "")
+                    for ctype in ("Document", "Edit"):
+                        try:
+                            elements = window.descendants(control_type=ctype)
+                        except Exception:
+                            continue
+                        for element in elements:
+                            for how, getter in (
+                                (f"uia {ctype} get_value", lambda e=element: str(e.get_value() or "")),
+                                (f"uia {ctype} text", lambda e=element: e.window_text() or ""),
+                            ):
+                                try:
+                                    candidates.append((how, getter()))
+                                except Exception:
+                                    pass
                 else:
                     try:
-                        text = window.child_window(class_name="Edit").window_text()
+                        candidates.append((
+                            "win32 Edit text",
+                            window.child_window(class_name="Edit").window_text() or "",
+                        ))
                     except Exception:
-                        text = ""
-                if text:
-                    return text, f"pywinauto {backend} edit control"
-                last = f"{backend}: window {title!r} has no edit control with text"
+                        pass
+                for how, text in candidates:
+                    if not text:
+                        continue
+                    seen.append(f"{how}={text!r}")
+                    if len(text) > len(best[0]):
+                        best = (text, how)
         except Exception as exc:
-            last = f"{backend}: {type(exc).__name__}: {exc}"
-    return None, last or "no backend could read it"
+            seen.append(f"{backend}: {type(exc).__name__}: {exc}")
+    if best[0]:
+        return best[0], f"pywinauto {best[1]}"
+    return None, "; ".join(seen) or "no backend could read it"
 
 
 def outside_pill() -> tuple[bool, str]:
