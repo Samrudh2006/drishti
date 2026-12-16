@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#FAFBFC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0C1119" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
@@ -63,23 +64,27 @@
 
 <a class="skip" href="#what">Skip to the page</a>
 
-<header class="masthead">
+<header class="masthead" id="masthead">
   <div class="wrap masthead__row">
-    <a class="brand" href="#top">
+    <a class="brand" href="#top" aria-label="Drishti, back to the top">
       <img class="brand__eye brand__eye--on-light" src="assets/brand/orb-flat.svg" alt="" width="26" height="26" decoding="async">
       <img class="brand__eye brand__eye--on-dark" src="assets/brand/orb-flat-dark.svg" alt="" width="26" height="26" decoding="async">
       <img class="brand__word brand__word--on-light" src="assets/lockup-word-light.svg" alt="Drishti" width="99" height="44">
       <img class="brand__word brand__word--on-dark" src="assets/lockup-word-dark.svg" alt="Drishti" width="99" height="44">
     </a>
-    <nav class="nav" aria-label="Sections">
-      <a href="#what">What it does</a>
-      <a href="#limits">Limits</a>
-      <a href="#install">Install</a>
-      <a class="nav__star" href="https://github.com/Samrudh2006/drishti" hidden>
-        <span data-stars></span>
-      </a>
-      <span class="nav__state">pre-alpha · MIT</span>
+    <nav class="nav" id="nav" aria-label="Sections">
+      <a href="#compare" data-nav>Compare</a>
+      <a href="#limits" data-nav>Limits</a>
+      <a href="#install" data-nav>Install</a>
+      <a class="nav__gh-in" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
     </nav>
+    <div class="masthead__end">
+      <a class="nav__gh" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
+      <a class="btn btn--nav" href="#install-steps">Install on Windows</a>
+      <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
+        <span aria-hidden="true"></span>
+      </button>
+    </div>
   </div>
 </header>
 
@@ -172,14 +177,20 @@
         <p class="sechead__lede">Every band below is cropped from the same real Windows capture, with <code>src/drishti/pill/draw.py</code> drawing one state over it at the place the widget puts itself: bottom centre, 72 px above the edge. They are composites of one run, not four separate runs, and the recording replaces the still as each one lands.</p>
       </div>
 
+      <!-- Bands are composites: a widget state drawn by src/drishti/pill/draw.py over one real
+           Windows capture. Their captions, aria labels and any alt text say exactly that, and none
+           of them describes the image as an observed live state or as a capture of that state.
+           When a real recording of a run lands for a band, that band's caption becomes a statement
+           that it is a recording of the run, and not before. A band that stays a composite keeps
+           the composited wording for good. -->
       <div class="prow">
         <figure class="prow__fig prow__fig--shot">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-plan.png"
-                 aria-label="The bottom of the real Notepad window, with the Drishti pill drawn at the bottom centre running a plan: open chrome ticked, search the weather in hyderabad as the running step in marigold, and a stop control at the right."></video>
+                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre running a plan, open chrome ticked, search the weather in hyderabad as the running step in marigold, and a stop control at the right."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-plan.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>A done step, the running step in marigold, and a stop control inside the pill.</figcaption>
+          <figcaption>A widget state drawn over a real Windows capture: a done step, the running step in marigold, and a stop control inside the pill.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>Hands-free control</h3>
@@ -191,10 +202,10 @@
         <figure class="prow__fig prow__fig--shot">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-listen.png"
-                 aria-label="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its listening state: a live waveform of the microphone level and the word Listening."></video>
+                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre in its listening state, a waveform and the word Listening."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-listen.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>The waveform is a recorded level history, drawn from the microphone&rsquo;s own samples.</figcaption>
+          <figcaption>A widget state drawn over a real Windows capture: the listening state, waveform and word.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>You can see it listening</h3>
@@ -206,10 +217,10 @@
         <figure class="prow__fig prow__fig--shot">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-confirm.png"
-                 aria-label="The bottom of the real Notepad window, with the Drishti pill at the bottom centre showing what it heard: Got it, open chrome and search the weather in hyderabad."></video>
+                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre showing what it heard, Got it, open chrome and search the weather in hyderabad."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-confirm.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>The transcript, on screen before anything runs.</figcaption>
+          <figcaption>A widget state drawn over a real Windows capture: the transcript on screen before anything runs.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>It shows what it heard</h3>
@@ -221,10 +232,10 @@
         <figure class="prow__fig prow__fig--shot">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-error.png"
-                 aria-label="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its error state: the mark drawn in kumkum and one line saying it could not find a Search box in this window."></video>
+                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre in its error state, the mark in kumkum and one line saying it could not find a Search box in this window."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-error.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>The reason appears once, on one line, and the plan stops there.</figcaption>
+          <figcaption>A widget state drawn over a real Windows capture: the reason on one line, and the plan stops there.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>An answer for the error</h3>
@@ -387,6 +398,30 @@
     </div>
     </section>
 
+  <!-- ============ 03b comparison ============ -->
+  <section class="section" id="compare" aria-labelledby="compare-h">
+    <div class="wrap">
+      <div class="sechead">
+        <h2 id="compare-h">Two ways to click the same button.</h2>
+        <p class="sechead__lede">Each row is a claim you can check against the repository. The right column describes the approach that works from pixel coordinates, which is what a screenshot-only agent has to do.</p>
+      </div>
+      <div class="cmp">
+        <table>
+          <thead>
+            <tr><th scope="col">Question</th><th scope="col">Drishti</th><th scope="col">Coordinate-based agent</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">How it finds a control</th><td>By name, from the numbered element list the window exposes (<code>src/drishti</code> reads it through the client).</td><td>By guessing a position from the pixels.</td></tr>
+            <tr><th scope="row">What it does when the control is missing</th><td>Names the one it could not find and stops the plan there.</td><td>Has no name to report, so the click lands somewhere or nowhere.</td></tr>
+            <tr><th scope="row">When it checks the click</th><td>The action is checked against the control before anything is clicked.</td><td>Only after the fact, by comparing two screenshots.</td></tr>
+            <tr><th scope="row">Can it send email</th><td>No. There is no send function; <code>refuse_to_send</code> exists so the refusal is a code path.</td><td>Depends on what it was told to click.</td></tr>
+            <tr><th scope="row">Licence and cost</th><td>MIT, both the layer and the vendored engine. No account, no subscription.</td><td>Varies by product.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ 04 limits ============ -->
   <section class="section" id="limits">
     <div class="wrap">
@@ -423,7 +458,7 @@
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Native keystrokes</dt>
-          <dd>Typing into a native Windows app uses real keystrokes, not a value set in memory. The three routes were measured on Linux; Windows has not accepted them yet.</dd>
+          <dd>Typing into a native edit control is measured on the CI runner: the client builds real Unicode keyboard records, sends them through SendInput, checks that Windows accepted every one, then reads the text back out of the window and fails the step if it is not there. That is the typing capture on this page, run 49753023207. Past plain text entry into an edit control nothing has been measured on Windows: key chords and hotkeys, and app-specific controls.</dd>
         </div>
       </dl>
 
@@ -443,30 +478,6 @@
   </section>
 
   <!-- ============ 05 built in the open ============ -->
-
-  <!-- ============ comparison ============ -->
-  <section class="section" id="compare" aria-labelledby="compare-h">
-    <div class="wrap">
-      <div class="sechead">
-        <h2 id="compare-h">Two ways to click the same button.</h2>
-        <p class="sechead__lede">Each row is a claim you can check against the repository. The right column describes the approach that works from pixel coordinates, which is what a screenshot-only agent has to do.</p>
-      </div>
-      <div class="cmp">
-        <table>
-          <thead>
-            <tr><th scope="col">Question</th><th scope="col">Drishti</th><th scope="col">Coordinate-based agent</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row">How it finds a control</th><td>By name, from the numbered element list the window exposes (<code>src/drishti</code> reads it through the client).</td><td>By guessing a position from the pixels.</td></tr>
-            <tr><th scope="row">What it does when the control is missing</th><td>Names the one it could not find and stops the plan there.</td><td>Has no name to report, so the click lands somewhere or nowhere.</td></tr>
-            <tr><th scope="row">When it checks the click</th><td>The action is checked against the control before anything is clicked.</td><td>Only after the fact, by comparing two screenshots.</td></tr>
-            <tr><th scope="row">Can it send email</th><td>No. There is no send function; <code>refuse_to_send</code> exists so the refusal is a code path.</td><td>Depends on what it was told to click.</td></tr>
-            <tr><th scope="row">Licence and cost</th><td>MIT, both the layer and the vendored engine. No account, no subscription.</td><td>Varies by product.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
 
   <section class="section built" id="built" aria-labelledby="built-h" data-repo-visibility="private">
     <!-- WHEN THE REPOSITORY GOES PUBLIC: delete the one .built__gate line below
@@ -690,35 +701,43 @@
 
 <footer class="foot">
   <div class="wrap">
-    <div class="foot__grid">
-      <div>
+    <div class="foot__cols">
+      <div class="foot__col foot__col--brand">
         <a class="brand" href="#top">
           <img class="brand__eye brand__eye--foot" src="assets/brand/orb-flat-dark.svg" alt="" width="24" height="24" decoding="async">
           <img class="brand__word brand__word--foot" src="assets/lockup-word-dark.svg" alt="Drishti" width="104" height="46">
         </a>
         <p class="foot__tag" lang="te">చూస్తుంది. చేస్తుంది.<span>it sees. it does.</span></p>
       </div>
-      <div>
-        <h3 class="foot__h">On this page</h3>
+      <div class="foot__col">
+        <h3 class="foot__h">Product</h3>
         <ul>
-          <li><a href="#what">What you get</a></li>
+          <li><a href="#what">What it does</a></li>
           <li><a href="#how">How it decides where to click</a></li>
-          <li><a href="#limits">Limits</a></li>
+          <li><a href="#compare">Compare</a></li>
           <li><a href="#install">Install</a></li>
         </ul>
       </div>
-      <div>
-        <h3 class="foot__h">Built on</h3>
+      <div class="foot__col">
+        <h3 class="foot__h">Project</h3>
         <ul>
-          <li>The engine is vendored unmodified, MIT, at a pinned commit.</li>
-          <li>The layer in <code>src/drishti</code> is ours.</li>
-          <li>Ideas credited: cua, Windows-Use, wr-web, localdive, UI-TARS.</li>
+          <li><a href="https://github.com/Samrudh2006/drishti" rel="noopener">The repository</a></li>
+          <li>MIT licence, ours and the engine&rsquo;s</li>
+          <li>Built by Samrudh</li>
+        </ul>
+      </div>
+      <div class="foot__col">
+        <h3 class="foot__h">Limits</h3>
+        <ul>
+          <li><a href="#limits">What it is not yet</a></li>
+          <li><a href="#built">What is in the repository</a></li>
+          <li><a href="#privacy">Privacy</a></li>
         </ul>
       </div>
     </div>
     <div class="foot__legal">
-      <span>© <span id="year">2026</span> Drishti contributors · MIT licence · pre-alpha</span>
-      <span class="accent">No cookies. No analytics. No fonts from anyone else's server.</span>
+      <span>© <span id="year">2026</span> Drishti contributors · MIT licence · built by Samrudh</span>
+      <span class="accent">No cookies. No analytics. No fonts from anyone else&rsquo;s server.</span>
     </div>
   </div>
 </footer>
@@ -748,6 +767,38 @@
     var runs = document.getElementById("runs-track");
     if (runs) {
       [].slice.call(runs.children).slice(3).forEach(function (el) { el.setAttribute("aria-hidden", "true"); });
+    }
+    // Header: hairline and blur once the page has moved, active section link, mobile menu.
+    var head = document.getElementById("masthead");
+    var navEl = document.getElementById("nav");
+    var toggle = document.querySelector(".nav__toggle");
+    var navLinks = [].slice.call(document.querySelectorAll("[data-nav]"));
+    var targets = navLinks.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+    function onScroll() {
+      if (head) head.classList.toggle("is-stuck", window.scrollY > 8);
+      var y = window.scrollY + 140, best = -1, bestTop = -Infinity;
+      targets.forEach(function (t, i) {
+        if (!t) return;
+        var top = t.getBoundingClientRect().top + window.scrollY;
+        if (top <= y && top >= bestTop) { bestTop = top; best = i; }
+      });
+      navLinks.forEach(function (a, i) { a.classList.toggle("is-current", i === best); });
+    }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    if (toggle && navEl) {
+      toggle.addEventListener("click", function () {
+        var open = navEl.classList.toggle("is-open");
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      navEl.addEventListener("click", function (e) {
+        if (e.target.closest("a")) { navEl.classList.remove("is-open"); toggle.setAttribute("aria-expanded", "false"); }
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && navEl.classList.contains("is-open")) {
+          navEl.classList.remove("is-open"); toggle.setAttribute("aria-expanded", "false"); toggle.focus();
+        }
+      });
     }
     var els = [].slice.call(document.querySelectorAll("[data-reveal]"));
     if (!els.length) return;

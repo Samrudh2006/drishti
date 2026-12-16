@@ -106,7 +106,8 @@ assets/apple-touch-icon.png 180×180
 assets/icon-192.png         192×192
 assets/icon-512.png         512×512
 assets/og.png               1200×630 social card
-assets/fonts/public-sans.woff2, bricolage.woff2, OFL.txt
+assets/fonts/public-sans.woff2, bricolage.woff2, telugu.woff2
+assets/fonts/OFL-Bricolage.txt, OFL-PublicSans.txt, OFL-NotoSansTelugu.txt, OFL.txt
 ```
 
 Total page weight on a cold load at 1440: about 300 KB, images and fonts included (58 KB HTML, 64 KB CSS uncompressed, 41 KB of fonts, 77 KB for the one real render).
@@ -115,9 +116,9 @@ Total page weight on a cold load at 1440: about 300 KB, images and fonts include
 
 Every picture on the page is a file in `assets/`, and each one carries its own
 honesty line in the figure caption. Nothing on the page is an illustration of a
-widget: the four widget frames are rendered by the product's own drawing code at
-2x, and the two console captures are the modules' own output, photographed in a
-real terminal.
+widget: each of the four widget frames is one state drawn by the product's own
+drawing code at 2x over the same real Windows capture, and the console captures
+are the modules' own output, photographed in a real terminal.
 
 | File | Where it comes from | What it is |
 | --- | --- | --- |

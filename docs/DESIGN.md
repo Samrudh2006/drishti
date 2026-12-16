@@ -89,6 +89,11 @@ Two families, both OFL, both self-hosted and subset with `pyftsubset` to the 139
 
 - **Public Sans** for body and UI, variable `wght` 100–900, one `woff2`, **16,284 bytes**. It is a USWDS grotesque: plain, slightly narrow, generous at 13px, and not a 2024–26 default pick. Chosen over IBM Plex Sans because Plex's calligraphic terminals fight the product's plainness, and both were the only OFL faces on the shortlist that are not also the current default stack.
 - **Bricolage Grotesque** for headings, variable `wght` 200–800 with `opsz` pinned at 72 and `wdth` at 88, one `woff2`, **25,264 bytes**. A serif on near-white still reads as the cream-editorial template, so the display face is a grotesque instead. The semi-condensed width and the ink traps at the joins are what give it character at 78px; at 100 width it reads like any other bold sans.
+- **Noto Sans Telugu**, subset to the three strings the page actually uses (the
+  footer wordmark and its tagline), **4,112 bytes**. Telugu conjuncts are dense:
+  the system fallback rendered them differently on every machine and the wordmark
+  read as a smudge at 18px, so the face ships with the page and the wordmark is
+  set at 22px. Licences for all three faces are in `assets/fonts/OFL-*.txt`.
 
 Licences in `assets/fonts/OFL.txt`.
 

@@ -17,6 +17,15 @@
 }
 
 @font-face {
+  font-family: "Noto Sans Telugu";
+  src: url("fonts/telugu.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0C00-0C7F;
+}
+
+@font-face {
   font-family: "Public Sans";
   src: url("fonts/public-sans.woff2") format("woff2");
   font-weight: 100 900;
@@ -127,6 +136,7 @@
   --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --display: "Bricolage Grotesque", "Public Sans", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  /* Telugu: self-hosted subset of Noto Sans Telugu, assets/fonts/telugu.woff2 */
   --telugu: "Noto Sans Telugu", "Nirmala UI", "Gautami", sans-serif;
 
   /* Space: one scale, every gap in the page comes from it. */
@@ -1878,10 +1888,6 @@ h1, h2, h3 { text-wrap: balance; }
 
   .nav {
     gap: var(--s-4);
-  }
-
-  .nav a:nth-child(1) {
-    display: none;
   }
 
   .hero h1 {
@@ -3891,3 +3897,227 @@ span.repo__open {
 .cmp tbody td { color: var(--fg-muted); }
 .cmp tbody tr:last-child th, .cmp tbody tr:last-child td { border-bottom: 1px solid var(--line); }
 .cmp code { font-size: 0.94em; color: var(--fg); }
+
+/* ---------- sticky masthead, active link, phone menu ---------- */
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+  transition: background var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+}
+
+.masthead.is-stuck {
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: saturate(150%) blur(12px);
+          backdrop-filter: saturate(150%) blur(12px);
+  border-bottom-color: var(--line);
+}
+
+.masthead__end {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.nav__gh {
+  font: 500 14px/1 var(--sans);
+  color: var(--fg-muted);
+  text-decoration: none;
+  padding: 8px 2px;
+}
+
+.nav__gh:hover { color: var(--fg); }
+
+.btn--nav {
+  padding: 11px 17px;
+  font-size: 14px;
+  border-radius: 999px;
+}
+
+.nav a[data-nav] {
+  position: relative;
+  padding: 8px 2px;
+}
+
+.nav a[data-nav].is-current { color: var(--fg); }
+
+.nav a[data-nav].is-current::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--marigold);
+}
+
+.masthead a:focus-visible,
+.masthead button:focus-visible,
+.foot a:focus-visible {
+  outline: 2px solid var(--marigold);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.nav__toggle {
+  display: none;
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  cursor: pointer;
+  color: var(--fg);
+}
+
+.nav__toggle span {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.nav__toggle span::before,
+.nav__toggle span::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.nav__toggle span::before { top: -5px; }
+.nav__toggle span::after { top: 5px; }
+
+[id] { scroll-margin-top: 84px; }
+
+/* GitHub sits in the bar on wide screens and inside the open menu on a phone. */
+.nav__gh-in { display: none; }
+
+@media (max-width: 760px) {
+  .nav__gh { display: none; }
+  .nav.is-open .nav__gh-in {
+    display: block;
+    padding: 14px 0;
+    font-size: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .btn--nav { padding: 10px 14px; font-size: 13.5px; }
+  .nav__toggle { display: inline-flex; }
+  .nav {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 8px var(--gut) 18px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    box-shadow: var(--shadow-card);
+  }
+  .nav.is-open { display: flex; }
+  .nav a[data-nav] {
+    padding: 14px 0;
+    font-size: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .nav a[data-nav].is-current::after { display: none; }
+  .nav a[data-nav].is-current { color: var(--fg); font-weight: 600; }
+}
+
+/* ---------- footer columns ---------- */
+.foot__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  gap: clamp(24px, 3vw, 48px);
+}
+
+.foot__col ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.foot__col a { text-decoration: none; }
+.foot__col a:hover { text-decoration: underline; }
+
+.foot__legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-top: clamp(26px, 3.4vw, 42px);
+  padding-top: 18px;
+  border-top: 1px solid rgba(247, 249, 251, 0.16);
+  font-size: var(--type-caption);
+  color: rgba(247, 249, 251, 0.62);
+}
+
+@media (max-width: 900px) {
+  .foot__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .foot__cols { grid-template-columns: 1fr; }
+}
+
+/* ---------- the closing pair under install: two notes, one accent ---------- */
+.notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 24px);
+  max-width: none;
+  margin: calc(var(--rhythm) * 3) 0 0;
+  text-align: left;
+}
+
+.notes .note {
+  max-width: none;
+  margin: 0;
+  padding: clamp(16px, 1.8vw, 22px) clamp(18px, 2vw, 24px);
+  background: var(--sunk);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: var(--type-small);
+  line-height: 1.6;
+  color: var(--fg-muted);
+}
+
+.notes .note b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.notes .note b::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--marigold);
+  vertical-align: 2px;
+}
+
+.notes .note code { color: var(--fg); }
+
+@media (max-width: 760px) {
+  .notes { grid-template-columns: 1fr; }
+}
