@@ -789,9 +789,10 @@ def test_computer_use_refuses_a_coordinate_it_cannot_use() -> None:
     assert str(caught.value) == "screenshot dimension must be positive, got 0"
 
 
-def test_computer_use_scrolls_at_least_one_pixel() -> None:
+def test_a_scroll_of_zero_is_a_scroll_of_nothing() -> None:
     cu = mod("gemini_computer_use")
-    assert cu.denormalize_magnitude(0, 800) == 1
+    assert cu.denormalize_magnitude(0, 800) == 0
+    assert cu.denormalize_magnitude(1, 800) == 1
     assert cu.denormalize_magnitude(1000, 800) == 800
     assert cu.denormalize_magnitude(-500, 800) == 400
     assert cu.denormalize_magnitude(2000, 800) == 800
