@@ -51,6 +51,36 @@ def _screen_runner(instruction: str) -> dict[str, Any]:
         return {"ok": False, "summary": f"{type(exc).__name__}: {exc}", "reason": str(exc), "steps": 0}
 
 
+def _run_skill_with_browser(goal: str, skills_root: str) -> Any:
+    """Run a recorded skill: on a live page when it is a browser task, else plainly."""
+    from .record import Recording
+    from .skillrun import browser_steps, recorded_url, run_skill
+    from .skills import load_skills, match
+
+    catalogue = load_skills(Path(skills_root)) if Path(skills_root).is_dir() else []
+    found = match(goal, catalogue)
+    if found is None:
+        return run_skill(goal, root=skills_root, skills=catalogue)
+    recording = Recording.load(found.path)
+    url = recorded_url(recording) if recording is not None else ""
+    if recording is None or not url:
+        return run_skill(goal, root=skills_root, skills=catalogue)
+    try:
+        from .browser.cdp import open_page
+    except Exception:
+        return run_skill(goal, root=skills_root, skills=catalogue)
+    try:
+        chrome, page = open_page("about:blank")
+    except Exception:
+        return run_skill(goal, root=skills_root, skills=catalogue)
+    try:
+        resolve, execute = browser_steps(page, recording)
+        return run_skill(goal, root=skills_root, skills=catalogue, resolve=resolve, execute=execute)
+    finally:
+        page.close()
+        chrome.close()
+
+
 def _cmd_do(args: argparse.Namespace) -> int:
     """Several instructions in one breath, run in order, recorded in the task store."""
     from .scheduler import Scheduler
@@ -66,6 +96,16 @@ def _cmd_do(args: argparse.Namespace) -> int:
         store = TaskStore(":memory:")
 
     def run_one(goal: str) -> dict[str, Any]:
+        # A skill with a recording runs its fixed steps; the model is asked only
+        # at a gap. Anything else falls through to the normal path below.
+        outcome = _run_skill_with_browser(goal, args.skills)
+        if outcome.matched and outcome.recorded:
+            return {
+                "ok": outcome.ok,
+                "summary": outcome.summary(),
+                "steps": len(outcome.done),
+                "reason": outcome.reason,
+            }
         if route(goal) == "artifact":
             try:
                 artifact = build(goal, args.out)
@@ -432,6 +472,7 @@ def build_parser() -> argparse.ArgumentParser:
     do.add_argument("instruction")
     do.add_argument("--out", default=".")
     do.add_argument("--no-split", action="store_true")
+    do.add_argument("--skills", default="skills", help="folder of skills to match first")
     do.set_defaults(func=_cmd_do)
 
     free = sub.add_parser("free-models", help="the OpenRouter free models that can see a screen")

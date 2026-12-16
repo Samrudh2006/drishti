@@ -80,7 +80,7 @@ Check the machine and see what is loaded:
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-58a373d7`: 369 test functions across 32 files (389 tests collected, 384 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-3a1c1a17`: 382 test functions across 33 files (402 tests collected, 397 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
@@ -97,6 +97,7 @@ Counted in the tree at `drishti-win-20261216-58a373d7`: 369 test functions acros
 | Streaming speech: voice activity detection, partials, finals | `tests/test_voice_stream.py` |
 | Free-model list, with paid models refused | `tests/test_free_models.py` |
 | Skills: folder format, loader, matcher, fixed steps | `tests/test_skills.py` |
+| Skills wired into `do`: a matching skill with a recording replays its steps, and the model is asked only at a gap | `tests/test_skillrun.py`, `tests/test_record.py` |
 | Record and replay: recording format, replay engine, asking at a gap | `tests/test_record.py` |
 | Recorder: a session becomes a recording of named elements, resolved through the DOM or UIA at the moment of the click, with a point only as a flagged last resort | `tests/test_record.py`, `tests/test_recorder.py` |
 | Pixel to absolute mapping, key combos, UTF-16 typing units | `tests/test_geometry.py` |
@@ -125,7 +126,6 @@ Counted in the tree at `drishti-win-20261216-58a373d7`: 369 test functions acros
 **Not written.** Named here so nobody goes looking.
 
 - The app HTTP adapters, and the pixel fallback as a resolver of its own. The UIA resolver and the DOM over CDP resolver are written; the other two are design only, in `docs/STRUCTURE-AND-SKILLS.md`.
-- Skills wired into `do`. Match and replay are separate commands.
 - Telugu speech recognition. See [Speech and Telugu](#speech-and-telugu).
 - Our own client as the default. It is built piece by piece beside the vendored one, in the order set out in `docs/OWN-WINDOWS-CLIENT.md`.
 - A signed installer, and any code signing.
@@ -252,6 +252,6 @@ MIT. See `LICENSE`. The vendored engine keeps its own licence in `LICENSE-freefa
 3. Send the changed rectangle from the client, so the brain can tell a blinking cursor from a dialog.
 4. The app HTTP adapters, so a click can name an object in an app that publishes one.
 5. The recorder's input hook on Windows: the resolution is written and tested, capturing the user's events is not.
-6. Skills wired into `do`: match, replay, and ask the model only at a gap.
+6. A small library of skills for the jobs he actually repeats, recorded on his own machine once the input hook exists.
 7. Our own client as the default, after running it beside the vendored one on the same three tasks.
 8. Telugu recognition through the `command` backend, then a streaming path that switches language per utterance.
