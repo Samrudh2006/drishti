@@ -168,12 +168,20 @@ def is_local(spec: str) -> bool:
 
 
 def models_root() -> Path:
+    """Where the downloaded models live. DRISHTI_MODELS_DIR moves it.
+
+    Drishti's own folder: %LOCALAPPDATA%\\Drishti\\models on Windows, where the
+    local (not roaming) application data goes, and ~/.drishti/models elsewhere.
+    No old name is read: nothing has downloaded a Drishti model yet, so there is
+    nothing to be orphaned by the rename.
+    """
     root = os.environ.get("DRISHTI_MODELS_DIR")
     if root:
         return Path(root).expanduser()
-    if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/Freefall/models"
-    return Path.home() / ".freefall/models"
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return base / "Drishti" / "models"
+    return Path.home() / ".drishti" / "models"
 
 
 def model_dir(spec: str) -> Path:

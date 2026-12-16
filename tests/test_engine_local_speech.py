@@ -64,11 +64,26 @@ def test_the_models_folder_follows_the_environment(monkeypatch: pytest.MonkeyPat
     assert local().model_dir("parakeet:v3") == tmp_path / local().MODELS["parakeet:v3"].folder
 
 
-def test_without_the_variable_the_folder_is_the_apps_own(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_without_the_variable_the_folder_is_drishtis_own(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DRISHTI_MODELS_DIR", raising=False)
-    root = local().models_root()
-    assert root.is_absolute()
-    assert root.name == "models"
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", "/local/appdata")
+    assert local().models_root() == Path("/local/appdata/Drishti/models")
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    assert local().models_root().name == "models"
+    assert local().models_root().parent.name == "Drishti"
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert local().models_root() == Path.home() / ".drishti" / "models"
+
+
+def test_no_old_folder_name_is_read_any_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nothing has downloaded a Drishti model yet, so the rename orphans nobody
+    and there is no legacy path to fall back to."""
+    monkeypatch.delenv("DRISHTI_MODELS_DIR", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert "freefall" not in str(local().models_root()).lower()
 
 
 def test_another_apps_copies_are_only_looked_for_on_a_mac(monkeypatch: pytest.MonkeyPatch) -> None:
