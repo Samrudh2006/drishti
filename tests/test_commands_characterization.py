@@ -127,8 +127,17 @@ def test_prose_and_comments_are_not_commands(line: str) -> None:
     assert one(line) is None
 
 
-def test_an_unknown_word_is_not_a_command() -> None:
-    assert one("teleport 1 2") is None
+def test_an_unknown_word_that_looks_like_a_command_is_refused_by_name() -> None:
+    """It used to vanish as prose. A model that invents a verb has to hear about it."""
+    parsed = one("teleport 1 2")
+    assert isinstance(parsed, Rejected), parsed
+    assert "teleport" in parsed.reason
+    assert isinstance(one("frobnicate"), Rejected)
+
+
+def test_a_sentence_with_an_unknown_first_word_is_still_prose() -> None:
+    for line in ("here is what I did next", "Move the mouse to the button", "Type the query into the box"):
+        assert one(line) is None, line
 
 
 # ------------------------------------------------------------------- refusals
@@ -268,11 +277,21 @@ def test_the_streaming_parser_returns_a_command_as_soon_as_the_line_ends() -> No
 
 
 # ------------------------------------------------------- the rest of the surface
+def test_parse_report_says_which_lines_it_could_not_read() -> None:
+    """A dropped line has to be countable, not inferred from a short list."""
+    text = 'click 10 20\nthis is prose\nteleport 1 2\n'
+    parsed, unread = commands.parse_report(text)
+    assert [item.verb for item in parsed if isinstance(item, Command)] == ["click"]
+    assert any(isinstance(item, Rejected) for item in parsed), parsed
+    assert unread == ["this is prose"], unread
+
+
 def test_parse_all_reads_a_whole_answer_in_one_call() -> None:
-    parsed = commands.parse_all('click 10 20\n\ntype "hello"\nteleport 1 2\n')
-    # A blank line and an unknown word both disappear: neither is a command and
-    # neither is a refusal the model is asked to answer for.
+    parsed = commands.parse_all('click 10 20\n\ntype "hello"\n')
     assert [item.verb for item in parsed] == ["click", "type"], parsed
+    # A blank line is nothing at all, and an invented verb is a refusal, not a
+    # silent drop - see the refusal tests above.
+    assert commands.parse_all("\n\n") == []
 
 
 def test_quote_escapes_what_the_parser_reads_back() -> None:

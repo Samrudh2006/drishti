@@ -374,6 +374,17 @@ def _element_line(
     return Command(kind, args, line, index, source=raw if raw != line else None)
 
 
+def _command_shaped(line: str) -> bool:
+    """Whether a line with an unknown first word is an attempt to act.
+
+    Numbers, a quoted string, an element id or a single word all say "command";
+    a sentence does not, and stays prose.
+    """
+    if " " not in line.strip():
+        return True
+    return any(char.isdigit() or char in "\"'" or char == "#" for char in line)
+
+
 def parse_line(
     line: str, *, width: int | None = None, height: int | None = None, index: int = 0, elements: Any = None
 ) -> Parsed | None:
@@ -389,6 +400,14 @@ def parse_line(
     verb_raw = verb
     verb = VERB_ALIASES.get(verb, verb)
     if verb not in VERBS:
+        # A word that is not a verb is usually the model talking, and refusing
+        # every sentence would fill the log with errors nobody can act on. A line
+        # shaped like a command - numbers, a quoted string, an element id, or one
+        # word on its own - is the model trying to act with a verb we do not have,
+        # and that is refused by name so it can try again instead of vanishing.
+        if _command_shaped(s):
+            known = ", ".join(sorted(VERBS))
+            return Rejected(raw=s, reason=f"unknown verb {verb_raw!r}; the verbs are: {known}", index=index)
         return None
     raw = s
 
@@ -710,9 +729,27 @@ class LineParser:
 def parse_all(
     text: str, *, width: int | None = None, height: int | None = None, space: str = PIXELS, elements: Any = None
 ) -> list[Parsed]:
-    """Read a whole answer at once, the same way the streaming reader would."""
+    """Read a whole answer at once, the same way the streaming reader would.
+
+    Prose is dropped here. When it matters how much was dropped, use
+    `parse_report`, which says which lines it could not read.
+    """
+    return parse_report(text, width=width, height=height, space=space, elements=elements)[0]
+
+
+def parse_report(
+    text: str, *, width: int | None = None, height: int | None = None, space: str = PIXELS, elements: Any = None
+) -> tuple[list[Parsed], list[str]]:
+    """Read an answer and say what it was, and what it could not read.
+
+    A line the model wrote that is not a command is not nothing: it is either
+    prose (fine, and dropped) or an attempt that failed (a refusal, which is in
+    the first list). This returns the second list - the lines that produced
+    neither - so a caller can count them rather than infer from a short list.
+    """
     parser = LineParser(width=width, height=height, space=space, elements=elements)
-    return parser.feed(text) + parser.flush()
+    parsed = parser.feed(text) + parser.flush()
+    return parsed, list(parser.prose)
 
 
 def coordinate_space(provider: Any, override: str | None = None) -> str:
