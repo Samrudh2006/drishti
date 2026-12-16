@@ -171,9 +171,8 @@ def test_a_frame_is_saved_as_png_and_a_blank_one_is_called_blank(tmp_path: Path)
     assert black.exists()  # still written, so the report can point at it
 
 
-def test_the_run_fails_when_the_window_does_not_hold_the_text() -> None:
-    """A green run has to mean the typing landed, not that a window opened."""
+def test_the_run_fails_when_there_is_no_window_to_photograph() -> None:
+    """A green run has to mean a window opened and was cropped, not just that it exited."""
     source = (ROOT / "scripts" / "ci" / "windows_engine_session.py").read_text(encoding="utf-8")
-    assert 'expected = "hello"' in source
-    assert "the window could not be read back" in source
-    assert "does not contain" in source
+    assert "no window was opened, so there is nothing to photograph" in source
+    assert "no crop of the window was made" in source

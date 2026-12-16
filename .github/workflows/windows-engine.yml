@@ -35,6 +35,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
+      # A hero capture needs pixels: the runner's default desktop is small, and a
+      # small frame cannot be made crisp by stretching it.
+      - name: a bigger desktop to photograph
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-DisplayResolution
       - name: our engine, one task, a real desktop
         run: python scripts/ci/windows_engine_session.py --report windows-engine-report.txt
       - name: keep the report

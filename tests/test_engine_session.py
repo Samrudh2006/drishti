@@ -20,8 +20,7 @@ from freefall.clock import SessionClock  # noqa: E402
 class FakeSession:
     """The bits of a live session the hooks read."""
 
-    def __init__(self, *, frontmost: str | None = "Notepad", target: str | None = None,
-                 stopped: bool = False) -> None:
+    def __init__(self, *, frontmost: str | None = "Notepad", target: str | None = None, stopped: bool = False) -> None:
         self.state: dict[str, object] = {}
         if frontmost is not None:
             self.state["frontmost_app"] = frontmost
@@ -251,3 +250,39 @@ def test_an_element_line_is_aimed_at_its_rectangle_and_then_sent() -> None:
     run(built)
     assert aimed and aimed[0][0] == Rect(10, 20, 30, 40)
     assert sink.seen == ["click #12"]
+
+
+def test_the_safety_gate_is_asked_before_a_line_is_posted() -> None:
+    """Our engine must never post a line without the gate having been asked."""
+
+    class Denying:
+        def __init__(self) -> None:
+            self.asked: list[str] = []
+
+        async def check(self, command, frame):  # type: ignore[no-untyped-def]
+            from freefall.safety.gate import Verdict
+
+            self.asked.append(command.raw)
+            return Verdict("deny", "deletes: cmd+delete", risk=0.9)
+
+    session = FakeSession()
+    built, sink = brain([["press cmd+delete"]], session)
+    denying = Denying()
+    built.gate = denying
+    result = run(built)
+    assert denying.asked == ["press cmd+delete"], "the gate was never asked"
+    assert sink.seen == [], "a denied line was posted"
+    assert result.status in ("stuck", "error")
+
+
+def test_a_gate_that_allows_lets_the_line_through() -> None:
+    class Allowing:
+        async def check(self, command, frame):  # type: ignore[no-untyped-def]
+            from freefall.safety.gate import Verdict
+
+            return Verdict("allow", "nothing risky", risk=0.1)
+
+    built, sink = brain([["click 10 20"]], FakeSession())
+    built.gate = Allowing()
+    run(built)
+    assert sink.seen, "an allowed line was not posted"

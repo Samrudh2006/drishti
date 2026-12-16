@@ -34,7 +34,13 @@ class _LineTiming:
 
     @property
     def extra(self) -> dict[str, Any]:
-        return {"verdict": self.verdict, "detail": self.detail, "line": self.line}
+        out: dict[str, Any] = {"verdict": self.verdict, "detail": self.detail, "line": self.line}
+        # The session's instant lane names the reason from "error" when it has
+        # one, and only says "blocked by the safety gate" when the gate is what
+        # stopped the line. Without this, a failed post reads as a gate denial.
+        if self.verdict != "allow" and self.detail:
+            out["error"] = self.detail
+        return out
 
 
 @dataclass
@@ -120,6 +126,19 @@ class SessionOurBrain(OurBrain):
         self._stopped = reason or "user input"
 
     # -- posting through the wire ------------------------------------------
+
+    def _gate(self, command: Any, frame: Any) -> str | None:
+        """The safety gate's answer for one line, asked before it is posted."""
+        from .adapter import _await_sync
+
+        check = getattr(self.gate, "check", None)
+        if check is None:
+            return None
+        verdict = _await_sync(lambda: check(command, frame))
+        action = getattr(verdict, "action", "allow")
+        if action == "allow":
+            return None
+        return str(getattr(verdict, "reason", "") or f"the safety gate said {action}")
 
     def _wire(self) -> Wire:
         if self.wire is None:

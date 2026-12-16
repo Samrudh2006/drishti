@@ -18,6 +18,7 @@ Three rules this module keeps:
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -87,7 +88,13 @@ class WindowsRefused(RuntimeError):
     """Windows refused an input call. A refusal is reported, never swallowed."""
 
 
-EXECUTABLES = {"notepad": "notepad.exe", "calculator": "calc.exe", "paint": "mspaint.exe"}
+EXECUTABLES = {
+    "notepad": "notepad.exe",
+    "calculator": "calc.exe",
+    "paint": "mspaint.exe",
+    "chrome": "chrome.exe",
+    "edge": "msedge.exe",
+}
 
 
 class DesktopActor:
@@ -160,7 +167,13 @@ class DesktopActor:
 
     def _open(self, target: str) -> None:
         """Start an app by name, or focus the window it already has."""
-        exe = EXECUTABLES.get(target.strip().lower(), target)
+        if target.startswith(("http://", "https://")):
+            # A page opens in the default browser; the window to focus is its.
+            os.startfile(target)  # type: ignore[attr-defined]  # Windows only
+            time.sleep(2.0)
+            exe = EXECUTABLES["chrome"]
+        else:
+            exe = EXECUTABLES.get(target.strip().lower(), target)
         existing = self._window_of(exe)
         if existing:
             self.window = existing

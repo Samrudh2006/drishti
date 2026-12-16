@@ -111,6 +111,18 @@ class OurBrain:
 
     # -- the pieces the loop needs -----------------------------------------
 
+    def _gate(self, command: Any, frame: Any) -> str | None:
+        """Ask the safety gate about one line. None means it may go.
+
+        Ours answers None: the engine alone does not decide what is safe. A live
+        session overrides this with its gate, so a line is never posted without
+        the gate having been asked.
+        """
+        return None
+
+    def _refused(self, command: Any, frame: Any) -> str | None:
+        return self._gate(command, frame)
+
     def _say(self, message: str) -> None:
         self.printed.append(message)
         if callable(self.printer):
@@ -252,6 +264,9 @@ class OurBrain:
         if verb is None:
             return Outcome(False, detail=f"this engine cannot send {decision.verb!r} to the client yet")
         command = _command_for(decision, verb)
+        refused = self._refused(command, self.ring.newest())
+        if refused:
+            return Outcome(False, detail=refused)
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
@@ -266,6 +281,9 @@ class OurBrain:
         if shape not in INK_FOR_SINK:
             return Outcome(False, detail=f"the client has no overlay shape called {shape!r}")
         command = _ink_command(decision, shape)
+        refused = self._refused(command, self.ring.newest())
+        if refused:
+            return Outcome(False, detail=refused)
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
@@ -277,6 +295,9 @@ class OurBrain:
         if not self._element_known(decision.element):
             return Outcome(False, detail=f"element {decision.element} is not in the table this turn was shown")
         command = _element_command(decision, self._element_payload(decision.element))
+        refused = self._refused(command, self.ring.newest())
+        if refused:
+            return Outcome(False, detail=refused)
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:

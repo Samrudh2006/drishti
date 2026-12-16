@@ -25,6 +25,8 @@ until the first Windows run.
 
 from __future__ import annotations
 
+import os
+
 import ctypes
 import sys
 from typing import Any, Callable
@@ -176,10 +178,10 @@ class PillWindow:
         # WINFUNCTYPE exists on Windows only; CFUNCTYPE is the same calling
         # convention for the fake-DLL tests that run elsewhere.
         prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
-        WNDPROC = prototype(
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p
+        WNDPROC = prototype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
+        self._wndproc = WNDPROC(
+            lambda hwnd, msg, wparam, lparam: int(user32.DefWindowProcW(hwnd, msg, wparam, lparam) or 0)
         )
-        self._wndproc = WNDPROC(lambda hwnd, msg, wparam, lparam: int(user32.DefWindowProcW(hwnd, msg, wparam, lparam) or 0))
         wc = self._window_class(hinstance)
         user32.RegisterClassW(ctypes.pointer(wc))
         x, y = self.position(width, height)
@@ -206,12 +208,15 @@ class PillWindow:
         self.calls.append("create")
         self._exclude_from_capture(hwnd)
         user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
-        user32.SetWindowPos(hwnd, HWND_TOPMOST, x, y, self.theme.px_width, self.theme.px_height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        user32.SetWindowPos(
+            hwnd, HWND_TOPMOST, x, y, self.theme.px_width, self.theme.px_height, SWP_NOACTIVATE | SWP_SHOWWINDOW
+        )
         self.calls.extend(["show", "topmost"])
         return hwnd
 
     def _window_class(self, hinstance: int) -> Any:
         """A minimal WNDCLASS: the pill paints itself, so it needs no custom proc."""
+
         class WNDCLASS(ctypes.Structure):
             _fields_ = [
                 ("style", ctypes.c_uint),
@@ -234,7 +239,16 @@ class PillWindow:
         return wc
 
     def _exclude_from_capture(self, hwnd: int) -> None:
-        """Keep the pill out of every capture path, on any Windows build."""
+        """Keep the pill out of every capture path, on any Windows build.
+
+        One exception, for evidence only: DRISHTI_PILL_CAPTURABLE=1 leaves the
+        pill capturable so a CI run can photograph the product's own interface on
+        a real desktop. It is off by default and nothing else sets it, so the
+        rule that the model never sees its own status line still holds in use.
+        """
+        if os.environ.get("DRISHTI_PILL_CAPTURABLE") == "1":
+            self.calls.append("exclude:skipped-for-evidence")
+            return
         user32 = self._dlls("user32")
         for affinity in (WDA_EXCLUDEFROMCAPTURE, WDA_MONITOR):
             try:

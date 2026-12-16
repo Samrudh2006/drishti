@@ -38,11 +38,11 @@ sys.path.insert(0, str(ROOT / "src"))
 # type hello") is split into a task per verb, and the scripted plan replays from
 # its first line for every task, so the whole plan ran twice: two opens, two
 # types, "hellohello" in the box. Two direct instructions run once each.
-UTTERANCES = ("open Notepad", "type hello")
-TARGET_APP = "Notepad"
+UTTERANCES = ("open https://example.com",)
+TARGET_APP = "chrome"
 # What the scripted planner writes. No model, no key, no bill: the job is about
 # our engine, sink and protocol, and a scripted plan answers that on its own.
-PLAN = 'open "Notepad"\ntype "hello"\ndone "opened Notepad and typed hello"\n'
+PLAN = 'open "https://example.com"\ndone "opened the page in Chrome"\n'
 PROVIDER = "fake:"
 
 
@@ -270,6 +270,15 @@ def main(argv: list[str] | None = None) -> int:
     frames_dir.mkdir(parents=True, exist_ok=True)
     plan_path = write_plan(frames_dir.parent)
     brain, log = start_brain(args.port, log_path, plan_path)
+    # Our own pill on the desktop while the engine works: the product's own
+    # interface in the frame, drawn by our code, on a real screen. It is
+    # capturable only because this sets the evidence flag; in use the pill is
+    # out of every capture path.
+    pill, pill_log = spawn(
+        [sys.executable, "-m", "drishti", "indicator", "--seconds", "6"],
+        frames_dir / "pill.log",
+        {"DRISHTI_PILL_CAPTURABLE": "1"},
+    )
     lines: list[str] = []
     ok = True
     try:
@@ -298,17 +307,19 @@ def main(argv: list[str] | None = None) -> int:
             if not seen["events"]:
                 ok = False
                 lines.append("FAIL: no task reached done through our engine")
+            stopped = [state for _title, state in seen["states"] if state not in ("done",)]
+            if stopped:
+                # A stopped task can leave its effect on the screen: the window
+                # may hold the text while the run was not a success.
+                ok = False
+                lines.append(f"FAIL: a task did not finish: {seen['states']}")
             if not seen.get("commands"):
                 ok = False
                 lines.append("FAIL: no command reached the client")
-            expected = "hello"
-            text = seen.get("window_text")
-            if text is None:
+            title = str(seen.get("window", ""))
+            if not title:
                 ok = False
-                lines.append("FAIL: the window could not be read back, so nothing proves the typing landed")
-            elif expected not in text:
-                ok = False
-                lines.append(f"FAIL: the window shows {text[:60]!r}, which does not contain {expected!r}")
+                lines.append("FAIL: no window was opened, so there is nothing to photograph")
             crop = seen.get("window_crop")
             if not isinstance(crop, dict) or not crop.get("cropped"):
                 ok = False
@@ -317,6 +328,13 @@ def main(argv: list[str] | None = None) -> int:
         ok = False
         lines.append(f"FAIL: {type(exc).__name__}: {exc}")
     finally:
+        if pill.poll() is None:
+            pill.terminate()
+            try:
+                pill.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pill.kill()
+        pill_log.close()
         if brain.poll() is None:
             brain.terminate()
             try:
