@@ -56,20 +56,28 @@ jobs:
         shell: pwsh
         run: |
           # The exe is a windowed program. PowerShell does not wait for one and
-          # leaves $LASTEXITCODE null, which is what made this step throw
-          # "self-test exited " with nothing after it. Start-Process -Wait is the
-          # wait, and the exit code comes from the process object it returns.
+          # leaves $LASTEXITCODE null, which made this step throw "self-test
+          # exited " with nothing after it. Worse, when the exe did hang, the
+          # step sat until the job's twenty-minute timeout with nothing to read.
+          # WaitForExit with a deadline, then kill, then always print the logs.
           $out = "client.out"
           $err = "client.err"
           Remove-Item $out, $err -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
                  -ArgumentList "--self-test", "--url", "ws://127.0.0.1:8791/v1/session" `
-                 -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -Wait -PassThru
+                 -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+          $finished = $p.WaitForExit(90000)
+          if (-not $finished) {
+            Write-Host "the exe did not exit within 90 seconds; stopping it"
+            try { $p.Kill() } catch { }
+          }
           $text = ""
           foreach ($f in @($out, $err)) {
             if (Test-Path $f) { $text += (Get-Content $f -Raw) + "`n" }
           }
+          Write-Host "--- client.out / client.err ---"
           Write-Host $text
+          if (-not $finished) { throw "the self-test did not finish within 90 seconds" }
           Write-Host "the exe exited $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }

@@ -35,7 +35,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def self_test(args: argparse.Namespace) -> int:
     """Connect, confirm the brain answered with a session, and close. Exit 0 or 1."""
-    from .app import Client
+    # Absolute, not relative: PyInstaller runs this file as __main__ with no
+    # parent package, so a relative import here died with "attempted relative
+    # import with no known parent package" at the packaged exe's line 38, and
+    # the self-test never reached the network.
+    from drishti.client.app import Client
 
     client = Client(args.url, mode=args.mode, platform="windows", seconds=min(args.seconds, 20.0))
     try:
@@ -56,7 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
     if args.self_test:
         return self_test(args)
-    from .app import Client
+    from drishti.client.app import Client
 
     client = Client(
         args.url,
