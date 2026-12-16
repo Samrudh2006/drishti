@@ -18,7 +18,6 @@ Three rules this module keeps:
 from __future__ import annotations
 
 import ctypes
-import os
 import subprocess
 import sys
 import time
@@ -167,20 +166,17 @@ class DesktopActor:
 
     def _open(self, target: str) -> None:
         """Start an app by name, or focus the window it already has."""
-        if target.startswith(("http://", "https://")):
-            # A page opens in the default browser; the window to focus is its.
-            os.startfile(target)  # type: ignore[attr-defined]  # Windows only
-            time.sleep(2.0)
-            exe = EXECUTABLES["chrome"]
-        else:
-            exe = EXECUTABLES.get(target.strip().lower(), target)
+        name, _, argument = target.partition(" ")
+        name = name.strip()
+        exe = EXECUTABLES.get(name.lower(), name)
+        argv = [exe] + ([argument.strip()] if argument.strip() else [])
         existing = self._window_of(exe)
         if existing:
             self.window = existing
             self.title = self._title(existing)
             self._focus(existing)
             return
-        subprocess.Popen([exe], close_fds=True)  # noqa: S603 - a fixed name or the plan's own text
+        subprocess.Popen(argv, close_fds=True)  # noqa: S603 - a fixed name or the plan's own text
         deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline:
             time.sleep(0.25)

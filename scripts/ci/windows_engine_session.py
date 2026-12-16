@@ -38,11 +38,11 @@ sys.path.insert(0, str(ROOT / "src"))
 # type hello") is split into a task per verb, and the scripted plan replays from
 # its first line for every task, so the whole plan ran twice: two opens, two
 # types, "hellohello" in the box. Two direct instructions run once each.
-UTTERANCES = ("open https://example.com",)
+UTTERANCES = ("open chrome https://example.com",)
 TARGET_APP = "chrome"
 # What the scripted planner writes. No model, no key, no bill: the job is about
 # our engine, sink and protocol, and a scripted plan answers that on its own.
-PLAN = 'open "https://example.com"\ndone "opened the page in Chrome"\n'
+PLAN = 'open "chrome https://example.com"\ndone "opened the page in Chrome"\n'
 PROVIDER = "fake:"
 
 
