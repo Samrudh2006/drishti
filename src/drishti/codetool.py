@@ -275,10 +275,14 @@ def proposals(reply: str, content: str) -> list[EditRequest]:
         before, after = old.group("old"), new.group("new")
         if not before.strip():
             raise EditRefused("the answer asked to replace nothing")
-        if before not in content:
+        # Checked the same way the change is made: a block the answer wrote with
+        # \n has to be found in a file that holds \r\n, or the edit is refused
+        # for text that is plainly on disk.
+        count = _found(content, before)[1]
+        if count == 0:
             raise EditRefused(f"the text {before.strip()[:40]!r} is not in the file")
-        if content.count(before) > 1:
-            raise EditRefused(f"the text {before.strip()[:40]!r} appears {content.count(before)} times")
+        if count > 1:
+            raise EditRefused(f"the text {before.strip()[:40]!r} appears {count} times")
         out.append(EditRequest(path=Path("."), old=before, new=after))
     return out
 
