@@ -12,7 +12,7 @@ from drishti.engine.commands import ELEMENT_VERBS, Command
 from ..safety.killswitch import KillSwitch
 from ..types import Frame
 from .events import HeldState, OSEvent, plan_events, release_all
-from .mapping import Mapping
+from drishti.engine.mapping import Mapping
 
 INPUT_VERBS = {"move", "click", "double", "drag", "scroll", "type", "press", "hold", "release", "wait"}
 
