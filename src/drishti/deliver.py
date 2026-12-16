@@ -121,12 +121,27 @@ def acts_on_something_that_exists(instruction: str) -> bool:
     return verbs and any(noun in text for noun in _DEFINITE_OBJECTS)
 
 
+# The verbs that act on the screen. One list, read by both route() and
+# capability(), so a typing request cannot be a document in one place and a screen
+# operation in the other: "type release notes, first draft" names a document, and the
+# noun used to win.
+_SCREEN_VERBS = re.compile(r"^\s*(?:please\s+)?(?:type|enter|fill\s+in|write\s+into)\b", re.IGNORECASE)
+
+
+def acts_on_the_screen(instruction: str) -> bool:
+    """Whether the instruction's own verb is one that acts on the screen."""
+    return _SCREEN_VERBS.match(instruction or "") is not None
+
+
 def capability(instruction: str) -> str | None:
     """The kind of file this request is asking for, if it is asking for one.
 
     A document, a deck or a sheet is a file by its own name. Code and prose are
     not: "check the code" is something to look at, so those need a making verb.
+    A screen verb wins over any noun: "type release notes, first draft" is typing.
     """
+    if acts_on_the_screen(instruction):
+        return None
     if acts_on_something_that_exists(instruction):
         return None  # the object is already there: this is a screen operation
     text = instruction.lower()
@@ -155,6 +170,8 @@ def route(instruction: str) -> str:
 
     if parse_media(text) is not None:
         return "media"
+    if acts_on_the_screen(text):
+        return "screen"
     if acts_on_something_that_exists(text):
         return "screen"
     if capability(text) is not None:

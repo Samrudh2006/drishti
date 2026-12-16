@@ -207,7 +207,7 @@ def test_the_platform_is_the_machine_it_runs_on(sys_platform: str, name: str, mo
     assert wire().platform_name() == name
 
 
-def test_nothing_the_client_sends_calls_this_freefall() -> None:
+def test_nothing_the_client_sends_calls_this_upstream_name() -> None:
     import msgpack
 
     for message in (wire().config("0.1.0"), wire().keepalive(), wire().session("session_begin", "abc")):

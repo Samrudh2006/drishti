@@ -325,6 +325,34 @@ def test_with_no_window_reported_a_type_request_never_reaches_the_file_builder(m
     assert asked == []
 
 
+def test_a_making_request_with_no_window_still_builds() -> None:
+    """The verb rule does not mean nothing document-shaped reaches the builder.
+
+    A request whose verb is `write`/`make`/`create` is a document, window or no
+    window, and the router still sends it to the artifact lane.
+    """
+    from drishti import deliver
+
+    for instruction in (
+        "write a report about the quarter",
+        "make a deck about our roadmap",
+        "create a document summarising the meeting",
+    ):
+        assert deliver.route(instruction) == "artifact", instruction
+
+
+def test_a_typing_request_has_no_document_capability() -> None:
+    """The verb rule lives in one place: capability() reads it too.
+
+    A document noun in a typing request ("type release notes, first draft") used to
+    win and give the line an "md" capability, which is how a typing request could
+    still end up as a file.
+    """
+    from drishti import deliver
+
+    assert deliver.capability("type release notes, first draft") in (None, "", "screen")
+
+
 def test_the_focused_element_the_client_reported_reaches_the_gate() -> None:
     """A `type` that names no element goes where the focus is, so the gate needs it.
 
