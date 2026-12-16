@@ -2243,6 +2243,13 @@ def test_a_posix_system_without_uids_trusts_nothing(monkeypatch: pytest.MonkeyPa
     assert str(caught.value).startswith("Drishti will not run a Codex CLI here")
 
 
+def test_the_windows_check_fails_closed_where_it_cannot_run() -> None:
+    """Off Windows the ACL API is not there; the answer is no, never an exception
+    and never a yes."""
+    chatgpt = mod("chatgpt")
+    assert chatgpt._windows_safe_owner(Path("/bin/sh")) is False
+
+
 def test_the_owner_check_is_the_acl_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     chatgpt = mod("chatgpt")
     asked: list[str] = []
