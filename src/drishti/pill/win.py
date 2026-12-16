@@ -1,0 +1,308 @@
+"""Putting the pill on a Windows desktop without taking anything from the user.
+
+Four properties matter here, and each one is a window style rather than a
+promise:
+
+* **It never takes focus.** `WS_EX_NOACTIVATE` plus `SW_SHOWNOACTIVATE` plus
+  `SWP_NOACTIVATE`, and nothing in this file ever calls `SetForegroundWindow` or
+  `SetActiveWindow`. Typing keeps going where it was going.
+* **It is click-through.** `WS_EX_TRANSPARENT` on a layered window means the
+  mouse passes to whatever is underneath; the pill cannot swallow a click meant
+  for the app behind it.
+* **It never appears in its own capture.** `SetWindowDisplayAffinity` with
+  `WDA_EXCLUDEFROMCAPTURE`, falling back to `WDA_MONITOR` on older builds, so
+  every capture path - ours, PrintWindow, BitBlt, Desktop Duplication - leaves
+  the pill out. The model cannot see its own status line.
+* **It floats.** `WS_EX_TOPMOST` and `SetWindowPos(HWND_TOPMOST)`.
+
+Per-pixel alpha comes from `UpdateLayeredWindow`, which is what lets the rounded
+pill sit on the desktop with clean corners instead of a black rectangle.
+
+The DLL calls are injected (`dlls=`), so the call sequence and the pixel
+conversion are tested here on Linux; what Windows does with them is unexecuted
+until the first Windows run.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import sys
+from typing import Any, Callable
+
+from PIL import Image
+
+from .theme import PillTheme
+
+WS_POPUP = 0x80000000
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_TOPMOST = 0x00000008
+WS_EX_NOACTIVATE = 0x08000000
+SW_SHOWNOACTIVATE = 4
+HWND_TOPMOST = -1
+SWP_NOACTIVATE = 0x0010
+SWP_SHOWWINDOW = 0x0040
+ULW_ALPHA = 0x00000002
+AC_SRC_OVER = 0x00
+AC_SRC_ALPHA = 0x01
+WDA_NONE = 0x0
+WDA_MONITOR = 0x1
+WDA_EXCLUDEFROMCAPTURE = 0x11
+
+DllLoader = Callable[[str], Any]
+
+_DLLS: dict[str, Any] = {}
+
+
+class WindowUnavailable(RuntimeError):
+    """The pill cannot be put on screen here."""
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", ctypes.c_uint32),
+        ("biWidth", ctypes.c_int32),
+        ("biHeight", ctypes.c_int32),
+        ("biPlanes", ctypes.c_uint16),
+        ("biBitCount", ctypes.c_uint16),
+        ("biCompression", ctypes.c_uint32),
+        ("biSizeImage", ctypes.c_uint32),
+        ("biXPelsPerMeter", ctypes.c_int32),
+        ("biYPelsPerMeter", ctypes.c_int32),
+        ("biClrUsed", ctypes.c_uint32),
+        ("biClrImportant", ctypes.c_uint32),
+    ]
+
+
+class BLENDFUNCTION(ctypes.Structure):
+    _fields_ = [
+        ("BlendOp", ctypes.c_ubyte),
+        ("BlendFlags", ctypes.c_ubyte),
+        ("SourceConstantAlpha", ctypes.c_ubyte),
+        ("AlphaFormat", ctypes.c_ubyte),
+    ]
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_int32), ("y", ctypes.c_int32)]
+
+
+class SIZE(ctypes.Structure):
+    _fields_ = [("cx", ctypes.c_int32), ("cy", ctypes.c_int32)]
+
+
+def _on_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def _dll(name: str) -> Any:
+    cached = _DLLS.get(name)
+    if cached is not None:
+        return cached
+    if not _on_windows():
+        raise WindowUnavailable(f"{name} is Windows-only")
+    loader = getattr(ctypes, "WinDLL", None)
+    if loader is None:
+        raise WindowUnavailable(f"{name} needs a Windows ctypes build")
+    _DLLS[name] = loader(name, use_last_error=True)
+    return _DLLS[name]
+
+
+def to_premultiplied_bgra(image: Image.Image) -> bytes:
+    """The byte order UpdateLayeredWindow wants: premultiplied BGRA, top-down.
+
+    Premultiplied, not straight alpha: a straight-alpha buffer renders the pill's
+    soft shadow as a grey halo on Windows.
+    """
+    rgba = image.convert("RGBA")
+    source = rgba.tobytes()
+    out = bytearray(len(source))
+    for i in range(0, len(source), 4):
+        r = source[i]
+        g = source[i + 1]
+        b = source[i + 2]
+        a = source[i + 3]
+        if a == 255:
+            out[i] = b
+            out[i + 1] = g
+            out[i + 2] = r
+            out[i + 3] = 255
+            continue
+        factor = a / 255.0
+        out[i] = int(b * factor)
+        out[i + 1] = int(g * factor)
+        out[i + 2] = int(r * factor)
+        out[i + 3] = a
+    return bytes(out)
+
+
+class PillWindow:
+    """A layered, click-through, never-activating window that shows one image."""
+
+    name = "pill"
+
+    def __init__(self, theme: PillTheme | None = None, dlls: DllLoader | None = None) -> None:
+        self.theme = theme or PillTheme()
+        self._dlls: DllLoader = dlls or _dll
+        self._hwnd: int | None = None
+        self._class_name = "DrishtiPillWindow"
+        self._wndproc: Any = None
+        self.calls: list[str] = []
+
+    # -- placement ---------------------------------------------------------
+
+    def position(self, screen_width: int, screen_height: int) -> tuple[int, int]:
+        """Bottom centre, `margin_bottom` above the edge, in physical pixels."""
+        width = self.theme.px_width
+        height = self.theme.px_height
+        x = max(0, (screen_width - width) // 2)
+        y = max(0, screen_height - height - int(round(self.theme.margin_bottom * self.theme.scale)))
+        return (x, y)
+
+    def style(self) -> int:
+        return WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE
+
+    # -- window lifecycle --------------------------------------------------
+
+    def open(self, width: int = 1920, height: int = 1080) -> int:
+        # A custom DLL loader is the test seam: with one injected, the calls are
+        # exercised anywhere. The real loader only exists on Windows.
+        if self._dlls is _dll and not _on_windows():
+            raise WindowUnavailable("the pill needs Windows")
+        user32 = self._dlls("user32")
+        kernel32 = self._dlls("kernel32")
+        hinstance = int(kernel32.GetModuleHandleW(None) or 0)
+        # WINFUNCTYPE exists on Windows only; CFUNCTYPE is the same calling
+        # convention for the fake-DLL tests that run elsewhere.
+        prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
+        WNDPROC = prototype(
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p
+        )
+        self._wndproc = WNDPROC(lambda hwnd, msg, wparam, lparam: int(user32.DefWindowProcW(hwnd, msg, wparam, lparam) or 0))
+        wc = self._window_class(hinstance)
+        user32.RegisterClassW(ctypes.pointer(wc))
+        x, y = self.position(width, height)
+        hwnd = int(
+            user32.CreateWindowExW(
+                self.style(),
+                self._class_name,
+                "Drishti",
+                WS_POPUP,
+                x,
+                y,
+                self.theme.px_width,
+                self.theme.px_height,
+                None,
+                None,
+                hinstance,
+                None,
+            )
+            or 0
+        )
+        if not hwnd:
+            raise WindowUnavailable("CreateWindowExW failed")
+        self._hwnd = hwnd
+        self.calls.append("create")
+        self._exclude_from_capture(hwnd)
+        user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+        user32.SetWindowPos(hwnd, HWND_TOPMOST, x, y, self.theme.px_width, self.theme.px_height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        self.calls.extend(["show", "topmost"])
+        return hwnd
+
+    def _window_class(self, hinstance: int) -> Any:
+        """A minimal WNDCLASS: the pill paints itself, so it needs no custom proc."""
+        class WNDCLASS(ctypes.Structure):
+            _fields_ = [
+                ("style", ctypes.c_uint),
+                ("lpfnWndProc", ctypes.c_void_p),
+                ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int),
+                ("hInstance", ctypes.c_void_p),
+                ("hIcon", ctypes.c_void_p),
+                ("hCursor", ctypes.c_void_p),
+                ("hbrBackground", ctypes.c_void_p),
+                ("lpszMenuName", ctypes.c_wchar_p),
+                ("lpszClassName", ctypes.c_wchar_p),
+            ]
+
+        wc = WNDCLASS()
+        wc.style = 0
+        wc.lpfnWndProc = ctypes.cast(self._wndproc, ctypes.c_void_p).value
+        wc.hInstance = hinstance
+        wc.lpszClassName = self._class_name
+        return wc
+
+    def _exclude_from_capture(self, hwnd: int) -> None:
+        """Keep the pill out of every capture path, on any Windows build."""
+        user32 = self._dlls("user32")
+        for affinity in (WDA_EXCLUDEFROMCAPTURE, WDA_MONITOR):
+            try:
+                if user32.SetWindowDisplayAffinity(hwnd, affinity):
+                    self.calls.append(f"exclude:{affinity}")
+                    return
+            except Exception:
+                continue
+        self.calls.append("exclude:failed")
+
+    def show(self, image: Image.Image) -> None:
+        """Paint one frame: the pill for the current state."""
+        if self._hwnd is None:
+            raise WindowUnavailable("the window is not open")
+        gdi32 = self._dlls("gdi32")
+        user32 = self._dlls("user32")
+        width, height = image.size
+        screen_dc = int(user32.GetDC(None) or 0)
+        mem_dc = int(gdi32.CreateCompatibleDC(screen_dc) or 0)
+        info = BITMAPINFOHEADER()
+        info.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+        info.biWidth = width
+        info.biHeight = -height
+        info.biPlanes = 1
+        info.biBitCount = 32
+        bitmap = int(gdi32.CreateDIBSection(mem_dc, ctypes.pointer(info), 0, None, None, 0) or 0)
+        gdi32.SelectObject(mem_dc, bitmap)
+        gdi32.SetBitmapBits(bitmap, len(to_premultiplied_bgra(image)), to_premultiplied_bgra(image))
+        blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
+        user32.UpdateLayeredWindow(
+            self._hwnd,
+            screen_dc,
+            ctypes.pointer(POINT(*self.position(*_screen_size(self)))),
+            ctypes.pointer(SIZE(width, height)),
+            mem_dc,
+            ctypes.pointer(POINT(0, 0)),
+            0,
+            ctypes.pointer(blend),
+            ULW_ALPHA,
+        )
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(mem_dc)
+        user32.ReleaseDC(None, screen_dc)
+        self.calls.append("paint")
+
+    def close(self) -> None:
+        if self._hwnd is None:
+            return
+        try:
+            self._dlls("user32").DestroyWindow(self._hwnd)
+        finally:
+            self._hwnd = None
+            self.calls.append("close")
+
+
+def _screen_size(window: PillWindow) -> tuple[int, int]:
+    try:
+        user32 = window._dlls("user32")
+        return (int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1)))
+    except Exception:
+        return (1920, 1080)
+
+
+def open_pill(theme: PillTheme | None = None) -> PillWindow | None:
+    """Open the pill if this machine can, otherwise None (never an exception)."""
+    window = PillWindow(theme)
+    try:
+        window.open()
+    except Exception:
+        return None
+    return window

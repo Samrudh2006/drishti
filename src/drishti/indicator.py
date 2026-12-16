@@ -181,10 +181,90 @@ class TkIndicator:
             self._root = None
 
 
+class PillIndicator:
+    """The listening pill from `drishti.pill`, driven by the same engine states.
+
+    This is the surface the user actually looks at: the mark, the live waveform,
+    the "Got it." line and the plan. It never takes focus and never appears in
+    its own capture (see `drishti.pill.win`).
+    """
+
+    def __init__(self) -> None:
+        self._window: Any = None
+        self._model: Any = None
+        self._theme: Any = None
+
+    def available(self) -> bool:
+        try:
+            from .pill.win import PillWindow
+
+            return sys.platform == "win32" and PillWindow is not None
+        except Exception:
+            return False
+
+    def open(self) -> bool:  # pragma: no cover - needs Windows
+        if not self.available():
+            return False
+        from .pill.model import PillModel
+        from .pill.theme import PillTheme
+        from .pill.win import open_pill
+
+        window = open_pill(PillTheme())
+        if window is None:
+            return False
+        self._window = window
+        self._model = PillModel()
+        self._theme = PillTheme()
+        self._paint()
+        return True
+
+    def _paint(self) -> None:  # pragma: no cover - needs Windows
+        from .pill.draw import render
+
+        if self._window is not None and self._model is not None:
+            self._window.show(render(self._model, self._theme))
+
+    def show(self, state: IndicatorState) -> None:  # pragma: no cover - needs Windows
+        """Repaint for one engine state: the pill, or the log line when headless."""
+        from .pill.model import PillModel
+
+        model = PillModel()
+        if state.state == "listening":
+            model.listening()
+        elif state.state == "thinking":
+            model.heard(state.detail or "\u2026")
+        elif state.state == "acting":
+            model.plan([state.detail] if state.detail else ["working"])
+        elif state.state == "stopped":
+            model.stopped(state.detail)
+        elif state.state == "error":
+            model.failed(state.detail)
+        self._model = model
+        if self._window is None:
+            print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
+            return
+        self._paint()
+
+    def feed_level(self, rms: float) -> None:  # pragma: no cover - needs Windows
+        """One microphone sample: the waveform moves only when the mic hears something."""
+        if self._model is not None and self._model.phase == "listen":
+            self._model.level(rms)
+            self._paint()
+
+    def close(self) -> None:  # pragma: no cover - needs Windows
+        if self._window is not None:
+            self._window.close()
+            self._window = None
+
+
 def build(on_change: Callable[[IndicatorState], None] | None = None, gui: bool = True) -> Indicator:
     """An Indicator wired to a window when one can be opened, otherwise to stderr."""
     indicator = Indicator()
     if gui:
+        pill = PillIndicator()
+        if pill.open():
+            indicator._on_change = pill.show
+            return indicator
         window = TkIndicator()
         if window.open():
             indicator._on_change = window.show

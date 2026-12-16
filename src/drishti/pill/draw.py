@@ -1,0 +1,277 @@
+"""Drawing the pill.
+
+The same function draws the widget on screen and the design preview image, which
+is why the preview can be trusted as a picture of the real thing: it is the real
+drawing code, at the real geometry and colours, only supersampled for a clean
+edge.
+
+Everything is drawn from shapes: the microphone, the waveform, the stop control.
+There is no image asset to ship, and nothing here needs a display.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from .mark import MarkState, lens_openness, mark_tint, pupil_offset, pupil_radius
+from .model import PillModel
+from .theme import PillTheme
+
+_FONT_CANDIDATES = (
+    ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/segoeuib.ttf"),
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    ("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
+)
+
+
+@lru_cache(maxsize=32)
+def font(size: int, bold: bool = False, family: str = "") -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """The first available UI font, or Pillow's built-in one."""
+    candidates = list(_FONT_CANDIDATES)
+    if family:
+        candidates.insert(0, (f"C:/Windows/Fonts/{family.lower().replace(' ', '')}.ttf", ""))
+    for regular, bold_path in candidates:
+        path = bold_path if bold and bold_path else regular
+        try:
+            return ImageFont.truetype(path, size)
+        except Exception:
+            continue
+    try:
+        return ImageFont.load_default(size)
+    except TypeError:  # Pillow < 10.1
+        return ImageFont.load_default()
+
+
+FontLike = ImageFont.FreeTypeFont | ImageFont.ImageFont
+
+
+def fit_text(draw: ImageDraw.ImageDraw, text: str, use_font: FontLike, max_width: float) -> str:
+    """Cut a line with an ellipsis so it fits the space it has."""
+    if max_width <= 0 or not text:
+        return ""
+    if draw.textlength(text, font=use_font) <= max_width:
+        return text
+    ellipsis = "\u2026"
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if draw.textlength(text[:mid] + ellipsis, font=use_font) <= max_width:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low].rstrip() + ellipsis
+
+
+def _rounded(size: tuple[int, int], radius: int) -> Image.Image:
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=radius, fill=255)
+    return mask
+
+
+def _draw_mic(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float], theme: PillTheme, muted: bool) -> None:
+    """A microphone drawn from three shapes, crossed out when muted."""
+    x0, y0, x1, y1 = box
+    w = x1 - x0
+    h = y1 - y0
+    colour = theme.icon_muted if muted else theme.icon_body
+    width = max(1, int(round(2 * theme.scale)))
+    # capsule
+    capsule_w = w * 0.42
+    capsule = (x0 + (w - capsule_w) / 2, y0 + h * 0.04, x0 + (w + capsule_w) / 2, y0 + h * 0.58)
+    draw.rounded_rectangle(capsule, radius=capsule_w / 2, fill=colour)
+    # the cradle
+    draw.arc((x0 + w * 0.12, y0 + h * 0.22, x1 - w * 0.12, y0 + h * 0.78), start=20, end=160, fill=colour, width=width)
+    # stem and base
+    draw.line((x0 + w / 2, y0 + h * 0.78, x0 + w / 2, y0 + h * 0.94), fill=colour, width=width)
+    draw.line((x0 + w * 0.3, y0 + h * 0.96, x0 + w * 0.7, y0 + h * 0.96), fill=colour, width=width)
+    if muted:
+        draw.line((x0 + w * 0.06, y0 + h * 0.08, x1 - w * 0.06, y1 - h * 0.08), fill=theme.icon_muted, width=width + 1)
+
+
+def _draw_mark(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float], theme: PillTheme, state: MarkState) -> None:
+    """The living mark: a lens with a pupil inside it, positioned by the state."""
+    x0, y0, x1, y1 = box
+    w = x1 - x0
+    h = y1 - y0
+    tint = mark_tint(state, theme)
+    stroke = max(1, int(round(2 * theme.scale)))
+    lens_h = h * 0.68 * max(0.05, min(1.2, lens_openness(state, theme)))
+    lens_box = (x0, y0 + (h - lens_h) / 2, x1, y0 + (h + lens_h) / 2)
+    draw.ellipse(lens_box, fill=theme.pupil_fill, outline=tint, width=stroke)
+
+    radius = lens_h * pupil_radius(state, theme)
+    dx, dy = pupil_offset(state, theme)
+    span_x = max(0.0, (w / 2) - radius)
+    span_y = max(0.0, (lens_h / 2) - radius)
+    cx = (lens_box[0] + lens_box[2]) / 2 + dx * span_x
+    cy = (lens_box[1] + lens_box[3]) / 2 + dy * span_y
+    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=theme.pupil_ring, outline=tint, width=1)
+
+
+def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float) -> None:
+    bar_w = theme.wave_width * theme.scale
+    gap = theme.wave_gap * theme.scale
+    min_h = theme.wave_min * theme.scale
+    max_h = theme.wave_max * theme.scale
+    colour = theme.wave_idle_colour if model.is_still() else theme.wave_colour
+    levels = model.levels[-model.bars :]
+    for i, value in enumerate(levels):
+        height = max(min_h, max_h * max(0.0, min(1.0, value)))
+        x = left + i * (bar_w + gap)
+        draw.rounded_rectangle(
+            (x, mid_y - height / 2, x + bar_w, mid_y + height / 2),
+            radius=bar_w / 2,
+            fill=colour,
+        )
+
+
+def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float) -> None:
+    size = theme.stop_size * theme.scale
+    box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
+    draw.rounded_rectangle(box, radius=size * 0.28, outline=theme.stop_colour, width=max(1, int(2 * theme.scale)))
+    inner = size * 0.30
+    draw.rounded_rectangle(
+        (cx - inner / 2, cy - inner / 2, cx + inner / 2, cy + inner / 2), radius=size * 0.08, fill=theme.stop_colour
+    )
+
+
+def _draw_steps(
+    draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_limit: float
+) -> None:
+    """The plan as a list under a small heading: done, running, pending, each marked."""
+    scale = theme.scale
+    size = int(theme.font_small * scale)
+    line_font = font(size)
+    draw.text(
+        (left, 22 * scale),
+        "Running your plan",
+        font=font(int(theme.font_small * scale)),
+        fill=theme.text_dim,
+        anchor="lm",
+    )
+    top = 46 * scale
+    shown = model.steps[: theme.max_steps]
+    for index, step in enumerate(shown):
+        y = top + index * 22 * scale
+        if step.state == "done":
+            mark, colour = "\u2713", (120, 200, 160, 255)
+        elif step.state == "running":
+            mark, colour = "\u203a", theme.text
+        elif step.state == "failed":
+            mark, colour = "\u2715", theme.stop_hover
+        else:
+            mark, colour = "\u00b7", theme.text_dim
+        draw.text((left, y), mark, font=line_font, fill=colour, anchor="lm")
+        text = fit_text(draw, step.text, line_font, right_limit - left - 16 * scale)
+        draw.text((left + 16 * scale, y), text, font=line_font, fill=colour, anchor="lm")
+    if len(model.steps) > len(shown):
+        draw.text(
+            (left, top + len(shown) * 22 * scale),
+            f"+{len(model.steps) - len(shown)} more",
+            font=line_font,
+            fill=theme.text_dim,
+            anchor="lm",
+        )
+
+
+def render(model: PillModel, theme: PillTheme | None = None, at: float | None = None) -> Image.Image:
+    """The pill for this state, as an RGBA image at the theme's scale."""
+    theme = theme or PillTheme()
+    width = theme.px_width
+    height = int(round(theme.height_for(model) * theme.scale))
+    scale = theme.scale
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+
+    # A soft shadow under the pill, so it reads as floating above the desktop.
+    shadow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    shadow_box = (int(2 * scale), int(4 * scale), width - int(2 * scale), height - int(1 * scale))
+    ImageDraw.Draw(shadow).rounded_rectangle(shadow_box, radius=theme.px_radius, fill=theme.shadow)
+    image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(radius=3 * scale)))
+
+    body = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    ImageDraw.Draw(body).rounded_rectangle(
+        (0, 0, width - 1, height - 1), radius=theme.px_radius, fill=theme.background, outline=theme.border, width=max(1, int(scale))
+    )
+    image.alpha_composite(body)
+
+    draw = ImageDraw.Draw(image)
+    mid_y = height / 2
+    pad = theme.px_padding
+    cursor = float(pad)
+
+    mark_size = theme.px_mark()
+    # In the plan the pill is taller, so the mark sits on the heading line and
+    # the steps run beside it instead of underneath it.
+    mark_cy = 22 * scale if model.phase == "plan" else mid_y
+    _draw_mark(draw, (cursor, mark_cy - mark_size / 2, cursor + mark_size, mark_cy + mark_size / 2), theme, model.mark(at))
+    cursor += mark_size + 10 * scale
+
+    if model.shows_mic():
+        icon = theme.icon_size * scale
+        _draw_mic(draw, (cursor, mid_y - icon / 2, cursor + icon, mid_y + icon / 2), theme, model.muted)
+        cursor += icon + 12 * scale
+
+    stop_space = theme.stop_size * scale + 26 * scale if model.shows_stop() else 0
+    right_limit = width - pad - stop_space
+
+    if model.phase == "plan":
+        _draw_steps(draw, model, theme, cursor, right_limit)
+    elif model.shows_wave() and not model.muted:
+        _draw_wave(draw, model, theme, cursor, mid_y)
+        cursor += theme.wave_span() * scale + 12 * scale
+        text = fit_text(draw, "Listening\u2026", font(int(theme.font_small * scale)), right_limit - cursor)
+        if text:
+            draw.text((cursor, mid_y), text, font=font(int(theme.font_small * scale)), fill=theme.text_dim, anchor="lm")
+    else:
+        headline = model.headline()
+        detail = model.detail()
+        use_font = font(int(theme.font_size * scale))
+        if detail:
+            # Two lines: the headline above the middle, the detail below it.
+            headline_y = mid_y - 10 * scale
+            detail_y = mid_y + 12 * scale
+            colour = theme.text if model.phase not in ("stopped", "error") else theme.text
+            draw.text(
+                (cursor, headline_y),
+                fit_text(draw, headline, use_font, right_limit - cursor),
+                font=use_font,
+                fill=colour,
+                anchor="lm",
+            )
+            draw.text(
+                (cursor, detail_y),
+                fit_text(draw, detail, font(int(theme.font_small * scale)), right_limit - cursor),
+                font=font(int(theme.font_small * scale)),
+                fill=theme.text_dim if model.phase != "error" else theme.stop_hover,
+                anchor="lm",
+            )
+        else:
+            colour = theme.text
+            if model.phase == "hold" and model.muted:
+                colour = theme.icon_muted
+            draw.text(
+                (cursor, mid_y),
+                fit_text(draw, headline, use_font, right_limit - cursor),
+                font=use_font,
+                fill=colour,
+                anchor="lm",
+            )
+
+    if model.shows_stop():
+        _draw_stop(draw, theme, width - pad - (theme.stop_size * scale) / 2, theme.px_height / 2)
+    return image
+
+
+def render_scaled(model: PillModel, scale: float = 2.0, at: float | None = None) -> Image.Image:
+    """The same pill at a higher scale, for the preview and for high-DPI screens."""
+    return render(model, PillTheme().scaled(scale), at=at)
+
+
+def render_mark(state: MarkState, theme: PillTheme | None = None, *, size: int = 96) -> Image.Image:
+    """The mark alone, large: how the design preview shows each animation state."""
+    theme = theme or PillTheme().scaled(1.0)
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    _draw_mark(ImageDraw.Draw(image), (4, 4, size - 4, size - 4), theme, state)
+    return image

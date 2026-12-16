@@ -185,7 +185,14 @@ def _cmd_skills(args: argparse.Namespace) -> int:
 
 
 def _cmd_indicator(args: argparse.Namespace) -> int:
-    """Show the indicator and walk it through its states, so you can see it on this machine."""
+    """Show the pill, or write its design preview, or walk it through its states."""
+    if args.preview:
+        from .pill.preview import write_preview
+
+        path = write_preview(args.preview, scale=args.scale)
+        print(f"design preview: {path}")
+        print("rendered from the widget's own drawing code, not a screenshot")
+        return 0
     import time
 
     from .indicator import build
@@ -325,6 +332,8 @@ def build_parser() -> argparse.ArgumentParser:
     indicator = sub.add_parser("indicator", help="show the floating listening indicator")
     indicator.add_argument("--seconds", type=float, default=1.2)
     indicator.add_argument("--headless", action="store_true")
+    indicator.add_argument("--preview", default="", help="write the design preview image to this path and exit")
+    indicator.add_argument("--scale", type=float, default=1.5, help="preview scale")
     indicator.set_defaults(func=_cmd_indicator)
 
     models = sub.add_parser("models", help="print the free model ids as json")

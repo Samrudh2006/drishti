@@ -1,0 +1,382 @@
+"""The listening pill: state, waveform, the living mark, and the window flags."""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+import pytest
+from PIL import Image
+
+from drishti.pill import draw, mark, preview, win
+from drishti.pill.model import HOLD_TEXT, MUTED_TEXT, PillModel, clean_transcript
+from drishti.pill.theme import PillTheme
+
+
+# --- the states ---------------------------------------------------------------
+
+
+def test_it_starts_on_the_hold_prompt() -> None:
+    model = PillModel()
+    assert model.phase == "hold"
+    assert model.headline() == HOLD_TEXT
+    assert model.shows_mic() and not model.shows_wave() and not model.shows_stop()
+
+
+def test_muting_changes_the_words_and_the_mic_mark() -> None:
+    model = PillModel().set_muted(True)
+    assert model.headline() == MUTED_TEXT
+    assert model.shows_mic()
+
+
+def test_a_transcript_is_flattened_and_cut() -> None:
+    assert clean_transcript("  open\n  chrome  ") == "open chrome"
+    long = "word " * 40
+    assert len(clean_transcript(long, 40)) == 40
+    assert clean_transcript(long, 40).endswith("\u2026")
+
+
+def test_heard_puts_the_transcript_in_the_headline() -> None:
+    model = PillModel().heard("open chrome")
+    assert model.phase == "confirm"
+    assert model.headline() == "Got it. open chrome"
+
+
+def test_the_plan_shows_the_running_step_and_counts() -> None:
+    model = PillModel().heard("x").plan(["open chrome", "type the search", "press Enter"])
+    assert model.phase == "plan"
+    assert model.headline() == "open chrome"
+    assert model.detail() == "step 1 of 3"
+    assert model.shows_stop()
+    model.step_done(0)
+    assert model.headline() == "type the search"
+    assert model.detail() == "step 2 of 3"
+
+
+def test_the_last_step_completes_and_the_pill_says_so() -> None:
+    model = PillModel().plan(["one", "two"])
+    model.step_done(0)
+    model.step_done(1)
+    assert model.detail() == "2 of 2 done"
+    assert model.headline() == "Done"
+
+
+def test_stopped_and_failed_carry_the_reason() -> None:
+    assert PillModel().stopped("you stopped it").detail() == "you stopped it"
+    assert PillModel().failed("model down").headline() == "model down"
+
+
+# --- the waveform -------------------------------------------------------------
+
+
+def test_the_waveform_fills_and_scrolls() -> None:
+    model = PillModel().listening()
+    for level in (0.1, 0.2, 0.3):
+        model.level(level)
+    assert model.levels[-1] > 0
+    assert len(model.levels) == model.bars
+
+
+def test_silence_falls_to_still() -> None:
+    model = PillModel().listening()
+    for _ in range(5):
+        model.level(0.2)
+    assert not model.is_still()
+    for _ in range(20):
+        model.silent()
+    assert model.is_still()
+
+
+def test_a_quiet_room_reads_as_silence() -> None:
+    model = PillModel().listening()
+    model.level(0.01)  # below the floor: a hiss, not a voice
+    assert model.levels[-1] == 0.0
+
+
+def test_the_waveform_bar_count_is_fixed() -> None:
+    model = PillModel().listening()
+    for _ in range(100):
+        model.level(0.5)
+    assert len(model.levels) == model.bars
+
+
+# --- the living mark ----------------------------------------------------------
+
+
+def test_idle_does_not_animate_at_all() -> None:
+    model = PillModel()
+    assert model.mark_animates() is False
+    theme = PillTheme()
+    early, late = model.mark(0.0), model.mark(9.0)
+    assert (mark.pupil_offset(early, theme), mark.lens_openness(early, theme)) == (
+        mark.pupil_offset(late, theme),
+        mark.lens_openness(late, theme),
+    )
+    assert mark.pupil_offset(model.mark(5.0), theme) == (0.0, 0.0)
+
+
+def test_listening_looks_toward_the_cursor() -> None:
+    model = PillModel().listening().set_cursor(1.0, 0.0)
+    dx, dy = mark.pupil_offset(model.mark(1.0), PillTheme())
+    assert dx > 0.2 and abs(dy) < 0.01
+    model.set_cursor(-1.0, 1.0)
+    dx, dy = mark.pupil_offset(model.mark(1.0), PillTheme())
+    assert dx < -0.2 and dy > 0.2
+
+
+def test_listening_opens_the_lens_a_little() -> None:
+    theme = PillTheme()
+    listening = mark.lens_openness(mark.MarkState("listening"), theme)
+    idle = mark.lens_openness(mark.MarkState("idle"), theme)
+    assert listening > idle
+
+
+def test_thinking_sweeps_in_a_circle() -> None:
+    theme = PillTheme()
+    positions = [mark.pupil_offset(mark.MarkState("thinking", t=t), theme) for t in (0.0, 0.42, 0.85)]
+    radii = [round((x * x + y * y) ** 0.5, 3) for x, y in positions]
+    assert all(r == pytest.approx(theme.sweep, abs=0.01) for r in radii)
+    assert len({(round(x, 2), round(y, 2)) for x, y in positions}) == 3
+
+
+def test_acting_centres_the_pupil_and_blinks_once() -> None:
+    theme = PillTheme()
+    acting = mark.MarkState("acting", t=1.0 + theme.blink_seconds / 2, blink_at=1.0)
+    assert mark.pupil_offset(acting, theme) == (0.0, 0.0)
+    assert mark.lens_openness(acting, theme) < 0.2  # mid-blink: the lens is shut
+    later = mark.MarkState("acting", t=1.0 + theme.blink_seconds * 2, blink_at=1.0)
+    assert mark.lens_openness(later, theme) == pytest.approx(1.0)
+
+
+def test_error_contracts_the_pupil_and_tints_red() -> None:
+    theme = PillTheme()
+    error = mark.MarkState("error")
+    assert mark.pupil_radius(error, theme) < mark.pupil_radius(mark.MarkState("idle"), theme)
+    assert mark.mark_tint(error, theme) == theme.mark_error
+
+
+def test_the_phase_mapping_is_the_one_the_spec_asks_for() -> None:
+    assert mark.mark_from_phase("hold") == "idle"
+    assert mark.mark_from_phase("listen") == "listening"
+    assert mark.mark_from_phase("confirm") == "thinking"
+    assert mark.mark_from_phase("plan") == "acting"
+    assert mark.mark_from_phase("error") == "error"
+
+
+# --- drawing ------------------------------------------------------------------
+
+
+def test_the_pill_is_the_size_the_theme_says() -> None:
+    image = draw.render(PillModel())
+    assert image.size == (PillTheme().px_width, PillTheme().px_height)
+    assert image.mode == "RGBA"
+
+
+def test_the_corners_are_transparent_so_the_pill_is_rounded() -> None:
+    image = draw.render(PillModel())
+    assert image.getpixel((0, 0))[3] == 0
+    assert image.getpixel((image.width // 2, image.height // 2))[3] > 200
+
+
+def test_the_plan_pill_is_taller_than_the_others() -> None:
+    plan = draw.render(PillModel().plan(["one", "two", "three", "four"]))
+    hold = draw.render(PillModel())
+    assert plan.height > hold.height
+
+
+def test_muted_and_unmuted_draw_differently() -> None:
+    loud = draw.render(PillModel())
+    muted = draw.render(PillModel().set_muted(True))
+    assert loud.tobytes() != muted.tobytes()
+
+
+def test_a_still_waveform_and_a_live_one_draw_differently() -> None:
+    still = PillModel().listening()
+    live = PillModel().listening()
+    for level in (0.2, 0.3, 0.1, 0.25):
+        live.level(level)
+    assert draw.render(still).tobytes() != draw.render(live).tobytes()
+
+
+def test_every_state_renders_without_error() -> None:
+    states = [
+        PillModel(),
+        PillModel().set_muted(True),
+        PillModel().listening(),
+        PillModel().heard("open chrome"),
+        PillModel().plan(["one", "two"]),
+        PillModel().stopped("you stopped it"),
+        PillModel().failed("model down"),
+    ]
+    for model in states:
+        image = draw.render(model, at=1.0)
+        assert image.size[0] == PillTheme().px_width
+
+
+def test_a_long_transcript_is_cut_to_fit_the_pill() -> None:
+    model = PillModel().heard("word " * 40)
+    image = draw.render(model)
+    assert image.size[0] == PillTheme().px_width
+
+
+# --- the window ---------------------------------------------------------------
+
+
+def test_the_style_flags_are_the_four_promises() -> None:
+    style = win.PillWindow().style()
+    for flag in (win.WS_EX_LAYERED, win.WS_EX_TRANSPARENT, win.WS_EX_NOACTIVATE, win.WS_EX_TOPMOST):
+        assert style & flag
+
+
+def test_the_pill_sits_bottom_centre() -> None:
+    theme = PillTheme()
+    x, y = win.PillWindow(theme).position(1920, 1080)
+    assert x == (1920 - theme.px_width) // 2
+    assert y == 1080 - theme.px_height - theme.margin_bottom
+
+
+def test_premultiplied_bgra_is_what_the_layered_window_needs() -> None:
+    image = Image.new("RGBA", (1, 1), (200, 100, 50, 255))
+    assert win.to_premultiplied_bgra(image) == bytes((50, 100, 200, 255))
+    half = Image.new("RGBA", (1, 1), (200, 100, 50, 128))
+    b, g, r, a = win.to_premultiplied_bgra(half)
+    assert a == 128
+    assert (b, g, r) == (int(50 * 128 / 255), int(100 * 128 / 255), int(200 * 128 / 255))
+
+
+class FakeUser32:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[Any, ...]]] = []
+        self.affinity: list[int] = []
+        self.affinity_ok = 1
+        self.update_args: tuple[Any, ...] | None = None
+
+    def _record(self, name: str, *args: Any) -> None:
+        self.calls.append((name, args))
+
+    def GetModuleHandleW(self, name: Any) -> int:
+        return 0
+
+    def RegisterClassW(self, wc: Any) -> int:
+        self._record("RegisterClassW")
+        return 1
+
+    def CreateWindowExW(self, *args: Any) -> int:
+        self._record("CreateWindowExW", *args)
+        return 4242
+
+    def SetWindowDisplayAffinity(self, hwnd: int, affinity: int) -> int:
+        self.affinity.append(affinity)
+        return self.affinity_ok if affinity == win.WDA_EXCLUDEFROMCAPTURE else 1
+
+    def ShowWindow(self, hwnd: int, cmd: int) -> int:
+        self._record("ShowWindow", cmd)
+        return 1
+
+    def SetWindowPos(self, hwnd: int, after: int, x: int, y: int, cx: int, cy: int, flags: int) -> int:
+        self._record("SetWindowPos", after, flags)
+        return 1
+
+    def DefWindowProcW(self, hwnd: Any, msg: Any, wparam: Any, lparam: Any) -> int:
+        return 0
+
+    def GetDC(self, hwnd: Any) -> int:
+        return 11
+
+    def ReleaseDC(self, hwnd: Any, dc: Any) -> int:
+        return 1
+
+    def GetSystemMetrics(self, index: int) -> int:
+        return 1920 if index == 0 else 1080
+
+    def UpdateLayeredWindow(self, *args: Any) -> int:
+        self.update_args = args
+        self._record("UpdateLayeredWindow")
+        return 1
+
+    def DestroyWindow(self, hwnd: int) -> int:
+        self._record("DestroyWindow")
+        return 1
+
+    def SetForegroundWindow(self, hwnd: int) -> int:  # must never be called
+        self._record("SetForegroundWindow")
+        return 1
+
+
+class FakeGdi32:
+    def CreateCompatibleDC(self, source: Any) -> int:
+        return 21
+
+    def CreateDIBSection(self, *args: Any) -> int:
+        return 31
+
+    def SelectObject(self, dc: int, obj: int) -> int:
+        return 1
+
+    def SetBitmapBits(self, bitmap: int, count: int, bits: bytes) -> int:
+        return count
+
+    def DeleteObject(self, obj: int) -> int:
+        return 1
+
+    def DeleteDC(self, dc: int) -> int:
+        return 1
+
+
+def fake_loader(user32: FakeUser32, gdi32: FakeGdi32) -> Any:
+    table = {"user32": user32, "kernel32": user32, "gdi32": gdi32}
+
+    def load(name: str) -> Any:
+        return table[name]
+
+    return load
+
+
+def test_opening_and_painting_never_takes_focus_and_never_gets_captured() -> None:
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    window = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    window.open()
+    window.show(draw.render(PillModel()))
+    window.close()
+
+    names = [name for name, _ in user32.calls]
+    assert "SetForegroundWindow" not in names
+    assert ("ShowWindow", (win.SW_SHOWNOACTIVATE,)) in user32.calls
+    assert ("SetWindowPos", (win.HWND_TOPMOST, win.SWP_NOACTIVATE | win.SWP_SHOWWINDOW)) in user32.calls
+    assert user32.affinity[0] == win.WDA_EXCLUDEFROMCAPTURE
+    assert "UpdateLayeredWindow" in names
+    assert "DestroyWindow" in names
+
+
+def test_the_exclusion_falls_back_on_an_older_windows() -> None:
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    user32.affinity_ok = 0
+    window = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    window.open()
+    assert user32.affinity == [win.WDA_EXCLUDEFROMCAPTURE, win.WDA_MONITOR]
+    assert "exclude:1" in window.calls
+
+
+def test_a_machine_that_cannot_open_a_window_gets_none_not_an_exception() -> None:
+    assert win.open_pill() is None if sys.platform != "win32" else True
+
+
+def test_showing_before_opening_is_an_error() -> None:
+    with pytest.raises(win.WindowUnavailable):
+        win.PillWindow().show(draw.render(PillModel()))
+
+
+# --- the preview --------------------------------------------------------------
+
+
+def test_the_preview_is_written_and_is_the_widgets_own_rendering(tmp_path: Any) -> None:
+    path = preview.write_preview(tmp_path / "preview.png")
+    image = Image.open(path)
+    assert image.size == preview.CANVAS
+    assert image.mode == "RGB"
+
+
+def test_the_preview_shows_every_state() -> None:
+    captions = [caption for caption, _, _ in preview.state_models()]
+    assert len(captions) == 6
+    assert captions[0].startswith("1") and captions[-1].startswith("6")
