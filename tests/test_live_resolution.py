@@ -54,4 +54,7 @@ def test_the_engines_provider_package_is_not_the_session_loop() -> None:
     engine_live = importlib.import_module("drishti.engine.live")
     assert engine_live is not live
     assert engine_live.__spec__ is not None and engine_live.__spec__.origin is not None
-    assert "engine/live" in engine_live.__spec__.origin, engine_live.__spec__.origin
+    # Path parts, not a "/"-joined substring: on Windows the origin is
+    # D:\...\src\drishti\engine\live\__init__.py and "engine/live" never matches it.
+    origin = Path(engine_live.__spec__.origin)
+    assert (origin.parent.parent.name, origin.parent.name) == ("engine", "live"), engine_live.__spec__.origin
