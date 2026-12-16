@@ -75,12 +75,12 @@
     <nav class="nav" id="nav" aria-label="Sections">
       <a href="#compare" data-nav>Compare</a>
       <a href="#limits" data-nav>Limits</a>
-      <a href="#install-steps" data-nav>Run it</a>
+      <a href="#install-steps" data-nav>Install</a>
       <a class="nav__gh" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
     </nav>
     <div class="masthead__end">
       <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-ink.svg" alt="" width="16" height="16" decoding="async"><span class="star__t">Star</span></a>
-      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti" rel="noopener"><span class="btn__lbl">Source<span class="btn__long"> on GitHub</span></span></a>
+      <a class="btn btn--nav" href="#install-steps"><span class="btn__lbl">Install<span class="btn__long"> on Windows</span></span></a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
         <span aria-hidden="true"></span>
       </button>
@@ -108,7 +108,7 @@
           <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
           <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you and clicks the control by <b>name</b>.</p>
           <div class="actions hero__actions">
-            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti" rel="noopener">Source on GitHub</a>
+            <a class="btn btn--hero" href="#install">Install on Windows</a>
             <a class="btn btn--ghost" href="#limits">Read the limits</a>
           </div>
           <ul class="hero__checks">
@@ -182,19 +182,19 @@
   <section class="statrow" aria-label="Where the code stands">
     <div class="wrap">
       <div class="statrow__row">
-        <div class="stat"><b>1,339</b><span>tests passing</span></div>
+        <div class="stat"><b>1,428</b><span>tests passing</span></div>
         <div class="stat"><b>14</b><span>skipped in total</span></div>
         <div class="stat"><b>MIT</b><span>ours, and the engine&rsquo;s</span></div>
         <div class="stat"><b>Windows</b><span>the client it drives</span></div>
       </div>
       
       <figure class="fig fig--tests" aria-labelledby="fig-tests-cap">
-        <div class="fig__bar" role="img" aria-label="1339 passed, 14 skipped">
-          <span class="fig__seg fig__seg--ours" style="flex:0 0 98.97%"></span>
+        <div class="fig__bar" role="img" aria-label="1428 passed, 14 skipped">
+          <span class="fig__seg fig__seg--ours" style="flex:0 0 99.03%"></span>
           <span class="fig__seg fig__seg--skip" style="flex:1 1 auto"></span>
         </div>
-        <div class="fig__row fig__row--sub"><span class="fig__lab">1,339 passed</span><span class="fig__val">14 skipped</span></div>
-        <figcaption id="fig-tests-cap">pytest at commit <code>b80a5e9</code>, the last green run on main. The suite runs on every push; the skips are environment-dependent and the CI log has the details.</figcaption>
+        <div class="fig__row fig__row--sub"><span class="fig__lab">1,428 passed</span><span class="fig__val">14 skipped</span></div>
+        <figcaption id="fig-tests-cap">pytest on Linux at <code>d962776</code>: 1,428 passed, 14 skipped. The suite runs on every push; the skips are environment-dependent and the CI log has the details.</figcaption>
       </figure>
       <p class="statrow__note">The Telugu speech model is not written yet, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
@@ -429,12 +429,12 @@
       <div class="limits__coda">
       <dl class="limits limits--coda">
         <div>
-          <dt><span class="dot dot--wait"></span> Nothing to install yet</dt>
-          <dd>The Windows client is being rebuilt in-house, so there is no download and no installer to sign. The vendored client in the repository is another project's release, pinned to one SHA-256, and it is not signed, so Windows would warn about it. Only a signed build clears that warning.</dd>
+          <dt><span class="dot dot--wait"></span> The installer is unsigned</dt>
+          <dd>The Windows client it downloads is another project's release, pinned to one SHA-256, so only that exact build installs. Windows may still show a SmartScreen warning. Only a signed build clears it, and that build is not here.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> The client is not ours</dt>
-          <dd>The Windows client in the repository is the vendored client, unmodified at a pinned commit, and it talks to our engine over the protocol. The brain, the sink, the gate, the task store, the provider layer, the pill and the direct tools are the parts we wrote. The client itself is being rebuilt in-house.</dd>
+          <dd>The Windows client that installs is the vendored client, unmodified at a pinned commit. It talks to our engine over the protocol. The brain, the sink, the gate, the task store, the provider layer, the pill and the direct tools are the parts we wrote.</dd>
         </div>      </dl>
       </div>
 
@@ -502,7 +502,7 @@
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
               <span class="repo__path">tests/</span>
-              <span class="repo__what">1,339 passing, 14 skipped, no network and no model call</span>
+              <span class="repo__what">1,428 passing, 14 skipped, no network and no model call</span>
             </li>
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
@@ -573,15 +573,15 @@
   </section>
 
   <!-- ============ 07 install ============ -->
-  <section class="ctaband" aria-label="Run it from the repository">
+  <section class="ctaband" aria-label="Install">
     <div class="cta">
       <div class="wrap cta__in">
         <div class="cta__text">
           <h2>Two prerequisites, then one file.</h2>
-          <p class="cta__lede">The Windows client is being rebuilt in-house, so there is nothing to download yet. The steps below are what the repository supports today, on a machine that already has the repository.</p>
+          <p class="cta__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
           <p class="creditline creditline--on-cta">Drishti is our layer on an engine we did not write. The engine is vendored unmodified under its own MIT licence at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> records what came from where.</p>
         </div>
-        <a class="btn btn--on-cta" href="https://github.com/Samrudh2006/drishti" rel="noopener">Source on GitHub</a>
+        <a class="btn btn--on-cta" href="#install-steps">Install on Windows</a>
       </div>
     </div>
   </section>
@@ -606,7 +606,7 @@
         <li>
           <div>
             <h3>Double-click <code>install.bat</code></h3>
-            <p>It creates <code>.venv</code>, installs Drishti and the vendored engine, adds faster-whisper for multilingual speech, and finishes by running <code>drishti doctor</code>. No Rust toolchain is needed. The Windows client is being rebuilt in-house, so there is nothing to download yet.</p>
+            <p>It creates <code>.venv</code>, installs Drishti and the vendored engine, adds faster-whisper for multilingual speech, downloads the Windows client, checks its SHA-256 against the published hash before installing it, and finishes by running <code>drishti doctor</code>. No Rust toolchain is needed.</p>
           </div>
         </li>
         <li>
@@ -657,7 +657,7 @@
           <li><a href="#what">What it does</a></li>
           <li><a href="#how">How it decides where to click</a></li>
           <li><a href="#compare">Compare</a></li>
-          <li><a href="#install">Run it</a></li>
+          <li><a href="#install">Install</a></li>
         </ul>
       </div>
       <div class="foot__col">
