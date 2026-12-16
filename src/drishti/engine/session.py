@@ -111,6 +111,13 @@ class SessionOurBrain(OurBrain):
         for key in self.UNUSED:
             kwargs.pop(key, None)
         super().__init__(**kwargs)
+        # The session appends to these when it builds a brain: the client's state,
+        # memory, history, drawing notes. The vendored loop owns them; ours has to
+        # carry them too, or any client that reports its state crashes the task with
+        # an AttributeError. NOTE: this engine does not put them in the prompt yet,
+        # so what they hold is accepted and not used.
+        self.hints: list[str] = []
+        self.private_hints: list[str] = []
         # A drawing budget per session; a turn resets it.
         if self.strokes is None:
             self.strokes = StrokeBudget()
