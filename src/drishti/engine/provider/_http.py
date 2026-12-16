@@ -31,6 +31,40 @@ from drishti.redact import redact
 from .base import ProviderError, StreamTiming
 
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
+
+# A busy or briefly broken server is not a failed task. These are the statuses where
+# asking again is the right move; any other 4xx means the request itself is wrong,
+# and asking again would only spend the person's time.
+RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+MAX_ATTEMPTS = 4
+FIRST_WAIT = 1.0
+MAX_WAIT = 30.0
+
+
+def wait_seconds(resp: httpx.Response | None, attempt: int) -> float:
+    """How long to wait before the next try: the server's own answer, or backoff.
+
+    Retry-After wins when it is a number of seconds. The date form is not honoured:
+    waiting out an arbitrary wall-clock time is worse than a capped backoff.
+    """
+    raw = resp.headers.get("retry-after") if resp is not None else None
+    if raw:
+        try:
+            seconds: float | None = float(raw.strip())
+        except ValueError:
+            seconds = None
+        if seconds is not None and seconds >= 0:
+            return min(seconds, MAX_WAIT)
+    return min(MAX_WAIT, FIRST_WAIT * (2**attempt))
+
+
+def gave_up(status: int, attempts: int) -> ProviderError:
+    """The honest sentence for the pill: what happened, and that nothing was sent."""
+    return ProviderError(f"the model server is busy (HTTP {status} after {attempts} tries, nothing was sent)")
+
+
+async def _wait(seconds: float) -> None:
+    await asyncio.sleep(seconds)
 USER_AGENT = f"drishti/{__version__}"
 
 # base URL -> (event loop, pooled client). See the first rule above.
@@ -115,45 +149,75 @@ async def sse_json(
     timing: StreamTiming | None = None,
     base_url: str = "",
 ) -> AsyncIterator[dict[str, Any]]:
-    """POST `payload` and yield each SSE `data:` object as it arrives."""
+    """POST `payload` and yield each SSE `data:` object as it arrives.
+
+    A busy server is retried, but only before the first event is handed out: once a
+    turn has started streaming, a second try would repeat what was already delivered.
+    """
     c = client(base_url or _origin(url))
-    async with c.stream("POST", url, headers=headers, json=payload) as resp:
-        if timing:
-            timing.mark_headers()
-        if resp.status_code >= 400:
-            body = await resp.aread()
-            raise ProviderError(f"HTTP {resp.status_code} from {httpx.URL(url).host}: {_safe_error_text(body)}")
-        pending: list[str] = []
-        async for data in _sse_data(resp):
-            if data is None:
-                if not pending:
-                    continue
-                raw = "\n".join(pending)
-                pending.clear()
-            elif pending:
-                pending.append(data)
-                continue
+    for attempt in range(MAX_ATTEMPTS):
+        wait: float | None = None
+        async with c.stream("POST", url, headers=headers, json=payload) as resp:
+            if timing:
+                timing.mark_headers()
+            if resp.status_code >= 400:
+                body = await resp.aread()
+                if resp.status_code in RETRY_STATUSES:
+                    if attempt + 1 >= MAX_ATTEMPTS:
+                        raise gave_up(resp.status_code, MAX_ATTEMPTS)
+                    wait = wait_seconds(resp, attempt)
+                else:
+                    raise ProviderError(
+                        f"HTTP {resp.status_code} from {httpx.URL(url).host}: {_safe_error_text(body)}"
+                    )
             else:
-                # Some compatible servers send complete objects with no blank
-                # line between them; each one stands alone.
-                raw = data
-            try:
-                event = json.loads(raw)
-            except json.JSONDecodeError as exc:
-                # Only a truncated first line can be continued by the next one.
-                if data is not None and exc.pos == len(raw):
-                    pending.append(data)
+                async for event in _events(resp):
+                    yield event
+                return
+        if wait is not None:
+            await _wait(wait)
+
+
+async def _events(resp: httpx.Response) -> AsyncIterator[dict[str, Any]]:
+    """The SSE objects of one stream, in order, joining a line the server split."""
+    pending: list[str] = []
+    async for data in _sse_data(resp):
+        if data is None:
+            if not pending:
                 continue
-            if isinstance(event, dict):
-                yield event
+            raw = "\n".join(pending)
+            pending.clear()
+        elif pending:
+            pending.append(data)
+            continue
+        else:
+            # Some compatible servers send complete objects with no blank line
+            # between them; each one stands alone.
+            raw = data
+        try:
+            event = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            # Only a truncated first line can be continued by the next one.
+            if data is not None and exc.pos == len(raw):
+                pending.append(data)
+            continue
+        if isinstance(event, dict):
+            yield event
 
 
 async def post_json(
     url: str, *, headers: dict[str, str], payload: dict[str, Any], base_url: str = "", timeout: float | None = None
 ) -> dict[str, Any]:
-    """One request, one answer, the same error shape as a stream."""
+    """One request, one answer, the same error shape and the same retry as a stream."""
     c = client(base_url or _origin(url))
-    resp = await c.post(url, headers=headers, json=payload, timeout=timeout or DEFAULT_TIMEOUT)
-    if resp.status_code >= 400:
+    for attempt in range(MAX_ATTEMPTS):
+        resp = await c.post(url, headers=headers, json=payload, timeout=timeout or DEFAULT_TIMEOUT)
+        if resp.status_code < 400:
+            return cast("dict[str, Any]", resp.json())
+        if resp.status_code in RETRY_STATUSES:
+            if attempt + 1 >= MAX_ATTEMPTS:
+                raise gave_up(resp.status_code, MAX_ATTEMPTS)
+            await _wait(wait_seconds(resp, attempt))
+            continue
         raise ProviderError(f"HTTP {resp.status_code} from {httpx.URL(url).host}: {_safe_error_text(resp.content)}")
-    return cast("dict[str, Any]", resp.json())
+    raise AssertionError("unreachable")

@@ -231,6 +231,12 @@ class SafetyGate:
         # The field the last line typed into, when it typed into whatever had focus.
         # A Return straight after that is committing text we just put there, not a
         # blind press on an unknown target, so the unknown-focus floor does not apply.
+        #
+        # This is evidence from the plan's own order, not from the screen: if the field
+        # lost focus between the two lines by something outside the plan, the gate
+        # cannot know. The stronger evidence is the client's focus report, which today
+        # only the vendored loop can hand to assess(); when that loop is ours, thread
+        # it in and this memory becomes a fallback instead of the answer.
         self.typed_into_focus = False
 
     # -- what is held down --------------------------------------------------

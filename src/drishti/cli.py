@@ -628,6 +628,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         # The displays listed here are this machine's own, so this is the one place
         # where the local OS is the right question and the client's is not: a unit
         # describes the screen it was measured on.
+        #
+        # Not fixed here and not to be forgotten: when the client is a different
+        # machine from the brain, this whole list is the brain's screens, so the
+        # doctor is reporting the wrong displays, not merely the wrong unit.
         unit = "px" if local_platform() == "windows" else "pt"
         for d in list_displays():
             main = " main" if d.is_main else ""

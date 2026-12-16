@@ -517,7 +517,7 @@ def test_the_stream_reader_posts_the_payload_it_was_given(monkeypatch: pytest.Mo
 
 def test_one_shot_post_returns_the_body_or_the_same_error(monkeypatch: pytest.MonkeyPatch) -> None:
     http = mod("_http")
-    wire = Wire(httpx.Response(200, json={"ok": True}), httpx.Response(429, content=b'{"error": "slow down"}'))
+    wire = Wire(httpx.Response(200, json={"ok": True}), httpx.Response(400, content=b'{"error": "bad request"}'))
     faked(monkeypatch, wire)
 
     async def ok() -> dict:
@@ -528,9 +528,11 @@ def test_one_shot_post_returns_the_body_or_the_same_error(monkeypatch: pytest.Mo
     async def bad() -> dict:
         return await http.post_json("https://api.example.com/v1/x", headers={}, payload={})
 
+    # A 400 is the request's fault, so it is reported as it came back, with no retry.
     with pytest.raises(mod("base").ProviderError) as caught:
         asyncio.run(bad())
-    assert str(caught.value) == "HTTP 429 from api.example.com: slow down"
+    assert str(caught.value) == "HTTP 400 from api.example.com: bad request"
+    assert len(wire.requests) == 2
 
 
 # ------------------------------------------------------------------------- anthropic
