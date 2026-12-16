@@ -12,10 +12,9 @@ itself blocked or wants confirmed, become `say "..."` lines a person can read.
 from __future__ import annotations
 
 import math
-import sys
 from typing import Any, AsyncIterator, Mapping, Sequence
 
-from drishti.engine.keys import normalize_key
+from drishti.engine.keys import normalize_key, platform_now
 from drishti.engine.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
 from drishti.engine.types import Frame, Message, ToolSpec
 from ._http import sse_json
@@ -127,10 +126,10 @@ def normalize_gemini_key(raw: str) -> str | None:
         # X11 and Playwright mean forward delete by `Delete`; Backspace is `BackSpace`.
         return "forwarddelete"
     token = _GEMINI_KEY_ALIASES.get(token, token)
-    key = normalize_key(token)
-    # The line this produces is normalized again by the parser, so match what it
-    # will make of a bare `delete` on Windows.
-    return "backspace" if sys.platform == "win32" and key == "delete" else key
+    # normalize_key reads the client's platform, not the brain's, so a bare `delete`
+    # already means the client's Delete: forward on Windows, rub-out on macOS. What
+    # it answers is what the parser will make of the line, so it is passed through.
+    return normalize_key(token)
 
 
 def _extract_xy(
@@ -265,7 +264,9 @@ def action_to_lines(
                 return [_unsupported_say(action, data, "invalid x/y for type")]
             lines.append(f"click {pt[0]} {pt[1]}")
         if data.get("clear_before_typing"):
-            lines.append("press ctrl+a" if sys.platform == "win32" else "press cmd+a")
+            # Select-all is the platform's own shortcut: cmd on a macOS client,
+            # ctrl everywhere else. Asking the client, not the brain.
+            lines.append("press cmd+a" if platform_now() == "macos" else "press ctrl+a")
             lines.append("press delete")
         text = data.get("text")
         if isinstance(text, str) and text:

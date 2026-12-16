@@ -49,7 +49,9 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from vendored import __version__
+from drishti.engine.keys import platform_now
 from drishti.engine.types import Frame, Message, ToolSpec
+from vendored.platforms import PLATFORM_NAMES
 
 from .base import ProviderError, StreamTiming
 
@@ -62,6 +64,27 @@ TOOL_DESCRIPTION = (
     'Drishti grammar from your instructions (for example: press cmd+t, click 412 230, type "hello", '
     'done "summary"). Drishti checks every line with its safety gate before anything happens.'
 )
+def tool_description(platform: str | None = None) -> str:
+    """The tool description for the client's platform.
+
+    On a macOS client this is TOOL_DESCRIPTION byte for byte: that is the wording the
+    model has been tuned against, and changing it there would be a change with no
+    cause. Anywhere else the app noun and the shortcut it names have to be the ones
+    that exist on that machine, or the example teaches a key that is not there.
+    """
+    name = platform_now() if platform is None else platform
+    if name == "macos":
+        return TOOL_DESCRIPTION
+    noun = PLATFORM_NAMES.get(name, "")
+    text = TOOL_DESCRIPTION.replace("the user's Mac", f"the user's {noun} computer")
+    return text.replace("press cmd+t", "press ctrl+t")
+
+
+def tool_spec(platform: str | None = None) -> dict[str, Any]:
+    """The tool spec with the description the client's platform can act on."""
+    return {**TOOL_SPEC, "description": tool_description(platform)}
+
+
 TOOL_SPEC: dict[str, Any] = {
     "type": "function",
     "name": TOOL_NAME,
@@ -1054,7 +1077,7 @@ class ChatGPTProvider:
             "sandbox": "read-only",
             "approvalPolicy": "never",
             "ephemeral": True,
-            "dynamicTools": [TOOL_SPEC],
+            "dynamicTools": [tool_spec()],
             "config": {"web_search": "disabled"},
             "serviceName": "drishti",
         }

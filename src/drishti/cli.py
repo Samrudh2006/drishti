@@ -622,9 +622,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"  {name:<17} {status:<14} {why}")
     try:
         from vendored.capture.displays import cursor_position, list_displays
+        from vendored.platforms import local_platform
 
         print("\nDisplays:")
-        unit = "px" if sys.platform == "win32" else "pt"
+        # The displays listed here are this machine's own, so this is the one place
+        # where the local OS is the right question and the client's is not: a unit
+        # describes the screen it was measured on.
+        unit = "px" if local_platform() == "windows" else "pt"
         for d in list_displays():
             main = " main" if d.is_main else ""
             print(
