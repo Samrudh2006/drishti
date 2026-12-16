@@ -233,6 +233,12 @@
         <p class="sechead__lede">The brain behind all six runs here and is tested on every push. What has not happened yet is the first run on a Windows desktop, so each card is worth reading together with the <a href="#limits">limits</a>.</p>
       </div>
 
+      <figure class="fig fig--card">
+        <img src="assets/drishti-hero.png" width="1440" height="911" loading="lazy" decoding="async"
+             alt="One spoken sentence, 'make a poster about the demo, then write a report about the launch', with the pill showing Listening, Got it and Working, and two files on disk afterwards.">
+        <figcaption><b>One sentence, three states, two files.</b> The drawing the repository's README opens with, generated from the pill's own drawing code rather than captured from a screen. Its last line is the repository's honesty line, kept as it is written there.</figcaption>
+      </figure>
+
       <div class="cards">
         <article class="card" data-reveal>
           <div class="card__top"><span class="card__n">01</span></div>
@@ -384,7 +390,6 @@
     </div>
   </section>
 
-  <!-- ============ 02 how it decides ============ -->
   <!-- ============ 02 who it is for ============ -->
   <section class="section" id="who">
     <div class="wrap">
@@ -427,18 +432,14 @@
         <p class="sechead__lede">Every other agent we looked at clicks a coordinate, which means a misheard word becomes a click in the wrong place. Here the model answers with a number from a list of the controls actually on screen, and the action is checked against that control before it runs.</p>
       </div>
 
+      <figure class="fig fig--tree">
+        <img src="assets/element-tree.svg" width="1120" height="404" loading="lazy" decoding="async"
+             alt="The element list the model reads: a numbered line per control with its role, name, value and the actions it supports.">
+        <figcaption><b>The list the model reads, in the format the code renders.</b> One numbered line per control: its role, its name, its value, and the actions that control supports. The model answers with a number, and the action is checked against that role, that value and whether the control is enabled before anything is clicked. <code>click(9)</code> is refused, and so is an index from an older snapshot, because by then 3 may be a different control.</figcaption>
+      </figure>
+
       <div class="split">
         <div>
-          <div class="tree">
-            <div class="tree__bar"><span>window: New Tab — Google Chrome</span><span>6 elements</span></div>
-            <pre class="tree__body"><span class="i">[1]</span> window  "New Tab - Google Chrome"
-<span class="i">[2]</span> edit    "Search a place"  <span class="v">value='rock'</span>  <span class="c">(click, focus, type)</span>
-<span class="i">[3]</span> button  "Search"  <span class="c">(click)</span>
-<span class="i">[4]</span> link    "Weather"  <span class="c">(click)</span>
-<span class="i">[5]</span> button  "Save"  <span class="c">(disabled)</span>
-<span class="i">[6]</span> canvas  ""  <span class="c">(no name, no tree)</span></pre>
-            <div class="tree__foot"><code>click(9)</code> → <span style="color:var(--kumkum)">refused: no element 9 in this snapshot</span>. An index from an older snapshot is refused too, because by then 3 may be a different control.</div>
-          </div>
           <p class="split__note"><b>A wrong transcript survives this.</b> "Save", heard badly, still matches the Save button by name in the tree. A coordinate has no such luck, which is why an agent that clicks points is one mishearing away from the wrong place.</p>
         </div>
 
@@ -471,35 +472,19 @@
           </ol>
         </div>
       </div>
-    </div>
 
-    <div class="wrap">
-      <ol class="four" data-reveal>
-        <li>
-          <span class="four__n">Step 1</span>
-          <h3>You speak</h3>
-          <p>Hold Ctrl+Alt+Space and say it once. The same keys stop it.</p>
-        </li>
-        <li>
-          <span class="four__n">Step 2</span>
-          <h3>It reads the window</h3>
-          <p>It lists the controls on screen, each with a name, a role and its rectangle.</p>
-        </li>
-        <li>
-          <span class="four__n">Step 3</span>
-          <h3>It picks one by name</h3>
-          <p>The model answers with a name, never a coordinate, and the name is checked against the list.</p>
-        </li>
-        <li>
-          <span class="four__n">Step 4</span>
-          <h3>It clicks, once</h3>
-          <p>The action goes to that control. Esc twice stops everything, in every mode.</p>
-        </li>
-      </ol>
+      <figure class="fig fig--pill">
+        <picture>
+          <source media="(max-width: 760px)" srcset="assets/pill-states-phone.png">
+          <img src="assets/pill-states.png" width="1768" height="946" loading="lazy" decoding="async"
+               alt="The pill in each of its seven states: Hold, Listening, Heard, Say, Plan, Stopped and Error, each with its own line of text.">
+        </picture>
+        <figcaption><b>Every state the pill can be in, drawn by the pill's own renderer.</b> Same geometry and colour table as the widget, at 1:1 on a desktop screen. The waveform is a level history, not a recording. None of it has been seen on a Windows desktop yet.</figcaption>
+      </figure>
     </div>
     </section>
 
-  <!-- ============ 03 limits ============ -->
+  <!-- ============ 04 limits ============ -->
   <section class="section" id="limits">
     <div class="wrap">
       <div class="sechead">
@@ -542,10 +527,17 @@
           <dd>Today the vendored freefall client is what installs. Ours is being built beside it, piece by piece, and takes over when it has run the same three tasks on the same machine.</dd>
         </div>
       </dl>
+
+      <div class="builton">
+        <h3>What this is built on</h3>
+        <p>The engine running today is <b>freefall</b>, MIT licensed, vendored whole at <code>027b9aa6bb</code>. Its licence and <code>NOTICE</code> sit beside the code in the repository, and the vendored copy is the only engine that ships.</p>
+        <p>Everything in <code>src/drishti</code> is ours: the intent gate, the splitter and scheduler, the file builder, the speech backends, the element vocabulary and the Windows reader, the pill, the recorder and the launcher. 502 tests are collected on every push; 497 pass, and the 5 that need Windows are skipped rather than run.</p>
+        <p>Our own engine is being written beside it, and the site says which parts are live and which are not. The vendored client stays the default until ours has run the same three tasks on the same machine.</p>
+      </div>
     </div>
   </section>
 
-  <!-- ============ 04 privacy ============ -->
+  <!-- ============ 05 privacy ============ -->
   <section class="section section--sunk" id="privacy">
     <div class="wrap">
       <div class="sechead">
@@ -568,7 +560,7 @@
     </div>
   </section>
 
-  <!-- ============ 05 install ============ -->
+  <!-- ============ 06 install ============ -->
   <section class="section section--install" id="install">
     <div class="cta">
       <div class="wrap cta__in">
@@ -631,7 +623,7 @@
     </div>
   </section>
 
-  <!-- ============ 06 questions ============ -->
+  <!-- ============ 07 questions ============ -->
   <section class="section" id="questions">
     <div class="wrap">
       <div class="sechead">

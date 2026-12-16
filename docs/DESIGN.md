@@ -188,3 +188,18 @@ Light theme still passes everywhere it did before; the lowest pair is the same 4
 ### The phone fold
 
 On a phone the first screen has to show the product reacting, not the top of a mock browser. Below 760px the pill leaves its absolute position and becomes the first item inside the frame's body (`order: -1`), and the mock page is cropped to its top 186px with `overflow: hidden`. The result is the frame's chrome, then the pill with what it heard and the plan it is running, then the cropped page. Desktop is untouched: the pill stays absolutely positioned over the bottom of the frame.
+
+
+## Figures
+
+Images are files in `assets/`, never CSS drawings, so a link preview or a README
+can use the same picture. Each one sits in a `<figure>` with a caption that says
+what it is and how it was made, in the same shape the fold uses for its
+placeholder frame. The pill panel and the element list are generated from the
+product's own code, so the page shows the widget's real geometry and the
+renderer's real line format rather than an illustration of them.
+
+The stepped section surfaces use `--sunk`, which flips to a pale tint in light
+mode. The cool surface (`--cool-surface`) stays dark in both themes and is
+reserved for product surfaces that carry cream text: the app frame, the pill and
+the element list.

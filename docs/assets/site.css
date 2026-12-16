@@ -171,6 +171,10 @@
   --cool-surface: #0e1f1e;
   --cool-surface-2: #102423;
   --cool-line: #3a6660;
+  /* The stepped section surfaces. Dark here, pale in light mode: a section
+     that carries ink text cannot stay teal. */
+  --sunk: var(--cool-surface-2);
+  --sunk-line: var(--cool-line);
   --status-ok: #5fa88a;
   --status-wait: #c99a5b;
   --status-no: #8a90a0;
@@ -205,6 +209,12 @@
     --code-fg: var(--cream-100);
     --shadow: 0 40px 70px -46px rgba(21, 27, 43, 0.55);
     --shadow-pill: 0 18px 34px -18px rgba(12, 17, 25, 0.55);
+    --sunk: #e9f0ed;
+    --sunk-line: rgba(21, 27, 43, 0.16);
+    --status-ok: #1e5b45;
+    --status-wait: #8a5a14;
+    --status-no: #5a6272;
+    --state-tick: #fffdf7;
   }
 }
 
@@ -1105,7 +1115,7 @@ svg {
 }
 
 .section--sunk {
-  background: var(--cool-surface-2);
+  background: var(--sunk);
 }
 
 .sechead {
@@ -2124,11 +2134,11 @@ svg {
    rather than ruled. Three places use the step, and the hairlines they replace
    are gone. */
 .section--sunk {
-  background: var(--cool-surface-2);
+  background: var(--sunk);
 }
 
 .proof {
-  background: var(--cool-surface-2);
+  background: var(--sunk);
   border-block: 0;
 }
 
@@ -2239,8 +2249,8 @@ html.js [data-reveal].is-in {
    directly under the status strip. They were buried in a note at the
    bottom of the page. */
 .band {
-  border-bottom: 1px solid var(--cool-line);
-  background: var(--cool-surface-2);
+  border-bottom: 1px solid var(--sunk-line);
+  background: var(--sunk);
 }
 
 .band__row {
@@ -2276,7 +2286,7 @@ html.js [data-reveal].is-in {
 }
 
 .four li {
-  border-top: 1px solid var(--cool-line);
+  border-top: 1px solid var(--sunk-line);
   padding-top: var(--s-4);
 }
 
@@ -2380,3 +2390,100 @@ html.js [data-reveal].is-in {
 .four__n {
   color: var(--fg-faint);
 }
+
+/* ============ figures that are real files, not CSS drawings ============
+   Every image on the page carries its own honesty line, so a drawing can
+   never be mistaken for a recording. Files live in assets/ and are the same
+   files the repository README uses. */
+
+.fig {
+  margin: var(--s-8) 0 0;
+}
+
+.fig picture {
+  display: block;
+  width: 100%;
+}
+
+.fig img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.fig--card img {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--cream-50);
+}
+
+.fig--pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.fig--pill img {
+  width: 100%;
+  max-width: 900px;
+}
+
+.fig figcaption {
+  margin-top: var(--s-4);
+  font-size: var(--type-caption);
+  line-height: 1.55;
+  color: var(--fg-muted);
+  max-width: 68ch;
+}
+
+.fig figcaption b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.fig figcaption code {
+  font-size: 0.94em;
+  color: var(--fg);
+}
+
+@media (max-width: 760px) {
+  .fig--pill img { max-width: 100%; }
+  .fig { margin-top: var(--s-7); }
+
+  /* A code panel keeps its real line width and scrolls sideways, rather than
+     shrinking until the roles and names are unreadable. */
+  .fig--tree {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .fig--tree img {
+    min-width: 700px;
+  }
+  .fig--tree figcaption {
+    min-width: 0;
+  }
+}
+
+/* what this is built on: four lines in the limits section */
+.builton {
+  margin-top: var(--s-8);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+  max-width: 78ch;
+}
+
+.builton h3 {
+  font-size: var(--type-h4, 1rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--s-3);
+}
+
+.builton p {
+  margin: 0 0 var(--s-2);
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--fg-muted);
+}
+
+.builton a { color: var(--fg); }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 404" width="1120" height="404" role="img" aria-label="The element list the model reads: one numbered line per control, with its role, its name, its value and the actions that control supports.">
+<style>.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}</style>
+<rect x="0.5" y="0.5" width="1119" height="403" rx="18" fill="#0E1F1E" stroke="#3A6660"/>
+<text x="40" y="46" class="m" font-size="19" fill="#8A93A6" letter-spacing="1.4">THE ELEMENT LIST THE MODEL READS</text>
+<text x="40" y="86" class="m" font-size="24" fill="#8A93A6" xml:space="preserve"># screen 4f2a (uia)</text>
+<text x="40" y="128" class="m" font-size="24" xml:space="preserve"><tspan fill="#F2A93B">[1]</tspan> <tspan fill="#F4F0E6">window</tspan> <tspan fill="#F4F0E6">"hyderabad weather - Google Chrome"</tspan> <tspan fill="#8A93A6">(focus)</tspan></text>
+<text x="84" y="170" class="m" font-size="24" xml:space="preserve"><tspan fill="#F2A93B">[2]</tspan> <tspan fill="#F4F0E6">edit</tspan> <tspan fill="#F4F0E6">"Search" value='hyderabad weather'</tspan> <tspan fill="#8A93A6">(click, focus, type)</tspan></text>
+<text x="84" y="212" class="m" font-size="24" xml:space="preserve"><tspan fill="#F2A93B">[3]</tspan> <tspan fill="#F4F0E6">button</tspan> <tspan fill="#F4F0E6">"Search"</tspan> <tspan fill="#8A93A6">(click)</tspan></text>
+<text x="84" y="254" class="m" font-size="24" xml:space="preserve"><tspan fill="#F2A93B">[4]</tspan> <tspan fill="#F4F0E6">hyperlink</tspan> <tspan fill="#F4F0E6">"imd.gov.in"</tspan> <tspan fill="#8A93A6">(click)</tspan></text>
+<text x="84" y="296" class="m" font-size="24" xml:space="preserve"><tspan fill="#F2A93B">[5]</tspan> <tspan fill="#F4F0E6">pane</tspan> <tspan fill="#F4F0E6">""</tspan> <tspan fill="#8A93A6">(scroll)</tspan></text>
+<text x="128" y="338" class="m" font-size="24" xml:space="preserve"><tspan fill="#F2A93B">[6]</tspan> <tspan fill="#F4F0E6">listitem</tspan> <tspan fill="#F4F0E6">"Hyderabad weather today: 31C, clear"</tspan> <tspan fill="#8A93A6">(click, select)</tspan></text>
+<text x="40" y="380" class="m" font-size="24" fill="#8A93A6" xml:space="preserve">… 41 more elements not shown</text>
+</svg>
