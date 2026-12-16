@@ -24,7 +24,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 call ".venv\Scripts\activate.bat"
 
-echo Installing Drishti and the vendored engine ...
+echo Installing Drishti ...
 python -m pip install --upgrade pip --quiet
 python -m pip install -e . --quiet
 if errorlevel 1 goto fail
