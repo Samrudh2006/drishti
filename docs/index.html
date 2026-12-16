@@ -620,14 +620,14 @@
         <li>
           <div>
             <h3>Double-click <code>run.bat</code> and watch it not click</h3>
-            <p>That starts the brain on <code>ws://127.0.0.1:8765/v1/session</code> and the screen client in dry run: it looks, it plans, it does not click. Read the plan before you let it act.</p>
-            <p><b>Esc twice</b> stops everything, in every mode. Guide mode explains and points, and the client refuses every acting command itself.</p>
+            <p>That starts the brain on <code>ws://127.0.0.1:8765/v1/session</code> and the screen client in dry run: it looks, it plans, and nothing is clicked. The client enforces it, refusing to carry out any line the engine tagged as a dry run.</p>
+            <p><b>Esc twice</b> stops everything, in every mode. In Guide the brain refuses every acting line: it shows you where the control is and never presses it.</p>
           </div>
         </li>
         <li>
           <div>
             <h3>Let it act</h3>
-            <p>When the plan looks right:</p>
+            <p>To let it click instead of only pointing, start the client in a mode that acts:</p>
             <div class="cmd"><code>freefall-windows --brain ws://127.0.0.1:8765/v1/session --mode background</code><button class="copy" type="button" aria-label="Copy the command that lets Drishti act">Copy</button></div>
           </div>
         </li>
