@@ -142,7 +142,7 @@ def test_the_vendored_session_calls_the_choice_and_not_a_hardcoded_class() -> No
     """The patch that makes the switch real: one line, and it is this one."""
     import inspect
 
-    import vendored.server.session as session_module
+    import drishti.server.session as session_module
 
     source = inspect.getsource(session_module)
     assert "session_brain_class(engine_from_env())" in source

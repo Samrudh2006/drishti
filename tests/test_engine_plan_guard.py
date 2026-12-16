@@ -11,7 +11,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from vendored.server.session import Session
+from drishti.server.session import Session
 
 
 class Tasks:

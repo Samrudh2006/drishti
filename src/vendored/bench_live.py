@@ -326,7 +326,7 @@ class Bench:
         timeout_s: float,
         client: str = "headless",
     ) -> RunResult:
-        import vendored.server.session as session_mod
+        import drishti.server.session as session_mod
 
         from .telemetry import Telemetry, read_run
 

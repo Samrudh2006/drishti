@@ -217,7 +217,7 @@ def test_an_unknown_vendor_keeps_its_own_name_in_the_message() -> None:
 # -- the session's own words ------------------------------------------------
 
 
-SESSION = "vendored.server.session"
+SESSION = "drishti.server.session"
 
 session = importlib.import_module(SESSION)
 

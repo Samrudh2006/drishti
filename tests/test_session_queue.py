@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from drishti.config import Config
-from vendored.server.session import Session
+from drishti.server.session import Session
 
 
 @pytest.fixture()

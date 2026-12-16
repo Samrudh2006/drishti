@@ -21,7 +21,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from drishti.server.dispatch import DryRunOnly, MissingKey
-from .session import Session
+from drishti.server.session import Session
 
 
 def socket_path(port):
