@@ -65,6 +65,29 @@ jobs:
       - name: the client pieces that need a real desktop
         run: pytest -q -m windows -v -rs
 
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: build the wheel
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip wheel --no-deps . -w dist
+      - name: install it in a clean venv, outside the repo, and use it
+        # `pip install -e .` proves the source tree. This proves the artifact: the
+        # console script, the import, and py.typed all come from the wheel.
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/python -m pip install --upgrade pip
+          /tmp/clean/bin/python -m pip install dist/*.whl
+          cp scripts/ci/wheel_check.py /tmp/wheel_check.py
+          cd /tmp
+          /tmp/clean/bin/python /tmp/wheel_check.py
+      - name: the wheel is not empty of our package
+        run: python -c "import glob, zipfile; w = glob.glob('dist/*.whl')[0]; names = zipfile.ZipFile(w).namelist(); print(w, len(names), 'files'); assert any(n.startswith('drishti/') for n in names), names[:20]"
   package:
     runs-on: windows-latest
     needs: [linux, windows]
