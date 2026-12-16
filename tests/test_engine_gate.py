@@ -8,7 +8,7 @@ import pytest
 
 from drishti.engine.gate import Frame, area_of, needs_decision, small_change
 
-vendored = pytest.importorskip("vendored.brain.loop")
+vendored = pytest.importorskip("drishti.brain.loop")
 VendoredBrain = vendored.Brain
 
 

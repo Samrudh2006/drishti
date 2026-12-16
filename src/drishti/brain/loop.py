@@ -14,13 +14,13 @@ import re
 import sys
 import time
 from dataclasses import dataclass, field, replace
-from typing import Callable, TextIO, Protocol
+from typing import Any, Callable, TextIO, Protocol
 
 from drishti.act.events import HeldState, OSEvent
 from drishti.act.executor import ExecResult
 from drishti.engine.mapping import Mapping
-from ..clock import ActionTiming, SessionClock
-from .. import draw
+from vendored.clock import ActionTiming, SessionClock
+from vendored import draw
 from drishti.engine.commands import (
     GUIDE_VERBS,
     MAX_LABEL_CHARS,
@@ -39,16 +39,16 @@ from drishti.engine.commands import (
 )
 from drishti.decide import base as dq
 from drishti.decide.base import Decider
-from ..open_links import SCHEME
+from vendored.open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
 from drishti.redact import error_text
 from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
-from ..safety.killswitch import KillSwitch
+from vendored.safety.killswitch import KillSwitch
 from drishti.engine.tasks import TaskStore
-from ..telemetry import Telemetry
+from vendored.telemetry import Telemetry
 from drishti.engine.types import Frame
-from ..platforms import resolve_platform
-from .prompt import build_context, system_prompt
+from vendored.platforms import resolve_platform
+from vendored.brain.prompt import build_context, system_prompt
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 # How long a run or batch that ends on an error, a cancel or a closed
@@ -124,7 +124,7 @@ class BrainConfig:
     # The model sees its own drawings in the screenshots (the client lets
     # the drawing layer into capture). The prompt says which marks are its own.
     draw_visible: bool = False
-    # The Freefall app client runs the lines: it can `open "Name"` (prompt.py).
+    # The Drishti app client runs the lines: it can `open "Name"` (prompt.py).
     app_client: bool = False
     # Background mode: input goes to one app's pid, so global shortcuts
     # (Spotlight, Start, the app switcher) never reach the system. They are
@@ -247,12 +247,12 @@ class Brain:
         config: BrainConfig | None = None,
         printer: Printer | Callable[[str], None] | None = None,
         cursor: Callable[[], tuple[float, float]] | None = None,
-        ax_chain: Callable[[float, float], list] | None = None,
+        ax_chain: Callable[[float, float], list[Any]] | None = None,
         user_idle: Callable[[], float] | None = None,
-        pointer=None,
-        elements=None,
-        app_notes=None,
-    ):
+        pointer: Any = None,
+        elements: Any = None,
+        app_notes: Any = None,
+    ) -> None:
         self.provider = provider
         # The user's per-app notes (app_notes.AppNotes); None = none sent.
         self.app_notes = app_notes
@@ -266,7 +266,7 @@ class Brain:
         # so far have run (safety gate targets, `_plan`), and where the
         # held mouse button went down.
         self._pointer_at: tuple[int, int] | None = None
-        self._focus: dict | None = None  # planned keyboard focus, None = unknown
+        self._focus: dict[str, Any] | None = None  # planned keyboard focus, None = unknown
         self._client_stale = False  # a line planned this turn moves focus: the client's report is old
         self._planned_held: set[str] = set()  # keys held once the planned lines have run
         self._hold_points: dict[int, tuple[int, int] | None] = {}  # id(hold mouse line) -> where it presses
@@ -312,7 +312,7 @@ class Brain:
         self._last_mutating_cmd: Command | None = None
         self._changes_at_mutation: int | None = None  # the ring's change count before that command
         self._seq_at_mutation: int | None = None  # the ring's newest frame seq before that command
-        self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
+        self._watchers: list[asyncio.Task[Any]] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
         self._turn_mutated = False
         self._model_failed = False  # the last turn ended because the model call failed
@@ -340,7 +340,7 @@ class Brain:
         self._repeat_blocked: list[str] = []  # display lines for the stuck result
 
     # ------------------------------------------------------------------ utils
-    def _log(self, type_: str, **fields) -> None:
+    def _log(self, type_: str, **fields: Any) -> None:
         if self.telemetry:
             self.telemetry.event(type_, **fields)
 
@@ -359,10 +359,12 @@ class Brain:
         self.interrupted.set()
         self._log("interrupt", reason=reason)
 
+    task: str
+
     def add_utterance(self, text: str) -> None:
         """Final transcript. If the task started from a partial, upgrade it."""
         self.transcript.append(text)
-        if self.task_from_partial and getattr(self, "task", None):
+        if self.task_from_partial and getattr(self, "task", None):  # self.task is set by run()
             self.task_from_partial = False
             if text.strip() != self.task.strip():
                 self.feedback.append(f"The user finished speaking; full request: {text!r}")
@@ -377,7 +379,7 @@ class Brain:
             return None
         return Mapping.for_frame(frame).to_shot(gx, gy)
 
-    async def _decide(self, questions, *, text: str, images=()) -> list | None:
+    async def _decide(self, questions: Any, *, text: str, images: Any = ()) -> list[Any] | None:
         if self.decider is None:
             return None
         t0 = time.perf_counter()
@@ -449,7 +451,7 @@ class Brain:
         if moves_focus(cmd):
             self._focus = None
 
-    def _refuse(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> None:
+    def _refuse(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task[Any] | None) -> None:
         self._not_run(cmd)
         if assessment is not None:
             assessment.cancel()
@@ -485,7 +487,7 @@ class Brain:
         self._log("guide_refused", line=cmd.raw)
         self._finish_timing(timing)
 
-    def refuses_draw(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> bool:
+    def refuses_draw(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task[Any] | None) -> bool:
         """Check a draw line once (capability and limits). True: refused here,
         with feedback for the model; the run goes on (a drawing is not an action)."""
         if cmd.verb not in draw.ALL_DRAW_VERBS:
@@ -506,7 +508,7 @@ class Brain:
         self._finish_timing(timing)
         return True
 
-    def skips_past_stroke_limit(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> bool:
+    def skips_past_stroke_limit(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task[Any] | None) -> bool:
         """Count a line against this turn's mouse-drawing limits, once, in
         command order. True: it went past a limit, or an earlier line did, so
         it is skipped. A drawing is otherwise bounded only by the model's
@@ -583,7 +585,7 @@ class Brain:
         if line not in self.feedback:
             self.feedback.append(line)
 
-    def _hit(self, x: int, y: int) -> dict | None:
+    def _hit(self, x: int, y: int) -> dict[str, Any] | None:
         """The smallest element of this turn's table under a point, or None."""
         table = self.table
         if table is None:
@@ -604,7 +606,7 @@ class Brain:
         el = self._hit(cmd.args["x"], cmd.args["y"])
         return element_describe(el) if el else ""
 
-    def client_focus(self) -> dict | None:
+    def client_focus(self) -> dict[str, Any] | None:
         """The element with keyboard focus as the client last reported it
         (client.state `ax_focus`), as an element dict; None here."""
         return None
@@ -614,7 +616,7 @@ class Brain:
         reports from the client no longer count."""
         self._focus_moved_t = time.monotonic()
 
-    def _focused(self) -> list[dict]:
+    def _focused(self) -> list[dict[str, Any]]:
         """What Space or Return would press: the brain's planned focus and,
         unless a line planned since may have moved focus, the client's report
         when it is newer than the last line that did. Both are checked: a
@@ -626,7 +628,7 @@ class Brain:
             out.append(f)
         return out
 
-    def _plan(self, cmd: Command) -> dict:
+    def _plan(self, cmd: Command) -> dict[str, Any]:
         """What the safety gate needs about where a line lands, as
         `gate.assess` keywords. Call once per command in command order: it
         also advances the planned pointer, keyboard focus and held keys,
@@ -644,7 +646,7 @@ class Brain:
         then `press return` is checked as Cmd+Return."""
         v, a = cmd.verb, cmd.args
         held = frozenset(self._planned_held)
-        out: list[dict | None] = []
+        out: list[dict[str, Any] | None] = []
         focus_key = (v == "press" and bool(set(a["keys"]) & FOCUS_KEYS)) or (v == "hold" and a.get("key") in FOCUS_KEYS)
         if v in ("click", "double") and "x" in a:
             out.append(self._hit(a["x"], a["y"]))
@@ -756,7 +758,7 @@ class Brain:
                 timing.turn, timing.index, f"{c.raw}  [release where pressed]", timing.frame_t, now, now, now, now
             )
             self._moving_back = c is back  # stays set if the move stalls and is cancelled
-            await self._dispatch(c, t, frame, done)
+            await self._dispatch(c, t, frame, done)  # type: ignore[arg-type]
             self._moving_back = False
             ran = (
                 self.timings
@@ -853,8 +855,8 @@ class Brain:
         cmd: Command,
         timing: ActionTiming,
         frame: Frame,
-        assessment: asyncio.Task | None = None,
-        plan: dict | None = None,
+        assessment: asyncio.Task[Any] | None = None,
+        plan: dict[str, Any] | None = None,
     ) -> None:
         """Gate and run one line. `plan` is the `_plan(cmd)` the caller made
         for `assessment`; a fast line checked again gets the same keywords."""
@@ -1243,10 +1245,10 @@ class Brain:
             guide=self.cfg.guide,
             app_notes=self.app_notes.for_app(self.notes_app()) if self.app_notes else None,
         )
-        context = build_context(**parts)
+        context = build_context(**parts)  # type: ignore[arg-type]
         # Private hints (the user's memory) and per-app notes reach the model but never the run log.
         logged = build_context(
-            **{**parts, "hints": [h for h in self.hints if h not in self.private_hints], "app_notes": None}
+            **{**parts, "hints": [h for h in self.hints if h not in self.private_hints], "app_notes": None}  # type: ignore[arg-type]
         )
         self.feedback = []
         images = list(frames) + self.extra_images
@@ -1278,9 +1280,9 @@ class Brain:
         )
 
         parser = LineParser(width=frame.width, height=frame.height, space=self.space, elements=table if table else None)
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue[Any] = asyncio.Queue()
         n_cmds = 0
-        watchers: list[asyncio.Task] = []
+        watchers: list[asyncio.Task[Any]] = []
 
         async def dispatcher() -> None:
             while True:
@@ -1313,7 +1315,7 @@ class Brain:
 
         done_queued = False
 
-        def handle(parsed: list, now: float, ls: float | None) -> None:
+        def handle(parsed: list[Any], now: float, ls: float | None) -> None:
             nonlocal n_cmds, done_queued
             pt = getattr(self.provider, "timing", None)
             headers_t = _mono_to_session(self.clock, getattr(pt, "headers_at", None))
@@ -1498,7 +1500,7 @@ class Brain:
             return True
         if len(rect) != 4:
             return False
-        return rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height
+        return bool(rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height)
 
     async def _settle(self) -> bool:
         """Wait (bounded) until the screen shows a reaction to our last action.
@@ -1606,7 +1608,7 @@ class Brain:
         if not answers or answers[0].probability is None:
             return None
         self.print(f"early step_done p={answers[0].probability:.2f} ({answers[0].latency_ms:.0f} ms)")
-        return answers[0].probability
+        return float(answers[0].probability)
 
     async def _verify_done(self, summary: str) -> float | None:
         # The caller settled: the done turn may have acted, judge the frame that shows it.
@@ -1625,7 +1627,7 @@ class Brain:
         )
         if not answers or answers[0].probability is None:
             return None
-        p = answers[0].probability
+        p = float(answers[0].probability)
         self.print(f"step_done p={p:.2f} ({answers[0].backend}, {answers[0].latency_ms:.0f} ms)")
         return p
 
@@ -1711,7 +1713,8 @@ class Brain:
                     turn_task.cancel()
                     await asyncio.gather(turn_task, return_exceptions=True)
                     raise
-                if p is not None and p >= self.cfg.early_done_threshold:
+                threshold = self.cfg.early_done_threshold
+                if p is not None and threshold is not None and p >= threshold:
                     turn_task.cancel()
                     await asyncio.gather(turn_task, return_exceptions=True)
                     self._hold = None
@@ -1720,7 +1723,8 @@ class Brain:
                     result.summary = f"verified complete by step_done (p={p:.2f}) without another planner turn"
                     turn -= 1  # that planner turn was abandoned before it acted
                     break
-                self._hold.set()
+                if self._hold is not None:
+                    self._hold.set()
                 self._hold = None
             try:
                 n, stopped = await turn_task

@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-MODULE = "vendored.brain.loop"
+MODULE = "drishti.brain.loop"
 
 brain = importlib.import_module(MODULE)
 

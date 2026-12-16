@@ -25,7 +25,7 @@ from drishti.engine.decide import Decision, parse
 from drishti.engine.gate import Frame as OurFrame
 from drishti.engine.loop import EngineLoop, Outcome
 
-vendored_brain = pytest.importorskip("vendored.brain.loop")
+vendored_brain = pytest.importorskip("drishti.brain.loop")
 from drishti.act.events import HeldState  # noqa: E402
 from drishti.act.executor import ExecResult  # noqa: E402
 from vendored.clock import SessionClock  # noqa: E402

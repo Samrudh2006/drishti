@@ -27,7 +27,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
-from vendored.brain.loop import BrainConfig
+from drishti.brain.loop import BrainConfig
 from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety

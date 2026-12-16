@@ -725,7 +725,7 @@ def watch_user_input(brain: Any, executor: Any, loop: Any) -> Any:
 async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from .act.backend import make_input_backend
     from .act.executor import Executor
-    from vendored.brain import Brain, BrainConfig, Printer, timing_table
+    from drishti.brain import Brain, BrainConfig, Printer, timing_table
     from vendored.capture.backends import make_backend
     from vendored.capture.capturer import Capturer
     from vendored.capture.displays import cursor_position, pick_display
@@ -1087,7 +1087,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 # ---------------------------------------------------------------------- replay
 def cmd_replay(args: argparse.Namespace) -> int:
-    from vendored.brain import timing_table
+    from drishti.brain import timing_table
     from vendored.clock import ActionTiming
     from vendored.telemetry import RunRecordError, iter_run
 

@@ -8,7 +8,7 @@ import pytest
 
 from drishti.engine.session import SessionOurBrain
 
-vendored_brain = pytest.importorskip("vendored.brain.loop")
+vendored_brain = pytest.importorskip("drishti.brain.loop")
 from drishti.engine.safety import SafetyGate  # noqa: E402
 from vendored.safety.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402

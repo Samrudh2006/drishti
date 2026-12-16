@@ -17,7 +17,7 @@ from typing import Any
 
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
-from vendored.brain.loop import STOPPED_BEFORE_SEND
+from drishti.brain.loop import STOPPED_BEFORE_SEND
 from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
 from . import bridge
