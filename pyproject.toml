@@ -163,6 +163,10 @@ source = ["drishti"]
 branch = true
 
 [tool.coverage.report]
+# bench_live measures a real provider against a real desktop by design; the suite
+# cannot execute it and scripts/benchmark_real.py is its harness. It is a
+# measurement tool, not product code.
+omit = ["src/drishti/bench_live.py"]
 precision = 2
 show_missing = false
 skip_covered = true

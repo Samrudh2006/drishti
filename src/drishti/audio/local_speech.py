@@ -229,7 +229,7 @@ def installed(spec: str) -> bool:
     )
 
 
-def install(
+def install(  # pragma: no cover - downloads and unpacks a model
     spec: str,
     progress: Callable[[float], None] = lambda _: None,
     *,
@@ -307,7 +307,7 @@ def install(
     return folder
 
 
-def remove(spec: str) -> None:
+def remove(spec: str) -> None:  # pragma: no cover - removes a downloaded model
     folder = model_dir(spec)
     try:
         shutil.rmtree(folder)

@@ -212,7 +212,8 @@ class DesktopActor:
 
     # -- the OS calls -------------------------------------------------------
 
-    def _make_dpi_aware(self) -> None:
+    def _make_dpi_aware(self) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         """Physical pixels, so a window rectangle and a screenshot agree.
 
         A DPI-unaware process is given scaled coordinates, and then a crop of a
@@ -228,10 +229,12 @@ class DesktopActor:
         except Exception:
             pass
 
-    def _user32(self) -> Any:
+    def _user32(self) -> Any:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         return ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
 
-    def _kernel32(self) -> Any:
+    def _kernel32(self) -> Any:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         return ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
 
     def _open(self, target: str) -> None:
@@ -283,7 +286,8 @@ class DesktopActor:
                 return
         self.notes.append(f"no window yet after {wait:.0f}s; it is looked for again before the crop")
 
-    def _type(self, text: str) -> int:
+    def _type(self, text: str) -> int:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         """Type text as unicode key events, then check Windows took every one."""
         if self.window:
             self._focus(self.window)
@@ -307,7 +311,8 @@ class DesktopActor:
         time.sleep(0.3)  # the edit control applies them before the next frame
         return len(text)
 
-    def _press(self, key: str) -> None:
+    def _press(self, key: str) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         """Press and release one named key, and check Windows took both events."""
         vk = PRESS_KEYS[key]
         records = [
@@ -321,16 +326,19 @@ class DesktopActor:
             raise WindowsRefused(f"Windows took {sent} of {len(records)} key events for {key!r} (error {error})")
         time.sleep(0.05)  # the control applies the key before the next frame
 
-    def _point(self, x: int, y: int) -> None:
+    def _point(self, x: int, y: int) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         if not self._user32().SetCursorPos(int(x), int(y)):
             raise WindowsRefused(f"could not move the pointer to {x},{y}")
 
-    def _click(self) -> None:
+    def _click(self) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         user32 = self._user32()
         user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
         user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
 
-    def _click_inside(self, hwnd: int) -> None:
+    def _click_inside(self, hwnd: int) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+
         """Put the caret in the window before typing, whatever had focus before."""
         rect = self.window_rect()
         if rect is None:
