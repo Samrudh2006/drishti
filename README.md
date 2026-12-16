@@ -1,8 +1,21 @@
-# Drishti
+<p align="center">
+  <img src="docs/images/drishti-mark.svg" alt="Drishti" width="110">
+</p>
 
-A voice and screen agent for Windows, built Telugu-first.
+<h1 align="center">Drishti</h1>
 
-![Drishti](docs/images/drishti-banner-1600x900.png)
+<p align="center">A voice and screen agent for Windows, built Telugu-first.</p>
+
+<p align="center">
+  <b>it sees. it does.</b><br>
+  చూస్తుంది. చేస్తుంది.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-black.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-black.svg" alt="Python 3.11 and 3.12">
+  <img src="https://img.shields.io/badge/Platform-Windows-black.svg" alt="Windows">
+</p>
 
 You talk or type. It sees the screen, clicks, types and navigates. When the answer is a file rather than an app state, it builds the file instead of driving an app to make one.
 
@@ -27,8 +40,6 @@ winget install -e --id Ollama.Ollama
 Start Ollama once so the service exists. Then double-click `install.bat`. It creates `.venv`, installs Drishti and the vendored engine, adds faster-whisper, downloads the Windows client MSI at v0.2.0 and checks its SHA-256 against the published hash before installing it, and finishes by running `drishti doctor`. No Rust toolchain is needed on the machine.
 
 `drishti doctor` is the first thing to read if something is missing. It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap.
-
-`drishti first-run` goes further: it sorts every piece the client needs into present, installable, or a step for you, and `drishti first-run --fix` runs the installs it is allowed to run, once each, and tells you what is left to do by hand.
 
 ## Run
 
@@ -76,10 +87,6 @@ Check the machine and see what is loaded:
 | `drishti indicator` | walk the floating pill through its states |
 | `drishti elements` | render the numbered element vocabulary from a dumped tree |
 | `drishti capture-probe` | report which rung of the capture ladder works, optionally grabbing one frame |
-| `drishti first-run` | every piece the client needs: present, installable, or a step for you |
-| `drishti first-run --fix` | the same check, and it runs the installs it is allowed to run, once each |
-| `drishti live --check` | the six pieces the loop needs on this machine, and why each one is missing |
-| `drishti live --script "..."` | a dry run of the loop from a transcript, which cannot act |
 | `drishti serve` | the brain on its own, when you want it in a terminal |
 
 ## Status
@@ -96,18 +103,15 @@ Counted in the tree at `drishti-win-20261216-3a1c1a17`: 390 test functions acros
 | Continuous frames: ring buffer, changed frames, wait for a change | `tests/test_frame_stream.py` |
 | Changed rectangle, and the rule for a small change | `tests/test_changed_rect.py` |
 | File building: pptx, docx, png, gif, md, csv, mp4 through ffmpeg | `tests/test_deliver.py` |
-| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `elements`, `capture-probe`, `live` | `tests/test_cli.py`, `tests/test_live_cli.py` |
+| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `elements`, `capture-probe` | `tests/test_cli.py` |
 | Speech backends behind one interface: whisper, sherpa, command | `tests/test_pluggable.py` |
 | Streaming speech: voice activity detection, partials, finals | `tests/test_voice_stream.py` |
 | Free-model list, with paid models refused | `tests/test_free_models.py` |
 | Skills: folder format, loader, matcher, fixed steps | `tests/test_skills.py` |
-| Skills wired into `do`: a matching skill with a recording replays its steps, and the model is asked only at a gap | `tests/test_skillrun.py`, `tests/test_record.py` |
 | Record and replay: recording format, replay engine, asking at a gap | `tests/test_record.py` |
-| Recorder: a session becomes a recording of named elements, resolved through the DOM or UIA at the moment of the click, with a point only as a flagged last resort | `tests/test_record.py`, `tests/test_recorder.py` |
 | Pixel to absolute mapping, key combos, UTF-16 typing units | `tests/test_geometry.py` |
 | Element vocabulary: roles, names, boxes, numbered for the model | `tests/test_structure_elements.py` |
 | UI Automation reader, against fake controls | `tests/test_structure_uia.py` |
-| Browser resolver: a Chromium page read as the element vocabulary, clicked and typed through CDP without focusing its window | `tests/test_browser_cdp.py`, which launches real headless Chrome; attaching to an already-running browser is the part not exercised |
 | Capture ladder: which rung to try, what to do when one fails | `tests/test_capture_ladder.py` |
 | Capture probe, over injected DLLs | `tests/test_capture_probe.py` |
 | The pill's state model: hold, listen, confirm, plan, stopped, error | `tests/test_pill.py` |
@@ -124,12 +128,13 @@ Counted in the tree at `drishti-win-20261216-3a1c1a17`: 390 test functions acros
 | The pill as a window on screen | `tests/test_pill.py` covers the state model only | rendering, and the six phases on a real display |
 | Changed rectangle sent by the Windows client | `patches/windows-changed-rect/` | it has not been compiled |
 | Vendored client end to end: MSI install, handshake, capture, clicks | none | everything |
-| The hold chord's keyboard hook | `tests/test_hotkey.py` covers the chord logic only | that Windows delivers the events, and that the hook never swallows a key |
 | PyInstaller build and the frozen `drishti doctor` | `packaging/drishti.spec` | the build itself |
 
 **Not written.** Named here so nobody goes looking.
 
-- The app HTTP adapters, and the pixel fallback as a resolver of its own. The UIA resolver and the DOM over CDP resolver are written; the other two are design only, in `docs/STRUCTURE-AND-SKILLS.md`.
+- The DOM over CDP resolver and the app HTTP adapters. The UIA resolver is written; the other two are design only, in `docs/STRUCTURE-AND-SKILLS.md`.
+- The recorder's input hook and its selector resolution. The recording format and the replay engine exist; nothing captures events yet.
+- Skills wired into `do`. Match and replay are separate commands.
 - Telugu speech recognition. See [Speech and Telugu](#speech-and-telugu).
 - Our own client as the default. It is built piece by piece beside the vendored one, in the order set out in `docs/OWN-WINDOWS-CLIENT.md`.
 - A signed installer, and any code signing.
@@ -254,8 +259,8 @@ MIT. See `LICENSE`. The vendored engine keeps its own licence in `LICENSE-freefa
 1. First run on the Windows laptop: `install.bat`, `run.bat` in dry-run, `drishti doctor`. This is the only step that proves the application, and it comes before anything else on this list.
 2. Measure capture and encode on that hardware with `drishti capture-probe`, then choose the capture rung from the numbers rather than from the docstrings.
 3. Send the changed rectangle from the client, so the brain can tell a blinking cursor from a dialog.
-4. The app HTTP adapters, so a click can name an object in an app that publishes one.
-5. The recorder's input hook on Windows: the resolution is written and tested, capturing the user's events is not.
-6. A small library of skills for the jobs he actually repeats, recorded on his own machine once the input hook exists.
+4. The DOM over CDP resolver, then the app HTTP adapters, so a click can name an element in a browser too.
+5. The recorder's input hook, so a recording names elements instead of points.
+6. Skills wired into `do`: match, replay, and ask the model only at a gap.
 7. Our own client as the default, after running it beside the vendored one on the same three tasks.
 8. Telugu recognition through the `command` backend, then a streaming path that switches language per utterance.
