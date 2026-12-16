@@ -383,6 +383,33 @@ class SessionOurBrain(OurBrain):
 
     # -- the client's view --------------------------------------------------
 
+    def client_focus(self) -> dict[str, Any] | None:
+        """The element the client last reported as focused, as an element dict.
+
+        `client.state` carries `ax_focus` as {role, title, context?}. The safety gate
+        reads it for a line that does not name an element - a `type` or a `press`
+        goes to whatever has focus, so this is what says whether that is a search box
+        or a Delete button. None when the client has not reported one.
+        """
+        session = getattr(self.executor, "s", None)
+        state = getattr(session, "state", None)
+        if not isinstance(state, dict):
+            return None
+        focus = state.get("ax_focus")
+        if not isinstance(focus, dict):
+            return None
+        role = focus.get("role")
+        if not isinstance(role, str) or not role.strip():
+            return None
+        element: dict[str, Any] = {"role": role.strip()[:64]}
+        title = focus.get("title")
+        if isinstance(title, str) and title.strip():
+            element["title"] = title.strip()[:200]
+        context = focus.get("context")
+        if isinstance(context, str) and context.strip():
+            element["context"] = context.strip()[:200]
+        return element
+
     def frontmost_app(self) -> str | None:
         """The app the client last reported in front, or None before it reports."""
         session = getattr(self.executor, "s", None)
@@ -428,11 +455,36 @@ class SessionOurBrain(OurBrain):
         check = getattr(self.gate, "check", None)
         if check is None:
             return None
-        verdict = _await_sync(lambda: check(command, frame))
+        # The client's report of what has keyboard focus is the only evidence that a
+        # line not naming an element is safe: a `type` into the box he is looking at
+        # is not the same as a `type` that lands on a Delete button.
+        focused = self.client_focus()
+        targets = [focused] if focused else []
+        if self._gate_takes_evidence():
+            verdict = _await_sync(lambda: check(command, frame, targets=targets))
+        else:
+            # A gate that does not take the evidence - the vendored one, when the
+            # engine is pointed at it - must still be called the way it expects.
+            verdict = _await_sync(lambda: check(command, frame))
         action = getattr(verdict, "action", "allow")
         if action == "allow":
             return None
         return str(getattr(verdict, "reason", "") or f"the safety gate said {action}")
+
+    def _gate_takes_evidence(self) -> bool:
+        """Whether this gate's `check` accepts the caller's evidence about focus."""
+        cached = getattr(self, "_gate_evidence", None)
+        if cached is None:
+            import inspect
+
+            check = getattr(self.gate, "check", None)
+            try:
+                params = inspect.signature(check).parameters if check is not None else {}
+            except (TypeError, ValueError):  # pragma: no cover - a builtin or a stub
+                params = {}
+            cached = "targets" in params
+            self._gate_evidence = cached
+        return bool(cached)
 
     def _wire(self) -> Wire:
         if self.wire is None:

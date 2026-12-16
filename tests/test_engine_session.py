@@ -259,7 +259,7 @@ def test_the_safety_gate_is_asked_before_a_line_is_posted() -> None:
         def __init__(self) -> None:
             self.asked: list[str] = []
 
-        async def check(self, command, frame):  # type: ignore[no-untyped-def]
+        async def check(self, command, frame, **evidence):  # type: ignore[no-untyped-def]
             from drishti.engine.safety import Verdict
 
             self.asked.append(command.raw)
@@ -277,7 +277,7 @@ def test_the_safety_gate_is_asked_before_a_line_is_posted() -> None:
 
 def test_a_gate_that_allows_lets_the_line_through() -> None:
     class Allowing:
-        async def check(self, command, frame):  # type: ignore[no-untyped-def]
+        async def check(self, command, frame, **evidence):  # type: ignore[no-untyped-def]
             from drishti.engine.safety import Verdict
 
             return Verdict("allow", "nothing risky", risk=0.1)
@@ -316,3 +316,52 @@ def test_with_no_window_reported_the_artifact_route_is_consulted(monkeypatch) ->
     assert built.frontmost_app() is None
     assert asyncio.run(built.direct_artifact("type release notes, first draft")) is None
     assert asked == ["type release notes, first draft"]
+
+
+def test_the_focused_element_the_client_reported_reaches_the_gate() -> None:
+    """A `type` that names no element goes where the focus is, so the gate needs it.
+
+    Without this the gate has no evidence about a plain `type` and asks the user to
+    confirm safe typing into the box he is already looking at.
+    """
+    built, _sink = brain([["say done"]], FakeSession(frontmost="notepad"))
+    built.executor.s.state["ax_focus"] = {"role": "textfield", "title": "Search"}
+    focus = built.client_focus()
+    assert focus == {"role": "textfield", "title": "Search"}
+
+
+def test_no_report_means_no_focus_rather_than_a_guess() -> None:
+    built, _sink = brain([["say done"]], FakeSession(frontmost=None))
+    assert built.client_focus() is None
+    built.executor.s.state["ax_focus"] = {"role": "", "title": "Search"}
+    assert built.client_focus() is None  # a role is the minimum a report must carry
+
+
+def test_safe_typing_into_the_reported_field_does_not_ask() -> None:
+    """The whole point: the gate consumes the focus evidence instead of asking."""
+    from drishti.engine.commands import Command
+
+    built, _sink = brain([["say done"]], FakeSession(frontmost="notepad"))
+    built.executor.s.state["ax_focus"] = {"role": "textfield", "title": "Search"}
+    line = Command(verb="type", args={"text": "jev"}, raw='type "jev"')
+    frame = built.ring.newest()
+    assert built._gate(line, frame) is None
+    # The evidence is what changes the question: the decider now sees what the line
+    # types into. Before this it saw a bare `type "jev"` and had no way to tell a
+    # search box from a Delete button, which is why it asked.
+    seen: list[str] = []
+
+    class Recorder:
+        name = "recorder"
+        text_only = False
+
+        async def decide(self, questions: list, text: str = "", images: list | None = None) -> list:
+            seen.append(text)
+            return [type("A", (), {"name": questions[0].name, "score": 0})()]
+
+    built.gate.decider = Recorder()
+    built.gate.levels = 5
+    asyncio.run(built.gate.check(line, frame, targets=[{"role": "textfield", "title": "Search"}]))
+    assert seen and "Search" in seen[-1]
+    asyncio.run(built.gate.check(line, frame, targets=[]))
+    assert "Search" not in seen[-1]
