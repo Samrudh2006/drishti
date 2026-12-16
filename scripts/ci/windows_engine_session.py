@@ -457,8 +457,11 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     for utterance in spec["utterances"]:
         seen_before = len(harness.result.tasks)
         await harness.say(utterance)
+        # Three minutes, not one: this frame now covers a plan, a person's go and
+        # then the line. A human decision is legitimately slower than a model turn,
+        # and a shorter wait would only make the frame flaky rather than faster.
         await pump_and_answer(
-            harness, seen, 60.0, lambda res, before=seen_before: len(res.tasks) > before and settled(res)
+            harness, seen, 180.0, lambda res, before=seen_before: len(res.tasks) > before and settled(res)
         )
     result = harness.result
     # One more frame after the task, at full resolution: this is the one that
