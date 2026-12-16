@@ -50,3 +50,29 @@ def test_a_finished_task_ticks_every_step_including_the_closing_done() -> None:
     f = feed()
     f.finished(ok=True)
     assert [s.state for s in f.model.steps] == ["done", "failed", "done", "done"]
+
+
+def test_the_brand_marks_are_shipped_with_the_pill() -> None:
+    """The pill's marks are package data, and the built app carries them too."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    marks = root / "src" / "drishti" / "pill" / "marks"
+    for name in ("confirm", "plan", "error"):
+        for size in (14, 28):
+            assert (marks / f"{name}-{size}.png").exists(), (name, size)
+    spec = (root / "packaging" / "drishti.spec").read_text(encoding="utf-8")
+    assert "drishti/pill/marks" in spec, "the spec must ship the pill's marks"
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"drishti.pill"' in pyproject and "marks/*.png" in pyproject
+
+
+def test_a_stopped_row_carries_its_reason_on_its_own_line() -> None:
+    f = feed()
+    f.failed("nothing reached the client")
+    img = draw.render_scaled(f.model, 2.0)
+    # The reason is drawn under the failed row, so the panel is taller than the
+    # same list without one.
+    plain = feed()
+    plain.model.steps[1].reason = ""
+    assert img.height > draw.render_scaled(plain.model, 2.0).height

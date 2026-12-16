@@ -138,7 +138,10 @@ class PillTheme:
         from .model import PillModel as Model
 
         if isinstance(model, Model) and model.phase == "plan":
-            return self.plan_height(len(model.steps), queued=len(model.queue))
+            # A stopped row carries its reason on a second line, so it is taller.
+            shown = model.steps[: self.max_steps]
+            extra = sum(14 for step in shown if step.state == "failed" and step.reason)
+            return self.plan_height(len(model.steps), queued=len(model.queue)) + extra
         return self.height
 
     def plan_height(self, step_count: int, queued: int = 0) -> int:

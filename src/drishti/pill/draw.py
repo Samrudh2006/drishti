@@ -333,31 +333,35 @@ def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, l
     time_w = 60 * scale
     text_left = left + 22 * scale
     text_right = right_edge - time_w - 8 * scale
-    top = 76 * scale
+    y = 76 * scale + 12 * scale
     shown = model.steps[: theme.max_steps]
-    for index, step in enumerate(shown):
-        y = top + index * 24 * scale + 12 * scale
+    for step in shown:
         dim = step.state == "pending"
         row_colour = theme.text_dim if dim else (theme.stop_hover if step.state == "failed" else theme.text)
         _draw_row_marker(draw, step.state, left + 7 * scale, y, scale, theme)
-        words = step.text if not (step.state == "failed" and step.reason) else f"{step.text} - {step.reason}"
-        draw.text((text_left, y), fit_text(draw, words, small, text_right - text_left), font=small, fill=row_colour, anchor="lm")
-        if step.state in ("done", "failed") and step.took is not None:
-            cell = _took(step.took)
+        draw.text((text_left, y), fit_text(draw, step.text, small, text_right - text_left), font=small, fill=row_colour, anchor="lm")
+        # The timing column: how long a finished step took, a countdown on the one
+        # about to act, and nothing on a step that never ran. A failed step has no
+        # duration worth printing, and 0.0 s reads as a measurement of nothing.
+        if step.state == "done" and step.took is not None:
+            draw.text((right_edge, y), _took(step.took), font=small, fill=theme.text_dim, anchor="rm")
         elif step.state == "running" and step.due_at is not None:
-            cell = f"in {max(0, int(round(step.due_at - now)))} s"
-        else:
-            cell = ""
-        if cell:
-            draw.text((right_edge, y), cell, font=small, fill=theme.text_dim, anchor="rm")
+            draw.text((right_edge, y), f"in {max(0, int(round(step.due_at - now)))} s", font=small, fill=theme.text_dim, anchor="rm")
+        if step.state == "failed" and step.reason:
+            # The reason is the one thing a person needs when something stopped, so
+            # it gets its own line under the row rather than being cut off in the
+            # middle of a word in the row's own width.
+            y += 14 * scale
+            draw.text(
+                (text_left, y),
+                fit_text(draw, step.reason, small, right_edge - text_left),
+                font=small,
+                fill=theme.text_dim,
+                anchor="lm",
+            )
+        y += 24 * scale
     if len(model.steps) > len(shown):
-        draw.text(
-            (left, top + len(shown) * 24 * scale + 12 * scale),
-            f"+{len(model.steps) - len(shown)} more",
-            font=small,
-            fill=theme.text_dim,
-            anchor="lm",
-        )
+        draw.text((left, y), f"+{len(model.steps) - len(shown)} more", font=small, fill=theme.text_dim, anchor="lm")
 
 
 def render(model: PillModel, theme: PillTheme | None = None, at: float | None = None) -> Image.Image:
