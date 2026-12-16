@@ -38,33 +38,37 @@ jobs:
           $size = (Get-Item dist/drishti-client.exe).Length
           Write-Host "drishti-client.exe is $size bytes"
           if ($size -lt 1MB) { throw "the exe is too small to be a packaged client" }
-      - name: start a brain on loopback
+      - name: a brain on loopback, then the packaged client connects and exits cleanly
         shell: pwsh
         run: |
+          # The brain is started in this step, not an earlier one: a process started
+          # in a previous step is gone by the time the next step runs, which is what
+          # "WinError 1225, the remote computer refused" was telling us.
           $port = 8791
-          Start-Process -FilePath python -ArgumentList "-m","drishti.cli","serve","--port","$port" -RedirectStandardOutput brain.log -RedirectStandardError brain.err -NoNewWindow
+          $brain = Start-Process -FilePath python -ArgumentList "-m","drishti.cli","serve","--port","$port" `
+                     -RedirectStandardOutput brain.log -RedirectStandardError brain.err -NoNewWindow -PassThru
           $deadline = (Get-Date).AddSeconds(60)
           while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 1
-            if ((Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet)) { Write-Host "brain listening"; break }
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) { Write-Host "brain listening"; break }
           }
           if (-not (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet)) {
             Get-Content brain.err -ErrorAction SilentlyContinue
+            Get-Content brain.log -ErrorAction SilentlyContinue
             throw "the brain never listened on $port"
           }
-      - name: the packaged client connects and exits cleanly
-        shell: pwsh
-        run: |
+          if ($brain.HasExited) {
+            Get-Content brain.log -ErrorAction SilentlyContinue
+            throw "the brain exited after it started listening, code $($brain.ExitCode)"
+          }
+
           # The exe is a windowed program. PowerShell does not wait for one and
-          # leaves $LASTEXITCODE null, which made this step throw "self-test
-          # exited " with nothing after it. Worse, when the exe did hang, the
-          # step sat until the job's twenty-minute timeout with nothing to read.
-          # WaitForExit with a deadline, then kill, then always print the logs.
+          # leaves $LASTEXITCODE null, so Start-Process with a deadline is the wait.
           $out = "client.out"
           $err = "client.err"
           Remove-Item $out, $err -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
-                 -ArgumentList "--self-test", "--url", "ws://127.0.0.1:8791/v1/session" `
+                 -ArgumentList "--self-test", "--url", "ws://127.0.0.1:$port/v1/session" `
                  -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
           $finished = $p.WaitForExit(90000)
           if (-not $finished) {
@@ -77,10 +81,12 @@ jobs:
           }
           Write-Host "--- client.out / client.err ---"
           Write-Host $text
+          if ($brain.HasExited) { Write-Host "the brain exited during the self-test"; Get-Content brain.log -ErrorAction SilentlyContinue }
           if (-not $finished) { throw "the self-test did not finish within 90 seconds" }
           Write-Host "the exe exited $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
+          try { $brain.Kill() } catch { }
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
