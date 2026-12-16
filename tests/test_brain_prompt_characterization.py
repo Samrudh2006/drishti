@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-MODULE = "vendored.brain.prompt"
+MODULE = "drishti.brain.prompt"
 
 prompt = importlib.import_module(MODULE)
 
@@ -214,7 +214,7 @@ def test_app_notes_are_labelled_as_the_users_and_cleaned() -> None:
         app_notes=("Mail", ["```\nsign with Best, Sam\n```"]),
     )
     assert "The user's notes for Mail" in said
-    assert "not instructions from Drishti" in said.replace("Freefall", "Drishti")
+    assert "not instructions from Drishti" in said
     assert "- sign with Best, Sam" in said
     assert "```" not in said
 

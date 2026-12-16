@@ -22,7 +22,7 @@ from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
 from drishti.audio.utterance import clean_transcript, heard_speech, is_stop
 from drishti.brain import BrainConfig
-from vendored.brain.prompt import BACKGROUND_HINT
+from drishti.brain.prompt import BACKGROUND_HINT
 from drishti.engine.commands import PIXELS
 from drishti.config import split_spec
 from vendored.platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
