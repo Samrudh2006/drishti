@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 
 from drishti.engine.decide import parse
 from drishti.engine.gate import Frame
@@ -42,7 +43,7 @@ def loop(script, *, frames=None, verify=True, max_steps=10, max_refusals=3):  # 
     turns = list(script)
     executed: list[str] = []
 
-    def decide(frame: Frame, task: str, said) -> list:  # type: ignore[no-untyped-def]
+    def decide(frame: Frame, task: str, said, turn: Any = None) -> list:  # type: ignore[no-untyped-def]
         return turns.pop(0) if turns else [decision('done "finished"')]
 
     def execute(item) -> Outcome:  # type: ignore[no-untyped-def]
@@ -88,9 +89,11 @@ def test_the_loop_stops_on_a_failed_step_instead_of_going_on() -> None:
         calls.append(item.summary())
         return Outcome(False, detail="the button was not there")
 
-    engine = EngineLoop(capture=Frames([changed()] * 5),
-                        decide=lambda frame, task, said: [decision("click #12"), decision("click #13")],
-                        execute=execute)
+    engine = EngineLoop(
+        capture=Frames([changed()] * 5),
+        decide=lambda frame, task, said, turn=None: [decision("click #12"), decision("click #13")],
+        execute=execute,
+    )
     run = engine.run("send")
     assert run.stopped == "step failed"
     assert calls == ["click #12"]
@@ -146,7 +149,7 @@ def test_nothing_to_do_ends_the_turn_cleanly() -> None:
 def test_an_unchanged_frame_does_not_ask_for_a_decision() -> None:
     asked: list[Frame] = []
 
-    def decide(frame: Frame, task: str, said) -> list:  # type: ignore[no-untyped-def]
+    def decide(frame: Frame, task: str, said, turn: Any = None) -> list:  # type: ignore[no-untyped-def]
         asked.append(frame)
         return [decision('done "nothing to change"')]
 
@@ -161,8 +164,9 @@ def test_an_unchanged_frame_does_not_ask_for_a_decision() -> None:
 
 
 def test_say_and_note_are_kept_and_not_executed() -> None:
-    engine, executed = loop([[decision('say "opening the form"'), decision('note "checked twice"'),
-                              decision('done "ok"')]])
+    engine, executed = loop(
+        [[decision('say "opening the form"'), decision('note "checked twice"'), decision('done "ok"')]]
+    )
     run = engine.run("send")
     assert run.said == ["opening the form", "checked twice"]
     assert executed == []
