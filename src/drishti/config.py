@@ -83,22 +83,17 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     "whisper-local": "http://127.0.0.1:8178/v1",
 }
 
-DRISHTI_ENVS = {
-    "DRISHTI_POINTER": "pointer",
-    "DRISHTI_DEXTER_URL": "dexter_url",
-    "DRISHTI_POINTER_GUARD_BOX": "pointer_guard_box",
-    "DRISHTI_DEXTER_ALLOW_CLEARTEXT": "dexter_allow_cleartext",
-    # Drishti: the priming words for mixed-language speech, and the language to
-    # pin when the user wants one. Both empty by default.
-    "DRISHTI_STT_PROMPT": "stt_prompt",
-    "DRISHTI_STT_LANGUAGE": "stt_language",
-}
 
 CWD_CONFIG = Path("vendored.toml")
-CONFIG_PATHS = [
-    Path.home() / ".config" / "drishti" / "config.toml",
-    CWD_CONFIG,
-]
+
+
+def config_paths() -> list[Path]:
+    """The user's config file, then one that may ride along with a repo.
+
+    The user's file lives where this platform keeps it, and DRISHTI_HOME moves
+    it, the same as it moves the rest of Drishti's own files.
+    """
+    return [config_dir() / "config.toml", CWD_CONFIG]
 # A config file in the working directory can ride along with a cloned repo.
 # It may not reroute API traffic, screen frames or voice (provider, stt,
 # live_provider, grounder, decider), pick which env vars are
@@ -414,6 +409,10 @@ def _checked_ollama(value: Any) -> dict[str, Any]:
 
 def _apply(cfg: Config, data: dict[str, Any]) -> None:
     names = {f.name for f in fields(cfg)}
+    tables = {"keys", "base_urls", "ollama"}
+    unknown = sorted({str(k).replace("-", "_") for k in data} - names - tables)
+    if unknown:
+        raise ValueError(f"config has unknown keys: {', '.join(unknown)}")
     for key, value in data.items():
         key = key.replace("-", "_")
         if key in ("keys", "base_urls"):
@@ -430,13 +429,34 @@ def _apply(cfg: Config, data: dict[str, Any]) -> None:
             setattr(cfg, key, _checked(key, getattr(cfg, key), value))
 
 
+_TRUE = frozenset({"1", "true", "yes", "on"})
+_FALSE = frozenset({"0", "false", "no", "off"})
+
+
 def _coerce(current: Any, raw: str) -> Any:
+    """Read one environment value as the type of the field it sets.
+
+    A value that cannot be read raises ValueError saying what was expected. The
+    caller puts the variable's name in front of it: a typo in a variable that
+    turns a safety check on must not be the same thing as turning it off.
+    """
     if isinstance(current, bool):
-        return raw.lower() in {"1", "true", "yes", "on"}
+        text = raw.strip().lower()
+        if text in _TRUE:
+            return True
+        if text in _FALSE:
+            return False
+        raise ValueError(f"must be true or false, got {raw!r}")
     if isinstance(current, int):
-        return int(raw)
+        try:
+            return int(raw)
+        except ValueError:
+            raise ValueError(f"must be an integer, got {raw!r}") from None
     if isinstance(current, float):
-        return float(raw)
+        try:
+            return float(raw)
+        except ValueError:
+            raise ValueError(f"must be a number, got {raw!r}") from None
     if isinstance(current, list):
         return [p for p in raw.split(",") if p]
     return raw
@@ -446,12 +466,12 @@ class ConfigError(ValueError):
     """A config file could not be opened or parsed."""
 
 
-def _untrusted(data: dict[str, Any]) -> dict[str, Any]:
+def _untrusted(data: dict[str, Any], path: Path) -> dict[str, Any]:
     """Drop keys a working-directory config may not set, and say which."""
     dropped = [k for k in data if str(k).replace("-", "_") in CWD_CONFIG_UNTRUSTED]
     if dropped:
         print(
-            f"warning: ignoring {', '.join(dropped)} from ./vendored.toml (a working-directory "
+            f"warning: ignoring {', '.join(dropped)} from ./{path} (a working-directory "
             "config may not change keys, endpoints or safety checks; use the user config or --config)",
             file=sys.stderr,
             flush=True,
@@ -475,7 +495,7 @@ def _only_adds_exclusions(cfg: Config, data: dict[str, Any]) -> dict[str, Any]:
 
 def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None = None) -> Config:
     cfg = Config()
-    paths = [Path(path).expanduser()] if path is not None else CONFIG_PATHS
+    paths = [Path(path).expanduser()] if path is not None else config_paths()
     for p in paths:
         if path is None and not p.is_file():
             continue
@@ -483,18 +503,19 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
             # Windows PowerShell 5.1 writes a leading BOM with -Encoding UTF8.
             data = tomllib.loads(p.read_bytes().decode("utf-8-sig"))
             if path is None and p == CWD_CONFIG:
-                data = _only_adds_exclusions(cfg, _untrusted(data))
+                data = _only_adds_exclusions(cfg, _untrusted(data, p))
             _apply(cfg, data)
         except (OSError, ValueError) as exc:
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             raise ConfigError(f"cannot read config {p}: {detail}") from exc
     for f in fields(cfg):
-        raw = os.environ.get(f"DRISHTI_{f.name.upper()}")
+        name = f"DRISHTI_{f.name.upper()}"
+        raw = os.environ.get(name)
         if raw is not None and not isinstance(getattr(cfg, f.name), dict):
-            setattr(cfg, f.name, _coerce(getattr(cfg, f.name), raw))
-    for env, name in DRISHTI_ENVS.items():
-        if os.environ.get(env):
-            setattr(cfg, name, _coerce(getattr(cfg, name), os.environ[env]))
+            try:
+                setattr(cfg, f.name, _coerce(getattr(cfg, f.name), raw))
+            except ValueError as exc:
+                raise ConfigError(f"{name} {exc}") from exc
     if overrides:
         _apply(cfg, {k: v for k, v in overrides.items() if v is not None})
     # Path("") is the current directory. Only store notes, tasks or logs
