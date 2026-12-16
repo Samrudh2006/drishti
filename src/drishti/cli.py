@@ -1430,7 +1430,7 @@ def exit_with_app(stdin: Any = None) -> None:
 
 
 def cmd_serve(args: argparse.Namespace) -> int | None:
-    from vendored.server import serve
+    from drishti.server import serve
 
     cfg = _config_from_args(args)
     if getattr(args, "runs_dir", None):
@@ -1463,7 +1463,7 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
         flush=True,
     )
     try:
-        asyncio.run(serve(args.host, args.port, cfg))  # type: ignore[no-untyped-call]
+        asyncio.run(serve(args.host, args.port, cfg))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):
@@ -1585,7 +1585,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     unattended, then the address. `--port 0` is resolved first so the line names
     the port the OS actually gave us.
     """
-    from vendored.server import serve
+    from drishti.server import serve
 
     cfg = _config_from_args(args)
     if getattr(args, "runs_dir", None):
@@ -1620,7 +1620,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     )
     print(f"start the prebuilt client with: freefall-windows --brain ws://{args.host}:{port}/v1/session", flush=True)
     try:
-        asyncio.run(serve(args.host, port, cfg))  # type: ignore[no-untyped-call]
+        asyncio.run(serve(args.host, port, cfg))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):

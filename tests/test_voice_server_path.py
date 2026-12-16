@@ -23,7 +23,7 @@ from websockets.asyncio.server import serve
 
 from drishti.harness import Harness
 from drishti.config import DEFAULT_BASE_URLS, Config
-from vendored.server import Hub
+from drishti.server import Hub
 
 
 class Endpoint:

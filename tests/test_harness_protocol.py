@@ -14,7 +14,7 @@ from websockets.asyncio.server import serve
 
 from drishti.harness import Harness, run_utterance
 from drishti.config import Config
-from vendored.server import Hub
+from drishti.server import Hub
 
 
 def brain(tmp_path: Path):

@@ -77,7 +77,7 @@ def test_a_closed_stdin_does_not_end_the_server() -> None:
     """
     source = (ROOT / "src" / "drishti" / "cli.py").read_text(encoding="utf-8")
     assert "sys.stdin.read" not in source
-    assert "from vendored.server import serve" in source
+    assert "from drishti.server import serve" in source
 
 
 @pytest.mark.parametrize("port", [0])
