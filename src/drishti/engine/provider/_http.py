@@ -59,8 +59,13 @@ def wait_seconds(resp: httpx.Response | None, attempt: int) -> float:
 
 
 def gave_up(status: int, attempts: int) -> ProviderError:
-    """The honest sentence for the pill: what happened, and that nothing was sent."""
-    return ProviderError(f"the model server is busy (HTTP {status} after {attempts} tries, nothing was sent)")
+    """The honest sentence for the pill: what happened, and that nothing was sent.
+
+    The code in the sentence is the code that actually came back, and the words match
+    what it means: a 429 is a busy server, a 5xx is a server that kept failing.
+    """
+    what = "is busy" if status == 429 else "kept failing"
+    return ProviderError(f"the model server {what} (HTTP {status} after {attempts} tries, nothing was sent)")
 
 
 async def _wait(seconds: float) -> None:

@@ -83,7 +83,7 @@ def test_it_gives_up_with_an_honest_sentence(monkeypatch: pytest.MonkeyPatch, wa
     with pytest.raises(_http.ProviderError) as caught:
         _post()
     assert str(caught.value) == (
-        f"the model server is busy (HTTP 500 after {_http.MAX_ATTEMPTS} tries, nothing was sent)"
+        f"the model server kept failing (HTTP 500 after {_http.MAX_ATTEMPTS} tries, nothing was sent)"
     )
     assert len(wire.requests) == _http.MAX_ATTEMPTS
     assert waits == [1.0, 2.0, 4.0]
@@ -110,3 +110,23 @@ def test_a_stream_retries_before_its_first_event(monkeypatch: pytest.MonkeyPatch
     assert asyncio.run(run()) == [{"a": 1}]
     assert len(wire.requests) == 2
     assert waits == [1.0]
+
+
+def test_the_sentence_carries_the_code_that_came_back(monkeypatch: pytest.MonkeyPatch, waits: list[float]) -> None:
+    """A 503 must not tell the person a 429 happened, and a 429 is not "failing"."""
+    wire = Wire(httpx.Response(503, content=b"{}"))
+    _use(monkeypatch, wire)
+    with pytest.raises(_http.ProviderError) as caught:
+        _post()
+    assert "HTTP 503" in str(caught.value)
+    assert "kept failing" in str(caught.value)
+
+
+def test_a_429_says_the_server_is_busy(monkeypatch: pytest.MonkeyPatch, waits: list[float]) -> None:
+    wire = Wire(httpx.Response(429, content=b"{}"))
+    _use(monkeypatch, wire)
+    with pytest.raises(_http.ProviderError) as caught:
+        _post()
+    assert str(caught.value) == (
+        f"the model server is busy (HTTP 429 after {_http.MAX_ATTEMPTS} tries, nothing was sent)"
+    )
