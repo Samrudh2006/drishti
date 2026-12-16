@@ -386,7 +386,9 @@ def ticks_from_another_task(result: dict[str, Any], feed: Any) -> list[str]:
     """
     own = {str(line) for line in result.get("lines") or []}
     for plan in result.get("plans") or []:
-        own |= {str(step) for step in plan}
+        # A plan may arrive as the steps or as the plan's own text, one line each.
+        steps = plan if isinstance(plan, (list, tuple)) else str(plan).splitlines()
+        own |= {str(step).strip() for step in steps if str(step).strip()}
     return [tick for tick in feed.ticked() if tick not in own]
 
 
@@ -714,6 +716,7 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
             await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
             await asyncio.sleep(0.3)
         write(plan_file, HERO_PLAN)
+        live.feed.titled(HERO_UTTERANCE)
         await harness.say(HERO_UTTERANCE)
         # As soon as Notepad has a window, put it in front of the watermark corner
         # and let the rest of the plan type into it there.
@@ -782,6 +785,7 @@ async def drive(
         for index, utterance in enumerate(utterances):
             write(plan_file, plans[index])
             before = len(harness.result.tasks)
+            live.feed.titled(utterance)  # the user's own words head the panel
             await harness.say(utterance)
             await pump_with_go(
                 harness,
@@ -798,6 +802,9 @@ async def drive(
             ),
             "states": result.states,
             "lines": [str(command.get("line", "")) for command in result.commands],
+            # The plan the engine really showed for this task, so a tick on its
+            # closing `done` step counts as this task's own, not another's.
+            "plans": [list(item.get("steps") or []) for item in result.plans],
             "steps": result.steps,
             "errors": list(result.errors),
             "window": getattr(actor, "title", ""),
