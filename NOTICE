@@ -16,11 +16,19 @@ Vendored engine: freefall
   v0.2.0, verified against the release's SHA256SUMS before install. No Rust
   toolchain is needed on the machine.
 
-Ported piece: mouse takeover
+Idea only, no code: mouse takeover
   Source:  https://github.com/wr-web/openskydive (commit fc4362a4f1d60e9e933a5f11f6c4d4cb8077796f)
   Licence: Apache-2.0
-  What we use: the low-level mouse hook idea - a real click by the person
-  cancels the task, injected input is ignored. Adapted, not copied wholesale.
+  What we took is the idea, not the code: a real click by the person cancels the
+  task, and injected input is ignored. No file in this tree is copied from or
+  adapted out of that project, so its licence text is not shipped here. The
+  mouse hook that does exist in this tree is freefall's own: the vendored client
+  installs WH_MOUSE_LL in clients/windows/src/win/monitor.rs and turns it into
+  user events in clients/windows/src/hooks.rs, both under freefall's MIT licence
+  above, and both byte-identical to the pinned commit. Our own hook,
+  src/drishti/client/hotkey.py, is a keyboard hook. An earlier version of this
+  entry called the openskydive piece ported and adapted, which claimed more than
+  the tree contains.
 
 Ideas taken, no code: EschatiaLabs/localdive (Apache-2.0) - the decision path
 that scores a short list of labelled actions and reads first-token logprobs
