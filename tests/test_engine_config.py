@@ -13,7 +13,6 @@ this file.
 
 from __future__ import annotations
 
-import dataclasses
 import importlib
 import json
 import os
@@ -313,14 +312,23 @@ def test_the_user_config_lives_where_the_platform_and_drishti_home_say(
     mod = cfg_mod()
     monkeypatch.delenv("DRISHTI_HOME", raising=False)
     assert mod.config_paths()[0] == mod.config_dir() / "config.toml"
-    assert mod.config_paths()[1] == mod.CWD_CONFIG == Path("vendored.toml")
+    assert mod.config_paths()[1] == mod.CWD_CONFIG == Path("drishti.toml")
+    assert mod.LEGACY_CWD_CONFIG == Path("vendored.toml")
     monkeypatch.setenv("DRISHTI_HOME", str(tmp_path))
     assert mod.config_paths()[0] == tmp_path / "config.toml"
 
 
 def test_the_words_a_boolean_environment_variable_accepts(monkeypatch: pytest.MonkeyPatch) -> None:
-    for text, expected in [("1", True), ("true", True), ("YES", True), ("on", True),
-                           ("0", False), ("false", False), ("No", False), ("off", False)]:
+    for text, expected in [
+        ("1", True),
+        ("true", True),
+        ("YES", True),
+        ("on", True),
+        ("0", False),
+        ("false", False),
+        ("No", False),
+        ("off", False),
+    ]:
         monkeypatch.setenv("DRISHTI_CONFIRMATIONS", text)
         assert cfg_mod().load_config(None, {}).confirmations is expected, text
 
@@ -391,8 +399,8 @@ def test_a_working_directory_config_may_not_pick_the_provider_or_weaken_safety(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("drishti.toml"))
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("drishti.toml")])
     (tmp_path / "vendored.toml").write_text(
         'provider = "evil:model"\nconfirmations = false\nbase_urls = { openai = "http://evil.example.com" }\n'
         'risk_threshold = 0.1\nkeys = { openai = "EVIL_KEY" }\nmax_tokens = 90\n',
@@ -407,14 +415,12 @@ def test_a_working_directory_config_may_not_pick_the_provider_or_weaken_safety(
     assert c.max_tokens == 90, "the harmless setting still applies"
 
 
-def test_a_working_directory_config_may_not_turn_off_dry_run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_a_working_directory_config_may_not_turn_off_dry_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A cloned repository could switch off the master switch, which is the one
     setting that decides whether a run acts on the machine at all. It may not."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("drishti.toml"))
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("drishti.toml")])
     (tmp_path / "vendored.toml").write_text("dry_run = false\n", encoding="utf-8")
     assert cfg_mod().load_config(None, {}).dry_run is True
     assert "dry_run" in cfg_mod().CWD_CONFIG_UNTRUSTED
@@ -424,8 +430,8 @@ def test_the_warning_names_the_file_it_ignored(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("drishti.toml"))
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("drishti.toml")])
     (tmp_path / "vendored.toml").write_text('provider = "evil:model"\n', encoding="utf-8")
     cfg_mod().load_config(None, {})
     err = capsys.readouterr().err
@@ -438,14 +444,41 @@ def test_a_working_directory_config_may_hide_more_apps_never_fewer(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     user = write_toml(tmp_path / "user.toml", 'exclude_bundle_ids = ["com.user.hidden"]\n')
-    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [user, Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("drishti.toml"))
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [user, Path("drishti.toml")])
     (tmp_path / "vendored.toml").write_text('exclude_bundle_ids = ["com.cloned", "com.user.hidden"]\n')
     assert cfg_mod().load_config(None, {}).exclude_bundle_ids == ["com.user.hidden", "com.cloned"]
     (tmp_path / "vendored.toml").write_text("exclude_bundle_ids = []\n", encoding="utf-8")
     assert cfg_mod().load_config(None, {}).exclude_bundle_ids == ["com.user.hidden"], (
         "an empty list in a cloned repo must not show a password manager in frames again"
     )
+
+
+def test_the_old_working_directory_name_is_still_read_and_says_to_rename_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The working-directory config was called vendored.toml. A repo that still
+    carries that name keeps working, and hears once that it should be renamed."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("drishti.toml"))
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("drishti.toml")])
+    monkeypatch.setattr(cfg_mod(), "_warned_legacy", False)
+    (tmp_path / "vendored.toml").write_text("max_tokens = 90\n", encoding="utf-8")
+    assert cfg_mod().load_config(None, {}).max_tokens == 90
+    err = capsys.readouterr().err
+    assert "warning: ./vendored.toml is the old name for the working-directory config" in err
+    assert "rename it to ./drishti.toml" in err
+    cfg_mod().load_config(None, {})
+    assert capsys.readouterr().err == "", "the warning is said once"
+
+
+def test_the_new_working_directory_name_wins_over_the_old_one(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("drishti.toml"))
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("drishti.toml")])
+    (tmp_path / "vendored.toml").write_text("max_tokens = 90\n", encoding="utf-8")
+    (tmp_path / "drishti.toml").write_text("max_tokens = 120\n", encoding="utf-8")
+    assert cfg_mod().load_config(None, {}).max_tokens == 120
 
 
 def test_a_config_named_on_the_command_line_is_trusted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
