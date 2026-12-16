@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-PRIVACY = os.environ.get("DRISHTI_PRIVACY_MODULE", "vendored.privacy")
+PRIVACY = os.environ.get("DRISHTI_PRIVACY_MODULE", "drishti.privacy")
 
 
 def privacy() -> Any:

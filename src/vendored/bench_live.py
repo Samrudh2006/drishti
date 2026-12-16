@@ -495,7 +495,7 @@ async def assert_private(s):
     every frame showing anything outside FixtureApp's window rects is dropped
     at ingest, and the frames already in the ring must pass too. Returns the
     guard (its counts go in the run result). See freefall/privacy.py."""
-    from .privacy import FrameGuard
+    from drishti.privacy import FrameGuard
 
     els = await s.ax_query() or []
     if not els or not s.ax_windows or not s.ax_frame:
