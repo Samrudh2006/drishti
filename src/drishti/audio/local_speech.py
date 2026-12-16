@@ -244,7 +244,13 @@ def install(
             target = folder / name
 
             # The helper runs within this iteration with these file values.
-            def save(chunks: Iterable[bytes], target=target, size=size, sha=sha, done=done) -> bool:
+            def save(
+                chunks: Iterable[bytes],
+                target: Path = target,
+                size: int = size,
+                sha: str = sha,
+                done: int = done,
+            ) -> bool:
                 digest, got = hashlib.sha256(), 0
                 fd, temp_path = tempfile.mkstemp(prefix=f"{target.name}.", suffix=".part", dir=folder)
                 part = Path(temp_path)
@@ -324,8 +330,8 @@ def language(supported: tuple[str, ...]) -> str:
 class Model:
     def __init__(self, spec: str):
         import numpy as np
-        import onnx_asr
-        import onnxruntime as ort
+        import onnx_asr  # type: ignore[import-not-found]
+        import onnxruntime as ort  # type: ignore[import-not-found]
 
         m = MODELS[spec]
         opts = ort.SessionOptions()

@@ -38,13 +38,8 @@ from drishti.engine.provider._http import _safe_error_text, client
 
 
 def _local_speech() -> Any:
-    """The speech models this machine can run itself, still vendored for now.
-
-    Imported when it is asked for, not at the top: the vendored package imports
-    this module back, and a top-level import of it would be a cycle. This moves
-    when local_speech.py is ported.
-    """
-    from vendored.audio import local_speech
+    """The speech models this machine can run itself."""
+    from . import local_speech
 
     return local_speech
 

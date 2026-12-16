@@ -17,7 +17,7 @@ from PIL import Image
 
 from .. import draw, instant
 from ..app_notes import AppNotes
-from ..audio.local_speech import LocalSpeechError, is_local
+from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig

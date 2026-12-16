@@ -1019,7 +1019,7 @@ async def _voice_start(args, cfg: Config, decider, brain, out):
 def cmd_run(args) -> int:
     cfg = _config_from_args(args)
     if args.voice or args.voice_file:
-        from .audio import local_speech
+        from drishti.audio import local_speech
 
         if local_speech.is_local(cfg.stt) and (why := local_speech.problem(cfg.stt)):
             print(f"error: {why}", file=sys.stderr)
@@ -1540,7 +1540,7 @@ def cmd_serve(args):
         print(f"note: {note}", flush=True)
     if os.environ.get("DRISHTI_EXIT_WITH_APP") == "1":
         exit_with_app()
-    from .audio import local_speech
+    from drishti.audio import local_speech
 
     if local_speech.is_local(cfg.stt):
         if why := local_speech.problem(cfg.stt):
@@ -1588,7 +1588,7 @@ def cmd_speech_model(args):
     import signal
     import threading
 
-    from .audio import local_speech
+    from drishti.audio import local_speech
 
     if args.action == "remove":
         try:

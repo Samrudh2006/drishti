@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-LOCAL = os.environ.get("DRISHTI_LOCAL_SPEECH_MODULE", "vendored.audio.local_speech")
+LOCAL = os.environ.get("DRISHTI_LOCAL_SPEECH_MODULE", "drishti.audio.local_speech")
 
 
 def local() -> Any:
