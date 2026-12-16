@@ -235,9 +235,6 @@ openai = "https://gateway.example.com/v1"
 
 [ollama]
 think = ["qwen3-vl:8b"]
-
-[unknown_section]
-whatever = 1
 """,
     )
     monkeypatch.setenv("MY_KEY", "value")
@@ -276,13 +273,13 @@ def test_an_unknown_key_in_the_ollama_table_is_refused(tmp_path: Path) -> None:
     assert "config 'ollama' has unknown keys: keep_alive" in str(caught.value)
 
 
-def test_an_unknown_key_at_the_top_is_ignored_in_silence(tmp_path: Path, capsys) -> None:
-    """A wart: [ollama] refuses a key it does not know, a top-level typo does
-    nothing at all and says nothing, so `max_turn = 4` looks like it worked."""
+def test_an_unknown_key_at_the_top_is_refused(tmp_path: Path) -> None:
+    """A top-level typo used to do nothing and say nothing, while [ollama]
+    refused a key it did not know. Both refuse now."""
     path = write_toml(tmp_path / "config.toml", "max_turn = 4\nmax_tokns = 100\n")
-    c = cfg_mod().load_config(path)
-    assert (c.max_turns, c.max_tokens) == (0, 600)
-    assert capsys.readouterr().err == ""
+    with pytest.raises(cfg_mod().ConfigError) as caught:
+        cfg_mod().load_config(path)
+    assert "config has unknown keys: max_tokns, max_turn" in str(caught.value)
 
 
 def test_a_dashed_key_sets_the_field_with_an_underscore(tmp_path: Path) -> None:
@@ -291,39 +288,41 @@ def test_a_dashed_key_sets_the_field_with_an_underscore(tmp_path: Path) -> None:
     assert (c.max_turns, c.max_edge) == (3, 640)
 
 
-def test_the_second_environment_table_names_every_variable_the_first_loop_already_sets() -> None:
-    """Dead code, ported as it is: DRISHTI_ENVS is applied in a second loop after
-    every field has already been read from DRISHTI_<FIELD>, and each entry maps
-    an environment name to the field of the same name, so the loop sets what is
-    already set. Delete it in a wart commit."""
+def test_the_variables_the_dead_table_named_still_set_their_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DRISHTI_ENVS was a second table that named six variables the loop over the
+    fields had already read, so it was deleted rather than carried. The six still
+    work, because each one is DRISHTI_<FIELD> like every other setting."""
     mod = cfg_mod()
-    names = {f.name for f in dataclasses.fields(mod.Config)}
-    assert mod.DRISHTI_ENVS
-    for env, field_name in mod.DRISHTI_ENVS.items():
-        assert env == f"DRISHTI_{field_name.upper()}", env
-        assert field_name in names, env
+    assert not hasattr(mod, "DRISHTI_ENVS")
+    monkeypatch.setenv("DRISHTI_POINTER", "dexter")
+    monkeypatch.setenv("DRISHTI_DEXTER_URL", "ws://127.0.0.1:8765/ws")
+    monkeypatch.setenv("DRISHTI_POINTER_GUARD_BOX", "0,0,10,10")
+    monkeypatch.setenv("DRISHTI_DEXTER_ALLOW_CLEARTEXT", "true")
+    monkeypatch.setenv("DRISHTI_STT_PROMPT", "Drishti, ok")
+    monkeypatch.setenv("DRISHTI_STT_LANGUAGE", "te")
+    c = mod.load_config(None, {})
+    assert (c.pointer, c.dexter_url, c.pointer_guard_box) == ("dexter", "ws://127.0.0.1:8765/ws", "0,0,10,10")
+    assert (c.dexter_allow_cleartext, c.stt_prompt, c.stt_language) == (True, "Drishti, ok", "te")
 
 
-def test_the_user_config_is_read_from_a_posix_path_whatever_the_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A wart: the rest of the program puts its files where the platform keeps
-    them (drishti.config.config_dir honours DRISHTI_HOME, XDG_CONFIG_HOME and
-    APPDATA); this table is fixed at import to ~/.config/drishti/config.toml, so
-    on Windows the user's config is looked for in a path Windows does not use."""
-    monkeypatch.setenv("DRISHTI_HOME", "/tmp/elsewhere")
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/tmp/xdg")
-    mod = cfg_mod()
-    assert mod.CONFIG_PATHS[0] == Path.home() / ".config" / "drishti" / "config.toml"
-    assert mod.CWD_CONFIG == Path("vendored.toml")
-    assert mod.CONFIG_PATHS[1] == mod.CWD_CONFIG
-
-
-def test_a_boolean_environment_variable_that_is_not_a_boolean_is_read_as_false(
-    monkeypatch: pytest.MonkeyPatch,
+def test_the_user_config_lives_where_the_platform_and_drishti_home_say(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A wart: any text that is not one of 1/true/yes/on is false, so a typo in a
-    variable that turns a safety check on turns it off instead of raising."""
-    monkeypatch.setenv("DRISHTI_CONFIRMATIONS", "ture")
-    assert cfg_mod().load_config(None, {}).confirmations is False
+    """The user's file sits next to the rest of Drishti's files, and DRISHTI_HOME
+    moves it. It used to be ~/.config/drishti/config.toml on every platform."""
+    mod = cfg_mod()
+    monkeypatch.delenv("DRISHTI_HOME", raising=False)
+    assert mod.config_paths()[0] == mod.config_dir() / "config.toml"
+    assert mod.config_paths()[1] == mod.CWD_CONFIG == Path("vendored.toml")
+    monkeypatch.setenv("DRISHTI_HOME", str(tmp_path))
+    assert mod.config_paths()[0] == tmp_path / "config.toml"
+
+
+def test_the_words_a_boolean_environment_variable_accepts(monkeypatch: pytest.MonkeyPatch) -> None:
+    for text, expected in [("1", True), ("true", True), ("YES", True), ("on", True),
+                           ("0", False), ("false", False), ("No", False), ("off", False)]:
+        monkeypatch.setenv("DRISHTI_CONFIRMATIONS", text)
+        assert cfg_mod().load_config(None, {}).confirmations is expected, text
 
 
 # -------------------------------------------------------------------- precedence
@@ -365,14 +364,24 @@ def test_the_pointer_and_speech_settings_come_from_their_own_variables(
     assert (c.stt_prompt, c.stt_language) == ("Drishti, ok, cheyyi", "te")
 
 
-def test_an_environment_value_that_is_not_a_number_raises_the_python_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A wart: a typo in a variable escapes as ValueError from int(), not as the
-    ConfigError that names the variable a person could go and fix."""
-    monkeypatch.setenv("DRISHTI_MAX_TURNS", "four")
-    with pytest.raises(ValueError) as caught:
+@pytest.mark.parametrize(
+    ("name", "value", "message"),
+    [
+        ("DRISHTI_MAX_TURNS", "four", "DRISHTI_MAX_TURNS must be an integer, got 'four'"),
+        ("DRISHTI_FPS", "fast", "DRISHTI_FPS must be a number, got 'fast'"),
+        ("DRISHTI_CONFIRMATIONS", "ture", "DRISHTI_CONFIRMATIONS must be true or false, got 'ture'"),
+    ],
+)
+def test_an_environment_value_that_cannot_be_read_names_the_variable(
+    name: str, value: str, message: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A typo used to escape as ValueError from int(), which named neither the
+    variable nor anything a person could go and fix; a boolean typo was worse,
+    it read as false."""
+    monkeypatch.setenv(name, value)
+    with pytest.raises(cfg_mod().ConfigError) as caught:
         cfg_mod().load_config(None, {})
-    assert "invalid literal for int()" in str(caught.value)
-    assert not isinstance(caught.value, cfg_mod().ConfigError)
+    assert str(caught.value) == message
 
 
 # ------------------------------------------------------- the working-directory file
@@ -383,7 +392,7 @@ def test_a_working_directory_config_may_not_pick_the_provider_or_weaken_safety(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "CONFIG_PATHS", [Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("vendored.toml")])
     (tmp_path / "vendored.toml").write_text(
         'provider = "evil:model"\nconfirmations = false\nbase_urls = { openai = "http://evil.example.com" }\n'
         'risk_threshold = 0.1\nkeys = { openai = "EVIL_KEY" }\nmax_tokens = 90\n',
@@ -405,7 +414,7 @@ def test_a_working_directory_config_may_not_turn_off_dry_run(
     setting that decides whether a run acts on the machine at all. It may not."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "CONFIG_PATHS", [Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("vendored.toml")])
     (tmp_path / "vendored.toml").write_text("dry_run = false\n", encoding="utf-8")
     assert cfg_mod().load_config(None, {}).dry_run is True
     assert "dry_run" in cfg_mod().CWD_CONFIG_UNTRUSTED
@@ -416,7 +425,7 @@ def test_the_warning_names_the_file_it_ignored(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "CONFIG_PATHS", [Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [Path("vendored.toml")])
     (tmp_path / "vendored.toml").write_text('provider = "evil:model"\n', encoding="utf-8")
     cfg_mod().load_config(None, {})
     err = capsys.readouterr().err
@@ -430,7 +439,7 @@ def test_a_working_directory_config_may_hide_more_apps_never_fewer(
     monkeypatch.chdir(tmp_path)
     user = write_toml(tmp_path / "user.toml", 'exclude_bundle_ids = ["com.user.hidden"]\n')
     monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
-    monkeypatch.setattr(cfg_mod(), "CONFIG_PATHS", [user, Path("vendored.toml")])
+    monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [user, Path("vendored.toml")])
     (tmp_path / "vendored.toml").write_text('exclude_bundle_ids = ["com.cloned", "com.user.hidden"]\n')
     assert cfg_mod().load_config(None, {}).exclude_bundle_ids == ["com.user.hidden", "com.cloned"]
     (tmp_path / "vendored.toml").write_text("exclude_bundle_ids = []\n", encoding="utf-8")
