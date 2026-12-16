@@ -61,6 +61,11 @@ class ClientSink(Executor):
         if pending is not None and cmd.verb in MUTATING:
             # A plan is on screen waiting for a go. Nothing acts until the user
             # says so, whatever the client claims it will do with the line.
+            # Recorded, because a refusal is an outcome: the task this line
+            # belongs to must not end as done with the line never sent.
+            refusals = getattr(s, "plan_refusals", None)
+            if isinstance(refusals, list):
+                refusals.append({"line": cmd.raw, "task": pending[0] if pending else None})
             return ExecResult(cmd, error="plan_not_approved: the plan is waiting for a go")
         if s.mode == "guide" and cmd.verb not in GUIDE_VERBS:
             # The brain refuses these first; this holds even if a caller skips it.

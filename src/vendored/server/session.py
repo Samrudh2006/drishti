@@ -200,6 +200,11 @@ def failure_note(result, message: str) -> str:
 MAX_TALK_S = 120
 
 
+# Plan steps that act on nothing: they neither click, type nor open, so a plan
+# made only of these has nothing that must reach the client.
+_NON_ACTING_VERBS = {"done", "say", "wait", "note", "task", "answer"}
+
+
 @dataclass
 class _PlanWaiting:
     """The task's result while its plan waits for a go: not a failure, not done."""
@@ -240,6 +245,10 @@ class Session:
         # A plan shown and waiting for the user's go: (task id, steps). While it
         # is set, no acting line may be sent, whatever the client says.
         self.pending_plan: tuple[int, list[str]] | None = None
+        # Every acting line refused because a plan still looked pending. It is a
+        # refusal, not a no-op: the task it belongs to has to end as a failure, and
+        # the count is what a green run is allowed to leave at zero.
+        self.plan_refusals: list[dict] = []
         self._plan_reply: asyncio.Future[bool] | None = None
         # A Live `act` or `draw` batch holds the turn (live_turn). idle()
         # watches this as well as `job`: Live does not use `job`, and a second
@@ -1051,14 +1060,50 @@ class Session:
         try:
             approved = await self._await_go()
         finally:
-            self.pending_plan = None
+            # The slot belongs to this task and to no other. Left behind, it would
+            # refuse the next task's first acting line for a plan nobody is waiting on.
+            if self.pending_plan is not None and self.pending_plan[0] == t.id:
+                self.pending_plan = None
         if not approved:
             # Not a success: nothing ran. The task is ended as stopped so the
             # client cannot show a finished task that did nothing.
             self.stopped.add(t.id)
             self.tasks.note("the plan was shown and not approved; nothing was run", t.id)
             return _PlanWaiting(status="stopped", summary="plan shown, waiting for a go")
-        return await b.run(t.title)
+        refused_before = len(self.plan_refusals)
+        ran_before = len(getattr(b, "confirmed", []) or [])
+        result = await b.run(t.title)
+        return self._plan_ran(result, steps, refused_before, ran_before, b, t.id)
+
+    def _plan_ran(self, result, steps, refused_before, ran_before, b, task_id):
+        """A plan's acting steps must reach the client, or the task is not done.
+
+        Two ways a plan reports finished without its work happening: an acting
+        line refused because a plan still looked pending, and a run that posted no
+        line at all. Both end the task as a failure that says which line did not
+        go, because a step ticked with nothing behind it is a claim to the user's
+        face - the pill says "done" over a window that never changed.
+        """
+        if getattr(result, "status", "") != "done":
+            return result
+        refused = self.plan_refusals[refused_before:]
+        if refused:
+            first = refused[0]
+            line = str(first.get("line", ""))[:120]
+            self.tasks.note(f"not sent, waiting for approval: {line}", task_id)
+            return _PlanWaiting(status="error", summary=f"not sent, waiting for approval: {line}")
+        acting = [
+            step
+            for step in steps
+            if step.split(" ", 1)[0].strip().lower() not in _NON_ACTING_VERBS
+        ]
+        if acting and len(getattr(b, "confirmed", []) or []) == ran_before:
+            self.tasks.note("the plan named acting steps and none reached the client", task_id)
+            return _PlanWaiting(
+                status="error",
+                summary="the plan named acting steps and none of them reached the client",
+            )
+        return result
 
     async def _await_go(self) -> bool:
         """Wait for the user's answer to a shown plan. Silence is not a yes."""
