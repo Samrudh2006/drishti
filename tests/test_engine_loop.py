@@ -184,3 +184,62 @@ def test_the_render_lists_every_step_with_its_state() -> None:
 
 def test_a_run_with_no_steps_is_not_a_finished_run() -> None:
     assert not Run(task="x").finished
+
+
+# -- a done has to match what was asked for -----------------------------------
+
+
+def test_a_done_is_refused_when_the_typed_text_is_not_what_was_asked_for() -> None:
+    """The bug from the real run: invented text, a counting step, and a done.
+
+    The ack says the line ran. It does not say the field holds the sentence the
+    person asked for, and a done that means "something ran" makes every other done
+    untrustworthy.
+    """
+    engine, _ = loop([[decision('type "lorem ipsum"'), decision('done "typed the draft"')]])
+    run = engine.run('type "first draft"')
+    assert not run.finished
+    assert run.stopped == "done with unverified text"
+
+
+def test_a_done_is_accepted_when_the_text_matches() -> None:
+    engine, _ = loop([[decision('type "first draft"'), decision('done "typed the draft"')]])
+    run = engine.run('type "first draft"')
+    assert run.finished
+    assert run.done_summary == "typed the draft"
+
+
+def test_extra_spacing_and_case_still_count_as_the_same_text() -> None:
+    engine, _ = loop([[decision('type "First   Draft"'), decision('done "typed the draft"')]])
+    run = engine.run('type "first draft"')
+    assert run.finished
+
+
+def test_no_literal_asked_for_means_no_refusal() -> None:
+    """A check that fires on absence would break the ordinary "type the draft"."""
+    engine, _ = loop([[decision('type "anything at all"'), decision('done "typed it"')]])
+    run = engine.run("type the draft")
+    assert run.finished
+
+
+def test_a_step_that_did_not_type_at_all_is_not_a_done() -> None:
+    engine, _ = loop([[decision("click #12"), decision('done "typed the draft"')]])
+    run = engine.run('type "first draft"')
+    assert not run.finished
+    assert run.stopped == "done with unverified text"
+
+
+def test_the_requested_literal_is_read_from_quotes_first() -> None:
+    from drishti.engine.textcheck import requested_text
+
+    assert requested_text('type "first draft" into the box') == "first draft"
+    assert requested_text("type 'release notes'") == "release notes"
+    assert requested_text("type hello") == "hello"
+
+
+def test_a_request_that_names_a_thing_has_no_literal_to_compare() -> None:
+    """Otherwise every ordinary request would be refused for not matching itself."""
+    from drishti.engine.textcheck import requested_text
+
+    for task in ("type the draft", "type your name", "write a summary", "type this"):
+        assert requested_text(task) is None, task

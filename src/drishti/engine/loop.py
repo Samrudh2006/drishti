@@ -59,6 +59,7 @@ class Outcome:
     ok: bool
     verified: bool = False
     detail: str = ""
+    shown: str | None = None  # what the field held afterwards, when it could be read
 
     @property
     def counts(self) -> bool:
@@ -75,6 +76,11 @@ class Step:
     ok: bool
     verified: bool
     detail: str = ""
+    # What a `type` actually put in the field, and what the field showed afterwards
+    # when the client could read it back. The done check compares these against the
+    # literal the person asked for.
+    typed: str | None = None
+    shown: str | None = None
 
     def line(self) -> str:
         mark = "ok" if self.counts else ("unverified" if self.ok else "failed")
@@ -97,6 +103,8 @@ class Run:
     confirmed: list[str] = field(default_factory=list)
     stopped: str = "budget"
     done_summary: str = ""
+    # Why the run stopped, when the reason is more than the label.
+    detail: str = ""
 
     @property
     def finished(self) -> bool:
@@ -113,6 +121,28 @@ class Run:
             lines.append(f"done: {self.done_summary}")
         return "\n".join(lines)
 
+
+TYPING_VERBS = frozenset({"type", "el_type"})
+
+
+def unverified_typing(task: str, steps: list[Step]) -> str | None:
+    """Why the typed text does not match what was asked, or None when it does.
+
+    None also when the person gave no literal: there is nothing to compare, and a
+    check that fires on absence would break the ordinary case.
+    """
+    from .textcheck import requested_text, typed_as_asked
+
+    wanted = requested_text(task)
+    if wanted is None:
+        return None
+    typed = [step.typed for step in steps if step.typed is not None]
+    if not typed:
+        return f"nothing was typed, and the request was to type {wanted!r}"
+    for text in typed:
+        if typed_as_asked(wanted, text):
+            return None
+    return f"typed {typed[-1]!r} but the request was {wanted!r}"
 
 class EngineLoop:
     """The loop itself: no model, no client, no window - those are injected."""
@@ -171,6 +201,13 @@ class EngineLoop:
                         return run
                     continue
                 if decision.verb == "done":
+                    mismatch = unverified_typing(task, run.steps)
+                    if mismatch is not None:
+                        # The work is not what was asked for. Saying so is better
+                        # than a done nobody can trust.
+                        run.stopped = "done with unverified text"
+                        run.detail = mismatch
+                        return run
                     # A task that says it is done without one line having gone
                     # out is a false success, and a false success is worse than
                     # a failure: it makes every other result untrustworthy.
@@ -186,7 +223,17 @@ class EngineLoop:
                 outcome = self.execute(decision)
                 run.confirmed.append(decision.raw or decision.summary())
                 steps += 1
-                run.steps.append(Step(steps, decision.summary(), outcome.ok, outcome.verified, outcome.detail))
+                run.steps.append(
+                    Step(
+                        steps,
+                        decision.summary(),
+                        outcome.ok,
+                        outcome.verified,
+                        outcome.detail,
+                        typed=(decision.text or None) if decision.verb in TYPING_VERBS else None,
+                        shown=outcome.shown,
+                    )
+                )
                 if not outcome.counts:
                     # A step that did not work ends the turn: the retry ladder is the
                     # repair module's job, and inventing a second one here would mean

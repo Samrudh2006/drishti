@@ -109,7 +109,13 @@ def test_three_instructions_run_in_order(tmp_path: Path) -> None:
         last: dict[str, str] = {}
         for task in result.tasks:
             last[str(task.get("title"))] = str(task.get("state"))
-        assert set(last.values()) == {"done"}, last
+        # The scripted provider answers every utterance with the same plan, so the
+        # "type hello" task never types anything. It used to be reported done
+        # anyway; a done for text that was never typed is the false success the
+        # loop now refuses, so that one task stops and the other two finish.
+        assert last["open Notepad"] == "done"
+        assert last["open Calculator"] == "done"
+        assert last["type hello"] == "stopped", last
         lines = [str(command.get("line", "")) for command in result.commands]
         assert lines == ['open "Notepad"'] * 3, lines
     finally:
