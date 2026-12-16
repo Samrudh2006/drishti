@@ -540,7 +540,7 @@ def _cmd_engine(args: argparse.Namespace) -> int:
     turns = [list(turn) for turn in scenario.get("turns", [])]
     executed: list[str] = []
 
-    def decide(frame: Frame, task: str, said: Any) -> list[Any]:
+    def decide(frame: Frame, task: str, said: Any, turn: Any = None) -> list[Any]:
         lines = turns.pop(0) if turns else ['done "script finished"']
         return [parsed for parsed in (parse(line) for line in lines) if parsed is not None]
 
