@@ -41,6 +41,9 @@ class HarnessResult:
     said: list[str] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
     other: list[str] = field(default_factory=list)
+    # Every command the client carried out, in order, with what it did and what
+    # it said back. Task states and lines alone cannot say where a run stalled.
+    steps: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def done_titles(self) -> list[str]:
@@ -145,6 +148,10 @@ class Harness:
     async def say(self, text: str) -> None:
         await self.send("input.text.append", {"text": text})
 
+    async def stop(self) -> None:
+        """The user stops: end the running task now, leave the queue alone."""
+        await self.send("stop", {})
+
     # ---------------------------------------------------------------- reading
     async def _next_json(self) -> dict[str, Any]:
         while True:
@@ -203,6 +210,16 @@ class Harness:
             except Exception as exc:  # a refused command is a refusal, not a success
                 ok = False
                 observed = {"via": "harness-actor", "error": f"{type(exc).__name__}: {exc}"}
+        self.result.steps.append(
+            {
+                "line": str(cmd.get("line", "")),
+                "ok": ok,
+                "did": str(observed.get("did", "")),
+                "via": str(observed.get("via", "")),
+                "error": str(observed.get("error", "")),
+                "notes": [str(n) for n in observed.get("notes", []) or []],
+            }
+        )
         await self.send(
             "computer.command.results",
             {

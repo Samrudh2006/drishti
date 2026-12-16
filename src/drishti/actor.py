@@ -172,7 +172,13 @@ class DesktopActor:
         name, _, argument = target.partition(" ")
         name = name.strip()
         exe = EXECUTABLES.get(name.lower(), name)
-        argv = [exe] + ([argument.strip()] if argument.strip() else [])
+        argv = [exe]
+        if exe.lower() in ("chrome.exe", "msedge.exe"):
+            # A first-run bubble or a "restore pages" prompt would sit in front of
+            # the page the frame is meant to show.
+            argv += ["--no-first-run", "--no-default-browser-check"]
+        if argument.strip():
+            argv.append(argument.strip())
         self.candidates = (exe.lower(),)
         existing = self._window_of(exe)
         if existing:

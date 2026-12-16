@@ -1,0 +1,94 @@
+"""What the pill shows while a task runs, from the task itself.
+
+The pill has always been able to show a plan and mark which step is running. What
+it never had was the data: the session posts a line to the client and the client
+acknowledges it, and nobody turned those two events into the pill's state. So the
+running step on screen would have been decoration.
+
+This is the wire between them. Every step the pill shows is a line the engine
+actually sent, and a step is ticked only when the client acknowledged that line.
+A refused line marks the step failed and stops the plan there, because a pill that
+ticks a step the desktop refused is lying to the person watching it.
+"""
+
+from __future__ import annotations
+
+from .model import PillModel, Step
+
+
+class PillFeed:
+    """Session events in, pill state out. No screen, so it is tested as data."""
+
+    def __init__(self, model: PillModel | None = None) -> None:
+        self.model = model if model is not None else PillModel()
+        self._running = -1
+
+    # -- the task ----------------------------------------------------------
+    def started(self, title: str) -> PillModel:
+        """The task the user asked for, before any line is sent."""
+        self._running = -1
+        return self.model.plan([title])
+
+    def command(self, line: str) -> PillModel:
+        """A line the engine sent to the client: it is the step running now."""
+        text = str(line).strip()
+        if not text:
+            return self.model
+        if self.model.phase != "plan":
+            self.model.plan([text])
+            self._running = 0
+            return self.model
+        if 0 <= self._running < len(self.model.steps):
+            # The previous line is finished, because the engine moved on to this one.
+            self.model.steps[self._running].state = "done"
+        self.model.steps.append(Step(text=text, state="running"))
+        self._running = len(self.model.steps) - 1
+        return self.model
+
+    def result(self, ok: bool) -> PillModel:
+        """The client's answer: the running step is done, or it failed."""
+        if 0 <= self._running < len(self.model.steps):
+            self.model.steps[self._running].state = "done" if ok else "failed"
+        # Answered: nothing is running until the engine sends the next line. A
+        # refused line also ends the plan there, so nothing after it is shown.
+        self._running = -1
+        return self.model
+
+    def finished(self, *, ok: bool = True) -> PillModel:
+        """The task is over: no step is left marked as running."""
+        for step in self.model.steps:
+            if step.state == "running":
+                step.state = "done" if ok else "failed"
+        self._running = -1
+        return self.model
+
+    # -- the states around it ----------------------------------------------
+    def listening(self) -> PillModel:
+        self._running = -1
+        return self.model.listening()
+
+    def heard(self, transcript: str) -> PillModel:
+        return self.model.heard(transcript)
+
+    def say(self, text: str) -> PillModel:
+        return self.model.say(text)
+
+    def failed(self, reason: str) -> PillModel:
+        self._running = -1
+        for step in self.model.steps:
+            if step.state == "running":
+                step.state = "failed"
+        self.model.reason = reason
+        self.model._enter("error")  # noqa: SLF001 - the model owns the phase change
+        return self.model
+
+    # -- what is on screen -------------------------------------------------
+    def running_step(self) -> str:
+        """The step the pill is showing as running, or "" when none is."""
+        if 0 <= self._running < len(self.model.steps):
+            return self.model.steps[self._running].text
+        return ""
+
+    def ticked(self) -> list[str]:
+        """The steps the client acknowledged, in order."""
+        return [step.text for step in self.model.steps if step.state == "done"]
