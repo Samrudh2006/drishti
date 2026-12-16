@@ -333,3 +333,55 @@ def test_failing_tests_after_an_edit_are_said_and_named(tmp_path: Path) -> None:
         assert "value = 2" in source.read_text(encoding="utf-8")
     finally:
         _stop(proc, handle)
+
+
+def test_a_model_written_edit_lands_in_a_file_with_windows_line_endings(tmp_path: Path) -> None:
+    """The lane that failed on the runner, on the file the runner writes.
+
+    Windows writes `\\r\\n`, and a model's answer carries `\\n`. The engine's
+    model-edit lane checks the answer's old block against the file before it makes
+    the change, and that check compared line endings raw, so the edit was refused
+    for text the disk plainly had. This test writes the fixture as bytes, the way
+    Windows would, and drives the same lane through a real brain.
+
+    The real proof is the Windows runner: this box can produce the bytes, not the
+    platform.
+    """
+    out = tmp_path / "out"
+    source = tmp_path / "app.py"
+    source.write_bytes(b"def total(xs):\r\n    return sum(xs)\r\n")
+    reply = "```old\n    return sum(xs)\n```\n```new\n    return sum(xs) if xs else 0\n```\n"
+    plan = tmp_path / "plan.txt"
+    plan.write_text(reply, encoding="utf-8")
+    env = dict(os.environ)
+    env["DRISHTI_ENGINE"] = "ours"
+    env["DRISHTI_ARTIFACTS"] = str(out)
+    env["FREEFALL_FAKE_SCRIPT_FILE"] = str(plan)
+    path = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
+    log = tmp_path / "brain.log"
+    handle = log.open("wb")
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "drishti", "serve", "--port", "0", "--provider", "fake:"],
+        cwd=str(ROOT),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        url = url_from(log)
+        assert url is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
+        result = say(url, f"change {source} so that total handles an empty list")
+        on_disk = source.read_bytes()
+        assert b"if xs else 0" in on_disk, f"states={result.states} said={result.said} errors={result.errors} disk={on_disk!r}"
+        # The file keeps its own line endings: the edit does not mix two kinds.
+        assert b"\r\n" in on_disk and b"\n" not in on_disk.replace(b"\r\n", b""), on_disk
+        assert any("not edited" in line for line in result.said) is False, result.said
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        handle.close()

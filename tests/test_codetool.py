@@ -259,3 +259,38 @@ def test_a_two_line_search_finds_text_in_a_file_with_windows_line_endings(tmp_pa
     edit = codetool.apply(request)
     assert path.read_bytes() == b"def total(xs):\r\n    return sum(xs) or 0\r\n"
     assert "\r\n" in edit.diff
+
+
+def test_an_answer_written_with_newlines_is_found_in_a_file_with_windows_ones(tmp_path: Path) -> None:
+    """The model writes \\n; the file holds \\r\\n. Its old block is still on disk.
+
+    This is the check that runs before the edit is made: proposals() compares the
+    answer's old block against the file, and it used a raw substring. On Windows the
+    block ends with \\n and the file with \\r\\n, so every model-written edit was
+    refused for text the disk plainly had - and the failure read exactly like the
+    edit tool not finding a file it had just read.
+    """
+    path = tmp_path / "app.py"
+    path.write_bytes(b"def total(xs):\r\n    return sum(xs)\r\n")
+    content = codetool.read(path)
+    reply = "```old\n    return sum(xs)\n```\n```new\n    return sum(xs) if xs else 0\n```\n"
+    proposed = codetool.proposals(reply, content)
+    assert [item.old for item in proposed] == ["    return sum(xs)\n"]
+    edit = codetool.apply_many([codetool.EditRequest(path=path, old=item.old, new=item.new) for item in proposed])
+    assert path.read_bytes() == b"def total(xs):\r\n    return sum(xs) if xs else 0\r\n", path.read_bytes()
+    assert "\r\n" in edit.diff
+
+
+def test_an_answer_naming_text_that_is_not_there_is_still_refused(tmp_path: Path) -> None:
+    """The line-ending fix must not turn a wrong block into a match."""
+    path = tmp_path / "app.py"
+    path.write_bytes(b"def total(xs):\r\n    return sum(xs)\r\n")
+    content = codetool.read(path)
+    absent = "```old\n    return max(xs)\n```\n```new\n    return 0\n```\n"
+    with pytest.raises(codetool.EditRefused, match="is not in the file"):
+        codetool.proposals(absent, content)
+    twice = "```old\n    return sum(xs)\n```\n```new\n    return 0\n```\n"
+    doubled = tmp_path / "twice.py"
+    doubled.write_bytes(b"    return sum(xs)\r\n    return sum(xs)\r\n")
+    with pytest.raises(codetool.EditRefused, match="appears 2 times"):
+        codetool.proposals(twice, codetool.read(doubled))
