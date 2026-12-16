@@ -1270,6 +1270,11 @@ svg {
   height: auto;
 }
 
+/* the drawings' own text is UI, not code: it sets in the page sans, at the
+   sizes the drawing was laid out with. Only literal code keeps the mono. */
+.card__art text { font-family: var(--sans); }
+.card__art text[data-code] { font-family: var(--mono); }
+
 .card__art figcaption {
   margin-top: var(--s-2);
   font: 400 12px/1.5 var(--sans);
@@ -1277,15 +1282,6 @@ svg {
 }
 
 /* the repair scene plays once, then rests in the state that carries meaning */
-[data-scene] .r1-strike {
-  stroke-dasharray: 52 52;
-  stroke-dashoffset: 0;
-}
-
-[data-scene].is-running .r1-strike {
-  animation: strike 0.5s 0.25s ease-out both;
-}
-
 [data-scene].is-running .r1-fail {
   animation: fadein 0.3s 0.8s ease-out both;
 }
@@ -1297,11 +1293,6 @@ svg {
 
 [data-scene].is-running .r3 {
   animation: fadein 0.4s 1.45s ease-out both;
-}
-
-@keyframes strike {
-  from { stroke-dashoffset: 52; }
-  to { stroke-dashoffset: 0; }
 }
 
 @keyframes fadein {
@@ -1404,7 +1395,7 @@ svg {
 }
 
 .resolvers .rn {
-  font: 400 11px/1.7 var(--mono);
+  font: 500 12px/1.6 var(--sans);
   color: var(--accent-text);
 }
 
