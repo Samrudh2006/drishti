@@ -369,3 +369,32 @@ def test_waiting_for_a_go_is_named_in_those_words() -> None:
         "typing-into", {"errors": [{"code": "task", "message": "Task stopped: plan shown, waiting for a go"}]}
     )
     assert len(problems) == 1 and "waiting for a go" in problems[0], problems
+
+
+def test_the_failure_frame_passes_only_on_the_refusal_it_exists_to_show() -> None:
+    module = load()
+    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine, and no Edge was found"}]
+    errors = [{"code": "instant", "message": "open nosuchapp.exe did not run: WindowsRefused: nosuchapp.exe is not on this machine"}]
+    assert module.check_frame("failure", {"commands": ['open "nosuchapp.exe"'], "steps": steps, "errors": errors}) == []
+
+
+def test_the_failure_frame_is_red_when_the_wanted_refusal_does_not_happen() -> None:
+    module = load()
+    problems = module.check_frame("failure", {"commands": ['open "nosuchapp.exe"'], "steps": [], "errors": []})
+    assert any("did not get the refusal" in p for p in problems)
+
+
+def test_the_failure_frame_is_red_on_a_different_refusal() -> None:
+    module = load()
+    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "plan_not_approved: the plan is waiting for a go"}]
+    errors = [{"code": "error", "message": "Task failed"}]
+    problems = module.check_frame("failure", {"commands": ['open "nosuchapp.exe"'], "steps": steps, "errors": errors})
+    assert any("did not get the refusal" in p for p in problems)
+    assert any("did not report the refusal" in p or "reported an error" in p for p in problems)
+
+
+def test_a_refusal_in_another_frame_is_still_red() -> None:
+    module = load()
+    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine"}]
+    problems = module.check_frame("typing-into", {"steps": steps})
+    assert any("had a line refused" in p for p in problems)
