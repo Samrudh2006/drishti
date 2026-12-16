@@ -27,13 +27,14 @@ class Tasks:
 def session() -> Any:
     s = object.__new__(Session)
     s.plan_refusals = []
+    s.posted_lines = []
     s.tasks = Tasks()
     return s
 
 
 def test_a_done_task_whose_plan_posted_no_line_is_an_error() -> None:
     s = session()
-    brain = SimpleNamespace(confirmed=[])
+    brain = SimpleNamespace()
     result = SimpleNamespace(status="done", summary="typed the first line")
     out = s._plan_ran(result, ['type "release notes, first draft"', 'done "typed the first line"'], 0, 0, brain, 7)
     assert out.status == "error"
@@ -43,7 +44,8 @@ def test_a_done_task_whose_plan_posted_no_line_is_an_error() -> None:
 
 def test_a_done_task_whose_acting_step_reached_the_client_stays_done() -> None:
     s = session()
-    brain = SimpleNamespace(confirmed=['type "release notes, first draft" (ok)'])
+    s.posted_lines.append('type "release notes, first draft"')
+    brain = SimpleNamespace()
     result = SimpleNamespace(status="done", summary="typed the first line")
     out = s._plan_ran(result, ['type "release notes, first draft"', 'done "typed the first line"'], 0, 0, brain, 7)
     assert out is result
@@ -52,7 +54,7 @@ def test_a_done_task_whose_acting_step_reached_the_client_stays_done() -> None:
 def test_a_line_refused_for_plan_approval_fails_the_task() -> None:
     s = session()
     s.plan_refusals.append({"line": 'type "release notes, first draft"', "task": 7})
-    brain = SimpleNamespace(confirmed=[])
+    brain = SimpleNamespace()
     result = SimpleNamespace(status="done", summary="typed the first line")
     out = s._plan_ran(result, ['type "release notes, first draft"'], 0, 0, brain, 7)
     assert out.status == "error"
@@ -62,7 +64,7 @@ def test_a_line_refused_for_plan_approval_fails_the_task() -> None:
 
 def test_a_plan_of_only_non_acting_steps_can_still_be_done() -> None:
     s = session()
-    brain = SimpleNamespace(confirmed=[])
+    brain = SimpleNamespace()
     result = SimpleNamespace(status="done", summary="said it")
     out = s._plan_ran(result, ['say "hello"', 'done "said it"'], 0, 0, brain, 7)
     assert out is result
@@ -70,7 +72,7 @@ def test_a_plan_of_only_non_acting_steps_can_still_be_done() -> None:
 
 def test_a_run_that_already_failed_keeps_its_own_failure() -> None:
     s = session()
-    brain = SimpleNamespace(confirmed=[])
+    brain = SimpleNamespace()
     result = SimpleNamespace(status="timeout", summary="")
     out = s._plan_ran(result, ['type "x"'], 0, 0, brain, 7)
     assert out is result and out.status == "timeout"

@@ -248,6 +248,9 @@ class Session:
         # The task whose line is being sent right now (None: not known, so the
         # pending plan's own).
         self.line_task: int | None = None
+        # Every acting line the client acknowledged: what the plan guard counts, because
+        # it is the one record both engines share (the brain's own `confirmed` is not).
+        self.posted_lines: list[str] = []
         # Every acting line refused because a plan still looked pending. It is a
         # refusal, not a no-op: the task it belongs to has to end as a failure, and
         # the count is what a green run is allowed to leave at zero.
@@ -1074,7 +1077,7 @@ class Session:
             self.tasks.note("the plan was shown and not approved; nothing was run", t.id)
             return _PlanWaiting(status="stopped", summary="plan shown, waiting for a go")
         refused_before = len(self.plan_refusals)
-        ran_before = len(getattr(b, "confirmed", []) or [])
+        ran_before = len(self.posted_lines)
         self.line_task = t.id
         try:
             result = await b.run(t.title)
@@ -1108,7 +1111,7 @@ class Session:
             for step in steps
             if step.split(" ", 1)[0].strip().lower() not in _NON_ACTING_VERBS
         ]
-        if acting and len(getattr(b, "confirmed", []) or []) == ran_before:
+        if acting and len(self.posted_lines) == ran_before:
             self.tasks.note("the plan named acting steps and none reached the client", task_id)
             return _PlanWaiting(
                 status="error",

@@ -141,9 +141,11 @@ class SessionOurBrain(OurBrain):
         """
         edited = await self.direct_edit(task)
         if edited is not None:
+            print(f"engine: {task!r} answered by the direct edit lane, not the screen", flush=True)
             return edited
         built = await self.direct_artifact(task)
         if built is not None:
+            print(f"engine: {task!r} answered by the artifact lane, not the screen", flush=True)
             return built
         return await super().run(task)
 
