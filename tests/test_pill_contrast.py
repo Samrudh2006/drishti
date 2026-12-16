@@ -1,0 +1,67 @@
+"""The pill's text against its own background, measured the way WCAG measures it.
+
+The page is held to AA and the product's own UI must not be the thing that fails
+it. Contrast is arithmetic, so it is checked here rather than eyeballed on a
+render: relative luminance, the alpha composited over the desktop behind it, and
+the ratio of the lighter to the darker.
+"""
+
+from __future__ import annotations
+
+from drishti.pill.theme import PillTheme
+
+# AA for normal-size text.
+AA_TEXT = 4.5
+# AA for graphical objects and UI components.
+AA_GRAPHIC = 3.0
+
+DESKTOPS = {"black": (0, 0, 0), "white": (255, 255, 255), "mid grey": (128, 128, 128)}
+
+
+def _over(foreground: tuple[int, ...], background: tuple[int, int, int]) -> tuple[int, int, int]:
+    alpha = foreground[3] / 255 if len(foreground) == 4 else 1.0
+    return tuple(int(round(foreground[i] * alpha + background[i] * (1 - alpha))) for i in range(3))  # type: ignore[return-value]
+
+
+def _luminance(rgb: tuple[int, int, int]) -> float:
+    def channel(value: int) -> float:
+        c = value / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (channel(c) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def ratio(foreground: tuple[int, ...], background: tuple[int, int, int]) -> float:
+    pill = _over(foreground, background)
+    light, dark = sorted((_luminance(pill), _luminance(background)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def test_the_queue_line_is_readable_on_any_desktop_behind_the_pill() -> None:
+    theme = PillTheme()
+    for name, desktop in DESKTOPS.items():
+        pill_bg = _over(theme.background, desktop)
+        # The pill's own background, composited over the desktop, is what the text
+        # actually sits on.
+        ratio_here = _over(theme.text_dim, pill_bg)
+        light, dark = sorted((_luminance(ratio_here), _luminance(pill_bg)), reverse=True)
+        measured = (light + 0.05) / (dark + 0.05)
+        assert measured >= AA_TEXT, f"{name} desktop: {measured:.2f}:1 is under {AA_TEXT}:1"
+
+
+def test_the_steps_and_the_waveform_are_not_the_thing_that_fails_aa() -> None:
+    theme = PillTheme()
+    for name, desktop in DESKTOPS.items():
+        pill_bg = _over(theme.background, desktop)
+        for colour, floor, what in (
+            (theme.text, AA_TEXT, "the step text"),
+            (theme.step_pending, AA_TEXT, "a pending step"),
+            (theme.step_running, AA_TEXT, "the running step"),
+            (theme.wave_idle_colour, AA_GRAPHIC, "the still waveform"),
+            (theme.wave_colour, AA_GRAPHIC, "the live waveform"),
+        ):
+            painted = _over(colour, pill_bg)
+            light, dark = sorted((_luminance(painted), _luminance(pill_bg)), reverse=True)
+            measured = (light + 0.05) / (dark + 0.05)
+            assert measured >= floor, f"{name} desktop: {what} is {measured:.2f}:1, under {floor}:1"

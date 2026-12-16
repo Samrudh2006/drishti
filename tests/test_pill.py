@@ -229,8 +229,16 @@ def test_the_style_flags_are_the_four_promises() -> None:
 
 
 def test_the_pill_sits_bottom_centre() -> None:
+    """Centred, and `margin_bottom` above the bottom of the area it may use.
+
+    The work area is supplied, not read from the machine: a test that asks the
+    real desktop where its taskbar is passes on Linux (no work area at all) and
+    fails on a Windows runner (one with a taskbar), which is a test of the box,
+    not of the placement.
+    """
     theme = PillTheme()
-    x, y = win.PillWindow(theme).position(1920, 1080)
+    window = win.PillWindow(theme, dlls=fake_loader(*with_work_area(0, 0, 1920, 1080)))
+    x, y = window.position(1920, 1080)
     assert x == (1920 - theme.px_width) // 2
     assert y == 1080 - theme.px_height - theme.margin_bottom
 
@@ -507,12 +515,13 @@ def test_the_window_procedure_handles_a_64_bit_message_value() -> None:
     assert proc.called is not None and proc.called[3] == big
 
 
-def test_the_pill_sits_above_the_taskbar_not_on_it() -> None:
-    """The bottom margin is measured from the work area, not the screen edge.
+def with_work_area(
+    left: int, top: int, right: int, bottom: int, *, answer: int = 1
+) -> tuple[FakeUser32, FakeGdi32]:
+    """A user32 whose SystemParametersInfoW reports this work area.
 
-    Windows counts the taskbar as part of the screen, so a pill placed 72px above
-    the screen's bottom lands on the taskbar - which is what the first real
-    capture showed.
+    `answer=0` is Windows refusing the question, which must fall back to the
+    screen edge rather than leaving the pill wherever it was.
     """
     import ctypes
 
@@ -522,18 +531,64 @@ def test_the_pill_sits_above_the_taskbar_not_on_it() -> None:
 
     def SystemParametersInfoW(action: int, param: int, ptr: Any, winini: int) -> int:
         rect = ctypes.cast(ptr, ctypes.POINTER(wintypes.RECT)).contents
-        rect.left, rect.top, rect.right, rect.bottom = 0, 0, 1920, 1032
-        return 1
+        rect.left, rect.top, rect.right, rect.bottom = left, top, right, bottom
+        return answer
 
     user32.SystemParametersInfoW = SystemParametersInfoW  # type: ignore[method-assign]
+    return user32, gdi32
+
+
+def test_the_pill_sits_above_the_taskbar_not_on_it() -> None:
+    """The bottom margin is measured from the work area, not the screen edge.
+
+    Windows counts the taskbar as part of the screen, so a pill placed 72px above
+    the screen's bottom lands on the taskbar - which is what the first real
+    capture showed.
+    """
     theme = win.PillTheme()
-    window = win.PillWindow(theme, dlls=fake_loader(user32, gdi32))
+    window = win.PillWindow(theme, dlls=fake_loader(*with_work_area(0, 0, 1920, 1032)))
     _, y = window.position(1920, 1080)
     assert y == 1032 - theme.px_height - theme.margin_bottom
     assert y < 1080 - theme.px_height - theme.margin_bottom
 
 
 def test_without_a_work_area_it_falls_back_to_the_screen_edge() -> None:
+    """No work area means the screen's own bottom edge, and both ways of not having one.
+
+    Windows can refuse the question (0) or not answer it at all (the call is not
+    there); a pill that landed on the taskbar in either case would be worse than
+    one placed from the screen edge.
+    """
     theme = win.PillTheme()
-    _, y = win.PillWindow(theme).position(1920, 1080)
+    refused = win.PillWindow(theme, dlls=fake_loader(*with_work_area(0, 0, 1920, 1032, answer=0)))
+    _, y = refused.position(1920, 1080)
     assert y == 1080 - theme.px_height - theme.margin_bottom
+
+    def raises(action: int, param: int, ptr: Any, winini: int) -> int:
+        raise OSError("no SystemParametersInfoW on this DLL")
+
+    silent_user32, silent_gdi32 = FakeUser32(), FakeGdi32()
+    silent_user32.SystemParametersInfoW = raises  # type: ignore[method-assign]
+    silent = win.PillWindow(theme, dlls=fake_loader(silent_user32, silent_gdi32))
+    _, y = silent.position(1920, 1080)
+    assert y == 1080 - theme.px_height - theme.margin_bottom
+
+
+def test_the_pill_grows_one_row_when_something_is_queued_behind_the_plan() -> None:
+    """Several instructions at once must be visible, or the queue looks dropped."""
+    from drishti.pill.draw import render
+    from drishti.pill.model import PillModel
+
+    theme = win.PillTheme()
+    plan = PillModel().plan(["open Chrome", "search flights"])
+    queued = PillModel().plan(["open Chrome", "search flights"], queue=["type hello", "open Calculator"])
+    assert theme.height_for(queued) == theme.height_for(plan) + 22
+    assert render(queued).size[1] == render(plan).size[1] + int(round(22 * theme.scale))
+
+
+def test_a_plan_with_nothing_queued_draws_no_queue_line() -> None:
+    from drishti.pill.draw import render
+    from drishti.pill.model import PillModel
+
+    plain = render(PillModel().plan(["open Chrome"]))
+    assert plain.size[1] == render(PillModel().plan(["open Chrome"], queue=[])).size[1]

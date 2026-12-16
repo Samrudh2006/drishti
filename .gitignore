@@ -8,3 +8,6 @@ dist/
 build/
 .mypy_cache/
 .ruff_cache/
+
+# A scratch folder is for work in progress, never for source.
+.scratch/

@@ -144,3 +144,47 @@ def test_write_wav_roundtrip(tmp_path) -> None:
     with wave.open(str(path), "rb") as handle:
         assert handle.getframerate() == 16000
         assert handle.getnframes() == 800
+
+
+def test_whisper_keeps_the_language_it_decided_it_heard() -> None:
+    """A mixed Telugu-English sentence: the only evidence is what the model decided.
+
+    The product should be able to say which language it heard rather than guess,
+    so the model's own answer is kept instead of thrown away.
+    """
+    model = FakeWhisper(["naku open chrome kaavali"])
+    stt = WhisperSTT(model=model, language=None)
+    stt.transcribe(np.zeros(16000, dtype=np.float32), 16000)
+    assert stt.last_language == "te"
+    assert stt.last_language_probability == pytest.approx(0.9)
+
+
+def test_a_backend_that_reports_no_language_leaves_it_empty() -> None:
+    class Quiet:
+        def transcribe(self, audio: Any, **kwargs: Any) -> tuple[list[FakeSegment], Any]:
+            return [FakeSegment("hello")], SimpleNamespace()
+
+    stt = WhisperSTT(model=Quiet(), language=None)
+    assert stt.transcribe(np.zeros(16000, dtype=np.float32), 16000) == "hello"
+    assert stt.last_language == ""
+    assert stt.last_language_probability == 0.0
+
+
+def test_the_mixed_speech_prompt_reaches_the_recogniser() -> None:
+    """Whisper picks one language per call; an initial prompt is the only lever.
+
+    A sentence that is genuinely Telugu and English is where its single guess is
+    weakest, so the words we prime it with are worth asserting on.
+    """
+    model = FakeWhisper(["chrome open chey"])
+    prompt = "Telugu and English mixed, as spoken in Hyderabad: open chey, pause chey"
+    stt = WhisperSTT(model=model, language=None, prompt=prompt)
+    stt.transcribe(np.zeros(16000, dtype=np.float32), 16000)
+    assert model.calls[0]["initial_prompt"] == prompt
+    assert model.calls[0]["language"] is None
+
+
+def test_without_a_prompt_none_is_sent() -> None:
+    model = FakeWhisper(["hello"])
+    WhisperSTT(model=model).transcribe(np.zeros(16000, dtype=np.float32), 16000)
+    assert model.calls[0]["initial_prompt"] is None

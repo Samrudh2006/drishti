@@ -72,6 +72,14 @@ jobs:
           path: frames/
       - name: the unit tests, on Windows as well as Linux
         run: python -m pytest -q tests/test_engine_gate.py tests/test_engine_parity.py tests/test_engine_loop.py
+      # The pieces only a Windows machine can answer - accessibility tree, capture,
+      # keyboard hook, pill, display, client binary - answered here, on a real
+      # desktop, so the hand-run list is not all assumption. --ci because a key
+      # nobody set on a runner is not a product failure.
+      - name: what a Windows machine can actually do
+        if: always()
+        continue-on-error: true
+        run: python scripts/handrun_check.py --ci
 
   # The page's frames, from one run on the same kind of desktop. Dispatch this
   # workflow with page_shots=true to get them; the ordinary matrix does not pay
@@ -93,10 +101,17 @@ jobs:
           # the dump prints "UI Automation is not available here" and there is
           # nothing to photograph.
           python -m pip install -e ".[dev,uia]"
-      - name: a bigger desktop to photograph
+      # 1366x768, not 1920x1080: the pill is 420px wide at 100% scale, so on a
+      # 1920 screen it is 22% of the frame and reads as a screenshot of a widget
+      # rather than a product shot. At 1366 it is 31%, and 1366 upscales by only
+      # 1.054x to the 1440 the page shows it at - nearly one to one, so the pill's
+      # text and Notepad's stay sharp, which 1280 (a 1.125x upscale) would soften.
+      # 16:9 is also the shape of the laptop screens the page is read on. The
+      # desktop is smaller; nothing in the frame is resized or redrawn.
+      - name: the desktop the page is photographed on
         continue-on-error: true
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Set-DisplayResolution -Width 1366 -Height 768 -Force
           Get-DisplayResolution
       - name: the page's frames
         run: python scripts/ci/windows_page_shots.py --out frames-page

@@ -121,13 +121,22 @@ KEYLESS_VENDORS = {"openai-compatible"}
 
 
 class OpenAITranscription:
-    def __init__(self, model: str, api_key: str | None, base_url: str, vendor: str = "openai", language: str = ""):
+    def __init__(
+        self,
+        model: str,
+        api_key: str | None,
+        base_url: str,
+        vendor: str = "openai",
+        language: str = "",
+        prompt: str = "",
+    ):
         self.model = model
         self.vendor = vendor
         self.name = f"{vendor}:{model}"
         self._key = api_key
         self.base_url = base_url
         self.language = normalize_language(language)
+        self.prompt = prompt
         self.last_ms = 0.0
         self.last_request: dict[str, str] = {}  # form fields of the last call (tests, logs); never the key
 
@@ -135,6 +144,9 @@ class OpenAITranscription:
         data = {"model": self.model, "response_format": "json"}
         if self.language:
             data["language"] = self.language
+        if self.prompt:
+            # Drishti: prime mixed-language speech. Upstream sends no prompt.
+            data["prompt"] = self.prompt
         return data
 
     @property
@@ -391,7 +403,14 @@ def make_stt(spec: str, config: Config) -> STT:
     if vendor == LOCAL_VENDOR:
         return LocalWhisper(model, config.base_url_unchecked(LOCAL_VENDOR), language)
     if vendor in {"openai", "groq", "openai-compatible"}:
-        return OpenAITranscription(model, config.api_key(vendor), config.base_url(vendor), vendor, language)
+        return OpenAITranscription(
+            model,
+            config.api_key(vendor),
+            config.base_url(vendor),
+            vendor,
+            language,
+            getattr(config, "stt_prompt", "") or "",
+        )
     if vendor == "deepseek":
         return DeepSeekTranscription(config.api_key("deepseek"), config.base_url("deepseek"))
     if is_local(spec):

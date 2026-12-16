@@ -49,6 +49,10 @@ class LiveStats:
     last_error: str | None = None
 
 
+# Below this, the recogniser's own answer about the language is a guess.
+UNSURE_BELOW = 0.5
+
+
 class LiveSession:
     """One conversation: hold to talk, release to act."""
 
@@ -254,8 +258,19 @@ class LiveSession:
         self._note("stopped", reason)
         return self.paint()
 
-    def run_utterance(self, transcript: str) -> list[dict[str, Any]]:
-        """The whole second half in one call: show it, then act on it."""
+    def run_utterance(self, transcript: str, *, confidence: float = 1.0) -> list[dict[str, Any]]:
+        """The whole second half in one call: show it, then act on it.
+
+        A final the recogniser was not sure about is shown, not acted on: a
+        confident wrong transcript is the failure this whole layer exists to
+        avoid, and one sentence that mixes two languages is exactly where a
+        recogniser's own answer is least trustworthy.
+        """
+        if confidence < UNSURE_BELOW:
+            self.pill.say("Not sure I heard that. Say it again?")
+            self._note("unsure", f"confidence {confidence:.2f}: {transcript[:80]}")
+            self.paint()
+            return []
         intent = classify(transcript)
         if not should_act(intent):
             # Nothing is shown as "Got it." when nothing is going to happen.
@@ -270,12 +285,13 @@ class LiveSession:
             self.push_audio(block)
             self.level(self.transcriber.vad.config.min_rms / 32768.0 * 2)
         transcripts = self.hold_released()
-        final = next((t.text for t in transcripts if t.final), "")
+        last = next((t for t in transcripts if t.final), None)
+        final = last.text if last is not None else ""
         if not final:
             self.pill.hold()
             self.paint()
             return []
-        return self.run_utterance(final)
+        return self.run_utterance(final, confidence=last.confidence if last is not None else 1.0)
 
 
 @dataclass

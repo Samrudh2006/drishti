@@ -214,10 +214,16 @@ def crop_to(jpeg: bytes, rect: tuple[int, int, int, int], path: Path) -> dict[st
     return {"cropped": True, "file": path.name, "size": [right - left, bottom - top]}
 
 
-def crop_recording(rec_dir: Path, rect: tuple[int, int, int, int]) -> int:
-    """Crop every recorded frame to the window rectangle, in place."""
+def crop_recording(rec_dir: Path, rect: tuple[int, int, int, int], out_dir: Path | None = None) -> int:
+    """Crop every recorded frame to the window rectangle.
+
+    Into a separate directory, so a crop that stops partway leaves the encoder
+    with one size of frame instead of a mix.
+    """
     from PIL import Image
 
+    target = out_dir or rec_dir.parent / "recording-cropped"
+    target.mkdir(parents=True, exist_ok=True)
     cropped = 0
     for path in sorted(rec_dir.glob("rec-*.png")):
         with Image.open(path) as image:
@@ -227,7 +233,7 @@ def crop_recording(rec_dir: Path, rect: tuple[int, int, int, int]) -> int:
             bottom = min(image.height, rect[3])
             if right - left < 10 or bottom - top < 10:
                 return cropped
-            image.crop((left, top, right, bottom)).save(path, format="PNG")
+            image.crop((left, top, right, bottom)).save(target / path.name, format="PNG")
             cropped += 1
     return cropped
 
@@ -382,14 +388,21 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
                 saved.append("window.png")
         # The clip is cropped to the same window, so the band on the page shows
         # the app and not the runner's console.
+        encoded_from = rec_dir
         if rect is not None:
-            crop_recording(rec_dir, rect)
-        seen["video"] = encode_video(rec_dir, frames_dir / "run.mp4")
+            cropped_dir = rec_dir.parent / "recording-cropped"
+            done = crop_recording(rec_dir, rect)
+            if done and done == len(list(rec_dir.glob("rec-*.png"))):
+                encoded_from = cropped_dir
+            else:
+                seen["crop_note"] = f"cropped {done} of the recorded frames; the clip is the full desktop"
+        seen["video"] = encode_video(encoded_from, frames_dir / "run.mp4")
         if seen["video"].get("video"):
             # The clip is the artifact; the frames it was made from are not
             # worth uploading twice.
-            for leftover in rec_dir.glob("rec-*.png"):
-                leftover.unlink(missing_ok=True)
+            for folder in (rec_dir, rec_dir.parent / "recording-cropped"):
+                for leftover in folder.glob("rec-*.png"):
+                    leftover.unlink(missing_ok=True)
     stop.set()
     recorder.join(timeout=5)
     await harness.close()
@@ -397,6 +410,7 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     seen["states"] = result.states
     seen["commands"] = [str(command.get("line", "")) for command in result.commands]
     seen["acked"] = [str(command.get("cmd_id", "")) for command in result.commands]
+    seen["steps"] = result.steps
     seen["errors"] = list(result.errors)
     return seen
 
@@ -446,6 +460,7 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"task states: {seen['states']}")
             lines.append(f"tasks done: {seen['events']}")
             lines.append(f"lines that reached the client: {seen.get('commands', [])}")
+            lines.append(f"steps the client carried out, in order: {seen.get('steps', [])}")
             lines.append(f"frames saved: {seen.get('saved_frames', [])}")
             poster = "frame-after-task.png" if "frame-after-task.png" in str(seen.get("saved_frames", [])) else ""
             if "frame-after-task.png" in seen.get("saved_frames", []):

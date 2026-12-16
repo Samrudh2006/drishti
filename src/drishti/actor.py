@@ -12,7 +12,7 @@ Three rules this module keeps:
   return value is checked, and the ack carries the refusal;
 - an app that is already open is focused rather than opened twice, so a plan
   that runs once per task does not leave two windows on the desktop;
-- anything outside the four verbs is refused rather than pretended.
+- anything outside the five verbs is refused rather than pretended.
 """
 
 from __future__ import annotations
@@ -27,7 +27,28 @@ from typing import Any
 
 __all__ = ["DesktopActor", "INPUT", "Unsupported", "actor_for_platform"]
 
-SUPPORTED = ("open", "type", "move", "click")
+SUPPORTED = ("open", "type", "press", "move", "click")
+
+# The named keys a plan can press, as Windows virtual-key codes. A key, not a
+# character: Enter is VK_RETURN, and a unicode event for U+000A is not the same
+# thing - an edit control takes the first as a line break and ignores the second.
+# Only single keys: a chord is refused rather than half-pressed.
+PRESS_KEYS = {
+    "return": 0x0D,
+    "tab": 0x09,
+    "escape": 0x1B,
+    "space": 0x20,
+    "backspace": 0x08,
+    "delete": 0x2E,
+    "home": 0x24,
+    "end": 0x23,
+    "pageup": 0x21,
+    "pagedown": 0x22,
+    "up": 0x26,
+    "down": 0x28,
+    "left": 0x25,
+    "right": 0x27,
+}
 KEYEVENTF_UNICODE = 0x0004
 KEYEVENTF_KEYUP = 0x0002
 SW_RESTORE = 9
@@ -127,7 +148,7 @@ def resolve_executable(exe: str) -> str:
 
 
 class DesktopActor:
-    """Carries out `open`, `type`, `move` and `click` on a real desktop."""
+    """Carries out `open`, `type`, `press`, `move` and `click` on a real desktop."""
 
     def __init__(self, platform: str | None = None) -> None:
         if (platform or sys.platform) != "win32":
@@ -165,6 +186,12 @@ class DesktopActor:
                 "did": f"typed {typed} chars into {self.title or 'the screen'}",
                 **({"text": shown[:200]} if shown is not None else {}),
             }
+        if verb == "press":
+            key = rest.strip().lower()
+            if key not in PRESS_KEYS:
+                raise Unsupported(f"the harness actor presses single keys, not {key!r}")
+            self._press(key)
+            return {"via": "harness-actor", "did": f"pressed {key}"}
         numbers = [int(part) for part in rest.split() if part.lstrip("-").isdigit()]
         if len(numbers) < 2:
             raise Unsupported(f"{verb} needs a point: {line!r}")
@@ -268,6 +295,20 @@ class DesktopActor:
             raise WindowsRefused(f"Windows took {sent} of {len(records)} key events (error {error})")
         time.sleep(0.3)  # the edit control applies them before the next frame
         return len(text)
+
+    def _press(self, key: str) -> None:
+        """Press and release one named key, and check Windows took both events."""
+        vk = PRESS_KEYS[key]
+        records = [
+            INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(vk, 0, 0, 0, 0))),
+            INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(vk, 0, KEYEVENTF_KEYUP, 0, 0))),
+        ]
+        array = (INPUT * len(records))(*records)
+        sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
+        if sent != len(records):
+            error = ctypes.get_last_error() if hasattr(ctypes, "get_last_error") else "unknown"
+            raise WindowsRefused(f"Windows took {sent} of {len(records)} key events for {key!r} (error {error})")
+        time.sleep(0.05)  # the control applies the key before the next frame
 
     def _point(self, x: int, y: int) -> None:
         if not self._user32().SetCursorPos(int(x), int(y)):

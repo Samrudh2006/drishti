@@ -1,0 +1,91 @@
+# The first hand-run
+
+The shortest ordered path from a clean Windows machine to "I said a sentence and it
+clicked the right control". Every step says what it needs and, where a person has to
+decide something, what the safe default is.
+
+Run `python scripts/handrun_check.py` before you start. It lists what is missing and,
+on a machine that is not Windows, says plainly which pieces it could only assume.
+
+## Before you start: what you need
+
+- Windows 10 or 11, one screen, 100% or 125% scaling.
+- Python 3.11 or newer on PATH (`winget install -e --id Python.Python.3.12`).
+- A model API key. The shipped default provider is `openrouter:google/gemini-3.1-flash-lite`,
+  so the safe default is an `OPENROUTER_API_KEY`.
+- A speech key for the shipped recogniser, `openai:gpt-4o-mini-transcribe`, so
+  `OPENAI_API_KEY`. Speech is optional for the first run: typing works without it.
+
+## The steps
+
+1. **Unzip and install.** In the unzipped folder run `install.bat`. It creates `.venv`,
+   installs the package, installs `faster-whisper`, and installs the Windows client
+   from the pinned MSI (`freefall-windows`, checked against its SHA256 before use).
+   If it says the client is missing afterwards, the MSI install failed: run it by hand
+   from `%TEMP%\Freefall-windows-x64.msi` and re-run `install.bat`.
+
+2. **Set the keys** in the same window you will start it from:
+   `set OPENROUTER_API_KEY=...` and, if you want voice, `set OPENAI_API_KEY=...`.
+   Decision: the provider. Safe default: leave the shipped one and use its key.
+
+3. **Allow the microphone**, if you want voice: Settings > Privacy > Microphone >
+   let desktop apps use it. Typing needs none of this.
+
+4. **Start it in dry run.** Run `run.bat`. It starts the brain on port 8765 and the
+   client in `--mode dry-run`: it looks and plans, it does not click. Decision: which
+   engine. Safe default: the first run uses the vendored engine, because if something
+   is wrong with the machine the client is the piece to trust first; the second run
+   sets `set DRISHTI_ENGINE=ours` to use ours.
+
+5. **Type one instruction**, in the client window: `open Notepad`. Watch three things:
+   the pill appears at the bottom centre (above the taskbar), the plan appears with
+   its steps, and the log shows a line reaching the client. In dry run nothing is
+   clicked - that is the point of this run.
+
+6. **Let it act.** Close the client, run `run.bat` again, then start it with
+   `freefall-windows --brain ws://127.0.0.1:8765/v1/session --mode background`, and
+   type `open Notepad` again. The first time it acts on your machine, keep the window
+   small and watch it.
+
+7. **Say one sentence.** Hold the push-to-talk key, say `open Notepad`, release. The
+   pill should show what it heard before anything runs. Decision: nothing - if the
+   transcript is wrong, say it again; nothing has been acted on.
+
+8. **Stop it.** Press Esc twice, or use the stop control on the pill. The running task
+   ends and anything queued behind it stays queued.
+
+## What is already checked here, and what this run is the first to check
+
+Checked on Linux, in CI, by a test that fails if it breaks:
+
+- the engine loop against a scripted planner, the queue, the stop, and the
+  plan-before-acting flow (`tests/test_engine_multi_task.py`, `tests/test_engine_plan_preview.py`);
+- the pill's drawing, its sizes, its queue line, and every colour against AA contrast
+  (`tests/test_pill.py`, `tests/test_pill_contrast.py`, `tests/test_pill_feed.py`);
+- direct tools: documents and clips, code edits with diff/backup/undo, creating a file,
+  and running the project's own tests afterwards (`tests/test_codetool.py`,
+  `tests/test_engine_direct_tools.py`);
+- the shipped audio-to-task chain against a real local transcription endpoint
+  (`tests/test_voice_server_path.py`);
+- the language label and the unsure state (`tests/test_intent.py`, `tests/test_live.py`).
+
+Assumed until this run, because only a Windows machine can answer:
+
+- the accessibility tree on real apps, and whether the element numbering matches what
+  is on screen;
+- screen capture through the capture ladder on your GPU, and at your DPI;
+- the keyboard hook, the hotkey, and whether the pill window appears where it should;
+- the client binary itself, and the protocol between it and the brain;
+- what the real model decides, and how long it takes;
+- the real microphone and the real recogniser, including anything about your Telugu.
+
+## What this hand-run would prove, and what it would not
+
+It would prove: the pieces exist and connect on your machine; a real model can drive
+the loop on a real desktop; one concrete sentence produced one correct click; the pill
+appears, updates and stops; and the numbers for how long a step takes.
+
+It would not prove: that it behaves across other apps, monitors, DPIs or window states;
+that the recogniser hears Telugu or Tenglish well - that needs several recorded
+sentences and a comparison, not one run; that a long session stays correct; that it is
+safe to leave running unattended; or anything about performance under load.

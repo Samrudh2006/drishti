@@ -184,6 +184,10 @@ class Transcript:
     final: bool
     at_ms: int = 0
     language: str = ""
+    # How sure the recogniser was of the language it decided it was hearing, 0..1.
+    # 1.0 means "the backend does not report one", not "certain": a backend with
+    # nothing to say about it must not be treated as confident or as unsure.
+    confidence: float = 1.0
 
 
 @dataclass
@@ -262,6 +266,7 @@ class StreamingTranscriber:
             text = self.backend.transcribe(
                 audio, sample_rate=self.vad.config.sample_rate, final=final, language=self.language
             )
+            confidence = float(getattr(self.backend, "last_language_probability", 1.0) or 1.0)
         except Exception as exc:  # a model that fails must not end the stream
             self.stats.errors += 1
             self.stats.last_error = f"{type(exc).__name__}: {exc}"
@@ -281,7 +286,13 @@ class StreamingTranscriber:
                 return None
             self._last_partial = text
             self.stats.partials += 1
-        return Transcript(text=text, final=final, at_ms=self._t_ms, language=self.language)
+        return Transcript(
+            text=text,
+            final=final,
+            at_ms=self._t_ms,
+            language=self.language or str(getattr(self.backend, "last_language", "") or ""),
+            confidence=confidence,
+        )
 
     def flush(self) -> Transcript | None:
         """End the utterance in progress, if any, so a final is never lost."""

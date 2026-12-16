@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import os
 import asyncio
 import subprocess
@@ -33,15 +34,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import windows_engine_session as base  # noqa: E402 - the CI script next door
 
-# One line per task. The brain replays the plan from its first line for every
-# task it makes, so a plan that names two steps runs both twice when one
-# utterance becomes two tasks: the frames then show "open Notepad" twice, which
-# reads as a broken product. Each utterance gets the one line it should run.
-# Every plan ends with `done`: a plan that stops without it never finishes, so the
-# brain keeps running the last line and types the sentence over itself. The last
-# run typed it six times and stopped on max_turns.
-OPEN_PLAN = 'open "Notepad"\ndone "opened it"\n'
-TYPE_PLAN = 'type "release notes, first draft"\ndone "typed the first line"\n'
+TYPING_PLAN = 'open "Notepad"\ntype "release notes, first draft"\ndone "typed the first line"\n'
+
+# The hero: four short lines in a real Notepad, typed by the product one line at a
+# time. A line break is a key, not a character - a newline inside the typed text is
+# ignored by an edit control - so the plan presses Enter between the lines.
+HERO_LINES = (
+    "release notes, draft",
+    "the pill shows the plan",
+    "then the queue behind it",
+    "next: the hand-run",
+)
+HERO_PLAN = (
+    'open "Notepad"\n'
+    f'type "{HERO_LINES[0]}"\npress return\n'
+    f'type "{HERO_LINES[1]}"\npress return\n'
+    f'type "{HERO_LINES[2]}"\npress return\n'
+    f'type "{HERO_LINES[3]}"\n'
+    'done "typed four lines into Notepad"\n'
+)
+# Three instructions in one breath: the splitter makes three tasks, the first runs
+# and two wait behind it, which is the pill's "then 2 more" row.
+HERO_UTTERANCE = "open Notepad, then type the release notes, then save them as notes.txt"
 # A real page with real content on it: a blank white page is a real capture of
 # nothing, and the hero frame is the first thing anyone sees.
 SEARCH_URL = "https://en.wikipedia.org/wiki/Hyderabad"
@@ -55,40 +69,42 @@ def write(path: Path, text: str) -> Path:
     return path
 
 
-BROWSER_CLASSES = ("Chrome_WidgetWin_1", "MozillaWindowClass")
+def display_scale(pill_width: int) -> str:
+    """What scale this desktop runs at, and so how big the pill really is.
 
-
-def _user32() -> Any:
-    """user32 with the argument types set, so a 64-bit handle cannot overflow."""
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
-    user32.IsWindowVisible.argtypes = [wintypes.HWND]
-    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    return user32
-
-
-def _window_callback(fn: Any) -> Any:
-    import ctypes
-    from ctypes import wintypes
-
-    prototype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
-    return prototype(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(fn)
-
-
-def _window_text(user32: Any, hwnd: Any) -> str:
+    The pill is drawn at its theme's size in device-independent pixels. On a 125%
+    display those 420 pixels are either 525 physical ones (a DPI-aware process) or
+    420 physical ones stretched by Windows (an unaware one, which also softens the
+    text). The frame cannot say which it got by looking at it, so the run asks.
+    """
     import ctypes
 
-    length = int(user32.GetWindowTextLengthW(hwnd))
-    if length <= 0:
-        return ""
-    buffer = ctypes.create_unicode_buffer(length + 1)
-    user32.GetWindowTextW(hwnd, buffer, length + 1)
-    return buffer.value
+    dpi = 96
+    aware = -1
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined]
+        try:
+            dpi = int(user32.GetDpiForSystem())
+        except Exception:
+            hdc = user32.GetDC(None)
+            dpi = int(gdi32.GetDeviceCaps(hdc, 88))  # LOGPIXELSX
+            user32.ReleaseDC(None, hdc)
+        try:
+            value = ctypes.c_int()
+            ctypes.WinDLL("shcore").GetProcessDpiAwareness(None, ctypes.byref(value))
+            aware = int(value.value)  # 0 unaware, 1 system, 2 per-monitor
+        except Exception:
+            aware = -1
+    except Exception as exc:  # a machine that will not answer is reported, not assumed
+        return f"display scale: could not be read ({type(exc).__name__}: {exc})"
+    scale = dpi / 96
+    drawn = pill_width if aware != 0 else int(round(pill_width * scale))
+    how = "scaled by Windows (this process is DPI unaware, so the pill's text is stretched)" if aware == 0 else "drawn 1:1, text at 100%"
+    return (
+        f"display scale: {dpi} dpi, {scale:.2f}x, process DPI awareness {aware} ({how}); "
+        f"pill {pill_width}px drawn, {drawn}px on the desktop"
+    )
 
 
 def hide_foreign_windows(keep: tuple[str, ...] = ()) -> list[str]:
@@ -97,67 +113,33 @@ def hide_foreign_windows(keep: tuple[str, ...] = ()) -> list[str]:
     A frame that shows the runner's own console advertises the machine that took
     the photo, which is the one thing a real capture must never do. Only the
     windows the product opened - and the pill - may be in frame.
-
-    An empty keep list minimises nothing. A lookup that failed would otherwise
-    empty the whole desktop, and an empty desktop is a frame that lies about the
-    product: a bad frame is better than a false one.
     """
-    words = [word for word in keep if word]
-    if not words:
-        return []
-    user32 = _user32()
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
     sw_minimize = 6
     hidden: list[str] = []
+    prototype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+    callback_type = prototype(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
 
     def callback(hwnd: Any, _param: Any) -> bool:
         if not user32.IsWindowVisible(hwnd):
             return True
-        title = _window_text(user32, hwnd)
-        if not title:
+        length = int(user32.GetWindowTextLengthW(hwnd))
+        if length <= 0:
             return True
-        if any(word.lower() in title.lower() for word in words):
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        title = buffer.value
+        if any(word.lower() in title.lower() for word in keep if word):
             return True
         user32.ShowWindow(hwnd, sw_minimize)
         hidden.append(title)
         return True
 
-    user32.EnumWindows(_window_callback(callback), 0)
+    user32.EnumWindows(callback_type(callback), 0)
     return hidden
-
-
-def browser_window(timeout: float = 20.0) -> str:
-    """The title of the browser window that is on screen, found by window class.
-
-    The actor's title lookup runs once, three seconds after the launch, and a
-    browser can appear later than that: Chrome starts, hands off to an existing
-    process, and paints after. So the window is found the way Windows names it,
-    by the class Chrome and Edge both register, and the search is allowed to take
-    longer than one look.
-    """
-    user32 = _user32()
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        found: list[str] = []
-
-        def callback(hwnd: Any, _param: Any) -> bool:
-            if not user32.IsWindowVisible(hwnd):
-                return True
-            import ctypes
-
-            buffer = ctypes.create_unicode_buffer(256)
-            user32.GetClassNameW(hwnd, buffer, 256)
-            if buffer.value not in BROWSER_CLASSES:
-                return True
-            title = _window_text(user32, hwnd)
-            if title:
-                found.append(title)
-            return True
-
-        user32.EnumWindows(_window_callback(callback), 0)
-        if found:
-            return found[0]
-        time.sleep(0.5)
-    return ""
 
 
 def capture(out: Path, name: str, keep: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -212,6 +194,14 @@ class LivePill:
             steps = harness.result.steps
             plans = harness.result.plans
             changed = False
+            waiting = [
+                str(task.get("title", ""))
+                for task in harness.result.tasks
+                if str(task.get("state")) == "queued" and task.get("title")
+            ]
+            if waiting != self.feed.model.queue:
+                self.feed.queued(waiting)
+                changed = True
             while seen_plans < len(plans):
                 # A plan the engine showed before acting: the pill displays the
                 # model's own steps, with nothing marked running yet.
@@ -298,18 +288,10 @@ def element_tree_console(out: Path) -> dict[str, Any]:
     if not ok:
         shot.update({"saved": False, "bytes": 0, "why": f"the element dump failed: {text.read_text()[:300]}"})
         return shot
-    # A console of its own, made by CreateProcess rather than by `start`: start
-    # re-parses the quoting, and the path it was handed came out as
-    # "The filename, directory name, or volume label syntax is incorrect."
-    # `type` and the path are separate arguments. As one string it contains a
-    # space, so subprocess quotes the whole thing and the console is handed a
-    # command line whose quotes are doubled - which Windows answers with "The
-    # filename, directory name, or volume label syntax is incorrect."
     proc = subprocess.Popen(  # noqa: S603 - fixed command, fixed arguments
-        ["cmd.exe", "/k", "type", str(text)],
+        ["cmd.exe", "/c", "start", "", "cmd.exe", "/k", f'type "{text}" & pause'],
         close_fds=True,
         cwd=str(ROOT),
-        creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
     )
     time.sleep(6.0)
     shot.update(capture(out, "shot-06-element-tree.png", keep=("cmd.exe", "Administrator:")))
@@ -317,14 +299,80 @@ def element_tree_console(out: Path) -> dict[str, Any]:
     return shot
 
 
+async def pump_with_go(harness: Any, seconds: float, stop_when: Any = None) -> Any:
+    """Pump the session, answering every plan the engine shows with a go.
+
+    A shown plan waits for an answer, so a pump that never answers would sit on
+    the plan until the run timed out and photograph nothing. The go is sent after
+    the plan has arrived, so the frame still shows a plan the engine asked for.
+    """
+    approved = len(harness.result.plans)
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        await harness.pump(seconds=0.25, stop_when=stop_when)
+        while approved < len(harness.result.plans):
+            await harness.approve_plan()
+            approved += 1
+        if stop_when is not None and stop_when(harness.result):
+            break
+    return harness.result
+
+
+async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any]:
+    """The frame on the page: four real typed lines, the real plan, the real queue.
+
+    The shutter is not a sleep: it fires on the moment the last typed line is in
+    Notepad, which is the one moment the frame can show all three things at once -
+    text on the screen, a plan on the pill, and instructions still waiting behind it.
+    """
+    from drishti.actor import actor_for_platform
+    from drishti.harness import Harness
+
+    actor = actor_for_platform(sys.platform)
+    harness = Harness(url, mode="background", platform="windows", actor=actor, target_app="Notepad")
+    await harness.open()
+    stop_watching = threading.Event()
+    watcher = threading.Thread(target=live.watch, args=(harness, stop_watching), daemon=True)
+    watcher.start()
+
+    def typed(_result: Any = None) -> bool:
+        text = actor.read_text() if actor is not None else None
+        return bool(text) and HERO_LINES[-1] in str(text)
+
+    try:
+        frame = base.capture_desktop()
+        for _ in range(3):
+            await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
+            await asyncio.sleep(0.3)
+        write(plan_file, HERO_PLAN)
+        await harness.say(HERO_UTTERANCE)
+        await pump_with_go(harness, 120.0, typed)
+        # Paint once more and take the shutter now, while the harness is still
+        # open: the queue is only in the pill for as long as the first task is
+        # the running one, so a capture taken after this returns could miss it.
+        live.paint()
+        time.sleep(0.05)
+        shot = capture(out, "shot-05-hero.png", keep=(getattr(actor, "title", ""), "Drishti"))
+        result = harness.result
+        return {
+            **shot,
+            "states": result.states,
+            "queue": [str(t.get("title", "")) for t in result.tasks if str(t.get("state")) == "queued"],
+            "plans": [list(item.get("steps") or []) for item in result.plans],
+            "lines": [str(command.get("line", "")) for command in result.commands],
+            "window": getattr(actor, "title", ""),
+            "window_text": actor.read_text() if actor is not None else None,
+            "typed": typed(),
+            "notes": list(getattr(actor, "notes", []) or []),
+        }
+    finally:
+        stop_watching.set()
+        watcher.join(timeout=5)
+        await harness.close()
+
+
 async def drive(
-    url: str,
-    plan_file: Path,
-    utterances: tuple[str, ...],
-    plans: tuple[str, ...],
-    target: str,
-    out: Path,
-    live: Any,
+    url: str, plan_file: Path, utterances: tuple[str, ...], target: str, out: Path, live: Any
 ) -> dict[str, Any]:
     from drishti.actor import actor_for_platform
     from drishti.harness import Harness
@@ -341,13 +389,14 @@ async def drive(
         for _ in range(3):
             await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
             await asyncio.sleep(0.3)
-        for index, utterance in enumerate(utterances):
-            write(plan_file, plans[index])
+        for utterance in utterances:
+            write(plan_file, TYPING_PLAN if "Notepad" in target else SEARCH_PLAN if "chrome" in target else FAIL_PLAN)
             before = len(harness.result.tasks)
             await harness.say(utterance)
-            await harness.pump(
-                seconds=60.0,
-                stop_when=lambda res, before=before: len(res.tasks) > before and base.settled(res),
+            await pump_with_go(
+                harness,
+                60.0,
+                lambda res, before=before: len(res.tasks) > before and base.settled(res),
             )
         await asyncio.sleep(1.0)
         result = harness.result
@@ -380,11 +429,29 @@ def main(argv: list[str] | None = None) -> int:
     # a frame that is meant to show the product's own interface has to be the
     # one exception. Nothing else sets this.
     os.environ["DRISHTI_PILL_CAPTURABLE"] = "1"
+    # The plan on the pill has to be a plan the engine really showed and the
+    # client really answered, so the preview is on for this run and pump_with_go
+    # answers it. A pill whose steps were drawn in would not be a capture.
+    os.environ["DRISHTI_PLAN_PREVIEW"] = "1"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     report: list[str] = []
     shots: list[dict[str, Any]] = []
-    plan_file = write(out / "plan.txt", OPEN_PLAN)
+    plan_file = write(out / "plan.txt", TYPING_PLAN)
+    screen = base.capture_desktop(size=None)
+    from PIL import Image
+
+    screen_width, screen_height = Image.open(io.BytesIO(screen)).size
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    report.append(display_scale(theme.px_width))
+    report.append(
+        f"desktop: {screen_width}x{screen_height}; the pill is {theme.px_width}px wide at 100% scale "
+        f"({100 * theme.px_width / screen_width:.1f}% of the frame's width), "
+        f"{theme.plan_height(len(HERO_PLAN.strip().splitlines()), queued=2)}px tall in the plan with a queue "
+        f"({100 * theme.plan_height(len(HERO_PLAN.strip().splitlines()), queued=2) / screen_height:.1f}% of its height)"
+    )
     brain, brain_log = base.start_brain(args.port, out / "brain.log", plan_file)
     live = LivePill()
     ok = True
@@ -396,15 +463,7 @@ def main(argv: list[str] | None = None) -> int:
         url = base.brain_url(out / "brain.log", address, args.port)
 
         typed = asyncio.run(
-            drive(
-                url,
-                plan_file,
-                ("open Notepad", "type release notes, first draft"),
-                (OPEN_PLAN, TYPE_PLAN),
-                "Notepad",
-                out,
-                live,
-            )
+            drive(url, plan_file, ("open Notepad", "type release notes, first draft"), "Notepad", out, live)
         )
         report.append(f"typing: {typed}")
         shots.append(
@@ -420,18 +479,37 @@ def main(argv: list[str] | None = None) -> int:
                 f"Notepad does not hold the typed line: window={typed['window']!r} text={typed.get('window_text')!r}"
             )
 
-        searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), (SEARCH_PLAN,), "chrome", out, live))
-        # The actor looks for the window once, three seconds in, and a browser can
-        # appear after that. Find it the way Windows names it before the shutter,
-        # or the frame is of whatever happened to be on the desktop.
-        if not searched["window"]:
-            late = browser_window()
-            if late:
-                searched["window"] = late
-                searched["notes"].append(f"window found by class after the drive: {late!r}")
+        # The hero is the frame the page leads with: four lines the product typed,
+        # the plan it showed before acting, and two instructions still waiting
+        # behind that task. Every one of those three is the product's own state.
+        hero_run = asyncio.run(hero(url, plan_file, out, live))
+        report.append(f"hero: {hero_run}")
+        hero_shot = dict(hero_run)
+        plan_steps = hero_run["plans"][0] if hero_run["plans"] else []
+        hero_shot.update(
+            {
+                "ran": f"one instruction, split into {len(hero_run['states'])} tasks: {HERO_UTTERANCE!r}",
+                "window": hero_run["window"],
+                "pill": (
+                    f"the engine's own plan ({len(plan_steps)} steps, {theme.max_steps} shown and "
+                    f"\"+{max(0, len(plan_steps) - theme.max_steps)} more\" when longer), "
+                    f"running {live.feed.running_step()!r}, ticked {len(live.feed.ticked())}, "
+                    f"queued behind it {hero_run['queue']}"
+                ),
+            }
+        )
+        if not hero_run["typed"]:
+            hero_shot["why"] = f"the four typed lines are not all in Notepad: {hero_run['window_text']!r}"
+        elif not hero_run["plans"]:
+            hero_shot["why"] = "the engine showed no plan, so the pill has none to show"
+        elif len(hero_run["queue"]) < 2:
+            hero_shot["why"] = f"nothing was queued behind the task: {hero_run['states']}"
+        shots.append(hero_shot)
+
+        searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), "chrome", out, live))
         report.append(f"searching: {searched}")
-        hero = capture(out, "shot-05-hero.png", keep=(searched["window"], "Drishti"))
-        hero.update(
+        search_shot = capture(out, "shot-03-search.png", keep=(searched["window"], "Drishti"))
+        search_shot.update(
             {
                 "ran": f"open chrome {SEARCH_URL}",
                 "window": searched["window"],
@@ -441,12 +519,12 @@ def main(argv: list[str] | None = None) -> int:
         # A frame of the wrong desktop is worse than no frame: the browser drive
         # must have opened a window and finished, or this picture is not the page.
         if not searched["window"] or "done" not in [state for _, state in searched["states"]]:
-            hero["why"] = (
+            search_shot["why"] = (
                 f"the browser drive opened no window or did not finish: {searched['states']} {searched['notes']}"
             )
-        shots.append(hero)
+        shots.append(search_shot)
 
-        failed = asyncio.run(drive(url, plan_file, ("open nosuchapp.exe",), (FAIL_PLAN,), "Notepad", out, live))
+        failed = asyncio.run(drive(url, plan_file, ("open nosuchapp.exe",), "Notepad", out, live))
         report.append(f"failure: {failed}")
         # The pill's error state, with the reason the run actually failed.
         reason = " ".join(str(item.get("message", "")) for item in failed["errors"]).strip()

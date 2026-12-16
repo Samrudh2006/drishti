@@ -29,6 +29,15 @@ class SpeechError(RuntimeError):
 
 # ------------------------------------------------------------------ speech in
 
+
+def _samples(audio: Any) -> np.ndarray:
+    """Float samples in [-1, 1], from either raw int16 PCM or a float array."""
+    if isinstance(audio, (bytes, bytearray, memoryview)):
+        raw = np.frombuffer(bytes(audio), dtype=np.int16)
+        return raw.astype(np.float32) / 32768.0
+    return np.asarray(audio, dtype=np.float32).reshape(-1)
+
+
 class WhisperSTT:
     """faster-whisper behind the STT protocol. Multilingual by default."""
 
@@ -43,6 +52,7 @@ class WhisperSTT:
         compute_type: str = "auto",
         language: str | None = None,
         task: str = "transcribe",
+        prompt: str = "",
         beam_size: int = 1,
         on_load: Callable[[str], None] | None = None,
     ) -> None:
@@ -51,9 +61,19 @@ class WhisperSTT:
         self.compute_type = compute_type
         self.language = language or None
         self.task = task
+        # Whisper decides one language per call, so a sentence that is genuinely
+        # Telugu and English is where it is least reliable. An initial prompt is
+        # the only lever it offers: the words here prime it for mixed speech.
+        self.prompt = prompt
         self.beam_size = beam_size
         self._model = model
         self._on_load = on_load
+        # What the model decided it was hearing. Whisper picks one language per
+        # call even when the speaker mixes two; keeping its answer is what lets
+        # the product say which language it heard instead of guessing, and it is
+        # the only evidence available for a mixed Telugu-English sentence.
+        self.last_language = ""
+        self.last_language_probability = 0.0
 
     def _load(self) -> Any:
         if self._model is not None:
@@ -61,31 +81,50 @@ class WhisperSTT:
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:  # pragma: no cover - depends on the machine
-            raise SpeechError(
-                "faster-whisper is not installed. Run: pip install faster-whisper"
-            ) from exc
+            raise SpeechError("faster-whisper is not installed. Run: pip install faster-whisper") from exc
         if self._on_load is not None:
             self._on_load(f"loading faster-whisper {self.size} on {self.device}")
         self._model = WhisperModel(self.size, device=self.device, compute_type=self.compute_type)
         return self._model
 
-    def transcribe(self, audio: np.ndarray, sample_rate: int) -> str:
-        samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+    def transcribe(
+        self,
+        audio: np.ndarray | bytes,
+        sample_rate: int = 16_000,
+        *,
+        final: bool = True,
+        language: str = "",
+    ) -> str:
+        """Text for this audio, in the shape the streaming transcriber calls it.
+
+        The streaming layer hands over raw little-endian int16 PCM and expects
+        this signature; a backend that only accepted float arrays would raise
+        TypeError on every call, and the stream would swallow it and quietly
+        produce no words at all. `final` is False for a partial: this backend
+        transcribes whatever it is given either way.
+        """
+        samples = _samples(audio)
         if samples.size == 0:
             return ""
         if sample_rate != 16_000:
             samples = _resample(samples, sample_rate, 16_000)
         model = self._load()
         try:
-            segments, _info = model.transcribe(
+            segments, info = model.transcribe(
                 samples,
-                language=self.language,
+                language=(language or self.language) or None,
+                initial_prompt=self.prompt or None,
                 task=self.task,
                 beam_size=self.beam_size,
                 vad_filter=True,
                 condition_on_previous_text=False,
             )
             joined = " ".join(str(getattr(seg, "text", "")).strip() for seg in segments)
+            self.last_language = str(getattr(info, "language", "") or "")
+            try:
+                self.last_language_probability = float(getattr(info, "language_probability", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                self.last_language_probability = 0.0
             return " ".join(joined.split())
         except Exception as exc:
             raise SpeechError(f"transcription failed: {exc}") from exc
@@ -109,8 +148,15 @@ class CommandSTT:
         self.timeout_s = timeout_s
         self._run = runner or subprocess.run
 
-    def transcribe(self, audio: np.ndarray, sample_rate: int) -> str:
-        samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+    def transcribe(
+        self,
+        audio: np.ndarray | bytes,
+        sample_rate: int = 16_000,
+        *,
+        final: bool = True,
+        language: str = "",
+    ) -> str:
+        samples = _samples(audio)
         if samples.size == 0:
             return ""
         with tempfile.TemporaryDirectory(prefix="Drishti-stt-") as folder:
@@ -155,6 +201,7 @@ def _resample(samples: np.ndarray, source: int, target: int) -> np.ndarray:
 
 
 # ----------------------------------------------------------------- speech out
+
 
 class CommandTTS:
     """Your own voice as a program: text on stdin, audio played by that program."""
@@ -203,6 +250,7 @@ class CommandTTS:
 
 # -------------------------------------------------------------------- factory
 
+
 def make_stt_backend(
     config: dict[str, Any] | None = None,
     *,
@@ -222,6 +270,7 @@ def make_stt_backend(
             compute_type=str(options.get("compute_type", "auto")),
             language=str(options.get("language", "") or "") or None,
             task=str(options.get("task", "transcribe")),
+            prompt=str(options.get("prompt", "") or ""),
         )
     if choice == "command":
         return CommandSTT(list(options.get("command") or []), timeout_s=float(options.get("timeout_s", 60.0)))
@@ -245,8 +294,7 @@ def make_tts_backend(
     if choice in ("", "auto", "sherpa"):
         if sherpa_loader is None:
             raise SpeechError(
-                "the sherpa backend needs this build's own loader; set tts.backend to "
-                "command, or pass sherpa_loader"
+                "the sherpa backend needs this build's own loader; set tts.backend to command, or pass sherpa_loader"
             )
         return sherpa_loader()
     if choice == "command":
@@ -258,5 +306,3 @@ def _has_module(name: str) -> bool:
     import importlib.util
 
     return importlib.util.find_spec(name) is not None
-
-

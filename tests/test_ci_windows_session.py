@@ -246,6 +246,9 @@ def test_the_recording_is_cropped_to_the_window(tmp_path: Path) -> None:
     frames.mkdir()
     for index in range(3):
         Image.new("RGB", (400, 300), (10, 10, 10)).save(frames / f"rec-{index + 1:04d}.png", "PNG")
-    assert ci.crop_recording(frames, (100, 50, 300, 250)) == 3
-    with Image.open(frames / "rec-0001.png") as image:
+    out = tmp_path / "cropped"
+    assert ci.crop_recording(frames, (100, 50, 300, 250), out) == 3
+    with Image.open(out / "rec-0001.png") as image:
         assert image.size == (200, 200)
+    with Image.open(frames / "rec-0001.png") as original:
+        assert original.size == (400, 300), "the recording itself is left untouched"

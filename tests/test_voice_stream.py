@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
+from typing import Any
 
 from drishti.voice.stream import (
     EnergyVad,
@@ -191,3 +192,35 @@ def test_a_second_utterance_gets_its_own_final() -> None:
     assert [t.text for t in second] == ["second"]
     assert transcriber.stats.utterances == 2
     assert transcriber.stats.finals == 2
+
+
+def test_the_real_whisper_backend_can_be_driven_by_the_stream() -> None:
+    """The voice path on his machine: WhisperSTT behind StreamingTranscriber.
+
+    The streaming layer calls its backend with raw PCM and the keywords
+    sample_rate, final and language. A backend whose signature did not match
+    would raise TypeError on every call, the stream would swallow it into its
+    error count, and the product would hear nothing at all - which is exactly
+    what this test exists to catch.
+    """
+    from types import SimpleNamespace
+
+    from drishti.pluggable import WhisperSTT
+
+    class Segment:
+        def __init__(self, text: str) -> None:
+            self.text = text
+
+    class Model:
+        def transcribe(self, audio: Any, **kwargs: Any) -> tuple[list[Segment], Any]:
+            assert kwargs.get("language") is None  # auto-detect unless told
+            return [Segment("naku open chrome kaavali")], SimpleNamespace(language="te", language_probability=0.8)
+
+    stt = WhisperSTT(model=Model(), language=None)
+    transcriber = StreamingTranscriber(stt, partial_every_ms=200)
+    out = transcriber.push(tone(500) + silence(900))
+    assert out, f"the stream produced nothing: {transcriber.stats}"
+    assert out[-1].final is True
+    assert out[-1].text == "naku open chrome kaavali", out[-1].text
+    assert transcriber.stats.errors == 0, transcriber.stats.last_error
+    assert stt.last_language == "te"

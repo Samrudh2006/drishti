@@ -12,6 +12,9 @@ switch rather than a rewrite.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import asyncio
 
 from dataclasses import dataclass
@@ -89,6 +92,183 @@ class SessionOurBrain(OurBrain):
     # into a note, so this is a list of strings, not a flag.
     confirmed: Any = None
     stops_on_refused_line: bool = False
+
+    # -- direct tools -------------------------------------------------------
+
+    async def run(self, task: str) -> Any:
+        """A task whose result is a file is built here, not clicked out on screen.
+
+        Driving an app to produce a document is the slow, fragile way to do it.
+        When the instruction names a file this build can write - a deck, a
+        document, a sheet, an image, a clip, a script - it is written directly
+        and the screen is never touched. Everything else goes to the screen
+        agent as before.
+        """
+        edited = await self.direct_edit(task)
+        if edited is not None:
+            return edited
+        built = await self.direct_artifact(task)
+        if built is not None:
+            return built
+        return await super().run(task)
+
+    async def direct_edit(self, task: str) -> Any | None:
+        """Change a file that already exists, show the diff, keep it undoable.
+
+        The diff is read back from the file after it was written, so the lines
+        the user is shown are the lines on disk.
+        """
+        if not getattr(self.config, "direct_tools", True):
+            return None
+        from .. import codetool
+        from .adapter import Result
+
+        request = codetool.parse(task)
+        if request is None:
+            created = await self.create_file(task)
+            if created is not None:
+                return created
+            return await self.model_edit(task)
+        try:
+            edit = codetool.apply(request)
+        except codetool.EditRefused as exc:
+            said = f"not edited: {exc}"
+            await self._say_line(said)
+            return Result("error", error=str(exc), summary=said)
+        await self._say_line(edit.summary)
+        await self._say_line(edit.diff.rstrip())
+        return Result("done", summary=f"{edit.summary}; the file as it was is at {edit.backup}", turns=0, commands=0)
+
+    async def _say_line(self, text: str) -> None:
+        """Say a line to the client, the same way a planned say reaches it."""
+        self.said.append(text)
+        session = getattr(self.executor, "s", None)
+        emit = getattr(session, "emit", None)
+        if emit is None:
+            return
+        try:
+            await emit("say", text=text)
+        except Exception:  # no client connected: the line is still in said
+            return
+
+    def artifact_dir(self) -> Path:
+        """Where a built file goes: the user's Documents, unless configured."""
+        configured = getattr(self.config, "artifact_dir", "") or os.environ.get("DRISHTI_ARTIFACTS", "")
+        return Path(configured) if configured else Path.home() / "Documents"
+
+    async def create_file(self, task: str) -> Any | None:
+        """A new file the instruction asks for, written whole and checked before it lands.
+
+        A path that already exists is refused and named: replacing someone's file
+        with a new one of the same name is an edit, and an edit is what should be
+        asked for.
+        """
+        from .. import codetool
+        from .adapter import Result
+        from freefall.types import Message
+
+        wanted = codetool.parse_create(task)
+        if wanted is None:
+            return None
+        path, goal = wanted
+        if path.exists():
+            said = f"not created: {path} already exists; change it instead of creating it"
+            await self._say_line(said)
+            return Result("error", error=said, summary=said)
+        try:
+            messages = [Message(role=role, content=text) for role, text in codetool.prompt_create(path, goal)]
+            reply = "\n".join(self._stream(messages))
+            edit = codetool.create(path, codetool.content(reply))
+        except codetool.EditRefused as exc:
+            said = f"not created: {exc}"
+            await self._say_line(said)
+            return Result("error", error=str(exc), summary=said)
+        except Exception as exc:
+            said = f"could not write the file: {exc}"
+            await self._say_line(said)
+            return Result("error", error=str(exc), summary=said)
+        await self._say_line(f"created {edit.path.name}")
+        await self._say_line(edit.diff.rstrip())
+        checked, line = await self._report_tests(edit)
+        if not checked:
+            return Result("error", error=line, summary=f"created {edit.path.name}; {line}", turns=1, commands=0)
+        return Result("done", summary=f"created {edit.path}; {line or 'not checked'}", turns=1, commands=0)
+
+    async def _report_tests(self, edit: Any) -> tuple[bool, str]:
+        """Run the project's own tests after a change, and say exactly what they said."""
+        from .. import codetool
+
+        root = codetool.project_root(edit.path)
+        if root is None:
+            await self._say_line("no project around that file, so the change was not checked")
+            return True, ""
+        result = codetool.verify(root)
+        line = f"tests ({result.source}): {result.summary}"
+        await self._say_line(line)
+        return result.ok, line
+
+    async def model_edit(self, task: str) -> Any | None:
+        """An edit the instruction describes but does not spell out.
+
+        "change app.py so that total handles an empty list" needs the replacement
+        written for us. The model writes it, and it goes through exactly the same
+        checks as a stated replacement: it must name text that is in the file,
+        exactly once, and the diff and the backup are made the same way.
+        """
+        from .. import codetool
+        from .adapter import Result
+        from freefall.types import Message
+
+        goal = codetool.parse_goal(task)
+        if goal is None:
+            return None
+        path, want = goal
+        try:
+            content = codetool.read(path)
+            messages = [Message(role=role, content=text) for role, text in codetool.prompt(path, content, want)]
+            reply = "\n".join(self._stream(messages))
+            proposed = codetool.proposals(reply, content)
+            edit = codetool.apply_many(
+                [codetool.EditRequest(path=path, old=item.old, new=item.new) for item in proposed]
+            )
+        except codetool.EditRefused as exc:
+            said = f"not edited: {exc}"
+            await self._say_line(said)
+            return Result("error", error=str(exc), summary=said)
+        except Exception as exc:  # a model that will not answer is a failed task
+            said = f"could not write the change: {exc}"
+            await self._say_line(said)
+            return Result("error", error=str(exc), summary=said)
+        await self._say_line(edit.summary)
+        await self._say_line(edit.diff.rstrip())
+        checked, line = await self._report_tests(edit)
+        if not checked:
+            # The change is in and the tests disagree: he decides what happens
+            # next, so nothing is reverted behind his back.
+            return Result("error", error=line, summary=f"{edit.summary}; {line}", turns=1, commands=0)
+        return Result("done", summary=f"{edit.summary}; {line or 'not checked'}", turns=1, commands=0)
+
+    async def direct_artifact(self, task: str) -> Any | None:
+        """Build the file the instruction asks for, or None to use the screen."""
+        if not getattr(self.config, "direct_tools", True):
+            return None
+        from .. import deliver
+        from .adapter import Result
+
+        try:
+            if deliver.route(task) != "artifact":
+                return None
+            kind = deliver.capability(task)
+            if kind is None:
+                return None
+            artifact = deliver.build(task, out_dir=self.artifact_dir(), kind=kind)
+        except Exception as exc:  # a failed build is a failed task, not a crash
+            said = f"could not build that file: {exc}"
+            await self._say_line(said)
+            return Result("error", error=str(exc), summary=said)
+        said = f"built {artifact.path.name}"
+        await self._say_line(said)
+        return Result("done", summary=f"{said} at {artifact.path}", turns=0, commands=0)
 
     # -- the client's view --------------------------------------------------
 

@@ -72,9 +72,11 @@ class PillTheme:
 
     # The live waveform: one bar per level sample, drawn from real microphone RMS.
     wave_bars: int = 28
-    wave_width: int = 3
-    wave_gap: int = 3
-    wave_min: int = 3
+    # Wide bars with a narrow gap: at 3px with 3px gaps the waveform reads as a
+    # row of dots, which is the one thing a level meter must not look like.
+    wave_width: int = 4
+    wave_gap: int = 2
+    wave_min: int = 4
     wave_max: int = 26
     # Listening is marigold, not leaf: leaf against ink measures 2.16:1 and the
     # waveform is information, so it has to be readable at 3 px.
@@ -90,7 +92,9 @@ class PillTheme:
     confirm: tuple[int, int, int, int] = CREAM_RGBA
     step_done: tuple[int, int, int, int] = CREAM_RGBA
     step_running: tuple[int, int, int, int] = MARIGOLD_RGBA
-    step_pending: tuple[int, int, int, int] = rgba(CREAM, 140)
+    # 140 read 4.48:1 on a white desktop, just under AA for text; 155 clears it
+    # (5.11:1) while still reading as the quietest line in the plan.
+    step_pending: tuple[int, int, int, int] = rgba(CREAM, 155)
 
     # The stop control, at the right end of the pill once a plan is running.
     stop_size: int = 22
@@ -134,12 +138,15 @@ class PillTheme:
         from .model import PillModel as Model
 
         if isinstance(model, Model) and model.phase == "plan":
-            return self.plan_height(len(model.steps))
+            return self.plan_height(len(model.steps), queued=len(model.queue))
         return self.height
 
-    def plan_height(self, step_count: int) -> int:
+    def plan_height(self, step_count: int, queued: int = 0) -> int:
         rows = max(1, min(step_count, self.max_steps))
-        return self.height + 14 + rows * 22
+        # One more row when something is waiting behind this plan: the pill has to
+        # have room for the sentence that says so.
+        extra = 22 if queued else 0
+        return self.height + 14 + rows * 22 + extra
 
     def font(self, size: int | None = None) -> tuple[str, int]:
         return (self.font_family, int(round((size or self.font_size) * self.scale)))

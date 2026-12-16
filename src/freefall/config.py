@@ -58,6 +58,10 @@ FREEFALL_ENVS = {
     "FREEFALL_DEXTER_URL": "dexter_url",
     "FREEFALL_POINTER_GUARD_BOX": "pointer_guard_box",
     "FREEFALL_DEXTER_ALLOW_CLEARTEXT": "dexter_allow_cleartext",
+    # Drishti: the priming words for mixed-language speech, and the language to
+    # pin when the user wants one. Both empty by default.
+    "FREEFALL_STT_PROMPT": "stt_prompt",
+    "FREEFALL_STT_LANGUAGE": "stt_language",
 }
 
 CWD_CONFIG = Path("freefall.toml")
@@ -229,6 +233,11 @@ class Config:
     # Spoken language as an ISO 639-1 code ("es", "fr", "pt-BR" -> "pt"); ""
     # = detect. Sent to the transcription call and named in the planner prompt.
     stt_language: str = ""
+    # Words to prime the transcriber with, for speech that mixes languages. The
+    # OpenAI transcription API takes a `prompt` field; a sentence that is Telugu
+    # and English together is where a recogniser is least reliable, and this is
+    # the only lever the API offers. Empty means nothing is sent.
+    stt_prompt: str = ""
     partial_every_s: float = 1.0
 
     # live mode (README: Live mode)

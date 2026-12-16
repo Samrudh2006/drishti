@@ -90,7 +90,9 @@ def _draw_mic(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
         draw.line((x0 + w * 0.06, y0 + h * 0.08, x1 - w * 0.06, y1 - h * 0.08), fill=theme.icon_muted, width=width + 1)
 
 
-def _draw_mark(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float], theme: PillTheme, state: MarkState) -> None:
+def _draw_mark(
+    draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float], theme: PillTheme, state: MarkState
+) -> None:
     """The living mark: a lens with a pupil inside it, positioned by the state."""
     x0, y0, x1, y1 = box
     w = x1 - x0
@@ -122,11 +124,35 @@ def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, le
     for i, value in enumerate(levels):
         height = max(min_h, max_h * max(0.0, min(1.0, value)))
         x = left + i * (bar_w + gap)
+        # A bar at the floor is a dash, not a dot: a fully rounded stub the width
+        # of the bar reads as a dotted line and makes the meter look like a
+        # barcode instead of a level.
+        radius = bar_w / 2 if height > bar_w * 1.5 else bar_w * 0.25
         draw.rounded_rectangle(
             (x, mid_y - height / 2, x + bar_w, mid_y + height / 2),
-            radius=bar_w / 2,
+            radius=radius,
             fill=colour,
         )
+
+
+def _draw_queue(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, y: float) -> None:
+    """What is waiting behind this plan, in one dim line.
+
+    Several instructions given in one breath all run, one after another. Without
+    this line the pill shows the first and the rest look dropped.
+    """
+    if not model.queue:
+        return
+    scale = theme.scale
+    count = len(model.queue)
+    head = f"then {count} more" if count > 1 else "then 1 more"
+    first = " ".join(model.queue[0].split())
+    if len(first) > 30:
+        first = first[:29].rstrip() + "\u2026"
+    text = f"{head} \u00b7 next: {first}"
+    font_used = font(int(theme.font_small * scale))
+    fitted = fit_text(draw, text, font_used, max(40.0, theme.px_width - left - theme.px_padding))
+    draw.text((left, y), fitted, font=font_used, fill=theme.text_dim, anchor="lm")
 
 
 def _draw_camera(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float) -> None:
@@ -151,9 +177,7 @@ def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float
     )
 
 
-def _draw_steps(
-    draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_limit: float
-) -> None:
+def _draw_steps(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_limit: float) -> None:
     """The plan as a list under a small heading: done, running, pending, each marked."""
     scale = theme.scale
     size = int(theme.font_small * scale)
@@ -206,7 +230,11 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
 
     body = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     ImageDraw.Draw(body).rounded_rectangle(
-        (0, 0, width - 1, height - 1), radius=theme.px_radius, fill=theme.background, outline=theme.border, width=max(1, int(scale))
+        (0, 0, width - 1, height - 1),
+        radius=theme.px_radius,
+        fill=theme.background,
+        outline=theme.border,
+        width=max(1, int(scale)),
     )
     image.alpha_composite(body)
 
@@ -219,7 +247,9 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
     # In the plan the pill is taller, so the mark sits on the heading line and
     # the steps run beside it instead of underneath it.
     mark_cy = 22 * scale if model.phase == "plan" else mid_y
-    _draw_mark(draw, (cursor, mark_cy - mark_size / 2, cursor + mark_size, mark_cy + mark_size / 2), theme, model.mark(at))
+    _draw_mark(
+        draw, (cursor, mark_cy - mark_size / 2, cursor + mark_size, mark_cy + mark_size / 2), theme, model.mark(at)
+    )
     cursor += mark_size + 10 * scale
 
     if model.shows_mic():
@@ -232,6 +262,9 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
 
     if model.phase == "plan":
         _draw_steps(draw, model, theme, cursor, right_limit)
+        if model.queue:
+            rows = max(1, min(len(model.steps), theme.max_steps))
+            _draw_queue(draw, model, theme, cursor, 46 * scale + rows * 22 * scale)
     elif model.shows_wave() and not model.muted:
         _draw_wave(draw, model, theme, cursor, mid_y)
         cursor += theme.wave_span() * scale + 12 * scale

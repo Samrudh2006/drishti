@@ -1,0 +1,41 @@
+# The page's frames
+
+Every picture of Drishti on the landing page is a photograph of a real Windows
+desktop, taken by a Windows runner while the product was running on it. There is
+no compositing step: the pill in a frame is the pill's own window, painted by
+`src/drishti/pill/draw.py` from the session's own events, and the text in the
+window beside it is there because the product typed it.
+
+`scripts/ci/windows_page_shots.py` takes them, and
+`.github/workflows/windows-engine.yml` runs it in the `page-shots` job, which only
+runs when the workflow is dispatched with `page_shots=true`. The job uploads
+`frames-page/` with a `report.md` that says, per frame, what ran, what the window
+held, what the pill showed, and why a frame is missing when it is.
+
+**Unexecuted off Windows.** The script refuses to run anywhere else (`sys.platform
+!= "win32"` exits 2), so nothing in it is exercised on a Linux box. What *is*
+checked on any machine is the content it is asked to photograph: the plan the
+engine will show, the split that queues the second and third instructions, and
+the pill state built from both - `tests/test_page_hero.py`.
+
+## The hero
+
+| | |
+|---|---|
+| desktop | 1366x768 (`Set-DisplayResolution`), down from 1920x1080 |
+| why | the pill is 420px wide at 100% scale: 22% of a 1920 frame and 31% of a 1366 one, so it reads as a product rather than a widget; the frame upscales by only 1.054x to the 1440 the page shows it at, so the pill's text stays sharp; and 16:9 is the shape of the laptop screens the page is read on |
+| window | one real Notepad, four lines typed by the product, one line per `type` step with a real Enter between them |
+| typed | `release notes, draft` / `the pill shows the plan` / `then the queue behind it` / `next: the hand-run` |
+| plan | the engine's own preview, shown before acting and approved by the harness: 8 steps (open, then type/Enter three times, then the fourth line) |
+| queue | one instruction - "open Notepad, then type the release notes, then save them as notes.txt" - which the engine's splitter turns into three tasks; the first runs, two wait, and the pill's row reads "then 2 more · next: type the release notes" |
+| shutter | not a sleep: it fires on the moment the last typed line is in Notepad, which is the only moment the frame can hold text, a running plan and a waiting queue at once |
+
+If `Set-DisplayResolution` fails on the runner the job continues at the default
+resolution and the report's first line says which desktop it actually got, so a
+frame is never labelled with a size it was not taken at.
+
+The report also prints the display scale the runner ran at: the system DPI, the
+factor Windows applies on top of a 100% layout, whether this process is DPI aware,
+and so whether the pill's 420px is drawn at 420 physical pixels or stretched to
+420 times that factor. A 125% runner would change the pill's size in the frame, and
+that is a line in the report rather than something to notice in the picture.

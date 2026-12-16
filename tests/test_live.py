@@ -311,3 +311,26 @@ def test_the_log_survives_a_rollover() -> None:
     live.run_utterance("why all this OBS?")
     live.rollover()
     assert len(live.intent_log) == 1
+
+
+def test_an_unsure_final_is_shown_and_not_acted_on() -> None:
+    """A recogniser's own doubt must reach the user, not be swallowed.
+
+    One sentence that mixes Telugu and English is exactly where whisper's single
+    language guess is weakest. Acting on a confident wrong transcript is the
+    failure this layer exists to prevent, so an unsure final says so instead.
+    """
+    ran: list[str] = []
+    live = session(["open chrome"], run_goal=lambda goal: ran.append(goal) or {"ok": True, "summary": goal})
+    results = live.run_utterance("naku chrome open chey", confidence=0.31)
+    assert results == []
+    assert ran == [], f"it acted on a transcript it was not sure about: {ran}"
+    assert live.pill.phase == "say"
+    assert "sure" in live.pill.transcript.lower()
+
+
+def test_a_confident_final_is_acted_on_as_before() -> None:
+    ran: list[str] = []
+    live = session(["open chrome"], run_goal=lambda goal: ran.append(goal) or {"ok": True, "summary": goal})
+    live.run_utterance("open chrome", confidence=0.92)
+    assert ran == ["open chrome"]

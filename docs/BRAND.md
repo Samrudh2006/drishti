@@ -13,8 +13,7 @@ cream on ink, or ink on marigold.
 | Colour tokens | `docs/tokens.css` | copied from the brand bundle |
 
 Marigold is the ground for the app icon because in a crowded dock it is the only
-solid high-contrast square in the row. The page ground is a cool near-white,
-`#FAFBFC`, not cream.
+solid high-contrast square in the row. Cream stays the page ground.
 
 **The small sizes are drawn, not shrunk.** 16, 24, 32 and 48 come from the brand's
 per-grid frames; 64, 128 and 256 are downscaled from the 1024 master with a good

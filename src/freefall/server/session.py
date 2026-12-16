@@ -10,7 +10,7 @@ import unicodedata
 import uuid
 from collections import deque
 from contextlib import AsyncExitStack, contextmanager, suppress
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from io import BytesIO
 
 from PIL import Image
@@ -200,6 +200,17 @@ def failure_note(result, message: str) -> str:
 MAX_TALK_S = 120
 
 
+@dataclass
+class _PlanWaiting:
+    """The task's result while its plan waits for a go: not a failure, not done."""
+
+    status: str = "asked"
+    summary: str = ""
+    turns: int = 0
+    commands: int = 0
+    error: str | None = None
+
+
 class Session:
     def __init__(self, cfg, ws=None):
         self.ws = ws
@@ -226,6 +237,10 @@ class Session:
         # Push to talk ran past MAX_TALK_S: the rest is dropped and input.audio.end says so.
         self.audio_overflow = False
         self.job = None
+        # A plan shown and waiting for the user's go: (task id, steps). While it
+        # is set, no acting line may be sent, whatever the client says.
+        self.pending_plan: tuple[int, list[str]] | None = None
+        self._plan_reply: asyncio.Future[bool] | None = None
         # A Live `act` or `draw` batch holds the turn (live_turn). idle()
         # watches this as well as `job`: Live does not use `job`, and a second
         # turn would share one cmd_id. acting_owner is the Live tool task that
@@ -668,6 +683,15 @@ class Session:
                     if not self.consent and self.mode == "drive":
                         await self.stop()
                         self.mode = "dry-run"
+            case "plan.reply":
+                # The user read the plan: a yes runs it, anything else leaves it
+                # on screen and runs nothing.
+                if self._plan_reply is not None and not self._plan_reply.done():
+                    self._plan_reply.set_result(d.get("approved") is True)
+            case "stop":
+                # Stop now: the running task ends and stays ended, and anything
+                # queued behind it stays queued rather than being thrown away.
+                await self.stop()
             case "computer.command.results":
                 for r in d["results"]:
                     if r["cmd_id"] == getattr(self, "cmd_id", None):
@@ -918,9 +942,20 @@ class Session:
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
         remember them. Live delegation, MCP clients and model-added tasks are not."""
-        self.idle()
+        # A second instruction while one is running is queued behind it, not
+        # refused: the user gives several asks in one breath and expects all of
+        # them to happen, in order. The queue drain starts it when the running
+        # task ends.
         if not text.strip():
             raise ValueError("empty task")
+        if self.turn_busy() and key is None:
+            from drishti.tasks import split_tasks
+
+            goals = split_tasks(text) or [text]
+            made = [self.tasks.add(goal) for goal in goals]
+            await self.publish_tasks()
+            return self.describe(made[0])
+        self.idle()
         self.validate_mode(mode or self.mode)
         routine = None
         if user and key is None and provider is None:
@@ -992,6 +1027,51 @@ class Session:
             return self.tasks.add(text, activate=True)
         return tasks[0]
 
+    async def _preview_then_run(self, b, t):
+        """Show the plan, wait for a go, and only then let the brain act.
+
+        The wait is enforced here, in the brain: while a plan is pending, the sink
+        refuses every acting line, so a client that ignores the mode cannot make
+        the engine click. A stop while the plan is on screen leaves it there and
+        runs nothing.
+        """
+        from drishti.engine import plan as plan_module
+
+        if not plan_module.enabled(self.cfg):
+            return await b.run(t.title)
+        try:
+            steps = b.preview(t.title) or []
+        except Exception as exc:  # no preview is better than no task
+            log(f"no plan preview for task {t.id}: {exc}")
+            steps = []
+        if not steps:
+            return await b.run(t.title)
+        await self.emit("computer.plan", task=t.id, steps=steps)
+        self.pending_plan = (t.id, steps)
+        try:
+            approved = await self._await_go()
+        finally:
+            self.pending_plan = None
+        if not approved:
+            # Not a success: nothing ran. The task is ended as stopped so the
+            # client cannot show a finished task that did nothing.
+            self.stopped.add(t.id)
+            self.tasks.note("the plan was shown and not approved; nothing was run", t.id)
+            return _PlanWaiting(status="stopped", summary="plan shown, waiting for a go")
+        return await b.run(t.title)
+
+    async def _await_go(self) -> bool:
+        """Wait for the user's answer to a shown plan. Silence is not a yes."""
+        loop = asyncio.get_running_loop()
+        self._plan_reply = loop.create_future()
+        seconds = float(getattr(self.cfg, "max_seconds", 120) or 120)
+        try:
+            return bool(await asyncio.wait_for(self._plan_reply, seconds))
+        except (TimeoutError, asyncio.CancelledError):
+            return False
+        finally:
+            self._plan_reply = None
+
     async def _run_next_queued(self) -> None:
         """Start the next instruction from the same utterance, in order.
 
@@ -1030,7 +1110,7 @@ class Session:
                 self.planning = b
                 try:
                     if routine is None:
-                        result = await b.run(t.title)
+                        result = await self._preview_then_run(b, t)
                     else:
                         result = await routines.replay(b, routine)
                         if result is None:
@@ -1167,6 +1247,11 @@ class Session:
         self.current = None
         await self.publish_tasks()
         await self.label("Listening")
+        # An instant command ("open Notepad") is a task like any other: anything
+        # queued behind it starts here. Without this the queue only advances
+        # when the task ahead of it was planned, and a run that begins with an
+        # instant command leaves every later instruction waiting forever.
+        await self._run_next_queued()
 
     # ------------------------------------------------------------- live mode
     async def live_start(self, provider=None, speak=False):
@@ -1428,6 +1513,10 @@ class Session:
                 self.validate_mode(args["mode"])
                 self.mode = args["mode"]
                 return dict(mode=self.mode)
+            case "plan.reply":
+                if self._plan_reply is not None and not self._plan_reply.done():
+                    self._plan_reply.set_result(args.get("approved") is True)
+                return dict(approved=bool(args.get("approved")))
             case "stop":
                 await self.stop()
                 return dict(stopped=True)

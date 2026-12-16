@@ -75,16 +75,18 @@ def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     pieces = real_pieces(language=language)
     session = build(pieces)
     source = open_microphone()
+
     def on_block(pcm: bytes, level: float) -> None:
         session.push_audio(pcm)
         session.level(level)
 
     pump = MicPump(source, on_block=on_block)
+
     def on_release() -> None:
         finals = session.hold_released()
-        text = next((t.text for t in finals if t.final), "")
-        if text:
-            session.run_utterance(text)
+        last = next((t for t in finals if t.final), None)
+        if last is not None and last.text:
+            session.run_utterance(last.text, confidence=last.confidence)
 
     def on_press() -> None:
         session.hold_started()

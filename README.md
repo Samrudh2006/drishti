@@ -1,7 +1,5 @@
 # Drishti
 
-![Drishti, it sees. it does.](docs/hero.png)
-
 A local screen-and-voice agent for Windows: you talk or type, it sees the screen
 and clicks, types and navigates for you, and it builds files directly when the
 result is a file rather than an app state.
@@ -22,8 +20,8 @@ The client binary is unsigned and comes from another project's release page, so 
 ## How much of the engine is ours
 
 The engine is being replaced feature by feature, so the number that matters is a
-counted ratio, not a claim. As of this commit: **13,388 lines ours, 32,799 lines
-vendored, 29.0% ours** (Python and Rust source, blank and comment lines excluded).
+counted ratio, not a claim. As of the last commit: **14,351 lines ours, 32,885 lines
+vendored, 30.4% ours** (Python and Rust source, blank and comment lines excluded).
 `python scripts/engine_ratio.py` recounts it; `docs/ENGINE-RATIO.md` carries the same
 numbers and a test fails if the document and the tree disagree.
 
@@ -76,7 +74,18 @@ No GPL or AGPL code, tables or constants are used anywhere in this tree.
 |---|---|---|
 | Task queue: one utterance becomes several tasks, run in order | `tests/test_scheduler.py` against the engine's real TaskStore | Linux, passing |
 | Live session: both tasks run over the protocol | `tests/test_harness_protocol.py` - real brain, real WebSocket, no stubs except the model | Linux, passing |
+| Several instructions given at once run in order, end to end | `tests/test_engine_multi_task.py` - real brain, our engine, store, gate and sink over the protocol | Linux, passing |
+| One failing instruction does not take the others down | `tests/test_engine_multi_task.py` | Linux, passing |
+| Stop ends the running task and leaves the queue queued | `tests/test_engine_multi_task.py` | Linux, passing |
+| A file task is written, not clicked out on screen | `tests/test_engine_direct_tools.py` - real session, a .docx on disk, zero commands sent | Linux, passing |
+| An existing file is edited with the real diff and an undo copy | `tests/test_codetool.py`; a live session in `tests/test_engine_direct_tools.py` | Linux, passing |
+| The replacement for a described change is written by the model and checked the same way | `tests/test_engine_direct_tools.py` with the scripted provider | Linux, passing |
+| A plan is shown before the first acting line, and nothing acts until the go | `tests/test_engine_plan.py`, `tests/test_engine_plan_preview.py` - a real session: zero lines before the go, one after, a no and a stop send nothing | Linux, passing |
+| The pill's running step and tick come from the task's own lines and acks | `tests/test_pill_feed.py` | Linux, passing |
+| The pill sits above the taskbar, not on it | `tests/test_pill.py`, work area arithmetic | Linux, passing |
+| The pill paints at all on a real desktop | `tests/test_pill.py` through the ctypes seam | **never run on Windows** - the first capture came back unpainted |
 | File builder: pptx, docx, png, gif, mp4 | `tests/test_deliver.py`, files opened back and inspected | Linux, passing |
+| The engine builds a file instead of driving an app for it | `tests/test_engine_direct_tools.py` - a real session writes the .docx and sends no commands | Linux, passing |
 | Speech backends, free-model list, indicator, changed rect | unit tests | Linux, passing |
 | Input structs and the pixel-to-absolute mapping | `tests/test_geometry.py`, `tests/test_windows_client.py` (platform-free part) | Linux, passing |
 | Element vocabulary: numbered lines, action syntax, refusals | `tests/test_structure_elements.py`, `tests/test_structure_cli.py` | Linux, passing |
@@ -155,8 +164,9 @@ No GPL or AGPL code, tables or constants are used anywhere in this tree.
 | The Windows client end to end: MSI install, handshake, capture, clicks | - | **never run anywhere** |
 | PyInstaller build and installer signing | `packaging/drishti.spec`, `packaging/SIGNING.md` | **never run** |
 | Model latency and per-step timings | - | needs his machine: `python -m freefall bench capture` |
+| The page's frames: a real desktop, a real Notepad, the plan and the queue on the pill | `scripts/ci/windows_page_shots.py`, `docs/PAGE-FRAMES.md`; content checked by `tests/test_page_hero.py` | **never run here** - the CI windows job takes them |
 
-Anything in the last four rows is labelled unexecuted wherever it is mentioned.
+Anything in the last five rows is labelled unexecuted wherever it is mentioned.
 `run.bat` starts in `--mode dry-run` for that reason, and `drishti doctor`
 reports each piece separately instead of a single pass.
 

@@ -82,3 +82,36 @@ def test_a_low_confidence_instruction_is_not_acted_on() -> None:
 
 def test_the_refusal_for_a_question_says_why() -> None:
     assert "question" in refusal(classify("why all this OBS?")).lower()
+
+
+def test_a_mixed_sentence_is_labelled_telugu_even_when_its_nouns_are_english() -> None:
+    """The language decides which language the answer comes back in.
+
+    "weather chudu, Delhi lo" is a Telugu sentence whose content words happen to
+    be English; calling it English gets the user an answer in the wrong language.
+    The comma matters too: "chudu," must still count as "chudu".
+    """
+    from drishti.intent import detect_language
+
+    for text in (
+        "weather chudu, Delhi lo",
+        "ante, chuddam",
+        "naa file ekkada undi",
+        "chrome open chey and search flights to delhi",
+        "idi tappu, correct chey",
+    ):
+        assert detect_language(text) == "tenglish", text
+
+
+def test_plain_english_stays_english() -> None:
+    from drishti.intent import detect_language
+
+    for text in ("open chrome", "why is chrome hanging yaar", "take a note"):
+        assert detect_language(text) == "en", text
+
+
+def test_hindi_and_telugu_scripts_are_told_apart() -> None:
+    from drishti.intent import detect_language
+
+    assert detect_language("పాట ఆపు") == "te"
+    assert detect_language("क्रोम खोलो") == "hi"

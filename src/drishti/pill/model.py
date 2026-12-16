@@ -53,6 +53,10 @@ class PillModel:
     muted: bool = False
     transcript: str = ""
     steps: list[Step] = field(default_factory=list)
+    # What is waiting behind the plan: the instructions the user gave in the same
+    # breath, in order. A queue nobody can see looks to the user like instructions
+    # being dropped, even when every one of them runs.
+    queue: list[str] = field(default_factory=list)
     reason: str = ""
     levels: list[float] = field(default_factory=list)
     bars: int = 28
@@ -88,6 +92,7 @@ class PillModel:
         self._enter("hold")
         self.transcript = ""
         self.steps = []
+        self.queue = []
         self.reason = ""
         if muted is not None:
             self.muted = muted
@@ -98,6 +103,7 @@ class PillModel:
         self.transcript = ""
         self.reason = ""
         self.steps = []
+        self.queue = []
         return self
 
     def heard(self, transcript: str) -> PillModel:
@@ -113,8 +119,10 @@ class PillModel:
         self.steps = []
         return self
 
-    def plan(self, steps: Sequence[str]) -> PillModel:
+    def plan(self, steps: Sequence[str], *, queue: Sequence[str] | None = None) -> PillModel:
         self._enter("plan")
+        if queue is not None:
+            self.queue = [str(item) for item in queue if str(item).strip()]
         self.steps = [Step(text=str(s)) for s in steps]
         if self.steps:
             self.steps[0].state = "running"

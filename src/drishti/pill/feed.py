@@ -52,6 +52,11 @@ class PillFeed:
         self._running = -1
         return self.model
 
+    def queued(self, titles: Sequence[str]) -> PillModel:
+        """The instructions waiting behind the one running, in the order they run."""
+        self.model.queue = [str(title) for title in titles if str(title).strip()]
+        return self.model
+
     def command(self, line: str) -> PillModel:
         """A line the engine sent to the client: it is the step running now."""
         text = str(line).strip()

@@ -165,6 +165,23 @@ class OurBrain:
             },
         )
 
+    def preview(self, task: str, *, screen: str = "") -> list[str]:
+        """The steps this brain intends to run, before any of them runs.
+
+        The model is asked for the plan and its answer is read into steps with the
+        rules in plan.py: every step a verb this engine can send, no more than a
+        person can read, and no plan at all rather than an empty one that could be
+        mistaken for permission to carry on. An empty list means no preview is
+        possible; the caller must not treat that as a go.
+        """
+        from . import plan as plan_module
+
+        try:
+            messages = [Message(role=role, content=text) for role, text in plan_module.prompt(task, screen=screen)]
+            return plan_module.steps("\n".join(self._stream(messages)))
+        except plan_module.PlanRefused:
+            return []
+
     def _decide(self, frame: OurFrame, task: str, said: Sequence[str]) -> list[Decision | Refusal]:
         """One provider stream -> our typed decisions, with the safety gate applied."""
         # A provider reads message objects, not dicts: every adapter in both

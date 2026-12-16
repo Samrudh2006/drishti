@@ -45,6 +45,11 @@ class ClientSink(Executor):
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
             return ExecResult(cmd, error="dry_run_only")
+        pending = getattr(s, "pending_plan", None)
+        if pending is not None and cmd.verb in MUTATING:
+            # A plan is on screen waiting for a go. Nothing acts until the user
+            # says so, whatever the client claims it will do with the line.
+            return ExecResult(cmd, error="plan_not_approved: the plan is waiting for a go")
         if s.mode == "guide" and cmd.verb not in GUIDE_VERBS:
             # The brain refuses these first; this holds even if a caller skips it.
             return ExecResult(cmd, error="guide_mode: Guide never acts")

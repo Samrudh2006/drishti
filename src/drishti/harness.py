@@ -155,6 +155,15 @@ class Harness:
         """Answer a shown plan: the go, or a no."""
         await self.send("plan.reply", {"approved": approved})
 
+    async def audio(self, pcm: bytes) -> None:
+        """Push one block of PCM16 as the client's microphone would."""
+        self._seq += 1
+        await self._ws.send(HEADER.pack(2, time.time(), self._seq) + pcm)
+
+    async def audio_end(self) -> None:
+        """The push-to-talk key was released: transcribe what arrived."""
+        await self.send("input.audio.end", {})
+
     async def stop(self) -> None:
         """The user stops: end the running task now, leave the queue alone."""
         await self.send("stop", {})
