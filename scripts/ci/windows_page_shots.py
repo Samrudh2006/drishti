@@ -215,6 +215,17 @@ class LivePill:
         if self.window is None:
             self.notes.append("the pill window could not be opened on this machine")
 
+    def reset(self) -> None:
+        """Start a scenario clean: no step, no tick and no queue from the last one.
+
+        The pill is one window for the whole run, so its feed has to be replaced
+        between scenarios or the next frame shows the previous task's ticks.
+        """
+        from drishti.pill.feed import PillFeed
+
+        self.feed = PillFeed()
+        self.paint()
+
     def paint(self) -> None:
         if self.window is None:
             return
@@ -345,6 +356,20 @@ def plan_module_steps(text: str) -> list[str]:
     from drishti.engine import plan as plan_module
 
     return plan_module.steps(text)
+
+
+def ticks_from_another_task(result: dict[str, Any], feed: Any) -> list[str]:
+    """Ticks on the pill that this scenario never sent.
+
+    Each frame's pill must show that frame's own task: its own lines and the plan
+    the engine showed for it. A tick from anywhere else means the feed was carried
+    over from the scenario before, and a frame like that claims work the product
+    did not do in it.
+    """
+    own = {str(line) for line in result.get("lines") or []}
+    for plan in result.get("plans") or []:
+        own |= {str(step) for step in plan}
+    return [tick for tick in feed.ticked() if tick not in own]
 
 
 def display_scale(pill_width: int) -> str:
@@ -627,6 +652,7 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
     from drishti.harness import Harness
 
     actor = actor_for_platform(sys.platform)
+    live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app="Notepad")
     await harness.open()
     stop_watching = threading.Event()
@@ -702,6 +728,7 @@ async def drive(
     from drishti.harness import Harness
 
     actor = actor_for_platform(sys.platform)
+    live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=target)
     await harness.open()
     # The pill is painted from this session while it runs: a real step, a real tick.
@@ -813,6 +840,9 @@ def main(argv: list[str] | None = None) -> int:
             typed_shot["why"] = (
                 f"Notepad does not hold the typed line: window={typed['window']!r} text={typed.get('window_text')!r}"
             )
+        stray = ticks_from_another_task(typed, live.feed)
+        if stray:
+            typed_shot["why"] = f"the pill is showing another task's ticks: {stray}"
 
         # The hero is the frame the page leads with: four lines the product typed,
         # the plan it showed before acting, and two instructions still waiting
@@ -833,7 +863,10 @@ def main(argv: list[str] | None = None) -> int:
                 ),
             }
         )
-        if not hero_run["typed"]:
+        stray = ticks_from_another_task(hero_run, live.feed)
+        if stray:
+            hero_shot["why"] = f"the pill is showing another task's ticks: {stray}"
+        elif not hero_run["typed"]:
             hero_shot["why"] = f"the four typed lines are not all in Notepad: {hero_run['window_text']!r}"
         elif not hero_run["plans"]:
             hero_shot["why"] = "the engine showed no plan, so the pill has none to show"
@@ -861,7 +894,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         # A frame of the wrong desktop is worse than no frame: the browser drive
         # must have opened a window and finished, or this picture is not the page.
-        if not searched["window"] or "done" not in [state for _, state in searched["states"]]:
+        stray = ticks_from_another_task(searched, live.feed)
+        if stray:
+            search_shot["why"] = f"the pill is showing another task's ticks: {stray}"
+        elif not searched["window"] or "done" not in [state for _, state in searched["states"]]:
             search_shot["why"] = (
                 f"the browser drive opened no window or did not finish: {searched['states']} {searched['notes']}"
             )
