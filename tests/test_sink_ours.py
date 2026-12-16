@@ -246,3 +246,37 @@ def test_the_session_builds_our_sink_only_when_the_engine_is_ours(monkeypatch: p
     assert sink_class() is VendoredSink
     assert sink_class("ours") is ClientSink
     assert sink_class("nonsense") is VendoredSink
+
+
+def test_a_say_with_no_client_is_an_error_not_a_silence() -> None:
+    """No websocket means the line cannot land, so the task hears it now.
+
+    The vendored sink emits into a socket that is not there and carries on, which
+    is how a task can finish with nothing on screen and no error anywhere.
+    """
+    session = FakeSession()
+    session.ws = None
+    sink = ClientSink(session)
+    result = asyncio.run(sink.execute(cmd("say", "say hello", text="hello"), frame()))
+    assert result.error is not None
+    assert "no client" in result.error
+    assert session.emitted == []
+    assert session.requests == []
+
+
+def test_the_vendored_sink_loses_the_same_line() -> None:
+    """The divergence, pinned: the same input is silent upstream and an error here."""
+    session = FakeSession()
+    session.ws = None
+    result = asyncio.run(WireSink(session).execute(cmd("say", "say hello", text="hello"), frame()))
+    assert result.error is None
+    assert session.emitted == [("say", {"text": "hello"})]
+
+
+def test_a_say_with_a_client_attached_still_goes_out() -> None:
+    session = FakeSession()
+    session.ws = object()
+    result = asyncio.run(ClientSink(session).execute(cmd("say", "say hello", text="hello"), frame()))
+    assert result.error is None
+    assert session.emitted == [("say", {"text": "hello"})]
+    assert len(session.requests) == 1

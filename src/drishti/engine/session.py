@@ -25,6 +25,7 @@ from .adapter import OurBrain
 from .flight import Flight
 from .policy import StrokeBudget, guide_refusal
 from .recover import Recovery
+from .sink import reaches_client
 from .wire import Wire
 
 
@@ -190,6 +191,11 @@ class SessionOurBrain(OurBrain):
         emit = getattr(session, "emit", None)
         if emit is None:
             return False  # no client at all: the line exists only in memory
+        if reaches_client(session) is False:
+            # `emit` sends only when a websocket is attached and otherwise returns
+            # as if it had sent. Without this the line is dropped, no exception is
+            # raised, and the task reports the user was told.
+            return False
         try:
             await emit("say", text=text)
         except Exception:  # a client that will not take it has not been told
