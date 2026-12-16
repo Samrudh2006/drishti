@@ -1,0 +1,36 @@
+Third-party brand marks used on this page
+=========================================
+
+Every file here is the official artwork, taken from the owner's own site or
+distribution. Nothing on this page is redrawn, traced or approximated. Each is
+used to name the product it belongs to, at its own proportions and in its own
+colours, with clear space around it. No mark is recoloured, given a shadow, a
+gradient, or an outline, and no mark is used to suggest a partnership.
+
+github-mark-white.svg
+  GitHub Invertocat, white. From GitHub's own logo package:
+  https://brand.github.com/GitHub_Logos.zip (SVG/GitHub_Invertocat_White.svg)
+  GitHub's guidelines allow the mark in black or white only, unmodified, with
+  clear space; white is used here because the bar is dark.
+
+python-logo.svg
+  The Python logo, two-snake mark, brand colours unaltered. From the official
+  logos page at https://www.python.org/community/logos/ , file
+  https://s3.dualstack.us-east-2.amazonaws.com/pythondotorg-assets/media/files/python-logo-only.svg
+  Python's logo is a trademark of the Python Software Foundation; the PSF's
+  usage policy allows it for referring to Python.
+
+ollama-mark.png
+  The Ollama mark, as published at https://ollama.com/public/ollama.png .
+  Black artwork, so it sits on a light panel; it is not recoloured.
+
+chrome-logo.svg
+  The Google Chrome mark, as published at
+  https://www.google.com/chrome/static/images/chrome-logo.svg
+  Chrome is a trademark of Google LLC.
+
+Windows
+  Microsoft's site refuses automated requests, so no official Windows mark was
+  obtained. The platform is named in text only. No mark is drawn for it.
+
+NOT APPLIED, and why: the Windows logo. See above.

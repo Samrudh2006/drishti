@@ -4097,3 +4097,511 @@ span.repo__open {
 @media (max-width: 760px) {
   .notes { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   SUNSET THEME
+   The page ground is the sky in the order of the photograph: indigo at the
+   top, purple through the middle, and the horizon at the end of the page
+   where the footer sits. Every band carries one slice of it, so the sky is
+   continuous whatever the content height is. Accents, rules, chips, focus
+   rings and charts are re-derived from the same palette; nothing blue is
+   left. The horizon bands switch their text tokens to ink, because cream on
+   peach fails and ink on peach does not.
+   ========================================================================== */
+
+:root {
+  /* --- the palette, taken from the sky --- */
+  --sky-950: #100e33;
+  --sky-900: #151747;
+  --sky-850: #1a1a4e;
+  --sky-800: #25225a;
+  --sky-750: #2a2665;
+  --sky-700: #2e296b;
+  --sky-650: #382b6e;
+  --sky-600: #422f6b;
+  --sky-550: #4e3577;
+  --sky-500: #5a3b7e;
+  --sky-450: #634083;
+  --sky-400: #6c4584;
+  --rose-400: #9a506d;
+  --rose-300: #b26883;
+  --rose-200: #d9877c;
+  --peach-200: #eca788;
+  --peach-100: #f4a16b;
+  --peach-50: #fcebdd;
+  --night: #20122e;
+
+  /* --- the ramps every component already reads --- */
+  --ink-950: #0e0b28;
+  --ink-900: #151747;
+  --ink-800: #241a33;
+  --ink-700: #25225a;
+  --ink-600: #2e296b;
+  --ink-500: #422f6b;
+  --ink-400: #6c4584;
+  --ink-300: #9a506d;
+  --ink-200: #b26883;
+
+  --cream-400: #d8c4d6;
+  --cream-300: #e8d8e6;
+  --cream-200: #f1e4ec;
+  --cream-100: #fbf3ee;
+  --cream-50: #fff8f2;
+
+  --ink: #151747;
+  --cream: #fbf3ee;
+  --marigold: #f4a16b;
+  --marigold-text: #8a3a1c;
+  --marigold-text-dark: #f7c3a0;
+  --marigold-display: #f4a16b;
+  --teal-lift: #c9a7e0;
+  --teal: #c9a7e0;
+
+  /* --- surfaces: the sky itself, plus one flat panel for long copy --- */
+  --bg: transparent;
+  --sunk: rgba(16, 14, 51, 0.42);
+  --bg-sunk: var(--sunk);
+  --bg-raised: rgba(251, 243, 238, 0.055);
+  --warm: rgba(236, 167, 136, 0.14);
+  --panel: rgba(16, 14, 51, 0.46);
+  --panel-line: rgba(251, 243, 238, 0.14);
+
+  --fg: #fbf3ee;
+  --fg-muted: #e8d8e6;
+  --fg-faint: #d8c4d6;
+  --line: rgba(251, 243, 238, 0.16);
+  --line-strong: rgba(251, 243, 238, 0.32);
+  --accent: var(--peach-100);
+  --accent-text: #f7c3a0;
+  --accent-display: var(--peach-100);
+  --ok: var(--teal-lift);
+  --bad: #f5a3ae;
+  --on-ink: var(--night);
+
+  --pill-bg: #101623;
+  --pill-fg: var(--cream-100);
+  --pill-line: rgba(247, 249, 251, 0.18);
+  --on-pill-accent: var(--marigold);
+  --code-bg: #140f2b;
+  --code-fg: #f3e7f0;
+
+  --shadow: 0 40px 70px -40px rgba(16, 14, 51, 0.75);
+  --shadow-pill: 0 18px 34px -16px rgba(16, 14, 51, 0.8);
+  --shadow-card: 0 28px 60px -30px rgba(16, 14, 51, 0.72), 0 2px 6px rgba(16, 14, 51, 0.32);
+
+  --ground-a: transparent;
+  --ground-mid: transparent;
+  --ground-b: transparent;
+
+  --cool-surface: #1a1240;
+  --cool-surface-2: #120c30;
+  --cool-line: rgba(251, 243, 238, 0.26);
+  --sunk-line: rgba(251, 243, 238, 0.18);
+  --status-ok: var(--teal-lift);
+  --status-wait: #f2c48f;
+  --status-no: #d8c4d6;
+  --state-tick: var(--night);
+
+  --cta-bg: var(--peach-100);
+  --cta-fg: var(--night);
+  --cta-fg-2: #4a2b3a;
+  --cta-fg-3: #4a2b3a;
+  --cta-line: rgba(32, 18, 46, 0.35);
+}
+
+body {
+  background: var(--sky-900);
+  color: var(--fg);
+}
+
+/* --- the sky, band by band, top of the photograph to the horizon --- */
+.hero        { background: linear-gradient(180deg, #151747 0%, #1a1a4e 100%); }
+.platforms   { background: linear-gradient(180deg, #1a1a4e 0%, #25225a 100%); }
+.statrow     { background: linear-gradient(180deg, #25225a 0%, #2a2665 100%); }
+#what        { background: linear-gradient(180deg, #2a2665 0%, #2e296b 100%); }
+#states      { background: linear-gradient(180deg, #2e296b 0%, #382b6e 100%); }
+#how         { background: linear-gradient(180deg, #382b6e 0%, #422f6b 100%); }
+#compare     { background: linear-gradient(180deg, #422f6b 0%, #4e3577 100%); }
+#limits      { background: linear-gradient(180deg, #4e3577 0%, #5a3b7e 100%); }
+.built       { background: linear-gradient(180deg, #5a3b7e 0%, #634083 100%); }
+#privacy     { background: linear-gradient(180deg, #634083 0%, #6c4584 100%); }
+.ctaband     { background: linear-gradient(180deg, #eca788 0%, #f4a16b 100%); }
+#install     { background: linear-gradient(180deg, #f4a16b 0%, #eca788 100%); }
+.foot        { background: linear-gradient(180deg, #eca788 0%, #d9877c 100%); }
+
+/* The horizon bands: ink on peach. Overriding the tokens here carries into
+   every child, so a caption inside the footer gets the footer's text colours. */
+.ctaband,
+#install,
+.foot {
+  --fg: #20122e;
+  --fg-muted: #4a2b3a;
+  --fg-faint: #4a2b3a;
+  --line: rgba(32, 18, 46, 0.24);
+  --line-strong: rgba(32, 18, 46, 0.42);
+  --accent: #8a3a1c;
+  /* 12px step numbers on peach measured 3.75:1 at the old tone; this one
+     measures 5.9:1, so the panel keeps its colour and the type gets darker */
+  --accent-text: #5e2410;
+  --code-bg: rgba(32, 18, 46, 0.92);
+  --code-fg: #fbf3ee;
+  --bg-raised: rgba(255, 248, 242, 0.55);
+  --sunk: rgba(255, 248, 242, 0.4);
+  color: var(--fg);
+}
+
+/* A flat panel for anything that has to be read in long lines. The sky keeps
+   running behind it, but the paragraph sits on one steady value. */
+.section--sunk,
+.panel {
+  background: var(--panel);
+  border-top: 1px solid var(--panel-line);
+  border-bottom: 1px solid var(--panel-line);
+}
+
+/* ==========================================================================
+   SUNSET THEME, PASS 2
+   What the first pass left behind: the old dark-theme text tokens on #how,
+   the light "field" under #built, and the page-chrome buttons that still
+   read the product's own night. Re-derived here against the same sky.
+   ========================================================================== */
+
+/* --- #how: the band is plum now, so its text tokens come back to cream --- */
+.section--dark {
+  --fg: var(--cream-100);
+  --fg-muted: #ecd9e7;
+  --fg-faint: #dcc6d8;
+  --line: rgba(251, 243, 238, 0.15);
+  --line-strong: rgba(251, 243, 238, 0.3);
+  background: transparent;
+  color: var(--fg);
+}
+
+/* --- page chrome: the nav button and the skip link take the palette's
+   night, not the product pill's own surface --- */
+.btn,
+a.skip {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--cream-100);
+}
+
+.btn:hover { background: #2b1a3f; border-color: #2b1a3f; }
+
+.btn--hero,
+.btn--hero:hover {
+  background: var(--peach-100);
+  border-color: var(--peach-100);
+  color: #241a33;
+}
+
+.btn--hero svg { stroke: #241a33; }
+
+.btn--hero:hover { background: var(--peach-200); border-color: var(--peach-200); }
+
+/* --- #built: the section joins the sky; the repo card is the one flat panel,
+   because a repository page is a light surface and it has to be read --- */
+.built {
+  --on-field: var(--cream-100);
+  --on-field-muted: #ecd9e7;
+  --on-field-faint: #dcc6d8;
+  --card: #fdf7f4;
+  --card-ink: #2a1c33;
+  --card-body: #4d3a52;
+  --card-faint: #6d5771;
+  background: linear-gradient(180deg, #5a3b7e 0%, #634083 100%);
+}
+
+.built__field { display: none; }
+
+.built .label { color: #ecd9e7; }
+.built .label b { color: var(--peach-100); }
+.built h2 { color: var(--cream-100); }
+.built .sechead__lede { color: #ecd9e7; }
+.built .sechead__lede code {
+  color: var(--cream-100);
+  background: rgba(251, 243, 238, 0.12);
+}
+
+.built__gate { color: #ecd9e7; }
+.built__gate b { color: var(--cream-100); }
+.credits { color: #dcc6d8; }
+.credits b { color: var(--cream-100); }
+
+.repo {
+  background: var(--card);
+  color: var(--card-ink);
+  box-shadow:
+    inset 0 1px 0 #fffaf7,
+    0 2px 6px rgba(16, 14, 51, 0.3),
+    0 30px 60px -34px rgba(16, 14, 51, 0.85);
+}
+
+.repo__chrome {
+  background: #f2e3e6;
+  border-bottom: 1px solid rgba(42, 28, 51, 0.14);
+}
+
+.repo__dots i { background: #d9bfc9; }
+
+.repo__icon { color: #8b7490; }
+
+.repo__files { border-color: rgba(42, 28, 51, 0.12); }
+.repo__files li { border-top-color: rgba(42, 28, 51, 0.08); }
+
+.repo__topics li {
+  color: #6c4584;
+  background: rgba(108, 69, 132, 0.1);
+}
+
+.repo__lang b { color: var(--card-ink); }
+.repo__lang { color: var(--card-body); }
+
+/* the language bar's own colours stay the languages' own colours; only the
+   track behind them is re-derived */
+.fig__bar { background: rgba(32, 18, 46, 0.34); border-color: rgba(251, 243, 238, 0.14); }
+
+/* --- the seven phase marks are the pill's own output, so their colours stay
+   the product's; the tile behind them becomes a panel so they read --- */
+.drift__tile {
+  background: rgba(16, 14, 51, 0.4);
+  border-color: rgba(251, 243, 238, 0.14);
+  box-shadow: 0 20px 34px -26px rgba(16, 14, 51, 0.9), inset 0 1px 0 rgba(251, 243, 238, 0.08);
+}
+
+.drift__tile b { color: var(--cream-100); }
+
+/* the card's own hairlines and tints are warm paper ink, not the old cool ink */
+.repo code,
+.built .sechead__lede code { background: rgba(42, 28, 51, 0.08); }
+.repo__url { border-color: rgba(42, 28, 51, 0.1); }
+.repo__pill { border-color: rgba(42, 28, 51, 0.22); }
+.repo__note { border-top-color: rgba(42, 28, 51, 0.14); }
+.repo__bar { background: rgba(42, 28, 51, 0.08); }
+
+/* ==========================================================================
+   OFFICIAL MARKS AND THE HEADER'S STAR
+   Every image below is the owner's own artwork, at its own proportions, in
+   its own colours, with clear space kept around it. Nothing is redrawn.
+   ========================================================================== */
+
+.mark { display: block; flex: 0 0 auto; }
+.mark--py { width: auto; }
+
+.nav__gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav__gh .mark { width: 18px; height: 18px; }
+
+.nav__gh-in { align-items: center; gap: 9px; }
+.nav.is-open .nav__gh-in { display: flex; }
+.nav__gh-in .mark { width: 18px; height: 18px; }
+
+.star {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px 9px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font: 600 13.5px/1 var(--sans);
+  color: var(--fg);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) linear, background var(--dur-fast) linear;
+}
+
+.star:hover {
+  border-color: var(--accent);
+  background: rgba(251, 243, 238, 0.07);
+}
+
+.star .mark { width: 16px; height: 16px; }
+
+/* the marks inside the runs-on strip */
+.platforms__item .mark { width: 17px; height: 17px; }
+.platforms__item .mark--py { width: auto; height: 21px; }
+
+/* a product mark beside an install step's title */
+.steps h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.step__logo { flex: 0 0 auto; width: auto; height: 24px; }
+
+/* Ollama's mark is black artwork, so it gets a light panel rather than a
+   recolour: the brand's own colour, on the one surface that carries it */
+.step__panel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--cream-50);
+}
+
+.step__panel img { display: block; width: auto; height: 21px; }
+
+/* every anchor lands clear of the bar, whatever the bar's height is */
+[id] { scroll-margin-top: calc(var(--head-h, 71px) + 16px); }
+
+@media (max-width: 760px) {
+  .btn__long { display: none; }
+  .star { padding: 8px 11px; gap: 6px; }
+  .star__t { display: none; }
+  .star .mark { width: 17px; height: 17px; }
+  .step__logo { height: 21px; }
+  .step__panel { width: 27px; height: 27px; }
+  .step__panel img { height: 19px; }
+}
+
+/* The GitHub link sits in the nav row with the other items, so the bar has one
+   link per destination; the star pill is the bar's action. On a phone both fold
+   into the same drawer row they already use. */
+.nav__gh {
+  font: 500 14px/1 var(--sans);
+  color: var(--fg-muted);
+  text-decoration: none;
+  padding: 8px 2px;
+}
+
+.nav__gh:hover { color: var(--fg); }
+
+@media (max-width: 760px) {
+  .nav__gh {
+    padding: 14px 0;
+    font-size: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .nav__gh .mark { width: 19px; height: 19px; }
+}
+
+/* The page is the sky in both colour schemes now, so the bar always takes the
+   artwork drawn for a dark ground: the cream wordmark and the rose disc. The
+   footer sits on the horizon, which is light, so it keeps the ink wordmark. */
+.masthead .brand__eye--on-light,
+.masthead .brand__word--on-light { display: none; }
+
+.masthead .brand__eye--on-dark,
+.masthead .brand__word--on-dark { display: block; }
+
+/* The footer sits on the horizon, which is light. Its own rules were written
+   for a dark ground, so every value below is re-derived as ink on peach. */
+.foot a { color: #20122e; text-decoration-color: rgba(32, 18, 46, 0.42); }
+.foot .brand { color: #20122e; }
+.foot__tag { color: #3d2130; }
+.foot .foot__h { color: rgba(32, 18, 46, 0.78); }
+.foot ul { color: #2c1826; }
+.foot__legal { color: rgba(32, 18, 46, 0.8); border-top-color: rgba(32, 18, 46, 0.22); }
+.foot__legal .accent { color: #5e2410; }
+
+/* the bar's primary action takes the accent, so it reads as the way in rather
+   than as a dark hole in the bar */
+.btn--nav,
+.btn--nav:hover {
+  background: var(--peach-100);
+  border-color: var(--peach-100);
+  color: #20122e;
+}
+
+.btn--nav:hover { background: var(--peach-200); border-color: var(--peach-200); }
+
+/* The sky runs behind every band, so a hairline at each section edge is a seam
+   across a gradient rather than a divider between two surfaces. The bands
+   themselves are the division. */
+.section { border-top: 0; }
+.section--sunk { border-top: 1px solid var(--panel-line); border-bottom: 1px solid var(--panel-line); }
+
+/* ==========================================================================
+   THE FOUR STATES AS ONE PANEL
+   Four frames stacked read as four cards. One panel with four rows, a strip of
+   the same window beside each caption, reads as one screen in four moments.
+   ========================================================================== */
+
+.bandlist {
+  margin: clamp(28px, 3.4vw, 44px) 0 0;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 30px 60px -40px rgba(16, 14, 51, 0.9);
+}
+
+.bandlist__rows { display: grid; }
+
+.bandlist__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(18px, 2.4vw, 36px);
+  align-items: center;
+  padding: clamp(16px, 1.9vw, 24px) clamp(16px, 2vw, 26px);
+  border-top: 1px solid var(--line);
+}
+
+.bandlist__row:first-child { border-top: 0; }
+
+/* One height for every strip, set by the panel rather than by whatever the
+   poster's own pixel size happens to be, so all four rows show the same
+   window region with the pill at the same offset from the bottom edge. */
+.bandlist__shot {
+  position: relative;
+  height: clamp(124px, 10.6vw, 152px);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--night);
+  box-shadow: 0 12px 24px -16px rgba(16, 14, 51, 0.8);
+}
+
+.bandlist__shot video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+.bandlist__cap h3 {
+  font-family: var(--display);
+  font-size: clamp(17px, 1.5vw, 21px);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+  color: var(--cream-100);
+}
+
+.bandlist__cap p {
+  margin-top: 7px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--fg-muted);
+  max-width: 46ch;
+}
+
+.bandlist__cap .bandlist__note {
+  margin-top: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg-faint);
+}
+
+.bandlist__foot {
+  padding: 14px clamp(16px, 2vw, 26px) 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg-faint);
+}
+
+@media (max-width: 860px) {
+  .bandlist__row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .bandlist__shot { height: 128px; }
+}
