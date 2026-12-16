@@ -1,0 +1,165 @@
+"""The whole loop: hold, talk, release, see the transcript, then act."""
+
+from __future__ import annotations
+
+import math
+import struct
+from typing import Any
+
+from drishti.live import LiveSession
+from drishti.voice.stream import ScriptedBackend, StreamingTranscriber
+
+
+def tone(ms: int = 20, amplitude: int = 9000) -> bytes:
+    count = int(16000 * ms / 1000)
+    return b"".join(struct.pack("<h", int(amplitude * math.sin(2 * math.pi * 220 * i / 16000))) for i in range(count))
+
+
+def silence(ms: int = 20) -> bytes:
+    return b"\x00\x00" * int(16000 * ms / 1000)
+
+
+def session(answers: list[str], run_goal: Any = None, painted: list[str] | None = None) -> LiveSession:
+    transcriber = StreamingTranscriber(ScriptedBackend(answers=answers), partial_every_ms=100)
+    return LiveSession(
+        transcriber=transcriber,
+        run_goal=run_goal or (lambda goal: {"ok": True, "summary": goal}),
+        on_paint=(lambda model: painted.append(model.phase)) if painted is not None else None,
+    )
+
+
+def test_holding_the_key_shows_listening() -> None:
+    live = session(["x"])
+    live.hold_started()
+    assert live.pill.phase == "listen"
+
+
+def test_a_muted_hold_does_not_open_the_mic_state() -> None:
+    live = session(["x"])
+    live.hold_started(muted=True)
+    assert live.pill.phase == "hold"
+    assert live.pill.muted
+
+
+def test_audio_is_ignored_when_the_key_is_not_held() -> None:
+    live = session(["x"])
+    assert live.push_audio(tone()) == []
+
+
+def test_a_partial_is_shown_while_the_user_is_still_talking() -> None:
+    live = session(["open chrome", "open chrome and search"])
+    live.hold_started()
+    out = live.push_audio(tone(400))
+    assert any(not t.final for t in out)
+    assert live.pill.phase == "confirm"
+    assert "open chrome" in live.pill.transcript
+
+
+def test_release_gives_one_final() -> None:
+    live = session(["open chrome", "open chrome and search"])
+    live.hold_started()
+    live.push_audio(tone(400))
+    finals = live.hold_released()
+    assert len(finals) == 1 and finals[0].final
+
+
+def test_the_transcript_is_shown_before_anything_acts() -> None:
+    seen: list[str] = []
+    live = session(["open chrome"], run_goal=lambda goal: seen.append(goal) or {"ok": True})
+    live.heard("open chrome")
+    assert live.pill.phase == "confirm"
+    assert live.pill.transcript == "open chrome"
+    assert seen == []  # nothing has run yet
+
+
+def test_acting_runs_every_task_the_sentence_named() -> None:
+    goals: list[str] = []
+    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True, "summary": goal})
+    live.heard("open chrome and search for the weather")
+    live.act("open chrome and search for the weather")
+    assert goals == ["open chrome", "search for the weather"]
+    assert live.stats.acted == 2
+
+
+def test_the_pill_walks_the_plan_and_returns_to_hold() -> None:
+    painted: list[str] = []
+    live = session(["x"], painted=painted)
+    live.run_utterance("open chrome and search for the weather")
+    assert "plan" in painted
+    # The finished plan stays on screen until the next hold, marked done.
+    assert live.pill.phase == "plan"
+    assert live.pill.steps and all(step.state == "done" for step in live.pill.steps)
+    live.hold_started()
+    assert live.pill.phase == "listen" and live.pill.steps == []
+
+
+def test_a_failed_task_is_marked_and_the_rest_still_run() -> None:
+    def run(goal: str) -> dict[str, Any]:
+        if goal.startswith("open"):
+            return {"ok": False, "summary": "no such app"}
+        return {"ok": True, "summary": goal}
+
+    live = session(["x"], run_goal=run)
+    live.run_utterance("open nope and search for the weather")
+    assert live.stats.failed == 1
+    assert live.stats.acted == 1
+    assert live.stats.last_error == "no such app"
+    states = [step.state for step in live.pill.steps]
+    assert states == ["failed", "done"]
+
+
+def test_a_runner_that_raises_is_a_failed_step_not_a_dead_session() -> None:
+    def run(goal: str) -> dict[str, Any]:
+        raise RuntimeError("model down")
+
+    live = session(["x"], run_goal=run)
+    live.run_utterance("open chrome")
+    assert live.stats.failed == 1
+    assert "model down" in (live.stats.last_error or "")
+
+
+def test_stop_ends_the_run_and_the_rest_does_not_execute() -> None:
+    goals: list[str] = []
+    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live.heard("open chrome and search for the weather")
+    live.pill.plan(["open chrome", "search for the weather"])
+    live.stop()
+    live.act("open chrome and search for the weather")
+    assert live.pill.phase == "stopped"
+    assert live.stats.blocked == 1
+    assert goals == []
+
+
+def test_nothing_heard_means_nothing_run() -> None:
+    goals: list[str] = []
+    live = session([""], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live.hold_started()
+    live.push_audio(tone(400))
+    live.push_audio(silence(800))
+    live.hold_released()
+    assert goals == []
+    assert live.pill.phase in ("hold", "listen")
+
+
+def test_the_whole_loop_from_audio_to_action() -> None:
+    goals: list[str] = []
+    live = session(
+        ["open chrome", "open chrome and search the weather"],
+        run_goal=lambda goal: goals.append(goal) or {"ok": True, "summary": goal},
+    )
+    results = live.handle_audio([tone(400), silence(800)])
+    assert goals == ["open chrome", "search the weather"]
+    assert len(results) == 2
+    assert live.stats.last_transcript == "open chrome and search the weather"
+
+
+def test_the_waveform_only_moves_while_listening() -> None:
+    live = session(["x"])
+    live.hold_started()
+    live.level(0.2)
+    loudest = max(live.pill.levels)
+    assert loudest > 0
+    live.hold_released()
+    live.pill.hold()
+    live.level(0.9)  # not listening any more: the waveform must not move
+    assert max(live.pill.levels) == loudest

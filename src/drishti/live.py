@@ -1,0 +1,195 @@
+"""The loop the user actually feels: hold, talk, release, see, act.
+
+Everything else in this tree is a piece; this is the piece that joins them, and
+it joins them in the order the user experiences them:
+
+    key down -> pill listening -> microphone blocks -> partials -> key up
+             -> final transcript -> pill "Got it." -> split into tasks
+             -> pill plan -> each task runs -> pill stopped/idle
+
+The order matters for one reason: the transcript is shown *before* anything acts
+on it. A wrong transcription has to be visible while it is still harmless.
+
+Every part is injected - the microphone, the recogniser, the pill and the thing
+that runs a goal - so the whole loop is exercised here with fakes, and the same
+loop runs on Windows with the real ones.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Sequence
+
+from .pill.model import PillModel
+from .tasks import split_tasks
+from .voice.stream import StreamingTranscriber, Transcript
+
+
+@dataclass
+class LiveStats:
+    utterances: int = 0
+    acted: int = 0
+    failed: int = 0
+    blocked: int = 0
+    last_transcript: str = ""
+    last_error: str | None = None
+
+
+class LiveSession:
+    """One conversation: hold to talk, release to act."""
+
+    def __init__(
+        self,
+        *,
+        transcriber: StreamingTranscriber,
+        run_goal: Callable[[str], dict[str, Any]],
+        pill: PillModel | None = None,
+        split: Callable[[str], list[str]] = split_tasks,
+        on_paint: Callable[[PillModel], None] | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.transcriber = transcriber
+        self.run_goal = run_goal
+        self.pill = pill or PillModel()
+        self.split = split
+        self.on_paint = on_paint
+        self._clock = clock or time.monotonic
+        self.stats = LiveStats()
+        self.history: list[tuple[str, str]] = []
+        self._held = False
+        self._stopped = False
+        self._finals: list[Transcript] = []
+
+    # -- painting ----------------------------------------------------------
+
+    def paint(self) -> PillModel:
+        if self.on_paint is not None:
+            self.on_paint(self.pill)
+        return self.pill
+
+    def _note(self, kind: str, text: str = "") -> None:
+        self.history.append((kind, text))
+
+    # -- the key -----------------------------------------------------------
+
+    def hold_started(self, *, muted: bool = False) -> PillModel:
+        """The talk key went down: the pill shows it is listening."""
+        self._held = True
+        self._stopped = False
+        self._finals = []
+        self.pill.set_muted(muted)
+        if muted:
+            return self.paint()
+        self.pill.listening()
+        self._note("hold")
+        return self.paint()
+
+    def hold_released(self) -> list[Transcript]:
+        """The key came up: close the utterance and take its final transcript."""
+        self._held = False
+        transcripts, self._finals = self._finals, []
+        final = self.transcriber.flush()
+        if final is not None:
+            transcripts.append(final)
+        return transcripts
+
+    def push_audio(self, pcm: bytes) -> list[Transcript]:
+        """Microphone blocks in: partials come out and the waveform moves."""
+        if not self._held:
+            return []
+        transcripts = self.transcriber.push(pcm)
+        for transcript in transcripts:
+            if transcript.final:
+                # A final can arrive from the detector before the key comes up.
+                self._finals.append(transcript)
+                continue
+            # A partial is shown as it arrives, so the user sees it hearing them.
+            self.pill.heard(transcript.text)
+            self._note("partial", transcript.text)
+        if transcripts:
+            self.paint()
+        return transcripts
+
+    def level(self, rms: float) -> None:
+        """One microphone level, for the waveform."""
+        if self._held and self.pill.phase == "listen":
+            self.pill.level(rms)
+
+    # -- the act -----------------------------------------------------------
+
+    def heard(self, transcript: str) -> PillModel:
+        """Show the transcript, then split it into the tasks it names."""
+        self.stats.last_transcript = transcript
+        self.pill.heard(transcript)
+        self._note("heard", transcript)
+        return self.paint()
+
+    def act(self, transcript: str) -> list[dict[str, Any]]:
+        """Run every task the sentence named, in order, painting as it goes."""
+        if self._stopped:
+            self.stats.blocked += 1
+            return []
+        goals = [goal for goal in self.split(transcript) if goal.strip()]
+        if not goals:
+            self.pill.stopped("nothing to do")
+            self.paint()
+            return []
+        self.stats.utterances += 1
+        self.pill.plan(goals)
+        self.paint()
+        results: list[dict[str, Any]] = []
+        for index, goal in enumerate(goals):
+            if self.pill.phase != "plan":
+                self.stats.blocked += 1
+                break
+            try:
+                result = self.run_goal(goal)
+            except Exception as exc:  # one failed task must not end the session
+                result = {"ok": False, "summary": f"{type(exc).__name__}: {exc}", "steps": 0}
+            results.append(result)
+            ok = bool(result.get("ok", True))
+            self.pill.step_done(index, failed=not ok)
+            if ok:
+                self.stats.acted += 1
+            else:
+                self.stats.failed += 1
+                self.stats.last_error = str(result.get("summary") or "")
+            self.paint()
+        # The finished plan stays on screen, marked done, until the next hold.
+        return results
+
+    def stop(self, reason: str = "you stopped it") -> PillModel:
+        """The stop control: nothing further runs."""
+        self._stopped = True
+        self.pill.stopped(reason)
+        self._note("stopped", reason)
+        return self.paint()
+
+    def run_utterance(self, transcript: str) -> list[dict[str, Any]]:
+        """The whole second half in one call: show it, then act on it."""
+        self.heard(transcript)
+        return self.act(transcript)
+
+    def handle_audio(self, blocks: Sequence[bytes]) -> list[dict[str, Any]]:
+        """Hold, feed blocks, release, then act - the whole loop, for tests and demos."""
+        self.hold_started()
+        for block in blocks:
+            self.push_audio(block)
+            self.level(self.transcriber.vad.config.min_rms / 32768.0 * 2)
+        transcripts = self.hold_released()
+        final = next((t.text for t in transcripts if t.final), "")
+        if not final:
+            self.pill.hold()
+            self.paint()
+            return []
+        return self.run_utterance(final)
+
+
+@dataclass
+class LiveRecord:
+    """What a session did, for the log and for `drishti live --report`."""
+
+    transcripts: list[str] = field(default_factory=list)
+    results: list[dict[str, Any]] = field(default_factory=list)
+    stats: LiveStats = field(default_factory=LiveStats)

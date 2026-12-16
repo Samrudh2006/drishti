@@ -93,6 +93,7 @@ class PillModel:
         self._enter("listen")
         self.transcript = ""
         self.reason = ""
+        self.steps = []
         return self
 
     def heard(self, transcript: str) -> PillModel:
