@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys
-
 import pytest
 
 from drishti.live import LiveSession
@@ -25,8 +23,10 @@ def test_build_wires_a_session_from_injected_pieces() -> None:
 
 
 def test_a_missing_piece_is_refused_with_the_list() -> None:
-    if sys.platform == "win32":
-        pytest.skip("a Windows box may have every piece")
+    from drishti.readiness import missing
+
+    if not missing():
+        pytest.skip("this machine has every piece, so there is nothing to refuse")
     with pytest.raises(CannotBuild) as err:
         require_ready()
     assert err.value.reasons

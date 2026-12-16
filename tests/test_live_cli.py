@@ -37,10 +37,10 @@ def test_check_reports_every_piece_the_loop_needs(capsys: pytest.CaptureFixture[
 
 
 def test_listen_says_what_is_missing_instead_of_crashing(capsys: pytest.CaptureFixture[str]) -> None:
-    import sys
+    from drishti.readiness import missing
 
-    if sys.platform == "win32":
-        pytest.skip("a Windows box may have every piece")
+    if not missing():
+        pytest.skip("this machine has every piece, so there is nothing missing to report")
     assert main(["live", "--listen"]) == 1
     out = capsys.readouterr().out
     assert "cannot run here yet" in out

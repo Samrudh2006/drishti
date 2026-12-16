@@ -51,11 +51,32 @@ def test_a_broken_tree_says_why(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert "could not read" in capsys.readouterr().out
 
 
-def test_dump_says_so_when_uia_is_not_here(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    import sys
+def uia_is_here() -> bool:
+    """Whether this machine can actually read UI Automation.
 
-    if sys.platform == "win32":
-        pytest.skip("a Windows box may have UI Automation")
+    The test below asserts what `elements --dump` says when it cannot. That is a
+    fact about the package being installed, not about the OS: a Windows box
+    without the `uia` extra says the same thing a Linux box does, and CI's
+    Windows runner installs `.[dev]`, not `[uia]`.
+    """
+    try:
+        import uiautomation  # type: ignore[import-not-found]  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def test_the_uia_probe_asks_about_the_package_not_the_platform() -> None:
+    """The whole point of the probe: a Windows runner without the extra is in the
+    same position as any other machine without it."""
+    import importlib.util
+
+    assert uia_is_here() is (importlib.util.find_spec("uiautomation") is not None)
+
+
+def test_dump_says_so_when_uia_is_not_here(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    if uia_is_here():
+        pytest.skip("this machine can read UI Automation, so there is no unavailable message to check")
     target = tmp_path / "live.json"
     assert main(["elements", "--dump", str(target)]) == 1
     assert "UI Automation is not available here" in capsys.readouterr().out
