@@ -3661,40 +3661,8 @@ span.repo__open {
 
 .ctaband .cta { padding-block: clamp(44px, 5vw, 72px); }
 
-/* ---------- runs-on strip: a slow marquee ---------- */
-.marquee {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
-          mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
-}
-
-.marquee__track {
-  display: flex;
-  align-items: center;
-  gap: clamp(30px, 4vw, 58px);
-  padding-right: clamp(30px, 4vw, 58px);
-  width: max-content;
-  animation: runs 42s linear infinite;
-}
-
-.marquee:hover .marquee__track,
-.marquee:focus-within .marquee__track { animation-play-state: paused; }
-
-@keyframes runs {
-  from { transform: translate3d(0, 0, 0); }
-  to   { transform: translate3d(-50%, 0, 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .marquee {
-    overflow-x: auto;
-    -webkit-mask-image: none;
-            mask-image: none;
-  }
-  .marquee__track { animation: none; }
-}
+/* ---------- runs-on strip: one row, every item whole ---------- */
+.platforms__row { row-gap: 8px; }
 
 /* ---------- the seven phases, drifting ---------- */
 .drift {
@@ -4604,4 +4572,46 @@ a.skip {
 @media (max-width: 860px) {
   .bandlist__row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .bandlist__shot { height: 128px; }
+}
+
+/* The strip is a screen edge, not a window: the pill at twice its own pixels
+   with the window's status line under it as the only hint of the desktop. 900x438
+   at 2x, so the pill's own text stays readable at the panel's width. */
+.bandlist__row { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); }
+
+.bandlist__shot { height: auto; }
+
+.bandlist__shot video {
+  position: static;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 711 / 255;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+@media (max-width: 860px) {
+  .bandlist__row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The pill is the only object in the row: no window, no frame, no ground of
+   its own. The cell takes the plan pill's own aspect ratio, so it is exactly as
+   tall as the tallest render and the three short ones centre inside it. */
+.bandlist__shot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 840 / 288;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.bandlist__shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
 }

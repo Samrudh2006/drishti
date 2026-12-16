@@ -79,7 +79,7 @@
       <a class="nav__gh" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
     </nav>
     <div class="masthead__end">
-      <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-white.svg" alt="" width="16" height="16" loading="lazy" decoding="async"><span class="star__t">Star</span></a>
+      <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-white.svg" alt="" width="16" height="16" decoding="async"><span class="star__t">Star</span></a>
       <a class="btn btn--nav" href="#install-steps"><span class="btn__lbl">Install<span class="btn__long"> on Windows</span></span></a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
         <span aria-hidden="true"></span>
@@ -104,9 +104,9 @@
       </div>
 
       <figure class="hero-win">
-        <img src="assets/window-hero.png" width="754" height="512" decoding="async"
-             alt="A Windows desktop with Notepad open and the word hello typed into it, the caret after the last letter, and Ln 1, Col 6 in the status bar.">
-        <figcaption><b>The real client, on a real Windows desktop.</b> One command in, one sentence typed, and the text read back out of the window to check it landed. This is a capture of the product running, not a mock-up.</figcaption>
+        <img src="assets/hero-run.png" width="1490" height="1035" decoding="async"
+             alt="A Windows desktop with Notepad open on one line reading release notes, first draft, its status bar at Ln 1, Col 27, and the Drishti pill below the window listing the plan: Open Chrome, Search flights to Delhi, Read the top result.">
+        <figcaption><b>The client on a real Windows desktop.</b> The pill holds the plan it is running: open Notepad, open Notepad, type &ldquo;release notes, first draft&rdquo;. The line in the window is that last step, and Notepad counts it to column 27. This is a capture of the product running, not a mock-up.</figcaption>
       </figure>
     </div>
   </section>
@@ -115,33 +115,15 @@
   <section class="platforms" aria-label="What it runs on">
     <div class="wrap platforms__row">
       <span class="platforms__label">Runs on</span>
-      <div class="marquee">
-        <div class="marquee__track" id="runs-track">
-          <span class="platforms__item">
+      <span class="platforms__item">
         Windows
-      </span>
-          <span class="platforms__item">
-        <img class="mark mark--py" src="assets/brand/python-logo.svg" alt="" width="17" height="21" loading="lazy" decoding="async">
+      </span><span class="platforms__item">
+        <img class="mark mark--py" src="assets/brand/python-logo.svg" alt="" width="17" height="21" decoding="async">
         Python 3.11 or newer
-      </span>
-          <span class="platforms__item">
-        <img class="mark" src="assets/brand/chrome-logo.svg" alt="" width="17" height="17" loading="lazy" decoding="async">
+      </span><span class="platforms__item">
+        <img class="mark" src="assets/brand/chrome-logo.svg" alt="" width="17" height="17" decoding="async">
         Chrome, over CDP
-      </span>
-          <span class="platforms__item">
-        Windows
-      </span>
-          <span class="platforms__item">
-        <img class="mark mark--py" src="assets/brand/python-logo.svg" alt="" width="17" height="21" loading="lazy" decoding="async">
-        Python 3.11 or newer
-      </span>
-          <span class="platforms__item">
-        <img class="mark" src="assets/brand/chrome-logo.svg" alt="" width="17" height="17" loading="lazy" decoding="async">
-        Chrome, over CDP
-      </span>
-        </div>
-      </div>
-      <span class="platforms__note">Only what the dependency list and the client actually use.</span>
+      </span>      <span class="platforms__note">Only what the dependency list and the client actually use.</span>
     </div>
   </section>
 
@@ -149,19 +131,19 @@
   <section class="statrow" aria-label="Where the code stands">
     <div class="wrap">
       <div class="statrow__row">
-        <div class="stat"><b>1,374</b><span>tests passing</span></div>
-        <div class="stat"><b>12</b><span>skipped in total</span></div>
+        <div class="stat"><b>1,334</b><span>tests passing</span></div>
+        <div class="stat"><b>14</b><span>skipped in total</span></div>
         <div class="stat"><b>MIT</b><span>ours, and the engine&rsquo;s</span></div>
         <div class="stat"><b>Windows</b><span>the client it drives</span></div>
       </div>
       
       <figure class="fig fig--tests" aria-labelledby="fig-tests-cap">
-        <div class="fig__bar" role="img" aria-label="1374 passed, 12 skipped">
-          <span class="fig__seg fig__seg--ours" style="flex:0 0 99.1%"></span>
+        <div class="fig__bar" role="img" aria-label="1334 passed, 14 skipped">
+          <span class="fig__seg fig__seg--ours" style="flex:0 0 99.0%"></span>
           <span class="fig__seg fig__seg--skip" style="flex:1 1 auto"></span>
         </div>
-        <div class="fig__row fig__row--sub"><span class="fig__lab">1,374 passed</span><span class="fig__val">12 skipped</span></div>
-        <figcaption id="fig-tests-cap">pytest at commit <code>ed63f94</code>. The twelve skips are seven engine-parity lines only one side accepts, and five Windows-only tests that run on the Windows runner; the rest run anywhere.</figcaption>
+        <div class="fig__row fig__row--sub"><span class="fig__lab">1,334 passed</span><span class="fig__val">14 skipped</span></div>
+        <figcaption id="fig-tests-cap">pytest at commit <code>a479d21</code>, the last green run on main. The suite runs on every push; the skips are environment-dependent and the CI log has the details.</figcaption>
       </figure>
       <p class="statrow__note">The Telugu speech model is not written yet, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
@@ -172,7 +154,7 @@
     <div class="wrap">
       <div class="sechead sechead--states">
         <h2>Four states of the widget, drawn by its own code.</h2>
-        <p class="sechead__lede">Four moments of one object: the plan it is running, the microphone it is listening to, the words it heard, and the line it gives when the control is not there. Each row says only what the pill itself does in that state.</p>
+        <p class="sechead__lede">Four moments of one object: the plan it is running, the microphone it is listening to, the words it heard, and the line it gives when the thing it needs is not there. Each row says only what the pill itself does in that state.</p>
       </div>
 
       <!-- Bands are composites: a widget state drawn by src/drishti/pill/draw.py over one real
@@ -185,50 +167,42 @@
         <div class="bandlist__rows">
           <div class="bandlist__row">
             <div class="bandlist__shot">
-              <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
-                 poster="assets/band-pill-plan.png"
-                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre running a plan, open chrome ticked, search the weather in hyderabad as the running step in marigold, and a stop control at the right."></video>
+              <img src="assets/pill-plan-2x.png" alt="The Drishti pill drawn in its plan state: the title Running your plan, Open Chrome ticked, Search flights to Delhi marked as the step running now, Read the top result still to come, and a stop control at the right." width="840" height="288" decoding="async">
             </div>
             <div class="bandlist__cap">
               <h3>Hands-free control</h3>
-              <p>Hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> and say one sentence. What comes back is the plan with its steps in order, the step that is running marked, and a stop control inside the pill. The steps appear as they are carried out, not before.</p>
+              <p>Hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> and say one sentence. What comes back is the plan with its steps in order: <b>Open Chrome</b> ticked, <b>Search flights to Delhi</b> marked as the step running now, and Read the top result still to come. The steps appear as they are carried out, not before.</p>
             </div>
           </div>
           <div class="bandlist__row">
             <div class="bandlist__shot">
-              <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
-                 poster="assets/band-pill-listen.png"
-                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre in its listening state, a waveform and the word Listening."></video>
+              <img src="assets/pill-listening-2x.png" alt="The Drishti pill drawn in its listening state: a marigold disc, a row of waveform bars and the word Listening." width="840" height="128" decoding="async">
             </div>
             <div class="bandlist__cap">
               <h3>You can see it listening</h3>
-              <p>The waveform is the microphone&rsquo;s real level history. On silence it sits still at the floor, so a dead microphone looks dead instead of looking like an assistant that heard nothing.</p>
+              <p>At runtime the waveform follows the microphone&rsquo;s real level and sits still at the floor on silence, so a dead microphone looks dead instead of looking like an assistant that heard nothing. The bars in the drawing above are illustrative.</p>
             </div>
           </div>
           <div class="bandlist__row">
             <div class="bandlist__shot">
-              <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
-                 poster="assets/band-pill-confirm.png"
-                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre showing what it heard, Got it, open chrome and search the weather in hyderabad."></video>
+              <img src="assets/pill-transcript-2x.png" alt="The Drishti pill drawn in its transcript state: the words Got it. search flights to Delhi on Friday, shown before anything runs." width="840" height="128" decoding="async">
             </div>
             <div class="bandlist__cap">
               <h3>It shows what it heard</h3>
-              <p>The transcript goes in front of you before anything runs. The model file calls this the most important line in the whole interface, because a wrong transcript has to be visible before the click rather than after it.</p>
+              <p>The transcript goes in front of you before anything runs: <b>Got it. search flights to Delhi on Friday.</b> The model file calls this the most important line in the whole interface, because a wrong transcript has to be visible before the click rather than after it.</p>
             </div>
           </div>
           <div class="bandlist__row">
             <div class="bandlist__shot">
-              <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
-                 poster="assets/band-pill-error.png"
-                 aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre in its error state, the mark in kumkum and one line saying it could not find a Search box in this window."></video>
+              <img src="assets/pill-error-2x.png" alt="The Drishti pill drawn in its error state: the mark in kumkum and one line reading chrome.exe is not on this machine." width="840" height="128" decoding="async">
             </div>
             <div class="bandlist__cap">
               <h3>An answer for the error</h3>
-              <p>When the control is not in the window it names the one it could not find and stops. It does not click the nearest thing and hope, which is the failure a coordinate-based agent cannot avoid.</p>
+              <p>When the thing it needs is not there it says so by name, <b>chrome.exe is not on this machine</b>, and stops. It does not click the nearest thing and hope, which is the failure a coordinate-based agent cannot avoid.</p>
             </div>
           </div>
         </div>
-        <figcaption class="bandlist__foot">Every strip is a real Windows capture with <code>src/drishti/pill/draw.py</code> drawing one state over it at the place the widget puts itself: bottom centre, 72 px above the edge. The window behind the pill is the same capture in all four rows and only the pill changes; a recording of a run replaces its still when one lands.</figcaption>
+        <figcaption class="bandlist__foot">All four are drawn by the product&rsquo;s own code, <code>src/drishti/pill/draw.py</code>, at twice the size they appear on screen: they are drawings, not captures of a run. The listening waveform is illustrative; at runtime it follows the microphone&rsquo;s real level. A recording replaces a drawing when one lands.</figcaption>
       </figure>
     </div>
   </section>
@@ -242,13 +216,13 @@
       </div>
 
       <ul class="drift" aria-label="The seven phases of the pill">
-        <li class="drift__tile"><img src="assets/brand/orb-hold.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Hold</b><span>Still. No rings.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-listen.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Listen</b><span>Rings in, pupil drifts.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-confirm.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Confirm</b><span>One arc, left open.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-say.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Say</b><span>Rings out, brighter.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-plan.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Plan</b><span>Two arcs, turning.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-stopped.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Stopped</b><span>Wide lens, pause bars.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-error.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Error</b><span>Small pupil, one broken arc.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-hold.svg" width="64" height="64" alt="" decoding="async"><b>Hold</b><span>Still. No rings.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-listen.svg" width="64" height="64" alt="" decoding="async"><b>Listen</b><span>Rings in, pupil drifts.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-confirm.svg" width="64" height="64" alt="" decoding="async"><b>Confirm</b><span>One arc, left open.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-say.svg" width="64" height="64" alt="" decoding="async"><b>Say</b><span>Rings out, brighter.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-plan.svg" width="64" height="64" alt="" decoding="async"><b>Plan</b><span>Two arcs, turning.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-stopped.svg" width="64" height="64" alt="" decoding="async"><b>Stopped</b><span>Wide lens, pause bars.</span></li>
+        <li class="drift__tile"><img src="assets/brand/orb-error.svg" width="64" height="64" alt="" decoding="async"><b>Error</b><span>Small pupil, one broken arc.</span></li>
       </ul>
 
     </div>
@@ -488,7 +462,7 @@
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
               <span class="repo__path">tests/</span>
-              <span class="repo__what">1,374 passing, 12 skipped, no network and no model call</span>
+              <span class="repo__what">1,334 passing, 14 skipped, no network and no model call</span>
             </li>
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
@@ -577,14 +551,14 @@
       <ol class="steps" id="install-steps">
         <li>
           <div>
-            <h3><img class="step__logo" src="assets/brand/python-logo.svg" alt="" width="22" height="27" loading="lazy" decoding="async">Python 3.12</h3>
+            <h3><img class="step__logo" src="assets/brand/python-logo.svg" alt="" width="22" height="27" decoding="async">Python 3.12</h3>
             <p>Anything from 3.11 up works; 3.12 is what the tests run on.</p>
             <div class="cmd"><code>winget install -e --id Python.Python.3.12</code><button class="copy" type="button" aria-label="Copy the Python install command">Copy</button></div>
           </div>
         </li>
         <li>
           <div>
-            <h3><span class="step__panel"><img src="assets/brand/ollama-mark.png" alt="" width="17" height="24" loading="lazy" decoding="async"></span>Ollama</h3>
+            <h3><span class="step__panel"><img src="assets/brand/ollama-mark.png" alt="" width="17" height="24" decoding="async"></span>Ollama</h3>
             <p>The default model runs here, on your machine. Start Ollama once after installing so the service exists.</p>
             <div class="cmd"><code>winget install -e --id Ollama.Ollama</code><button class="copy" type="button" aria-label="Copy the Ollama install command">Copy</button></div>
           </div>
@@ -678,11 +652,6 @@
     var bands = [].slice.call(document.querySelectorAll("video.band"));
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       bands.forEach(function (v) { v.removeAttribute("autoplay"); v.pause(); });
-    }
-    // The runs-on marquee is one set of marks repeated; the second copy is decoration only.
-    var runs = document.getElementById("runs-track");
-    if (runs) {
-      [].slice.call(runs.children).slice(3).forEach(function (el) { el.setAttribute("aria-hidden", "true"); });
     }
     // Header: hairline and blur once the page has moved, active section link, mobile menu.
     var head = document.getElementById("masthead");
