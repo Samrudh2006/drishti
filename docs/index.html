@@ -144,14 +144,14 @@
     <div class="wrap">
       <div class="sechead">
         <h2>Four states of the widget, drawn by its own code.</h2>
-        <p class="sechead__lede">Rendered at 2x by <code>src/drishti/pill/draw.py</code>, the same function that draws them on screen. Nothing here is an illustration of a widget. What the machine prints is in the dark section below.</p>
+        <p class="sechead__lede">Every image below is cropped from the same real Windows capture, with <code>src/drishti/pill/draw.py</code> drawing one state over it at the place the widget puts itself: bottom centre, 72 px above the edge. They are composites of one run, not four screenshots of four separate runs.</p>
       </div>
 
       <div class="prow">
-        <figure class="prow__fig">
-          <img src="assets/cap-pill-plan.png" width="840" height="244" loading="lazy" decoding="async"
-               alt="The pill running a plan: open chrome ticked, search the weather in hyderabad marked as the running step, and a stop control on the right.">
-          <figcaption>Rendered by the widget&rsquo;s own code at 2x. A done step, the running step in marigold, a stop control.</figcaption>
+        <figure class="prow__fig prow__fig--shot">
+          <img src="assets/band-pill-plan.png" width="754" height="302" loading="lazy" decoding="async"
+               alt="The bottom of the real Notepad window, with the Drishti pill drawn at the bottom centre running a plan: open chrome ticked, search the weather in hyderabad as the running step in marigold, and a stop control at the right.">
+          <figcaption>A done step, the running step in marigold, and a stop control inside the pill.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>Hands-free control</h3>
@@ -160,10 +160,10 @@
       </div>
 
       <div class="prow prow--flip">
-        <figure class="prow__fig">
-          <img src="assets/cap-pill-listen.png" width="840" height="128" loading="lazy" decoding="async"
-               alt="The pill while listening: a live waveform of the microphone level, and the word Listening.">
-          <figcaption>Rendered by the widget&rsquo;s own code at 2x, with a recorded level history.</figcaption>
+        <figure class="prow__fig prow__fig--shot">
+          <img src="assets/band-pill-listen.png" width="754" height="302" loading="lazy" decoding="async"
+               alt="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its listening state: a live waveform of the microphone level and the word Listening.">
+          <figcaption>The waveform is a recorded level history, drawn from the microphone&rsquo;s own samples.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>You can see it listening</h3>
@@ -172,10 +172,10 @@
       </div>
 
       <div class="prow">
-        <figure class="prow__fig">
-          <img src="assets/cap-pill-confirm.png" width="840" height="128" loading="lazy" decoding="async"
-               alt="The pill in its confirm state: Got it, open chrome and search the weather in hyderabad.">
-          <figcaption>Rendered by the widget&rsquo;s own code at 2x.</figcaption>
+        <figure class="prow__fig prow__fig--shot">
+          <img src="assets/band-pill-confirm.png" width="754" height="302" loading="lazy" decoding="async"
+               alt="The bottom of the real Notepad window, with the Drishti pill at the bottom centre showing what it heard: Got it, open chrome and search the weather in hyderabad.">
+          <figcaption>The transcript, on screen before anything runs.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>It shows what it heard</h3>
@@ -184,10 +184,10 @@
       </div>
 
       <div class="prow prow--flip">
-        <figure class="prow__fig">
-          <img src="assets/cap-pill-error.png" width="840" height="128" loading="lazy" decoding="async"
-               alt="The pill in its error state: the mark drawn in kumkum, and one line saying it could not find a Search box in this window.">
-          <figcaption>Rendered by the widget&rsquo;s own code at 2x. The reason appears once, on one line.</figcaption>
+        <figure class="prow__fig prow__fig--shot">
+          <img src="assets/band-pill-error.png" width="754" height="302" loading="lazy" decoding="async"
+               alt="The bottom of the real Notepad window, with the Drishti pill at the bottom centre in its error state: the mark drawn in kumkum and one line saying it could not find a Search box in this window.">
+          <figcaption>The reason appears once, on one line, and the plan stops there.</figcaption>
         </figure>
         <div class="prow__text">
           <h3>An answer for the error</h3>
@@ -360,16 +360,19 @@
 
   <!-- ============ 05 built in the open ============ -->
   <section class="section built" id="built" aria-labelledby="built-h" data-repo-visibility="private">
-    <!-- One constant decides three things: the visibility pill, whether any link
-         points at the repository, and whether a star count would be shown. Flip
-         data-repo-visibility above to "public" when the repository is public. -->
+    <!-- WHEN THE REPOSITORY GOES PUBLIC: delete the one .built__gate line below
+         (the only place in this section that says it is private) and put a link
+         to github.com/Samrudh2006/drishti where that line sat. Then set
+         data-repo-visibility to "public". No other copy in here mentions it. -->
 
     <div class="built__field" aria-hidden="true"></div>
     <div class="wrap built__in">
       <div class="sechead sechead--onfield">
-        <h2 id="built-h">All of it is readable, and all of it is MIT.</h2>
-        <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both live in one repository: the engine vendored whole at a single pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. There is no closed half.</p>
+        <h2 id="built-h">All of it is MIT. The source is in one repository.</h2>
+        <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both are MIT, and both live in one repository: the engine vendored whole at a single pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. This section shows what that code does and what it is made of.</p>
       </div>
+
+      <p class="built__gate">The repository is private today. It opens when the client is ready.</p>
 
       <div class="credits">
         <p><b>What we built.</b> Everything in <code>src/drishti</code>: reading the screen and naming its controls, the pill, the plan, the speech backends, the Windows reader.</p>
@@ -465,7 +468,7 @@
             <p class="repo__langnote">File bytes, the way GitHub counts them: 2,481,644 bytes of code. Prose, JSON, images and this site's own assets are not counted.</p>
           </div>
 
-          <p class="repo__note"><b>There is no public download of Drishti yet.</b> The repository is private until the client has had its first run on Windows, so this card has nothing to hand you and no link off it. Every line above is true on Linux, where the tests run; that first Windows run is the next thing on the roadmap, and it is the only thing that proves the application.</p>
+          <p class="repo__note"><b>There is no public download of Drishti yet,</b> so this card has nothing to hand you and no link off it. Every line above is true on Linux, where the tests run; the first Windows run is the next thing on the roadmap, and it is the only thing that proves the application.</p>
         </div>
       </div>
 
@@ -497,7 +500,7 @@
   </section>
 
   <!-- ============ 07 install ============ -->
-  <section class="section section--install" id="install">
+  <section class="ctaband" aria-label="Install">
     <div class="cta">
       <div class="wrap cta__in">
         <div class="cta__text">
@@ -508,13 +511,10 @@
         <a class="btn btn--on-cta" href="#install-steps">Install on Windows</a>
       </div>
     </div>
-    <div class="wrap">
-      <figure class="install-photo">
-        <img src="assets/photo-install.png" width="1536" height="620" loading="lazy" decoding="async"
-             alt="A hand at a laptop keyboard on a worn wooden desk against a plain wall, with a marigold mug and a pen beside it.">
-        <figcaption>Generated for this page. It is not a photograph of the product, and it is not anyone&rsquo;s desk.</figcaption>
-      </figure>
+  </section>
 
+  <section class="section section--install" id="install">
+    <div class="wrap">
       <ol class="steps" id="install-steps">
         <li>
           <div>
@@ -558,9 +558,11 @@
         </li>
       </ol>
 
-      <p class="note"><b>If something is missing, read <code>drishti doctor</code> first.</b> It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap instead of a traceback. The source is in a private repository until the first Windows run is done, so there is nothing to clone from this page yet.</p>
+      <div class="notes">
+        <p class="note"><b>If something is missing, read <code>drishti doctor</code> first.</b> It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap instead of a traceback.</p>
 
-      <p class="note"><b>Taking it off again.</b> Uninstall <code>Freefall-windows</code> from Windows&rsquo; installed programs, then delete the folder you installed into, which is where <code>.venv</code> lives. Settings sit in <code>%APPDATA%\drishti</code> and the journal of past misses sits in <code>%LOCALAPPDATA%\Drishti</code>; delete both if you want those gone too. Nothing else is written outside those folders.</p>
+        <p class="note"><b>Taking it off again.</b> Uninstall <code>Freefall-windows</code> from Windows&rsquo; installed programs, then delete the folder you installed into, which is where <code>.venv</code> lives. Settings sit in <code>%APPDATA%\drishti</code> and the journal of past misses sits in <code>%LOCALAPPDATA%\Drishti</code>; delete both if you want those gone too. Nothing else is written outside those folders.</p>
+      </div>
     </div>
   </section>
 

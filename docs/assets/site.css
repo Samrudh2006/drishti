@@ -1160,6 +1160,10 @@ svg {
   max-width: 66ch;
 }
 
+/* no single-word last lines in body copy */
+p, li, dd, blockquote, figcaption { text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; }
+
 .sechead .label {
   grid-column: 1 / -1;
   margin-bottom: var(--s-5);
@@ -1655,6 +1659,22 @@ svg {
   color: var(--fg-muted);
   max-width: 72ch;
 }
+
+/* The closing pair under the install list: one width, centred, so it reads as
+   the end of the section rather than as two stray boxes under a left-aligned
+   list. */
+.notes {
+  max-width: 78ch;
+  margin: calc(var(--rhythm) * 3) auto 0;
+  text-align: center;
+}
+
+.notes .note {
+  max-width: none;
+  margin-top: var(--s-4);
+}
+
+.notes .note:first-child { margin-top: 0; }
 
 .note b {
   color: var(--fg);
@@ -2414,6 +2434,27 @@ html.js [data-reveal].is-in {
       var(--field-e) 100%);
 }
 
+/* the one line that states the repository is private: the whole of that claim
+   lives here, so it is one line to replace when the repository opens */
+.built__gate {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: calc(var(--rhythm) * -3) 0 calc(var(--rhythm) * 3);
+  font: 500 15px/1.5 var(--sans);
+  color: var(--on-field);
+}
+
+.built__gate::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateY(-1px);
+}
+
 /* grain, so the field is a surface and not a smooth ramp */
 .built__field::after {
   content: "";
@@ -2423,6 +2464,8 @@ html.js [data-reveal].is-in {
   background-size: 128px 128px;
   opacity: 0.45;
   mix-blend-mode: soft-light;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 94%, transparent 100%);
 }
 
 /* keeps the heading off any stray bloom light */
@@ -2838,12 +2881,14 @@ html.js [data-reveal].is-in {
 
 @media (prefers-color-scheme: light) {
   .built {
-    --field-top: #eef1f8;
-    --field-a: #ecf0f7;
-    --field-b: #e8edf6;
-    --field-c: #e4eaf4;
-    --field-d: #e0e7f2;
-    --field-e: #dce4f0;
+    /* the field dips in the middle and lands back on --sunk (#ebeef4) at the
+       bottom, so it joins the section below with no band edge at either end */
+    --field-top: #ebeef4;
+    --field-a: #e9eef6;
+    --field-b: #e7ecf5;
+    --field-c: #e5ebf5;
+    --field-d: #e8edf5;
+    --field-e: #ebeef4;
     --on-field: #151b2b;
     --on-field-muted: rgba(21, 27, 43, 0.76);
     --on-field-faint: rgba(21, 27, 43, 0.66);
@@ -2856,11 +2901,11 @@ html.js [data-reveal].is-in {
     /* a cool surface with one marigold glow behind the card, fading out well
        inside the field: no warm band at the section edge */
     background:
-      radial-gradient(115% 40% at 50% 100%,
-        rgba(233, 161, 59, 0.26) 0%,
-        rgba(233, 161, 59, 0.13) 26%,
-        rgba(233, 161, 59, 0.05) 50%,
-        rgba(233, 161, 59, 0) 70%),
+      radial-gradient(96% 34% at 50% 86%,
+        rgba(233, 161, 59, 0.24) 0%,
+        rgba(233, 161, 59, 0.12) 26%,
+        rgba(233, 161, 59, 0.045) 52%,
+        rgba(233, 161, 59, 0) 74%),
       linear-gradient(180deg,
         var(--field-top) 0%,
         var(--field-a) 26%,
@@ -3098,12 +3143,25 @@ span.repo__open {
 .hero-pill figcaption b { color: var(--fg); font-weight: 600; }
 
 .prow {
-  display: grid;
-  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-  gap: clamp(24px, 4vw, 60px);
-  align-items: center;
+  display: block;
   padding: clamp(34px, 4.2vw, 58px) 0;
   border-top: 1px solid var(--line);
+}
+
+/* The capture is shown at its own pixel size, never resampled, so the window
+   and the widget in it are both the size they were on the screen. */
+.prow__fig {
+  max-width: 754px;
+  margin: 0 auto;
+}
+
+.prow__text {
+  display: grid;
+  grid-template-columns: minmax(0, 196px) minmax(0, 1fr);
+  gap: clamp(18px, 2.6vw, 36px);
+  align-items: start;
+  max-width: 754px;
+  margin: clamp(18px, 2vw, 26px) auto 0;
 }
 
 .prow__fig {
@@ -3128,6 +3186,21 @@ span.repo__open {
   color: var(--fg-muted);
 }
 
+/* A capture fills its panel edge to edge: the desktop is the surface, so the
+   card is the frame around it rather than a mount with a margin. */
+.prow__fig--shot {
+  background: var(--bg-raised);
+  padding: 0;
+  overflow: hidden;
+}
+
+.prow__fig--shot img { border-radius: 15px 15px 0 0; }
+
+.prow__fig--shot figcaption {
+  margin: 0;
+  padding: 10px clamp(14px, 1.6vw, 20px) clamp(12px, 1.4vw, 16px);
+}
+
 /* A console capture keeps the terminal's own dark ground, so the panel is the
    colour the program actually printed on rather than a tinted card. */
 .prow__fig--console {
@@ -3147,7 +3220,8 @@ span.repo__open {
 
 .prow__fig--console figcaption code { color: var(--marigold); }
 
-.prow--flip .prow__fig { order: 2; }
+/* rows stack now, so the alternating order no longer applies */
+.prow--flip .prow__fig { order: 0; }
 
 .prow__text h3 {
   font-family: var(--display);
@@ -3184,7 +3258,8 @@ span.repo__open {
 }
 
 @media (max-width: 980px) {
-  .prow { grid-template-columns: 1fr; gap: clamp(16px, 3vw, 26px); }
+  .prow { display: block; }
+  .prow__text { grid-template-columns: 1fr; gap: 8px; }
   .prow--flip .prow__fig { order: 0; }
   .prow__text p { max-width: 60ch; }
 }
@@ -3539,3 +3614,8 @@ span.repo__open {
 
 /* the inline commands in the last install step */
 .steps p code { font-size: 0.94em; }
+
+/* the marigold band is its own section: install carries one ground */
+.ctaband { background: var(--accent); border-top: 0; }
+
+.ctaband .cta { padding-block: clamp(44px, 5vw, 72px); }

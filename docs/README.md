@@ -124,7 +124,6 @@ real terminal.
 | `cap-pill-plan.png`, `cap-pill-confirm.png`, `cap-pill-listen.png`, `cap-pill-error.png` | `render_scaled(model, 2.0)` in `src/drishti/pill/draw.py` | the widget's four states: a plan with a done step and the running step in marigold, the confirm line, the live waveform, and the error state whose reason appears once on one line |
 | `cap-elements.png` | `drishti elements --from-json tree.json`, captured in a terminal at 2x | the numbered element vocabulary, one line per control. The tree is a sample dump; a live Windows UI Automation tree feeds the same renderer |
 | `cap-inbox-triage.png` | `triage()`, `brief()` in `src/drishti/inbox.py`, captured in a terminal at 2x | the inbox count and the rows that need an answer. The messages are samples; the words are the module's |
-| `photo-install.png` | generated for this page with an image model | the one atmospheric picture, in the install section, captioned as generated |
 | `mark-chip.png`, `mark-eye.png` | `render_mark()` in `src/drishti/pill/draw.py` at 512 | the eye, which is the site's mark: the header, the footer, every favicon |
 | `favicon.ico`, `favicon-16/24/32/48.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | the same eye, on the widget's own #101623 ground | the icon set |
 | `lockup-word-light.svg`, `lockup-word-dark.svg` | the brand artwork, with the borrowed triangle glyph cut out | the wordmark beside the eye |
