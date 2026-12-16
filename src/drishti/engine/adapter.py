@@ -183,12 +183,26 @@ class OurBrain:
         except plan_module.PlanRefused:
             return []
 
+    def _prompt_text(self, task: str) -> str:
+        """What the model is told: the task, then the hints the session gathered.
+
+        The shape is the vendored loop's `build_context`: the task line first, and
+        every hint on a line of its own, in the order the session appended them
+        (client state, then memory, then history). Before this, the hints were
+        accepted and dropped, so a reported frontmost app never reached the model.
+        Without hints the text is the task alone, as it was.
+        """
+        hints = [str(h) for h in (getattr(self, "hints", None) or [])]
+        if not hints:
+            return task
+        return "\n".join([f"Task: {task}", *hints])
+
     def _decide(self, frame: OurFrame, task: str, said: Sequence[str]) -> list[Decision | Refusal]:
         """One provider stream -> our typed decisions, with the safety gate applied."""
         # A provider reads message objects, not dicts: every adapter in both
         # layers asks for `.role` and `.content`, and a dict here failed the
         # first real run with "dict object has no attribute role".
-        messages = [Message(role="user", content=task)]
+        messages = [Message(role="user", content=self._prompt_text(task))]
         lines = self._stream(messages)
         out: list[Decision | Refusal] = []
         for line in lines:
