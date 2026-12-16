@@ -1179,7 +1179,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
 # ----------------------------------------------------------------------- bench
 def cmd_bench(args: argparse.Namespace) -> int:
     if args.target == "live" and sys.platform == "win32":
-        print("bench live runs on macOS only: it drives the macOS app's capture", file=sys.stderr)
+        print("bench live runs on macOS only: it drives the macOS capture path", file=sys.stderr)
         return 2
     if args.target == "live":
         from drishti.bench_live import bench_live
