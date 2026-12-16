@@ -15,7 +15,7 @@ import math
 import sys
 from typing import Any, AsyncIterator, Mapping, Sequence
 
-from ..act.keys import normalize_key
+from drishti.engine.keys import normalize_key
 from drishti.engine.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
 from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
@@ -28,7 +28,7 @@ GRID_SIZE = 1000
 DEFAULT_SCROLL_MAGNITUDE = 300
 
 # Extra key aliases emitted by Gemini Computer Use (X11 / Playwright / W3C names)
-# mapped into canonical `vendored.act.keys` names.
+# mapped into canonical `drishti.engine.keys` names.
 _GEMINI_KEY_ALIASES: dict[str, str] = {
     "control_l": "control",
     "control_r": "rightcontrol",
@@ -110,7 +110,7 @@ def denormalize_magnitude(magnitude: int | float, axis_size: int) -> int:
 
 
 def normalize_gemini_key(raw: str) -> str | None:
-    """Normalize a Gemini Computer Use key name to `vendored.act.keys`."""
+    """Normalize a Gemini Computer Use key name to `drishti.engine.keys`."""
     if not isinstance(raw, str):
         return None
     if raw == " ":
