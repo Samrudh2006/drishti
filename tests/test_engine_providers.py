@@ -25,6 +25,8 @@ import types
 from pathlib import Path
 from typing import Any, Sequence
 
+from drishti.platforms import local_platform
+
 import httpx
 import pytest
 
@@ -905,7 +907,7 @@ def test_computer_use_text_carries_its_click_and_its_keys() -> None:
     )
     assert lines == [
         "click 640 400",
-        "press ctrl+a" if sys.platform == "win32" else "press cmd+a",
+        "press cmd+a" if local_platform() == "macos" else "press ctrl+a",
         "press delete",
         'type "hello"',
         "press return",
@@ -2541,7 +2543,9 @@ def test_a_codex_turn_hands_back_the_lines_the_model_asked_for(chatgpt: Any) -> 
     assert thread["sandbox"] == "read-only"
     assert thread["approvalPolicy"] == "never"
     assert thread["ephemeral"] is True
-    assert thread["dynamicTools"] == [chatgpt.TOOL_SPEC]
+    # The tool description names the platform this brain is on, so the expectation
+    # is the spec for this machine rather than the macOS default.
+    assert thread["dynamicTools"] == [chatgpt.tool_spec(None)]
     assert thread["config"] == {"web_search": "disabled"}
     assert thread["serviceName"] == "drishti"
     assert thread["baseInstructions"].startswith(chatgpt.TOOL_PREAMBLE)
