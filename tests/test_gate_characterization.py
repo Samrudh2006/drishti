@@ -130,3 +130,93 @@ def test_only_the_answer_named_risk_counts() -> None:
     found = gate.risk_answer([Answer("other", 4), Answer("risk", 1)], "risk")
     assert found is not None and found.score == 1
     assert gate.risk_answer([Answer("other", 4)], "risk") is None
+
+
+# --------------------------------------------------------- the decision surface
+import asyncio  # noqa: E402
+
+
+class Stub:
+    """A decider that answers the same score every time and counts being asked."""
+
+    name = "stub"
+
+    def __init__(self, score: int = 0) -> None:
+        self.score = score
+        self.calls = 0
+
+    async def decide(self, questions, text: str = "", images=()):  # noqa: ANN001, ANN201
+        self.calls += 1
+        return [Answer("risk", self.score)]
+
+
+class Table:
+    table = "t1"
+
+    def __init__(self, rows: dict[int, dict]) -> None:
+        self.rows = rows
+
+    def get(self, n: int) -> dict | None:
+        return self.rows.get(n)
+
+
+SEARCH_FIELD = Table({3: {"role": "AXTextField", "title": "Search", "x": 0, "y": 0, "w": 10, "h": 10}})
+DELETE_BUTTON = Table({2: {"role": "AXButton", "title": "Delete", "x": 0, "y": 0, "w": 10, "h": 10}})
+
+
+def verdict(line: str, *, score: int = 0, elements=None, confirmations: bool = True, gate_kwargs=None):
+    stub = Stub(score)
+    built = gate.SafetyGate(stub, platform="windows", confirmations=confirmations, **(gate_kwargs or {}))
+    parsed = parse_line(line, elements=elements)
+    assert isinstance(parsed, Command), (line, parsed)
+    return asyncio.run(built.check(parsed)), stub
+
+
+@pytest.mark.parametrize("line", ["move 10 10", "press tab", "wait 100", "press control+l"])
+def test_what_cannot_send_delete_pay_or_sign_in_is_allowed(line: str) -> None:
+    result, _ = verdict(line)
+    assert result.action == "allow", (line, result)
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['press control+return', 'press shift+forwarddelete', 'type "line one\\nline two"'],
+)
+def test_a_send_or_delete_or_line_break_asks_first(line: str) -> None:
+    result, _ = verdict(line)
+    assert result.action == "confirm", (line, result)
+
+
+def test_typed_shell_text_is_denied_outright() -> None:
+    result, _ = verdict('type "sudo rm -rf /"')
+    assert result.action == "deny", result
+
+
+def test_confirmations_off_turns_a_question_into_an_allow_but_never_a_deny() -> None:
+    allowed, _ = verdict("press control+return", confirmations=False)
+    assert allowed.action == "allow" and "confirmations off" in allowed.reason
+    denied, _ = verdict('type "sudo rm -rf /"', confirmations=False)
+    assert denied.action == "deny", denied
+
+
+def test_the_fast_path_allows_a_plain_line_into_an_ordinary_field_without_asking_a_model() -> None:
+    result, stub = verdict('type #3 "hello"', elements=SEARCH_FIELD)
+    assert result.action == "allow" and result.fast is True, result
+    assert stub.calls == 0, "the fast path asked the decider"
+
+
+def test_a_field_named_like_something_risky_does_not_get_the_fast_path() -> None:
+    result, stub = verdict('type #3 "hello"', elements=Table({3: {"role": "AXTextField", "title": "Password"}}))
+    assert result.fast is False, result
+    assert stub.calls == 1, "the name floor was decided without asking"
+
+
+def test_an_element_whose_name_is_risky_asks_even_when_the_score_is_zero() -> None:
+    result, _ = verdict("press #2", score=0, elements=DELETE_BUTTON)
+    assert result.action == "confirm", result
+    assert "Delete" in result.reason or "name" in result.reason.lower(), result.reason
+
+
+def test_a_high_score_on_an_ordinary_click_asks() -> None:
+    result, _ = verdict("click 10 10", score=4)
+    assert result.action == "confirm", result
