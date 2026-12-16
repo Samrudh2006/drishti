@@ -33,14 +33,17 @@ that scores a short list of labelled actions and reads first-token logprobs
 instead of generating a plan.
 
 Which file covers which tree:
-  LICENSE           the root licence, MIT, Copyright (c) 2026 Samrudh Dwivedula.
-                    It covers this project - src/drishti, scripts/, skills/, tests/
-                    and docs/ - and it is the licence GitHub reads for the repo.
-  LICENSE-DRISHTI   the same MIT text under the same name, shipped a second time
-                    because the README links to that filename.
-  LICENSE-freefall  freefall's own MIT, Copyright (c) 2026 Freefall Contributors.
-                    It covers the vendored tree only: src/freefall, clients/ and
-                    protocol/. The root LICENSE does not cover those files.
+  LICENSE              the one licence file in the repository. Its first part is
+                       Drishti's MIT licence, Copyright (c) 2026 Samrudh Dwivedula,
+                       covering src/drishti, scripts/, skills/, tests/ and docs/ -
+                       and it is the licence GitHub reads for the repo. Its second
+                       part, under "Portions derived from upstream (MIT)", is the
+                       upstream MIT notice, Copyright (c) 2026 Freefall Contributors,
+                       kept verbatim for the vendored tree (src/vendored, clients/
+                       and protocol/).
+  this file            what came from where: the pinned upstream commit, every
+                       vendored file we changed, and the two ideas taken without
+                       any code. It is a record, not a licence.
 
 Patched vendored files (our changes, not upstream's)
   While any vendored code remains, every file we changed is recorded here, with the
