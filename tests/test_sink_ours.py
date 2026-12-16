@@ -19,7 +19,7 @@ from drishti.engine.sink import CLIPBOARD_NOTICE, ClientSink
 from vendored.clock import SessionClock
 from drishti.engine.commands import Command
 from vendored.server.dispatch import WireSink
-from vendored.types import Frame
+from drishti.engine.types import Frame
 
 STALE_AFTER_S = 1.5
 

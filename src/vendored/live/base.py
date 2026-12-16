@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Protocol, Sequence
 
-from ..types import Frame, ToolSpec
+from drishti.engine.types import Frame, ToolSpec
 
 # $ per 1M tokens, from research/08-pricing.md (paid tier, 2026-12-14).
 # Keys: in_text, in_audio, in_image, out_text, out_audio.

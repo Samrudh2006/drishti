@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from vendored.types import DisplayGeometry, Frame
+from drishti.engine.types import DisplayGeometry, Frame
 
 
 @dataclass(frozen=True)

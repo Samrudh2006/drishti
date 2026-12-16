@@ -46,7 +46,7 @@ from ..safety.gate import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry
-from ..types import Frame
+from drishti.engine.types import Frame
 from ..platforms import resolve_platform
 from .prompt import build_context, system_prompt
 

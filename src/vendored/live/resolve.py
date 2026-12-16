@@ -21,7 +21,7 @@ from typing import Any, Awaitable, Callable
 from drishti.engine.commands import POINTER, Command, parse_line
 from ..elements import ElementStore, ElementTable
 from ..providers.base import Message
-from ..types import Frame
+from drishti.engine.types import Frame
 
 TEXT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"}
 BUTTON_ROLES = {
