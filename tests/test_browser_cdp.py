@@ -269,6 +269,45 @@ def test_a_click_on_something_inert_stays_on_the_dom_path(page: Page) -> None:
     assert result.get("inert") is True
 
 
+def _fake_browser(tmp_path: Path) -> Path:
+    """A stand-in browser for this platform: it never opens its port.
+
+    A shell script is not a Windows program, and Windows says so with WinError 193
+    ("not a valid Win32 application") before the test can prove anything about the
+    message. So the fake is written in the form the platform can run: a .bat there,
+    a shell script here.
+    """
+    import os
+    import stat
+    import sys
+
+    if sys.platform == "win32":
+        fake = tmp_path / "fakechrome.bat"
+        fake.write_text(
+            "@echo off\r\n"
+            'if "%~1"=="--version" (\r\n'
+            "  echo FakeChrome 1.2.3\r\n"
+            "  exit /b 0\r\n"
+            ")\r\n"
+            "echo error: libnss3.so: cannot open shared object file 1>&2\r\n"
+            "ping -n 11 127.0.0.1 >nul\r\n",
+            encoding="utf-8",
+        )
+        return fake
+    fake = tmp_path / "fakechrome"
+    fake.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "--version" ]; then echo "FakeChrome 1.2.3"; exit 0; fi\n'
+        'echo "error: libnss3.so: cannot open shared object file" >&2\n'
+        "exec sleep 10\n",  # exec, so killing the browser kills the wait too
+        encoding="utf-8",
+    )
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    if not os.access(fake, os.X_OK):  # a box with noexec /tmp is not a failure of this test
+        pytest.skip("this filesystem will not run a script from /tmp")
+    return fake
+
+
 def test_a_browser_that_never_opens_its_port_says_why(tmp_path: Path) -> None:
     """The failure has to name the browser, its version and its own complaint.
 
@@ -276,24 +315,14 @@ def test_a_browser_that_never_opens_its_port_says_why(tmp_path: Path) -> None:
     `--version` says and the first lines of the browser's own stderr are what make
     the next red run readable, and none of them were kept before.
     """
-    import os
-    import stat
-
-    fake = tmp_path / "fakechrome"
-    fake.write_text(
-        "#!/bin/sh\n"
-        'if [ "$1" = "--version" ]; then echo "FakeChrome 1.2.3"; exit 0; fi\n'
-        'echo "error: libnss3.so: cannot open shared object file" >&2\n'
-        "exec sleep 10\n",  # exec, so killing the browser kills the wait too
-
-        encoding="utf-8",
-    )
-    fake.chmod(fake.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
-    if not os.access(fake, os.X_OK):  # a box with noexec /tmp is not a failure of this test
-        pytest.skip("this filesystem will not run a script from /tmp")
+    fake = _fake_browser(tmp_path)
     with pytest.raises(BrowserUnavailable) as raised:
         Chrome.launch(executable=str(fake), timeout=1.0)
     message = str(raised.value)
+    if "not a valid Win32 application" in message or "WinError 193" in message:
+        # The platform refused to run the stand-in at all: that is the fake, not
+        # the message this test is about.
+        pytest.skip(f"this platform will not run the stand-in browser: {message}")
     assert str(fake) in message, message
     assert "FakeChrome 1.2.3" in message, message
     assert "libnss3" in message, message
