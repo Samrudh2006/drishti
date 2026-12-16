@@ -50,6 +50,11 @@ Vendored code stays under its own licence and is not ours: see
   `patches/windows-changed-rect/` and is **a patch, not wired into the build**.
 - `drishti indicator` shows the floating listening strip and walks it through
   its states, so you can see it before you trust it.
+- `src/drishti/harness.py` is a protocol conformance client: it speaks the
+  vendored protocol over loopback WebSocket the way a real client does, so the
+  brain's task queue can be exercised end to end with no screen. The tests run a
+  two-task utterance against the running brain, with the engine's own demo model
+  as the only stub.
 - `drishti doctor` checks the machine; `drishti serve` runs the brain on
   `ws://127.0.0.1:8765/v1/session`.
 - `install.bat` sets up the virtual environment, installs Drishti and the
@@ -90,7 +95,7 @@ Vendored code stays under its own licence and is not ours: see
 python -m pytest
 ```
 
-Python 3.11 or newer. The suite has 84 tests and all of them pass on the tree in
+Python 3.11 or newer. The suite has 87 tests and all of them pass on the tree in
 this commit. No other test count or timing is claimed anywhere in this
 repository.
 

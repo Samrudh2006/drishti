@@ -1,0 +1,225 @@
+"""A client that exists only to prove the brain works.
+
+It speaks the vendored protocol (`protocol/freefall-protocol.v1.json`) over
+loopback WebSocket and does what a real client does: create a session, stream
+frames, hand over an instruction, answer the commands the brain sends back, and
+report what the brain said. It runs on Linux with no screen and no Windows, so
+the brain's task queue can be proven end to end in CI.
+
+Frame framing, from `server/session.py`: `>BdI` (kind, client timestamp, seq)
+followed by JPEG bytes, kind 1.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import struct
+import time
+from dataclasses import dataclass, field
+from io import BytesIO
+from typing import Any, Iterable
+
+from PIL import Image
+
+HEADER = struct.Struct(">BdI")
+FRAME_KIND = 1
+
+
+def jpeg_bytes(shade: int = 200, size: tuple[int, int] = (640, 360)) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", size, (shade, shade, shade)).save(buffer, format="JPEG", quality=70)
+    return buffer.getvalue()
+
+
+@dataclass
+class HarnessResult:
+    session: dict[str, Any] = field(default_factory=dict)
+    tasks: list[dict[str, Any]] = field(default_factory=list)
+    commands: list[dict[str, Any]] = field(default_factory=list)
+    labels: list[str] = field(default_factory=list)
+    said: list[str] = field(default_factory=list)
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    other: list[str] = field(default_factory=list)
+
+    @property
+    def done_titles(self) -> list[str]:
+        return [t["title"] for t in self.tasks if t.get("state") == "done"]
+
+    @property
+    def states(self) -> list[tuple[str, str]]:
+        return [(t["title"], str(t.get("state"))) for t in self.tasks]
+
+
+class Harness:
+    """A minimal conforming client."""
+
+    def __init__(
+        self,
+        url: str,
+        *,
+        mode: str = "dry-run",
+        platform: str = "windows",
+        client: str = "drishti-harness/0.1",
+        size: tuple[int, int] = (640, 360),
+    ) -> None:
+        self.url = url
+        self.mode = mode
+        self.platform = platform
+        self.client_name = client
+        self.size = size
+        self.result = HarnessResult()
+        self._ws: Any = None
+        self._seq = 0
+        self._cmd_seq = 0
+
+    # ------------------------------------------------------------- lifecycle
+    async def open(self, timeout: float = 10.0) -> dict[str, Any]:
+        import websockets
+
+        self._ws = await asyncio.wait_for(websockets.connect(self.url, max_size=8 << 20), timeout)
+        await self.send(
+            "session.create",
+            {
+                "mode": self.mode,
+                "modes": ["dry-run", "background", "guide"],
+                "client": self.client_name,
+                "platform": self.platform,
+                "capture": "screen",
+                "capabilities": ["frames", "ax", "commands"],
+                "displays": [
+                    {
+                        "id": 1,
+                        "width_pt": self.size[0],
+                        "height_pt": self.size[1],
+                        "scale": 1,
+                        "origin": [0, 0],
+                    }
+                ],
+            },
+        )
+        event = await asyncio.wait_for(self._next_json(), timeout)
+        if event.get("type") != "session.created":
+            raise RuntimeError(f"expected session.created, got {event.get('type')!r}")
+        self.result.session = event.get("data", {})
+        return self.result.session
+
+    async def close(self) -> None:
+        if self._ws is not None:
+            await self._ws.close()
+            self._ws = None
+
+    # ---------------------------------------------------------------- sending
+    async def send(self, kind: str, data: dict[str, Any]) -> None:
+        await self._ws.send(json.dumps({"type": kind, "data": data}))
+
+    async def frame(self, jpeg: bytes | None = None, *, changed_rect: Iterable[int] | None = None) -> int:
+        jpeg = jpeg if jpeg is not None else jpeg_bytes()
+        self._seq += 1
+        ts = time.time()
+        await self._ws.send(HEADER.pack(FRAME_KIND, ts, self._seq) + jpeg)
+        meta: dict[str, Any] = {
+            "seq": self._seq,
+            "width": self.size[0],
+            "height": self.size[1],
+            "display": 1,
+            "captured": ts,
+            "windows": 1,
+        }
+        if changed_rect is not None:
+            meta["changed_rect"] = list(changed_rect)
+        await self.send("media.frame.meta", meta)
+        return self._seq
+
+    async def say(self, text: str) -> None:
+        await self.send("input.text.append", {"text": text})
+
+    # ---------------------------------------------------------------- reading
+    async def _next_json(self) -> dict[str, Any]:
+        while True:
+            message = await self._ws.recv()
+            if isinstance(message, bytes):
+                continue
+            return json.loads(message)
+
+    async def pump(self, *, seconds: float, stop_when: Any = None) -> HarnessResult:
+        """Read events until the condition holds or the time is up."""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            try:
+                event = await asyncio.wait_for(self._next_json(), max(0.05, deadline - time.monotonic()))
+            except asyncio.TimeoutError:
+                break
+            await self._handle(event)
+            if stop_when is not None and stop_when(self.result):
+                break
+        return self.result
+
+    async def _handle(self, event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        data = event.get("data") or {}
+        if kind == "task.updated":
+            entry = {
+                "task_id": data.get("task_id"),
+                "state": data.get("state"),
+                "title": data.get("title", ""),
+            }
+            self.result.tasks.append(entry)
+        elif kind == "computer.commands":
+            for cmd in data.get("cmds", []):
+                self.result.commands.append(cmd)
+                await self._answer(cmd)
+        elif kind == "computer.label.updated":
+            self.result.labels.append(str(data.get("label", "")))
+        elif kind == "say":
+            self.result.said.append(str(data.get("text", "")))
+        elif kind == "error":
+            self.result.errors.append(data)
+        else:
+            self.result.other.append(str(kind))
+
+    async def _answer(self, cmd: dict[str, Any]) -> None:
+        self._cmd_seq += 1
+        await self.send(
+            "computer.command.results",
+            {
+                "results": [
+                    {
+                        "cmd_id": cmd.get("cmd_id", str(self._cmd_seq)),
+                        "ok": True,
+                        "at": time.time(),
+                        "observed": {"via": "harness", "planned": [cmd.get("line", "")]},
+                    }
+                ]
+            },
+        )
+
+
+async def run_utterance(
+    url: str,
+    utterance: str,
+    *,
+    seconds: float = 12.0,
+    frames: int = 3,
+    mode: str = "dry-run",
+    expect_tasks: int | None = None,
+) -> HarnessResult:
+    """Create a session, stream a few frames, say one thing, and collect what happened."""
+    harness = Harness(url, mode=mode)
+    await harness.open()
+    try:
+        for index in range(frames):
+            await harness.frame(jpeg_bytes(200 - index * 20))
+            await asyncio.sleep(0.02)
+        await harness.say(utterance)
+
+        def settled(result: HarnessResult) -> bool:
+            done = [t for t in result.tasks if t.get("state") in ("done", "stopped")]
+            if expect_tasks is None:
+                return bool(done)
+            return len({t["task_id"] for t in done}) >= expect_tasks
+
+        await harness.pump(seconds=seconds, stop_when=settled)
+    finally:
+        await harness.close()
+    return harness.result

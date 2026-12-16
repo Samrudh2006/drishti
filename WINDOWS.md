@@ -93,6 +93,19 @@ Listening, Working, Paused. Borderless, always on top, bottom centre.
 | clicks the wrong thing | stay in `--mode dry-run` and read the plan first |
 | Ollama unreachable | `ollama serve` |
 
+## What is proven, and where
+
+Proven on Linux with no screen and no Windows: the brain's protocol, the task
+queue and the splitter, driven by `src/drishti/harness.py`, a client that speaks
+the vendored protocol over loopback. One utterance - "show me a dry run, then
+show me another dry run" - produced task #1 active, task #2 queued, then #1
+done, #2 active, #2 done. `python -m pytest tests/test_harness_protocol.py`.
+
+Not executed anywhere yet: the Windows client itself. The MSI install, the
+handshake from the Rust client, capture, clicks and the indicator window have
+not run on a Windows machine. `run.bat` starts in `--mode dry-run` for that
+reason, and `drishti doctor` reports each piece separately.
+
 ## How it watches the screen
 
 Continuously, not one screenshot per step. The client streams frames; the brain

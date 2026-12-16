@@ -25,7 +25,7 @@ About 1,600 lines in this repository under `src/drishti/client/`, no separate cr
 
 ## Order, and how each piece is proven without his machine
 
-1. **Protocol conformance harness** (Linux, CI). A Python client speaking the vendored protocol against our brain: static frames, a synthetic UIA table, recorded input. Proves a two-task utterance runs end to end and both tasks reach the store. Everything after this is testable because of it, so it is next.
+1. **Protocol conformance harness** (Linux, CI) - DONE. `src/drishti/harness.py` plus `tests/test_harness_protocol.py`: session.create, JPEG frames with the `>BdI` header, `input.text.append`, answering `computer.commands`. It proved one utterance becoming two tasks that both run to done, against the real brain.
 2. **Changed rect** (done). Pure function, 7 tests, Rust twin in `patches/windows-changed-rect/`.
 3. **Capture** (windows-latest runner). Draw a fixture window with known colours, capture it, assert the pixel at a known point. Free GitHub Actions runner, no laptop.
 4. **UIA tree** (windows-latest runner). Same fixture: a button, a text field, a password field. Assert all three are found, the password value is never read, and boxes are physical pixels at 150% scaling.
