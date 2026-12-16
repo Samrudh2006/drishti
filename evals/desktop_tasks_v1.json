@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "cases": [
+    {"id":"01-open-editor","route":"instant","request":"open Notepad","app":"Notepad","measure":"Open the requested editor once","expect":{"app":"Notepad"},"steps":1},
+    {"id":"02-open-calculator","route":"instant","request":"open Calculator","app":"Calculator","measure":"Open a non-editor application once","expect":{"app":"Calculator"},"steps":1},
+    {"id":"03-type-ascii","route":"instant","request":"type \"release notes\"","app":"Notepad","measure":"Insert exact ASCII text once","expect":{"text":"release notes"},"steps":1},
+    {"id":"04-type-telugu","route":"instant","request":"type \"నమస్తే ప్రపంచం\"","app":"Notepad","measure":"Preserve Telugu text across the protocol (typed input, not ASR)","expect":{"text":"నమస్తే ప్రపంచం"},"steps":1},
+    {"id":"05-type-explicit-target","route":"planned","request":"type first draft into Notepad","app":"Notepad","measure":"Target the named editor, do not create a file or type the target words","reply":"type \"first draft\"\ndone \"Typed the draft\"","expect":{"text":"first draft"},"steps":1},
+    {"id":"06-browser-find","route":"instant","request":"open the find bar","app":"Chrome","measure":"Open browser find rather than launch an app","expect":{"find_open":true},"steps":1},
+    {"id":"07-search-page","route":"planned","request":"find marigold on this page","app":"Chrome","measure":"Put the query in browser find and match the local page, not the editor","reply":"press control+f\ntype \"marigold\"\ndone \"Found it\"","expect":{"query":"marigold","match":"marigold","text":""},"steps":2},
+    {"id":"08-next-tab","route":"instant","request":"next tab","app":"Chrome","measure":"Advance one tab","expect":{"tab":1},"steps":1},
+    {"id":"09-scroll-page","route":"instant","request":"page down","app":"Chrome","measure":"Scroll down one page-sized increment","expect":{"scroll":306},"steps":1},
+    {"id":"10-save-document","route":"planned","request":"save the current draft","app":"Notepad","start_text":"draft to save","measure":"Save the existing editor contents and read them back from disk","reply":"press control+s\ndone \"Saved\"","expect":{"saved":"draft to save"},"steps":1},
+    {"id":"11-rename-document","route":"planned","request":"rename the selected document to final.txt","app":"Explorer","measure":"Replace the selected name and preserve the file bytes","reply":"press f2\ntype \"final.txt\"\npress enter\ndone \"Renamed\"","expect":{"renamed":"file to rename","original_exists":false},"steps":3},
+    {"id":"12-click-toggle","route":"planned","request":"turn on the local preview toggle","app":"FixtureApp","measure":"Click inside the intended control, no adjacent control changes","reply":"click 120 80\ndone \"Now on\"","expect":{"toggle":true},"steps":1},
+    {"id":"13-queue-in-order","route":"mixed","request":"open Notepad","followup":"type alpha","app":"Notepad","measure":"Queue a second request while the first awaits its client acknowledgement; complete both once, in order","reply":"type \"alpha\"\ndone \"Typed alpha\"","titles":["open Notepad","type alpha"],"expect":{"app":"Notepad","text":"alpha","action_order":["open","type"]},"steps":2},
+    {"id":"14-make-markdown","route":"artifact","request":"write a markdown file about tea harvest","measure":"Build one Markdown file with the requested topic and report its name","file_type":"md","keyword":"tea harvest","steps":0},
+    {"id":"15-make-word-file","route":"artifact","request":"write a report about tea harvest as a docx","app":"Notepad","measure":"Build one readable DOCX with the requested topic, no screen commands","file_type":"docx","keyword":"tea harvest","steps":0},
+    {"id":"16-make-workbook","route":"artifact","request":"make a workbook about tea inventory","measure":"Build one readable XLSX with the requested topic, no screen commands","file_type":"xlsx","keyword":"tea inventory","steps":0},
+    {"id":"17-rename-symbol","route":"edit","request":"rename total to count in {source}","measure":"Rename the symbol in a scratch file, keep a byte-exact backup, show the actual diff","steps":0},
+    {"id":"18-missing-app","route":"instant","request":"open MissingApp.exe","app":"Notepad","measure":"Report a missing app and do not claim it opened","refusal":"not installed in fixture","expect":{"app":null},"steps":1},
+    {"id":"19-type-no-target","route":"guard","request":"type release notes, first draft","measure":"Narrowly refuse a screen instruction with no known target, do not create a file","refusal":"could not tell which window to type into","steps":0},
+    {"id":"20-click-no-pointer","route":"instant","request":"click","app":"FixtureApp","measure":"Ask for a pointer instead of guessing a coordinate or marking done","refusal":"point","expect":{"toggle":false},"steps":0}
+  ]
+}
