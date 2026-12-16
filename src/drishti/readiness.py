@@ -63,7 +63,11 @@ def pieces() -> list[Piece]:
         Piece(
             "element tree (UIA)",
             windows and _has("uiautomation"),
-            "uiautomation" if _has("uiautomation") else "install the 'uia' extra (uiautomation)",
+            # UIAutomation is a Windows API. Off Windows the honest answer is the
+            # platform, not an extra to install: pip cannot make it work here.
+            "uiautomation"
+            if windows and _has("uiautomation")
+            else ("needs Windows" if not windows else "install the 'uia' extra (uiautomation)"),
         )
     )
     found.append(Piece("screen capture", windows, "capture ladder" if windows else "needs Windows"))

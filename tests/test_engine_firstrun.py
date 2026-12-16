@@ -1,0 +1,155 @@
+"""What the first run tells a person, per platform, before anything is installed.
+
+`drishti first-run` is the first thing anyone sees on a new machine, so its
+answer has to be true on the machine it runs on: a piece that needs Windows must
+say so rather than look like a broken install, a missing extra must name the
+extra, and `--fix` must never run an install command that cannot work there.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+import pytest
+
+from drishti import firstrun, readiness
+
+
+def fake_machine(monkeypatch: pytest.MonkeyPatch, *, platform: str, present: set[str], whisper: bool = False) -> None:
+    """A machine with these packages installed, that platform, and maybe whisper."""
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(readiness, "_has", lambda module: module in present)
+    monkeypatch.setattr(readiness.shutil, "which", lambda name: "/usr/local/bin/whisper" if whisper else None)
+
+
+def by_name(pieces: list[Any]) -> dict[str, Any]:
+    return {piece.name: piece for piece in pieces}
+
+
+EVERYTHING = {"sounddevice", "faster_whisper", "uiautomation"}
+
+
+def test_windows_with_everything_installed_reports_every_piece_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present=EVERYTHING)
+    pieces = readiness.pieces()
+    assert len(pieces) == 7
+    assert [piece.name for piece in pieces] == [
+        "keyboard hold",
+        "microphone",
+        "speech recognition",
+        "listening pill",
+        "element tree (UIA)",
+        "screen capture",
+        "element actions (UIA patterns)",
+    ]
+    assert readiness.ready() is True
+    assert firstrun.tasks(pieces) == [], "nothing to do on a machine that has everything"
+
+
+def test_windows_without_the_extras_names_the_extra_and_nothing_else_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present={"faster_whisper"})
+    pieces = by_name(readiness.pieces())
+    assert pieces["microphone"].ok is False
+    assert "voice" in pieces["microphone"].detail
+    assert pieces["element tree (UIA)"].ok is False
+    assert "uia" in pieces["element tree (UIA)"].detail
+    for name in ("keyboard hold", "speech recognition", "listening pill", "screen capture"):
+        assert pieces[name].ok is True, f"{name} must not be reported missing on Windows"
+
+
+def test_windows_without_any_extras_offers_to_install_both(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present=set(), whisper=False)
+    tasks = firstrun.tasks()
+    commands = {task.name: (task.kind, task.command) for task in tasks}
+    assert commands["microphone"][0] == "install" and "voice" in commands["microphone"][1]
+    assert commands["element tree (UIA)"][0] == "install" and "uia" in commands["element tree (UIA)"][1]
+    assert commands["speech recognition"][0] == "manual", "a recogniser is not something we install for them"
+
+
+def test_a_machine_that_is_not_windows_says_so_rather_than_looking_broken(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="linux", present=EVERYTHING)
+    pieces = by_name(readiness.pieces())
+    for name in ("keyboard hold", "listening pill", "screen capture", "element tree (UIA)"):
+        assert pieces[name].ok is False, name
+        assert "Windows" in pieces[name].detail, f"{name} must say it needs Windows, said {pieces[name].detail!r}"
+
+
+def test_a_machine_that_is_not_windows_never_offers_a_windows_only_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    """UIAutomation is a Windows API; pip cannot make it work elsewhere."""
+    fake_machine(monkeypatch, platform="linux", present=set())
+    tasks = {task.name: task for task in firstrun.tasks()}
+    assert tasks["element tree (UIA)"].kind == "manual"
+    assert "Windows" in tasks["element tree (UIA)"].command
+    for task in tasks.values():
+        assert "uia" not in task.command.lower(), f"{task.name} would try to install a Windows-only package"
+
+
+def test_fix_runs_no_install_command_on_a_platform_that_cannot_use_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="linux", present=set())
+    ran: list[str] = []
+
+    def installer(command: str) -> tuple[bool, str]:
+        ran.append(command)
+        return (True, "installed")
+
+    result = firstrun.run(fix=True, installer=installer)
+    assert all("uia" not in command.lower() for command in ran), f"ran {ran}"
+    assert [entry[0] for entry in result["installed"]] == ran, "each command ran once, and the result says so"
+
+
+def test_a_whisper_command_on_path_counts_as_speech_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present={"sounddevice", "uiautomation"}, whisper=True)
+    piece = by_name(readiness.pieces())["speech recognition"]
+    assert piece.ok is True
+    assert "faster-whisper" in piece.detail, "it says which recogniser it found"
+
+
+def test_without_any_recogniser_speech_recognition_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present=EVERYTHING - {"faster_whisper"}, whisper=False)
+    piece = by_name(readiness.pieces())["speech recognition"]
+    assert piece.ok is False
+    assert "faster-whisper" in piece.detail
+
+
+def test_fix_installs_each_command_once_and_rechecks(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present=set())
+    ran: list[str] = []
+
+    def installer(command: str) -> tuple[bool, str]:
+        ran.append(command)
+        return (True, "installed")
+
+    result = firstrun.run(fix=True, installer=installer)
+    assert len(ran) == len(set(ran)), "the same command is not run twice"
+    assert result["before"] and result["after"], "both sides of the install are reported"
+    assert result["installed"] and result["remaining"] is not None
+
+
+def test_without_fix_nothing_is_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present=set())
+    ran: list[str] = []
+
+    def installer(command: str) -> tuple[bool, str]:
+        ran.append(command)
+        return (True, "installed")
+
+    result = firstrun.run(fix=False, installer=installer)
+    assert ran == []
+    assert result["installed"] == []
+    assert result["ready"] is False
+
+
+def test_the_report_reads_as_a_list_of_what_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present={"faster_whisper"})
+    text = firstrun.report(firstrun.run(fix=False))
+    assert "MISS microphone" in text
+    assert "still needed:" in text
+    assert "drishti live --listen" not in text, "it does not promise the loop when pieces are missing"
+
+
+def test_the_report_says_so_when_every_piece_is_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_machine(monkeypatch, platform="win32", present=EVERYTHING)
+    text = firstrun.report(firstrun.run(fix=False))
+    assert "every piece is here" in text
+    assert "drishti live --listen" in text
