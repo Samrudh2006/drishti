@@ -55,18 +55,34 @@ def test_the_three_colours_are_the_ones_we_chose() -> None:
     assert MARIGOLD[:3] == palette.rgb(palette.MARIGOLD)
 
 
-def test_the_tip_is_inside_the_mark_and_is_the_pixel_the_arrow_points_from() -> None:
-    mark = click_mark(1.0)
-    x, y = mark.tip
-    assert mark.image.getpixel((x, y))[3] > 0
-    assert 0 < x < mark.image.size[0] and 0 < y < mark.image.size[1]
+def test_the_ring_marks_the_place_and_the_arrow_stops_at_its_edge() -> None:
+    """The grammar: the ring is where, the arrow is what. They never overlap.
+
+    The aim pixel is the ring's centre, so it is empty - the hole in the band. The
+    arrow's own point lands on the ring's outer edge, one ring radius away, not
+    inside it. That is what stopped the two shapes reading as one blob at 100%.
+    """
+    for scale in (1.0, 1.5, 2.0):
+        mark = click_mark(scale)
+        g = click_geometry(scale)
+        assert mark.image.getpixel(mark.aim)[3] == 0, "the place itself is empty"
+        assert mark.image.getpixel(mark.tip)[:3] == CREAM_RGB, "the arrow's point is cream"
+        distance = (mark.offset[0] ** 2 + mark.offset[1] ** 2) ** 0.5
+        assert distance == pytest.approx(g["ring_outer"], abs=1.5)
 
 
-def test_the_mark_leaves_room_around_the_tip_for_the_ring() -> None:
-    """The tip is not at the image's corner: the ring and keyline need the space."""
+def test_the_offset_is_the_tip_minus_the_aim_point() -> None:
+    """Returned so the caller places the image at the aim point and computes nothing."""
+    for scale in (1.0, 1.5, 2.0):
+        mark = click_mark(scale)
+        assert mark.offset == (mark.tip[0] - mark.aim[0], mark.tip[1] - mark.aim[1])
+        assert mark.offset[0] > 0 and mark.offset[1] > 0, "the arrow leans down-right"
+
+
+def test_the_aim_point_has_room_around_it_for_the_whole_ring() -> None:
     mark = click_mark(1.0)
-    assert mark.tip[0] >= click_geometry(1.0)["ring"]
-    assert mark.tip == (click_geometry(1.0)["pad"], click_geometry(1.0)["pad"])
+    outer = click_geometry(1.0)["ring_outer"]
+    assert mark.aim[0] >= outer and mark.aim[1] >= outer
 
 
 @pytest.mark.parametrize("scale", [1.0, 1.25, 1.5, 2.0])
@@ -117,7 +133,7 @@ def test_a_faded_mark_keeps_its_colours_and_only_loses_opacity() -> None:
     half = faded(mark, 0.5)
     assert colours(half.image) <= PALETTE_RGBS
     assert colours(half.image) == colours(mark.image)
-    assert half.tip == mark.tip
+    assert (half.aim, half.tip, half.offset) == (mark.aim, mark.tip, mark.offset)
     brightest = highest_alpha(half.image)
     assert brightest == pytest.approx(round(255 * 0.5), abs=1)
 
