@@ -31,6 +31,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from drishti.engine.keys import parse_combo
 from drishti.platforms import resolve_platform
@@ -52,7 +53,7 @@ _TASKY = re.compile(
 )
 _ARTICLE = re.compile(r"^(a|an|the|my|some|this|that|new)\b", re.I)
 _OPEN_NAME = re.compile(r"^[\w .'&+~/-]+$")
-_POLITE = re.compile(r"^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can you\s+|could you\s+)+", re.I)
+_POLITE = re.compile(r"^(?:please\s+|hey\s+drishti[,\s]+|drishti[,\s]+|can you\s+|could you\s+)+", re.I)
 # For trailing words (also app, folder and key below), match only the last
 # separator and strip the rest. On a miss, \s+ retries at every space in a run.
 _PLEASE_SUFFIX = re.compile(r"\splease[.!]*$", re.I)
@@ -314,10 +315,10 @@ def match(
         words = chord.replace("+", " ").split()
         if not words or len(words) > 5:
             return None
-        keys = parse_combo("+".join(words))
-        if keys is None:
+        combo = parse_combo("+".join(words))
+        if combo is None:
             return None
-        return Intent("press", keys=tuple(keys))
+        return Intent("press", keys=tuple(combo))
 
     m = _CLICK.match(low)
     if m:
@@ -378,7 +379,7 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
         if pointer is None:
             raise InstantError(
                 "Point at what to click, then hold the talk keys and say “click”: "
-                "the pointer is not over the screen Freefall sees."
+                "the pointer is not over the screen Drishti sees."
             )
         if intent.count == 2:
             return [f"double {x} {y}"]
@@ -386,7 +387,7 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
     raise InstantError(f"unknown instant command {k!r}")
 
 
-def pointer_in_frame(gx: float, gy: float, frame, displays: dict) -> tuple[int, int] | None:
+def pointer_in_frame(gx: float, gy: float, frame: Any, displays: dict[Any, Any]) -> tuple[int, int] | None:
     """Global Quartz point -> pixels of `frame`, or None when outside it.
 
     A cropped frame (target-app capture) carries `region` [x, y, w, h] in

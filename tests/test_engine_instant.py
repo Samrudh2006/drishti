@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-INSTANT = os.environ.get("DRISHTI_INSTANT_MODULE", "vendored.instant")
+INSTANT = os.environ.get("DRISHTI_INSTANT_MODULE", "drishti.instant")
 
 
 def inst() -> Any:

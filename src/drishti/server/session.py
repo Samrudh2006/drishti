@@ -17,7 +17,7 @@ from io import BytesIO
 from PIL import Image
 
 from drishti import draw
-from vendored import instant
+from drishti import instant
 from drishti.app_notes import AppNotes
 from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
@@ -1251,7 +1251,7 @@ class Session:
     }
 
     def start_instant(self, text: Any, intent: Any, mode: Any = None, decider: Any = None, user: Any = False) -> Any:
-        """Run an instant command as a task of its own (src/vendored/instant.py)."""
+        """Run an instant command as a task of its own (src/drishti/instant.py)."""
         self.mode = mode or self.mode
         t = self.tasks.add(text, activate=True)
         if user:
