@@ -52,6 +52,11 @@ more than either reading alone.
 **The window's text is confirmed from outside.** Notepad's edit control is a standard
 one, so `pywinauto` reads the same characters we say the product typed.
 
+**The pill's window is.** The first run with the outside tool on it reported
+`outside_pill: DrishtiPillWindow at (510,622) 420x166` - a second library, with no
+stake in this product, finding the pill's own window class on a real Windows
+desktop at the size and place the run expects.
+
 **The pill's contents are not, and cannot be.** The pill paints its own surface and
 exposes no automation providers, so an outside tool sees the window - its class,
 `DrishtiPillWindow`, and its geometry - and nothing inside it. What is confirmed
