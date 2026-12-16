@@ -28,6 +28,7 @@ Then double-click `install.bat` in the folder. It builds the environment, downlo
   <img src="assets/brand/badges/badge-pre-alpha.svg" alt="pre-alpha" height="20">
   <img src="assets/brand/badges/badge-windows.svg" alt="Windows" height="20">
   <img src="assets/brand/badges/badge-mit.svg" alt="MIT licence" height="20">
+  <a href="https://github.com/Samrudh2006/drishti"><img src="assets/brand/badges/badge-github.svg" alt="Drishti on GitHub" height="20"></a>
   <sub>Python 3.11 and 3.12 &middot; 497 tests passing at this commit</sub>
 </p>
 

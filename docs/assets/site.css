@@ -354,6 +354,28 @@ svg {
   color: var(--fg);
 }
 
+/* The star badge. It exists in the markup but stays hidden until the public
+   API answers with a real count: a private repo returns 404, and a missing
+   badge is honest where a zero or an empty pill is not. */
+.nav__star[hidden] {
+  display: none;
+}
+
+.nav__star {
+  display: inline-flex;
+  align-items: center;
+  font: 400 11.5px/1 var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--fg-muted);
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+
+.nav__star:hover {
+  color: var(--fg);
+}
+
 .nav__state {
   font: 400 11.5px/1 var(--mono);
   letter-spacing: 0.08em;

@@ -24,6 +24,10 @@ BADGES = [
     ("badge-pre-alpha.svg", "pre-alpha", MARIGOLD, INK, None),
     ("badge-windows.svg", "Windows", INK, CREAM, None),
     ("badge-mit.svg", "MIT licence", CREAM, INK, INK),
+    # No number: a README image cannot read the API at render time, and a
+    # count that is refreshed by hand goes stale silently. A link cannot be
+    # wrong.
+    ("badge-github.svg", "GitHub", CREAM, INK, INK),
 ]
 
 HEIGHT = 20

@@ -23,6 +23,28 @@ document.documentElement.classList.add("js");
     video.load();
   }
 
+  /* The star count.
+     Read once from the public API and rendered only if it is a real number.
+     Samrudh2006/drishti is private today, so the API answers 404 and the badge
+     stays hidden: no placeholder, no zero, no floor. The day the repo is public
+     the same code starts showing the count with nothing to change. */
+  var star = document.querySelector("[data-stars]");
+  if (star && window.fetch) {
+    fetch("https://api.github.com/repos/Samrudh2006/drishti", {
+      headers: { Accept: "application/vnd.github+json" },
+    })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (repo) {
+        if (!repo || typeof repo.stargazers_count !== "number") return;
+        if (!isFinite(repo.stargazers_count)) return;
+        star.textContent = "Star " + repo.stargazers_count.toLocaleString();
+        star.parentNode.hidden = false;
+      })
+      .catch(function () {});
+  }
+
   /* The repair scene plays once, the first time it is on screen. */
   var scene = document.querySelector("[data-scene]");
   if (scene && "IntersectionObserver" in window) {
