@@ -37,8 +37,11 @@ import windows_engine_session as base  # noqa: E402 - the CI script next door
 # task it makes, so a plan that names two steps runs both twice when one
 # utterance becomes two tasks: the frames then show "open Notepad" twice, which
 # reads as a broken product. Each utterance gets the one line it should run.
-OPEN_PLAN = 'open "Notepad"\n'
-TYPE_PLAN = 'type "release notes, first draft"\n'
+# Every plan ends with `done`: a plan that stops without it never finishes, so the
+# brain keeps running the last line and types the sentence over itself. The last
+# run typed it six times and stopped on max_turns.
+OPEN_PLAN = 'open "Notepad"\ndone "opened it"\n'
+TYPE_PLAN = 'type "release notes, first draft"\ndone "typed the first line"\n'
 # A real page with real content on it: a blank white page is a real capture of
 # nothing, and the hero frame is the first thing anyone sees.
 SEARCH_URL = "https://en.wikipedia.org/wiki/Hyderabad"
