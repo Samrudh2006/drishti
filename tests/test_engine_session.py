@@ -286,3 +286,33 @@ def test_a_gate_that_allows_lets_the_line_through() -> None:
     built.gate = Allowing()
     run(built)
     assert sink.seen, "an allowed line was not posted"
+
+
+def test_a_window_in_front_keeps_a_document_shaped_request_on_the_screen(monkeypatch) -> None:
+    """The chain tonight was about: the client's report decides the lane.
+
+    With a window in front, "type release notes" is something the person is looking
+    at, not a file to write. Without one, it is a file. This is the seam between the
+    field the client sends and the verb that chooses, and it is what the frontmost
+    report is for.
+    """
+    built, _sink = brain([["say done"]], FakeSession(frontmost="notepad"))
+    assert built.frontmost_app() == "notepad"
+    assert asyncio.run(built.direct_artifact("type release notes, first draft")) is None
+
+
+def test_with_no_window_reported_the_artifact_route_is_consulted(monkeypatch) -> None:
+    """Nothing in front means the words decide, so the file builder is asked."""
+    from drishti import deliver
+
+    asked: list[str] = []
+
+    def route(task: str) -> str:
+        asked.append(task)
+        return "screen"  # decline quickly: this test is about being asked at all
+
+    monkeypatch.setattr(deliver, "route", route)
+    built, _sink = brain([["say done"]], FakeSession(frontmost=None))
+    assert built.frontmost_app() is None
+    assert asyncio.run(built.direct_artifact("type release notes, first draft")) is None
+    assert asked == ["type release notes, first draft"]
