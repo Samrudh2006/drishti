@@ -36,7 +36,7 @@ jobs:
       # Four real runs, one per state the page shows: typing, searching, drafting
       # and a failure with its reason. Each is a different real window.
       matrix:
-        scenario: [typing, searching, drafting, failure]
+        scenario: [typing, typing-into, searching, drafting, failure]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
