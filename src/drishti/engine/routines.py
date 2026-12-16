@@ -24,7 +24,7 @@ def _public_line(value: Any, limit: int) -> bool:
     )
 
 
-def _search_field(el: dict) -> bool:
+def _search_field(el: dict[str, Any]) -> bool:
     # Unknown focus, a dialog, or a credential-like alias rules out recording
     # the whole task, including its request. Check again against the live field.
     return SafetyGate.fast_field(el) and (el["role"] == "AXSearchField" or "search" in element_name(el).casefold())
@@ -55,7 +55,7 @@ class Step:
     label: str = ""
     word: int | None = None
 
-    def payload(self) -> dict:
+    def payload(self) -> dict[str, Any]:
         if self.action == "plan" and not self.role:
             return {"action": "plan"}
         result: dict[str, Any] = dict(action=self.action, role=self.role, label=self.label)
@@ -64,7 +64,7 @@ class Step:
         return result
 
     @classmethod
-    def read(cls, data: dict, request: str) -> Step:
+    def read(cls, data: dict[str, Any], request: str) -> Step:
         if data == {"action": "plan"}:
             return cls("plan")
         if not isinstance(data, dict):
@@ -74,7 +74,8 @@ class Step:
             raise ValueError("invalid routine action or role")
         if not _public_line(label, 200):
             raise ValueError("invalid routine label")
-        step = cls(action, role, label, data.get("word"))
+        word: int | None = data.get("word")
+        step = cls(action, str(role), str(label), word)
         if action == "type":
             if not _search_field({"role": role, "title": label}):
                 raise ValueError("not a search field")
@@ -112,11 +113,11 @@ class Routine:
     target: str
     steps: tuple[Step, ...]
 
-    def payload(self) -> dict:
+    def payload(self) -> dict[str, Any]:
         return dict(request=self.request, target=self.target, steps=[step.payload() for step in self.steps])
 
     @classmethod
-    def read(cls, data: dict) -> Routine:
+    def read(cls, data: dict[str, Any]) -> Routine:
         if not isinstance(data, dict) or set(data) != {"request", "target", "steps"}:
             raise ValueError("invalid routine")
         request, target, steps = data["request"], data["target"], data["steps"]
@@ -132,7 +133,7 @@ class Recording:
     steps: list[Step] = field(default_factory=list)
     eligible: bool = True
 
-    def acknowledge(self, cmd: Command, hit: dict | None = None) -> None:
+    def acknowledge(self, cmd: Command, hit: dict[str, Any] | None = None) -> None:
         if not self.eligible or cmd.verb not in MUTATING:
             return
         if len(self.steps) >= MAX_STEPS or cmd.verb == "type" or "dictation_id" in cmd.args:

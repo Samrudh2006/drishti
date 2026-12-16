@@ -25,7 +25,7 @@ from drishti.engine.commands import (
 )
 from drishti.elements import _clean_text
 from drishti.engine.safety import MODIFIER_KEYS, SafetyGate
-from vendored.tasks.routines import Recording
+from drishti.engine.routines import Recording
 
 
 def target(cmd: Any, frame: Any) -> dict[str, Any] | None:

@@ -19,7 +19,7 @@ import pytest
 from drishti.engine.commands import Command, parse_line
 from drishti.elements import parse_table
 
-ROUTINES = os.environ.get("DRISHTI_ROUTINES_MODULE", "vendored.tasks.routines")
+ROUTINES = os.environ.get("DRISHTI_ROUTINES_MODULE", "drishti.engine.routines")
 
 
 def mod() -> Any:
