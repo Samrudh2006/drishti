@@ -8,6 +8,7 @@ closed and asks it a question a real client asks: is anything listening?
 
 from __future__ import annotations
 
+import os
 import re
 import socket
 import subprocess
@@ -18,6 +19,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
 LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
 
 
@@ -34,9 +36,13 @@ def port_from(log: Path, deadline: float) -> int | None:
 def test_the_brain_listens_with_stdin_at_end_of_file(tmp_path: Path) -> None:
     log = tmp_path / "brain.log"
     handle = log.open("wb")
+    env = dict(os.environ)
+    path = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")  # a clean checkout has no install
     proc = subprocess.Popen(
         [sys.executable, "-m", "drishti", "serve", "--port", "0"],
         cwd=str(ROOT),
+        env=env,
         stdin=subprocess.DEVNULL,  # what a CI runner gives it
         stdout=handle,
         stderr=subprocess.STDOUT,

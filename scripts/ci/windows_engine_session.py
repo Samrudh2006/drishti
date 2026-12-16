@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -71,6 +72,7 @@ def start_brain(port: int, log_path: Path) -> tuple[subprocess.Popen[bytes], Any
 
 
 ADDRESSES = ("127.0.0.1", "::1")
+LISTENING = re.compile(r"ws://[^\s]+/v1/session")
 
 
 def wait_for_port(port: int, proc: subprocess.Popen[bytes], seconds: float = 45.0) -> str | None:
@@ -97,12 +99,30 @@ def wait_for_port(port: int, proc: subprocess.Popen[bytes], seconds: float = 45.
     return None
 
 
-async def run_task(port: int) -> dict[str, object]:
+def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) -> str:
+    """The URL the brain says it is listening on, pointed at the address that answered.
+
+    The path comes from the brain's own line rather than a second copy here: the
+    server accepts only its own path and closes anything else with a policy
+    violation, so a hard-coded `/` fails the moment the two drift apart.
+    """
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        found = LISTENING.search(text)
+        if found:
+            host = f"[{address}]" if ":" in address else address  # an IPv6 literal needs brackets
+            return re.sub(r"^ws://[^/]+", f"ws://{host}:{port}", found.group(0))
+        time.sleep(0.1)
+    raise RuntimeError(f"the brain never said where it was listening; log at {log_path}")
+
+
+async def run_task(url: str) -> dict[str, object]:
     """Drive one task through the brain and collect what came back."""
     from drishti.harness import Harness
 
     seen: dict[str, object] = {"events": [], "frames": 0, "session": {}, "states": []}
-    harness = Harness(f"ws://127.0.0.1:{port}/", mode="background", platform="windows")
+    harness = Harness(url, mode="background", platform="windows")
     await harness.open()
     seen["session"] = harness.result.session
 
@@ -143,7 +163,9 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"brain exit code: {brain.poll()}")
         else:
             lines.append(f"the brain answered on {address}:{args.port}")
-            seen = asyncio.run(run_task(args.port))
+            url = brain_url(log_path, address, args.port)
+            lines.append(f"connecting to {url}")
+            seen = asyncio.run(run_task(url))
             lines.append(f"session: {seen['session']}")
             lines.append(f"frames sent: {seen['frames']}")
             lines.append(f"task states: {seen['states']}")

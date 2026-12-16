@@ -116,3 +116,18 @@ def test_the_wait_is_used_instead_of_a_sleep() -> None:
     assert "time.sleep(6)" not in source
     assert "wait_for_port(" in source
     assert "brain output" in source  # the log is printed on failure
+
+
+def test_the_websocket_url_comes_from_the_brain_not_from_here(tmp_path: Path) -> None:
+    """The server closes any path but its own with a policy violation."""
+    ci = load()
+    log = tmp_path / "brain.log"
+    log.write_text(
+        "Drishti brain listening on ws://127.0.0.1:8765/v1/session\n"
+        "start the client with: freefall-windows --brain ws://127.0.0.1:8765/v1/session\n",
+        encoding="utf-8",
+    )
+    assert ci.brain_url(log, "127.0.0.1", 8765) == "ws://127.0.0.1:8765/v1/session"
+    assert ci.brain_url(log, "::1", 9000) == "ws://[::1]:9000/v1/session"
+    with pytest.raises(RuntimeError, match="never said where"):
+        ci.brain_url(tmp_path / "empty.log", "127.0.0.1", 8765, seconds=0.2)
