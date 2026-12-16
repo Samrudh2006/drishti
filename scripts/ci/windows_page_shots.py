@@ -359,13 +359,17 @@ def plan_module_steps(text: str) -> list[str]:
 
 
 def outside_text(titles: tuple[str, ...] = ("Notepad",)) -> tuple[str | None, str]:
-    """A window's text as a second tool reads it, or None and why it could not.
+    """A window's edit text as a second tool reads it, or None and why it could not.
 
     pywinauto has no stake in our code: the actor reads the window back through our
     own ctypes calls, and this reads it through a different library. When the two
     disagree the frame is wrong, and that disagreement is worth more than either
-    reading on its own. UIA first, because it sees the modern Notepad as well as the
-    classic one, then the win32 backend.
+    reading on its own.
+
+    It reads the edit control, not the window: a top-level window's own text is its
+    title, and a title compared against typed lines would fail every frame. UIA
+    first, because it sees the modern Notepad as well as the classic one, then the
+    win32 backend, whose Edit answers WM_GETTEXT.
     """
     try:
         from pywinauto import Desktop
@@ -381,14 +385,19 @@ def outside_text(titles: tuple[str, ...] = ("Notepad",)) -> tuple[str | None, st
                     last = f"{backend}: no window matching {title!r}"
                     continue
                 window = matches[0]
-                text = window.window_text()
-                if not text:
-                    edits = window.descendants(control_type="Edit") if backend == "uia" else []
+                text = ""
+                if backend == "uia":
+                    edits = window.descendants(control_type="Edit")
                     if edits:
-                        text = edits[0].window_text()
+                        text = edits[0].window_text() or str(edits[0].get_value() or "")
+                else:
+                    try:
+                        text = window.child_window(class_name="Edit").window_text()
+                    except Exception:
+                        text = ""
                 if text:
-                    return text, f"pywinauto {backend}"
-                last = f"{backend}: window {title!r} answered with no text"
+                    return text, f"pywinauto {backend} edit control"
+                last = f"{backend}: window {title!r} has no edit control with text"
         except Exception as exc:
             last = f"{backend}: {type(exc).__name__}: {exc}"
     return None, last or "no backend could read it"
