@@ -199,3 +199,10 @@ def test_a_history_with_a_task_ending_stopped_fails() -> None:
         ("type hello", "stopped"),
     ]
     assert ci.unfinished(history) == {"type hello": "stopped"}
+
+
+def test_the_failure_scenario_checks_the_reason_not_just_the_outcome() -> None:
+    """A failure frame only counts when the failure is the one the scenario asked for."""
+    source = (ROOT / "scripts" / "ci" / "windows_engine_session.py").read_text(encoding="utf-8")
+    assert "failed without naming the missing app" in source
+    assert "nosuchapp" in source

@@ -356,9 +356,19 @@ def main(argv: list[str] | None = None) -> int:
             if expects_window and not seen["events"]:
                 ok = False
                 lines.append("FAIL: no task reached done through our engine")
-            if not expects_window and seen["events"]:
-                ok = False
-                lines.append("FAIL: the failure scenario finished a task, so it is not a failure")
+            if not expects_window:
+                # The right way round: the run must have failed, and it must have
+                # failed because the app was not there. A run that fails for some
+                # other reason is not the picture this scenario is for.
+                reason = " ".join(str(item.get("message", "")) for item in seen.get("errors") or [])
+                if seen["events"]:
+                    ok = False
+                    lines.append("FAIL: the failure scenario finished a task, so it is not a failure")
+                elif "nosuchapp" not in reason.lower():
+                    ok = False
+                    lines.append(f"FAIL: the run failed without naming the missing app: {reason!r}")
+                else:
+                    lines.append(f"failed for the reason this scenario asks for: {reason[:160]}")
             unfinished_tasks = unfinished(seen["states"])
             if expects_window and unfinished_tasks:
                 # A stopped task can leave its effect on the screen: the window
