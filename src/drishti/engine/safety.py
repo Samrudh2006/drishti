@@ -277,14 +277,15 @@ class SafetyGate:
         return "mouse" in set(held) | self.held
 
     def _combo(self, keys: set[str]) -> Verdict | None:
-        combo = "+".join(sorted(keys))
         if any(wanted <= keys for wanted in self.confirm_combos):
             # A person reading this needs to know what will happen to their work, not
             # which chord does it: the chord is how they asked for a delete, so naming
             # it back to them is noise.
             return Verdict("confirm", "this deletes something that cannot be brought back, so I am asking first")
         if any(wanted <= keys for wanted in self.send_combos):
-            return Verdict("confirm", f"sends: {combo}")
+            # Same rule as a delete: what happens to their message matters, the chord
+            # they used to ask for it does not.
+            return Verdict("confirm", "this sends a message, so I am asking first")
         return None
 
     # -- rules 1 and 2 ------------------------------------------------------
@@ -296,9 +297,13 @@ class SafetyGate:
             if rules.DENY_TEXT.search(normalize_for_deny(text)) or (
                 self.platform == "windows" and rules.WINDOWS_DENY_TEXT.search(text)
             ):
-                return Verdict("deny", "dangerous shell text")
+                return Verdict(
+                    "deny", "that text would run commands in a shell, which could damage the machine, so it was refused"
+                )
             if has_line_break(text):
-                return Verdict("confirm", "multiline text presses Return")
+                return Verdict(
+                    "confirm", "this text has line breaks, and a line break presses Return partway through, so I am asking first"
+                )
             if self.held_keys(held) & CHORD_MODIFIERS:
                 # Under a held Cmd, Control or Option every typed character is a
                 # chord: hold cmd, hold shift, type "d" is Cmd+Shift+D.

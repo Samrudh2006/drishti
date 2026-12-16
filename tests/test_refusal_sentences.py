@@ -81,3 +81,27 @@ def test_a_confirm_says_what_it_does_not_our_arithmetic() -> None:
     assert verdict.reason == "this can change something that is hard to undo, so I am asking first", verdict.reason
     assert ">=" not in verdict.reason
     assert verdict.risk is not None, "the score has to survive on the verdict"
+
+
+def test_the_clumsy_class_reads_as_sentences() -> None:
+    """Each of these was a fragment or a repr; each is pinned so it stays a sentence."""
+    from drishti.engine.commands import parse_line
+
+    # A send asks in words, not "sends: cmd+return".
+    built = SafetyGate(Stub(), platform="windows", confirmations=True)
+    send = asyncio.run(built.assess(parse_line("press control+return")))
+    assert send.reason == "this sends a message, so I am asking first", send.reason
+
+    # Multiline text asks in words, not "multiline text presses Return".
+    multi = asyncio.run(built.assess(parse_line('type "one\\ntwo"')))
+    assert "line break presses Return" in multi.reason, multi.reason
+
+    # Dangerous shell text is refused in words, not a bare fragment.
+    shell = asyncio.run(built.assess(parse_line('type "rm -rf /"')))
+    assert shell.action == "deny", shell
+    assert shell.reason.startswith("that text would run commands in a shell"), shell.reason
+
+    # The task-line refusal says what to do instead of lecturing with "must be".
+    task = parse_line("task remove everything")
+    task_reason = str(getattr(task, "reason", task))
+    assert task_reason == "a task line needs add, activate or done", task_reason

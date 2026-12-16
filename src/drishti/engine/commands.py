@@ -586,7 +586,7 @@ def parse_line(
             if not re.fullmatch(r"[0-9]{1,18}", task_id):
                 return bad(f"task {sub} needs a numeric ID")
             return Command("task", {"op": sub, "id": int(task_id)}, raw, index)
-        return bad("task needs add|activate|done")
+        return bad("a task line needs add, activate or done")
 
     return None
 

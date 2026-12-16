@@ -152,7 +152,7 @@ REFUSED = [
     ("type", "type needs text"),
     ('type "unterminated', "unterminated quoted string"),
     ("open", "open needs an app"),
-    ("task", "task needs add|activate|done"),
+    ("task", "a task line needs add, activate or done"),
     ("task activate twelve", "task activate needs a numeric ID"),
 ]
 

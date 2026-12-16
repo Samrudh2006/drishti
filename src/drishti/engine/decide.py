@@ -265,7 +265,8 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
             # Two commands on one line, or a sentence that starts like a command.
             # Acting on the first and dropping the rest is the silent failure this
             # refuses: the line has to be split and said again.
-            return Refusal(text, f"more than one command on one line ({leftover[0]!r} follows the coordinates)")
+            # No repr: a person reads this, so the stray word is quoted as a word.
+            return Refusal(text, f"more than one command on one line; {leftover[0]} follows the coordinates")
         return Decision(verb=verb, x=numbers[0], y=numbers[1], button=button, count=count, raw=text)
 
     if verb == "drag":
@@ -338,7 +339,7 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
             return Decision(verb="task", target="activate", text=body[8:].strip(), raw=text)
         if lowered.startswith("add"):
             return Decision(verb="task", target="add", text=_unquote(body[3:].strip()), raw=text)
-        return Refusal(text, "a task line must be task add, task activate or task done")
+        return Refusal(text, "on a task line I can do task add, task activate or task done")
 
     return None
 
