@@ -398,6 +398,13 @@ def _cmd_elements(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_talk(args: argparse.Namespace) -> int:
+    """The loop a person uses: hold the chord, speak, let go."""
+    from .talk import run_talk
+
+    return run_talk(language=args.language)
+
+
 def _cmd_live(args: argparse.Namespace) -> int:
     """The whole loop. Without --listen it is a dry run: it plans, it never acts."""
     from .live import LiveSession
@@ -822,6 +829,10 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--check", action="store_true", help="report which pieces this machine has")
     live.add_argument("--log", default="", help="write the intent log (one JSON object per utterance) here")
     live.set_defaults(func=_cmd_live)
+
+    talk = sub.add_parser("talk", help="hold Ctrl+Alt+Space to talk, let go to act")
+    talk.add_argument("--language", default="", help="the language to transcribe, when the backend needs telling")
+    talk.set_defaults(func=_cmd_talk)
 
     probe = sub.add_parser("capture-probe", help="report the screen capture ladder, optionally grabbing one frame")
     probe.add_argument("--grab", action="store_true")
