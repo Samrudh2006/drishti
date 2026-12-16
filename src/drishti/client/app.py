@@ -109,6 +109,35 @@ class Client:
         return offered
 
     # ------------------------------------------------------------------ running
+    # A brain that is a second late is not a failed task, and a brain that never
+    # answers must not hang. Three attempts over about five seconds, then a message
+    # that names the address; a retry that succeeds says so once, so a slow start is
+    # visible in the log rather than silent.
+    CONNECT_ATTEMPTS = 3
+    CONNECT_BACKOFF = (0.25, 1.0)
+
+    async def _connect(self, websockets: Any, timeout: float) -> Any:
+        address = self.url
+        last: Exception | None = None
+        for attempt in range(self.CONNECT_ATTEMPTS):
+            try:
+                socket = await asyncio.wait_for(websockets.connect(address, max_size=8 << 20), timeout)
+                if attempt:
+                    print(
+                        f"connected to the brain at {address} on attempt {attempt + 1} "
+                        f"after {sum(self.CONNECT_BACKOFF[:attempt]):.2f} s",
+                        flush=True,
+                    )
+                return socket
+            except (OSError, asyncio.TimeoutError, ConnectionError) as exc:
+                last = exc
+                if attempt < len(self.CONNECT_BACKOFF):
+                    await asyncio.sleep(self.CONNECT_BACKOFF[attempt])
+        raise RuntimeError(
+            f"the brain did not answer at {address} after {self.CONNECT_ATTEMPTS} attempts "
+            f"({type(last).__name__}: {last}). Start it with `drishti serve` and check the address."
+        ) from last
+
     async def open(self, timeout: float = 10.0) -> dict[str, Any]:
         import websockets
 
@@ -119,7 +148,7 @@ class Client:
                 f"this client cannot offer {self.mode!r} on this machine; "
                 f"it can offer {', '.join(self.modes())}"
             )
-        self._ws = await asyncio.wait_for(websockets.connect(self.url, max_size=8 << 20), timeout)
+        self._ws = await self._connect(websockets, timeout)
         await self.send(
             "session.create",
             {

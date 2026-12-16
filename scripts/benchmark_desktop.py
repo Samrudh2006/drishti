@@ -169,10 +169,28 @@ def runnable_env(folder: Path, reply: str) -> dict[str, str]:
 
 
 def wait_for_url(process: subprocess.Popen[bytes], log: Path) -> str:
+    """The brain's address, once its port really accepts a connection.
+
+    The log line says the brain meant to listen; it does not say the socket is ready
+    to accept, and a client that connects on the strength of the line alone lost that
+    race often enough to score a case as an infrastructure error. The line is still
+    read, because it carries the port, but the gate is a TCP connect.
+    """
+    import socket
+
     until = time.monotonic() + 15
+    address = ""
     while time.monotonic() < until and process.poll() is None:
-        if found := LISTENING.search(log.read_text(encoding="utf-8", errors="replace")):
-            return found[0]
+        if not address:
+            if found := LISTENING.search(log.read_text(encoding="utf-8", errors="replace")):
+                address = found[0]
+        if address:
+            port = int(address.rsplit(":", 1)[-1].split("/", 1)[0])
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                    return address
+            except OSError:
+                pass
         time.sleep(0.02)
     raise RuntimeError("Drishti did not start: " + log.read_text(encoding="utf-8", errors="replace")[-1000:])
 
