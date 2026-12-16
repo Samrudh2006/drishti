@@ -21,8 +21,9 @@ class Recorder(DesktopActor):
     def _open(self, target: str) -> None:
         self.calls.append(("open", target))
 
-    def _type(self, text: str) -> None:
+    def _type(self, text: str) -> int:
         self.calls.append(("type", text))
+        return len(text)
 
     def _point(self, x: int, y: int) -> None:
         self.calls.append(("point", (x, y)))
@@ -42,7 +43,7 @@ def test_it_types_the_text() -> None:
     actor = Recorder()
     done = actor.run({"line": 'type "hello"'})
     assert actor.calls == [("type", "hello")]
-    assert "5 chars" in str(done)
+    assert "typed 5 chars" in str(done)
 
 
 def test_it_moves_and_clicks() -> None:
@@ -94,7 +95,7 @@ def test_the_harness_reports_a_refusal_instead_of_success() -> None:
     sent.clear()
     asyncio.run(harness._answer({"cmd_id": "c_2", "line": 'type "hi"', "mode": "background"}))
     assert sent[0]["data"]["results"][0]["ok"] is True
-    assert sent[0]["data"]["results"][0]["observed"]["did"] == "type 2 chars"
+    assert sent[0]["data"]["results"][0]["observed"]["did"].startswith("typed 2 chars")
 
 
 def test_a_dry_run_command_is_never_carried_out() -> None:
@@ -127,3 +128,18 @@ def test_the_plan_file_is_the_script_the_brain_reads(tmp_path: Path) -> None:
     assert 'open "Notepad"' in text
     assert 'type "hello"' in text
     assert "done" in text
+
+
+def test_the_input_struct_is_the_size_windows_checks() -> None:
+    """SendInput drops every event when cbSize is not exactly sizeof(INPUT).
+
+    A struct without the union is 32 bytes on a 64-bit build; Windows wants 40.
+    That mismatch is silent, which is how a run can open a window and type
+    nothing at all.
+    """
+    import ctypes
+
+    from drishti.actor import INPUT
+
+    expected = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
+    assert ctypes.sizeof(INPUT) == expected

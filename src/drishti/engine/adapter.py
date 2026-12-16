@@ -35,6 +35,7 @@ from .loop import EngineLoop, Outcome
 
 # Our stop reason -> the vendored result status, so the two results compare.
 STATUS = {
+    "done with nothing sent": "error",
     "done": "done",
     "budget": "max_turns",
     "step failed": "stuck",

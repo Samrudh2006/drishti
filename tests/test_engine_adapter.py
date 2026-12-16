@@ -213,3 +213,17 @@ def test_the_provider_is_given_message_objects_not_dicts() -> None:
     assert all(isinstance(message, Message) for message in seen), [type(m) for m in seen]
     assert seen[0].role == "user"
     assert "do the thing" in seen[0].content
+
+
+def test_a_task_that_claims_done_without_sending_anything_fails() -> None:
+    """A false success makes every other result untrustworthy."""
+    brain, sink = make_ours([['done "all finished"']])
+    result = run(brain)
+    assert sink.seen == []
+    assert result.status == "error"
+
+
+def test_a_question_answered_with_say_then_done_is_still_done() -> None:
+    brain, sink = make_ours([['say "the window is Notepad"', 'done "answered"']])
+    result = run(brain)
+    assert result.status == "done"

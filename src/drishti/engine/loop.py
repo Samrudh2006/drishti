@@ -151,6 +151,12 @@ class EngineLoop:
                         return run
                     continue
                 if decision.verb == "done":
+                    # A task that says it is done without one line having gone
+                    # out is a false success, and a false success is worse than
+                    # a failure: it makes every other result untrustworthy.
+                    if not any(step.counts for step in run.steps) and not run.said:
+                        run.stopped = "done with nothing sent"
+                        return run
                     run.done_summary = decision.text
                     run.stopped = "done"
                     return run

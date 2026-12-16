@@ -153,8 +153,11 @@ def test_an_unchanged_frame_does_not_ask_for_a_decision() -> None:
     frames = [quiet(), quiet(), quiet(), changed()]
     engine = EngineLoop(capture=Frames(frames), decide=decide, execute=lambda item: Outcome(True, True))
     run = engine.run("wait for it")
-    assert run.finished
     assert len(asked) == 1, "only the frame that changed was decided on"
+    # The turn was only `done`, so nothing was ever sent: that is a failure now,
+    # not a finished run, and the point of this test is the frame count above.
+    assert not run.finished
+    assert run.stopped == "done with nothing sent"
 
 
 def test_say_and_note_are_kept_and_not_executed() -> None:

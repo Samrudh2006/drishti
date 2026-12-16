@@ -1,32 +1,93 @@
 """A harness client that carries out the commands it is sent, on Windows.
 
 The harness answers every command with an acknowledgement, which proves the
-protocol and proves nothing about the desktop. This actor is what turns a
-harness run into a real end-to-end one: it opens the app, moves the pointer,
-types the text, and then the frame captured afterwards is a genuine picture of
-this software driving a real machine.
+protocol and nothing about the desktop. This actor is what makes a harness run
+end-to-end: it opens the app, puts the caret in it, types the text, and reports
+what it did. The frame captured afterwards is then a genuine picture of this
+software driving a real machine.
 
-Only three verbs act, because those are the three the CI plan uses. Anything
-else is acknowledged as unsupported rather than silently pretended: a fake
-success is the failure this module exists to avoid.
+Three rules this module keeps:
+
+- a key event that Windows refused is a failure, not a success: SendInput's
+  return value is checked, and the ack carries the refusal;
+- an app that is already open is focused rather than opened twice, so a plan
+  that runs once per task does not leave two windows on the desktop;
+- anything outside the four verbs is refused rather than pretended.
 """
 
 from __future__ import annotations
 
-import os
+import ctypes
 import subprocess
 import sys
+import time
+from ctypes import wintypes
 from typing import Any
 
-__all__ = ["DesktopActor", "Unsupported"]
+__all__ = ["DesktopActor", "INPUT", "Unsupported", "actor_for_platform"]
 
-# Only these are carried out. A wider verb set belongs with the real client,
-# not with the stand-in that exists to prove the path.
 SUPPORTED = ("open", "type", "move", "click")
+KEYEVENTF_UNICODE = 0x0004
+KEYEVENTF_KEYUP = 0x0002
+SW_RESTORE = 9
+INPUT_KEYBOARD = 1
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+
+# The INPUT union, in the sizes Windows checks. SendInput rejects the whole call
+# when cbSize is not exactly sizeof(INPUT), which is 40 bytes on a 64-bit build:
+# a struct without the union is 32, and then every keystroke is silently dropped.
+# Fixed widths, not ctypes.wintypes: LONG there is c_long, which is 8 bytes on a
+# 64-bit Linux build, so the same struct would be a different size on the box
+# that tests it and the box that runs it.
+ULONG_PTR = ctypes.c_size_t
+LONG = ctypes.c_int32
+DWORD = ctypes.c_uint32
+WORD = ctypes.c_uint16
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", LONG),
+        ("dy", LONG),
+        ("mouseData", DWORD),
+        ("dwFlags", DWORD),
+        ("time", DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", WORD),
+        ("wScan", WORD),
+        ("dwFlags", DWORD),
+        ("time", DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", DWORD), ("wParamL", WORD), ("wParamH", WORD)]
+
+
+class _INPUTUNION(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", DWORD), ("u", _INPUTUNION)]
 
 
 class Unsupported(RuntimeError):
     """The command is one this actor will not carry out."""
+
+
+class WindowsRefused(RuntimeError):
+    """Windows refused an input call. A refusal is reported, never swallowed."""
+
+
+EXECUTABLES = {"notepad": "notepad.exe", "calculator": "calc.exe", "paint": "mspaint.exe"}
 
 
 class DesktopActor:
@@ -35,6 +96,10 @@ class DesktopActor:
     def __init__(self, platform: str | None = None) -> None:
         if (platform or sys.platform) != "win32":
             raise RuntimeError("the desktop actor drives a real Windows desktop; this is not one")
+        self.window: int = 0  # the window this actor opened or focused
+        self.title: str = ""
+
+    # -- the verbs ----------------------------------------------------------
 
     def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
         """Carry out one command. Returns what was done, for the acknowledgement."""
@@ -46,11 +111,11 @@ class DesktopActor:
         if verb == "open":
             target = rest.strip().strip('"')
             self._open(target)
-            return {"via": "harness-actor", "did": f"open {target}"}
+            return {"via": "harness-actor", "did": f"open {target}", "window": self.title}
         if verb == "type":
             text = rest.strip().strip('"')
-            self._type(text)
-            return {"via": "harness-actor", "did": f"type {len(text)} chars"}
+            typed = self._type(text)
+            return {"via": "harness-actor", "did": f"typed {typed} chars into {self.title or 'the screen'}"}
         numbers = [int(part) for part in rest.split() if part.lstrip("-").isdigit()]
         if len(numbers) < 2:
             raise Unsupported(f"{verb} needs a point: {line!r}")
@@ -61,62 +126,135 @@ class DesktopActor:
 
     # -- the OS calls -------------------------------------------------------
 
+    def _user32(self) -> Any:
+        return ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+
+    def _kernel32(self) -> Any:
+        return ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+
     def _open(self, target: str) -> None:
-        """Start an app by name, the way the Start menu would."""
-        exe = {"notepad": "notepad.exe", "calculator": "calc.exe", "paint": "mspaint.exe"}.get(
-            target.strip().lower(), target
-        )
+        """Start an app by name, or focus the window it already has."""
+        exe = EXECUTABLES.get(target.strip().lower(), target)
+        existing = self._window_of(exe)
+        if existing:
+            self.window = existing
+            self.title = self._title(existing)
+            self._focus(existing)
+            return
         subprocess.Popen([exe], close_fds=True)  # noqa: S603 - a fixed name or the plan's own text
-        # Give the window a moment to appear: the next frame is the evidence.
-        import time
+        deadline = time.monotonic() + 15.0
+        while time.monotonic() < deadline:
+            time.sleep(0.25)
+            found = self._window_of(exe)
+            if found:
+                self.window = found
+                self.title = self._title(found)
+                self._focus(found)
+                time.sleep(0.4)  # let the window paint before the next frame
+                return
+        raise WindowsRefused(f"{exe} started but never showed a window")
 
-        time.sleep(1.5)
-
-    def _type(self, text: str) -> None:
-        """Type text as unicode key events, so nothing depends on a keyboard layout."""
-        import ctypes
-
-        KEYEVENTF_UNICODE = 0x0004
-        KEYEVENTF_KEYUP = 0x0002
-
-        class KEYBDINPUT(ctypes.Structure):
-            _fields_ = [
-                ("wVk", ctypes.c_ushort),
-                ("wScan", ctypes.c_ushort),
-                ("dwFlags", ctypes.c_ulong),
-                ("time", ctypes.c_ulong),
-                ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
-            ]
-
-        class INPUT(ctypes.Structure):
-            _fields_ = [("type", ctypes.c_ulong), ("ki", KEYBDINPUT)]
-
-        user32 = ctypes.windll.user32  # type: ignore[attr-defined]  # Windows only
+    def _type(self, text: str) -> int:
+        """Type text as unicode key events, then check Windows took every one."""
+        if self.window:
+            self._focus(self.window)
+            self._click_inside(self.window)
+        records = []
         for char in text:
-            for flags in (KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP):
-                record = INPUT(type=1, ki=KEYBDINPUT(0, ord(char), flags, 0, None))
-                user32.SendInput(1, ctypes.byref(record), ctypes.sizeof(INPUT))
-            import time
-
-            time.sleep(0.01)
+            records.append(
+                INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(0, ord(char), KEYEVENTF_UNICODE, 0, 0)))
+            )
+            records.append(
+                INPUT(
+                    type=INPUT_KEYBOARD,
+                    u=_INPUTUNION(ki=KEYBDINPUT(0, ord(char), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, 0)),
+                )
+            )
+        array = (INPUT * len(records))(*records)
+        sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
+        if sent != len(records):
+            error = ctypes.get_last_error() if hasattr(ctypes, "get_last_error") else "unknown"
+            raise WindowsRefused(f"Windows took {sent} of {len(records)} key events (error {error})")
+        time.sleep(0.3)  # the edit control applies them before the next frame
+        return len(text)
 
     def _point(self, x: int, y: int) -> None:
-        import ctypes
-
-        ctypes.windll.user32.SetCursorPos(int(x), int(y))  # type: ignore[attr-defined]
+        if not self._user32().SetCursorPos(int(x), int(y)):
+            raise WindowsRefused(f"could not move the pointer to {x},{y}")
 
     def _click(self) -> None:
-        import ctypes
-
-        MOUSEEVENTF_LEFTDOWN = 0x0002
-        MOUSEEVENTF_LEFTUP = 0x0004
-        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        user32 = self._user32()
         user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
         user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+
+    def _click_inside(self, hwnd: int) -> None:
+        """Put the caret in the window before typing, whatever had focus before."""
+        rect = self.window_rect()
+        if rect is None:
+            return
+        left, top, right, bottom = rect
+        self._point((left + right) // 2, (top + bottom) // 2)
+        self._click()
+        time.sleep(0.1)
+
+    # -- window lookups -----------------------------------------------------
+
+    def _title(self, hwnd: int) -> str:
+        length = self._user32().GetWindowTextLengthW(hwnd)
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        self._user32().GetWindowTextW(hwnd, buffer, length + 1)
+        return buffer.value
+
+    def _window_of(self, exe: str) -> int:
+        """The visible top-level window whose process is running `exe`, if any."""
+        user32 = self._user32()
+        kernel32 = self._kernel32()
+        found: list[int] = []
+        target = exe.lower()
+
+        winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
+        callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def visit(hwnd: int, _param: int) -> bool:
+            if not user32.IsWindowVisible(hwnd) or not user32.GetWindowTextLengthW(hwnd):
+                return True
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return True
+            try:
+                size = wintypes.DWORD(1024)
+                path = ctypes.create_unicode_buffer(1024)
+                if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+                    if path.value.lower().endswith(target):
+                        found.append(hwnd)
+            finally:
+                kernel32.CloseHandle(handle)
+            return True
+
+        user32.EnumWindows(callback(visit), 0)
+        return found[0] if found else 0
+
+    def _focus(self, hwnd: int) -> None:
+        user32 = self._user32()
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        user32.SetForegroundWindow(hwnd)
+        user32.BringWindowToTop(hwnd)
+        time.sleep(0.2)
+
+    def window_rect(self) -> tuple[int, int, int, int] | None:
+        """The window's rectangle on screen, title bar included, or None."""
+        if not self.window:
+            return None
+        rect = wintypes.RECT()
+        if not self._user32().GetWindowRect(self.window, ctypes.byref(rect)):
+            return None
+        return (rect.left, rect.top, rect.right, rect.bottom)
 
 
 def actor_for_platform(platform: str) -> DesktopActor | None:
     """An actor on a Windows desktop, None anywhere else."""
-    if platform == "win32" and os.name == "nt":
+    if platform == "win32":
         return DesktopActor()
     return None

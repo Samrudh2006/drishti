@@ -42,14 +42,19 @@ PLAN = 'open "Notepad"\ntype "hello"\ndone "opened Notepad and typed hello"\n'
 PROVIDER = "fake:"
 
 
-def capture_desktop(size: tuple[int, int] = (960, 600)) -> bytes:
-    """One frame of the runner's own desktop, as JPEG."""
+def capture_desktop(size: tuple[int, int] | None = (960, 600)) -> bytes:
+    """One frame of the runner's own desktop, as JPEG.
+
+    `size=None` keeps the full resolution, which is what a crop of one window
+    needs: a thumbnail would put the window rectangle in different pixels.
+    """
     from io import BytesIO
 
     from PIL import ImageGrab
 
     image = ImageGrab.grab().convert("RGB")
-    image.thumbnail(size)
+    if size is not None:
+        image.thumbnail(size)
     buffer = BytesIO()
     image.save(buffer, format="JPEG", quality=70)
     return buffer.getvalue()
@@ -94,6 +99,25 @@ def write_plan(folder: Path) -> Path:
     path = folder / "plan.txt"
     path.write_text(PLAN, encoding="utf-8")
     return path
+
+
+def crop_to(jpeg: bytes, rect: tuple[int, int, int, int], path: Path) -> dict[str, object]:
+    """Crop a frame to a window rectangle and save it. Nothing inside is changed.
+
+    A screenshot of an app is the app's window; the runner's desktop behind it
+    holds a console of our own log lines, which is honest and unreadable.
+    """
+    from PIL import Image
+
+    image = Image.open(BytesIO(jpeg)).convert("RGB")
+    left = max(0, rect[0])
+    top = max(0, rect[1])
+    right = min(image.width, rect[2])
+    bottom = min(image.height, rect[3])
+    if right - left < 10 or bottom - top < 10:
+        return {"cropped": False, "reason": "the window is outside the captured frame"}
+    image.crop((left, top, right, bottom)).save(path, format="PNG")
+    return {"cropped": True, "file": path.name, "size": [right - left, bottom - top]}
 
 
 def start_brain(
@@ -170,9 +194,8 @@ async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object
     # every line to the client: the protocol path is the thing being proved here.
     # Background, not dry-run: this run is meant to act on the desktop. The
     # actor is what carries the commands out; without it the harness only acks.
-    harness = Harness(
-        url, mode="background", platform="windows", actor=actor_for_platform(sys.platform), target_app=TARGET_APP
-    )
+    actor = actor_for_platform(sys.platform)
+    harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=TARGET_APP)
     await harness.open()
     seen["session"] = harness.result.session
 
@@ -194,18 +217,27 @@ async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object
 
     await harness.say(TASK)
     result = await harness.pump(seconds=60.0, stop_when=lambda res: settled(res))
-    # One more frame after the task: this is the one that shows what the run did.
+    # One more frame after the task, at full resolution: this is the one that
+    # shows what the run did, and it is cropped to the window the actor used.
+    seen["window"] = getattr(actor, "title", "")
     if frames_dir is not None:
         await asyncio.sleep(0.5)
-        after = capture_desktop()
+        after = capture_desktop(size=None)
         path = frames_dir / "frame-after-task.png"
         if save_frame(after, path):
             saved.append(path.name)
         else:
             blank.append(path.name)
+        rect = actor.window_rect() if actor is not None else None
+        if rect is not None:
+            crop = crop_to(after, rect, frames_dir / "window.png")
+            seen["window_crop"] = {"rect": rect, **crop}
     await harness.close()
     seen["events"] = [title for title in result.done_titles]
     seen["states"] = result.states
+    seen["commands"] = [str(command.get("line", "")) for command in result.commands]
+    seen["acked"] = [str(command.get("cmd_id", "")) for command in result.commands]
+    seen["errors"] = list(result.errors)
     return seen
 
 
@@ -244,6 +276,8 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"tasks done: {seen['events']}")
             lines.append(f"lines that reached the client: {seen.get('commands', [])}")
             lines.append(f"frames saved: {seen.get('saved_frames', [])}")
+            lines.append(f"window: {seen.get('window', '')} crop: {seen.get('window_crop', {})}")
+            lines.append(f"task errors: {seen.get('errors', [])}")
             if seen.get("blank_frames"):
                 lines.append(f"frames that came out blank (not shipped as evidence): {seen['blank_frames']}")
             if not seen["events"]:

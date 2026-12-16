@@ -50,7 +50,9 @@ def test_an_unchanged_frame_is_skipped_by_the_gate_in_a_scenario(tmp_path: Path,
     scenario = write(tmp_path, {
         "task": "wait",
         "frames": [{"changed_rect": []}, {"changed_rect": []}, {"changed_rect": [0, 0, 900, 700]}],
-        "turns": [['done "nothing to change"']],
+        # One real line, because a task that says done without sending anything
+        # is a failure now; the point here is that unchanged frames are skipped.
+        "turns": [['say "checking"', 'done "nothing to change"']],
     })
     assert main(["engine", "--scenario", scenario]) == 0
     assert "nothing to change" in capsys.readouterr().out
