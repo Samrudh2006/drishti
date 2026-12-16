@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-PKG = os.environ.get("DRISHTI_POINT_PACKAGE", "vendored.point")
+PKG = os.environ.get("DRISHTI_POINT_PACKAGE", "drishti.engine.point")
 
 
 def part(name: str) -> Any:

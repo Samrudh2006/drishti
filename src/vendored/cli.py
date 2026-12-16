@@ -488,9 +488,9 @@ def pointer_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     """(status line, fix or None) for the pointer lane. Sends no frames."""
     if not cfg.pointer or cfg.pointer.strip().lower() in ("off", "none"):
         return "off (optional: DRISHTI_POINTER=dexter and DRISHTI_DEXTER_URL=ws://host:port/ws)", None
-    from .point import PointerError, pointer_url
-    from .point.dexter import cleartext_remote
-    from .point.dexter import probe as dexter_probe
+    from drishti.engine.point import PointerError, pointer_url
+    from drishti.engine.point.dexter import cleartext_remote
+    from drishti.engine.point.dexter import probe as dexter_probe
 
     try:
         url = pointer_url(cfg.pointer, cfg)
@@ -1547,7 +1547,7 @@ def cmd_serve(args):
             print(f"note: push to talk will not work yet. {why}", flush=True)
         local_speech.preload(cfg.stt)
     if cfg.pointer and cfg.pointer.strip().lower() not in ("off", "none"):
-        from .point import PointerError, pointer_url
+        from drishti.engine.point import PointerError, pointer_url
 
         try:
             print(

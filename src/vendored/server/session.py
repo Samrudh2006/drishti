@@ -832,7 +832,7 @@ class Session:
         """
         if not self.cfg.pointer or not self.private_capture:
             return None
-        from ..point import get_pointer
+        from drishti.engine.point import get_pointer
 
         return get_pointer(self.cfg.pointer, self.cfg)
 

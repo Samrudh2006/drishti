@@ -1,5 +1,8 @@
 """Pointer lanes: a fast model that does the mouse work for one instruction.
 
+Ported from the vendored point package: the dexter client, its gesture reading and
+the wire format it speaks, in our tree so the lane stops being vendored.
+
 The planner (any provider) writes `point "Click the Search button"`. The brain
 hands the instruction to the configured pointer, which watches the target
 app's frames and returns ordinary command lines (move, click, double, drag,
