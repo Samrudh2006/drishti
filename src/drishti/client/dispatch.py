@@ -1,0 +1,152 @@
+"""Who carries out a line, and what the brain is told back.
+
+The client has four things that can do work - a desktop actor, a drawing layer,
+a place to say things, and nothing at all - and a line belongs to exactly one of
+them. This picks the one, runs it, and returns the acknowledgement the brain
+expects: what was done, how, and what the person was told.
+
+Two rules it keeps:
+
+* a dry-run session never posts input, whatever the line says, and it says so
+  instead of claiming it acted;
+* a client that cannot do a thing refuses in words the person can read, and
+  `ok` is false. A swallowed line is how a task comes back done having done
+  nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from .lines import BadLine, Line, parse
+
+# The protocol's client error codes, so a refusal reads the same here as in any
+# other client. `error` on the wire is words, so the code goes first and the
+# words after it.
+STALE_TARGET = "stale_target"
+NO_TARGET_APP = "no_target_app"
+OFF_TARGET_ELEMENT = "off_target_element"
+BAD_COMMAND = "bad_command"
+DRAW_PAUSED = "draw_paused"
+
+
+class Screen(Protocol):
+    """What a desktop actor has to offer the dispatcher."""
+
+    def run(self, cmd: dict[str, Any]) -> dict[str, Any]: ...
+
+
+class Drawings(Protocol):
+    """A drawing layer: shapes, ink and the written answer."""
+
+    def draw(self, line: str) -> dict[str, Any]: ...
+
+
+@dataclass
+class Outcome:
+    """What happened to one line, in the shape the brain reads."""
+
+    ok: bool
+    observed: dict[str, Any] = field(default_factory=dict)
+    error: str = ""
+
+    @property
+    def did(self) -> str:
+        return str(self.observed.get("did", ""))
+
+    @property
+    def via(self) -> str:
+        return str(self.observed.get("via", ""))
+
+
+def _refused(code: str, words: str) -> Outcome:
+    return Outcome(ok=False, observed={"via": "client", "notes": [words]}, error=f"{code}: {words}")
+
+
+class Dispatcher:
+    """Reads the brain's lines and hands each to whoever can carry it out."""
+
+    def __init__(
+        self,
+        *,
+        actor: Screen | None = None,
+        drawings: Drawings | None = None,
+        say: Any = None,
+        mode: str = "dry-run",
+        supports_elements: bool = False,
+    ) -> None:
+        self.actor = actor
+        self.drawings = drawings
+        self.say = say
+        self.mode = mode
+        self.supports_elements = supports_elements
+
+    async def run(self, cmd: dict[str, Any]) -> Outcome:
+        """Carry out one command from `computer.commands`."""
+        line_text = str(cmd.get("line", ""))
+        mode = str(cmd.get("mode") or self.mode)
+        try:
+            line = parse(line_text)
+        except BadLine as bad:
+            return _refused(bad.code, bad.words)
+
+        if line.lane == "silent":
+            # say, done, note, task, inspect, point: the brain says these to
+            # itself and wants only to know they arrived.
+            return Outcome(True, {"via": "noop", "did": f"{line.verb}: nothing to post"})
+
+        if mode == "dry-run":
+            # Never posts input, in any lane. The brain shows this as a plan.
+            return Outcome(True, {"via": "dry-run", "planned": [line_text], "did": f"would run {line_text}"})
+
+        if line.lane == "draw":
+            return await self._draw(line)
+        if line.lane == "wait":
+            await asyncio.sleep(int(line.args["ms"]) / 1000)
+            return Outcome(True, {"via": "noop", "did": f"waited {line.args['ms']} ms"})
+        if line.lane == "element":
+            return self._element(cmd, line)
+        return self._input(cmd, line)
+
+    # -- the lanes ----------------------------------------------------------
+
+    async def _draw(self, line: Line) -> Outcome:
+        if self.drawings is None:
+            return _refused(DRAW_PAUSED, f"this client has no drawing layer, so {line.verb} cannot be drawn")
+        try:
+            done = self.drawings.draw(line.text)
+        except Exception as exc:
+            return _refused(DRAW_PAUSED, f"the drawing layer refused {line.verb}: {exc}")
+        return Outcome(True, {"via": "overlay", **dict(done)})
+
+    def _element(self, cmd: dict[str, Any], line: Line) -> Outcome:
+        element = cmd.get("element")
+        if not isinstance(element, dict) or "table" not in element or "n" not in element:
+            return _refused(BAD_COMMAND, f"{line.text!r} arrived without the element it names")
+        if self.actor is None:
+            return _refused(NO_TARGET_APP, f"this client has no desktop to act on, so {line.text!r} was not run")
+        if not self.supports_elements:
+            # Ours cannot press, type into or focus an element yet. Saying so is
+            # the difference between a refusal and a task that quietly did nothing.
+            return _refused(
+                OFF_TARGET_ELEMENT,
+                f"this client cannot act on element #{element['n']} yet, so {line.text!r} was not run",
+            )
+        return self._run_actor(cmd, line)
+
+    def _input(self, cmd: dict[str, Any], line: Line) -> Outcome:
+        if self.actor is None:
+            return _refused(NO_TARGET_APP, f"this client has no desktop to act on, so {line.text!r} was not run")
+        return self._run_actor(cmd, line)
+
+    def _run_actor(self, cmd: dict[str, Any], line: Line) -> Outcome:
+        assert self.actor is not None
+        try:
+            done = self.actor.run({"line": line.text, "mode": cmd.get("mode") or self.mode, **({"element": cmd["element"]} if "element" in cmd else {})})
+        except Exception as exc:
+            return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
+        observed = dict(done)
+        observed.setdefault("did", line.text)
+        return Outcome(True, observed)

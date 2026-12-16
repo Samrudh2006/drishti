@@ -1,0 +1,313 @@
+"""Our client: one session, one socket, every line answered.
+
+This is the program a person launches. It opens the session the brain expects
+(`session.create`), then keeps the two promises the protocol makes: every line
+in `computer.commands` gets a result, and every confirmation gets an answer.
+Without those the brain waits, and a task that waits forever is a task that
+never finished.
+
+What it can do is advertised, not assumed: the modes and capabilities it sends
+are the ones it can actually carry out on the machine it is running on. A
+console run on a box with no desktop offers dry-run and says so; the Windows
+build offers drive and the drawing layer as they land.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from .dispatch import Dispatcher
+
+CLIENT_NAME = "drishti-client/0.1"
+FRAME_HEADER = ">BdI"
+FRAME_KIND = 1
+DONE_STATES = ("done", "stopped", "failed", "error")
+
+
+@dataclass
+class ClientReport:
+    """What the session did, for the person or for a test to read."""
+
+    url: str = ""
+    session: dict[str, Any] = field(default_factory=dict)
+    commands: list[dict[str, Any]] = field(default_factory=list)
+    said: list[str] = field(default_factory=list)
+    tasks: list[dict[str, Any]] = field(default_factory=list)
+    plans: list[dict[str, Any]] = field(default_factory=list)
+    confirms: list[dict[str, Any]] = field(default_factory=list)
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    frames: int = 0
+    closed: str = ""
+
+    @property
+    def refused(self) -> list[dict[str, Any]]:
+        return [command for command in self.commands if not command.get("ok")]
+
+    @property
+    def done_titles(self) -> list[str]:
+        return [str(task.get("title", "")) for task in self.tasks if task.get("state") == "done"]
+
+
+class Client:
+    """A Drishti client for one session."""
+
+    def __init__(
+        self,
+        url: str,
+        *,
+        mode: str = "dry-run",
+        platform: str = "windows",
+        dispatcher: Dispatcher | None = None,
+        client_name: str = CLIENT_NAME,
+        seconds: float = 30.0,
+        utterance: str = "",
+        exit_when_done: bool = False,
+        approve: bool = True,
+        display: tuple[int, int] = (1920, 1080),
+        frames: str | Path | None = None,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
+    ) -> None:
+        self.url = url
+        self.mode = mode
+        self.platform = platform
+        self.dispatcher = dispatcher or Dispatcher(mode=mode)
+        self.client_name = client_name
+        self.seconds = seconds
+        self.utterance = utterance
+        self.exit_when_done = exit_when_done
+        self.approve = approve
+        self.display = display
+        # A picture to send as the screen when there is no capture backend: the
+        # brain will not plan without a frame, and a box with no desktop still has
+        # to be able to prove the session end to end.
+        self.frames = Path(frames) if frames else None
+        self.on_event = on_event
+        self.report = ClientReport(url=url)
+        self._ws: Any = None
+        self._seq = 0
+        self._cmds = 0
+
+    # ------------------------------------------------------------- what we offer
+    def modes(self) -> list[str]:
+        """The modes this client can carry out, as the brain will be told."""
+        offered = ["dry-run"]
+        if getattr(self.dispatcher, "actor", None) is not None:
+            offered.append("drive")
+        return offered
+
+    def capabilities(self) -> list[str]:
+        """What this client can do beyond acting: only what it really has."""
+        offered: list[str] = []
+        if getattr(self.dispatcher, "drawings", None) is not None:
+            offered.append("draw")
+        return offered
+
+    # ------------------------------------------------------------------ running
+    async def open(self, timeout: float = 10.0) -> dict[str, Any]:
+        import websockets
+
+        # The brain refuses a session whose mode the client did not offer, and it
+        # is right to. Say which mode is missing here, before the socket opens.
+        if self.mode not in self.modes():
+            raise RuntimeError(
+                f"this client cannot offer {self.mode!r} on this machine; "
+                f"it can offer {', '.join(self.modes())}"
+            )
+        self._ws = await asyncio.wait_for(websockets.connect(self.url, max_size=8 << 20), timeout)
+        await self.send(
+            "session.create",
+            {
+                "mode": self.mode,
+                "modes": self.modes(),
+                "client": self.client_name,
+                "platform": self.platform,
+                "capture": "screen",
+                "capabilities": self.capabilities(),
+                "displays": [
+                    {"id": 1, "width_pt": self.display[0], "height_pt": self.display[1], "scale": 1, "origin": [0, 0]}
+                ],
+            },
+        )
+        event = await asyncio.wait_for(self._next(), timeout)
+        if event is None:
+            raise RuntimeError("the brain closed the session before it was created")
+        if event.get("type") != "session.created":
+            raise RuntimeError(f"the brain answered {event.get('type')!r} instead of a session")
+        self.report.session = event.get("data") or {}
+        return self.report.session
+
+    async def close(self) -> None:
+        if self._ws is not None:
+            await self._ws.close()
+            self._ws = None
+
+    async def send(self, kind: str, data: dict[str, Any]) -> None:
+        await self._ws.send(json.dumps({"type": kind, "data": data}))
+
+    async def say(self, text: str) -> None:
+        await self.send("input.text.append", {"text": text})
+
+    async def frame(self, jpeg: bytes, *, width: int, height: int) -> None:
+        """Hand over one captured frame, in the protocol's own framing."""
+        import struct
+
+        self._seq += 1
+        stamp = time.time()
+        await self._ws.send(struct.pack(FRAME_HEADER, FRAME_KIND, stamp, self._seq) + jpeg)
+        await self.send(
+            "media.frame.meta",
+            {"seq": self._seq, "width": width, "height": height, "display": 1, "captured": stamp, "windows": 1},
+        )
+        self.report.frames += 1
+
+    async def run(self) -> ClientReport:
+        """Open, say the thing if there is one, and answer until the time is up."""
+        await self.open()
+        frames: asyncio.Task[None] | None = None
+        try:
+            if self.frames is not None:
+                frames = asyncio.create_task(self._send_frames())
+                await asyncio.sleep(0.2)  # the first frame before the words
+            if self.utterance:
+                await self.say(self.utterance)
+            await self._pump()
+        finally:
+            if frames is not None:
+                frames.cancel()
+            await self.close()
+        return self.report
+
+    async def _send_frames(self) -> None:
+        """Send the same picture as the screen, as a client with a camera would."""
+        from io import BytesIO
+
+        from PIL import Image
+
+        if self.frames is None:
+            return
+        with Image.open(self.frames) as image:
+            width, height = image.size
+            buffer = BytesIO()
+            image.convert("RGB").save(buffer, format="JPEG", quality=80)
+        jpeg = buffer.getvalue()
+        while True:
+            await self.frame(jpeg, width=width, height=height)
+            await asyncio.sleep(1.0)
+
+    async def _pump(self) -> None:
+        deadline = time.monotonic() + self.seconds
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                self.report.closed = "time"
+                return
+            try:
+                event = await asyncio.wait_for(self._next(), min(left, 1.0))
+            except asyncio.TimeoutError:
+                if self.exit_when_done and self._settled():
+                    self.report.closed = "done"
+                    return
+                continue
+            except Exception as exc:  # the socket closed: say so rather than hang
+                self.report.closed = f"closed: {type(exc).__name__}: {exc}"
+                return
+            if event is None:
+                self.report.closed = "the brain closed the session"
+                return
+            await self._handle(event)
+            if self.exit_when_done and self._settled():
+                # The brain marks the task finished as the last line goes out, and
+                # the line after it can still be in flight. Give the socket a beat
+                # before leaving, or the last command is never answered.
+                seen = len(self.report.commands)
+                try:
+                    await asyncio.wait_for(self._drain(), 0.5)
+                except asyncio.TimeoutError:
+                    pass
+                if len(self.report.commands) == seen:
+                    self.report.closed = "done"
+                    return
+
+    async def _drain(self) -> None:
+        """Handle whatever is already waiting, until the socket goes quiet."""
+        while True:
+            event = await asyncio.wait_for(self._next(), 0.25)
+            if event is None:
+                return
+            await self._handle(event)
+
+    def _settled(self) -> bool:
+        return bool(self.report.tasks) and str(self.report.tasks[-1].get("state")) in DONE_STATES
+
+    async def _next(self) -> dict[str, Any] | None:
+        while True:
+            message = await self._ws.recv()
+            if isinstance(message, bytes):
+                continue  # media from the brain (voice out); nothing to do with it yet
+            if not message:
+                return None
+            return dict(json.loads(message))
+
+    async def _handle(self, event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        data = event.get("data") or {}
+        if self.on_event is not None:
+            self.on_event(event)
+        if kind == "computer.commands":
+            for cmd in data.get("cmds", []) or []:
+                await self._carry(cmd)
+        elif kind == "confirm.request":
+            # A person answers this. Until there is a pill to ask in, the client
+            # answers what it was told to answer.
+            self.report.confirms.append(dict(data))
+            await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": bool(self.approve)})
+        elif kind == "say":
+            text = str(data.get("text", ""))
+            self.report.said.append(text)
+            print(text, flush=True)
+        elif kind == "task.updated":
+            self.report.tasks.append(
+                {
+                    "task_id": data.get("task_id"),
+                    "state": data.get("state"),
+                    "title": data.get("title", ""),
+                }
+            )
+        elif kind == "computer.plan":
+            self.report.plans.append(dict(data))
+        elif kind == "computer.label.updated":
+            self.report.plans.append({"label": data.get("label", "")})
+        elif kind == "error":
+            self.report.errors.append(dict(data))
+
+    async def _carry(self, cmd: dict[str, Any]) -> None:
+        """Carry out one line and acknowledge it, whatever happens."""
+        self._cmds += 1
+        outcome = await self.dispatcher.run(cmd)
+        entry = {
+            "line": str(cmd.get("line", "")),
+            "ok": outcome.ok,
+            "did": outcome.did,
+            "via": outcome.via,
+            "error": outcome.error,
+        }
+        self.report.commands.append(entry)
+        result: dict[str, Any] = {
+            "cmd_id": cmd.get("cmd_id", str(self._cmds)),
+            "ok": outcome.ok,
+            "at": time.time(),
+            "observed": outcome.observed,
+        }
+        if not outcome.ok and outcome.error:
+            result["error"] = outcome.error
+        await self.send("computer.command.results", {"results": [result]})
+
+
+def run_client(**kwargs: Any) -> ClientReport:
+    """The client as a program: one event loop, one session, one report."""
+    return asyncio.run(Client(**kwargs).run())
