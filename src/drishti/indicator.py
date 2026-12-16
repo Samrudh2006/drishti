@@ -181,6 +181,52 @@ class TkIndicator:
             self._root = None
 
 
+class PillPainter:
+    """The one thing that puts a pill on screen: open the window, paint a model.
+
+    Both the indicator command and the talk loop use this, so there is a single
+    painter rather than one per entry point. It is deliberately small: the window
+    is the pill's own layered window and the picture is the pill's own render, so
+    this class owns neither of them.
+    """
+
+    def __init__(self) -> None:
+        self._window: Any = None
+        self._theme: Any = None
+
+    def available(self) -> bool:
+        try:
+            from .pill.win import PillWindow
+
+            return sys.platform == "win32" and PillWindow is not None
+        except Exception:
+            return False
+
+    def open(self) -> bool:  # pragma: no cover - needs Windows
+        if not self.available():
+            return False
+        from .pill.theme import PillTheme
+        from .pill.win import open_pill
+
+        window = open_pill(PillTheme())
+        if window is None:
+            return False
+        self._window = window
+        self._theme = PillTheme()
+        return True
+
+    def paint(self, model: Any) -> None:  # pragma: no cover - needs Windows
+        from .pill.draw import render
+
+        if self._window is not None and self._theme is not None:
+            self._window.show(render(model, self._theme))
+
+    def close(self) -> None:  # pragma: no cover - needs Windows
+        window, self._window = self._window, None
+        if window is not None:
+            window.close()
+
+
 class PillIndicator:
     """The listening pill from `drishti.pill`, driven by the same engine states.
 
