@@ -18,7 +18,7 @@ from typing import Any
 from vendored.act.executor import ExecResult, Executor
 from vendored.act.quartz import DryRunBackend
 from vendored.brain.loop import STOPPED_BEFORE_SEND
-from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING
+from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
 from . import bridge
 
@@ -43,9 +43,12 @@ def reaches_client(session: Any) -> bool | None:
 class ClientSink(Executor):
     """Posts commands to the client and reports what came back."""
 
-    def __init__(self, session: Any, scripted: bool = False) -> None:
+    def __init__(self, session: Any, scripted: bool = False, marker: Any = None) -> None:
         super().__init__(DryRunBackend(), session.clock)
         self.s = session
+        # Where the mark is shown, when there is one. Injected so the sink keeps
+        # knowing nothing about windows, and so a test can watch what it drew.
+        self.marker = marker
         # A scripted planner's lines never leave dry-run.
         self.scripted = scripted
         self.clipboard_said = False
@@ -110,6 +113,10 @@ class ClientSink(Executor):
         if cmd.verb == "inspect":
             await s.emit("ink.draw", shape="rect", params=cmd.args, color="#4285ff", ttl_ms=1200)
 
+        if self.marker is not None and cmd.verb in POINTER:
+            # Before the click, at the point the click itself uses. A mark that
+            # cannot be placed draws nothing rather than a plausible guess.
+            self.marker.flash(bridge.aim_point(cmd, frame))
         item: dict[str, Any] = dict(cmd_id=s.cmd_id, line=cmd.raw, seq=frame.seq, frame_seq=frame.seq, mode=s.mode)
         if point := bridge.aim_point(cmd, frame):
             item["target"] = point
