@@ -364,6 +364,13 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     result = harness.result
     # One more frame after the task, at full resolution: this is the one that
     # shows what the run did, and it is cropped to the window the actor used.
+    # Ask for the window again first: the launch does not wait for it, so a
+    # browser that was still painting when the task ended is a window, not a
+    # missing one, and reporting it as missing failed every searching run.
+    if actor is not None:
+        refresh = getattr(actor, "refresh_window", None)
+        if refresh is not None:
+            refresh()
     seen["window"] = getattr(actor, "title", "")
     seen["notes"] = list(getattr(actor, "notes", []) or [])
     if actor is not None:

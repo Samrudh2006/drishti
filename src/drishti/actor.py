@@ -117,6 +117,16 @@ EXECUTABLES = {
     "edge": "msedge.exe",
 }
 
+# How long a launched app gets to put a window on the screen. A notepad has one in a
+# few hundred milliseconds; a browser on a fresh profile has to start, create that
+# profile and paint, which is slower than an editor and was not what three seconds
+# allowed. The searching run on the runner reported "no window was opened" on every
+# attempt, and the window was still coming.
+WINDOW_WAIT_S = 3.0
+BROWSER_WINDOW_WAIT_S = 10.0
+BROWSERS = ("chrome.exe", "msedge.exe")
+
+
 # Where a browser lives when it is installed but not on PATH, which is the normal
 # case on a fresh Windows machine: the runner has Edge and cannot find it by name.
 BROWSER_PATHS = {
@@ -262,7 +272,8 @@ class DesktopActor:
         # Acknowledge when the app is launched, not when its window appears: a
         # browser can take longer to paint than a client waits for an ack, and a
         # slow launch is not a failure. The window is found when it is needed.
-        deadline = time.monotonic() + 3.0
+        wait = self.window_wait(exe)
+        deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             time.sleep(0.25)
             if self._resolve_window():
@@ -270,7 +281,7 @@ class DesktopActor:
                 self._focus(self.window)
                 time.sleep(0.3)  # let the window paint before the next frame
                 return
-        self.notes.append("no window yet after 3s; it is looked for again before the crop")
+        self.notes.append(f"no window yet after {wait:.0f}s; it is looked for again before the crop")
 
     def _type(self, text: str) -> int:
         """Type text as unicode key events, then check Windows took every one."""
@@ -330,6 +341,24 @@ class DesktopActor:
         time.sleep(0.1)
 
     # -- window lookups -----------------------------------------------------
+
+    def window_wait(self, exe: str) -> float:
+        """How long this app gets to show its window.
+
+        The name is taken from either kind of path separator: this is decided from
+        a full Windows path, and the answer must not depend on which OS reads it.
+        """
+        name = exe.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        return BROWSER_WINDOW_WAIT_S if name in BROWSERS else WINDOW_WAIT_S
+
+    def refresh_window(self) -> bool:
+        """Look for the window again, for a caller asking later than the launch.
+
+        The launch does not block on the window, so whoever reports on the run has
+        to ask again before saying there was none: a window that appeared after the
+        launch gave up is a window.
+        """
+        return self._resolve_window()
 
     def _resolve_window(self) -> bool:
         """Find this actor's window if it is not known yet. True when it is."""
