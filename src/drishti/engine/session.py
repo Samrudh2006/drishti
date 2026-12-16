@@ -12,6 +12,8 @@ switch rather than a rewrite.
 
 from __future__ import annotations
 
+import asyncio
+
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +22,19 @@ from .flight import Flight
 from .policy import StrokeBudget, guide_refusal
 from .recover import Recovery
 from .wire import Wire
+
+
+@dataclass
+class _LineTiming:
+    """What one line did, in the shape the session reads back."""
+
+    line: str
+    verdict: str
+    detail: str = ""
+
+    @property
+    def extra(self) -> dict[str, Any]:
+        return {"verdict": self.verdict, "detail": self.detail, "line": self.line}
 
 
 @dataclass
@@ -59,6 +74,15 @@ class SessionOurBrain(OurBrain):
     recovery: Recovery = None  # type: ignore[assignment]
     flight: Flight = None  # type: ignore[assignment]
     _stopped: str = ""
+    # One entry per line that ran, with the verdict the session reads after a
+    # direct batch: the vendored brain keeps this list and the session's instant
+    # lane stops on a deny.
+    timings: Any = None
+    # The session's instant lane reads these after a direct batch.
+    # The lines the session confirmed, in order: its instant lane joins them
+    # into a note, so this is a list of strings, not a flag.
+    confirmed: Any = None
+    stops_on_refused_line: bool = False
 
     # -- the client's view --------------------------------------------------
 
@@ -137,6 +161,55 @@ class SessionOurBrain(OurBrain):
             return Outcome(False, detail=reason_again)
         again = super()._execute(decision)
         return again if again.ok else Outcome(False, detail=verdict.reason)
+
+    async def raw(self, lines: Any) -> Any:
+        """Run lines the owner wrote, with no planner and no provider.
+
+        The session uses this lane for a direct instruction ("open Notepad" said
+        on its own): every line is parsed and carried out here, and the first one
+        that cannot run ends the batch. A batch that is not a batch of valid
+        lines is refused rather than half-run.
+        """
+        from .decide import Decision, parse
+
+        frame = self.ring.newest()
+        if not frame or not lines:
+            raise ValueError("need a frame and at least one command")
+        decisions = []
+        for line in lines:
+            if "\n" in line or "\r" in line:
+                raise ValueError("invalid command batch")
+            parsed = parse(line, elements=self.elements)
+            if not isinstance(parsed, Decision):
+                raise ValueError("invalid command batch")
+            decisions.append(parsed)
+        # The batch runs in a worker thread, like the planner's loop: a client
+        # line is only posted once the client acknowledges it, and a blocked
+        # session loop never reads that acknowledgement.
+        await self._in_worker(self._run_lines, decisions)
+        return self.confirmed
+
+    async def _in_worker(self, work: Any, *args: Any) -> Any:
+        from . import adapter as _adapter
+
+        running = asyncio.get_running_loop()
+        previous = _adapter._MAIN_LOOP
+        _adapter._MAIN_LOOP = running
+        try:
+            return await running.run_in_executor(None, work, *args)
+        finally:
+            _adapter._MAIN_LOOP = previous
+
+    def _run_lines(self, decisions: Any) -> None:
+        self.task = "Direct commands"
+        self.timings = []
+        self.confirmed = []
+        for decision in decisions:
+            outcome = self._execute(decision)
+            self.timings.append(_LineTiming(decision.raw, "allow" if outcome.ok else "deny", outcome.detail))
+            if not outcome.ok:
+                break
+            self.confirmed.append(f"{decision.raw} (ok)")
 
     # -- the run ------------------------------------------------------------
 

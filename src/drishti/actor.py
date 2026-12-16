@@ -98,6 +98,7 @@ class DesktopActor:
             raise RuntimeError("the desktop actor drives a real Windows desktop; this is not one")
         self.window: int = 0  # the window this actor opened or focused
         self.title: str = ""
+        self._make_dpi_aware()
 
     # -- the verbs ----------------------------------------------------------
 
@@ -134,6 +135,22 @@ class DesktopActor:
         return {"via": "harness-actor", "did": f"{verb} {numbers[0]} {numbers[1]}"}
 
     # -- the OS calls -------------------------------------------------------
+
+    def _make_dpi_aware(self) -> None:
+        """Physical pixels, so a window rectangle and a screenshot agree.
+
+        A DPI-unaware process is given scaled coordinates, and then a crop of a
+        window lands a little off in every direction.
+        """
+        try:
+            self._user32().SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
+            return
+        except Exception:
+            pass
+        try:
+            ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)  # type: ignore[attr-defined]
+        except Exception:
+            pass
 
     def _user32(self) -> Any:
         return ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
@@ -266,10 +283,28 @@ class DesktopActor:
         return None
 
     def window_rect(self) -> tuple[int, int, int, int] | None:
-        """The window's rectangle on screen, title bar included, or None."""
+        """The window's visible rectangle, title bar included, or None.
+
+        GetWindowRect includes the invisible resize border Windows 10 and later
+        put around a window, which shows up as a sliver of desktop in a crop.
+        The compositor's own bounds do not.
+        """
         if not self.window:
             return None
         rect = wintypes.RECT()
+        try:
+            dwm = ctypes.WinDLL("dwmapi")  # type: ignore[attr-defined]
+            DWMWA_EXTENDED_FRAME_BOUNDS = 9
+            if (
+                dwm.DwmGetWindowAttribute(
+                    wintypes.HWND(self.window), DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect)
+                )
+                == 0
+                and rect.right > rect.left
+            ):
+                return (rect.left, rect.top, rect.right, rect.bottom)
+        except Exception:
+            pass
         if not self._user32().GetWindowRect(self.window, ctypes.byref(rect)):
             return None
         return (rect.left, rect.top, rect.right, rect.bottom)

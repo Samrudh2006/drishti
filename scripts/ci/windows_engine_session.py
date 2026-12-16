@@ -34,7 +34,11 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-TASK = "open Notepad and type hello"
+# Two utterances, one line each, said in order. One sentence ("open Notepad and
+# type hello") is split into a task per verb, and the scripted plan replays from
+# its first line for every task, so the whole plan ran twice: two opens, two
+# types, "hellohello" in the box. Two direct instructions run once each.
+UTTERANCES = ("open Notepad", "type hello")
 TARGET_APP = "Notepad"
 # What the scripted planner writes. No model, no key, no bill: the job is about
 # our engine, sink and protocol, and a scripted plan answers that on its own.
@@ -215,8 +219,14 @@ async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object
     seen["saved_frames"] = saved
     seen["blank_frames"] = blank
 
-    await harness.say(TASK)
-    result = await harness.pump(seconds=60.0, stop_when=lambda res: settled(res))
+    for utterance in UTTERANCES:
+        seen_before = len(harness.result.tasks)
+        await harness.say(utterance)
+        await harness.pump(
+            seconds=60.0,
+            stop_when=lambda res, before=seen_before: len(res.tasks) > before and settled(res),
+        )
+    result = harness.result
     # One more frame after the task, at full resolution: this is the one that
     # shows what the run did, and it is cropped to the window the actor used.
     seen["window"] = getattr(actor, "title", "")
