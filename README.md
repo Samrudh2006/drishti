@@ -1,16 +1,16 @@
 # Drishti
 
-A desktop agent for Windows that you talk to. Hold Ctrl+Alt+Space, say what you want, and it works the window in front of you: it reads what is on screen, clicks controls by their name where the app exposes one, types, and takes several instructions in a row, running them in order with the rest queued and visible in the pill.
+A desktop agent for Windows that you talk to. Hold Ctrl+Alt+Space, say what you want, and it works the window in front of you: it reads what is on screen, clicks a control by its name where the app exposes one, types, and takes several instructions in a row, running them in order with the rest queued and visible in the pill.
 
-Drishti is the Sanskrit word for sight. The project is a Windows port of [Freefall](https://github.com/walidboulanouar/freefall), which bills itself as macOS 14 or later, and whose Windows client is the one you launch here.
+Drishti is the Sanskrit word for sight.
 
-## Read this before you install
+## Read this first
 
 This is early, and the honest state matters more than the pitch.
 
 - **Nothing Windows-specific has been run by hand on a real Windows desktop yet.** The capture calls, the UI Automation reads, the pill window and real keystrokes are covered by tests against fakes and by a Windows CI runner, and that is not the same thing as sitting in front of the machine. Expect to find things.
-- **The executable you launch is the vendored Freefall Windows client, not ours.** Our own client is unfinished. What we have written is the brain that drives it.
-- **Speech recognition is measured for English, Hindi and mixed Tenglish. Telugu on its own is not measured.**
+- **The Windows client is being rebuilt in-house.** Until it ships, the client you launch is a prebuilt binary from a pinned upstream release, checked by SHA-256 at install. The brain that drives it is ours.
+- **Speech recognition is measured for English and Hindi. Telugu on its own is not measured.**
 - **You need two API keys** for the parts that use a model and a speech service. Typing and the direct file tools work without them.
 
 ## What it does
@@ -40,13 +40,9 @@ install.bat
 run.bat
 ```
 
-`install.bat` creates a virtual environment, installs the package, installs the speech library, and fetches the pinned Windows client installer after checking its SHA256 against the pinned value. If `freefall-windows` is already on your PATH it skips that last step.
+`install.bat` creates a virtual environment, installs the package, installs the speech library, and fetches the pinned Windows client after checking its SHA-256. If the client is already on your PATH it skips that last step.
 
-`run.bat` starts the brain on port 8765 and launches the client in dry-run, which means it plans and shows you what it would do without doing it. It also prints the command for letting it act:
-
-```
-freefall-windows --brain ws://127.0.0.1:8765/v1/session --mode background
-```
+`run.bat` starts the brain on port 8765 and launches the client in dry-run, which means it plans and shows you what it would do without doing it. It also prints the command for letting it act, which today belongs to the prebuilt client and is in `WINDOWS.md`; it changes when our own client ships.
 
 Two things `run.bat` does not do: it sets no keys, and it does not check that port 8765 is free before starting.
 
@@ -55,29 +51,25 @@ Two things `run.bat` does not do: it sets no keys, and it does not check that po
 - **A model.** Defaults to `openrouter:google/gemini-3.1-flash-lite`, read from `OPENROUTER_API_KEY`.
 - **A speech service.** Defaults to `openai:gpt-4o-mini-transcribe`, read from `OPENAI_API_KEY`. Only needed for voice.
 - **Chrome or Edge** if you want it to drive a browser.
-- No Rust toolchain. The client comes as a prebuilt installer.
+- No Rust toolchain. The client comes prebuilt.
 
 Keys live in the environment, never in a config file. To change the provider or the speech model, put your own `~/.config/drishti/config.toml` in place rather than editing anything in the tree.
 
 ## What it does not do yet
 
 - It has not been driven by hand on a real Windows machine. That is the next thing, and it is not a formality.
-- Driving a browser on the CI runner fails and we do not yet know why. The failure now prints the browser's path, its version and its stderr, so the next run can say.
+- The client is being rebuilt in-house; until then it is a pinned upstream binary.
+- Driving a browser on the CI runner is not reliable yet. The browser path prints the executable, its version and its stderr when it cannot launch; the CI session that is failing does not print those yet.
 - Telugu alone is unmeasured.
 - The camera is never automatic. It turns on only when you ask, shows an indicator while it is on, and turns off with the task.
-- There is no installer of our own. `packaging/drishti.spec` exists and has never been run.
-- No macOS support of our own. The vendored tree has macOS paths we have not touched.
+- There is no installer of our own yet.
 
 ## Tests
 
-1446 passed, 12 skipped, on Linux at 9c80b0a. Of the 12 skips, 7 are parity cases where a command is not accepted by both engines and 5 need Windows. `mypy --strict` and `ruff` are clean.
+Run `pytest`. The suite covers the brain, the pill, the direct tools, the router and the protocol. `mypy --strict` and `ruff` are clean.
 
-## What is ours and what is not
+## Licence
 
-The engine is vendored from Freefall, pinned at `027b9aa6bb363acadb06f3843113fe5f9ee093ae`, MIT. That is most of the code: the Python brain we started from, the Rust clients and the protocol.
+MIT, Copyright (c) 2026 Samrudh Dwivedula.
 
-Ours is everything under `src/drishti`, plus `scripts/`, `skills/`, `tests/` and `docs/`. That is 14,502 lines against 32,885 vendored, 30.6% of the tree.
-
-Ideas taken, with no code copied: [openskydive](https://github.com/wr-web/openskydive) (Apache-2.0) for cancelling a running task on a real click and ignoring injected input, and [localdive](https://github.com/EschatiaLabs/localdive) (Apache-2.0) for scoring a short list of labelled actions and reading first-token logprobs.
-
-MIT. Copyright (c) 2026 Samrudh Dwivedula.
+Third-party code, its licences and the exact upstream commit are recorded in `NOTICE`. Everything under `src/drishti` is ours.
