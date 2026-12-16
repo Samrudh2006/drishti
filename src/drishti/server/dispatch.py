@@ -5,20 +5,30 @@ import math
 import uuid
 from contextlib import suppress
 from io import BytesIO
+from collections.abc import Callable
+from typing import Any, cast
 
 from PIL import Image
-from .. import draw
+from vendored import draw
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import Executor, ExecResult
-from ..brain.loop import STOPPED_BEFORE_SEND, Brain
-from ..clock import ActionTiming
-from drishti.engine.commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
-from ..elements import _clean_text
+from vendored.brain.loop import STOPPED_BEFORE_SEND, Brain
+from vendored.clock import ActionTiming
+from drishti.engine.commands import (
+    COORD_VERBS,
+    ELEMENT_REF_VERBS,
+    GUIDE_VERBS,
+    MUTATING,
+    Command,
+    describe_command,
+    parse_line,
+)
+from vendored.elements import _clean_text
 from drishti.engine.safety import MODIFIER_KEYS, SafetyGate
-from ..tasks.routines import Recording
+from vendored.tasks.routines import Recording
 
 
-def target(cmd, frame):
+def target(cmd: Any, frame: Any) -> dict[str, Any] | None:
     if cmd.verb in ELEMENT_REF_VERBS:
         el = cmd.args["element"]
         return dict(x=el["x"] + el["w"] // 2, y=el["y"] + el["h"] // 2, display=frame.meta.get("display", 0))
@@ -35,7 +45,7 @@ def target(cmd, frame):
 CLIPBOARD_NOTICE = "I copied a picture to your clipboard. It replaced what you had copied before."
 
 
-def crop_png(frame, a):
+def crop_png(frame: Any, a: Any) -> dict[str, Any] | None:
     """`copy X Y W H`: that region of `frame` as a base64 PNG with its size,
     clipped to the frame, or None when nothing of it is inside."""
     try:
@@ -51,7 +61,7 @@ def crop_png(frame, a):
     return dict(png=base64.b64encode(buf.getvalue()).decode("ascii"), width=crop.width, height=crop.height)
 
 
-def stale(cmd, frame, latest, now):
+def stale(cmd: Any, frame: Any, latest: Any, now: float) -> bool:
     if cmd.verb in ELEMENT_REF_VERBS:
         return False  # the client re-reads the element itself before acting
     point = target(cmd, frame)
@@ -69,7 +79,7 @@ def stale(cmd, frame, latest, now):
     u, v = cmd.args.get("x2", x), cmd.args.get("y2", y)
     box = (min(x, u) - 8, min(y, v) - 8, max(x, u) + 9, max(y, v) + 9)
 
-    def pixels(f):
+    def pixels(f: Any) -> bytes:
         with Image.open(BytesIO(f.jpeg)) as im:
             return im.crop(box).tobytes()
 
@@ -77,7 +87,7 @@ def stale(cmd, frame, latest, now):
 
 
 class WireGate(SafetyGate):
-    def __init__(self, session, decider):
+    def __init__(self, session: Any, decider: Any) -> None:
         self.s = session
         cfg = session.cfg
         live = session.mode != "dry-run"
@@ -113,13 +123,13 @@ class WireGate(SafetyGate):
     # still down, the set cleared on Paused or Listening) either can miss a
     # key, so a key either one holds counts: `press delete` under a reported
     # cmd asks like `press cmd+delete`.
-    def held_keys(self, held=()):
+    def held_keys(self, held: Any = ()) -> Any:
         return super().held_keys(set(held) | self.reported_held())
 
-    def mouse_held(self, held=()):
+    def mouse_held(self, held: Any = ()) -> Any:
         return super().mouse_held(set(held) | self.reported_held())
 
-    async def ask(self, cmd, verdict):
+    async def ask(self, cmd: Any, verdict: Any) -> Any:
         s = self.s
         key = uuid.uuid4().hex
         await s.label("Waiting for you")
@@ -143,7 +153,7 @@ class WireGate(SafetyGate):
         await s.label("Working")
         return approved is True
 
-    async def finalize(self, cmd, v):
+    async def finalize(self, cmd: Any, v: Any) -> Any:
         v = self.ordered_verdict(cmd, v)
         s = self.s
         await s.emit(
@@ -201,7 +211,7 @@ def scripted(spec: str | None) -> bool:
 
 
 class WireSink(Executor):
-    def __init__(self, session, scripted=False):
+    def __init__(self, session: Any, scripted: bool = False) -> None:
         super().__init__(DryRunBackend(), session.clock)
         self.s = session
         # Set when a scripted planner drives this sink: its lines never leave dry-run.
@@ -209,9 +219,9 @@ class WireSink(Executor):
         self.clipboard_said = False
         # The brain's stop check (SessionBrain sets it): asked again after the
         # last await before a line is posted.
-        self.stopping = lambda: False
+        self.stopping: Callable[[], bool] = lambda: False
 
-    async def execute(self, cmd, frame):
+    async def execute(self, cmd: Any, frame: Any) -> Any:
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
             return ExecResult(cmd, error="dry_run_only")
@@ -310,60 +320,66 @@ MAX_RECOVERIES = 2  # refusals in a row before the task stops
 FOCUS_REPORT_LAG_S = 1.2  # a client.state this long after a focus move reflects it
 
 
-def _cmd_serial(cmd_id) -> int:
+def _cmd_serial(cmd_id: Any) -> int:
     """c_000000000012 -> 12; 0 for anything else (no command run yet)."""
     if isinstance(cmd_id, str) and cmd_id.startswith("c_") and cmd_id[2:].isdigit() and len(cmd_id) <= 24:
         return int(cmd_id[2:])
     return 0
 
 
-def recoverable(error, mode):
+def recoverable(error: Any, mode: Any) -> str | None:
     """The planner hint for a client refusal it may recover from, else None."""
     if not isinstance(error, str) or mode not in ("background", "dry-run"):
         return None
     return RECOVERY_HINTS.get(error.split(":")[0].strip())
 
 
-def client_to_session(at, frame):
+def client_to_session(at: Any, frame: Any) -> float | None:
     """A client-clock time on the session clock, offset by the newest frame
     (its client timestamp vs when it reached the brain; on loopback the
     upload time, a few ms, is the error). None without both."""
     client_ts = frame.meta.get("client_ts") if frame is not None else None
     if not isinstance(at, (int, float)) or not isinstance(client_ts, (int, float)):
         return None
-    return at + (frame.t - client_ts)
+    return float(at + (frame.t - client_ts))
 
 
 class SessionBrain(Brain):
+    @property
+    def _sink(self) -> Any:
+        """Our sink. The vendored Brain types its executor as a narrower
+        protocol, which does not know the session it belongs to."""
+        return self.executor
+
     recording: Recording | None = None
     _recoveries = 0
     stops_on_refused_line = False  # _dispatch below stops or recovers on each line
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         if isinstance(self.executor, WireSink):
-            self.executor.stopping = self._stopping
+            self._sink.stopping = self._stopping
 
-    def frontmost_app(self):
+    def frontmost_app(self) -> Any:
         """The client's last report (client.state); None in Private mode when
         another app is in front, or before the first report."""
-        name = self.executor.s.state.get("frontmost_app")
+        name = self._sink.s.state.get("frontmost_app")
         return name if isinstance(name, str) else None
 
-    def notes_app(self):
+    def notes_app(self) -> Any:
         """The target app when the session has one (input goes only there),
         else the app the client reports in front."""
-        return self.executor.s.target_app or self.frontmost_app()
+        return self._sink.s.target_app or self.frontmost_app()
 
-    def _note_focus_moved(self):
+    def _note_focus_moved(self) -> None:
         # Kept on the session, not this brain: each task (and each Insert)
         # gets a new brain, and the client's report may predate any of them.
         super()._note_focus_moved()
-        s = self.executor.s
+        s = self._sink.s
         s.focus_moved_t = self._focus_moved_t
         s.focus_moved_serial = s.serial
 
-    def client_focus(self):
+    def client_focus(self) -> Any:
         """The focused element of the target app (the frontmost app without
         one) from the client's last client.state `ax_focus`: {role, title,
         context?}, where context is the title and text of the dialog around
@@ -376,7 +392,7 @@ class SessionBrain(Brain):
         A report without `after_cmd` counts only before any line moved focus.
         Also, a report counts only once it arrived FOCUS_REPORT_LAG_S after
         that line ran."""
-        s = self.executor.s
+        s = self._sink.s
         if getattr(s, "state_t", 0.0) < getattr(s, "focus_moved_t", 0.0) + FOCUS_REPORT_LAG_S:
             return None
         f = s.state.get("ax_focus")
@@ -397,13 +413,13 @@ class SessionBrain(Brain):
             el["dialog"] = context
         return el
 
-    async def _dispatch(self, cmd, timing, frame, assessment=None, plan=None):
+    async def _dispatch(self, cmd: Any, timing: Any, frame: Any, assessment: Any = None, plan: Any = None) -> Any:
         if cmd.verb == "point" or self.refuses(cmd):
             # Not sent to the client: the pointer lane returns lines, and each
             # one comes back through this method (cmd id, gate, client ack).
             # Guide mode refuses acting lines before they get a command id.
             return await Brain._dispatch(self, cmd, timing, frame, assessment, plan)
-        s = self.executor.s
+        s = self._sink.s
         if (self.interrupted.is_set() or self.killswitch.stopped) and not self._releasing:
             self._not_run(cmd)
             if assessment:
@@ -474,9 +490,9 @@ class SessionBrain(Brain):
                     hit = self._hit(cmd.args[x], cmd.args[y])
                 self.recording.acknowledge(cmd, hit)
 
-    async def report(self, timing):
+    async def report(self, timing: Any) -> Any:
         c = timing.clocks()
-        await self.executor.s.emit(
+        await self._sink.s.emit(
             "clock.report",
             cmd_id=timing.extra["cmd_id"],
             obs=c["observation"],
@@ -488,7 +504,7 @@ class SessionBrain(Brain):
             fb=c["feedback"],
         )
 
-    async def report_updates(self):
+    async def report_updates(self) -> Any:
         """Re-send clocks that gained app response or feedback since."""
         for t in self.timings:
             if t.app_response_t is not None and t.extra.get("reported") != (
@@ -498,17 +514,17 @@ class SessionBrain(Brain):
                 await self.report(t)
                 t.extra["reported"] = (t.app_response_t, t.feedback_t)
 
-    async def _turn(self, turn):
+    async def _turn(self, turn: Any) -> Any:
         result = await super()._turn(turn)
         await self.report_updates()
         return result
 
-    async def run(self, task):
+    async def run(self, task: Any) -> Any:
         result = await super().run(task)
         await self.report_updates()
         return result
 
-    async def raw(self, lines):
+    async def raw(self, lines: Any) -> Any:
         frame = self.ring.newest()
         if not frame or not lines:
             raise ValueError("need a frame and at least one command")
@@ -519,6 +535,7 @@ class SessionBrain(Brain):
         self.task = "Direct commands"
         try:
             for i, cmd in enumerate(commands, 1):
+                cmd = cast(Command, cmd)  # checked above: anything else raised
                 t = self.clock.now()
                 await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
                 last = self.timings[-1].extra
@@ -530,11 +547,11 @@ class SessionBrain(Brain):
             await self._let_go_bounded("direct commands ended")
         return self.confirmed
 
-    async def _release_after_stalled_move(self):
+    async def _release_after_stalled_move(self) -> None:
         """The move back stalled: send `release mouse` without waiting for
         its acknowledgement. The client runs lines in order, so the button
         goes up after the move, where it went down."""
-        s = self.executor.s
+        s = self._sink.s
         frame = self.ring.newest()
         if s.local or frame is None:
             return

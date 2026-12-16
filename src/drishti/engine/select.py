@@ -44,7 +44,7 @@ def brain_class(choice: str = "") -> Any:
     """The class a session should build. The vendored one unless asked otherwise."""
     resolved = resolve(choice)
     if resolved == VENDORED:
-        from vendored.server.dispatch import SessionBrain
+        from drishti.server.dispatch import SessionBrain
 
         return SessionBrain
     from .adapter import OurBrain
@@ -88,6 +88,13 @@ def report(choice: str = "") -> dict[str, str]:
     for name, chosen in pieces.items():
         module = getattr(chosen, "__module__", "")
         out[name] = OURS if module.startswith("drishti.") else VENDORED
+    # The engine is the loop that runs a task, not the brain subclass that hands
+    # it commands. The session server is ours now, so the brain's module no longer
+    # says which loop runs; the engine choice does.
+    try:
+        out["engine"] = OURS if resolve(choice) == OURS else VENDORED
+    except Exception:  # pragma: no cover - a broken install must still report
+        out["engine"] = VENDORED
     from .provider import VENDORS
 
     out["providers"] = OURS
@@ -123,7 +130,7 @@ def gate_class(choice: str = "") -> Any:
             return ClientGate
     except Exception:  # pragma: no cover - a broken install must still start
         pass
-    from vendored.server.dispatch import WireGate
+    from drishti.server.dispatch import WireGate
 
     return WireGate
 
@@ -142,7 +149,7 @@ def sink_class(choice: str = "") -> Any:
             return ClientSink
     except Exception:  # pragma: no cover - a broken install must still start
         pass
-    from vendored.server.dispatch import WireSink
+    from drishti.server.dispatch import WireSink
 
     return WireSink
 
@@ -161,7 +168,7 @@ def session_brain_class(choice: str = "") -> Any:
             return SessionOurBrain
     except Exception:  # pragma: no cover - a broken install must still start
         pass
-    from vendored.server.dispatch import SessionBrain
+    from drishti.server.dispatch import SessionBrain
 
     return SessionBrain
 
@@ -175,7 +182,7 @@ def build_brain(choice: str = "", **kwargs: Any) -> Any:
     """
     resolved = resolve(choice)
     if resolved == VENDORED:
-        from vendored.server.dispatch import SessionBrain
+        from drishti.server.dispatch import SessionBrain
 
         builder: Any = SessionBrain
         return builder(**kwargs)

@@ -34,7 +34,7 @@ from drishti.redact import error_text, redact
 from ..tasks.routines import Recording
 from ..elements import ElementStore
 from drishti.engine.types import Frame
-from .dispatch import DryRunOnly, MissingKey, scripted
+from drishti.server.dispatch import DryRunOnly, MissingKey, scripted
 from drishti.server import routines
 
 HEADER = struct.Struct(">BdI")

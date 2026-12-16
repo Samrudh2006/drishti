@@ -20,7 +20,7 @@ from pathlib import Path
 from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
-from .dispatch import DryRunOnly, MissingKey
+from drishti.server.dispatch import DryRunOnly, MissingKey
 from .session import Session
 
 

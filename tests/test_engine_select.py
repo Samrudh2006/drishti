@@ -24,7 +24,7 @@ def test_an_unknown_engine_is_refused_rather_than_silently_defaulted() -> None:
 
 
 def test_the_vendored_class_is_the_server_session_brain() -> None:
-    from vendored.server.dispatch import SessionBrain
+    from drishti.server.dispatch import SessionBrain
 
     assert brain_class("") is SessionBrain
 
@@ -51,7 +51,7 @@ def test_the_engine_can_be_chosen_from_the_environment() -> None:
 
 
 def test_the_factory_builds_the_vendored_brain_by_default() -> None:
-    from vendored.server.dispatch import SessionBrain
+    from drishti.server.dispatch import SessionBrain
 
     from tests.test_engine_session import brain as _unused  # noqa: F401
     from tests.test_engine_vendored_parity import Provider, Ring, Sink
@@ -116,7 +116,7 @@ def test_the_factory_builds_ours_when_asked_and_drops_the_arguments_it_does_not_
 
 
 def test_a_session_builds_the_vendored_engine_by_default() -> None:
-    from vendored.server.dispatch import SessionBrain
+    from drishti.server.dispatch import SessionBrain
 
     from drishti.engine.select import session_brain_class
 
@@ -131,7 +131,7 @@ def test_a_session_builds_ours_when_the_environment_asks_for_it() -> None:
 
 
 def test_the_session_choice_never_raises_so_a_broken_install_still_starts() -> None:
-    from vendored.server.dispatch import SessionBrain
+    from drishti.server.dispatch import SessionBrain
 
     from drishti.engine.select import session_brain_class
 

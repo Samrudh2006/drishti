@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 
 ROUTINES = "drishti.server.routines"
-DISPATCH = "vendored.server.dispatch"
+DISPATCH = "drishti.server.dispatch"
 
 routines = importlib.import_module(ROUTINES)
 dispatch = importlib.import_module(DISPATCH)

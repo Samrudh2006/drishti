@@ -7,7 +7,7 @@ from typing import Any
 from vendored.brain.loop import RunResult
 from vendored.clock import ActionTiming
 from vendored.tasks.routines import Routine
-from vendored.server.dispatch import recoverable
+from drishti.server.dispatch import recoverable
 
 
 def _key(name: str) -> str:

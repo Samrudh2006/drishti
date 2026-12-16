@@ -18,7 +18,7 @@ from PIL import Image
 from drishti.engine.sink import CLIPBOARD_NOTICE, ClientSink
 from vendored.clock import SessionClock
 from drishti.engine.commands import Command
-from vendored.server.dispatch import WireSink
+from drishti.server.dispatch import WireSink
 from drishti.engine.types import Frame
 
 STALE_AFTER_S = 1.5
@@ -240,7 +240,7 @@ def test_an_ack_without_a_client_time_reports_none() -> None:
 
 def test_the_session_builds_our_sink_only_when_the_engine_is_ours(monkeypatch: pytest.MonkeyPatch) -> None:
     from drishti.engine.select import sink_class
-    from vendored.server.dispatch import WireSink as VendoredSink
+    from drishti.server.dispatch import WireSink as VendoredSink
 
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
     assert sink_class() is VendoredSink
