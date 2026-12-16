@@ -63,3 +63,33 @@ def test_the_pump_still_stops_when_nothing_is_waiting() -> None:
     harness.result.tasks.append(SimpleNamespace(state="done"))
     asyncio.run(module.pump_with_go(harness, 5.0, settled))
     assert harness.approved == 0
+
+
+def test_a_plans_closing_done_step_is_the_frames_own_tick() -> None:
+    """The task's own plan ends with a `done` step, which is never sent as a line.
+
+    A finished task ticks it, so the check has to read the frame's own plans or it
+    calls that tick another task's.
+    """
+    module = load()
+
+    class Feed:
+        def ticked(self) -> list[str]:
+            return ['open "Notepad"', 'type "release notes, first draft"', 'done "typed the first line"']
+
+    result = {
+        "lines": ['open "Notepad"', 'type "release notes, first draft"'],
+        "plans": [['type "release notes, first draft"', 'done "typed the first line"']],
+    }
+    assert module.ticks_from_another_task(result, Feed()) == []
+
+
+def test_a_tick_from_the_frame_before_is_still_caught() -> None:
+    module = load()
+
+    class Feed:
+        def ticked(self) -> list[str]:
+            return ['done "opened the page in Chrome"']
+
+    result = {"lines": ['open "Notepad"'], "plans": [['open "Notepad"', 'done "opened it"']]}
+    assert module.ticks_from_another_task(result, Feed()) == ['done "opened the page in Chrome"']
