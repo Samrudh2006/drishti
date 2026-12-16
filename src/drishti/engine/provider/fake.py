@@ -1,18 +1,23 @@
-"""Scripted provider for tests and offline demos: streams canned text in
-small chunks with optional delays, like a real model."""
+"""A scripted provider: canned text in small chunks, with optional delays.
+
+It is how the first run shows a dry run with no key and no network, and how a
+benchmark scripts a reply without writing code.
+"""
 
 from __future__ import annotations
 
 import asyncio
-from typing import AsyncIterator, Sequence
+from typing import Any, AsyncIterator, Sequence
 
-from .base import Frame, Message, StreamTiming, ToolSpec
+from vendored.types import Frame, Message
+
+from .base import StreamTiming, ToolSpec
 
 DEFAULT_SCRIPT = 'open "Safari"\nwait 500\ndone "opened Safari (scripted)"\n'
 
 
 def _demo_script(frame: Frame | None = None) -> str:
-    """Keep the original demo target when it fits, otherwise use the screenshot center."""
+    """The dry run. Keep its original target when it fits, else the frame's centre."""
     x, y = 640, 360
     if frame is not None and (x >= frame.width or y >= frame.height):
         x, y = frame.width // 2, frame.height // 2
@@ -20,7 +25,7 @@ def _demo_script(frame: Frame | None = None) -> str:
         'say "This is a dry run. I plan every click and key, and post nothing."\n'
         f"move {x} {y}\n"
         f"click {x} {y}\n"
-        'type "hello from Freefall"\n'
+        'type "hello from Drishti"\n'
         'done "dry run finished, nothing was sent to your apps"\n'
     )
 
@@ -47,7 +52,7 @@ class FakeProvider:
         self.chunk = chunk
         self.delay_s = delay_s
         self.first_token_s = first_token_s  # simulated prefill: request -> headers and first token
-        self.calls: list[dict] = []
+        self.calls: list[dict[str, Any]] = []
         self.timing = StreamTiming()
 
     async def stream(
@@ -63,9 +68,9 @@ class FakeProvider:
         idx = min(len(self.calls) - 1, len(self.scripts) - 1)
         text = self.scripts[idx]
         if self.model == "demo" and text == DEMO_SCRIPT and images:
-            # The size comes from the last image sent. That is the screenshot
-            # on the demo's first turn; after an inspect it would be the zoom
-            # crop, so the fallback point is the crop's centre, not the screen's.
+            # The size comes from the last image sent: the screenshot on the
+            # demo's first turn, a zoom crop after an inspect, so the fallback
+            # point is that image's centre rather than the screen's.
             text = _demo_script(images[-1])
         if self.first_token_s:
             await asyncio.sleep(self.first_token_s)
@@ -78,12 +83,12 @@ class FakeProvider:
         self.timing.mark_done()
 
 
-def create(model: str, config) -> FakeProvider:
-    """`fake:demo` plays the first-run dry run. Offline benchmarks can script replies without code:
-    DRISHTI_FAKE_SCRIPT_FILE names a text file with one reply per turn,
-    separated by a line `---` (the last reply repeats; read when the provider
-    is created, so once per task), DRISHTI_FAKE_TTFT_MS simulates the
-    model's time to first token and DRISHTI_FAKE_CHUNK_MS the gap between
+def create(model: str, config: Any) -> FakeProvider:
+    """`fake:demo` plays the first-run dry run. An offline benchmark can script
+    replies without code: DRISHTI_FAKE_SCRIPT_FILE names a text file with one
+    reply per turn, separated by a line `---` (the last reply repeats; read when
+    the provider is created, so once per task), DRISHTI_FAKE_TTFT_MS simulates
+    the model's time to first token and DRISHTI_FAKE_CHUNK_MS the gap between
     streamed chunks."""
     import os
     from pathlib import Path

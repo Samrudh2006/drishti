@@ -1,12 +1,12 @@
-"""Google Gemini Computer Use provider (`streamGenerateContent` SSE over httpx).
+"""Gemini Computer Use, streamed: the model's own actions as our command lines.
 
-Calls a Gemini computer-use model (default `gemini-4-neon`) with the native
-`computerUse` tool enabled for `ENVIRONMENT_DESKTOP`, maps the model's
-normalized 0-999 grid coordinates into screenshot pixel space, and streams
-Freefall line commands as each action arrives.
+The model answers with function calls on a normalized 0-999 grid. This adapter
+maps each call into the pixel space of the screenshot it was shown and yields
+command lines, so the executor, the safety gate and the mode treat a computer-use
+turn exactly like a text turn.
 
-Unknown or unsupported actions (and blocked/unconfirmed safety decisions)
-become `say "..."` lines and are never silently dropped.
+Nothing is dropped: an action with no grammar equivalent, and a call the model
+itself blocked or wants confirmed, become `say "..."` lines a person can read.
 """
 
 from __future__ import annotations
@@ -15,10 +15,12 @@ import math
 import sys
 from typing import Any, AsyncIterator, Mapping, Sequence
 
-from ..act.keys import normalize_key
-from ..commands import MAX_TYPE_CHARS, MAX_WAIT_MS
+from vendored.act.keys import normalize_key
+from vendored.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
+from vendored.types import Frame, Message, ToolSpec
+
 from ._http import sse_json
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import ProviderError, StreamTiming
 from .gemini import _drop_thinking_for_retry, default_thinking
 
 DEFAULT_MODEL = "gemini-4-neon"
@@ -27,8 +29,8 @@ DEFAULT_ENVIRONMENT = "ENVIRONMENT_DESKTOP"
 GRID_SIZE = 1000
 DEFAULT_SCROLL_MAGNITUDE = 300
 
-# Extra key aliases emitted by Gemini Computer Use (X11 / Playwright / W3C names)
-# mapped into canonical `vendored.act.keys` names.
+# The key names this model emits (X11, Playwright and W3C spellings) and what
+# vendored.act.keys calls the same key.
 _GEMINI_KEY_ALIASES: dict[str, str] = {
     "control_l": "control",
     "control_r": "rightcontrol",
@@ -66,7 +68,7 @@ _GEMINI_KEY_ALIASES: dict[str, str] = {
 
 
 def quote_arg(text: str) -> str:
-    """Encode text as a double-quoted single-line argument for `commands.py`."""
+    """Text as one double-quoted single-line argument the grammar can read."""
     escaped = (
         text.replace("\\", "\\\\")
         .replace('"', '\\"')
@@ -84,33 +86,37 @@ def format_say(text: str) -> str:
 
 
 def denormalize_coord(value: int | float, size: int) -> int:
-    """Map a normalized 0-999 coordinate to `[0, size - 1]` screenshot pixels."""
+    """A normalized 0-999 coordinate in `[0, size - 1]` screenshot pixels."""
     if size <= 0:
         raise ValueError(f"screenshot dimension must be positive, got {size}")
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise ValueError(f"invalid coordinate: {value!r}")
     clamped = max(0.0, min(float(GRID_SIZE - 1), float(value)))
-    px = int((clamped / float(GRID_SIZE)) * size)
+    # 0 and 999 are the ends of the screen, not points inside it: the grid's
+    # ends map onto the last pixel, so the far column and row can be reached.
+    px = int(round((clamped / float(GRID_SIZE - 1)) * (size - 1)))
     return max(0, min(size - 1, px))
 
 
 def denormalize_point(x: int | float, y: int | float, width: int, height: int) -> tuple[int, int]:
-    """Map a normalized `(x, y)` pair on the 0-999 grid to screenshot pixels."""
+    """A normalized `(x, y)` pair as screenshot pixels."""
     return denormalize_coord(x, width), denormalize_coord(y, height)
 
 
 def denormalize_magnitude(magnitude: int | float, axis_size: int) -> int:
-    """Map a 0-999 scroll magnitude into positive screenshot pixels."""
+    """A normalized 0-999 scroll magnitude as a positive pixel distance."""
     if axis_size <= 0:
         raise ValueError(f"axis dimension must be positive, got {axis_size}")
     if isinstance(magnitude, bool) or not isinstance(magnitude, (int, float)) or not math.isfinite(magnitude):
         raise ValueError(f"invalid scroll magnitude: {magnitude!r}")
     clamped = max(0.0, min(float(GRID_SIZE), abs(float(magnitude))))
-    return max(1, int(round((clamped / float(GRID_SIZE)) * axis_size)))
+    # A magnitude of zero is a scroll of nothing. Rounding it up to one pixel
+    # would move the page when the model asked it not to.
+    return max(0, int(round((clamped / float(GRID_SIZE)) * axis_size)))
 
 
 def normalize_gemini_key(raw: str) -> str | None:
-    """Normalize a Gemini Computer Use key name to `vendored.act.keys`."""
+    """One key name in `vendored.act.keys` spelling, or None if it is unknown."""
     if not isinstance(raw, str):
         return None
     if raw == " ":
@@ -119,11 +125,12 @@ def normalize_gemini_key(raw: str) -> str | None:
     if not token:
         return None
     if token == "delete":
-        # X11 / Playwright `Delete` is forward delete; macOS Backspace is `BackSpace`.
+        # X11 and Playwright mean forward delete by `Delete`; Backspace is `BackSpace`.
         return "forwarddelete"
     token = _GEMINI_KEY_ALIASES.get(token, token)
     key = normalize_key(token)
-    # The adapter emits a command line that the parser will normalize again.
+    # The line this produces is normalized again by the parser, so match what it
+    # will make of a bare `delete` on Windows.
     return "backspace" if sys.platform == "win32" and key == "delete" else key
 
 
@@ -156,15 +163,15 @@ def action_to_lines(
     height: int,
     require_confirmation_blocks: bool = True,
 ) -> list[str]:
-    """Convert one Gemini Computer Use function call into Freefall command lines.
+    """One computer-use function call as command lines.
 
-    Every returned line conforms to the command grammar and parses
-    cleanly with `vendored.commands.parse_line(..., width=width, height=height)`.
+    Every line returned parses cleanly with `vendored.commands.parse_line(...,
+    width=width, height=height)`.
     """
     action = (name or "").strip().lower()
     data: Mapping[str, Any] = args if isinstance(args, Mapping) else {}
 
-    # Honor Gemini Computer Use safety decisions before emitting any action.
+    # The model's own safety verdict comes before any action is emitted.
     safety = data.get("safety_decision")
     if isinstance(safety, Mapping):
         decision = str(safety.get("decision", "")).strip().lower()
@@ -318,8 +325,8 @@ def action_to_lines(
         return [f"wait {ms}"]
 
     if action in {"mouse_down", "mouse_up"}:
-        # Map onto `hold mouse` / `release mouse`, moving first when Gemini gives a point
-        # (a move while the button is held becomes a drag in the executor).
+        # `hold mouse` / `release mouse`, after a move when a point came with it
+        # (a move with the button down is a drag to the executor).
         button = str(data.get("button", "left")).strip().lower()
         if button not in {"left", "right", "middle"}:
             button = "left"
@@ -332,8 +339,8 @@ def action_to_lines(
         lines.append(f"hold mouse {button}" if action == "mouse_down" else "release mouse")
         return lines
 
-    # Known Gemini actions without a direct command grammar equivalent, plus any unknown action:
-    # always produce a `say` line so nothing is silently dropped.
+    # A known action with no grammar equivalent, or an unknown one: always a
+    # `say` line, so nothing is dropped silently.
     detail_parts: list[str] = []
     if action == "long_press":
         pt = _extract_xy(data, width, height)
@@ -357,7 +364,7 @@ def build_payload(
     enable_prompt_injection_detection: bool | None = None,
     thinking_level: str | None = None,
 ) -> dict[str, Any]:
-    """Build a `streamGenerateContent` request body with the `computerUse` tool."""
+    """A `streamGenerateContent` body with the native `computerUse` tool on."""
     system_parts = [m.content for m in messages if m.role == "system" and m.content]
     contents: list[dict[str, Any]] = []
     for m in messages:
@@ -408,11 +415,11 @@ def build_payload(
 
 
 class GeminiComputerUseProvider:
-    """Provider that drives a Gemini Computer Use model and emits command lines."""
+    """Drives a Gemini Computer Use model and yields command lines."""
 
     supports_images = True
     supports_audio_in = False
-    coordinate_space = "pixels"  # denormalizes the 0-999 grid itself before emitting lines
+    coordinate_space = "pixels"  # the 0-999 grid is mapped here, before any line is written
 
     def __init__(
         self,
@@ -477,7 +484,7 @@ class GeminiComputerUseProvider:
             text_buffer: list[str] = []
             yielded = False
 
-            # This attempt's buffer, bound here: each retry gets a new one.
+            # This attempt's buffer, bound here so each retry gets a new one.
             def flush_text_buffer(buf: list[str] = text_buffer) -> str | None:
                 if not buf:
                     return None

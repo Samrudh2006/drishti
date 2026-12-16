@@ -31,7 +31,7 @@ from typing import Protocol
 import httpx
 
 from ..config import Config, split_spec
-from ..providers._http import _safe_error_text, client
+from drishti.engine.provider._http import _safe_error_text, client
 from .local_speech import LocalTranscription, is_local
 
 LOCAL_VENDOR = "whisper-local"

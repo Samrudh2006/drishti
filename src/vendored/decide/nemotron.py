@@ -18,7 +18,7 @@ is sent or read, and errors never echo the reply body or the URL.
 
 from time import perf_counter
 
-from ..providers._http import client
+from drishti.engine.provider._http import client
 from .base import MalformedDecision
 from .jev import systemone_answers, systemone_questions
 from .structured import validate

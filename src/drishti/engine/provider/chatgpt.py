@@ -1,62 +1,66 @@
-"""ChatGPT plan provider: plans through the user's own Codex CLI.
+"""The ChatGPT plan provider: plan through the user's own Codex CLI.
 
 `chatgpt:` runs the Codex CLI the user already installed and signed in with
-(`codex login`), in app-server mode over stdio (JSON-RPC, one JSON object per
-line). People with a ChatGPT plan can then run Freefall without an API key.
+(`codex login`), as an app-server over stdio (JSON-RPC, one JSON object per
+line). Someone with a ChatGPT plan can then run this product with no API key.
 
-What Freefall does and does not do here:
+What this adapter does and does not do:
 
-- It finds `codex` in the usual install folders, then absolute PATH folders
+- It finds `codex` in the usual install folders, then in absolute PATH folders
   (never empty, relative or current-folder entries), or takes an absolute
-  `codex_bin` / DRISHTI_CODEX_BIN. The file and its folder must be owned by
-  root or the user and not writable by others. It never installs or downloads
-  it, and every Codex command runs with that one path, a trimmed environment
-  (no API keys) and the home or an empty folder as working folder.
-- It never reads, copies or forwards the user's Codex credentials. It only
-  runs the CLI, which signs in by itself; sign-in state comes from the
-  protocol's `account/read` (account type and plan, no token) or from
-  `codex login status`, whose output is classified and never printed.
-- Codex runs locked down: the shell, apps, plugins, browser, computer use,
-  image tools, sub-agents and web search are off, every configured MCP server
-  is disabled for this process (the list must be read in full, and the running
-  app-server must then report no MCP server on, or the provider stops), the sandbox is read-only, approvals are never
-  granted, threads are ephemeral (not saved) and the working directory is an
-  empty folder. The model gets exactly one tool, `freefall_commands`, which
-  hands Freefall command lines back.
+  `codex_bin` / DRISHTI_CODEX_BIN. The file and its folder must be owned by root
+  or the user and not writable by anyone else. It never installs or downloads
+  it, and every Codex command runs with that one path, a trimmed environment (no
+  API keys) and the home folder or an empty one as the working folder.
+- It never reads, copies or forwards the user's Codex credentials. It only runs
+  the CLI, which signs in by itself; the sign-in state comes from the protocol's
+  `account/read` (account type and plan, no token) or from `codex login status`,
+  whose output is classified and never printed.
+- Codex runs locked down: the shell, apps, plugins, browser, computer use, image
+  tools, sub-agents and web search are off, every configured MCP server is
+  disabled for this process (the list must be read in full, and the running
+  app-server must then report no MCP server on, or the provider stops), the
+  sandbox is read-only, approvals are never granted, threads are ephemeral (not
+  saved) and the working directory is an empty folder. The model gets exactly one
+  tool, `drishti_commands`, which hands command lines back.
 - Lines from that tool are yielded as plain text, so they go through the same
-  LineParser, safety gate and mode (dry-run, background, drive) as every other
-  provider. If Codex starts any other tool, the turn is interrupted and the
-  step fails closed.
+  parser, safety gate and mode (dry-run, background, drive) as every other
+  provider. If Codex starts any other tool, the turn is interrupted and the step
+  fails closed.
 
 Each `stream()` call is one ephemeral thread with one turn: the brain sends a
-fresh system prompt and context every turn, so no history is kept in Codex.
-One app-server process is shared per event loop and binary.
+fresh system prompt and context every turn, so no history is kept in Codex. One
+app-server process is shared per event loop and binary.
 """
 
 from __future__ import annotations
 
 import asyncio
 import atexit
+import ctypes
 import json
 import os
 import re
 import subprocess
+import sys
 from collections import deque
 from glob import glob
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
-from .. import __version__
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from vendored import __version__
+from vendored.types import Frame, Message, ToolSpec
 
-TOOL_NAME = "freefall_commands"
+from .base import ProviderError, StreamTiming
+
+TOOL_NAME = "drishti_commands"
 MAX_LINES_PER_CALL = 24
 MAX_LINE_CHARS = 2000
 
 TOOL_DESCRIPTION = (
-    "Hand Freefall the next command lines to run on the user's Mac. Each string is one command in the "
-    'Freefall grammar from your instructions (for example: press cmd+t, click 412 230, type "hello", '
-    'done "summary"). Freefall checks every line with its safety gate before anything happens.'
+    "Hand Drishti the next command lines to run on the user's Mac. Each string is one command in the "
+    'Drishti grammar from your instructions (for example: press cmd+t, click 412 230, type "hello", '
+    'done "summary"). Drishti checks every line with its safety gate before anything happens.'
 )
 TOOL_SPEC: dict[str, Any] = {
     "type": "function",
@@ -79,13 +83,13 @@ TOOL_SPEC: dict[str, Any] = {
 }
 
 TOOL_PREAMBLE = (
-    "You are running inside Freefall through the Codex CLI. You have exactly one tool, "
+    "You are running inside Drishti through the Codex CLI. You have exactly one tool, "
     f"{TOOL_NAME}. Deliver this turn's command lines by calling {TOOL_NAME} once with all of them, "
     "then end your turn. Do not write the commands as chat text and do not use any other tool.\n\n"
 )
 
-# Codex features turned off for the Freefall process, when this Codex version
-# has them (an unknown `--disable` name makes Codex refuse to start).
+# Codex features turned off for this process, where this Codex version has them
+# (an unknown `--disable` name makes Codex refuse to start).
 DISABLE_FEATURES = (
     "shell_tool",
     "unified_exec",
@@ -110,10 +114,10 @@ DISABLE_FEATURES = (
     "skill_mcp_dependency_install",
     "request_permissions_tool",
 )
-# Fail closed: refuse to run a Codex that cannot turn these off.
+# Fail closed: refuse a Codex that cannot turn these off.
 REQUIRED_DISABLED = ("shell_tool",)
-# Thread items a Freefall turn may contain. Anything else means Codex used a
-# tool it should not have: the turn is interrupted and the step fails.
+# Thread items one turn may contain. Anything else means Codex used a tool it
+# should not have: the turn is interrupted and the step fails.
 ALLOWED_ITEMS = {"userMessage", "agentMessage", "reasoning", "plan", "dynamicToolCall", "contextCompaction"}
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
 _V1_APPROVALS = {"execCommandApproval", "applyPatchApproval"}
@@ -121,7 +125,7 @@ _V2_APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/reque
 
 SIGN_IN_HINT = "Run `codex login` in Terminal and choose Sign in with ChatGPT."
 INSTALL_HINT = (
-    "Freefall could not find a trusted Codex CLI. Install it yourself (see developers.openai.com/codex), "
+    "Drishti could not find a trusted Codex CLI. Install it yourself (see developers.openai.com/codex), "
     "run `codex login`, or set codex_bin / DRISHTI_CODEX_BIN to its absolute path."
 )
 
@@ -150,17 +154,316 @@ def _candidate_dirs(home: Path) -> list[str]:
 
 
 def ownership_issue() -> str | None:
-    """Windows needs a native ownership check before we can trust a CLI."""
+    """A refusal when this platform cannot tell who may replace a program.
+
+    Windows answers it from the file's owner and DACL (`_windows_safe_owner`). A
+    POSIX system without uids cannot answer it at all, and then nothing is
+    trusted rather than everything."""
+    if sys.platform == "win32":
+        return None
     if not hasattr(os, "getuid"):
         return (
-            "Freefall could not find a trusted Codex CLI because file ownership checks "
-            "are unavailable on this platform. Choose another provider."
+            "Drishti will not run a Codex CLI here: this platform cannot tell who is allowed "
+            "to replace the program. Choose another provider."
         )
     return None
 
 
+# ------------------------------------------------------------------- Windows trust
+# Windows has no uid. What it has is an owner SID and a DACL, so "nobody but me
+# can replace this program" is read from those two: the owner must be this user,
+# SYSTEM, Administrators or TrustedInstaller, and no access-allowed entry may
+# give the right to replace the file to anyone else.
+#
+# The rights that can replace a file: write data, append data, write extended
+# attributes, write attributes, delete, delete child, and the two that rewrite
+# the security descriptor itself. Reading a file is not one of them.
+_WIN_WRITE_RIGHTS = 0x00000002 | 0x00000004 | 0x00000010 | 0x00000020 | 0x00000040 | 0x00010000
+_WIN_WRITE_RIGHTS |= 0x00040000 | 0x00080000 | 0x40000000 | 0x10000000  # WRITE_DAC, WRITE_OWNER, GENERIC_WRITE, GENERIC_ALL
+_WIN_RIGHT_NAMES = (
+    (0x00000002, "write-data"),
+    (0x00000004, "append-data"),
+    (0x00000010, "write-ea"),
+    (0x00000020, "write-attributes"),
+    (0x00000040, "delete-child"),
+    (0x00010000, "delete"),
+    (0x00040000, "write-dac"),
+    (0x00080000, "write-owner"),
+    (0x40000000, "generic-write"),
+    (0x10000000, "generic-all"),
+)
+_WIN_ACE_ALLOWED = 0
+_WIN_ACE_DENIED = 1
+_WIN_ACE_ALLOWED_OBJECT = 4
+_WIN_ACE_INHERIT_ONLY = 0x08
+_WIN_ACE_CONTAINER_INHERIT = 0x02
+_WIN_ACE_OBJECT_INHERIT = 0x01
+_WIN_ALLOWED_SIDS = {
+    "S-1-5-18",  # SYSTEM
+    "S-1-5-32-544",  # Administrators
+    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",  # TrustedInstaller
+}
+# Entries that name the owner rather than a separate trustee. The owner is
+# already required to be trusted, so these add nobody new.
+_WIN_OWNER_ALIASES = {
+    "S-1-3-0",  # CREATOR OWNER
+    "S-1-3-4",  # OWNER RIGHTS
+}
+
+
+# WinDLL and get_last_error exist only on Windows; fetched once so the module
+# imports, and type-checks, everywhere.
+_WIN_DLL: Any = getattr(ctypes, "WinDLL", None)
+_last_error: Any = getattr(ctypes, "get_last_error", None)
+
+
+class _AceHeader(ctypes.Structure):
+    _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte), ("AceSize", ctypes.c_ushort)]
+
+
+class _AclSize(ctypes.Structure):
+    _fields_ = [
+        ("AceCount", ctypes.c_uint32),
+        ("AclBytesInUse", ctypes.c_uint32),
+        ("AclBytesFree", ctypes.c_uint32),
+    ]
+
+
+# Every Win32 function below is declared with its real return and argument
+# types, once. ctypes guesses C int for an undeclared return, and a guessed
+# HANDLE is silent and fatal: the pseudo-handle GetCurrentProcess() returns is
+# -1, arrives as a 32-bit int, and every call after it fails with
+# ERROR_INVALID_HANDLE (6). That is what a wrong signature looks like from the
+# outside, so no call in this path is left to the guess.
+_HANDLE = ctypes.c_void_p
+_DWORD = ctypes.c_uint32
+_BOOL = ctypes.c_int
+_PVOID = ctypes.c_void_p
+_PPWSTR = ctypes.POINTER(ctypes.c_wchar_p)
+_PHANDLE = ctypes.POINTER(ctypes.c_void_p)
+_PDWORD = ctypes.POINTER(ctypes.c_uint32)
+
+_KERNEL32: Any = None
+_ADVAPI32: Any = None
+
+
+def _win_check(ok: Any, what: str) -> None:
+    """Raise with the call's own name and GetLastError when Windows says no."""
+    if not ok:
+        raise OSError(_last_error(), f"{what} failed")
+
+
+def _kernel32() -> Any:
+    global _KERNEL32
+    if _KERNEL32 is None:
+        k = _WIN_DLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = _HANDLE
+        k.GetCurrentProcess.argtypes = []
+        k.CloseHandle.restype = _BOOL
+        k.CloseHandle.argtypes = [_HANDLE]
+        k.LocalFree.restype = _PVOID
+        k.LocalFree.argtypes = [_PVOID]
+        _KERNEL32 = k
+    return _KERNEL32
+
+
+def _advapi() -> Any:
+    global _ADVAPI32
+    if _ADVAPI32 is None:
+        a = _WIN_DLL("advapi32", use_last_error=True)
+        a.OpenProcessToken.restype = _BOOL
+        a.OpenProcessToken.argtypes = [_HANDLE, _DWORD, _PHANDLE]
+        a.GetTokenInformation.restype = _BOOL
+        a.GetTokenInformation.argtypes = [_HANDLE, ctypes.c_int, _PVOID, _DWORD, _PDWORD]
+        a.ConvertSidToStringSidW.restype = _BOOL
+        a.ConvertSidToStringSidW.argtypes = [_PVOID, _PPWSTR]
+        a.GetNamedSecurityInfoW.restype = _DWORD
+        a.GetNamedSecurityInfoW.argtypes = [
+            ctypes.c_wchar_p,
+            ctypes.c_int,
+            _DWORD,
+            ctypes.POINTER(_PVOID),
+            _PVOID,
+            ctypes.POINTER(_PVOID),
+            _PVOID,
+            ctypes.POINTER(_PVOID),
+        ]
+        a.GetAclInformation.restype = _BOOL
+        a.GetAclInformation.argtypes = [_PVOID, _PVOID, _DWORD, ctypes.c_int]
+        a.GetAce.restype = _BOOL
+        a.GetAce.argtypes = [_PVOID, _DWORD, ctypes.POINTER(_PVOID)]
+        _ADVAPI32 = a
+    return _ADVAPI32
+
+
+def _sid_text(sid: int) -> str:
+    """A SID as its string form, so it can be compared without EqualSid."""
+    out = ctypes.c_wchar_p()
+    _win_check(_advapi().ConvertSidToStringSidW(_PVOID(sid), ctypes.byref(out)), "ConvertSidToStringSidW")
+    try:
+        return out.value or ""
+    finally:
+        _kernel32().LocalFree(out)
+
+
+def _this_user_sid() -> str:
+    """The SID of the account this process runs as."""
+    advapi, kernel32 = _advapi(), _kernel32()
+    token = _HANDLE()
+    _win_check(advapi.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)), "OpenProcessToken")
+    try:
+        size = _DWORD(0)
+        # The size probe is supposed to fail with ERROR_INSUFFICIENT_BUFFER.
+        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
+        buf = ctypes.create_string_buffer(size.value)
+        _win_check(advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)), "GetTokenInformation")
+        return _sid_text(ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0] or 0)
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def rights_text(mask: int) -> str:
+    """The rights in a mask that can replace a file, by name, or "none"."""
+    names = [name for bit, name in _WIN_RIGHT_NAMES if mask & bit]
+    return "|".join(names) or "none"
+
+
+def judge_acl(
+    owner: str, entries: Sequence[tuple[int, int, int, str]], allowed: set[str], *, is_dir: bool = False
+) -> tuple[bool, list[str]]:
+    """The trust decision for one object, apart from the Win32 calls that read it.
+
+    `entries` are (ace type, ace flags, access mask, trustee SID) in the order the
+    DACL holds them. Returns (trusted, one line per thing it looked at), so a
+    refusal says which entry did it and a person can check the reasoning against
+    `icacls` instead of guessing.
+    """
+    lines: list[str] = []
+    if owner not in allowed:
+        lines.append(f"owner {owner} is not this user, SYSTEM, Administrators or TrustedInstaller")
+        return False, lines
+    lines.append(f"owner {owner}: trusted")
+    for index, (ace_type, ace_flags, mask, trustee) in enumerate(entries):
+        where = f"entry {index}: type {ace_type}, flags 0x{ace_flags:02x}, mask 0x{mask:08x} ({rights_text(mask)}), trustee {trustee}"
+        if ace_type == _WIN_ACE_DENIED:
+            lines.append(f"{where}: a denial, which grants nothing")
+            continue
+        if ace_flags & _WIN_ACE_INHERIT_ONLY:
+            lines.append(f"{where}: inherited for children only, so it does not apply here")
+            continue
+        container_only = ace_flags & _WIN_ACE_CONTAINER_INHERIT and not ace_flags & _WIN_ACE_OBJECT_INHERIT
+        object_only = ace_flags & _WIN_ACE_OBJECT_INHERIT and not ace_flags & _WIN_ACE_CONTAINER_INHERIT
+        if (container_only and not is_dir) or (object_only and is_dir):
+            lines.append(f"{where}: inherited for the other kind of object, so it does not apply here")
+            continue
+        if ace_type == _WIN_ACE_ALLOWED_OBJECT:
+            lines.append(f"{where}: an object entry this check cannot read")
+            return False, lines
+        if ace_type != _WIN_ACE_ALLOWED:
+            lines.append(f"{where}: not an access-allowed entry")
+            continue
+        if not mask & _WIN_WRITE_RIGHTS:
+            lines.append(f"{where}: no right that can replace the file")
+            continue
+        if trustee in allowed or trustee in _WIN_OWNER_ALIASES:
+            lines.append(f"{where}: the owner or an administrator may replace it, which is fine")
+            continue
+        lines.append(f"{where}: may replace the file")
+        return False, lines
+    lines.append("trusted: nobody outside that set may replace it")
+    return True, lines
+
+
+# The last refusal this process made, so a caller can say why instead of only no.
+_LAST_REFUSAL = ""
+
+
+def last_refusal() -> str:
+    """The account of the last Windows trust refusal, or "" when there was none."""
+    return _LAST_REFUSAL
+
+
+def _acl_verdict(name: str) -> tuple[bool, str]:
+    """Ask Windows about one path: (trusted, the account of what was read)."""
+    advapi, kernel32 = _advapi(), _kernel32()
+    owner = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    rc = advapi.GetNamedSecurityInfoW(
+        ctypes.c_wchar_p(name),
+        1,  # SE_FILE_OBJECT
+        0x00000001 | 0x00000004,  # OWNER | DACL
+        ctypes.byref(owner),
+        None,
+        ctypes.byref(dacl),
+        None,
+        ctypes.byref(descriptor),
+    )
+    if rc != 0:
+        raise OSError(rc, f"GetNamedSecurityInfoW failed for {name}")
+    try:
+        allowed = _WIN_ALLOWED_SIDS | {_this_user_sid()}
+        if not owner.value:
+            return False, f"{name}: the owner could not be read"
+        entries: list[tuple[int, int, int, str]] = []
+        if not dacl.value:
+            return False, f"{name}: a NULL DACL grants everyone everything"
+        size = _AclSize()
+        _win_check(advapi.GetAclInformation(dacl, ctypes.byref(size), ctypes.sizeof(size), 2), "GetAclInformation")
+        for index in range(size.AceCount):
+            ace = ctypes.c_void_p()
+            _win_check(advapi.GetAce(dacl, index, ctypes.byref(ace)), "GetAce")
+            header = ctypes.cast(ace, ctypes.POINTER(_AceHeader)).contents
+            base = int(ace.value or 0)
+            mask = ctypes.c_uint32.from_address(base + 4).value if header.AceType != _WIN_ACE_ALLOWED_OBJECT else 0
+            trustee = "" if header.AceType == _WIN_ACE_ALLOWED_OBJECT else _sid_text(base + 8)
+            entries.append((header.AceType, header.AceFlags, mask, trustee))
+        trusted, lines = judge_acl(_sid_text(owner.value), entries, allowed, is_dir=os.path.isdir(name))
+        return trusted, f"{name}: " + "\n  ".join(lines)
+    finally:
+        if descriptor.value:
+            kernel32.LocalFree(descriptor)
+
+
+def acl_report(path: str | Path) -> str:
+    """Why this path is or is not trusted, as the check saw it.
+
+    A refusal on a machine that is not Windows is reported as the refusal it is;
+    nothing here raises, so a failing test prints the account instead of a
+    traceback.
+    """
+    try:
+        return _acl_verdict(str(path))[1]
+    except Exception as exc:  # noqa: BLE001 - the report is what a person reads
+        return f"{path}: the check could not be made ({type(exc).__name__}: {exc})"
+
+
+def _acl_trusted(name: str) -> bool:
+    """True when only this user, SYSTEM, Administrators or TrustedInstaller may
+    replace `name`. Raises OSError when the question cannot be answered."""
+    trusted, report = _acl_verdict(name)
+    if not trusted:
+        global _LAST_REFUSAL
+        _LAST_REFUSAL = report
+    return trusted
+
+
+def _windows_safe_owner(path: Path) -> bool:
+    try:
+        return _acl_trusted(str(path))
+    except Exception as exc:  # noqa: BLE001 - a question we could not answer is a no
+        global _LAST_REFUSAL
+        _LAST_REFUSAL = f"{path}: the check could not be made ({type(exc).__name__}: {exc})"
+        return False
+
+
 def _safe_owner(path: Path) -> bool:
-    """Owned by root or this user, not writable by others (or by a group that is not wheel/admin)."""
+    """Whether only root, an admin or this user can replace `path`.
+
+    POSIX reads uid, gid and the mode bits; Windows reads the owner and the DACL.
+    """
+    if sys.platform == "win32":
+        return _windows_safe_owner(path)
     if ownership_issue():
         return False
     try:
@@ -173,9 +476,9 @@ def _safe_owner(path: Path) -> bool:
 
 
 def trusted_executable(path: str | Path) -> str | None:
-    """`path` itself (absolute, unresolved) when it is an executable file that
-    nobody but root, admins or this user can replace: the file, its folder,
-    and the file and folder a symlink points to. Else None."""
+    """`path` itself (absolute, unresolved) when it is an executable file nobody
+    but root, an admin or this user can replace: the file, its folder, and the
+    file and folder a symlink points to. Otherwise None."""
     p = Path(path)
     if not p.is_absolute():
         return None
@@ -190,8 +493,9 @@ def trusted_executable(path: str | Path) -> str | None:
     return None
 
 
-def _path_dirs(env: dict[str, str]) -> list[str]:
-    """PATH folders that may be searched: absolute only, never empty, relative or the current folder."""
+def _path_dirs(env: Mapping[str, str]) -> list[str]:
+    """PATH folders that may be searched: absolute only, never empty, relative
+    or the current folder."""
     try:
         cwd = os.path.realpath(os.getcwd())
     except OSError:
@@ -204,24 +508,24 @@ def _path_dirs(env: dict[str, str]) -> list[str]:
     return out
 
 
-def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path | None = None) -> str | None:
-    """Absolute path to the user's Codex CLI, or None. Looks only; never installs.
+def find_codex(config: Any = None, env: Mapping[str, str] | None = None, home: Path | None = None) -> str | None:
+    """The absolute path to the user's Codex CLI, or None. It looks; it never installs.
 
-    An explicit `codex_bin` / DRISHTI_CODEX_BIN must be an absolute path to
-    a trusted executable, and nothing else is tried. Otherwise the usual install
+    An explicit `codex_bin` / DRISHTI_CODEX_BIN must be an absolute path to a
+    trusted executable, and nothing else is tried. Otherwise the usual install
     folders come first, then absolute PATH folders (empty, relative and
     current-folder entries are skipped). Every candidate must pass
-    `trusted_executable`. Callers keep the returned path and use it for every
-    Codex command they run."""
+    `trusted_executable`, and callers keep the answer and use it for every Codex
+    command they run."""
     if ownership_issue():
         return None
-    env = os.environ if env is None else env
-    explicit = (getattr(config, "codex_bin", "") or env.get("DRISHTI_CODEX_BIN") or "").strip()
+    source: Mapping[str, str] = os.environ if env is None else env
+    explicit = (getattr(config, "codex_bin", "") or source.get("DRISHTI_CODEX_BIN") or "").strip()
     if explicit:
         p = os.path.expanduser(explicit)
         return trusted_executable(p) if os.path.isabs(p) else None
     seen: set[str] = set()
-    for folder in [*_candidate_dirs(home or Path.home()), *_path_dirs(env)]:
+    for folder in [*_candidate_dirs(home or Path.home()), *_path_dirs(source)]:
         if folder in seen or not _safe_owner(Path(folder)):
             continue
         seen.add(folder)
@@ -231,8 +535,8 @@ def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path
     return None
 
 
-# Environment the Codex CLI gets: what it needs to run and reach the network,
-# never the brain's API keys (OPENAI_API_KEY and friends) or anything else.
+# What the Codex CLI gets to run with: enough to start and reach the network,
+# never this brain's API keys or anything else.
 _ENV_KEEP = {
     "HOME",
     "USER",
@@ -256,12 +560,12 @@ _ENV_KEEP = {
 }
 
 
-def child_env(codex: str, env: dict[str, str] | None = None, home: Path | None = None) -> dict[str, str]:
+def child_env(codex: str, env: Mapping[str, str] | None = None, home: Path | None = None) -> dict[str, str]:
     """A trimmed environment for Codex. PATH holds only trusted folders: where
     `codex` was found, where it really lives (an npm install runs
     `#!/usr/bin/env node`), the usual install folders and the system ones."""
-    env = os.environ if env is None else env
-    out = {k: v for k, v in env.items() if k in _ENV_KEEP or k.startswith("LC_")}
+    source: Mapping[str, str] = os.environ if env is None else env
+    out = {k: v for k, v in source.items() if k in _ENV_KEEP or k.startswith("LC_")}
     folders = [
         os.path.dirname(codex),
         os.path.dirname(os.path.realpath(codex)),
@@ -276,9 +580,9 @@ def child_env(codex: str, env: dict[str, str] | None = None, home: Path | None =
     return out
 
 
-def _run(argv: list[str], timeout: float = 15) -> subprocess.CompletedProcess | None:
-    """Run a Codex CLI command: trimmed environment, home folder as the working
-    folder (no project config from wherever the brain was started)."""
+def _run(argv: list[str], timeout: float = 15) -> subprocess.CompletedProcess[str] | None:
+    """One Codex CLI command: trimmed environment, home folder as the working
+    folder (so no project config from wherever the brain was started)."""
     try:
         return subprocess.run(
             argv,
@@ -316,12 +620,12 @@ def available_features(codex: str, run: Callable[..., Any] = _run) -> set[str]:
     return {line.split()[0] for line in r.stdout.splitlines() if line.strip()}
 
 
-MCP_LIST_FAILED = "could not list Codex MCP servers, so Freefall cannot turn them off"
+MCP_LIST_FAILED = "could not list Codex MCP servers, so Drishti cannot turn them off"
 
 
 def mcp_server_names(codex: str, run: Callable[..., Any] = _run, flags: Sequence[str] = ()) -> list[str] | None:
-    """Names of every MCP server in the user's Codex config (only the names are
-    kept), or None when the list cannot be read completely. `flags` are the
+    """The name of every MCP server in the user's Codex config (only the names
+    are kept), or None when the list cannot be read in full. `flags` are the
     app-server's `--disable` flags: with plugins off, plugin servers are gone,
     and an override for a server Codex does not have makes it refuse to start."""
     r = run([codex, *flags, "mcp", "list", "--json"])
@@ -348,7 +652,7 @@ def launch_argv(codex: str, run: Callable[..., Any] = _run) -> list[str]:
     missing = [f for f in REQUIRED_DISABLED if f not in features]
     if missing:
         raise ProviderError(
-            f"this Codex CLI cannot turn off {', '.join(missing)}, so Freefall will not run it. "
+            f"this Codex CLI cannot turn off {', '.join(missing)}, so Drishti will not run it. "
             "Update Codex (`codex --version`) and try again."
         )
     flags = [x for f in DISABLE_FEATURES if f in features for x in ("--disable", f)]
@@ -359,7 +663,7 @@ def launch_argv(codex: str, run: Callable[..., Any] = _run) -> list[str]:
     for name in names:  # every server, also those already off: the override is what we can prove
         if not _BARE_KEY.match(name):
             raise ProviderError(
-                f"cannot turn off the Codex MCP server {name!r} for Freefall; rename or disable "
+                f"cannot turn off the Codex MCP server {name!r} for Drishti; rename or disable "
                 "it in ~/.codex/config.toml"
             )
         argv += ["-c", f"mcp_servers.{name}.enabled=false"]
@@ -377,8 +681,8 @@ def disabled_mcp_servers(argv: Sequence[str]) -> set[str]:
 
 async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
     """Ask the running app-server which MCP servers it has. Every one must be a
-    server Freefall turned off, with no tools. Anything else, or no answer,
-    stops the provider before any thread starts (fail closed)."""
+    server we turned off, with no tools. Anything else, or no answer, stops the
+    provider before a thread starts (fail closed)."""
     cursor = None
     for _ in range(50):
         params: dict[str, Any] = {"detail": "toolsAndAuthOnly"}
@@ -388,7 +692,7 @@ async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
             page = await client.request("mcpServerStatus/list", params, timeout=30)
         except ProviderError as exc:
             raise ProviderError(
-                f"could not confirm that Codex MCP servers are off ({exc}), so Freefall will not use this Codex"
+                f"could not confirm that Codex MCP servers are off ({exc}), so Drishti will not use this Codex"
             ) from exc
         data = page.get("data") if isinstance(page, dict) else None
         if not isinstance(data, list):
@@ -397,7 +701,7 @@ async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
             name = server.get("name") if isinstance(server, dict) else None
             if name not in disabled or server.get("tools"):
                 raise ProviderError(
-                    f"the Codex MCP server {name!r} is still on, so Freefall will not use this Codex. "
+                    f"the Codex MCP server {name!r} is still on, so Drishti will not use this Codex. "
                     "Disable it in ~/.codex/config.toml"
                 )
         cursor = page.get("nextCursor")
@@ -410,11 +714,11 @@ async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
 class Transport:
     """One JSON-RPC peer: newline-delimited JSON objects."""
 
-    async def send(self, msg: dict) -> None:
+    async def send(self, msg: dict[str, Any]) -> None:
         raise NotImplementedError
 
-    async def recv(self) -> dict | None:
-        """Next message, or None when the peer is gone."""
+    async def recv(self) -> dict[str, Any] | None:
+        """The next message, or None when the peer is gone."""
         raise NotImplementedError
 
     async def close(self) -> None:
@@ -444,7 +748,7 @@ class ProcessTransport(Transport):
         self.env = child_env(argv[0]) if env is None else env
         self.proc: asyncio.subprocess.Process | None = None
         self._err: deque[str] = deque(maxlen=20)
-        self._err_task: asyncio.Task | None = None
+        self._err_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         try:
@@ -470,7 +774,7 @@ class ProcessTransport(Transport):
     def stderr_tail(self) -> str:
         return " | ".join(list(self._err)[-3:])[-400:]
 
-    async def send(self, msg: dict) -> None:
+    async def send(self, msg: dict[str, Any]) -> None:
         if not self.proc or not self.proc.stdin or self.proc.stdin.is_closing():
             raise ProviderError("the Codex CLI is not running")
         self.proc.stdin.write((json.dumps(msg, separators=(",", ":")) + "\n").encode())
@@ -479,7 +783,7 @@ class ProcessTransport(Transport):
         except (BrokenPipeError, ConnectionResetError) as exc:
             raise ProviderError("the Codex CLI closed its input") from exc
 
-    async def recv(self) -> dict | None:
+    async def recv(self) -> dict[str, Any] | None:
         assert self.proc and self.proc.stdout
         while True:
             try:
@@ -517,17 +821,17 @@ class ProcessTransport(Transport):
 
 # ------------------------------------------------------------------ JSON-RPC client
 class CodexClient:
-    """JSON-RPC client for `codex app-server`. Routes server requests and
-    notifications to the thread they belong to."""
+    """The JSON-RPC client for `codex app-server`. Server requests and notices
+    are routed to the thread they belong to."""
 
     def __init__(self, transport: Transport):
         self.t = transport
         self._next = 0
-        self._pending: dict[Any, asyncio.Future] = {}
-        self._threads: dict[str, asyncio.Queue] = {}
-        self._reader: asyncio.Task | None = None
+        self._pending: dict[Any, "asyncio.Future[Any]"] = {}
+        self._threads: dict[str, "asyncio.Queue[dict[str, Any] | None]"] = {}
+        self._reader: asyncio.Task[None] | None = None
         self.closed = False
-        self.account: dict | None = None
+        self.account: dict[str, Any] | None = None
         self.loop = asyncio.get_running_loop()
 
     async def start(self) -> None:
@@ -535,7 +839,7 @@ class CodexClient:
         await self.request(
             "initialize",
             {
-                "clientInfo": {"name": "freefall", "title": "Freefall", "version": __version__},
+                "clientInfo": {"name": "drishti", "title": "Drishti", "version": __version__},
                 "capabilities": {"experimentalApi": True},  # needed for dynamicTools
             },
             timeout=30,
@@ -552,7 +856,7 @@ class CodexClient:
                     q = self._threads.get(tid) if tid else None
                     if q is not None:
                         q.put_nowait(msg)
-                    elif "id" in msg:  # a server request for no thread we run: refuse it
+                    elif "id" in msg:  # a server request for a thread we do not run: refuse it
                         await self._refuse(msg)
                 elif "id" in msg:
                     fut = self._pending.pop(msg["id"], None)
@@ -572,10 +876,10 @@ class CodexClient:
             for q in self._threads.values():
                 q.put_nowait(None)
 
-    async def _refuse(self, msg: dict) -> None:
-        await self.reply(msg, error={"code": -32601, "message": "not supported by Freefall"})
+    async def _refuse(self, msg: dict[str, Any]) -> None:
+        await self.reply(msg, error={"code": -32601, "message": "not supported by Drishti"})
 
-    async def request(self, method: str, params: dict, timeout: float = 60) -> Any:
+    async def request(self, method: str, params: dict[str, Any], timeout: float = 60) -> Any:
         if self.closed:
             raise ProviderError("the Codex CLI is not running")
         self._next += 1
@@ -593,7 +897,7 @@ class CodexClient:
             raise ProviderError(f"Codex {method} failed: {str(err.get('message') or 'error')[:200]}")
         return msg.get("result")
 
-    async def reply(self, request: dict, result: Any = None, error: dict | None = None) -> None:
+    async def reply(self, request: dict[str, Any], result: Any = None, error: dict[str, Any] | None = None) -> None:
         body: dict[str, Any] = {"id": request["id"]}
         body.update({"error": error} if error is not None else {"result": result})
         try:
@@ -601,8 +905,8 @@ class CodexClient:
         except ProviderError:
             pass
 
-    def subscribe(self, thread_id: str) -> asyncio.Queue:
-        q: asyncio.Queue = asyncio.Queue()
+    def subscribe(self, thread_id: str) -> "asyncio.Queue[dict[str, Any] | None]":
+        q: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._threads[thread_id] = q
         if self.closed:
             q.put_nowait(None)
@@ -626,6 +930,7 @@ _LOCKS: dict[tuple[str, ...], tuple[asyncio.AbstractEventLoop, asyncio.Lock]] = 
 async def shared_client(
     argv: list[str], cwd: str | None, transport_factory: Callable[[list[str], str | None], Transport] | None = None
 ) -> CodexClient:
+    """The one client for this command line on this loop, started if it is not up."""
     loop = asyncio.get_running_loop()
     key = tuple(argv)
     if key not in _LOCKS or _LOCKS[key][0] is not loop:
@@ -678,7 +983,7 @@ def split_lines(raw: Any) -> list[str]:
     return out[:MAX_LINES_PER_CALL]
 
 
-def build_input(messages: Sequence[Message], images: Sequence[Frame]) -> tuple[str, list[dict]]:
+def build_input(messages: Sequence[Message], images: Sequence[Frame]) -> tuple[str, list[dict[str, Any]]]:
     """(instructions, turn input). Images go inline as data URLs, never to disk."""
     system = "\n\n".join(m.content for m in messages if m.role == "system" and m.content)
     convo = [m for m in messages if m.role != "system" and m.content]
@@ -686,7 +991,7 @@ def build_input(messages: Sequence[Message], images: Sequence[Frame]) -> tuple[s
         text = convo[0].content
     else:
         text = "\n\n".join(f"[{m.role}]\n{m.content}" for m in convo)
-    items: list[dict] = [{"type": "image", "url": f.data_url()} for f in images]
+    items: list[dict[str, Any]] = [{"type": "image", "url": f.data_url()} for f in images]
     items.append(
         {"type": "text", "text": text or "Look at the screen and choose the next commands.", "text_elements": []}
     )
@@ -738,12 +1043,12 @@ class ChatGPTProvider:
         return client
 
     async def warm(self) -> None:
-        """Start the shared app-server now (no thread, no turn, nothing sent
-        about the screen), so the first request does not wait for it. A
-        failure here changes nothing: the first request reports it as before."""
+        """Start the shared app-server now (no thread, no turn, nothing sent about
+        the screen), so the first request does not wait for it. A failure here
+        changes nothing: the first request reports it as before."""
         await self._client()
 
-    def _thread_params(self, instructions: str) -> dict:
+    def _thread_params(self, instructions: str) -> dict[str, Any]:
         p: dict[str, Any] = {
             "baseInstructions": instructions,
             "sandbox": "read-only",
@@ -751,7 +1056,7 @@ class ChatGPTProvider:
             "ephemeral": True,
             "dynamicTools": [TOOL_SPEC],
             "config": {"web_search": "disabled"},
-            "serviceName": "freefall",
+            "serviceName": "drishti",
         }
         if self.workdir:
             p["cwd"] = self.workdir
@@ -811,7 +1116,7 @@ class ChatGPTProvider:
                                 "contentItems": [
                                     {
                                         "type": "inputText",
-                                        "text": f"Freefall received {len(lines)} line(s). Each one goes through its safety "
+                                        "text": f"Drishti received {len(lines)} line(s). Each one goes through its safety "
                                         "gate; you will see the result in the next screenshot. End your turn now.",
                                     }
                                 ],
@@ -824,14 +1129,14 @@ class ChatGPTProvider:
                         continue
                     await self._deny(client, msg)
                     raise ProviderError(
-                        f"Codex asked for {method or 'a tool'}, which Freefall does not allow; the step was stopped"
+                        f"Codex asked for {method or 'a tool'}, which Drishti does not allow; the step was stopped"
                     )
                 if method == "item/started":
                     kind = (params.get("item") or {}).get("type")
                     tool = (params.get("item") or {}).get("tool")
                     if kind not in ALLOWED_ITEMS or (kind == "dynamicToolCall" and tool != TOOL_NAME):
                         raise ProviderError(
-                            f"Codex started a {kind} step, which Freefall does not allow; the step was stopped"
+                            f"Codex started a {kind} step, which Drishti does not allow; the step was stopped"
                         )
                 elif method == "item/agentMessage/delta":
                     text.append(str(params.get("delta") or ""))
@@ -871,18 +1176,18 @@ class ChatGPTProvider:
             self.timing.mark_done()
 
     @staticmethod
-    async def _deny(client: CodexClient, msg: dict) -> None:
+    async def _deny(client: CodexClient, msg: dict[str, Any]) -> None:
         method = msg.get("method")
         if method in _V2_APPROVALS:
             await client.reply(msg, {"decision": "cancel"})
         elif method in _V1_APPROVALS:
             await client.reply(msg, {"decision": "abort"})
         else:
-            await client.reply(msg, error={"code": -32601, "message": "not supported by Freefall"})
+            await client.reply(msg, error={"code": -32601, "message": "not supported by Drishti"})
 
 
 def create(model: str, config: Any) -> ChatGPTProvider:
-    data_dir = Path(getattr(config, "data_dir", "") or Path.home() / ".freefall").expanduser()
+    data_dir = Path(getattr(config, "data_dir", "") or Path.home() / ".drishti").expanduser()
     return ChatGPTProvider(
         model,
         codex_bin=find_codex(config),

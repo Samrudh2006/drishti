@@ -169,7 +169,7 @@ def _perm_checks() -> list[tuple[str, str, str]]:
 
 
 def _ping_specs(cfg: Config) -> list[str]:
-    from .providers import VENDORS
+    from drishti.engine.provider import VENDORS
 
     # Match adapters, not keys: Gemini Live shares a key with the text adapter.
     selected, _ = split_spec(cfg.provider)
@@ -181,8 +181,8 @@ def _ping_specs(cfg: Config) -> list[str]:
 
 
 async def _ping(spec: str, cfg: Config) -> tuple[bool, str]:
-    from .providers import get_provider
-    from .providers.base import Message
+    from drishti.engine.provider import get_provider
+    from drishti.engine.provider.base import Message
 
     try:
         p = get_provider(spec, cfg)
@@ -555,7 +555,7 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
     """(status line, fix or None) for "Use my ChatGPT plan". Runs only
     `codex login status` and reports its category: never a token, never the
     CLI's own output, and Codex's credential files are never opened."""
-    from .providers import chatgpt
+    from drishti.engine.provider import chatgpt
 
     codex = (find or chatgpt.find_codex)(cfg)
     selected = split_spec(cfg.provider)[0] in ("chatgpt", "codex")
@@ -712,8 +712,8 @@ async def _run_async(args, cfg: Config) -> int:
     from .capture.ring import FrameRing
     from .clock import SessionClock
     from .decide import get_decider
-    from .providers import get_provider
-    from .providers._http import aclose_all
+    from drishti.engine.provider import get_provider
+    from drishti.engine.provider._http import aclose_all
     from .safety import KillSwitch, SafetyGate, terminal_confirm
     from .tasks import TaskStore
     from .telemetry import Telemetry

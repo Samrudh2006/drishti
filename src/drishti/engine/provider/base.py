@@ -1,19 +1,19 @@
-"""Provider contract shared by every model adapter.
+"""The contract every adapter keeps.
 
-A provider streams plain text. The brain parses complete command lines out of
-that text while the model is still writing, so adapters must yield text
-deltas as soon as they arrive and never buffer the whole reply.
+A provider streams plain text and nothing else. The brain parses command lines
+out of that text while the model is still writing, so an adapter that buffers a
+reply looks exactly like a model that has stalled.
 
-Adapter conventions (all providers, including the OpenAI ones):
+Conventions, for every adapter here including the OpenAI-shaped ones:
 
-- Module exposes `create(model: str, config) -> Provider`. `config` is an
-  `vendored.config.Config`; use `config.api_key(vendor)` and
-  `config.base_url(vendor)` instead of reading env vars directly.
-- Set `self.timing` (a `StreamTiming`) at the start of every `stream()` call so
-  the brain can split transport time from inference time. Optional: the brain
-  falls back to first-token time if it is missing.
+- A module exposes `create(model, config) -> provider`. `config` owns the
+  secrets and the URLs (`config.api_key(vendor)`, `config.base_url(vendor)`);
+  an adapter never reads an environment variable for a key.
+- Set `self.timing` at the start of every `stream()` call, so the brain can
+  tell transport time from inference time.
 - Use httpx directly. No vendor SDKs.
-- Never log or raise with the API key in the message.
+- Never put a key in a message. `ProviderError` scrubs one as a backstop, but
+  the adapter is what should have kept it out.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Protocol, Sequence, runtime_checkable
 
-from ..types import Frame, Message, ToolSpec
+from vendored.types import Frame, Message, ToolSpec
 
 __all__ = [
     "Frame",
@@ -35,12 +35,10 @@ __all__ = [
 
 
 class ProviderError(RuntimeError):
-    """Raised for HTTP or protocol errors. The message is scrubbed of
-    configured keys and token shapes (`vendored.redact`) as a backstop;
-    adapters should still never put a key in it."""
+    """An HTTP or protocol error, with every configured key scrubbed out."""
 
     def __init__(self, *args: object) -> None:
-        from ..redact import redact
+        from vendored.redact import redact
 
         super().__init__(*(redact(a) if isinstance(a, str) else a for a in args))
 
@@ -82,5 +80,5 @@ class Provider(Protocol):
         tools: Sequence[ToolSpec] = (),
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
-        """Yield text deltas. Implemented as `async def ... yield`."""
+        """Yield text deltas, as `async def ... yield`."""
         ...
