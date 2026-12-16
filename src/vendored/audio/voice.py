@@ -18,7 +18,7 @@ from typing import AsyncIterator, Awaitable, Callable
 
 from ..decide import base as dq
 from ..decide.base import Decider
-from .stt import STT
+from drishti.audio.stt import STT
 from .utterance import clean_transcript
 from .vad import EnergyVAD
 

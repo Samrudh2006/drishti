@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-STT = os.environ.get("DRISHTI_STT_MODULE", "vendored.audio.stt")
+STT = os.environ.get("DRISHTI_STT_MODULE", "drishti.audio.stt")
 
 
 def stt() -> Any:

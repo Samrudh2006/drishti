@@ -1,4 +1,7 @@
-"""Pluggable speech-to-text. Specs:
+"""Pluggable speech-to-text, ours: the spec picks the backend, and the
+loopback and key checks are here.
+
+Ported from the vendored audio package. Specs:
 
   openai:<model>          OpenAI /v1/audio/transcriptions (e.g. gpt-4o-mini-transcribe)
   groq:<model>            any OpenAI-compatible transcription endpoint via base_urls
@@ -26,13 +29,25 @@ import math
 import re
 import time
 import wave
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 import httpx
 
 from drishti.config import Config, split_spec
 from drishti.engine.provider._http import _safe_error_text, client
-from .local_speech import LocalTranscription, is_local
+
+
+def _local_speech() -> Any:
+    """The speech models this machine can run itself, still vendored for now.
+
+    Imported when it is asked for, not at the top: the vendored package imports
+    this module back, and a top-level import of it would be a cycle. This moves
+    when local_speech.py is ported.
+    """
+    from vendored.audio import local_speech
+
+    return local_speech
+
 
 LOCAL_VENDOR = "whisper-local"
 LOCAL_RATE = 16000  # what Whisper models take; resampling here keeps the server simple
@@ -210,9 +225,12 @@ class GeminiTranscription:
             "generationConfig": {"temperature": 0.0, "maxOutputTokens": 256},
         }
         t0 = time.perf_counter()
+        headers = {"content-type": "application/json"}
+        if self._key:
+            headers["x-goog-api-key"] = self._key
         resp = await client(self.base_url).post(
             f"{self.base_url}/models/{self.model}:generateContent",
-            headers={"x-goog-api-key": self._key, "content-type": "application/json"},
+            headers=headers,
             json=payload,
             timeout=httpx.Timeout(30.0),
         )
@@ -276,7 +294,8 @@ class LocalWhisper(OpenAITranscription):
         )
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
-        from .sources import resample
+        # sources.py has not been ported yet; this line moves with it.
+        from vendored.audio.sources import resample
 
         t0 = time.perf_counter()
         data = self.form()
@@ -392,7 +411,7 @@ def voice_stays_local(config: Config) -> bool:
     """True when speech-to-text is the loopback Whisper server or a speech
     model the brain runs itself ("Voice stays on this Mac"). Live mode, which
     streams the mic to its model, is refused then."""
-    return split_spec(config.stt)[0] == LOCAL_VENDOR or is_local(config.stt)
+    return split_spec(config.stt)[0] == LOCAL_VENDOR or bool(_local_speech().is_local(config.stt))
 
 
 def make_stt(spec: str, config: Config) -> STT:
@@ -413,8 +432,8 @@ def make_stt(spec: str, config: Config) -> STT:
         )
     if vendor == "deepseek":
         return DeepSeekTranscription(config.api_key("deepseek"), config.base_url("deepseek"))
-    if is_local(spec):
-        return LocalTranscription(spec, normalize_language(language))
+    if _local_speech().is_local(spec):
+        return cast(STT, _local_speech().LocalTranscription(spec, normalize_language(language)))
     if vendor == "gemini":
         return GeminiTranscription(model, config.api_key("gemini"), config.base_url("gemini"), language)
     raise ValueError(f"unknown STT {spec!r}")

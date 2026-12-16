@@ -244,7 +244,7 @@ Your own drawings (orange outlines, arrows, numbered badges, labels and cards wi
 def _language_hint(language: str) -> str:
     if not language:
         return ""
-    from vendored.audio.stt import language_name
+    from drishti.audio.stt import language_name
 
     return LANGUAGE_PROMPT.format(name=language_name(language))
 

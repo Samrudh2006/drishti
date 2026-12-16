@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from vendored.audio.stt import make_stt
+from drishti.audio.stt import make_stt
 from drishti.config import Config
 
 SPEC = "openai:gpt-4o-mini-transcribe"
