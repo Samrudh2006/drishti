@@ -25,6 +25,7 @@ Working means the capability is implemented and the test in the evidence column 
 | File building: pptx, docx, png, gif, md, txt, csv; mp4 through ffmpeg | working | `tests/test_deliver.py` |
 | Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `elements`, `capture-probe` | working | `tests/test_cli.py` |
 | Speech backends behind one interface: whisper, sherpa, command | working | `tests/test_pluggable.py` |
+| Streaming speech: voice activity with an adaptive noise floor, pre-roll, hangover, partial and final transcripts | working | `tests/test_voice_stream.py`, on synthesised audio |
 | Free-model list, with paid models refused | working | `tests/test_free_models.py` |
 | Skills: folder format, loader, matcher, fixed steps | working | `tests/test_skills.py` |
 | Record and replay: recording format, replay engine, asking at a gap | working | `tests/test_record.py` |
@@ -42,10 +43,10 @@ Working means the capability is implemented and the test in the evidence column 
 | A real UI Automation read of a live window | written but unexecuted on Windows | none; needs a Windows desktop |
 | Structure layer: app HTTP surface, DOM over CDP, pixel fallback | planned | none |
 | Recorder: input hook plus selector resolution | planned | none |
-| Streaming speech recognition | planned | none |
+| A real microphone and a real speech model behind the streaming path | written but unexecuted | none; the detector and the plumbing are tested on synthetic audio |
 | Telugu speech recognition | planned | none |
 
-The recorder, the selectors and replay against a live window have never run. The three Windows capture calls have never run on a live desktop either: the rungs are exercised here against fake DLLs, and the windows CI job is the first real run. Telugu on its own is not recognised by the whisper backend as shipped: with `small`, English comes out exact, Hindi comes out correct in Devanagari, Tenglish keeps the English words and the intent, and Telugu alone fails. Your own model behind the `command` backend is the answer for Telugu.
+The recorder, the selectors and replay against a live window have never run. The streaming path is tested on synthesised audio with an injected transcription function; a real microphone and a real model behind it are the only unproven part. The three Windows capture calls have never run on a live desktop either: the rungs are exercised here against fake DLLs, and the windows CI job is the first real run. Telugu on its own is not recognised by the whisper backend as shipped: with `small`, English comes out exact, Hindi comes out correct in Devanagari, Tenglish keeps the English words and the intent, and Telugu alone fails. Your own model behind the `command` backend is the answer for Telugu.
 
 ## Install
 
