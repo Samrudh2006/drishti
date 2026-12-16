@@ -19,7 +19,7 @@ to replace it feature by feature while the product keeps working.
 
 ## Where it stands
 
-Counted on 2026-12-16: **10,682 lines ours, 32,789 vendored, 24.6% ours.** The
+Counted on 2026-12-17: **24,205 lines ours, 25,204 vendored, 49.0% ours.** The
 denominator is the upstream Python brain plus its Rust clients, because both have to be
 replaced before the engine is ours.
 
