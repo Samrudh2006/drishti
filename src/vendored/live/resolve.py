@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from drishti.engine.commands import POINTER, Command, parse_line
-from ..elements import ElementStore, ElementTable
+from drishti.elements import ElementStore, ElementTable
 from ..providers.base import Message
 from drishti.engine.types import Frame
 

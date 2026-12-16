@@ -32,8 +32,8 @@ from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from drishti.decide import Question, get_decider
 from drishti.engine.provider import get_provider
 from drishti.redact import error_text, redact
-from vendored.tasks.routines import Recording
-from vendored.elements import ElementStore
+from drishti.engine.routines import Recording
+from drishti.elements import ElementStore
 from drishti.engine.types import Frame
 from drishti.server.dispatch import DryRunOnly, MissingKey, scripted
 from drishti.server import routines

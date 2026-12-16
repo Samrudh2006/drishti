@@ -23,7 +23,7 @@ from drishti.engine.commands import (
     describe_command,
     parse_line,
 )
-from vendored.elements import _clean_text
+from drishti.elements import _clean_text
 from drishti.engine.safety import MODIFIER_KEYS, SafetyGate
 from vendored.tasks.routines import Recording
 

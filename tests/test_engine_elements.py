@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-ELEMENTS = os.environ.get("DRISHTI_ELEMENTS_MODULE", "vendored.elements")
+ELEMENTS = os.environ.get("DRISHTI_ELEMENTS_MODULE", "drishti.elements")
 
 
 def mod() -> Any:
