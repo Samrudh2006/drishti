@@ -301,21 +301,28 @@ def test_a_window_in_front_keeps_a_document_shaped_request_on_the_screen(monkeyp
     assert asyncio.run(built.direct_artifact("type release notes, first draft")) is None
 
 
-def test_with_no_window_reported_the_artifact_route_is_consulted(monkeypatch) -> None:
-    """Nothing in front means the words decide, so the file builder is asked."""
+def test_with_no_window_reported_a_type_request_never_reaches_the_file_builder(monkeypatch) -> None:
+    """The verb decides the lane, window or no window.
+
+    "type release notes, first draft" reads like a document to write, but its verb is
+    `type`, which goes to the screen. With nothing in front there is no window to type
+    into, and the person is told exactly that - the file builder is never asked to
+    turn it into a document instead. An earlier version of this test asserted the
+    opposite, from before the verb decided the lane.
+    """
     from drishti import deliver
 
     asked: list[str] = []
 
     def route(task: str) -> str:
         asked.append(task)
-        return "screen"  # decline quickly: this test is about being asked at all
+        return "artifact"
 
     monkeypatch.setattr(deliver, "route", route)
     built, _sink = brain([["say done"]], FakeSession(frontmost=None))
     assert built.frontmost_app() is None
     assert asyncio.run(built.direct_artifact("type release notes, first draft")) is None
-    assert asked == ["type release notes, first draft"]
+    assert asked == []
 
 
 def test_the_focused_element_the_client_reported_reaches_the_gate() -> None:
