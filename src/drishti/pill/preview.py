@@ -15,21 +15,23 @@ from PIL import Image, ImageDraw
 
 from .draw import font, render_mark, render_scaled
 from .mark import MarkState
+from .palette import CREAM, INK, MARIGOLD, SHADOW, rgba
 from .model import PillModel
 from .theme import PillTheme
 
 CANVAS = (1500, 1560)
-BACKGROUND_TOP = (28, 34, 48, 255)
-BACKGROUND_BOTTOM = (12, 14, 20, 255)
-CAPTION = (168, 178, 194, 255)
-TITLE = (244, 246, 250, 255)
-NOTE = (150, 160, 176, 255)
-ACCENT = (94, 208, 154, 255)
+# The desktop behind the pills: ink over black, so the gradient is still brand.
+BACKGROUND_TOP = rgba(INK, 255)
+BACKGROUND_BOTTOM = rgba(INK, 120)
+CAPTION = rgba(CREAM, 170)
+TITLE = rgba(CREAM, 255)
+NOTE = rgba(CREAM, 150)
+ACCENT = rgba(MARIGOLD, 255)
 
 
 def _desktop(width: int, height: int) -> Image.Image:
     """A quiet simulated desktop: a gradient, and two soft window shapes behind."""
-    canvas = Image.new("RGBA", (width, height), BACKGROUND_TOP)
+    canvas = Image.new("RGBA", (width, height), (*SHADOW, 255))
     draw = ImageDraw.Draw(canvas)
     for y in range(height):
         blend = y / max(1, height - 1)
@@ -42,8 +44,8 @@ def _desktop(width: int, height: int) -> Image.Image:
                 255,
             ),
         )
-    draw.rounded_rectangle((90, 560, 760, 960), radius=18, fill=(38, 44, 58, 255))
-    draw.rounded_rectangle((820, 600, 1410, 940), radius=18, fill=(46, 52, 66, 255))
+    draw.rounded_rectangle((90, 560, 760, 960), radius=18, fill=rgba(INK, 220))
+    draw.rounded_rectangle((820, 600, 1410, 940), radius=18, fill=rgba(INK, 190))
     return canvas
 
 
@@ -143,7 +145,7 @@ def build_preview(scale: float = 1.5) -> Image.Image:
     mark_x = 420
     for name, note, state in marks:
         tile = render_mark(state, PillTheme().scaled(1.0), size=88)
-        draw.rounded_rectangle((mark_x - 6, mark_y - 6, mark_x + 94, mark_y + 94), radius=14, fill=(20, 24, 32, 210))
+        draw.rounded_rectangle((mark_x - 6, mark_y - 6, mark_x + 94, mark_y + 94), radius=14, fill=rgba(INK, 235))
         canvas.alpha_composite(tile, (mark_x, mark_y))
         draw.text((mark_x, mark_y + 100), name, font=caption_font, fill=TITLE)
         draw.text((mark_x, mark_y + 122), note, font=detail_font, fill=CAPTION)

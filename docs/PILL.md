@@ -39,6 +39,30 @@ Every one of those is a pure function of `(phase, elapsed, cursor)` in
 asserted to be identical at t=0 and t=9, thinking is asserted to sweep at a
 constant radius, and a blink is asserted to shut the lens and then reopen it.
 
+## Colour
+
+Every colour comes from the brand sheet through `pill/palette.py`: ink `#151B2B`
+(the pill body), cream `#FBF1DE` (text and the marks that must stay legible),
+marigold `#E9A13B` (the live listening state), kumkum `#C2402E` (error) and leaf
+`#1E5B45` (the pupil's fill). Nothing is picked by eye, and a test walks every
+colour field on the theme and every constant in the preview and fails if one is
+not in the palette.
+
+Two of those choices are measured rather than felt, against the ink body:
+
+| Colour | Contrast on ink |
+|---|---|
+| cream | 15.32:1 |
+| marigold | 7.87:1 |
+| kumkum | 3.32:1 |
+| leaf | 2.16:1 |
+
+So the listening waveform and the listening mark are **marigold**, not leaf: a
+3 px bar at 2.16:1 is not readable, and the waveform is information, not
+decoration. Leaf keeps the pupil, where a cream lens bounds it and leaf against
+cream is 7.10:1. Thinking and the acting blink are cream, and error is kumkum.
+A test asserts the ratios, so a later "nicer green" cannot quietly come back.
+
 ## The window
 
 `pill/win.py` is a layered window with four properties, each a style rather than a

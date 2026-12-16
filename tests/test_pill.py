@@ -380,3 +380,72 @@ def test_the_preview_shows_every_state() -> None:
     captions = [caption for caption, _, _ in preview.state_models()]
     assert len(captions) == 6
     assert captions[0].startswith("1") and captions[-1].startswith("6")
+
+
+# --- the brand palette --------------------------------------------------------
+
+
+def test_every_colour_the_widget_draws_comes_from_the_brand_palette() -> None:
+    """The check that stops a colour being picked by eye and drifting."""
+    import dataclasses
+
+    from drishti.pill import palette
+
+    allowed = palette.palette_rgbs() | {palette.SHADOW}
+    theme = PillTheme()
+    for field_info in dataclasses.fields(PillTheme):
+        value = getattr(theme, field_info.name)
+        if isinstance(value, tuple) and len(value) in (3, 4) and all(isinstance(v, int) for v in value):
+            assert tuple(value[:3]) in allowed, f"{field_info.name} is {value[:3]}, which is not in the palette"
+
+
+def test_the_preview_uses_only_the_brand_palette_too() -> None:
+    from drishti.pill import palette, preview
+
+    allowed = palette.palette_rgbs() | {palette.SHADOW}
+    for name in ("BACKGROUND_TOP", "BACKGROUND_BOTTOM", "CAPTION", "TITLE", "NOTE", "ACCENT"):
+        value = getattr(preview, name)
+        assert tuple(value[:3]) in allowed, f"{name} is {value[:3]}, which is not in the palette"
+
+
+def test_the_palette_is_exactly_the_five_brand_colours() -> None:
+    from drishti.pill import palette
+
+    assert palette.PALETTE == {
+        "ink": "#151B2B",
+        "cream": "#FBF1DE",
+        "marigold": "#E9A13B",
+        "kumkum": "#C2402E",
+        "leaf": "#1E5B45",
+    }
+
+
+def test_colours_that_carry_information_are_legible_on_the_pill() -> None:
+    from drishti.pill import palette
+
+    ink = palette.rgb(palette.INK)
+    theme = PillTheme()
+    for name in ("text", "confirm", "wave_colour", "mark_lens", "icon_body", "stop_colour", "step_done"):
+        ratio = palette.contrast(getattr(theme, name)[:3], ink)
+        assert ratio >= 3.0, f"{name} is {ratio:.2f}:1 against the pill"
+
+
+def test_listening_is_marigold_because_leaf_is_too_dark_on_ink() -> None:
+    from drishti.pill import palette
+
+    ink = palette.rgb(palette.INK)
+    assert palette.contrast(palette.rgb(palette.LEAF), ink) < 3.0
+    assert palette.contrast(palette.rgb(palette.MARIGOLD), ink) >= 7.0
+    assert PillTheme().wave_colour[:3] == palette.rgb(palette.MARIGOLD)
+
+
+def test_error_is_kumkum_and_thinking_and_blink_are_cream() -> None:
+    from drishti.pill import palette
+
+    theme = PillTheme()
+    assert theme.mark_error[:3] == palette.rgb(palette.KUMKUM)
+    assert theme.mark_acting[:3] == palette.rgb(palette.CREAM)
+    error = mark.MarkState("error")
+    assert mark.mark_tint(error, theme) == theme.mark_error
+    thinking = mark.MarkState("thinking", t=0.2)
+    assert mark.mark_tint(thinking, theme) == theme.mark_lens

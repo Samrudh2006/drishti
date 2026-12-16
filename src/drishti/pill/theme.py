@@ -16,13 +16,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .model import PillModel
 
-# Colours are RGBA. The pill is dark and translucent over whatever is behind it.
-INK = (242, 244, 247, 255)
-DIM = (150, 158, 170, 255)
-ACCENT = (94, 208, 154, 255)  # listening: a live green, not a brand colour
-WARN = (232, 176, 84, 255)
-BAD = (226, 110, 110, 255)
-STEP_DONE = (120, 200, 160, 255)
+# Every colour below is a brand colour with an alpha, or a shadow. Nothing is
+# picked by eye: `pill/palette.py` is the only source, and a test asserts it.
+from .palette import CREAM, INK, KUMKUM, LEAF, MARIGOLD, rgba
+
+INK_RGBA = rgba(INK, 255)
+CREAM_RGBA = rgba(CREAM, 255)
+MARIGOLD_RGBA = rgba(MARIGOLD, 255)
+KUMKUM_RGBA = rgba(KUMKUM, 255)
+LEAF_RGBA = rgba(LEAF, 255)
+DIM = rgba(CREAM, 150)
 
 
 @dataclass(frozen=True)
@@ -34,18 +37,21 @@ class PillTheme:
     height: int = 64
     radius: int = 26
     padding_x: int = 18
-    background: tuple[int, int, int, int] = (22, 24, 28, 226)
-    border: tuple[int, int, int, int] = (255, 255, 255, 26)
+    background: tuple[int, int, int, int] = rgba(INK, 226)
+    border: tuple[int, int, int, int] = rgba(CREAM, 30)
     shadow: tuple[int, int, int, int] = (0, 0, 0, 90)
 
     # The living mark: an eye whose lens is the pupil. Every number the mark
     # uses lives here, so the widget and the preview cannot drift apart.
     mark_size: int = 26
-    mark_lens: tuple[int, int, int, int] = INK
-    mark_acting: tuple[int, int, int, int] = (206, 220, 240, 255)
-    mark_error: tuple[int, int, int, int] = (226, 110, 110, 255)
-    pupil_fill: tuple[int, int, int, int] = (20, 22, 26, 255)
-    pupil_ring: tuple[int, int, int, int] = ACCENT
+    mark_lens: tuple[int, int, int, int] = CREAM_RGBA
+    mark_acting: tuple[int, int, int, int] = CREAM_RGBA
+    mark_error: tuple[int, int, int, int] = KUMKUM_RGBA
+    # The pupil is leaf, inside a lens drawn in cream: leaf on ink measures 2.16:1,
+    # which is too dark to carry a 3 px bar, but the cream lens bounds it, and
+    # leaf against cream is 7.10:1.
+    pupil_fill: tuple[int, int, int, int] = LEAF_RGBA
+    pupil_ring: tuple[int, int, int, int] = MARIGOLD_RGBA
     pupil_radius: float = 0.26
     pupil_error: float = 0.62
     lens_listening: float = 1.12
@@ -57,8 +63,8 @@ class PillTheme:
 
     # The microphone mark, drawn as shapes so there is no image asset to ship.
     icon_size: int = 22
-    icon_body: tuple[int, int, int, int] = INK
-    icon_muted: tuple[int, int, int, int] = BAD
+    icon_body: tuple[int, int, int, int] = CREAM_RGBA
+    icon_muted: tuple[int, int, int, int] = KUMKUM_RGBA
 
     # The live waveform: one bar per level sample, drawn from real microphone RMS.
     wave_bars: int = 28
@@ -66,21 +72,26 @@ class PillTheme:
     wave_gap: int = 3
     wave_min: int = 3
     wave_max: int = 26
-    wave_colour: tuple[int, int, int, int] = ACCENT
-    wave_idle_colour: tuple[int, int, int, int] = (92, 98, 108, 255)
+    # Listening is marigold, not leaf: leaf against ink measures 2.16:1 and the
+    # waveform is information, so it has to be readable at 3 px.
+    wave_colour: tuple[int, int, int, int] = MARIGOLD_RGBA
+    wave_idle_colour: tuple[int, int, int, int] = rgba(CREAM, 110)
 
     # Text.
     font_family: str = "Segoe UI"
     font_size: int = 15
     font_small: int = 13
-    text: tuple[int, int, int, int] = INK
+    text: tuple[int, int, int, int] = CREAM_RGBA
     text_dim: tuple[int, int, int, int] = DIM
-    confirm: tuple[int, int, int, int] = (255, 255, 255, 255)
+    confirm: tuple[int, int, int, int] = CREAM_RGBA
+    step_done: tuple[int, int, int, int] = CREAM_RGBA
+    step_running: tuple[int, int, int, int] = MARIGOLD_RGBA
+    step_pending: tuple[int, int, int, int] = rgba(CREAM, 140)
 
     # The stop control, at the right end of the pill once a plan is running.
     stop_size: int = 22
-    stop_colour: tuple[int, int, int, int] = (232, 232, 236, 255)
-    stop_hover: tuple[int, int, int, int] = BAD
+    stop_colour: tuple[int, int, int, int] = CREAM_RGBA
+    stop_hover: tuple[int, int, int, int] = KUMKUM_RGBA
 
     # Placement: bottom centre, this far above the bottom edge.
     margin_bottom: int = 72

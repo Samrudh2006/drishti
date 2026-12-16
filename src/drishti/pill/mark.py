@@ -88,6 +88,8 @@ def mark_tint(state: MarkState, theme: PillTheme) -> tuple[int, int, int, int]:
         return theme.mark_error
     if state.phase == "acting":
         return theme.mark_acting
+    if state.phase == "listening":
+        return theme.wave_colour  # marigold: the live state, in the brand's live colour
     return theme.mark_lens
 
 

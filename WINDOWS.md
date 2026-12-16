@@ -20,6 +20,8 @@ multilingual speech support, downloads the official Windows client MSI
 one before installing**, and runs `drishti doctor` at the end. No Rust toolchain
 is needed.
 
+The client binary is unsigned and comes from another project's release page, so Windows may show a SmartScreen warning; `install.bat` pins its SHA-256, so only that exact build installs. That sentence goes away when our own client replaces it, which is the plan in `docs/OWN-WINDOWS-CLIENT.md`.
+
 ## Run
 
 - **run.bat** starts the brain on `ws://127.0.0.1:8765/v1/session` and then the

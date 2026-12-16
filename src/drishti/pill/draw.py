@@ -107,7 +107,9 @@ def _draw_mark(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float]
     span_y = max(0.0, (lens_h / 2) - radius)
     cx = (lens_box[0] + lens_box[2]) / 2 + dx * span_x
     cy = (lens_box[1] + lens_box[3]) / 2 + dy * span_y
-    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=theme.pupil_ring, outline=tint, width=1)
+    # The pupil is leaf normally; in an error the whole mark takes the red tint.
+    pupil = theme.mark_error if state.phase == "error" else theme.pupil_fill
+    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=pupil, outline=tint, width=1)
 
 
 def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float) -> None:
@@ -156,13 +158,13 @@ def _draw_steps(
     for index, step in enumerate(shown):
         y = top + index * 22 * scale
         if step.state == "done":
-            mark, colour = "\u2713", (120, 200, 160, 255)
+            mark, colour = "\u2713", theme.step_done
         elif step.state == "running":
-            mark, colour = "\u203a", theme.text
+            mark, colour = "\u203a", theme.step_running
         elif step.state == "failed":
             mark, colour = "\u2715", theme.stop_hover
         else:
-            mark, colour = "\u00b7", theme.text_dim
+            mark, colour = "\u00b7", theme.step_pending
         draw.text((left, y), mark, font=line_font, fill=colour, anchor="lm")
         text = fit_text(draw, step.text, line_font, right_limit - left - 16 * scale)
         draw.text((left + 16 * scale, y), text, font=line_font, fill=colour, anchor="lm")
