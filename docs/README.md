@@ -1,0 +1,112 @@
+# site/
+
+The Drishti landing page. Plain HTML, one stylesheet, one 70-line script, two self-hosted font files. No framework, no build step, no analytics, no third-party requests.
+
+`DESIGN.md` is the other half of this: the tokens, the contrast numbers, the type and image decisions.
+
+## Run it
+
+```
+python3 -m http.server 8000
+# then open http://127.0.0.1:8000/
+```
+
+Or drop the folder on any static host. `index.html` is the only page; every path is relative, so it works from a subdirectory too.
+
+## The one asset that is missing
+
+The hero shows the interface drawn in HTML: the window it is working in, the two controls it numbered, the pill with what it heard, and the plan it runs. It is labelled "Placeholder frame" in the caption and it is not a screenshot.
+
+**When the first real Windows recording exists: put it at `assets/hero.mp4` and add `src="assets/hero.mp4"` to the `<video id="hero">` element. Nothing else changes.** The script waits for `loadeddata` before revealing it, and swaps the caption to the recorded-on-Windows wording. With no `src` there is no request, no 404 and no broken player.
+
+What the recording has to be, because it is the only honest hero asset:
+
+| | |
+|---|---|
+| Length | 40 seconds. 30–50 is fine; under 25 is too fast to read the pill. |
+| Frame | The app window only, 1440×900 or 1920×1080, 30 fps. No wallpaper, no other windows. |
+| Audio | None needed. The page autoplays muted and loops. |
+| Edits | One take. No speed-up, no zoom, no burned-in captions, no music, no hidden cursor. |
+
+The beats, in order:
+
+1. **0:00** Chrome open on a plain page. Nothing staged.
+2. **0:04** Hold Ctrl+Alt+Space. The pill appears with `Hold Ctrl+Alt+Space to talk`.
+3. **0:06** Say it in Telugu-English, which is the whole point: "chrome open chesi hyderabad weather search chey". Let the waveform run on the real microphone level.
+4. **0:10** Release. Hold on `Got it. <the transcript>` for two full seconds. This frame is the product.
+5. **0:13** The plan appears with its steps. Let the first step run.
+6. **0:16** The click lands, the query is typed, the results appear, the pill closes the task.
+7. **0:24** Second beat, for the part nobody expects: `drishti make "make a poster about the demo" --format png`. The file appears with no app window opening and the pointer never moving.
+8. **0:36** End on the pill's done state.
+
+Export it:
+
+```
+ffmpeg -i raw-capture.mkv \
+  -vf "scale=1440:-2:flags=lanczos,fps=30" \
+  -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p \
+  -movflags +faststart -an assets/hero.mp4
+```
+
+Aim for under 6 MB.
+
+## Before this goes live
+
+- **The domain.** There is no `<link rel="canonical">` and no `og:url`, on purpose: guessing a domain would point search engines at a page that is not ours. Add both, plus the absolute `og:image` URL, once the domain is chosen.
+- **The repository link.** The footer credits the engine but does not link a repository, because the repository is private. Add the link when it opens.
+- **The recording.** Above.
+- **The mark.** Peak, from the brand bundle. The header and footer use the real lockups (`assets/lockup-horizontal-light.svg` and `-dark.svg`, swapped by `prefers-color-scheme`); the app frame and the pill read from one `<symbol id="mark">` in `index.html`, which carries the same Peak geometry. Do not redraw the mark in CSS or recolour it.
+- **Favicons and app icons.** From the bundle, unmodified: `favicon.ico`, `favicon-16/24/32/48.png`, `favicon.svg`, `apple-touch-icon.png` (180), `assets/icon-192.png` and `assets/icon-512.png` for the manifest. The head block is the bundle's own `docs/favicon-snippet.html` with the paths rewritten to `assets/`. Regenerate from `src/build.py` in the brand project, never by scaling a PNG.
+
+## What is on the page, and where it came from
+
+Every claim traces to the repository, not to a marketing template:
+
+- The three states in the strip under the hero (proven / written with the first run pending / not written) are the README's own three tables, and the dots use the colours the pill uses for the same meanings.
+- `502 tests collected, 497 passing, 5 skipped as Windows-only` is the count in the README's status section.
+- The element vocabulary in section 02 is the format from `docs/STRUCTURE-AND-SKILLS.md`, and the four resolvers are its table in its order.
+- The install commands are the ones in `README.md` and `WINDOWS.md`, unchanged.
+- The engine is credited plainly, near the install steps and in the footer: freefall, MIT, vendored at a pinned commit; the layer in `src/drishti` is ours.
+- No testimonials, no user counts, no benchmarks, no star counts. There are none to report yet, so there are none on the page.
+
+## Measured
+
+Lighthouse, mobile preset (slow 4G, 4× CPU), served locally:
+
+| | |
+|---|---|
+| Performance | 100 |
+| Accessibility | 100 |
+| Best practices | 100 |
+| SEO | 100 |
+| First contentful paint | 1.1 s |
+| Largest contentful paint | 1.5 s |
+| Total blocking time | 60 ms |
+| Cumulative layout shift | 0 |
+| Transferred | 102 KiB |
+
+Two of the remaining opportunities are the local server, not the page: `python3 -m http.server` sends no gzip and no cache headers. `_headers` carries the cache policy for a real static host; gzip brings the CSS to about 5 KB.
+
+## Files
+
+```
+index.html                  the page
+manifest.webmanifest        name, colours, icons
+robots.txt, llms.txt        crawler basics, and a plain summary for answer engines
+_headers                    cache and security headers for Netlify / Cloudflare Pages
+DESIGN.md                   tokens, contrast, type, motion, image policy
+assets/site.css             one stylesheet, tokens first
+assets/site.js              the recording swap, the repair scene, the copy buttons, the year
+assets/lockup-horizontal-light.svg, -dark.svg   the Peak lockup, header
+assets/peak-mark-ink.svg, -cream.svg             the mark alone
+assets/favicon.svg, favicon.ico, favicon-16/24/32/48.png
+assets/apple-touch-icon.png, icon-192.png, icon-512.png
+assets/tokens.css, tokens.json                   the brand tokens, verbatim
+assets/apple-touch-icon.png 180×180
+assets/icon-192.png         192×192
+assets/icon-512.png         512×512
+assets/og.png               1200×630 social card
+assets/fonts/geist-400.woff2, geist-600.woff2, OFL.txt
+```
+
+Total page weight before the recording: about 102 KB, fonts included.

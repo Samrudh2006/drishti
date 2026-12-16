@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drishti — a voice and screen agent for Windows, Telugu first</title>
+<meta name="description" content="A free, MIT-licensed voice and screen agent for Windows, built Telugu first. Hold Ctrl+Alt+Space, say what you want, and it clicks and types the window in front of you.">
+<meta name="theme-color" content="#FFFDF7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C1119" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+<link rel="icon" type="image/png" sizes="24x24" href="assets/favicon-24.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="assets/fonts/geist-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/geist-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<!-- TODO before launch: add <link rel="canonical"> and og:url once the domain is chosen. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Drishti">
+<meta property="og:title" content="Drishti — it sees. it does.">
+<meta property="og:description" content="A voice and screen agent for Windows, built Telugu first. You talk, it clicks. Free and MIT licensed, and the limits are written on the page.">
+<meta property="og:image" content="assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Drishti",
+      "alternateName": "దృష్టి",
+      "applicationCategory": "UtilitiesApplication",
+      "applicationSubCategory": "Voice and screen agent",
+      "operatingSystem": "Windows",
+      "description": "A voice and screen agent for Windows. Hold Ctrl+Alt+Space, speak in Telugu, Hindi or English, and it works the app in front of you: it reads the screen as named controls and clicks or types them. Free, MIT licensed, and local by default.",
+      "softwareVersion": "0.1.0",
+      "license": "https://opensource.org/license/mit",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "featureList": [
+        "Hands-free control of the window in front of you",
+        "Inbox drafts that are never sent",
+        "Error explanations with the fix",
+        "Drawing on screen while it talks",
+        "A voice video editor",
+        "Self-repair when a route fails"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is Drishti free?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. MIT licence, and no paid path anywhere in the tree: the default model runs in Ollama on your machine, and the optional cloud tier only accepts models whose price is zero." }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need an API key?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. It is local first: nothing is required beyond Python and Ollama. A free OpenRouter key is optional and is only used if you add one." }
+        },
+        {
+          "@type": "Question",
+          "name": "Will it send or delete anything on its own?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Dry run is the default and it clicks nothing. When you let it act, drafts stay drafts: the mail path has no send in it. Esc twice stops everything." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work on a Mac?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Windows only for now. The brain runs on Linux, which is how it is tested, but the application is a Windows client." }
+        },
+        {
+          "@type": "Question",
+          "name": "What happens to my screen?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Frames go only to the model you chose, and there is no other path out of the machine. With the default local model, nothing leaves it at all." }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="mark" viewBox="0 0 1024 1024">
+    <g transform="translate(71.680,71.680) scale(8.806400)">
+      <path d="M 46.00 8.00 L 57.00 8.00 L 84.00 90.00 L 10.00 90.00 Z M 70.00 42.00 L 81.00 42.00 L 96.00 90.00 L 54.00 90.00 Z" fill="currentColor"/>
+    </g>
+  </symbol>
+</svg>
+
+<a class="skip" href="#what">Skip to the page</a>
+
+<header class="masthead">
+  <div class="wrap masthead__row">
+    <a class="brand" href="#top">
+      <img class="brand__lockup brand__lockup--on-light" src="assets/lockup-horizontal-light.svg" alt="Drishti" width="120" height="38">
+      <img class="brand__lockup brand__lockup--on-dark" src="assets/lockup-horizontal-dark.svg" alt="Drishti" width="120" height="38">
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#what">What it does</a>
+      <a href="#limits">Limits</a>
+      <a href="#install">Install</a>
+      <span class="nav__state">pre-alpha · MIT</span>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============ hero ============ -->
+  <section class="hero">
+    <div class="wrap hero__grid">
+      <div>
+        <p class="eyebrow"><i></i> Open source · Windows · Telugu first</p>
+        <h1><span>It sees<em>.</em></span> <span>It does<em>.</em></span></h1>
+        <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
+        <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you, finds the control by <b>name</b>, and clicks it. Telugu, Hindi or English, one sentence at a time.</p>
+        <div class="actions">
+          <a class="btn" href="#install">Install on Windows
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2v9M4.5 7.5 8 11l3.5-3.5M2.5 13.5h11"/></svg>
+          </a>
+          <a class="linkarrow" href="#limits">What it won't do</a>
+        </div>
+      </div>
+
+      <figure class="shot" data-media="empty">
+        <div class="shot__frame">
+          <div class="app">
+            <div class="app__bar">
+              <svg class="app__mark" aria-hidden="true"><use href="#mark"/></svg>
+              <span class="app__name">Drishti</span>
+              <span class="app__mode">dry run</span>
+              <span class="app__win" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+            <div class="app__tabs" aria-hidden="true">
+              <span class="app__tab app__tab--on"><i></i>hyderabad weather</span>
+              <span class="app__tab"><i></i>New Tab</span>
+            </div>
+            <div class="app__body">
+              <div class="app__url"><span class="app__lock" aria-hidden="true"></span><span>google.com</span><b>/search?q=hyderabad+weather</b></div>
+              <div class="app__page">
+                <div class="searchrow">
+                  <div class="ctl ctl--field"><span class="badge">2</span><span>hyderabad weather</span></div>
+                  <div class="ctl ctl--btn"><span class="badge">3</span><span>Search</span></div>
+                  <svg class="cursor" viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1l9 8.2-4.1.6 2.2 4.3-1.9.9-2.1-4.4L1 13.4z" fill="var(--ink-800)" stroke="var(--cream-50)" stroke-width="1.1" stroke-linejoin="round"/></svg>
+                </div>
+                <div class="results" aria-hidden="true">
+                  <div class="res">
+                    <span class="res__site">imd.gov.in › forecast</span>
+                    <b>Hyderabad weather today: 31°C, clear</b>
+                    <i>Hourly forecast, rain chance and humidity for the next seven days.</i>
+                  </div>
+                  <div class="res">
+                    <span class="res__site">weather.com › hyderabad</span>
+                    <b>14-day forecast for Hyderabad</b>
+                    <i>Highs near 33°C, light winds from the south-east.</i>
+                  </div>
+                  <div class="res">
+                    <span class="res__site">aqicn.org › city</span>
+                    <b>Hyderabad air quality and forecast</b>
+                    <i>Live readings from the station nearest you.</i>
+                  </div>
+                </div>
+              </div>
+              <div class="pill">
+                <svg class="pill__mark" aria-hidden="true"><use href="#mark"/></svg>
+                <div class="pill__say">
+                  <p class="pill__text pill__text--heard"><b>Got it.</b> open chrome and search for the weather in hyderabad</p>
+                  <p class="pill__text pill__text--done"><b>Done.</b> 2 of 2, nothing else queued</p>
+                  <div class="pill__plan">
+                    <span class="step"><i class="m1"></i>open chrome<em>1 of 2</em></span>
+                    <span class="step"><i class="m2"></i>search the weather in hyderabad<em>2 of 2</em></span>
+                  </div>
+                </div>
+                <span class="pill__esc">Esc</span>
+              </div>
+            </div>
+          </div>
+          <video id="hero" muted loop playsinline preload="none" aria-label="Screen recording of Drishti on Windows: one spoken sentence, the plan it shows, and the click it makes."></video>
+        </div>
+        <figcaption class="shot__cap shot__cap--pending"><b>Placeholder frame.</b> The real interface, drawn in code: the window it works in, the controls it numbered, the pill with what it heard, and the plan it runs. The first Windows recording replaces it.</figcaption>
+        <figcaption class="shot__cap shot__cap--ready">Recorded on Windows. One sentence, the plan it shows before it acts, and the click it makes.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ proof strip ============ -->
+  <section class="proof" aria-label="Where the code stands">
+    <div class="wrap">
+      <dl class="proof__grid">
+        <div class="proof__item">
+          <dt><span class="dot dot--ok"></span> Proven</dt>
+          <dd>The brain and the file builder. 502 tests collected, 497 passing, 5 skipped as Windows-only.</dd>
+        </div>
+        <div class="proof__item">
+          <dt><span class="dot dot--wait"></span> Written, first run pending</dt>
+          <dd>The Windows client: screen capture, keystrokes, the pill on a real display. None of it has run on Windows yet.</dd>
+        </div>
+        <div class="proof__item">
+          <dt><span class="dot dot--no"></span> Not written</dt>
+          <dd>Telugu speech recognition. A Telugu-first assistant that cannot hear Telugu is not finished.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ============ 01 what it does ============ -->
+  <section class="section" id="what">
+    <div class="wrap">
+      <div class="sechead">
+        <p class="label"><b>01</b> What you get</p>
+        <h2>Six things it does, described by what lands on your screen.</h2>
+        <p class="sechead__lede">The brain behind all six runs here and is tested on every push. What has not happened yet is the first run on a Windows desktop, so each card is worth reading together with the <a href="#limits">limits</a>.</p>
+      </div>
+
+      <div class="cards">
+        <article class="card">
+          <div class="card__top"><span class="card__n">01</span></div>
+          <h3>Hands-free control</h3>
+          <p class="card__get">Your hands stay off the mouse.</p>
+          <p>Hold <b>Ctrl+Alt+Space</b>, say what you want, and the work happens in the window in front of you. It reads the screen as a numbered list of controls, so a word the recogniser gets wrong still finds the right button. Dry run is the default: it plans, it shows every step, it clicks nothing.</p>
+          <figure class="card__art">
+            <svg viewBox="0 0 340 110" role="img" aria-label="Three keycaps, Control, Alt and Space, with a marigold waveform under them.">
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="18" y="20" width="72" height="32" rx="4" fill="#FBF1DE" stroke="rgba(21,27,43,.32)"/>
+              <text x="54" y="40" font-family="monospace" font-size="11" fill="#151B2B" text-anchor="middle">Ctrl</text>
+              <rect x="98" y="20" width="60" height="32" rx="4" fill="#FBF1DE" stroke="rgba(21,27,43,.32)"/>
+              <text x="128" y="40" font-family="monospace" font-size="11" fill="#151B2B" text-anchor="middle">Alt</text>
+              <rect x="166" y="20" width="86" height="32" rx="4" fill="#FBF1DE" stroke="rgba(21,27,43,.32)"/>
+              <text x="209" y="40" font-family="monospace" font-size="11" fill="#151B2B" text-anchor="middle">Space</text>
+              <text x="268" y="40" font-family="monospace" font-size="10" fill="#4A5163">hold</text>
+              <g fill="#E9A13B">
+                <rect x="18" y="74" width="3" height="6" rx="1.5"/><rect x="26" y="70" width="3" height="14" rx="1.5"/>
+                <rect x="34" y="66" width="3" height="22" rx="1.5"/><rect x="42" y="72" width="3" height="10" rx="1.5"/>
+                <rect x="50" y="64" width="3" height="26" rx="1.5"/><rect x="58" y="70" width="3" height="14" rx="1.5"/>
+                <rect x="66" y="68" width="3" height="18" rx="1.5"/><rect x="74" y="73" width="3" height="8" rx="1.5"/>
+                <rect x="82" y="67" width="3" height="20" rx="1.5"/><rect x="90" y="71" width="3" height="12" rx="1.5"/>
+                <rect x="98" y="74" width="3" height="6" rx="1.5"/>
+              </g>
+              <text x="118" y="82" font-family="monospace" font-size="10" fill="#4A5163">your own voice, not a loop</text>
+            </svg>
+            <figcaption>Hold, speak, and the waveform is your own voice. Silence sits still, which is how you see a dead microphone.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card__top"><span class="card__n">02</span></div>
+          <h3>Drafts that never send</h3>
+          <p class="card__get">Replies waiting in Drafts, and nothing sent.</p>
+          <p>Point it at your inbox and it decides what actually needs an answer, then writes the reply and leaves it in Drafts. Newsletters, one-time codes and receipts are skipped. There is no send path in the code, so it cannot send one even by mistake.</p>
+          <figure class="card__art">
+            <svg viewBox="0 0 340 110" role="img" aria-label="An inbox where one message has a draft ready and three are skipped, next to a Send button with a line through it.">
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <text x="18" y="24" font-family="monospace" font-size="9.5" fill="#4A5163">INBOX</text>
+              <rect x="18" y="32" width="212" height="20" rx="2" fill="#FBF1DE" stroke="rgba(21,27,43,.28)"/>
+              <text x="26" y="46" font-family="monospace" font-size="10" fill="#151B2B">Re: your next session</text>
+              <rect x="160" y="36" width="62" height="12" rx="6" fill="none" stroke="#E9A13B"/>
+              <text x="191" y="45" font-family="monospace" font-size="8" fill="#E9A13B" text-anchor="middle">DRAFT</text>
+              <text x="26" y="68" font-family="monospace" font-size="10" fill="#4A5163">Weekly digest</text>
+              <text x="222" y="68" font-family="monospace" font-size="9" fill="#4A5163" text-anchor="end">skipped</text>
+              <text x="26" y="84" font-family="monospace" font-size="10" fill="#4A5163">Your code is 482913</text>
+              <text x="222" y="84" font-family="monospace" font-size="9" fill="#4A5163" text-anchor="end">skipped</text>
+              <text x="26" y="100" font-family="monospace" font-size="10" fill="#4A5163">Receipt #2214</text>
+              <text x="222" y="100" font-family="monospace" font-size="9" fill="#4A5163" text-anchor="end">skipped</text>
+              <rect x="250" y="60" width="72" height="24" rx="3" fill="none" stroke="rgba(21,27,43,.4)"/>
+              <text x="286" y="76" font-family="monospace" font-size="10" fill="#4A5163" text-anchor="middle">Send</text>
+              <line x1="246" y1="88" x2="326" y2="56" stroke="#C2402E" stroke-width="1.3"/>
+              <text x="286" y="100" font-family="monospace" font-size="8.5" fill="#C2402E" text-anchor="middle">not in the code</text>
+            </svg>
+            <figcaption>A draft is the end of the path. The send button is drawn here to show the part that does not exist.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card__top"><span class="card__n">03</span></div>
+          <h3>An answer for the error</h3>
+          <p class="card__get">The fix, not the stack trace.</p>
+          <p>Sixteen of the errors that stop people mid-task get their meaning and the fix: a missing package, a port already in use, permission denied. Ask about anything outside that set and it says it does not know this one, instead of inventing a fix.</p>
+          <figure class="card__art">
+            <svg viewBox="0 0 340 110" role="img" aria-label="An error line in red, then what it means and the command that fixes it.">
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <text x="18" y="26" font-family="monospace" font-size="10" fill="#C2402E">ModuleNotFoundError: No module named 'pandas'</text>
+              <line x1="18" y1="38" x2="322" y2="38" stroke="rgba(21,27,43,.12)"/>
+              <text x="18" y="58" font-family="monospace" font-size="9.5" fill="#4A5163">means</text>
+              <text x="72" y="58" font-family="monospace" font-size="10" fill="#151B2B">pandas is not installed here</text>
+              <text x="18" y="78" font-family="monospace" font-size="9.5" fill="#4A5163">fix</text>
+              <text x="72" y="78" font-family="monospace" font-size="10" fill="#151B2B">pip install pandas</text>
+              <text x="18" y="98" font-family="monospace" font-size="9.5" fill="#4A5163">unknown</text>
+              <text x="72" y="98" font-family="monospace" font-size="10" fill="#4A5163">"I don't know this one" — no invented fix</text>
+            </svg>
+            <figcaption>Sixteen common failures get a meaning and a fix. Anything else gets one honest sentence.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card__top"><span class="card__n">04</span></div>
+          <h3>It draws while it talks</h3>
+          <p class="card__get">It points at the thing it means.</p>
+          <p>Circle this. Box that. Arrow from here to there, with a label on it. The ink sits on the real rectangle of the control it is talking about, in marigold, and it is excluded from its own capture, so it never reads its own drawing back and starts looping on it.</p>
+          <figure class="card__art">
+<svg viewBox="0 0 340 110" role="img" aria-label="A dialog with two buttons. The second button is circled in marigold, with an arrow and the label this one.">
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="18" y="18" width="150" height="7" rx="3.5" fill="rgba(21,27,43,.22)"/>
+              <rect x="18" y="33" width="220" height="6" rx="3" fill="rgba(21,27,43,.12)"/>
+              <rect x="18" y="46" width="176" height="6" rx="3" fill="rgba(21,27,43,.12)"/>
+              <rect x="140" y="62" width="58" height="22" rx="2" fill="none" stroke="rgba(21,27,43,.35)"/>
+              <rect x="210" y="62" width="58" height="22" rx="2" fill="none" stroke="rgba(21,27,43,.35)"/>
+              <ellipse cx="239" cy="73" rx="41" ry="20" fill="none" stroke="#E9A13B" stroke-width="1.6" transform="rotate(-4 239 73)"/>
+              <path d="M104 96 L206 91" fill="none" stroke="#E9A13B" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M199 87 L207 91 L198 95" fill="none" stroke="#E9A13B" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="98" y="99" font-family="monospace" font-size="9.5" fill="#4A5163" text-anchor="end">this one</text>
+            </svg>
+            <figcaption>The ink is marigold because marigold measures 7.87:1 on the pill, and leaf measures 2.16:1.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card__top"><span class="card__n">05</span></div>
+          <h3>A video editor you talk to</h3>
+          <p class="card__get">An edit in a sentence, no timeline.</p>
+          <p>Cut, trim, join, caption, straighten to vertical, export. ffmpeg does the work, so no timeline opens and the pointer stays where you left it. The tests run ffmpeg for real and probe the file it produces, rather than mocking it.</p>
+          <figure class="card__art">
+            <svg viewBox="0 0 340 104" role="img" aria-label="A three-clip timeline with a marigold playhead and a caption track.">
+              <rect x="1" y="1" width="338" height="102" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="18" y="20" width="96" height="26" rx="2" fill="rgba(21,27,43,.08)" stroke="rgba(21,27,43,.25)"/>
+              <rect x="116" y="20" width="72" height="26" rx="2" fill="rgba(21,27,43,.08)" stroke="rgba(21,27,43,.25)"/>
+              <rect x="190" y="20" width="128" height="26" rx="2" fill="rgba(21,27,43,.08)" stroke="rgba(21,27,43,.25)"/>
+              <rect x="18" y="52" width="300" height="12" rx="2" fill="rgba(21,27,43,.06)"/>
+              <rect x="116" y="55" width="60" height="6" rx="3" fill="rgba(21,27,43,.3)"/>
+              <rect x="196" y="55" width="88" height="6" rx="3" fill="rgba(21,27,43,.3)"/>
+              <line x1="132" y1="14" x2="132" y2="86" stroke="#E9A13B" stroke-width="1.6"/>
+              <path d="M128 14 h8 l-4 6 z" fill="#E9A13B"/>
+              <text x="18" y="78" font-family="monospace" font-size="9" fill="#4A5163">captions</text>
+              <text x="318" y="78" font-family="monospace" font-size="9" fill="#4A5163" text-anchor="end">export.mp4</text>
+            </svg>
+            <figcaption>Three clips, one caption track, one playhead. No app window opens while it cuts.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <div class="card__top"><span class="card__n">06</span></div>
+          <h3>It repairs its own misses</h3>
+          <p class="card__get">A miss that fixes itself, and remembers.</p>
+          <p>When one route fails it tries the next, checks the result and tells you which one worked. If it typed into the wrong window it deletes what it wrote and types it again in the right one. A journal keeps which route failed and which worked, so the next attempt goes straight there.</p>
+          <figure class="card__art" data-scene>
+            <svg viewBox="0 0 340 110" role="img" aria-label="Three attempts: the DOM route failed, UI Automation worked, and the journal remembers which one worked.">
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <text x="18" y="26" font-family="monospace" font-size="10" fill="#4A5163">route 1</text>
+              <text x="84" y="26" font-family="monospace" font-size="10" fill="#151B2B">DOM over CDP</text>
+              <line class="r1-strike" x1="178" y1="23" x2="230" y2="23" stroke="#C2402E" stroke-width="1.2"/>
+              <text class="r1-fail" x="240" y="26" font-family="monospace" font-size="10" fill="#C2402E">failed</text>
+              <text x="18" y="52" font-family="monospace" font-size="10" fill="#4A5163">route 2</text>
+              <text x="84" y="52" font-family="monospace" font-size="10" fill="#151B2B">UI Automation</text>
+              <circle class="r2-dot" cx="242" cy="49" r="4" fill="#1E5B45"/>
+              <text class="r2-ok" x="252" y="52" font-family="monospace" font-size="10" fill="#1E5B45">worked</text>
+              <line x1="18" y1="64" x2="322" y2="64" stroke="rgba(21,27,43,.12)"/>
+              <text class="r3" x="18" y="84" font-family="monospace" font-size="10" fill="#4A5163">journal</text>
+              <text class="r3" x="84" y="84" font-family="monospace" font-size="10" fill="#151B2B">next time: start at route 2</text>
+            </svg>
+            <figcaption>Route 1 is struck out, not deleted. The journal is what turns a repair into a faster next attempt.</figcaption>
+          </figure>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 02 how it decides ============ -->
+  <section class="section section--sunk" id="how">
+    <div class="wrap">
+      <div class="sechead">
+        <p class="label"><b>02</b> How it decides where to click</p>
+        <h2>It clicks a name, not a pixel.</h2>
+        <p class="sechead__lede">Every other agent we looked at clicks a coordinate, which means a misheard word becomes a click in the wrong place. Here the model answers with a number from a list of the controls actually on screen, and the action is checked against that control before it runs.</p>
+      </div>
+
+      <div class="split">
+        <div>
+          <div class="tree">
+            <div class="tree__bar"><span>window: New Tab — Google Chrome</span><span>6 elements</span></div>
+            <pre class="tree__body"><span class="i">[1]</span> window  "New Tab - Google Chrome"
+<span class="i">[2]</span> edit    "Search a place"  <span class="v">value='rock'</span>  <span class="c">(click, focus, type)</span>
+<span class="i">[3]</span> button  "Search"  <span class="c">(click)</span>
+<span class="i">[4]</span> link    "Weather"  <span class="c">(click)</span>
+<span class="i">[5]</span> button  "Save"  <span class="c">(disabled)</span>
+<span class="i">[6]</span> canvas  ""  <span class="c">(no name, no tree)</span></pre>
+            <div class="tree__foot"><code>click(9)</code> → <span style="color:var(--kumkum)">refused: no element 9 in this snapshot</span>. An index from an older snapshot is refused too, because by then 3 may be a different control.</div>
+          </div>
+          <p class="split__note"><b>A wrong transcript survives this.</b> "Save", heard badly, still matches the Save button by name in the tree. A coordinate has no such luck, which is why an agent that clicks points is one mishearing away from the wrong place.</p>
+        </div>
+
+        <div>
+          <ol class="resolvers">
+            <li>
+              <span class="rn">1</span>
+              <span class="rt">App HTTP surface</span>
+              <span class="rs rs--dotted">not written</span>
+              <span class="rd">The exact object, with no screen involved at all. Opt in per app, because it needs an adapter.</span>
+            </li>
+            <li>
+              <span class="rn">2</span>
+              <span class="rt">DOM over CDP</span>
+              <span class="rs rs--solid">tested in real Chrome</span>
+              <span class="rd">For Chromium and Electron windows. Clicking through the DOM leaves the pointer and the keyboard focus exactly where they were.</span>
+            </li>
+            <li>
+              <span class="rn">3</span>
+              <span class="rt">UI Automation</span>
+              <span class="rs rs--dashed">tested against fakes</span>
+              <span class="rd">For native windows: name, role, patterns and rectangle. The walk is tested; the real Windows call is not.</span>
+            </li>
+            <li>
+              <span class="rn">4</span>
+              <span class="rt">A pixel from the vision model</span>
+              <span class="rs rs--solid">proven</span>
+              <span class="rd">What the engine already does well. The weakest path there is, and the one everything above exists to avoid.</span>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 03 limits ============ -->
+  <section class="section" id="limits">
+    <div class="wrap">
+      <div class="sechead">
+        <p class="label"><b>03</b> What it won't do yet</p>
+        <h2>The limits are the reason to believe the rest.</h2>
+        <p class="sechead__lede">Nothing on this page is a benchmark, a review or a count of users. These are the things that are not finished, written the way the repository writes them.</p>
+      </div>
+
+      <dl class="limits">
+        <div>
+          <dt><span class="dot dot--no"></span> Windows only</dt>
+          <dd>The application is a Windows client. The brain runs on Linux, which is how it is tested, but there is no macOS or Linux app.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> It has not run on Windows yet</dt>
+          <dd>Every line of the Windows half is written and its tests are skipped off Windows. The first real run on a Windows desktop is still to come, which is why dry run is the default and why <code>drishti doctor</code> exists.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--no"></span> Telugu speech</dt>
+          <dd>English comes out exact and Hindi comes out correct. Telugu on its own fails on the model we ship. This is a Telugu-first assistant that cannot hear Telugu yet, and the page will not call it finished.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--no"></span> Offline speech</dt>
+          <dd>Speech runs on your machine once the model is downloaded, but the recogniser that handles Telugu is not written. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> Native keystrokes</dt>
+          <dd>Typing into a native Windows app uses real keystrokes, not a value set in memory. The three routes were measured on Linux; Windows has not accepted them yet.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> The installer is unsigned</dt>
+          <dd>The Windows client it downloads is another project's release, pinned to one SHA-256, so only that exact build installs. Windows may still show a SmartScreen warning. A signed build of our own client is the fix, and it is not here.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> Some windows cannot be read</dt>
+          <dd>A window that publishes no accessibility tree and is not a browser falls back to pixels. Canvas apps, some games and a few Electron builds land there.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> Our own client is not the default</dt>
+          <dd>Today the vendored freefall client is what installs. Ours is being built beside it, piece by piece, and takes over when it has run the same three tasks on the same machine.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ============ 04 privacy ============ -->
+  <section class="section section--sunk" id="privacy">
+    <div class="wrap">
+      <div class="sechead">
+        <p class="label"><b>04</b> What leaves your machine</p>
+        <h2>One setting decides it: which model you picked.</h2>
+      </div>
+
+      <table class="leaves">
+        <thead>
+          <tr><th scope="col">Where the model runs</th><th scope="col">What leaves the machine</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Local, in Ollama<br><span style="font-weight:400;color:var(--ink-55)">the default</span></td><td>Nothing. Screen frames, audio and the element text all stay in the process on your disk.</td></tr>
+          <tr><td>A free OpenRouter model<br><span style="font-weight:400;color:var(--ink-55)">optional, needs your key</span></td><td>Screen frames, the voice audio while you hold the keys, and the element text of the window it is acting on. Nothing else, and only to that provider.</td></tr>
+          <tr><td>Your own <code>command</code> backend</td><td>Whatever your program does with the audio file it is handed. That part is yours to read.</td></tr>
+        </tbody>
+      </table>
+
+      <p class="note"><b>No paid fallback anywhere in the tree.</b> OpenRouter stays off until you put a key in the config, and a free model that rate-limits hands over to the local one instead of a bill. Settings live in <code>%APPDATA%\drishti</code>.</p>
+    </div>
+  </section>
+
+  <!-- ============ 05 install ============ -->
+  <section class="section" id="install">
+    <div class="wrap">
+      <div class="sechead">
+        <p class="label"><b>05</b> Install</p>
+        <h2>Two prerequisites, then one file.</h2>
+        <p class="sechead__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
+        <p class="creditline">Drishti is a layer on the <b>freefall</b> engine. freefall is MIT, vendored at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> credits the projects whose ideas are in it.</p>
+      </div>
+
+      <ol class="steps">
+        <li>
+          <div>
+            <h3>Python 3.12</h3>
+            <p>Anything from 3.11 up works; 3.12 is what the tests run on.</p>
+            <div class="cmd"><code>winget install -e --id Python.Python.3.12</code><button class="copy" type="button" aria-label="Copy the Python install command">Copy</button></div>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Ollama</h3>
+            <p>The default model runs here, on your machine. Start Ollama once after installing so the service exists.</p>
+            <div class="cmd"><code>winget install -e --id Ollama.Ollama</code><button class="copy" type="button" aria-label="Copy the Ollama install command">Copy</button></div>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Double-click <code>install.bat</code></h3>
+            <p>It creates <code>.venv</code>, installs Drishti and the vendored engine, adds faster-whisper for multilingual speech, downloads the Windows client, checks its SHA-256 against the published hash before installing it, and finishes by running <code>drishti doctor</code>. No Rust toolchain is needed.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Double-click <code>run.bat</code> and watch it not click</h3>
+            <p>That starts the brain on <code>ws://127.0.0.1:8765/v1/session</code> and the screen client in dry run: it looks, it plans, it does not click. Read the plan before you let it act.</p>
+            <p><b>Esc twice</b> stops everything, in every mode. Guide mode explains and points, and the client refuses every acting command itself.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Let it act</h3>
+            <p>When the plan looks right:</p>
+            <div class="cmd"><code>freefall-windows --brain ws://127.0.0.1:8765/v1/session --mode background</code><button class="copy" type="button" aria-label="Copy the command that lets Drishti act">Copy</button></div>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Ask for a file instead of a click</h3>
+            <p>When the answer is a document rather than an app state, nothing opens on screen:</p>
+            <div class="cmd"><code>drishti make "write a report about the launch" --format docx</code><button class="copy" type="button" aria-label="Copy the command that builds a document">Copy</button></div>
+            <div class="cmd"><code>drishti do "make a poster about the demo, then write a report about the launch"</code><button class="copy" type="button" aria-label="Copy the command that runs two tasks in order">Copy</button></div>
+          </div>
+        </li>
+      </ol>
+
+      <p class="note"><b>If something is missing, read <code>drishti doctor</code> first.</b> It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap instead of a traceback. The source is in a private repository until the first Windows run is done, so there is nothing to clone from this page yet.</p>
+    </div>
+  </section>
+
+  <!-- ============ 06 questions ============ -->
+  <section class="section" id="questions">
+    <div class="wrap">
+      <div class="sechead">
+        <p class="label"><b>06</b> Questions</p>
+        <h2>Short answers, the same ones the code would give.</h2>
+      </div>
+
+      <div class="qa">
+        <details open>
+          <summary>Is Drishti free?</summary>
+          <div><p>Yes. MIT licence, and no paid path anywhere in the tree: the default model runs in Ollama on your machine, and the optional cloud tier only accepts models whose price is zero.</p></div>
+        </details>
+        <details>
+          <summary>Do I need an API key?</summary>
+          <div><p>No. It is local first: nothing is required beyond Python and Ollama. A free OpenRouter key is optional and is only used if you add one.</p></div>
+        </details>
+        <details>
+          <summary>Will it send or delete anything on its own?</summary>
+          <div><p>Dry run is the default and it clicks nothing. When you let it act, drafts stay drafts: the mail path has no send in it. Esc twice stops everything.</p></div>
+        </details>
+        <details>
+          <summary>Does it work on a Mac?</summary>
+          <div><p>No. Windows only for now. The brain runs on Linux, which is how it is tested, but the application is a Windows client.</p></div>
+        </details>
+        <details>
+          <summary>What happens to my screen?</summary>
+          <div><p>Frames go only to the model you chose, and there is no other path out of the machine. With the default local model, nothing leaves it at all.</p></div>
+        </details>
+        <details>
+          <summary>Why Telugu first?</summary>
+          <div><p>Because it is the language this was built in. English already works everywhere; a Telugu sentence does not, and that is the gap worth closing.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="close">
+    <div class="wrap">
+      <h2>Read the limits, then decide.</h2>
+      <p>If a Windows-only, pre-alpha assistant that cannot hear Telugu yet is still useful to you, the install path is six steps long and the source is MIT.</p>
+      <div class="actions">
+        <a class="btn" href="#install">Install on Windows</a>
+        <a class="linkarrow" href="#limits">What it won't do</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot__grid">
+      <div>
+        <a class="brand" href="#top">
+          <img class="brand__lockup" src="assets/lockup-horizontal-dark.svg" alt="Drishti" width="132" height="42">
+        </a>
+        <p class="foot__tag" lang="te">చూస్తుంది. చేస్తుంది.<span>it sees. it does.</span></p>
+      </div>
+      <div>
+        <h3 class="foot__h">On this page</h3>
+        <ul>
+          <li><a href="#what">What you get</a></li>
+          <li><a href="#how">How it decides where to click</a></li>
+          <li><a href="#limits">Limits</a></li>
+          <li><a href="#install">Install</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="foot__h">Built on</h3>
+        <ul>
+          <li>The engine is freefall (MIT), vendored at a pinned commit.</li>
+          <li>The layer in <code>src/drishti</code> is ours.</li>
+          <li>Ideas credited: cua, Windows-Use, wr-web, localdive, UI-TARS.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot__legal">
+      <span>© <span id="year">2026</span> Drishti contributors · MIT licence · pre-alpha</span>
+      <span class="accent">No cookies. No analytics. No fonts from anyone else's server.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

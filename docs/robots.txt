@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+# No sitemap yet: the domain is not chosen, and a sitemap needs absolute URLs.

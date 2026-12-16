@@ -1,0 +1,154 @@
+# The design system behind the page
+
+Everything here is in `assets/site.css` under "tokens". No component below that block uses a literal colour, so the two themes are one set of values with the roles swapped.
+
+## Colour
+
+Three brand colours and two ramps derived from them. There is no fourth hue.
+
+| Token | Value | Role |
+|---|---|---|
+| `--ink` | `#151B2B` | the brand's black. Text in light, ground in dark |
+| `--cream` | `#FBF1DE` | the brand's paper. Ground in light, text in dark |
+| `--marigold` | `#E9A13B` | the accent. Marks, the live step, the click |
+| `--ink-950 … --ink-200` | `#0C1119` → `#B9BEC9` | nine steps of the same ink, for surfaces and quiet text |
+| `--cream-400 … --cream-50` | `#E1DACB` → `#FFFDF7` | five steps of the same cream, for paper and warm surfaces |
+| `--marigold-text` | `#9A5C12` | marigold darkened until small text passes on paper |
+| `--marigold-display` | `#C87F1F` | marigold for large display only, where 3:1 is the threshold |
+| `--marigold-text-dark` | `#F0B45C` | marigold lifted one step, for text on ink |
+
+The two derived marigolds exist for one reason: `#E9A13B` measures 2.14:1 on paper, which is fine for a 2px rule and not fine for a word. The hue is unchanged; only the lightness moves.
+
+### Semantic tokens
+
+| Token | Light | Dark |
+|---|---|---|
+| `--bg` | `--cream-50` | `--ink-950` |
+| `--bg-sunk` | `--cream-100` | `--ink-900` |
+| `--bg-raised` | `#FFFFFF` | `--ink-800` |
+| `--fg` | `--ink-800` | `--cream-100` |
+| `--fg-muted` | `--ink-400` | `#A7AEBC` |
+| `--line` / `--line-strong` | ink at 14% / 26% | cream at 14% / 28% |
+| `--accent-text` | `--marigold-text` | `--marigold-text-dark` |
+| `--accent-display` | `--marigold-display` | `--marigold` |
+| `--pill-bg` / `--pill-fg` | ink / cream | cream / ink |
+| `--code-bg` / `--code-fg` | ink / cream | ink-800 / cream |
+| `--ok` / `--bad` | `#1E5B45` / `#B63B29` | `#63C39D` / `#E47763` |
+
+Dark mode is not a second palette: it maps the same brand values to the opposite roles. The green and the red are the two exceptions, and they are lifted in dark so they still read as states rather than as mud.
+
+## Contrast, measured on the rendered page
+
+Measured with `getComputedStyle` on the live DOM in both themes, against the real composited background, not against the values I intended. Threshold is 4.5:1 for body text, 3:1 for large text (≥24px, or ≥18.7px bold).
+
+| Pair | Light | Dark |
+|---|---|---|
+| Body text on ground | 16.87 | 16.88 |
+| Muted text (section ledes, limits) | 6.03 | 8.49 |
+| Mono labels (11.5px) | 6.03 | 8.49 |
+| Marigold text, small (label numbers, card indices) | 5.28 | 10.26 |
+| Marigold display (the periods in the h1, 78px) | 3.17 | 8.67 |
+| Primary button (cream on ink, and inverted) | 15.32 | 15.32 |
+| Pill text | 15.32 | 15.32 |
+| Pill accent ("Got it.") | 7.87 | 4.79 |
+| Code block | 15.32 | 15.32 |
+| Footer text | 12.27 | 11.82 |
+| Footer accent | 8.67 | 8.29 |
+| Search result title inside the frame | 17.16 | 15.32 |
+
+Every pair passes in both themes. The tightest is the pill accent in dark at 4.79:1, which is the cream pill with darkened marigold on it. Lighthouse agrees: accessibility 100 in both themes.
+
+## Type
+
+One family: **Geist**, two static weights, 400 and 600, self-hosted as two `woff2` files (12.9 KB and 13.4 KB), Latin subset, `font-display: optional`, licence in `assets/fonts/OFL.txt`.
+
+Why this face, and not the obvious one: Raycast ships Inter (variable, 100–900) and Linear ships Inter Variable. Inter is the face of this category, which is exactly why a page set in it reads as a template. Geist is the same class of neo-grotesque, drawn tighter with a narrower aperture, so it holds at 78px without a second display face, and its 400 is quiet enough for 13px labels. Two weights, not a variable font: 26 KB for the pair instead of ~300 KB, and no weight axis to misuse.
+
+Scale:
+
+| Role | Size | Weight | Tracking |
+|---|---|---|---|
+| h1 | `clamp(42px, 5.4vw, 78px)` | 600 | −0.038em |
+| h2 | `clamp(27px, 3.2vw, 40px)` | 600 | −0.028em |
+| h3 | 18px | 600 | −0.015em |
+| lede | `clamp(16.5px, 1.35vw, 18px)` | 400 | 0 |
+| body | 16.5px / 1.62 | 400 | 0 |
+| small | 13–15px | 400 | 0 |
+| mono label | 11–11.5px, uppercase | 400 | +0.1em |
+
+Code, the element tree and the labels use the **system monospace** (`ui-monospace, Cascadia Mono, SF Mono, Menlo, Consolas`). That keeps the shipped family at one. If he wants code set in Geist Mono, it is one more file and one more `@font-face`.
+
+## Space
+
+One scale, in 4px steps: 4, 8, 12, 16, 24, 32, 48, 64, 96, 128 (`--s-1` … `--s-10`). Section rhythm is `clamp(56px, 7vw, 104px)`. Nothing on the page uses a padding or gap that is not on the scale.
+
+## Motion
+
+Two places, both showing the product rather than decorating it:
+
+1. **The hero loop**, 11 seconds: the plan markers go pending → running → done in the product's own three colours, a cursor arrives on the Search button and the button takes a marigold ring, and the pill's line changes from `Got it. …` to `Done. 2 of 2`. It is the actual sequence, played.
+2. **The repair scene** in card 06: the failed route is struck through, the second route lights up, the journal line appears. It plays once when the card first enters the viewport, then rests.
+
+Both are CSS animations on the elements themselves. `prefers-reduced-motion: reduce` turns them off and leaves the still state, which is the informative one. No parallax, no scroll-jacking, no animation that moves layout.
+
+## Images
+
+There are none. Every visual on the page is either the brand mark (an inline SVG icon) or interface drawn in HTML and CSS: the app frame, the six capability scenes, the element tree. Nothing is stock, nothing is generated art, nothing is a blob.
+
+When real material exists it goes in as images with width and height set, `loading="lazy"` below the fold, and this naming:
+
+```
+assets/hero.mp4        40s, 1440×900, h264, < 6 MB. The hero swaps to it on load.
+assets/shots/*.png     app screenshots, 2× for retina, cropped to the window only
+```
+
+The hero frame already carries the video element; adding the file and one `src` attribute switches the whole first screen from the drawing to the recording, captions included.
+
+## Icons
+
+**The mark is Peak**, from the brand bundle (`tokens/`, `svg/`, `png/`). It appears in two forms and they are not interchangeable:
+
+- The **lockup** (`assets/lockup-horizontal-light.svg`, `-dark.svg`) in the header and the footer. Header width is `var(--lockup-h-min)` = 120px (the brand's minimum is 120 in `tokens.css` and 112 in `USAGE.md`; 120 satisfies both). Footer uses the cream lockup at 132px on the ink panel. The two files swap with `prefers-color-scheme`; the artwork is never recoloured in CSS.
+- The **mark alone**, once, as `<symbol id="mark">` at the top of `index.html`, carrying the Peak path from `svg/peak-mark-mono-ink.svg` with `fill="currentColor"`. The app frame's title bar and the floating pill use it through `<use href="#mark"/>`.
+
+Clear space is half the mark's height on every side. Inside a 120px lockup the mark is ~18.8px tall, so the clear space is ~9.4px; the lockup's own artboard padding covers part of it and the header's 16px `padding-block` covers the rest. Nothing else is allowed in it. The mark alone holds down to 16px, the horizontal lockup to 120px, and a favicon is always the icon tile, never the lockup.
+
+The icon set is generated from the same path:
+
+```
+assets/lockup-horizontal-{light,dark}.svg  the Peak lockup (header, footer)
+assets/peak-mark-{ink,cream}.svg           the mark alone
+assets/favicon.{ico,svg}, favicon-{16,24,32,48}.png
+assets/apple-touch-icon.png, icon-{192,512}.png
+assets/tokens.css, tokens.json             the brand tokens, copied verbatim
+assets/apple-touch-icon.png 180×180
+assets/icon-192.png         192×192, for the manifest
+assets/icon-512.png         512×512, for the manifest
+manifest.webmanifest        name, colours, the three icons
+```
+
+Icons are the bundle's, unmodified, and are generated by `src/build.py` in the brand project (geometry in `src/peak.py`, grid-snapped at 16/24/32/48 so the second peak survives). The head block is the bundle's `docs/favicon-snippet.html` verbatim, paths rewritten to `assets/`. Do not scale the 1024 master down to favicon sizes.
+
+The mark is Peak, decided, and the bundle is vendored under `assets/`. The old repository mark is gone from the page.
+
+## Deliberately absent
+
+No gradients of any kind, no glassmorphism, no gradient text, no icon font, no drop shadows except the one on the app frame and the pill (they are floating surfaces, and that is what makes them read as floating), no border radius above 8px, no second accent colour, no dark-mode-only artwork.
+
+
+## The type scale, and where it comes from
+
+The brand's `tokens/tokens.css` is copied verbatim into the top of `assets/site.css`, and the page scale is derived from it rather than restated:
+
+| token | value | page role | derivation |
+|---|---|---|---|
+| `--size-display` | 48px | hero | `clamp(0.875x, 5.4vw, 1.625x)` = 42 → 78px |
+| `--size-h1` | 32px | section heading | `clamp(1.125x h2, 3.2vw, 1.25x h1)` = 27 → 40px |
+| `--size-h3` | 20px | card heading | `0.9x` = 18px |
+| `--size-body` | 16px | body | `1x`; the lead is `1.06x` = 17px |
+| `--size-small` | 14px | small | `1x` |
+| `--size-caption` | 12px | labels, captions | `1x` |
+
+The token sizes are app-UI sizes; used literally the page headline would be 32px, smaller than the interface in the hero. The multipliers are the whole reconciliation, and they are stated here so the next person can change one number instead of hunting literals. Two literals survive below the token block on purpose: 11.5px and 9.5px inside the drawn app frame, which depict an application's chrome, not page type.
+
+**Why the page is not set in the tokens file's font.** `tokens.css` names `Noto Sans` for `--font-body` and `Quicksand` for `--font-wordmark`. Both are the product's UI faces, chosen for Telugu and for the wordmark, and the landing page does not have to share them: the wordmark ships as outlined paths inside the lockup, so Quicksand is never loaded, and the page body stays Geist for the reasons above (it holds at 78px without a display face, and its 400 is quiet at 13px). This is a deliberate difference from the brand tokens, not drift: the token block at the top of `site.css` still records the brand's font names verbatim.
