@@ -12,6 +12,7 @@ There is no image asset to ship, and nothing here needs a display.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Any
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -177,6 +178,28 @@ def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float
     )
 
 
+def _draw_step_mark(draw: ImageDraw.ImageDraw, state: str, x: float, y: float, scale: float, colour: Any) -> None:
+    """A step's mark, drawn as shapes: no font has to contain it.
+
+    The marks used to be characters (a tick, a chevron), and the chevron came out as
+    an empty box on Windows because the font had no glyph for it. A shape cannot be
+    missing from a font, and it scales with the pill.
+    """
+    u = scale
+    width = max(1, round(1.6 * u))
+    cx = x + 4 * u  # the mark sits in a 9px column; the step text starts 16px in
+    if state == "done":
+        draw.line([(cx - 3.5 * u, y), (cx - 1 * u, y + 3 * u), (cx + 4 * u, y - 3.5 * u)], fill=colour, width=width, joint="curve")
+    elif state == "running":
+        draw.line([(cx - 2 * u, y - 4 * u), (cx + 2.5 * u, y), (cx - 2 * u, y + 4 * u)], fill=colour, width=width, joint="curve")
+    elif state == "failed":
+        draw.line([(cx - 3 * u, y - 3 * u), (cx + 3 * u, y + 3 * u)], fill=colour, width=width)
+        draw.line([(cx - 3 * u, y + 3 * u), (cx + 3 * u, y - 3 * u)], fill=colour, width=width)
+    else:
+        r = 1.4 * u
+        draw.ellipse([(cx - r, y - r), (cx + r, y + r)], fill=colour)
+
+
 def _draw_steps(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_limit: float) -> None:
     """The plan as a list under a small heading: done, running, pending, each marked."""
     scale = theme.scale
@@ -194,14 +217,14 @@ def _draw_steps(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, l
     for index, step in enumerate(shown):
         y = top + index * 22 * scale
         if step.state == "done":
-            mark, colour = "\u2713", theme.step_done
+            colour = theme.step_done
         elif step.state == "running":
-            mark, colour = "\u203a", theme.step_running
+            colour = theme.step_running
         elif step.state == "failed":
-            mark, colour = "\u2715", theme.stop_hover
+            colour = theme.stop_hover
         else:
-            mark, colour = "\u00b7", theme.step_pending
-        draw.text((left, y), mark, font=line_font, fill=colour, anchor="lm")
+            colour = theme.step_pending
+        _draw_step_mark(draw, step.state, left, y, scale, colour)
         text = fit_text(draw, step.text, line_font, right_limit - left - 16 * scale)
         draw.text((left + 16 * scale, y), text, font=line_font, fill=colour, anchor="lm")
     if len(model.steps) > len(shown):
