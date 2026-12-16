@@ -1,4 +1,12 @@
+Drishti exists because the screen agents that shipped this year shipped for macOS first. A Windows machine with a Telugu speaker sitting at it was left out: the voice stack assumed English, the capture stack assumed a Mac, and the free models were never asked to read a Windows window. This is that idea, starting from the machine that got skipped.
+
 ![Drishti: one spoken sentence becomes two tasks, and two files land on disk](docs/design/images/drishti-hero.png)
+
+<sub>One spoken sentence, the three states of the pill, and the two files that came out.</sub>
+
+<!-- The demo slot. When the first real Windows recording exists, swap the line above for
+     ![Drishti doing a task on Windows](docs/design/images/drishti-demo.gif) and rewrite the
+     caption under it in the same sentence shape: what was said, what it did, what came out. -->
 
 <h1>
   <picture>
@@ -23,16 +31,29 @@ Then double-click `install.bat` in the folder. It builds the environment, downlo
   <sub>Python 3.11 and 3.12 &middot; 497 tests passing at this commit</sub>
 </p>
 
+## Contents
+
+[What it does](#what-it-does) &middot; [What it is not](#what-it-is-not) &middot; [What is not there yet](#what-is-not-there-yet) &middot; [How much of this is the engine](#how-much-of-this-is-the-engine) &middot; [How it fits together](#how-it-fits-together) &middot; [Credits](#credits) &middot; [Licence](#licence)
+
 Drishti listens in Telugu, Tenglish, Hindi and English, decides whether you asked for something or asked about something, splits one breath into several tasks, and carries them out: clicking and typing on screen, or writing the file itself when the answer is a file. Everything runs on your machine. Nothing is sent anywhere unless you add a free cloud key, and there is no paid fallback in the code.
 
 ## What it does
 
-- **It hears the language you actually speak.** Telugu, Tenglish, Hindi and English in one sentence, detected per utterance, so the language can change between sentences.
-- **A question is not an instruction.** "Why all this OBS?" gets answered, not acted on. The gate decides instruction, question, aside or dictation before anything is queued, and asks one short question when it cannot tell.
-- **Several instructions in one breath.** "Make a poster about the demo, then write a report about the launch" becomes two tasks that run in order. A failure does not drop the rest.
-- **It writes the file instead of clicking through an app.** docx, pptx, xlsx, png, gif, mp4, csv, md, written directly by python-docx, python-pptx, openpyxl, Pillow and ffmpeg. No Office window opens and the mouse does not move.
-- **It acts on named things, not coordinates.** A window is read into a numbered element tree and an action names an element; a stale index is refused rather than resolved. In a browser the click goes through the DOM, so your keyboard focus stays where you left it.
-- **It shows what it is doing, and it can be taught.** A small floating pill carries the six phases, including the transcript before anything acts on it. Do a job once and it becomes a skill that replays as fixed steps.
+| What it does | How | What it does not do |
+| --- | --- | --- |
+| **Hears the language you actually speak** | Whisper per utterance, so Telugu, Tenglish, Hindi and English can change sentence by sentence | It does not get Telugu on its own right yet, and it does not make you pick a language first |
+| **Treats a question as a question** | An intent gate sorts instruction, question, aside and dictation before anything is queued | It does not act on a question, and it does not guess silently: when it cannot tell, it asks one short question |
+| **Takes several instructions in one breath** | A splitter turns one sentence into ordered tasks with one active at a time and a queue behind it | It does not run them in parallel, and it does not reorder them to look faster |
+| **Writes the file instead of clicking through an app** | python-docx, python-pptx, openpyxl, Pillow and ffmpeg write docx, pptx, xlsx, png, gif, mp4, csv and md directly | It does not open the app it would have used, and the mouse does not move while it writes |
+| **Acts on named things, not coordinates** | A window becomes a numbered element tree, and an action names an element; in a browser the click goes through the DOM | It does not resolve a stale index, and it does not fall back to a pixel point unless nothing else names the element |
+| **Shows what it is doing, and can be taught** | A floating pill carries the six phases, including the transcript before anything acts; a recorded job replays as fixed steps | It does not record anything until you ask it to, and it does not act on a transcript you have not seen |
+
+## What it is not
+
+- **Not a chatbot.** There is no conversation to keep you in. It takes the sentence, does the thing, and gets out of the way.
+- **Not a decision-maker.** It does not decide what you meant. When the gate cannot tell an instruction from a question, it asks rather than guesses.
+- **Not connected.** Nothing leaves the machine unless you add a free model key yourself, and there is no paid fallback anywhere in the code.
+- **Not finished.** Windows has not run it yet. That is the first line of the next section, not a footnote.
 
 ## What is not there yet
 
