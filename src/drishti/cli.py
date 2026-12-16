@@ -378,6 +378,45 @@ def _cmd_browser(args: argparse.Namespace) -> int:
         chrome.close()
 
 
+def _cmd_record(args: argparse.Namespace) -> int:
+    """Turn a captured event log into replay.json for a skill folder."""
+    from .recorder import record_events, resolver_from_elements
+    from .record import RecordError
+    from .structure.elements import ActionError, tree_from_json
+
+    if not args.events:
+        print("give --events (a captured log) and --folder (the skill folder to write)")
+        return 2
+    if not args.folder:
+        print("give --folder: replay.json is written into a skill folder")
+        return 2
+    resolve = None
+    if args.tree:
+        try:
+            elements = tree_from_json(json.loads(Path(args.tree).read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, ActionError) as exc:
+            print(f"could not read {args.tree}: {exc}")
+            return 1
+        resolve = resolver_from_elements(elements)
+    try:
+        events = json.loads(Path(args.events).read_text(encoding="utf-8"))
+        recorder = record_events(
+            events if isinstance(events, list) else list(events.get("events", [])),
+            name=args.name or Path(args.folder).name,
+            resolve=resolve,
+            when=tuple(w.strip() for w in args.when.split(",") if w.strip()),
+            app=args.app,
+        )
+        path = recorder.save(args.folder)
+    except (OSError, json.JSONDecodeError, RecordError) as exc:
+        print(f"could not record: {exc}")
+        return 1
+    print(f"wrote {path} with {len(recorder.recording.steps)} step(s)")
+    for note in recorder.notes:
+        print(f"  note: {note}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -430,6 +469,15 @@ def build_parser() -> argparse.ArgumentParser:
     elements.add_argument("--action", default="", help='check one action against the tree, e.g. "click(2)"')
     elements.add_argument("--any-token", action="store_true", help="skip the snapshot-token check")
     elements.set_defaults(func=_cmd_elements)
+
+    record = sub.add_parser("record", help="turn a captured event log into a skill's replay.json")
+    record.add_argument("--events", default="")
+    record.add_argument("--folder", default="")
+    record.add_argument("--tree", default="", help="a captured element tree, so clicks are named not pointed")
+    record.add_argument("--name", default="")
+    record.add_argument("--when", default="")
+    record.add_argument("--app", default="")
+    record.set_defaults(func=_cmd_record)
 
     browser = sub.add_parser("browser", help="read a page as elements and act on one through CDP")
     browser.add_argument("--url", default="")

@@ -80,7 +80,7 @@ Check the machine and see what is loaded:
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-b43f1532`: 350 test functions across 31 files (370 tests collected, 365 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-58a373d7`: 369 test functions across 32 files (389 tests collected, 384 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
@@ -98,6 +98,7 @@ Counted in the tree at `drishti-win-20261216-b43f1532`: 350 test functions acros
 | Free-model list, with paid models refused | `tests/test_free_models.py` |
 | Skills: folder format, loader, matcher, fixed steps | `tests/test_skills.py` |
 | Record and replay: recording format, replay engine, asking at a gap | `tests/test_record.py` |
+| Recorder: a session becomes a recording of named elements, resolved through the DOM or UIA at the moment of the click, with a point only as a flagged last resort | `tests/test_record.py`, `tests/test_recorder.py` |
 | Pixel to absolute mapping, key combos, UTF-16 typing units | `tests/test_geometry.py` |
 | Element vocabulary: roles, names, boxes, numbered for the model | `tests/test_structure_elements.py` |
 | UI Automation reader, against fake controls | `tests/test_structure_uia.py` |
@@ -123,8 +124,7 @@ Counted in the tree at `drishti-win-20261216-b43f1532`: 350 test functions acros
 
 **Not written.** Named here so nobody goes looking.
 
-- The DOM over CDP resolver and the app HTTP adapters. The UIA resolver is written; the other two are design only, in `docs/STRUCTURE-AND-SKILLS.md`.
-- The recorder's input hook and its selector resolution. The recording format and the replay engine exist; nothing captures events yet.
+- The app HTTP adapters, and the pixel fallback as a resolver of its own. The UIA resolver and the DOM over CDP resolver are written; the other two are design only, in `docs/STRUCTURE-AND-SKILLS.md`.
 - Skills wired into `do`. Match and replay are separate commands.
 - Telugu speech recognition. See [Speech and Telugu](#speech-and-telugu).
 - Our own client as the default. It is built piece by piece beside the vendored one, in the order set out in `docs/OWN-WINDOWS-CLIENT.md`.
@@ -250,8 +250,8 @@ MIT. See `LICENSE`. The vendored engine keeps its own licence in `LICENSE-freefa
 1. First run on the Windows laptop: `install.bat`, `run.bat` in dry-run, `drishti doctor`. This is the only step that proves the application, and it comes before anything else on this list.
 2. Measure capture and encode on that hardware with `drishti capture-probe`, then choose the capture rung from the numbers rather than from the docstrings.
 3. Send the changed rectangle from the client, so the brain can tell a blinking cursor from a dialog.
-4. The DOM over CDP resolver, then the app HTTP adapters, so a click can name an element in a browser too.
-5. The recorder's input hook, so a recording names elements instead of points.
+4. The app HTTP adapters, so a click can name an object in an app that publishes one.
+5. The recorder's input hook on Windows: the resolution is written and tested, capturing the user's events is not.
 6. Skills wired into `do`: match, replay, and ask the model only at a gap.
 7. Our own client as the default, after running it beside the vendored one on the same three tasks.
 8. Telugu recognition through the `command` backend, then a streaming path that switches language per utterance.

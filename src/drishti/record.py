@@ -76,7 +76,9 @@ class Step:
     def validate(self) -> None:
         if self.kind not in KINDS:
             raise RecordError(f"unknown step kind {self.kind!r}")
-        if self.kind in ("click", "type", "key") and not (self.selector.uia or self.selector.dom or self.selector.point):
+        # A key goes to whatever has focus, so it is the one step that does not
+        # have to name an element.
+        if self.kind in ("click", "type") and not (self.selector.uia or self.selector.dom or self.selector.point):
             raise RecordError(f"{self.kind} step has no selector")
 
     def as_dict(self) -> dict[str, Any]:
