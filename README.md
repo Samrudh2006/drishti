@@ -62,7 +62,7 @@ The definition matters, so here it is: a line counts if it is code, with blank l
 python scripts/engine_ratio.py
 ```
 
-Three engine files carry our edits, and they are named here so nobody has to guess which lines are upstream's: `src/freefall/server/session.py` (the queue split and the indicator hooks), `src/freefall/capture/backends.py` and `src/freefall/cli.py` (the capture ladder option). Everything else under `src/freefall`, all of `clients/` and all of `protocol/` is byte-identical to the pinned commit. `NOTICE` records the vendoring, `PINNED.txt` the commit, and `freefall-LICENSE.txt` the upstream licence, byte-identical.
+Three engine files carry our edits, and they are named here so nobody has to guess which lines are upstream's: `src/freefall/server/session.py` (the queue split and the indicator hooks), `src/freefall/capture/backends.py` and `src/freefall/cli.py` (the capture ladder option). Everything else under `src/freefall`, all of `clients/` and all of `protocol/` is byte-identical to the pinned commit. `NOTICE` records the vendoring, `PINNED.txt` the commit, and `freefall-MIT.txt` the upstream licence, byte-identical.
 
 ## How it fits together
 
@@ -87,7 +87,7 @@ No GPL or AGPL code, tables or constants are used anywhere in this tree.
 
 ## Licence
 
-MIT for our layer. The vendored engine keeps its own MIT licence, unchanged, in `freefall-LICENSE.txt`, and `NOTICE` records what came from where.
+MIT for our layer. The vendored engine keeps its own MIT licence, unchanged, in `freefall-MIT.txt`, and `NOTICE` records what came from where.
 
 ---
 
