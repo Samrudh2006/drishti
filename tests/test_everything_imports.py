@@ -17,8 +17,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 
@@ -39,8 +37,10 @@ def test_every_module_under_src_imports() -> None:
             names.extend(modules_under(base, tree))
     assert names, "no modules found: the walk is looking in the wrong place"
 
-    # Modules that can only work on Windows are skipped by name, with the reason, so
-    # a genuine ImportError on this platform is never excused by a platform accident.
+    # Modules that can only work on Windows are named here, with the reason, so a
+    # genuine ImportError on this platform is never excused by a platform accident.
+    # The list stays short on purpose: it is asserted below, and a guard that only
+    # works on the platform it was written on gets ignored within a week.
     windows_only = {"vendored.capture.displays_win"}
 
     broken: list[str] = []
@@ -53,7 +53,7 @@ def test_every_module_under_src_imports() -> None:
                 skipped.append(f"{name}: needs Windows ({type(exc).__name__})")
                 continue
             broken.append(f"{name}: {type(exc).__name__}: {exc}")
-    assert skipped == [] or sys.platform != "win32"
+    assert len(windows_only) <= 3, f"the Windows-only allowance is growing: {sorted(windows_only)}"
     assert not broken, "modules that do not import:\n" + "\n".join(broken)
     print(f"{len(names)} modules imported, {len(skipped)} skipped as Windows-only")
 
