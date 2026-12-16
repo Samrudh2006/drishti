@@ -95,9 +95,19 @@ Check the machine and see what is loaded:
 | `drishti live --script "..."` | a dry run of the loop from a transcript, which cannot act |
 | `drishti serve` | the brain on its own, when you want it in a terminal |
 
+## A question is not an instruction
+
+The failure this fixes was found in testing, not in theory: mid-session, "why all this OBS?" was treated as a command and the agent clicked OBS. In Telugu and Tenglish, questions are everywhere in speech, so a gate runs before anything is queued.
+
+Every utterance is classified first: an instruction to carry out, a question to answer, an aside to ignore, or dictation to keep. A question that names a button is answered, never acted on. When the classifier cannot tell, it says so and asks one short question in the same language instead of guessing.
+
+The gate ships with an eval set of 34 real utterances in `evals/tenglish_questions.json`: sixteen questions, ten instructions, six asides and two dictation, written in the mix of Telugu, Tenglish, Hindi and English this user actually speaks. Most of the questions name a piece of the screen, because that is the case that used to break.
+
+Two smaller things ride with it. A multi-task utterance is fully transcribed before the first task starts, so the tail of a sentence is never cut off by the first action. And routing is by capability rather than by habit: a document, deck, sheet or code edit goes to the file builder instead of being driven through a browser.
+
 ## Status
 
-Counted in the tree at `drishti-win-20261216-ff024d5d`: 401 test functions across 35 files (421 tests collected, 416 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-3fd07d3f`: 426 test functions across 37 files (453 tests collected, 448 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 

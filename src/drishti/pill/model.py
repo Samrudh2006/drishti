@@ -24,7 +24,7 @@ from typing import Sequence
 
 from .mark import MarkState, mark_from_phase
 
-PHASES = ("hold", "listen", "confirm", "plan", "stopped", "error")
+PHASES = ("hold", "listen", "confirm", "say", "plan", "stopped", "error")
 
 HOLD_TEXT = "Hold Ctrl+Alt+Space to talk"
 MUTED_TEXT = "Microphone muted"
@@ -100,6 +100,13 @@ class PillModel:
         """The user let go: show what was heard, before anything is done with it."""
         self._enter("confirm")
         self.transcript = clean_transcript(transcript)
+        return self
+
+    def say(self, text: str) -> PillModel:
+        """One line, in its own words: a refusal, or a question back to the user."""
+        self._enter("say")
+        self.transcript = clean_transcript(text, 120)
+        self.steps = []
         return self
 
     def plan(self, steps: Sequence[str]) -> PillModel:
@@ -201,6 +208,8 @@ class PillModel:
             return MUTED_TEXT if self.muted else "Listening\u2026"
         if self.phase == "confirm":
             return f"Got it. {self.transcript}"
+        if self.phase == "say":
+            return self.transcript
         if self.phase == "plan":
             running = next((s for s in self.steps if s.state == "running"), None)
             if running is not None:

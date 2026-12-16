@@ -99,6 +99,7 @@ def mark_from_phase(phase: str) -> str:
         "hold": "idle",
         "listen": "listening",
         "confirm": "thinking",
+        "say": "thinking",
         "plan": "acting",
         "stopped": "idle",
         "error": "error",

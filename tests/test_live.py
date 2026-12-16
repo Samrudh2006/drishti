@@ -163,3 +163,59 @@ def test_the_waveform_only_moves_while_listening() -> None:
     live.pill.hold()
     live.level(0.9)  # not listening any more: the waveform must not move
     assert max(live.pill.levels) == loudest
+
+
+# --- the intent gate and the endpoint ----------------------------------------
+
+
+def test_a_rhetorical_question_naming_a_button_never_reaches_the_queue() -> None:
+    goals: list[str] = []
+    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live.run_utterance("why all this OBS?")
+    assert goals == []
+    assert live.stats.refused == 1
+    assert live.pill.phase == "say"
+    assert "question" in live.pill.transcript.lower()
+
+
+def test_a_tenglish_question_is_refused_too() -> None:
+    goals: list[str] = []
+    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live.run_utterance("enti idi, OBS enduku open ayyindi")
+    assert goals == []
+    assert live.stats.refused == 1
+
+
+def test_more_than_one_task_waits_for_the_end_of_the_utterance() -> None:
+    goals: list[str] = []
+    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live.hold_started()
+    live.act("open chrome and search for the weather and take a screenshot")
+    assert goals == []  # nothing ran while the user was still talking
+    assert live.stats.deferred == 1
+    assert live.pill.phase == "plan"
+    assert len(live.pill.steps) == 3  # the whole queue is on the pill
+
+
+def test_the_same_utterance_runs_once_the_key_comes_up() -> None:
+    goals: list[str] = []
+    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live.hold_started()
+    live.act("open chrome and search for the weather")
+    live.hold_released()
+    live.act("open chrome and search for the weather")
+    assert goals == ["open chrome", "search for the weather"]
+
+
+def test_one_task_may_run_before_the_key_comes_up() -> None:
+    goals: list[str] = []
+    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live.hold_started()
+    live.act("open chrome")
+    assert goals == ["open chrome"]
+
+
+def test_the_intent_is_kept_for_the_log() -> None:
+    live = session(["x"])
+    live.run_utterance("why all this OBS?")
+    assert live.last_intent is not None and live.last_intent.kind == "question"

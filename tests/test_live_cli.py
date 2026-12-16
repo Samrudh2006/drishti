@@ -50,3 +50,19 @@ def test_readiness_agrees_with_itself() -> None:
 
     assert len(pieces()) == 6
     assert ready() is (len(missing()) == 0)
+
+
+def test_do_refuses_a_question_instead_of_acting(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["do", "why all this OBS?"]) == 0
+    out = capsys.readouterr().out
+    assert "question" in out.lower()
+    assert "would screen" not in out
+
+
+def test_do_still_runs_an_instruction(capsys: pytest.CaptureFixture[str]) -> None:
+    # The screen engine is not reachable on this box, so the run fails honestly;
+    # what matters here is that the instruction was not refused as a question.
+    main(["do", "open chrome"])
+    out = capsys.readouterr().out
+    assert "open chrome" in out
+    assert "question" not in out.lower()

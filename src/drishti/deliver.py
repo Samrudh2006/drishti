@@ -28,6 +28,7 @@ ARTIFACT_EXTENSIONS = {
     "md": ".md",
     "txt": ".txt",
     "csv": ".csv",
+    "py": ".py",
 }
 
 _ARTIFACT_WORDS = {
@@ -36,7 +37,8 @@ _ARTIFACT_WORDS = {
     "png": ("image", "poster", "picture", "graphic", "banner", "cover", "card", "wallpaper"),
     "mp4": ("video", "clip", "reel", "animation", "movie"),
     "md": ("markdown", "readme", "notes"),
-    "csv": ("csv", "spreadsheet", "sheet"),
+    "csv": ("csv", "spreadsheet", "sheet", "sheets", "excel", "google sheets"),
+    "py": ("python script", "python file", "script", "function", "program", "code", "snippet"),
 }
 _MAKE_VERBS = ("make", "create", "generate", "build", "write", "draft", "prepare", "design", "produce", "compose")
 _SCREEN_HINTS = (
@@ -84,14 +86,54 @@ def detect_kind(instruction: str) -> str | None:
     return None
 
 
+# A request that names a document, a sheet, a deck or code is a request for a
+# file. Independent testers all said the same thing: driving a browser to make a
+# document is the wrong route, so a capability beats any screen word in the
+# sentence - "write a report in google docs" is a document, not a browser trip.
+_CAPABILITY_KINDS = frozenset({"docx", "pptx", "csv", "py", "md", "txt"})
+
+
+# Nouns that name a file type on their own ("a report", "a spreadsheet").
+_FILE_NOUNS = frozenset({"docx", "pptx", "csv"})
+
+
+_CODE_WORDS = ("function", "script", "program", "code", "snippet", "class")
+
+
+def capability(instruction: str) -> str | None:
+    """The kind of file this request is asking for, if it is asking for one.
+
+    A document, a deck or a sheet is a file by its own name. Code and prose are
+    not: "check the code" is something to look at, so those need a making verb.
+    """
+    text = instruction.lower()
+    makes = any(re.search(r"\b%s\b" % verb, text) for verb in _MAKE_VERBS)
+    if makes and any(re.search(r"\b%s\b" % word, text) for word in _CODE_WORDS):
+        # "build a function that parses csv" is code, not a spreadsheet.
+        return "py"
+    kind = detect_kind(instruction)
+    if kind is None or kind not in _CAPABILITY_KINDS:
+        return None
+    if kind in _FILE_NOUNS:
+        return kind
+    text = instruction.lower()
+    makes = any(re.search(r"\b%s\b" % verb, text) for verb in _MAKE_VERBS)
+    return kind if makes else None
+
+
 def route(instruction: str) -> str:
     """'artifact' when the result is a file, 'screen' when the result is an app state."""
     text = instruction.lower().strip()
     if not text:
         return "screen"
+    if capability(text) is not None:
+        return "artifact"
     kind = detect_kind(text)
     makes = any(re.search(r"\b%s\b" % verb, text) for verb in _MAKE_VERBS)
     screeny = any(hint in text for hint in _SCREEN_HINTS)
+    if kind == "py":
+        # "the code" is not a request to write code; only a making verb makes it one.
+        return "artifact" if makes else "screen"
     if kind and (makes or not screeny):
         return "artifact"
     return "screen"
@@ -288,6 +330,7 @@ def write_mp4(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str
 
 _WRITERS = {
     "pptx": write_pptx,
+    "py": write_text,
     "docx": write_docx,
     "png": write_png,
     "gif": write_gif,

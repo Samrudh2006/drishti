@@ -97,6 +97,12 @@ def _cmd_do(args: argparse.Namespace) -> int:
         store = TaskStore(":memory:")
 
     def run_one(goal: str) -> dict[str, Any]:
+        # The intent gate runs before anything is queued or routed.
+        from .intent import classify, refusal, should_act
+
+        intent = classify(goal)
+        if not should_act(intent):
+            return {"ok": True, "summary": refusal(intent), "steps": 0, "reason": intent.kind}
         # A skill with a recording runs its fixed steps; the model is asked only
         # at a gap. Anything else falls through to the normal path below.
         outcome = _run_skill_with_browser(goal, args.skills)

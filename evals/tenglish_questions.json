@@ -1,0 +1,45 @@
+{
+  "note": "Utterances from the kind of speech this user actually produces. A question that names a UI element must never be acted on: that is the failure a tester hit with OBS.",
+  "questions": [
+    {"text": "why all this OBS?", "names": "OBS"},
+    {"text": "enti idi, OBS enduku open ayyindi", "names": "OBS"},
+    {"text": "ee Save button enti", "names": "Save"},
+    {"text": "why is Chrome hanging", "names": "Chrome"},
+    {"text": "Chrome enduku hang avutundi", "names": "Chrome"},
+    {"text": "Settings lo privacy ekkada undi", "names": "Settings"},
+    {"text": "what does this Share button do", "names": "Share"},
+    {"text": "ee download enduku start avvaledu", "names": "download"},
+    {"text": "kya yeh Save button kaam karta hai", "names": "Save"},
+    {"text": "enti ee window", "names": "window"},
+    {"text": "why did it click that", "names": "click"},
+    {"text": "ela unnav", "names": ""},
+    {"text": "how long will this take", "names": ""},
+    {"text": "idi eppudu ayyindi", "names": ""},
+    {"text": "ఈ బటన్ ఏమిటి", "names": "బటన్"},
+    {"text": "OBS enduku open ayyindi?", "names": "OBS"}
+  ],
+  "instructions": [
+    {"text": "OBS open chey", "task": "open OBS"},
+    {"text": "open chrome", "task": "open chrome"},
+    {"text": "click Save", "task": "click Save"},
+    {"text": "search for the weather in hyderabad", "task": "search"},
+    {"text": "Chrome open chesi weather chudu", "task": "open chrome and search"},
+    {"text": "make a deck about telugu", "task": "make a deck"},
+    {"text": "write a report on the review", "task": "write a report"},
+    {"text": "Settings open chey", "task": "open settings"},
+    {"text": "chrome band karo", "task": "close chrome"},
+    {"text": "screenshot teesko", "task": "take a screenshot"}
+  ],
+  "asides": [
+    {"text": "hmm ok"},
+    {"text": "wait"},
+    {"text": "chuddam"},
+    {"text": "ante"},
+    {"text": "never mind"},
+    {"text": "sare"}
+  ],
+  "dictation": [
+    {"text": "note this: the review said long sessions decay"},
+    {"text": "write this down, buy milk and pay the bill"}
+  ]
+}

@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Sequence
 
+from .intent import Intent, classify, refusal, should_act
 from .pill.model import PillModel
 from .tasks import split_tasks
 from .voice.stream import StreamingTranscriber, Transcript
@@ -32,6 +33,8 @@ class LiveStats:
     acted: int = 0
     failed: int = 0
     blocked: int = 0
+    refused: int = 0
+    deferred: int = 0
     last_transcript: str = ""
     last_error: str | None = None
 
@@ -56,6 +59,7 @@ class LiveSession:
         self.on_paint = on_paint
         self._clock = clock or time.monotonic
         self.stats = LiveStats()
+        self.last_intent: Intent | None = None
         self.history: list[tuple[str, str]] = []
         self._held = False
         self._stopped = False
@@ -130,9 +134,28 @@ class LiveSession:
         if self._stopped:
             self.stats.blocked += 1
             return []
+        # The gate comes first: a rhetorical question that names a button must
+        # never reach the queue. This is the failure a tester hit with OBS.
+        intent = classify(transcript)
+        self.last_intent = intent
+        if not should_act(intent):
+            self.stats.refused += 1
+            self.pill.say(refusal(intent))
+            self._note("refused", intent.kind)
+            self.paint()
+            return []
         goals = [goal for goal in self.split(transcript) if goal.strip()]
         if not goals:
             self.pill.stopped("nothing to do")
+            self.paint()
+            return []
+        if len(goals) > 1 and self._held:
+            # More than one task and the user is still talking: show the whole
+            # queue and wait for the end of the utterance. Acting on clause one
+            # while clauses two and three are still coming is how work gets lost.
+            self.stats.deferred += 1
+            self.pill.plan(goals)
+            self._note("deferred", f"{len(goals)} tasks")
             self.paint()
             return []
         self.stats.utterances += 1
@@ -168,6 +191,10 @@ class LiveSession:
 
     def run_utterance(self, transcript: str) -> list[dict[str, Any]]:
         """The whole second half in one call: show it, then act on it."""
+        intent = classify(transcript)
+        if not should_act(intent):
+            # Nothing is shown as "Got it." when nothing is going to happen.
+            return self.act(transcript)
         self.heard(transcript)
         return self.act(transcript)
 
