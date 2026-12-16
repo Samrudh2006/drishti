@@ -390,6 +390,13 @@ def _cmd_live(args: argparse.Namespace) -> int:
     results = live.run_utterance(args.script)
     for result in results:
         print(f"  - {result.get('summary')}")
+    for entry in live.intent_log:
+        print(f"[gate] {entry['kind']} ({entry['confidence']}, {entry['language']}): {entry['reason']}")
+    if args.log:
+        import json as _json
+
+        Path(args.log).write_text("\n".join(_json.dumps(entry) for entry in live.intent_log) + "\n", encoding="utf-8")
+        print(f"intent log: {args.log}")
     print(f"dry run: {len(results)} task(s) planned, nothing was executed")
     return 0
 
@@ -558,6 +565,7 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--script", default="", help="a transcript to plan from, for a dry run")
     live.add_argument("--listen", action="store_true", help="use the real microphone and the real runner")
     live.add_argument("--check", action="store_true", help="report which pieces this machine has")
+    live.add_argument("--log", default="", help="write the intent log (one JSON object per utterance) here")
     live.set_defaults(func=_cmd_live)
 
     probe = sub.add_parser("capture-probe", help="report the screen capture ladder, optionally grabbing one frame")

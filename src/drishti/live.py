@@ -28,6 +28,14 @@ from .voice.stream import StreamingTranscriber, Transcript
 
 
 @dataclass
+class RolloverPolicy:
+    """When to start fresh. Long sessions decay; the queue must not decay with them."""
+
+    max_utterances: int = 40
+    max_seconds: float = 900.0
+
+
+@dataclass
 class LiveStats:
     utterances: int = 0
     acted: int = 0
@@ -35,6 +43,8 @@ class LiveStats:
     blocked: int = 0
     refused: int = 0
     deferred: int = 0
+    rollovers: int = 0
+    carried: int = 0
     last_transcript: str = ""
     last_error: str | None = None
 
@@ -51,6 +61,8 @@ class LiveSession:
         split: Callable[[str], list[str]] = split_tasks,
         on_paint: Callable[[PillModel], None] | None = None,
         clock: Callable[[], float] | None = None,
+        transcriber_factory: Callable[[], StreamingTranscriber] | None = None,
+        policy: RolloverPolicy | None = None,
     ) -> None:
         self.transcriber = transcriber
         self.run_goal = run_goal
@@ -58,8 +70,14 @@ class LiveSession:
         self.split = split
         self.on_paint = on_paint
         self._clock = clock or time.monotonic
+        self._transcriber_factory = transcriber_factory
+        self.policy = policy or RolloverPolicy()
+        self.started_at = self._clock()
         self.stats = LiveStats()
         self.last_intent: Intent | None = None
+        # Every utterance, with what the gate decided and why. When he tests in
+        # Telugu this is what shows what happened, rather than a guess after it.
+        self.intent_log: list[dict[str, Any]] = []
         self.history: list[tuple[str, str]] = []
         self._held = False
         self._stopped = False
@@ -74,6 +92,19 @@ class LiveSession:
 
     def _note(self, kind: str, text: str = "") -> None:
         self.history.append((kind, text))
+
+    def _log_intent(self, transcript: str, intent: Intent) -> None:
+        self.intent_log.append(
+            {
+                "at_ms": round((self._clock() - self.started_at) * 1000),
+                "text": transcript,
+                "kind": intent.kind,
+                "confidence": round(intent.confidence, 2),
+                "language": intent.language,
+                "reason": intent.reason,
+                "acted": should_act(intent),
+            }
+        )
 
     # -- the key -----------------------------------------------------------
 
@@ -138,6 +169,7 @@ class LiveSession:
         # never reach the queue. This is the failure a tester hit with OBS.
         intent = classify(transcript)
         self.last_intent = intent
+        self._log_intent(transcript, intent)
         if not should_act(intent):
             self.stats.refused += 1
             self.pill.say(refusal(intent))
@@ -181,6 +213,36 @@ class LiveSession:
             self.paint()
         # The finished plan stays on screen, marked done, until the next hold.
         return results
+
+    # -- the rollover ------------------------------------------------------
+
+    def needs_rollover(self) -> bool:
+        """True when this session has run long enough to be worth replacing."""
+        if self.stats.utterances >= self.policy.max_utterances:
+            return True
+        return (self._clock() - self.started_at) >= self.policy.max_seconds
+
+    def pending(self) -> list[str]:
+        """The steps that have not finished, in order."""
+        return [step.text for step in self.pill.steps if step.state in ("pending", "running")]
+
+    def rollover(self) -> list[str]:
+        """Start fresh, carrying the queue and the counts. Returns what was carried."""
+        carried = self.pending()
+        if self._transcriber_factory is not None:
+            # A fresh recogniser, because the old one is what decayed.
+            self.transcriber = self._transcriber_factory()
+        self.pill = PillModel()
+        if carried:
+            self.pill.plan(carried)
+        self.started_at = self._clock()
+        self._held = False
+        self._stopped = False
+        self.stats.rollovers += 1
+        self.stats.carried += len(carried)
+        self._note("rollover", f"carried {len(carried)}")
+        self.paint()
+        return carried
 
     def stop(self, reason: str = "you stopped it") -> PillModel:
         """The stop control: nothing further runs."""

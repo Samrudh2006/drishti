@@ -219,3 +219,93 @@ def test_the_intent_is_kept_for_the_log() -> None:
     live = session(["x"])
     live.run_utterance("why all this OBS?")
     assert live.last_intent is not None and live.last_intent.kind == "question"
+
+
+# --- session rollover ---------------------------------------------------------
+
+
+def test_a_long_session_asks_to_be_replaced() -> None:
+    from drishti.live import RolloverPolicy
+
+    now = [0.0]
+    live = session(["x"])
+    live.policy = RolloverPolicy(max_utterances=2, max_seconds=3600)
+    live._clock = lambda: now[0]
+    assert live.needs_rollover() is False
+    live.stats.utterances = 2
+    assert live.needs_rollover() is True
+
+
+def test_a_session_that_has_run_too_long_asks_too() -> None:
+    from drishti.live import RolloverPolicy
+
+    now = [0.0]
+    live = session(["x"])
+    live.policy = RolloverPolicy(max_utterances=100, max_seconds=60)
+    live.started_at = 0.0
+    live._clock = lambda: now[0]
+    now[0] = 61.0
+    assert live.needs_rollover() is True
+
+
+def test_a_rollover_carries_the_queue_and_keeps_the_counts() -> None:
+    made: list[str] = []
+
+    def factory():
+        made.append("new")
+        return StreamingTranscriber(ScriptedBackend(answers=["x"]))
+
+    live = LiveSession(
+        transcriber=StreamingTranscriber(ScriptedBackend(answers=["x"])),
+        run_goal=lambda goal: {"ok": True},
+        transcriber_factory=factory,
+    )
+    live.pill.plan(["open chrome", "type the search", "press Enter"])
+    live.pill.step_done(0)
+    live.stats.acted = 1
+    carried = live.rollover()
+    assert carried == ["type the search", "press Enter"]
+    assert made == ["new"]
+    assert live.stats.rollovers == 1
+    assert live.stats.carried == 2
+    assert live.stats.acted == 1
+    assert live.pill.phase == "plan"
+    assert [step.text for step in live.pill.steps] == carried
+
+
+def test_a_finished_session_carries_nothing() -> None:
+    live = session(["x"], run_goal=lambda goal: {"ok": True})
+    live.run_utterance("open chrome")
+    assert live.pending() == []
+    assert live.rollover() == []
+    assert live.pill.phase == "hold"
+
+
+# --- the intent log -----------------------------------------------------------
+
+
+def test_every_utterance_is_logged_with_what_the_gate_decided() -> None:
+    live = session(["x"], run_goal=lambda goal: {"ok": True})
+    live.run_utterance("open chrome")
+    live.run_utterance("why all this OBS?")
+    assert len(live.intent_log) == 2
+    first, second = live.intent_log
+    assert first["kind"] == "instruction" and first["acted"] is True
+    assert second["kind"] == "question" and second["acted"] is False
+    assert second["language"] in ("en", "tenglish", "te", "hi")
+    assert second["reason"]
+
+
+def test_the_log_records_the_language_of_a_telugu_question() -> None:
+    live = session(["x"])
+    live.run_utterance("enti idi, OBS enduku open ayyindi")
+    entry = live.intent_log[-1]
+    assert entry["language"] == "tenglish"
+    assert entry["acted"] is False
+
+
+def test_the_log_survives_a_rollover() -> None:
+    live = session(["x"])
+    live.run_utterance("why all this OBS?")
+    live.rollover()
+    assert len(live.intent_log) == 1

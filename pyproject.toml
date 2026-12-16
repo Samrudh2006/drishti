@@ -21,6 +21,10 @@ classifiers = [
 dependencies = [
   "python-pptx>=1.0",
   "python-docx>=1.1",
+  # Sheets: a real .xlsx, because a CSV is a downgrade for someone who said
+  # "sheets". MIT, no dependencies beyond et-xmlfile.
+  "openpyxl==3.1.5",
+  "et-xmlfile==2.0.0",
   "Pillow>=10.1",
   "numpy>=1.26",
   # MCP SDK and its additional runtime dependencies. 1.30.0 fixes the
@@ -155,5 +159,5 @@ show_missing = false
 skip_covered = true
 
 [[tool.mypy.overrides]]
-module = ["faster_whisper.*", "pptx.*", "docx.*", "freefall.*"]
+module = ["faster_whisper.*", "pptx.*", "docx.*", "openpyxl.*", "freefall.*"]
 ignore_missing_imports = true

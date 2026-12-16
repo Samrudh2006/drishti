@@ -28,6 +28,7 @@ ARTIFACT_EXTENSIONS = {
     "md": ".md",
     "txt": ".txt",
     "csv": ".csv",
+    "xlsx": ".xlsx",
     "py": ".py",
 }
 
@@ -37,7 +38,10 @@ _ARTIFACT_WORDS = {
     "png": ("image", "poster", "picture", "graphic", "banner", "cover", "card", "wallpaper"),
     "mp4": ("video", "clip", "reel", "animation", "movie"),
     "md": ("markdown", "readme", "notes"),
-    "csv": ("csv", "spreadsheet", "sheet", "sheets", "excel", "google sheets"),
+    # "sheet" means a real workbook; CSV is only produced when it is asked for
+    # by name, because a CSV is a downgrade for someone who said "sheets".
+    "xlsx": ("spreadsheet", "sheet", "sheets", "excel", "google sheets", "xlsx", "workbook"),
+    "csv": ("csv",),
     "py": ("python script", "python file", "script", "function", "program", "code", "snippet"),
 }
 _MAKE_VERBS = ("make", "create", "generate", "build", "write", "draft", "prepare", "design", "produce", "compose")
@@ -80,7 +84,7 @@ def detect_kind(instruction: str) -> str | None:
         for word in words:
             if re.search(r"\b%s\b" % re.escape(word), text):
                 return kind
-    suffix = re.search(r"\.(pptx|docx|png|gif|mp4|md|csv)\b", text)
+    suffix = re.search(r"\.(pptx|docx|png|gif|mp4|md|csv|xlsx)\b", text)
     if suffix is not None:
         return suffix.group(1)
     return None
@@ -90,11 +94,11 @@ def detect_kind(instruction: str) -> str | None:
 # file. Independent testers all said the same thing: driving a browser to make a
 # document is the wrong route, so a capability beats any screen word in the
 # sentence - "write a report in google docs" is a document, not a browser trip.
-_CAPABILITY_KINDS = frozenset({"docx", "pptx", "csv", "py", "md", "txt"})
+_CAPABILITY_KINDS = frozenset({"docx", "pptx", "csv", "xlsx", "py", "md", "txt"})
 
 
 # Nouns that name a file type on their own ("a report", "a spreadsheet").
-_FILE_NOUNS = frozenset({"docx", "pptx", "csv"})
+_FILE_NOUNS = frozenset({"docx", "pptx", "csv", "xlsx"})
 
 
 _CODE_WORDS = ("function", "script", "program", "code", "snippet", "class")
@@ -187,6 +191,32 @@ def outline(instruction: str, title: str | None = None, *, points: int = 4) -> l
 
 
 # ------------------------------------------------------------------ writers
+
+def write_xlsx(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
+    """A real workbook: a title row, a heading per section, a row per line."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = (re.sub(r"[^A-Za-z0-9 ]+", "", title).strip() or "Sheet1")[:31] or "Sheet1"
+    sheet.append([title])
+    sheet.cell(row=1, column=1).font = Font(bold=True, size=14)
+    row = 3
+    for heading, bullets in sections:
+        sheet.cell(row=row, column=1, value=heading).font = Font(bold=True)
+        row += 1
+        for bullet in bullets:
+            # "a | b | c" becomes three cells; anything else is one cell.
+            cells = [part.strip() for part in str(bullet).split("|")] if "|" in str(bullet) else [str(bullet)]
+            for column, value in enumerate(cells, start=1):
+                sheet.cell(row=row, column=column, value=value)
+            row += 1
+        row += 1
+    sheet.column_dimensions["A"].width = 48
+    book.save(path)
+    return path
+
 
 def write_text(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
     lines = [f"# {title}", ""]
@@ -331,6 +361,7 @@ def write_mp4(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str
 _WRITERS = {
     "pptx": write_pptx,
     "py": write_text,
+    "xlsx": write_xlsx,
     "docx": write_docx,
     "png": write_png,
     "gif": write_gif,

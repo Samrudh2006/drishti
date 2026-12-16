@@ -16,8 +16,9 @@ FILE_REQUESTS = [
     ("make a document about the review", "docx"),
     ("create a deck about telugu", "pptx"),
     ("make slides for the standup", "pptx"),
-    ("make a spreadsheet of my expenses", "csv"),
-    ("open google sheets and add a row", "csv"),
+    ("make a spreadsheet of my expenses", "xlsx"),
+    ("open google sheets and add a row", "xlsx"),
+    ("make a csv of expenses", "csv"),
     ("write a python script to rename files", "py"),
     ("build a function that parses csv", "py"),
 ]
@@ -65,3 +66,41 @@ def test_the_builder_actually_writes_the_file(tmp_path) -> None:
 def test_a_file_request_is_still_an_instruction_to_the_gate() -> None:
     intent = classify("make a spreadsheet of my expenses")
     assert should_act(intent) is True
+
+
+# --- sheets are real workbooks ------------------------------------------------
+
+
+def test_a_sheet_request_makes_a_real_xlsx(tmp_path) -> None:
+    from openpyxl import load_workbook
+
+    artifact = build("make a spreadsheet of my expenses", tmp_path, kind="xlsx")
+    assert artifact.path.suffix == ".xlsx"
+    book = load_workbook(artifact.path)
+    sheet = book.active
+    assert sheet.max_row > 1
+    assert sheet.cell(row=1, column=1).value  # a title row, not an empty sheet
+
+
+def test_a_sheet_request_routes_to_xlsx_not_csv() -> None:
+    assert capability("make a spreadsheet of my expenses") == "xlsx"
+    assert capability("open google sheets and add a row") == "xlsx"
+    assert route("make a spreadsheet of my expenses") == "artifact"
+
+
+def test_csv_is_still_available_when_it_is_asked_for_by_name() -> None:
+    assert capability("make a csv of expenses") == "csv"
+    assert capability("export it as csv") == "csv"
+
+
+def test_the_xlsx_writer_puts_a_row_per_line(tmp_path) -> None:
+    from openpyxl import load_workbook
+
+    path = tmp_path / "t.xlsx"
+    from drishti.deliver import write_xlsx
+
+    write_xlsx(path, "Expenses", [("March", ["rent | 20000", "food | 4500"])])
+    sheet = load_workbook(path).active
+    values = [tuple(cell for cell in row if cell is not None) for row in sheet.iter_rows(values_only=True)]
+    assert ("rent", 20000) in values or ("rent", "20000") in values
+    assert ("food", 4500) in values or ("food", "4500") in values

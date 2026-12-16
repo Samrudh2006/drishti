@@ -24,6 +24,9 @@ jobs:
         run: ruff check src/drishti tests
       - name: mypy strict (our package only)
         run: mypy --strict src/drishti
+      - name: intent eval set (the differentiator; a regression here is a real bug)
+        run: pytest -q tests/test_intent.py
+
       - name: pytest with coverage floor
         run: pytest --cov=drishti --cov-report=term --cov-fail-under=80
 

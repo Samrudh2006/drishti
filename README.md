@@ -103,11 +103,15 @@ Every utterance is classified first: an instruction to carry out, a question to 
 
 The gate ships with an eval set of 34 real utterances in `evals/tenglish_questions.json`: sixteen questions, ten instructions, six asides and two dictation, written in the mix of Telugu, Tenglish, Hindi and English this user actually speaks. Most of the questions name a piece of the screen, because that is the case that used to break.
 
-Two smaller things ride with it. A multi-task utterance is fully transcribed before the first task starts, so the tail of a sentence is never cut off by the first action. And routing is by capability rather than by habit: a document, deck, sheet or code edit goes to the file builder instead of being driven through a browser.
+Every decision the gate makes is logged: the kind, the confidence, the language it detected and the reason, on every utterance. That trail is there for a reason - a Telugu session is hard to reconstruct after the fact, and when the gate gets one wrong, the log says which rule it was and what it saw.
+
+The eval set is a CI gate of its own, run before the coverage floor, because a regression in the gate is a real bug rather than a number that moved.
+
+Three smaller things ride with it. A multi-task utterance is fully transcribed before the first task starts, so the tail of a sentence is never cut off by the first action. Audio and action run as two lanes on two threads, so talking while it works never delays the waveform or the next partial, and a slow action never stalls the microphone. And routing is by capability rather than by habit: a document, deck, spreadsheet or code edit goes to the file builder instead of being driven through a browser, which is why a sheet now means a real `.xlsx` written by openpyxl rather than a screenshot of one.
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-3fd07d3f`: 426 test functions across 37 files (453 tests collected, 448 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-990c7e76`: 442 test functions across 38 files (470 tests collected, 465 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
@@ -118,7 +122,7 @@ Counted in the tree at `drishti-win-20261216-3fd07d3f`: 426 test functions acros
 | Session against the real brain over a loopback WebSocket | `tests/test_harness_protocol.py` |
 | Continuous frames: ring buffer, changed frames, wait for a change | `tests/test_frame_stream.py` |
 | Changed rectangle, and the rule for a small change | `tests/test_changed_rect.py` |
-| File building: pptx, docx, png, gif, md, csv, mp4 through ffmpeg | `tests/test_deliver.py` |
+| File building: pptx, docx, xlsx, png, gif, md, csv, mp4 through ffmpeg | `tests/test_deliver.py` |
 | Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `elements`, `capture-probe`, `live` | `tests/test_cli.py`, `tests/test_live_cli.py` |
 | Speech backends behind one interface: whisper, sherpa, command | `tests/test_pluggable.py` |
 | Streaming speech: voice activity detection, partials, finals | `tests/test_voice_stream.py` |
@@ -249,7 +253,7 @@ pytest --cov=drishti --cov-fail-under=80    # coverage floor
 
 Three jobs in `.github/workflows/ci.yml`:
 
-- **linux**, on Python 3.11 and 3.12: `ruff`, `mypy --strict`, and `pytest` with the coverage floor at 80.
+- **linux**, on Python 3.11 and 3.12: `ruff`, `mypy --strict`, the intent eval set on its own ahead of coverage, and `pytest` with the coverage floor at 80.
 - **windows**, on `windows-latest`: the whole suite, then a second pass for the tests that need a real desktop.
 - **package**, on `windows-latest` after the other two: builds the brain with PyInstaller, runs `dist/drishti/drishti.exe doctor`, and uploads the build.
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from drishti.cli import main
@@ -66,3 +68,12 @@ def test_do_still_runs_an_instruction(capsys: pytest.CaptureFixture[str]) -> Non
     out = capsys.readouterr().out
     assert "open chrome" in out
     assert "question" not in out.lower()
+
+
+def test_the_dry_run_prints_the_gate_decision_and_can_write_the_log(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    log = tmp_path / "intent.jsonl"
+    assert main(["live", "--script", "why all this OBS?", "--log", str(log)]) == 0
+    out = capsys.readouterr().out
+    assert "[gate] question" in out
+    entry = json.loads(log.read_text(encoding="utf-8").strip())
+    assert entry["kind"] == "question" and entry["acted"] is False
