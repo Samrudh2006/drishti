@@ -7,7 +7,7 @@ name = "drishti"
 version = "0.1.0"
 description = "Drishti: a local screen-and-voice agent for Windows, with direct file generation and a task queue"
 readme = "README.md"
-license = { text = "MIT" }
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [{ name = "Samrudh Dwivedula" }]
 classifiers = [

@@ -42,7 +42,7 @@ run.bat
 
 `install.bat` creates a virtual environment, installs the package, installs the speech library, and fetches the pinned Windows client after checking its SHA-256. If the client is already on your PATH it skips that last step.
 
-`run.bat` starts the brain on port 8765 and launches the client in dry-run, which means it plans and shows you what it would do without doing it. It also prints the command for letting it act, which today belongs to the prebuilt client and is in `WINDOWS.md`; it changes when our own client ships.
+`run.bat` starts the brain on port 8765 and launches the client in dry-run, which means it plans and shows you what it would do without doing it. It also prints the command for letting it act, which today belongs to the prebuilt client and is in `docs/WINDOWS.md`; it changes when our own client ships.
 
 Two things `run.bat` does not do: it sets no keys, and it does not check that port 8765 is free before starting.
 
@@ -72,4 +72,4 @@ Run `pytest`. The suite covers the brain, the pill, the direct tools, the router
 
 MIT, Copyright (c) 2026 Samrudh Dwivedula.
 
-Third-party code, its licences and the exact upstream commit are recorded in `NOTICE`. Everything under `src/drishti` is ours.
+Third-party code, its licences and the exact upstream commit are recorded in `docs/ATTRIBUTION.md`. Everything under `src/drishti` is ours.
