@@ -1,45 +1,371 @@
 {
-  "note": "Utterances from the kind of speech this user actually produces. A question that names a UI element must never be acted on: that is the failure a tester hit with OBS.",
-  "questions": [
-    {"text": "why all this OBS?", "names": "OBS"},
-    {"text": "enti idi, OBS enduku open ayyindi", "names": "OBS"},
-    {"text": "ee Save button enti", "names": "Save"},
-    {"text": "why is Chrome hanging", "names": "Chrome"},
-    {"text": "Chrome enduku hang avutundi", "names": "Chrome"},
-    {"text": "Settings lo privacy ekkada undi", "names": "Settings"},
-    {"text": "what does this Share button do", "names": "Share"},
-    {"text": "ee download enduku start avvaledu", "names": "download"},
-    {"text": "kya yeh Save button kaam karta hai", "names": "Save"},
-    {"text": "enti ee window", "names": "window"},
-    {"text": "why did it click that", "names": "click"},
-    {"text": "ela unnav", "names": ""},
-    {"text": "how long will this take", "names": ""},
-    {"text": "idi eppudu ayyindi", "names": ""},
-    {"text": "ఈ బటన్ ఏమిటి", "names": "బటన్"},
-    {"text": "OBS enduku open ayyindi?", "names": "OBS"}
-  ],
-  "instructions": [
-    {"text": "OBS open chey", "task": "open OBS"},
-    {"text": "open chrome", "task": "open chrome"},
-    {"text": "click Save", "task": "click Save"},
-    {"text": "search for the weather in hyderabad", "task": "search"},
-    {"text": "Chrome open chesi weather chudu", "task": "open chrome and search"},
-    {"text": "make a deck about telugu", "task": "make a deck"},
-    {"text": "write a report on the review", "task": "write a report"},
-    {"text": "Settings open chey", "task": "open settings"},
-    {"text": "chrome band karo", "task": "close chrome"},
-    {"text": "screenshot teesko", "task": "take a screenshot"}
-  ],
-  "asides": [
-    {"text": "hmm ok"},
-    {"text": "wait"},
-    {"text": "chuddam"},
-    {"text": "ante"},
-    {"text": "never mind"},
-    {"text": "sare"}
-  ],
-  "dictation": [
-    {"text": "note this: the review said long sessions decay"},
-    {"text": "write this down, buy milk and pay the bill"}
-  ]
+ "note": "Utterances from the kind of speech this user actually produces. A question that names a UI element must never be acted on: that is the failure a tester hit with OBS. The media list is instructions, not questions: a media command must reach the transport, while 'why is this playing' must not.",
+ "questions": [
+  {
+   "text": "why all this OBS?",
+   "names": "OBS"
+  },
+  {
+   "text": "enti idi, OBS enduku open ayyindi",
+   "names": "OBS"
+  },
+  {
+   "text": "ee Save button enti",
+   "names": "Save"
+  },
+  {
+   "text": "why is Chrome hanging",
+   "names": "Chrome"
+  },
+  {
+   "text": "Chrome enduku hang avutundi",
+   "names": "Chrome"
+  },
+  {
+   "text": "Settings lo privacy ekkada undi",
+   "names": "Settings"
+  },
+  {
+   "text": "what does this Share button do",
+   "names": "Share"
+  },
+  {
+   "text": "ee download enduku start avvaledu",
+   "names": "download"
+  },
+  {
+   "text": "kya yeh Save button kaam karta hai",
+   "names": "Save"
+  },
+  {
+   "text": "enti ee window",
+   "names": "window"
+  },
+  {
+   "text": "why did it click that",
+   "names": "click"
+  },
+  {
+   "text": "ela unnav",
+   "names": ""
+  },
+  {
+   "text": "how long will this take",
+   "names": ""
+  },
+  {
+   "text": "idi eppudu ayyindi",
+   "names": ""
+  },
+  {
+   "text": "ఈ బటన్ ఏమిటి",
+   "names": "బటన్"
+  },
+  {
+   "text": "OBS enduku open ayyindi?",
+   "names": "OBS"
+  }
+ ],
+ "instructions": [
+  {
+   "text": "OBS open chey",
+   "task": "open OBS"
+  },
+  {
+   "text": "open chrome",
+   "task": "open chrome"
+  },
+  {
+   "text": "click Save",
+   "task": "click Save"
+  },
+  {
+   "text": "search for the weather in hyderabad",
+   "task": "search"
+  },
+  {
+   "text": "Chrome open chesi weather chudu",
+   "task": "open chrome and search"
+  },
+  {
+   "text": "make a deck about telugu",
+   "task": "make a deck"
+  },
+  {
+   "text": "write a report on the review",
+   "task": "write a report"
+  },
+  {
+   "text": "Settings open chey",
+   "task": "open settings"
+  },
+  {
+   "text": "chrome band karo",
+   "task": "close chrome"
+  },
+  {
+   "text": "screenshot teesko",
+   "task": "take a screenshot"
+  },
+  {
+   "text": "pause chey"
+  },
+  {
+   "text": "volume up"
+  },
+  {
+   "text": "next paata"
+  },
+  {
+   "text": "mute chey"
+  },
+  {
+   "text": "శబ్దం పెంచు"
+  },
+  {
+   "text": "म्यूट करो"
+  }
+ ],
+ "asides": [
+  {
+   "text": "hmm ok"
+  },
+  {
+   "text": "wait"
+  },
+  {
+   "text": "chuddam"
+  },
+  {
+   "text": "ante"
+  },
+  {
+   "text": "never mind"
+  },
+  {
+   "text": "sare"
+  }
+ ],
+ "dictation": [
+  {
+   "text": "note this: the review said long sessions decay"
+  },
+  {
+   "text": "write this down, buy milk and pay the bill"
+  }
+ ],
+ "media": [
+  {
+   "text": "pause",
+   "action": "pause"
+  },
+  {
+   "text": "pause chey",
+   "action": "pause"
+  },
+  {
+   "text": "paata aapu",
+   "action": "stop"
+  },
+  {
+   "text": "పాట ఆపు",
+   "action": "stop"
+  },
+  {
+   "text": "next song",
+   "action": "next"
+  },
+  {
+   "text": "next paata vey",
+   "action": "next"
+  },
+  {
+   "text": "తదుపరి పాట",
+   "action": "next"
+  },
+  {
+   "text": "अगला गाना",
+   "action": "next"
+  },
+  {
+   "text": "previous song",
+   "action": "previous"
+  },
+  {
+   "text": "mundu paata",
+   "action": "previous"
+  },
+  {
+   "text": "resume chey",
+   "action": "play"
+  },
+  {
+   "text": "volume up",
+   "action": "volume_up"
+  },
+  {
+   "text": "volume penchu",
+   "action": "volume_up"
+  },
+  {
+   "text": "శబ్దం పెంచు",
+   "action": "volume_up"
+  },
+  {
+   "text": "आवाज़ बढ़ाओ",
+   "action": "volume_up"
+  },
+  {
+   "text": "volume taggu",
+   "action": "volume_down"
+  },
+  {
+   "text": "volume తగ్గించు",
+   "action": "volume_down"
+  },
+  {
+   "text": "mute chey",
+   "action": "mute"
+  },
+  {
+   "text": "మ్యూట్ చెయ్",
+   "action": "mute"
+  },
+  {
+   "text": "म्यूट करो",
+   "action": "mute"
+  },
+  {
+   "text": "spotify lo kesariya play chey",
+   "action": "play_track",
+   "app": "Spotify",
+   "query": "kesariya"
+  },
+  {
+   "text": "play tum hi ho on spotify",
+   "action": "play_track",
+   "app": "Spotify",
+   "query": "tum hi ho"
+  },
+  {
+   "text": "youtube lo lofi beats play chey",
+   "action": "play_track",
+   "app": "YouTube",
+   "query": "lofi beats"
+  },
+  {
+   "text": "wynk lo kesariya play chey",
+   "action": "play_track",
+   "app": "Wynk",
+   "query": "kesariya"
+  },
+  {
+   "text": "what is playing",
+   "action": "now"
+  },
+  {
+   "text": "emi paata vastundi",
+   "action": "now"
+  }
+ ],
+ "skills": [
+  {
+   "text": "check my inbox",
+   "skill": "inbox-on-autopilot"
+  },
+  {
+   "text": "any important emails?",
+   "skill": "inbox-on-autopilot"
+  },
+  {
+   "text": "naa mail chudu, reply kavalsinavi cheppu",
+   "skill": "inbox-on-autopilot"
+  },
+  {
+   "text": "draft a reply to Priya",
+   "skill": "inbox-on-autopilot"
+  },
+  {
+   "text": "what is this error",
+   "skill": "instant-expert"
+  },
+  {
+   "text": "what does this window mean",
+   "skill": "instant-expert"
+  },
+  {
+   "text": "idi enti, enduku vastundi",
+   "skill": "instant-expert"
+  },
+  {
+   "text": "I am stuck, help me with this window",
+   "skill": "instant-expert"
+  },
+  {
+   "text": "circle that on my screen",
+   "skill": "draw-while-talking"
+  },
+  {
+   "text": "point at it",
+   "skill": "draw-while-talking"
+  },
+  {
+   "text": "annotate this",
+   "skill": "draw-while-talking"
+  },
+  {
+   "text": "cut this video",
+   "skill": "video-editor"
+  },
+  {
+   "text": "first 20 seconds cut chey",
+   "skill": "video-editor"
+  },
+  {
+   "text": "make it vertical",
+   "skill": "video-editor"
+  },
+  {
+   "text": "add captions to this video",
+   "skill": "video-editor"
+  },
+  {
+   "text": "try again",
+   "skill": "fix-its-mistakes"
+  },
+  {
+   "text": "it typed in the wrong window, fix that",
+   "skill": "fix-its-mistakes"
+  },
+  {
+   "text": "that is not what I meant",
+   "skill": "fix-its-mistakes"
+  },
+  {
+   "text": "idi tappu, correct chey",
+   "skill": "fix-its-mistakes"
+  },
+  {
+   "text": "make me a deck about tea",
+   "skill": "make-a-deck"
+  }
+ ],
+ "repair": [
+  {
+   "text": "try again",
+   "why": "a retry is an instruction"
+  },
+  {
+   "text": "fix that",
+   "why": "a correction is an instruction"
+  },
+  {
+   "text": "idi tappu, correct chey",
+   "why": "a correction in Tenglish"
+  },
+  {
+   "text": "undo that and do it properly",
+   "why": "undo then redo"
+  }
+ ]
 }

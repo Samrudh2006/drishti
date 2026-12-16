@@ -126,10 +126,16 @@ def capability(instruction: str) -> str | None:
 
 
 def route(instruction: str) -> str:
-    """'artifact' when the result is a file, 'screen' when the result is an app state."""
+    """'artifact' for a file, 'media' for playback, 'screen' for an app state."""
     text = instruction.lower().strip()
     if not text:
         return "screen"
+    # Playback is neither a file nor a click: the media keys reach the player with
+    # nothing focused, so "pause" must not become a browser trip.
+    from .media import parse as parse_media
+
+    if parse_media(text) is not None:
+        return "media"
     if capability(text) is not None:
         return "artifact"
     kind = detect_kind(text)

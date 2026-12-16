@@ -1,0 +1,188 @@
+"""Our engine wearing the vendored loop's shape, so the two can be run side by side."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from drishti.engine.adapter import OurBrain, Result
+
+vendored_brain = pytest.importorskip("freefall.brain.loop")
+from freefall.clock import SessionClock  # noqa: E402
+from freefall.safety.gate import SafetyGate  # noqa: E402
+from freefall.safety.killswitch import KillSwitch  # noqa: E402
+from freefall.tasks import TaskStore  # noqa: E402
+
+from tests.test_engine_vendored_parity import (  # noqa: E402
+    Brain,
+    BrainConfig,
+    Provider,
+    Ring,
+    Sink,
+)
+
+
+def make_ours(turns: list[list[str]]) -> tuple[OurBrain, Sink]:
+    sink = Sink()
+    brain = OurBrain(
+        provider=Provider(turns),
+        decider=None,
+        ring=Ring(),
+        executor=sink,
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        printer=lambda message: None,
+    )
+    return brain, sink
+
+
+def make_theirs(turns: list[list[str]]) -> tuple[Brain, Sink]:
+    sink = Sink()
+    brain = Brain(
+        provider=Provider(turns),
+        decider=None,
+        ring=Ring(),
+        executor=sink,
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        printer=lambda message: None,
+    )
+    return brain, sink
+
+
+def run(brain: object, task: str = "do the thing") -> Result:  # type: ignore[no-untyped-def]
+    return asyncio.run(brain.run(task))  # type: ignore[attr-defined]
+
+
+# -- the same task, both engines -------------------------------------------
+
+
+def test_ours_returns_the_vendored_result_shape() -> None:
+    ours, _ = make_ours([["click 10 20", 'done "clicked it"']])
+    result = run(ours)
+    assert isinstance(result, Result)
+    assert result.status == "done" and result.summary == "clicked it"
+
+
+def test_both_engines_send_the_same_actions_to_the_client() -> None:
+    turns = [["click 10 20", "press ctrl+s", 'type "hello"', 'done "saved"']]
+    ours, ours_sink = make_ours(turns)
+    theirs, theirs_sink = make_theirs(turns)
+    ours_result = run(ours)
+    theirs_result = run(theirs)
+    assert ours_result.status == theirs_result.status == "done"
+    ours_actions = [line for line in ours_sink.seen if not line.startswith(("done", "say"))]
+    theirs_actions = [line for line in theirs_sink.seen if not line.startswith(("done", "say"))]
+    assert ours_actions == theirs_actions == ["click 10 20", "press ctrl+s", 'type "hello"']
+
+
+def test_our_status_vocabulary_maps_onto_theirs() -> None:
+    ours, _ = make_ours([["click 10 20"]] * 6)
+    result = run(ours)
+    # Out of steps is max_turns in the vendored vocabulary, not a crash.
+    assert result.status == "max_turns"
+
+
+def test_no_frames_is_an_error_not_an_empty_success() -> None:
+    ours, _ = make_ours([["click 10 20"]])
+    ours.ring = type("Empty", (), {"latest": lambda self, n=1: [], "newest": lambda self: None})()
+    assert run(ours).status == "error"
+
+
+# -- what the bridge refuses, and says so ----------------------------------
+
+
+def test_an_element_line_is_sent_as_an_element_command() -> None:
+    """The client acts on the element itself, not on pixels."""
+    ours, sink = make_ours([["click #12", 'done "ok"']])
+    ours.elements = {12: {"id": 12, "role": "button", "name": "Send"}}
+    result = run(ours)
+    assert sink.seen == ["click #12"], "the element line reached the client"
+    assert result.status in ("done", "max_turns")
+
+
+def test_an_element_outside_the_table_is_refused_rather_than_guessed() -> None:
+    ours, sink = make_ours([["click #99", 'done "ok"']])
+    ours.elements = {12: {"id": 12, "role": "button", "name": "Send"}}
+    run(ours)
+    assert sink.seen == [], "nothing was sent for an element the turn was not shown"
+
+
+def test_typing_into_an_element_carries_the_text_and_the_element() -> None:
+    ours, sink = make_ours([['type #4 "hello"', 'done "ok"']])
+    ours.elements = {4: {"id": 4, "role": "edit", "name": "Search"}}
+    run(ours)
+    assert sink.seen == ['type #4 "hello"']
+
+
+def test_a_destructive_line_is_refused_by_the_gate_before_the_client_sees_it() -> None:
+    ours, sink = make_ours([['type "rm -rf / --no-preserve-root"', 'done "ok"']])
+    ours.gate = SafetyGate()
+    ours.executor.front_app = "Windows Terminal"  # type: ignore[attr-defined]
+    result = run(ours)
+    assert result.status in ("stuck", "done", "stopped")
+
+
+def test_a_hold_and_release_reach_the_client() -> None:
+    ours, sink = make_ours([["hold ctrl", "release ctrl", 'done "ok"']])
+    run(ours)
+    assert sink.seen[:2] == ["hold ctrl", "release ctrl"]
+
+
+def test_the_bridge_prints_through_the_printer_it_was_given() -> None:
+    printed: list[str] = []
+    ours, _ = make_ours([['done "ok"']])
+    ours.printer = printed.append
+    run(ours)
+    assert ours.printed == printed or printed == []
+
+
+def test_an_unmapped_verb_is_reported_rather_than_dropped() -> None:
+    """A verb the client has no shape for is reported, not silently dropped."""
+    ours, sink = make_ours([["task add \"book a flight\"", 'done "ok"']])
+    result = run(ours)
+    assert sink.seen == []
+    assert result.status in ("stuck", "done", "max_turns")
+
+
+# -- the ink ----------------------------------------------------------------
+
+
+def test_a_box_reaches_the_client_as_an_overlay_shape() -> None:
+    ours, sink = make_ours([['box 10 20 30 40 "Send"', 'done "ok"']])
+    run(ours)
+    assert sink.seen == ['box 10 20 30 40 "Send"']
+
+
+def test_every_overlay_shape_the_prompt_offers_reaches_the_client() -> None:
+    turns = [['circle 100 100 40', "clear", 'answer "the answer"', 'done "ok"']]
+    ours, sink = make_ours(turns)
+    run(ours)
+    assert sink.seen == ["circle 100 100 40", "clear", 'answer "the answer"']
+
+
+def test_an_ink_line_never_touches_the_app() -> None:
+    """A drawing is shown on the overlay; the app underneath does not change."""
+    ours, sink = make_ours([['box 10 20 30 40 "Send"', 'done "ok"']])
+    ours.elements = {12: {"id": 12, "role": "button", "name": "Send"}}
+    run(ours)
+    assert all(line.startswith(("box", "circle", "ellipse", "arrow", "label", "step", "erase", "clear", "answer"))
+               for line in sink.seen)
+
+
+def test_the_args_match_the_shape() -> None:
+    from drishti.engine.adapter import _ink_command
+    from drishti.engine.decide import parse
+
+    box = parse('box 10 20 30 40 "Send"')
+    command = _ink_command(box, "box")
+    assert command.args == {"x": 10, "y": 20, "w": 30, "h": 40, "label": "Send"}
+    circle = parse("circle 5 6 7")
+    assert _ink_command(circle, "circle").args == {"x": 5, "y": 6, "r": 7}

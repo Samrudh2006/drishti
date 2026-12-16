@@ -3,6 +3,7 @@ name: read-a-label
 when: read this label, what is this medicine, read the strip, what does this say, medicine strip, expiry date
 needs: camera
 steps:
+  - ask once, in the user's language, before the camera is turned on
   - turn the camera on
   - hold the label up to the camera
   - read every line of text on it

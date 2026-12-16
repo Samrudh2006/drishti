@@ -1,0 +1,173 @@
+"""Our own core loop: capture, gate, decide, act, verify - and stop.
+
+The vendored loop is one large object that owns a session, a queue, a model, a
+client and a printer. Ours is a small loop over four injected pieces, so each part
+can be replaced or tested alone:
+
+    capture  -> frames
+    gate     -> whether a frame is worth a decision (engine.gate)
+    decide   -> a list of typed decisions for a frame and a task
+    execute  -> one outcome per decision, verified
+
+What the loop owns is the part that is easy to get wrong: the budget, the stop
+conditions, the refusal accounting, and the trace. It stops on `done`, on a refusal
+that cannot be retried, on the step budget, or when the user interrupts; and it never
+reports a step as done because a decision was produced - only because the executor
+verified it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable, Protocol, Sequence
+
+from .decide import Decision, Refusal
+from .gate import Frame, needs_decision
+
+MAX_STEPS = 40
+MAX_REFUSALS = 3
+
+
+class Capture(Protocol):
+    def newest(self) -> Frame | None: ...
+
+
+Decide = Callable[[Frame, str, Sequence[str]], Sequence[Decision | Refusal]]
+Execute = Callable[[Decision], "Outcome"]
+
+
+@dataclass
+class Outcome:
+    """What the executor says happened, and whether it verified it."""
+
+    ok: bool
+    verified: bool = False
+    detail: str = ""
+
+    @property
+    def counts(self) -> bool:
+        """A step only counts when it worked and was checked."""
+        return self.ok and self.verified
+
+
+@dataclass(frozen=True)
+class Step:
+    """One line of the trace."""
+
+    index: int
+    summary: str
+    ok: bool
+    verified: bool
+    detail: str = ""
+
+    def line(self) -> str:
+        mark = "ok" if self.counts else ("unverified" if self.ok else "failed")
+        return f"{self.index}. {self.summary} [{mark}]" + (f" - {self.detail}" if self.detail else "")
+
+    @property
+    def counts(self) -> bool:
+        return self.ok and self.verified
+
+
+@dataclass
+class Run:
+    """A whole turn: the task, the trace, why it stopped."""
+
+    task: str = ""
+    steps: list[Step] = field(default_factory=list)
+    said: list[str] = field(default_factory=list)
+    stopped: str = "budget"
+    done_summary: str = ""
+
+    @property
+    def finished(self) -> bool:
+        return self.stopped == "done"
+
+    @property
+    def verified_steps(self) -> int:
+        return sum(1 for step in self.steps if step.counts)
+
+    def render(self) -> str:
+        head = f"{self.task or 'task'}: {self.stopped}"
+        lines = [head, *[step.line() for step in self.steps]]
+        if self.done_summary:
+            lines.append(f"done: {self.done_summary}")
+        return "\n".join(lines)
+
+
+class EngineLoop:
+    """The loop itself: no model, no client, no window - those are injected."""
+
+    def __init__(
+        self,
+        *,
+        capture: Capture,
+        decide: Decide,
+        execute: Execute,
+        min_area: float = 0.004,
+        max_steps: int = MAX_STEPS,
+        max_refusals: int = MAX_REFUSALS,
+    ) -> None:
+        self.capture = capture
+        self.decide = decide
+        self.execute = execute
+        self.min_area = min_area
+        self.max_steps = max(1, max_steps)
+        self.max_refusals = max(1, max_refusals)
+        self._interrupted: str = ""
+
+    def interrupt(self, reason: str = "user input") -> None:
+        """Stop after the current step. A stop is a stop, not a crash."""
+        self._interrupted = reason or "user input"
+
+    def run(self, task: str) -> Run:
+        run = Run(task=task)
+        base: Frame | None = None
+        refusals = 0
+        steps = 0
+        for _turn in range(self.max_steps):
+            if self._interrupted:
+                run.stopped = f"interrupted ({self._interrupted})"
+                return run
+            frame = self.capture.newest()
+            if frame is None:
+                run.stopped = "no frame"
+                return run
+            if not needs_decision(frame, base, min_area=self.min_area):
+                # Nothing that matters moved: keep waiting rather than re-deciding.
+                base = frame
+                continue
+            decisions = list(self.decide(frame, task, run.said[-3:]))
+            if not decisions:
+                run.stopped = "nothing to do"
+                return run
+            for decision in decisions:
+                if isinstance(decision, Refusal):
+                    refusals += 1
+                    steps += 1
+                    run.steps.append(Step(steps, decision.summary(), False, False, decision.reason))
+                    if refusals >= self.max_refusals:
+                        run.stopped = "too many refusals"
+                        return run
+                    continue
+                if decision.verb == "done":
+                    run.done_summary = decision.text
+                    run.stopped = "done"
+                    return run
+                if decision.verb in ("say", "note"):
+                    run.said.append(decision.text)
+                    continue
+                outcome = self.execute(decision)
+                steps += 1
+                run.steps.append(
+                    Step(steps, decision.summary(), outcome.ok, outcome.verified, outcome.detail)
+                )
+                if not outcome.counts:
+                    # A step that did not work ends the turn: the retry ladder is the
+                    # repair module's job, and inventing a second one here would mean
+                    # two places that decide what "another route" means.
+                    run.stopped = "step failed"
+                    return run
+            base = frame
+        run.stopped = "budget"
+        return run

@@ -161,6 +161,70 @@ def match(request: str, skills: Iterable[Skill]) -> Skill | None:
     return scored[0][1]
 
 
+# The capabilities a skill may declare it needs. A skill that names something else
+# still loads: the list is a check, not a gate, because an outside skill may need a
+# tool this build does not have yet and saying so is better than refusing the folder.
+CAPABILITIES = frozenset(
+    {"screen", "camera", "gmail", "ffmpeg", "browser", "media", "files", "none"}
+)
+
+# Step forms a tool path may take. Anything else is free text for the brain.
+_STEP_FORMS = ("tool:", "python:", "shell:", "http:")
+
+
+def warnings_for(skill: Skill) -> list[str]:
+    """Everything odd about a skill, without refusing it."""
+    notes: list[str] = []
+    for need in skill.needs:
+        if need not in CAPABILITIES:
+            notes.append(f"{skill.name}: needs {need!r}, which this build does not declare")
+    if not skill.when:
+        notes.append(f"{skill.name}: no 'when' phrases, so it can never be matched")
+    if any(not step.strip() for step in skill.steps):
+        notes.append(f"{skill.name}: an empty step")
+    return notes
+
+
+def tool_paths(skill: Skill) -> list[str]:
+    """The declared tool paths in a skill's steps, in order."""
+    found: list[str] = []
+    for step in skill.steps:
+        for form in _STEP_FORMS:
+            if step.lower().startswith(form):
+                found.append(step[len(form) :].strip())
+    return found
+
+
+def import_skill(source: Path, root: Path, *, overwrite: bool = False) -> Skill:
+    """Bring an outside skill folder in: validate it, then copy it under the root.
+
+    Nothing about the folder is assumed to be ours. It needs a SKILL.md with a name
+    and at least one step; everything else is optional. A skill that cannot be
+    loaded is not copied at all, so a broken import cannot leave half a skill in the
+    tree.
+    """
+    source = Path(source)
+    if not source.is_dir():
+        raise SkillError(f"{source}: not a folder")
+    candidate = load_skill(source) if (source / "SKILL.md").is_file() else None
+    if candidate is None:
+        raise SkillError(f"{source}: no SKILL.md")
+    target = Path(root) / candidate.name
+    if target.exists() and not overwrite:
+        raise SkillError(f"{target} already exists; pass overwrite to replace it")
+    target.mkdir(parents=True, exist_ok=True)
+    for item in source.iterdir():
+        if item.is_file():
+            (target / item.name).write_bytes(item.read_bytes())
+        elif item.is_dir():
+            for nested in item.rglob("*"):
+                if nested.is_file():
+                    destination = target / nested.relative_to(source)
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(nested.read_bytes())
+    return load_skill(target)
+
+
 @dataclass
 class SkillRun:
     skill: Skill

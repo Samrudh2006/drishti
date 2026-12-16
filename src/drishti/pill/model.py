@@ -67,6 +67,9 @@ class PillModel:
     _last_level: float = 0.0
     cursor: tuple[float, float] = (0.0, 0.0)
     camera: bool = False
+    # What is playing, as one line from the media layer. Shown while the pill is
+    # waiting, so "pause" can be checked against the screen before it is said.
+    now_playing: str = ""
     _phase_started: float = 0.0
     _blink_at: float | None = None
 
@@ -137,6 +140,11 @@ class PillModel:
     def failed(self, reason: str = "") -> PillModel:
         self._enter("error")
         self.reason = clean_transcript(reason, 60)
+        return self
+
+    def set_now_playing(self, line: str) -> PillModel:
+        """The media line, or an empty string when nothing is playing."""
+        self.now_playing = clean_transcript(line, 64) if line.strip() else ""
         return self
 
     def set_camera(self, on: bool) -> PillModel:
@@ -233,10 +241,17 @@ class PillModel:
             if any(step.state == "running" for step in self.steps):
                 return f"step {done + 1} of {len(self.steps)}"
             return f"{done} of {len(self.steps)} done"
-        if self.phase in ("stopped", "error") and self.reason:
+        if self.phase == "stopped" and self.reason:
             return self.reason
+        # The error headline already carries the reason; repeating it underneath was
+        # the same sentence twice, stacked. The detail line is for something else, and
+        # when there is nothing else it stays empty.
+        if self.phase == "error":
+            return ""
         if self.phase == "listen" and self.muted:
             return "unmute to speak"
+        if self.phase in ("hold", "confirm") and self.now_playing:
+            return self.now_playing
         return ""
 
     def shows_stop(self) -> bool:

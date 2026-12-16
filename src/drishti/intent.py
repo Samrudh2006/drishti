@@ -30,6 +30,7 @@ _IMPERATIVES = (
     "take", "save", "delete", "remove", "move", "copy", "paste", "add", "set", "turn", "switch",
     "check", "show", "tell", "explain", "summarise", "summarize", "translate", "schedule", "book",
     "reply", "forward", "archive", "share", "refresh", "reload", "zoom", "maximize", "minimise", "minimize",
+    "try", "retry", "undo", "redo", "correct", "annotate", "circle", "highlight", "point", "draw", "trim", "join",
 )
 _TELUGU_IMPERATIVES = ("chey", "cheyyi", "cheyandi", "cheyyu", "pettu", "chudu", "chudandi", "teesko", "kottu", "marchu")
 _HINDI_IMPERATIVES = ("karo", "kijiye", "kariye", "banao", "kholo", "band", "chalao", "dikhao")
@@ -39,7 +40,7 @@ _QUESTION_STARTS = (
     "do", "does", "did", "can", "could", "should", "would", "will", "shall", "am",
 )
 _TELUGU_QUESTION_WORDS = (
-    "enti", "emiti", "enduku", "endhuku", "ela", "elaa", "ekkada", "evaru", "enta", "ennalu",
+    "emi", "enti", "emiti", "enduku", "endhuku", "ela", "elaa", "ekkada", "evaru", "enta", "ennalu",
     "kadha", "kada", "kadaa", "avutundi", "avtundi", "undi", "untundi", "chestunnav", "chestunnaru",
     "chesav", "ayyindi", "ayipoyindi",
 )
@@ -99,6 +100,15 @@ def detect_language(text: str) -> str:
     return "en"
 
 
+def _media_command(text: str) -> object | None:
+    """Media parsing, imported lazily so this module stays usable on its own."""
+    try:
+        from .media import parse as parse_media
+    except Exception:  # pragma: no cover - media is always importable in practice
+        return None
+    return parse_media(text)
+
+
 def _words(text: str) -> list[str]:
     return re.findall(r"[a-z']+", text.lower())
 
@@ -145,6 +155,13 @@ def classify(text: str) -> Intent:
 
     if any(word in _HINDI_QUESTION_WORDS for word in words):
         return Intent("question", 0.8, language, "it uses a Hindi question word", clarify)
+
+    # A recognised media command is something to do even when it has no verb:
+    # "volume up" and "mute" are noun phrases, and both must reach the transport
+    # instead of falling through to "uncertain".
+    media = _media_command(raw)
+    if media is not None and getattr(media, "action", "") != "now":
+        return Intent("instruction", 0.9, language, "it is a media command", clarify)
 
     if len(words) <= 4 and lowered.strip(" .!,") in _ASIDE_WORDS:
         return Intent("aside", 0.8, language, "it is a short filler phrase", clarify)

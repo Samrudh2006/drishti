@@ -809,7 +809,12 @@ class Session:
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
-        b = SessionBrain(
+        # Drishti: our own engine when DRISHTI_ENGINE=ours, the vendored one otherwise.
+        # One line, no branching here: the choice is resolved where it is documented.
+        from drishti.engine.select import engine_from_env, session_brain_class
+
+        brain_cls = session_brain_class(engine_from_env())
+        b = brain_cls(
             provider=model or get_provider(provider or cfg.provider, cfg),
             decider=decision,
             ring=self.ring,

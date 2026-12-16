@@ -450,3 +450,26 @@ def test_error_is_kumkum_and_thinking_and_blink_are_cream() -> None:
     assert mark.mark_tint(error, theme) == theme.mark_error
     thinking = mark.MarkState("thinking", t=0.2)
     assert mark.mark_tint(thinking, theme) == theme.mark_lens
+
+
+def test_the_error_reason_appears_exactly_once() -> None:
+    """A failure that says the same sentence twice looks like a rendering bug.
+
+    The headline carries the reason; the detail line is for something else, and when
+    there is nothing else it is empty.
+    """
+    from drishti.pill.model import PillModel
+
+    pill = PillModel().failed("the browser would not start")
+    lines = [pill.headline(), pill.detail()]
+    assert sum(line.count("the browser would not start") for line in lines) == 1
+    assert lines[0] == "the browser would not start"
+    assert lines[1] == ""
+
+
+def test_a_stopped_pill_still_says_why_below_its_headline() -> None:
+    from drishti.pill.model import PillModel
+
+    pill = PillModel().stopped("the user pressed stop")
+    assert pill.headline() == "Stopped"
+    assert pill.detail() == "the user pressed stop"

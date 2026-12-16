@@ -205,7 +205,18 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 def _cmd_skills(args: argparse.Namespace) -> int:
     from .record import Recording
-    from .skills import load_skills, match
+    from .skills import SkillError, import_skill, load_skills, match, warnings_for
+
+    if args.import_from:
+        try:
+            imported = import_skill(Path(args.import_from), Path(args.root), overwrite=args.overwrite)
+        except SkillError as exc:
+            print(f"could not import: {exc}")
+            return 1
+        print(f"imported {imported.name} into {imported.path}")
+        for note in warnings_for(imported):
+            print(f"  note: {note}")
+        return 0
 
     skills = load_skills(Path(args.root))
     if not skills:
@@ -438,6 +449,173 @@ def _cmd_browser(args: argparse.Namespace) -> int:
         chrome.close()
 
 
+def _cmd_engine(args: argparse.Namespace) -> int:
+    """Run our own engine loop against a scripted scenario.
+
+    This is how the new loop is tried before it is wired into the product: a JSON
+    file names the task, the frames, and what the decider says for each frame. The
+    trace it prints is the same trace a live run produces.
+    """
+    import json as _json
+
+    from .engine.decide import parse
+    from .engine.gate import Frame
+    from .engine.loop import EngineLoop, Outcome
+
+    if not args.scenario:
+        print("give --scenario, a JSON file with task, frames and turns")
+        return 2
+    try:
+        scenario = _json.loads(Path(args.scenario).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"could not read the scenario: {exc}")
+        return 2
+
+    frames = [
+        Frame(
+            width=int(raw.get("width", 1920)),
+            height=int(raw.get("height", 1080)),
+            meta={
+                "windows": raw.get("windows", 1),
+                **({"changed_rect": raw["changed_rect"]} if "changed_rect" in raw else {}),
+            },
+        )
+        for raw in scenario.get("frames", [])
+    ] or [Frame(width=1920, height=1080, meta={"windows": 1, "changed_rect": [0, 0, 1920, 1080]})]
+
+    class Scripted:
+        def __init__(self) -> None:
+            self.index = 0
+
+        def newest(self) -> Frame:
+            frame = frames[min(self.index, len(frames) - 1)]
+            self.index += 1
+            return frame
+
+    turns = [list(turn) for turn in scenario.get("turns", [])]
+    executed: list[str] = []
+
+    def decide(frame: Frame, task: str, said: Any) -> list[Any]:
+        lines = turns.pop(0) if turns else ['done "script finished"']
+        return [parsed for parsed in (parse(line) for line in lines) if parsed is not None]
+
+    def execute(decision: Any) -> Outcome:
+        executed.append(decision.summary())
+        return Outcome(True, verified=True, detail="scripted")
+
+    engine = EngineLoop(
+        capture=Scripted(),
+        decide=decide,
+        execute=execute,
+        max_steps=int(scenario.get("max_steps", 10)),
+    )
+    run = engine.run(str(scenario.get("task", "")))
+    print(run.render())
+    print(f"executed: {len(executed)}")
+    return 0 if run.finished else 1
+
+
+def _cmd_script(args: argparse.Namespace) -> int:
+    """Write run.py beside a skill, so the second run is a program."""
+    from .scripts import load_replay, write_script
+    from .skills import SkillError, load_skill
+
+    if not args.skill:
+        print("give --skill, the folder of a skill with a replay.json")
+        return 2
+    try:
+        skill = load_skill(Path(args.skill))
+    except SkillError as exc:
+        print(f"could not load that skill: {exc}")
+        return 1
+    replay = load_replay(skill)
+    if replay is None:
+        print(f"{skill.name} has no replay.json, so there is nothing to script")
+        return 1
+    try:
+        path = write_script(skill, replay)
+    except ValueError as exc:
+        print(f"not scripted: {exc}")
+        return 1
+    print(f"wrote {path}")
+    print(f"run it with: python {path} --url <page> --set <gap>=<value>")
+    return 0
+
+
+def _cmd_draft(args: argparse.Namespace) -> int:
+    """Draft a skill from a page's own structure, and leave it as a draft."""
+    from .browser.cdp import BrowserUnavailable, CdpError, open_page
+    from .drafting import draft_skill, inspect
+    from .skills import SkillError
+
+    if not args.url or not args.name:
+        print("give --url and --name")
+        return 2
+    try:
+        chrome, page = open_page("about:blank", headless=not args.headed)
+    except BrowserUnavailable as exc:
+        print(f"no browser to read: {exc}")
+        return 1
+    try:
+        page.navigate(args.url)
+        found = inspect(page.elements(), app=args.app or args.url, source=args.url)
+        print(found.render())
+        skill = draft_skill(
+            found,
+            Path(args.root) / args.name,
+            name=args.name,
+            when=[part.strip() for part in (args.when or "").split(",") if part.strip()],
+        )
+        print(f"\ndrafted {skill.name} at {skill.path} (a draft: it runs in review)")
+        return 0
+    except (CdpError, SkillError) as exc:
+        print(f"could not draft: {exc}")
+        return 1
+    finally:
+        page.close()
+        chrome.close()
+
+
+def _cmd_media(args: argparse.Namespace) -> int:
+    """What is playing, and the media keys that change it.
+
+    `--dry` is the honest default for a machine without a player: it parses the
+    instruction and prints the key it would press, and presses nothing. `--keys`
+    sends the real media keys, which only works on Windows.
+    """
+    from .media import MediaRouter, WindowsSession, parse, press_count
+
+    session = WindowsSession()
+    state = session.now_playing()
+    if not args.text:
+        print(state.line())
+        return 0
+
+    command = parse(args.text)
+    if command is None:
+        print(f"not a media instruction: {args.text!r}")
+        return 2
+
+    if not args.keys:
+        if command.action == "now":
+            print(state.line())
+            return 0
+        if command.action == "play_track":
+            where = f" in {command.app}" if command.app else ""
+            print(f"would search{where} for {command.query!r}, then confirm from the session reader")
+            return 0
+        count = press_count(command.action, state)
+        print(f"would press {command.action} {count} time(s) (nothing pressed: pass --keys to send it)")
+        return 0
+
+    from .media import WindowsTransport
+
+    router = MediaRouter(WindowsTransport(), session)
+    result = router.run(command)
+    print(result.said)
+    return 0 if result.ok else 1
+
+
 def _cmd_record(args: argparse.Namespace) -> int:
     """Turn a captured event log into replay.json for a skill folder."""
     from .recorder import record_events, resolver_from_elements
@@ -516,7 +694,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--decider", default="jev")
     serve.set_defaults(func=_cmd_serve)
 
-    skills = sub.add_parser("skills", help="list skills, or match one to a request")
+    skills = sub.add_parser("skills", help="list skills, match one to a request, or import one")
+    skills.add_argument("--import-from", dest="import_from", default="", help="a skill folder to import")
+    skills.add_argument("--overwrite", action="store_true", help="replace an existing skill of the same name")
     skills.add_argument("request", nargs="?", default="")
     skills.add_argument("--root", default="skills")
     skills.set_defaults(func=_cmd_skills)
@@ -560,6 +740,28 @@ def build_parser() -> argparse.ArgumentParser:
     browser.add_argument("--headed", action="store_true", help="show the browser window instead of running headless")
     browser.add_argument("--keep-open", action="store_true", help="leave the window open until Ctrl-C")
     browser.set_defaults(func=_cmd_browser)
+
+    engine = sub.add_parser("engine", help="run our own engine loop against a scripted scenario")
+    engine.add_argument("--scenario", default="", help="a JSON file with task, frames and turns")
+    engine.set_defaults(func=_cmd_engine)
+
+    script = sub.add_parser("script", help="write run.py beside a skill, from its replay")
+    script.add_argument("--skill", default="", help="the skill folder")
+    script.set_defaults(func=_cmd_script)
+
+    draft = sub.add_parser("draft", help="draft a skill by reading a page's structure")
+    draft.add_argument("--url", default="", help="the page to read")
+    draft.add_argument("--name", default="", help="the skill name, lower case with dashes")
+    draft.add_argument("--when", default="", help="comma separated trigger phrases")
+    draft.add_argument("--app", default="", help="what to call this app in the draft")
+    draft.add_argument("--root", default="skills")
+    draft.add_argument("--headed", action="store_true")
+    draft.set_defaults(func=_cmd_draft)
+
+    media = sub.add_parser("media", help="what is playing, and the keys that change it")
+    media.add_argument("text", nargs="?", default="", help='an instruction, e.g. "pause chey"')
+    media.add_argument("--keys", action="store_true", help="send the real media keys (Windows only)")
+    media.set_defaults(func=_cmd_media)
 
     live = sub.add_parser("live", help="run the whole loop; a dry run unless --listen")
     live.add_argument("--script", default="", help="a transcript to plan from, for a dry run")

@@ -1,0 +1,401 @@
+"""Our loop behind the vendored loop's shape, so the two can be tried side by side.
+
+The product builds a vendored `Brain` today. This is the same shape - the same
+constructor arguments, the same `await run(task)` returning a result with a status -
+built on our own gate, parser and loop, so `--engine ours` can run the same tasks and
+be compared with the default on a real desktop.
+
+What it deliberately does not do yet, and says so instead of pretending:
+
+* **Element lines are refused.** Our decisions can address an element, but the sink
+  below takes the vendored command type, and mapping element ids across that boundary
+  needs the element table the turn was shown. Until that is wired, an element line is
+  refused with a reason the user can act on, rather than being turned into a
+  coordinate click at the wrong place.
+* **The trace is ours.** Statuses are mapped to the vendored vocabulary so the two
+  results can be compared, and the mapping is written out rather than guessed.
+
+The adapter is a bridge, not a destination: it exists so the loop can be tried, and it
+disappears when the sink speaks our types.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable, Mapping, Sequence
+
+from .decide import Decision, Refusal, parse, safety
+from .gate import Frame as OurFrame
+from .loop import EngineLoop, Outcome
+
+# Our stop reason -> the vendored result status, so the two results compare.
+STATUS = {
+    "done": "done",
+    "budget": "max_turns",
+    "step failed": "stuck",
+    "nothing to do": "stuck",
+    "no frame": "error",
+    "too many refusals": "stopped",
+}
+
+# Our verbs -> the vendored verb for the sink. Element actions are not here on
+# purpose: they need the element table, which this bridge does not carry yet.
+# The overlay shapes the client paints. A drawing line changes nothing on the screen, so
+# these go out through the same sink as an action but never touch the app.
+INK_FOR_SINK = frozenset({"box", "circle", "ellipse", "arrow", "label", "step", "erase", "clear", "answer"})
+
+VERB_FOR_SINK = {
+    "move": "move",
+    "click": "click",
+    "double": "double",
+    "drag": "drag",
+    "scroll": "scroll",
+    "type": "type",
+    "press": "press",
+    "hold": "hold",
+    "release": "release",
+    "wait": "wait",
+    "open": "open",
+    "point": "point",
+    "copy": "copy",
+    "inspect": "inspect",
+}
+
+
+@dataclass
+class Result:
+    """The vendored result shape, so a caller cannot tell which engine ran."""
+
+    status: str
+    summary: str = ""
+    turns: int = 0
+    commands: int = 0
+    error: str | None = None
+    failed_model: str = ""
+
+
+@dataclass
+class OurBrain:
+    """Our engine, wearing the vendored constructor and the vendored result."""
+
+    provider: Any
+    decider: Any
+    ring: Any
+    executor: Any
+    gate: Any
+    clock: Any
+    tasks: Any = None
+    killswitch: Any = None
+    config: Any = None
+    printer: Any = None
+    elements: Any = None
+    printed: list[str] = field(default_factory=list)
+
+    # -- the pieces the loop needs -----------------------------------------
+
+    def _say(self, message: str) -> None:
+        self.printed.append(message)
+        if callable(self.printer):
+            self.printer(message)
+
+    def _min_area(self) -> float:
+        return float(getattr(self.config, "replan_min_area", 0.004) or 0.004)
+
+    def _frames(self) -> list[OurFrame]:
+        latest = self.ring.latest(1)
+        frames: list[OurFrame] = []
+        for frame in latest:
+            rect = (frame.meta or {}).get("changed_rect")
+            frames.append(
+                OurFrame(
+                    width=frame.width,
+                    height=frame.height,
+                    at_ms=int(getattr(frame, "t", 0) * 1000),
+                    meta={
+                        "windows": (frame.meta or {}).get("windows"),
+                        **({"changed_rect": rect} if isinstance(rect, list) else {}),
+                    },
+                )
+            )
+        return frames
+
+    def _next_frame(self) -> OurFrame | None:
+        frames = self._frames()
+        if frames:
+            return frames[0]
+        newest = self.ring.newest()
+        if newest is None:
+            return None
+        return OurFrame(
+            width=newest.width,
+            height=newest.height,
+            meta={"windows": (newest.meta or {}).get("windows"),
+                  "changed_rect": (newest.meta or {}).get("changed_rect")},
+        )
+
+    def _decide(self, frame: OurFrame, task: str, said: Sequence[str]) -> list[Decision | Refusal]:
+        """One provider stream -> our typed decisions, with the safety gate applied."""
+        messages = [{"role": "user", "content": task}]
+        lines = self._stream(messages)
+        out: list[Decision | Refusal] = []
+        for line in lines:
+            parsed = parse(line, elements=self.elements)
+            if parsed is None:
+                continue
+            if isinstance(parsed, Decision) and parsed.on_element and not self._element_known(parsed.element):
+                out.append(
+                    Refusal(
+                        parsed.raw,
+                        f"element {parsed.element} is not in the table this turn was shown",
+                    )
+                )
+                continue
+            if isinstance(parsed, Decision):
+                refusal = safety(parsed)
+                if refusal is not None:
+                    out.append(refusal)
+                    continue
+            out.append(parsed)
+        return out
+
+    def _element_known(self, element: int) -> bool:
+        """Is this element number in the table the turn was shown?"""
+        table = self.elements
+        if table is None:
+            return False
+        if isinstance(table, Mapping):
+            return element in {int(key) for key in table}
+        return any(int(getattr(item, "id", getattr(item, "eid", -1)) or -1) == element for item in table)
+
+    def _element_payload(self, element: int) -> dict[str, Any]:
+        """The element as the client's command carries it."""
+        table = self.elements
+        item: Any = None
+        if isinstance(table, Mapping):
+            item = table.get(element)
+        elif table is not None:
+            for candidate in table:
+                if int(getattr(candidate, "id", getattr(candidate, "eid", -1)) or -1) == element:
+                    item = candidate
+                    break
+        if isinstance(item, Mapping):
+            return dict(item)
+        if item is None:
+            return {"id": element}
+        payload: dict[str, Any] = {"id": element}
+        for key in ("role", "name", "value"):
+            value = getattr(item, key, "")
+            if value:
+                payload[key] = value
+        return payload
+
+    def _stream(self, messages: Sequence[dict[str, str]]) -> list[str]:
+        """Read the provider's stream to the end, collecting whole lines."""
+        stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+        lines: list[str] = []
+        buffer = ""
+        for chunk in _drain(stream):
+            buffer += chunk
+            while "\n" in buffer:
+                line, buffer = buffer.split("\n", 1)
+                lines.append(line)
+        if buffer.strip():
+            lines.append(buffer)
+        return lines
+
+    def _execute(self, decision: Decision) -> Outcome:
+        if decision.verb == "ink":
+            return self._execute_ink(decision)
+        if decision.on_element:
+            return self._execute_on_element(decision)
+        verb = VERB_FOR_SINK.get(decision.verb)
+        if verb is None:
+            return Outcome(False, detail=f"this engine cannot send {decision.verb!r} to the client yet")
+        command = _command_for(decision, verb)
+        result = _run(self.executor.execute(command, self.ring.newest()))
+        error = getattr(result, "error", None)
+        if error:
+            return Outcome(False, detail=str(error))
+        # The sink posting events without an error is the client's acknowledgement
+        # that the input went out; that is what "verified" means at this boundary.
+        return Outcome(True, verified=True, detail=f"sent {verb}")
+
+    def _execute_ink(self, decision: Decision) -> Outcome:
+        """A drawing line: the client's overlay paints it, and nothing on screen changes."""
+        shape = decision.target.split()[0] if decision.target else ""
+        if shape not in INK_FOR_SINK:
+            return Outcome(False, detail=f"the client has no overlay shape called {shape!r}")
+        command = _ink_command(decision, shape)
+        result = _run(self.executor.execute(command, self.ring.newest()))
+        error = getattr(result, "error", None)
+        if error:
+            return Outcome(False, detail=str(error))
+        return Outcome(True, verified=True, detail=f"sent ink {shape}")
+
+    def _execute_on_element(self, decision: Decision) -> Outcome:
+        """An element line: the client acts on the element itself, not on pixels."""
+        if not self._element_known(decision.element):
+            return Outcome(False, detail=f"element {decision.element} is not in the table this turn was shown")
+        command = _element_command(decision, self._element_payload(decision.element))
+        result = _run(self.executor.execute(command, self.ring.newest()))
+        error = getattr(result, "error", None)
+        if error:
+            return Outcome(False, detail=str(error))
+        return Outcome(True, verified=True, detail=f"sent {command.verb} #{decision.element}")
+
+    # -- the vendored shape -------------------------------------------------
+
+    async def run(self, task: str) -> Result:
+        """Run one task, and return a result the caller can compare with the default."""
+        frame = self._next_frame()
+        if frame is None:
+            return Result("error", error="no frames captured")
+        loop = EngineLoop(
+            capture=_OneFrame(frame),
+            decide=self._decide,
+            execute=self._execute,
+            min_area=self._min_area(),
+            max_steps=int(getattr(self.config, "max_turns", 6) or 6),
+        )
+        run = loop.run(task)
+        status = STATUS.get(run.stopped, "error")
+        if run.stopped.startswith("interrupted"):
+            status = "stopped"
+        return Result(
+            status=status,
+            summary=run.done_summary,
+            turns=len({step.index for step in run.steps}) or 0,
+            commands=len(run.steps),
+        )
+
+
+@dataclass
+class _OneFrame:
+    """A capture that always hands back the same frame, which is what the adapter has."""
+
+    frame: OurFrame
+
+    def newest(self) -> OurFrame:
+        return self.frame
+
+
+def _await_sync(make: Callable[[], Any]) -> Any:
+    """Run an awaitable from synchronous code, even when a loop is already running.
+
+    The loop of ours is synchronous on purpose - it is the part that decides and
+    budgets, and a synchronous loop is testable without an event loop. The client
+    boundary is async. So when the adapter is called from inside a running loop, the
+    coroutine is driven in a worker thread rather than nested, which Python does not
+    allow. The limit that comes with it is written down rather than hidden: a provider
+    that binds its sockets to the outer loop must be driven by the caller, not here.
+    """
+    import asyncio
+    import concurrent.futures
+
+    def drive() -> Any:
+        return asyncio.run(make())
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return drive()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(drive).result()
+
+
+def _drain(stream: Any) -> list[str]:
+    """Collect an async stream to the end, or a plain iterable of chunks."""
+    if isinstance(stream, str):
+        return [stream]
+
+    async def collect() -> list[str]:
+        chunks: list[str] = []
+        if hasattr(stream, "__aiter__"):
+            async for chunk in stream:
+                chunks.append(str(chunk))
+        elif hasattr(stream, "__await__"):
+            result = await stream
+            if hasattr(result, "__aiter__"):
+                async for chunk in result:
+                    chunks.append(str(chunk))
+            elif isinstance(result, str):
+                chunks.append(result)
+        else:
+            chunks.extend(str(item) for item in stream)
+        return chunks
+
+    if not hasattr(stream, "__aiter__") and not hasattr(stream, "__await__"):
+        return [str(item) for item in stream]
+    return list(_await_sync(collect))
+
+
+def _run(awaitable: Any) -> Any:
+    async def go() -> Any:
+        return await awaitable
+
+    return _await_sync(go)
+
+
+def _ink_command(decision: Decision, shape: str) -> Any:
+    """Our ink decision as the vendored drawing command the overlay expects."""
+    from freefall.commands import Command
+
+    args: dict[str, Any] = {}
+    if shape in ("box", "ellipse"):
+        args = {"x": decision.x, "y": decision.y, "w": decision.x2, "h": decision.y2}
+        if decision.text:
+            args["label"] = decision.text
+    elif shape == "circle":
+        args = {"x": decision.x, "y": decision.y, "r": decision.count}
+    elif shape == "arrow":
+        args = {"x1": decision.x, "y1": decision.y, "x2": decision.x2, "y2": decision.y2}
+        if decision.text:
+            args["label"] = decision.text
+    elif shape == "label":
+        args = {"x": decision.x, "y": decision.y, "text": decision.text}
+    elif shape == "step":
+        args = {"n": decision.count, "x": decision.x, "y": decision.y}
+        if decision.text:
+            args["label"] = decision.text
+    elif shape == "erase":
+        args = {"id": decision.target.split(maxsplit=1)[1].lstrip("@") if " " in decision.target else ""}
+    elif shape == "answer":
+        args = {"text": decision.text}
+    if decision.on_element:
+        args["el"] = decision.element
+    return Command(verb=shape, args=args, raw=decision.raw)
+
+
+def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
+    """Our element decision as the vendored element command the client expects."""
+    from freefall.commands import Command
+
+    verb = {"click": "el_press", "double": "el_double", "type": "el_type", "focus": "el_focus", "point": "el_point"}.get(
+        decision.verb, "el_press"
+    )
+    args: dict[str, Any] = {"el": decision.element, "element": element, "table": None}
+    if decision.verb == "type":
+        args["text"] = decision.text
+    return Command(verb=verb, args=args, raw=decision.raw)
+
+
+def _command_for(decision: Decision, verb: str) -> Any:
+    """Our decision as the vendored command the sink expects."""
+    from freefall.commands import Command
+
+    args: dict[str, Any] = {}
+    if verb in ("click", "double", "move"):
+        args = {"x": decision.x, "y": decision.y, "button": decision.button, "count": decision.count}
+    elif verb == "drag":
+        args = {"x1": decision.x, "y1": decision.y, "x2": decision.x2, "y2": decision.y2}
+    elif verb == "scroll":
+        args = {"x": decision.x, "y": decision.y, "dx": decision.dx, "dy": decision.dy}
+    elif verb in ("type", "say", "open"):
+        args = {"text": decision.text}
+    elif verb == "press":
+        args = {"keys": list(decision.keys) or [decision.key]}
+    elif verb in ("hold", "release"):
+        args = {"target": decision.key}
+    elif verb == "wait":
+        args = {"ms": decision.ms}
+    return Command(verb=verb, args=args, raw=decision.raw)

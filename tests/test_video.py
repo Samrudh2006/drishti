@@ -1,0 +1,173 @@
+"""The video editor: the ffmpeg arguments it builds, and the files that really come out.
+
+The plan tests need no ffmpeg. The edit tests run ffmpeg for real on a clip this
+test generates, so the numbers asserted are read back from a file, not from the
+arguments that produced it.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from drishti import video
+from drishti.video import Clip, EditPlan, Step, VideoError, describe, plan_edit, probe, run
+
+
+def make_clip(path: Path, seconds: float = 3.0, size: str = "320x240", audio: bool = True) -> Clip:
+    args = [video.FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", f"testsrc=size={size}:rate=15:duration={seconds}"]
+    if audio:
+        args += ["-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}"]
+    args += ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    if audio:
+        args += ["-c:a", "aac", "-shortest"]
+    args += [str(path)]
+    subprocess.run(args, check=True, capture_output=True, timeout=60)
+    return probe(str(path))
+
+
+requires_ffmpeg = pytest.mark.skipif(not video.have_ffmpeg(), reason="ffmpeg is not installed")
+
+
+@pytest.fixture(scope="module")
+def source(tmp_path_factory: pytest.TempPathFactory) -> Clip:
+    if not video.have_ffmpeg():
+        pytest.skip("ffmpeg is not installed")
+    path = tmp_path_factory.mktemp("video") / "clip.mp4"
+    return make_clip(path)
+
+
+# -- reading a clip ---------------------------------------------------------
+
+
+@requires_ffmpeg
+def test_probe_reads_the_real_length_and_size(source: Clip) -> None:
+    assert source.duration == pytest.approx(3.0, abs=0.2)
+    assert (source.width, source.height) == (320, 240)
+    assert source.audio
+
+
+@requires_ffmpeg
+def test_describe_says_length_size_and_sound(source: Clip) -> None:
+    said = describe(source)
+    assert "3.0s" in said and "320x240" in said and "with sound" in said
+
+
+def test_probing_a_missing_file_is_an_error_not_a_zero_length_clip() -> None:
+    with pytest.raises(VideoError):
+        probe("/tmp/does-not-exist-1234.mp4")
+
+
+# -- what it understands ----------------------------------------------------
+
+
+@requires_ffmpeg
+def test_the_first_twenty_seconds_is_a_cut_from_zero(source: Clip) -> None:
+    plan = plan_edit("first 2 seconds cut chey", [source])
+    assert len(plan.steps) == 1
+    args = plan.steps[0].args
+    assert args[args.index("-ss") + 1] == "0.000"
+    assert args[args.index("-t") + 1] == "2.000"
+
+
+@requires_ffmpeg
+def test_a_time_range_is_a_trim(source: Clip) -> None:
+    plan = plan_edit("trim from 0:01 to 0:02", [source])
+    args = plan.steps[0].args
+    assert args[args.index("-ss") + 1] == "1.000"
+    assert args[args.index("-t") + 1] == "1.000"
+
+
+@requires_ffmpeg
+def test_a_cut_past_the_end_fails_before_it_runs(source: Clip) -> None:
+    with pytest.raises(VideoError) as caught:
+        plan_edit("first 30 seconds cut chey", [source])
+    assert "only 3.0s long" in str(caught.value)
+
+
+@requires_ffmpeg
+def test_a_cut_with_no_length_asks_for_one(source: Clip) -> None:
+    with pytest.raises(VideoError):
+        plan_edit("cut this", [source])
+
+
+@requires_ffmpeg
+def test_captions_without_words_are_refused_rather_than_invented(source: Clip) -> None:
+    with pytest.raises(VideoError) as caught:
+        plan_edit("captions add chey", [source])
+    assert "will not guess what is being said" in str(caught.value)
+
+
+@requires_ffmpeg
+def test_an_unrecognised_edit_lists_what_it_can_do(source: Clip) -> None:
+    with pytest.raises(VideoError) as caught:
+        plan_edit("make it look like a movie", [source])
+    assert "cut, trim, join, caption" in str(caught.value)
+
+
+@requires_ffmpeg
+def test_joining_one_clip_is_refused(source: Clip) -> None:
+    with pytest.raises(VideoError):
+        plan_edit("join these", [source])
+
+
+def test_no_instruction_and_no_clip_are_both_refused() -> None:
+    with pytest.raises(VideoError):
+        plan_edit("", [])
+    with pytest.raises(VideoError):
+        plan_edit("cut the first 2 seconds", [])
+
+
+def test_the_plan_can_be_read_before_it_runs() -> None:
+    plan = EditPlan(steps=[Step("keep 2.0s from 0.0s to 2.0s", ("-i", "a.mp4"), "out.mp4")],
+                    out="out.mp4", note="the source is 3.0s long")
+    said = plan.render()
+    assert said.startswith("1. keep 2.0s")
+    assert "Output: out.mp4" in said and "3.0s long" in said
+
+
+# -- the files that really come out ----------------------------------------
+
+
+@requires_ffmpeg
+def test_a_cut_really_produces_the_shorter_file(source: Clip, tmp_path: Path) -> None:
+    plan = plan_edit("first 2 seconds cut chey", [source], out_dir=str(tmp_path))
+    result = run(plan)
+    assert Path(plan.out).is_file()
+    assert result.duration == pytest.approx(2.0, abs=0.25)
+    assert result.duration < source.duration
+
+
+@requires_ffmpeg
+def test_two_clips_join_into_one_of_the_combined_length(source: Clip, tmp_path: Path) -> None:
+    second = make_clip(tmp_path / "second.mp4", seconds=2.0)
+    plan = plan_edit("join these two", [source, second], out_dir=str(tmp_path))
+    list_path = plan.steps[0].args[plan.steps[0].args.index("-i") + 1]
+    video.write_concat_list([source, second], list_path)
+    result = run(plan)
+    assert result.duration == pytest.approx(5.0, abs=0.4)
+
+
+@requires_ffmpeg
+def test_vertical_output_is_really_9_by_16(source: Clip, tmp_path: Path) -> None:
+    plan = plan_edit("vertical ga convert chey", [source], out_dir=str(tmp_path))
+    result = run(plan)
+    assert (result.width, result.height) == (1080, 1920)
+
+
+@requires_ffmpeg
+def test_captions_are_burned_in_from_a_supplied_file(source: Clip, tmp_path: Path) -> None:
+    srt = tmp_path / "words.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nthis is the caption\n", encoding="utf-8")
+    plan = plan_edit(f"captions add chey from {srt}", [source], out_dir=str(tmp_path))
+    result = run(plan)
+    assert Path(plan.out).is_file()
+    assert result.duration == pytest.approx(3.0, abs=0.4)
+
+
+def test_a_plan_with_nothing_in_it_is_refused() -> None:
+    with pytest.raises(VideoError):
+        run(EditPlan())

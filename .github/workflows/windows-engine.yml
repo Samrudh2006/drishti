@@ -1,0 +1,43 @@
+name: windows-engine
+
+# One ordinary task through our own engine, on a real Windows desktop.
+#
+# What this proves and what it does not: it runs the brain with DRISHTI_ENGINE=ours on
+# windows-latest, captures the runner's real desktop, and drives one task through the
+# protocol with our harness standing in for the Rust client. It does not prove the shipped
+# client works with our engine - that needs the MSI on a machine - but it does exercise a
+# live session on a real screen, which is what has never happened.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/drishti/engine/**"
+      - "src/drishti/harness.py"
+      - "scripts/ci/windows_engine_session.py"
+      - ".github/workflows/windows-engine.yml"
+
+jobs:
+  our-engine:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: our engine, one task, a real desktop
+        run: python scripts/ci/windows_engine_session.py --report windows-engine-report.txt
+      - name: keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-engine-report
+          path: windows-engine-report.txt
+      - name: the unit tests, on Windows as well as Linux
+        run: python -m pytest -q tests/test_engine_gate.py tests/test_engine_parity.py tests/test_engine_loop.py

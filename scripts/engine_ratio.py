@@ -1,83 +1,171 @@
-#!/usr/bin/env python3
-"""How much of this repository is the vendored engine, and how much is ours.
+"""How much of this repository is ours, counted rather than estimated.
 
-Prints the numbers the README and the release notes quote, from the files git
-actually tracks, so anyone can recount them instead of trusting the text.
+The rewrite is feature by feature, so the number that matters is a ratio: lines in
+our own code against lines in the vendored engine. It is counted from the files on
+disk every time, never typed in by hand.
 
-    python scripts/engine_ratio.py
+    python scripts/engine_ratio.py                # print the table
+    python scripts/engine_ratio.py --json         # machine readable
+    python scripts/engine_ratio.py --write docs/ENGINE-RATIO.md
 
-The definition, because a ratio is meaningless without one:
+Counting rules, so two runs are comparable:
 
-* Only source files count: .py, .rs, .sh, .ps1, .bat. Documentation, JSON,
-  TOML, SVG and images are not code and are not counted.
-* A line counts if it is code: blank lines and comment-only lines are removed.
-* The engine is the vendored freefall tree: `src/freefall`, `clients` and
-  `protocol`, exactly as pinned in PINNED.txt.
-* Ours is everything else we wrote, tests included. Tests are our work, so they
-  count on our side of the ledger, not the engine's.
+* Python and Rust source only, by extension.
+* Blank lines and whole-line comments are not counted: they are not work, and
+  counting them would make the number move for the wrong reasons.
+* `__pycache__` and `.venv` are skipped.
+* The vendored engine is `src/freefall` (the Python brain) plus `clients/` (the Rust
+  clients): both are freefall's, and both have to be replaced for the engine to be
+  ours.
 """
 
 from __future__ import annotations
 
-import subprocess
+import argparse
+import json
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
-ENGINE = ("src/freefall", "clients", "protocol")
-SOURCE = {".py", ".rs", ".sh", ".ps1", ".bat"}
-COMMENT = {".py": "#", ".sh": "#", ".ps1": "#", ".rs": "//", ".bat": "REM"}
+ROOT = Path(__file__).resolve().parent.parent
+
+OURS = (("drishti (python)", "src/drishti", ".py"),)
+VENDORED = (
+    ("freefall brain (python)", "src/freefall", ".py"),
+    ("freefall clients (rust)", "clients", ".rs"),
+)
+SKIP = {"__pycache__", ".venv", ".git", "target", "node_modules"}
 
 
-def tracked() -> list[Path]:
-    out = subprocess.run(
-        ["git", "ls-files", "-z"], capture_output=True, check=True, text=True
-    ).stdout
-    paths = [Path(p) for p in out.split("\0") if p]
-    return [p for p in paths if p.suffix.lower() in SOURCE]
+@dataclass
+class Part:
+    label: str
+    files: int = 0
+    lines: int = 0
 
 
-def code_lines(path: Path) -> int:
-    """Source lines, with blank lines and comment-only lines removed."""
+@dataclass
+class Ratio:
+    ours: list[Part] = field(default_factory=list)
+    vendored: list[Part] = field(default_factory=list)
+
+    @property
+    def our_lines(self) -> int:
+        return sum(part.lines for part in self.ours)
+
+    @property
+    def vendored_lines(self) -> int:
+        return sum(part.lines for part in self.vendored)
+
+    @property
+    def percent_ours(self) -> float:
+        total = self.our_lines + self.vendored_lines
+        return round(100.0 * self.our_lines / total, 1) if total else 0.0
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "ours": [{"label": part.label, "files": part.files, "lines": part.lines} for part in self.ours],
+            "vendored": [
+                {"label": part.label, "files": part.files, "lines": part.lines} for part in self.vendored
+            ],
+            "our_lines": self.our_lines,
+            "vendored_lines": self.vendored_lines,
+            "percent_ours": self.percent_ours,
+        }
+
+
+def counted_lines(path: Path) -> int:
+    """Lines that are code: not blank, not a whole-line comment."""
+    total = 0
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
         return 0
-    marker = COMMENT.get(path.suffix.lower(), "#")
-    count = 0
-    for line in lines:
+    for line in text.splitlines():
         stripped = line.strip()
         if not stripped:
             continue
-        if stripped.startswith(marker) or stripped.startswith("//") or stripped.startswith("/*"):
+        if stripped.startswith(("#", "//", "/*", "*", "*/", "--")):
             continue
-        count += 1
-    return count
+        total += 1
+    return total
 
 
-def measure(paths: list[Path]) -> tuple[int, int]:
-    return len(paths), sum(code_lines(p) for p in paths)
+def count(root: Path, label: str, relative: str, suffix: str) -> Part:
+    base = root / relative
+    part = Part(label=label)
+    if not base.exists():
+        return part
+    for path in sorted(base.rglob(f"*{suffix}")):
+        if any(part_name in SKIP for part_name in path.parts):
+            continue
+        part.files += 1
+        part.lines += counted_lines(path)
+    return part
 
 
-def main() -> int:
-    paths = tracked()
-    engine = [p for p in paths if any(str(p).startswith(e + "/") for e in ENGINE)]
-    ours = [p for p in paths if p not in engine]
-    engine_files, engine_lines = measure(engine)
-    our_files, our_lines = measure(ours)
-    total = engine_lines + our_lines
-    if total == 0:
-        print("no source files found; run this from the repository root", file=sys.stderr)
-        return 1
+def measure(root: Path | None = None) -> Ratio:
+    base = root or ROOT
+    return Ratio(
+        ours=[count(base, label, relative, suffix) for label, relative, suffix in OURS],
+        vendored=[count(base, label, relative, suffix) for label, relative, suffix in VENDORED],
+    )
 
-    print("Lines of code, blank and comment-only lines removed.")
-    print("Engine: src/freefall, clients, protocol (vendored freefall, MIT).")
-    print("Ours: everything else, tests included.")
-    print()
-    print(f"  engine  {engine_lines:>7,} lines in {engine_files:>3} files  ({100 * engine_lines / total:.1f}%)")
-    print(f"  ours    {our_lines:>7,} lines in {our_files:>3} files  ({100 * our_lines / total:.1f}%)")
-    print(f"  total   {total:>7,} lines in {engine_files + our_files:>3} files")
+
+def render(ratio: Ratio, *, root: Path | None = None) -> str:
+    lines = [
+        "| | files | lines |",
+        "|---|---|---|",
+    ]
+    for part in ratio.ours:
+        lines.append(f"| ours: {part.label} | {part.files} | {part.lines} |")
+    for part in ratio.vendored:
+        lines.append(f"| vendored: {part.label} | {part.files} | {part.lines} |")
+    lines.append("")
+    lines.append(f"ours {ratio.our_lines} lines, vendored {ratio.vendored_lines} lines, "
+                 f"{ratio.percent_ours}% ours")
+    return "\n".join(lines)
+
+
+def markdown(ratio: Ratio, *, root: Path | None = None) -> str:
+    return "\n".join(
+        [
+            "# How much of the engine is ours",
+            "",
+            "Counted from the files on disk by `scripts/engine_ratio.py`: Python and Rust",
+            "source, blank lines and whole-line comments excluded. Do not edit these numbers",
+            "by hand - run the script with `--write`.",
+            "",
+            render(ratio, root=root),
+            "",
+            "The vendored engine is freefall's Python brain plus its Rust clients. Both have to",
+            "be replaced for the engine to be ours, so both are in the denominator. The ratio",
+            "only moves when a vendored module is replaced by ours, and the commit that does it",
+            "deletes the vendored file in the same change.",
+            "",
+        ]
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="count how much of the engine is ours")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--write", default="", help="write a markdown file with the numbers")
+    parser.add_argument("--root", default="", help="count this tree instead of the repository")
+    args = parser.parse_args(argv)
+
+    ratio = measure(Path(args.root) if args.root else None)
+    if args.write:
+        target = Path(args.write)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(markdown(ratio), encoding="utf-8")
+        print(f"wrote {target}")
+    if args.json:
+        print(json.dumps(ratio.as_dict(), indent=1))
+    else:
+        print(render(ratio))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
