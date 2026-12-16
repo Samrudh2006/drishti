@@ -28,12 +28,13 @@ replaced before the engine is ours.
 | Line parser (`engine/decide.py`) | ours, not live | 58-line corpus against the vendored parser, passing |
 | Change gate (`engine/gate.py`) | ours, not live | frame matrix against the vendored `_small_change`, passing |
 | Core loop (`engine/loop.py`) | ours, not live | **same scripted session through both loops**, executed actions compared in order (`tests/test_engine_vendored_parity.py`) |
-| Task store and queue | vendored | not started |
+| Task store and queue | **ours, live** | 25 cases pinned against the vendored store before it was deleted, then run against ours (`tests/test_task_store_characterization.py`) |
 | Providers and protocol | vendored | not started |
 | Windows client | vendored (Rust) | not started; plan in `docs/OWN-WINDOWS-CLIENT.md` |
 
-"Not live" means exactly that: nothing in the product calls it yet, the zip runs on
-the vendored path, and no vendored file has been deleted.
+"Not live" means exactly that: nothing in the product calls it yet. The task store is
+the one piece that is live: the engine builds ours, its vendored file is deleted, and
+its own tests are what hold its contract.
 
 ## The vendored-loop harness
 

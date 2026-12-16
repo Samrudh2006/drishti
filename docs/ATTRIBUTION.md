@@ -47,7 +47,7 @@ Which file covers which tree:
 
 Patched vendored files (our changes, not upstream's)
   While any vendored code remains, every file we changed is recorded here, with the
-  commit that changed it and the pinned commit it sits on top of. Nine entries over seven files,
+  commit that changed it and the pinned commit it sits on top of. Eleven entries over eight files,
   with each path written as it was when that change landed:
 
   1. src/freefall/audio/stt.py (Drishti: priming for mixed-language speech)
@@ -87,6 +87,13 @@ Patched vendored files (our changes, not upstream's)
      Change: the update checker is ours now, at src/drishti/update.py, and the
      vendored file is gone rather than patched. Its behaviour was pinned in
      tests/test_update_characterization.py before it went.
+  10. src/vendored/brain/loop.py, +1 / -1, from 07b2f85 (Drishti task store)
+     Change: the brain imports `TaskStore` from `drishti.engine.tasks` instead of its
+     own `..tasks` package, which is how a session runs on our store. Nothing else in
+     the file changed.
+  11. src/vendored/cli.py, +1 / -1, from 07b2f85 (Drishti task store)
+     Change: the same one-line import change at the CLI's task-store site. This is the
+     second change to this file; the first is entry 6.
 
   (session.py appears twice because it carries two independent changes: the
   indicator/queue work and the engine switch.)
