@@ -1,8 +1,8 @@
 # Drishti
 
-A desktop agent for Windows that you talk to. Hold Ctrl+Alt+Space, say what you want, and it works the window in front of you: it reads what is on screen, clicks controls by their name rather than by pixel, types, and takes several instructions in a row, running them in order with the rest queued and visible in the pill.
+A desktop agent for Windows that you talk to. Hold Ctrl+Alt+Space, say what you want, and it works the window in front of you: it reads what is on screen, clicks controls by their name where the app exposes one, types, and takes several instructions in a row, running them in order with the rest queued and visible in the pill.
 
-Drishti is the Sanskrit word for sight. The project is a Windows port of [Freefall](https://github.com/walidboulanouar/freefall), which is macOS only.
+Drishti is the Sanskrit word for sight. The project is a Windows port of [Freefall](https://github.com/walidboulanouar/freefall), which bills itself as macOS 14 or later, and whose Windows client is the one you launch here.
 
 ## Read this before you install
 
@@ -10,7 +10,7 @@ This is early, and the honest state matters more than the pitch.
 
 - **Nothing Windows-specific has been run by hand on a real Windows desktop yet.** The capture calls, the UI Automation reads, the pill window and real keystrokes are covered by tests against fakes and by a Windows CI runner, and that is not the same thing as sitting in front of the machine. Expect to find things.
 - **The executable you launch is the vendored Freefall Windows client, not ours.** Our own client is unfinished. What we have written is the brain that drives it.
-- **Speech recognition is measured for English and Hindi. Telugu on its own is not measured.** Mixed Tenglish is what it is being built for, and that is not proven yet either.
+- **Speech recognition is measured for English, Hindi and mixed Tenglish. Telugu on its own is not measured.**
 - **You need two API keys** for the parts that use a model and a speech service. Typing and the direct file tools work without them.
 
 ## What it does
@@ -70,7 +70,7 @@ Keys live in the environment, never in a config file. To change the provider or 
 
 ## Tests
 
-1441 passed, 12 skipped, on Linux. The 12 skips are the browser and desktop tests that cannot run there. `mypy --strict` and `ruff` are clean.
+1441 passed, 12 skipped, on Linux at 4f1f36f. Of the 12 skips, 7 are parity cases where a command is not accepted by both engines and 5 need Windows. `mypy --strict` and `ruff` are clean.
 
 ## What is ours and what is not
 
