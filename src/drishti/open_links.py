@@ -21,6 +21,11 @@ def instant_link(name: str) -> str | None:
     local |= domain.lower().endswith((".app", ".exe", ".txt", ".md", ".pdf", ".docx", ".xlsx"))
     if not local and _DOMAIN.fullmatch(domain) and (not port or port.isdecimal()):
         return "https://" + name
+    if port and not port.isdecimal() and _DOMAIN.fullmatch(domain):
+        # A domain followed by a colon and a word ("example.com:http") looks like
+        # a scheme to the pattern above, but a host is not a scheme. Not a link,
+        # and not something to hand on for the client to refuse either.
+        return None
     if SCHEME.match(name):
         return name
     return None

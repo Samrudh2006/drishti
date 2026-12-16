@@ -88,11 +88,18 @@ def test_a_domain_with_a_numeric_port_is_a_link() -> None:
     assert links().instant_link("localhost.example.com:8080") == "https://localhost.example.com:8080"
 
 
-def test_a_domain_followed_by_a_colon_reads_as_a_scheme_and_is_passed_through() -> None:
-    """'example.com:http' matches the scheme pattern, so it is handed on
-    unchanged for the client to refuse. Pinned as it is: tightening it is a
-    separate decision, not part of a move."""
-    assert links().instant_link("example.com:http") == "example.com:http"
+def test_a_domain_followed_by_a_word_is_not_a_scheme() -> None:
+    """'example.com:http' matches the scheme pattern, because a dot is legal in a
+    scheme name. It is a host and something that is not a port, so it is not a
+    link at all - it used to be passed through for the client to refuse."""
+    assert links().instant_link("example.com:http") is None
+    assert links().instant_link("example.com:not a port") is None
+
+
+def test_a_real_scheme_still_passes_through() -> None:
+    assert links().instant_link("notion://page/123") == "notion://page/123"
+    assert links().instant_link("mailto:sam@example.com") == "mailto:sam@example.com"
+    assert links().instant_link("vscode://file/tmp/x.py") == "vscode://file/tmp/x.py"
 
 
 def test_a_bundle_id_or_an_app_name_is_never_made_into_a_web_address() -> None:
