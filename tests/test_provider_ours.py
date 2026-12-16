@@ -1,9 +1,10 @@
-"""Parity: our provider adapters against the vendored ones, on the same wire.
+"""Our provider package on its own terms.
 
-Every case feeds both adapters identical recorded bytes and compares what comes
-out: the request body they would send, the deltas they yield, the token counts
-they report and the error text they raise. Where we deliberately differ, the
-test says so and why, instead of smoothing the difference over.
+What a caller can feel from any provider is pinned in test_engine_providers.py,
+which runs against whichever package DRISHTI_PROVIDERS_ROOT names. This file is
+what is left once the comparison with the other implementation is gone: the
+wiring from a spec to an adapter, the error a caller actually reads, and the
+stream reader against the servers that leave the blank line out.
 """
 
 from __future__ import annotations
@@ -15,28 +16,23 @@ from typing import Any, Callable
 import httpx
 import pytest
 
-from drishti.engine.provider import anthropic as ours_anthropic
+from drishti.engine.provider import VENDORS, get_provider
+from drishti.engine.provider import _http as ours_http
 from drishti.engine.provider import gemini as ours_gemini
-from drishti.engine.provider import openai as ours_openai
-from drishti.engine.provider import wire as ours_wire
-from vendored.providers import _http as vendored_http
-from vendored.providers.anthropic import AnthropicProvider as VendoredAnthropic
-from vendored.providers.gemini import GeminiProvider as VendoredGemini
-from vendored.providers.openai_compatible import OpenAICompatibleProvider as VendoredChat
+from drishti.engine.provider import openai_compatible as ours_chat
+from drishti.engine.provider.base import ProviderError
 from vendored.types import Frame, Message
-
-
-def frames() -> list[Frame]:
-    return [Frame(jpeg=b"\xff\xd8jpeg", width=640, height=400, t=0.0)]
 
 
 def messages() -> list[Message]:
     return [
         Message(role="system", content="You are Drishti."),
         Message(role="user", content="click Save"),
-        Message(role="assistant", content="el_press 1 12"),
-        Message(role="user", content="now click Cancel"),
     ]
+
+
+def frames() -> list[Frame]:
+    return [Frame(jpeg=b"\xff\xd8jpeg", width=640, height=400, t=0.0)]
 
 
 def sse(objects: list[dict[str, Any]], *, blank: bool = True) -> bytes:
@@ -53,222 +49,96 @@ def route(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.MockTrans
 
 
 def collect(
-    provider: Any, transport: httpx.MockTransport, monkeypatch: pytest.MonkeyPatch, module: Any
+    provider: Any, transport: httpx.MockTransport, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[list[str], Any]:
-    """Run one stream through `provider`, with this module's pooled client faked."""
+    """Run one stream through `provider`, with this package's pooled client faked."""
 
     async def run() -> tuple[list[str], Any]:
-        monkeypatch.setattr(module, "client", lambda base_url="": httpx.AsyncClient(transport=transport))
+        monkeypatch.setattr(ours_http, "client", lambda base_url="": httpx.AsyncClient(transport=transport))
         deltas = [text async for text in provider.stream(messages(), images=frames(), max_tokens=600)]
         return deltas, provider.timing
 
     return asyncio.run(run())
 
 
-# ---------------------------------------------------------------- request bodies
+# ------------------------------------------------------------------------ wiring
 
 
-def test_chat_body_matches() -> None:
-    got = ours_openai.body("qwen3-vl:8b", messages(), frames(), 600)
-    want = __import__("vendored.providers.openai_compatible", fromlist=["build_payload"]).build_payload(
-        "qwen3-vl:8b", messages(), frames(), 600
-    )
-    assert got == want
+def test_every_vendor_in_the_table_builds_its_adapter() -> None:
+    for vendor, module in VENDORS.items():
+        spec = f"{vendor}:model-x" if vendor not in ("fake", "chatgpt", "codex") else vendor
+        assert type(get_provider(spec)).__module__ == f"drishti.engine.provider.{module}", vendor
 
 
-def test_anthropic_body_matches() -> None:
-    got = ours_anthropic.body("claude-x", messages(), frames(), 600)
-    want = __import__("vendored.providers.anthropic", fromlist=["build_payload"]).build_payload(
-        "claude-x", messages(), frames(), 600
-    )
-    assert got == want
+def test_an_unknown_vendor_is_refused_with_the_ones_we_serve() -> None:
+    with pytest.raises(ValueError, match="unknown provider vendor 'nope'"):
+        get_provider("nope:model")
+    with pytest.raises(ValueError, match="needs a model"):
+        get_provider("gemini")
 
 
-def test_gemini_body_matches() -> None:
-    from vendored.providers.gemini import build_payload, default_thinking
+def test_a_spec_keeps_the_model_after_the_first_colon() -> None:
+    provider = get_provider("ollama:qwen3-vl:8b")
+    assert (provider.vendor, provider.model, provider.name) == ("ollama", "qwen3-vl:8b", "ollama:qwen3-vl:8b")
 
-    thinking = default_thinking("gemini-2.5-flash")
-    got = ours_gemini.body(messages(), frames(), 600, ours_gemini.lowest_thinking("gemini-2.5-flash"))
-    assert got == build_payload(messages(), frames(), 600, thinking)
+
+# ------------------------------------------------------------------------ bodies
+
+
+def test_the_chat_body_holds_the_frames_as_data_urls() -> None:
+    frame = frames()[0]
+    body = ours_chat.build_payload("qwen3-vl:8b", messages(), [frame], 600)
+    assert body["messages"][-1]["content"] == [
+        {"type": "image_url", "image_url": {"url": frame.data_url()}},
+        {"type": "text", "text": "click Save"},
+    ]
+    assert (body["stream"], body["max_tokens"], body["temperature"]) == (True, 600, 0.2)
 
 
 @pytest.mark.parametrize(
-    "model", ["gemini-2.5-flash", "gemini-3.1-flash", "gemini-3.8-flash", "gemini-4.0-flash", "gemini-2.5-pro"]
+    ("model", "thinking"),
+    [
+        ("gemini-2.5-flash", {"thinkingBudget": 0}),
+        ("gemini-3.1-flash", {"thinkingLevel": "minimal"}),
+        ("gemini-3.8-flash", {"thinkingLevel": "low"}),
+        ("gemini-4-flash", {"thinkingLevel": "low"}),
+        ("gemini-2.5-pro", None),
+    ],
 )
-def test_gemini_thinking_choice_matches(model: str) -> None:
-    from vendored.providers.gemini import default_thinking
-
-    assert ours_gemini.lowest_thinking(model) == default_thinking(model)
+def test_the_thinking_setting_a_gemini_model_gets(model: str, thinking: dict | None) -> None:
+    assert ours_gemini.default_thinking(model) == thinking
 
 
-def test_coordinate_space_matches() -> None:
+def test_the_coordinate_space_is_the_grammar_module_s() -> None:
     from vendored.commands import model_space
 
     for model in ("qwen3-vl:8b", "gemini-2.5-flash", "gpt-6", "qwen2.5-vl-72b"):
-        assert ours_openai.coordinate_space(model) == model_space(model)
+        assert ours_chat.OpenAICompatibleProvider(model, None, "http://x/v1").coordinate_space == model_space(model)
 
 
-# ------------------------------------------------------------------ streamed text
+# ------------------------------------------------------------------------ streams
 
 
-def test_anthropic_stream_matches(monkeypatch: pytest.MonkeyPatch) -> None:
-    events = [
-        {"type": "message_start", "message": {"usage": {"input_tokens": 812}}},
-        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
-        {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "hmm"}},
-        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "el_press "}},
-        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "1 12\n"}},
-        {"type": "message_delta", "usage": {"output_tokens": 9}},
-        {"type": "message_stop"},
-    ]
-    transport = route(lambda request: httpx.Response(200, content=sse(events)))
-    mine, mine_timing = collect(
-        ours_anthropic.AnthropicProvider("claude-x", "k", "https://api.anthropic.com/v1"),
-        transport,
-        monkeypatch,
-        ours_wire,
-    )
-    theirs, their_timing = collect(
-        VendoredAnthropic("claude-x", "k", "https://api.anthropic.com/v1"), transport, monkeypatch, vendored_http
-    )
-    assert mine == theirs == ["el_press ", "1 12\n"]
-    assert (mine_timing.input_tokens, mine_timing.output_tokens) == (
-        their_timing.input_tokens,
-        their_timing.output_tokens,
-    )
-
-
-def test_chat_stream_matches(monkeypatch: pytest.MonkeyPatch) -> None:
-    events = [
-        {"choices": [{"delta": {"content": "el_press "}}]},
-        {"choices": [{"delta": {"content": "1 12\n"}}]},
-        {"choices": [{"delta": {}}]},
-        {"choices": [], "usage": {"prompt_tokens": 640, "completion_tokens": 7}},
-    ]
-    body = sse(events) + b"data: [DONE]\n\n"
-    transport = route(lambda request: httpx.Response(200, content=body))
-    mine, mine_timing = collect(
-        ours_openai.OpenAIProvider("qwen3-vl:8b", None, "http://127.0.0.1:11434/v1"), transport, monkeypatch, ours_wire
-    )
-    theirs, their_timing = collect(
-        VendoredChat("qwen3-vl:8b", None, "http://127.0.0.1:11434/v1"), transport, monkeypatch, vendored_http
-    )
-    assert mine == theirs == ["el_press ", "1 12\n"]
-    assert (mine_timing.input_tokens, mine_timing.output_tokens) == (
-        their_timing.input_tokens,
-        their_timing.output_tokens,
-    )
-
-
-def test_chat_stream_without_blank_separators_matches(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_chat_stream_without_blank_separators_still_yields_each_object(monkeypatch: pytest.MonkeyPatch) -> None:
     body = sse([{"choices": [{"delta": {"content": "a"}}]}, {"choices": [{"delta": {"content": "b"}}]}], blank=False)
     transport = route(lambda request: httpx.Response(200, content=body))
-    mine, _ = collect(
-        ours_openai.OpenAIProvider("m", None, "http://127.0.0.1:11434/v1"), transport, monkeypatch, ours_wire
-    )
-    theirs, _ = collect(VendoredChat("m", None, "http://127.0.0.1:11434/v1"), transport, monkeypatch, vendored_http)
-    assert mine == theirs == ["a", "b"]
+    provider = ours_chat.OpenAICompatibleProvider("m", None, "http://127.0.0.1:11434/v1")
+    deltas, _ = collect(provider, transport, monkeypatch)
+    assert deltas == ["a", "b"]
 
 
-def test_gemini_stream_matches(monkeypatch: pytest.MonkeyPatch) -> None:
-    events = [
-        {"candidates": [{"content": {"parts": [{"text": "thinking", "thought": True}]}}]},
-        {"candidates": [{"content": {"parts": [{"text": "el_press "}]}}]},
-        {
-            "candidates": [{"content": {"parts": [{"text": "1 12\n"}]}}],
-            "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 6},
-        },
-    ]
-    transport = route(lambda request: httpx.Response(200, content=sse(events)))
-    mine, mine_timing = collect(
-        ours_gemini.GeminiProvider("gemini-2.5-flash", "k", "https://generativelanguage.googleapis.com/v1beta"),
-        transport,
-        monkeypatch,
-        ours_wire,
-    )
-    theirs, their_timing = collect(
-        VendoredGemini("gemini-2.5-flash", "k", "https://generativelanguage.googleapis.com/v1beta"),
-        transport,
-        monkeypatch,
-        vendored_http,
-    )
-    assert mine == theirs == ["el_press ", "1 12\n"]
-    assert (mine_timing.input_tokens, mine_timing.output_tokens) == (
-        their_timing.input_tokens,
-        their_timing.output_tokens,
-    )
-
-
-# -------------------------------------------------------------------- failures
-
-
-def test_http_error_text_matches(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_http_error_carries_the_vendors_words_and_its_code(monkeypatch: pytest.MonkeyPatch) -> None:
     body = json.dumps({"error": {"message": "Incorrect API key provided", "code": "invalid_api_key"}}).encode()
     transport = route(lambda request: httpx.Response(401, content=body))
-    with pytest.raises(ours_wire.ProviderError) as mine:
-        collect(
-            ours_anthropic.AnthropicProvider("claude-x", "k", "https://api.anthropic.com/v1"),
-            transport,
-            monkeypatch,
-            ours_wire,
-        )
-    from vendored.providers.base import ProviderError as VendoredError
-
-    with pytest.raises(VendoredError) as theirs:
-        collect(
-            VendoredAnthropic("claude-x", "k", "https://api.anthropic.com/v1"), transport, monkeypatch, vendored_http
-        )
-    assert str(mine.value) == str(theirs.value)
-    assert "invalid_api_key" in str(mine.value)
+    provider = ours_chat.OpenAICompatibleProvider("m", "k", "https://api.example.com/v1")
+    with pytest.raises(ProviderError) as caught:
+        collect(provider, transport, monkeypatch)
+    assert str(caught.value) == "HTTP 401 from api.example.com: Incorrect API key provided (invalid_api_key)"
 
 
-def test_truncated_anthropic_stream_matches(monkeypatch: pytest.MonkeyPatch) -> None:
-    transport = route(
-        lambda request: httpx.Response(
-            200, content=sse([{"type": "content_block_delta", "delta": {"type": "text_delta", "text": "x"}}])
-        )
-    )
-    with pytest.raises(ours_wire.ProviderError) as mine:
-        collect(
-            ours_anthropic.AnthropicProvider("c", "k", "https://api.anthropic.com/v1"),
-            transport,
-            monkeypatch,
-            ours_wire,
-        )
-    from vendored.providers.base import ProviderError as VendoredError
-
-    with pytest.raises(VendoredError) as theirs:
-        collect(VendoredAnthropic("c", "k", "https://api.anthropic.com/v1"), transport, monkeypatch, vendored_http)
-    assert str(mine.value) == str(theirs.value) == "Anthropic stream ended before message_stop"
-
-
-def test_keys_never_survive_in_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_key_never_survives_in_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-secretvalue123456")
-    text = ours_wire.error_text(b'{"error":{"message":"bad key sk-ant-secretvalue123456 and Bearer abcdefghij"}}')
+    text = ours_http._safe_error_text(b'{"error":{"message":"bad key sk-ant-secretvalue123456 and Bearer abcdefghij"}}')
     assert "secretvalue" not in text
     assert "abcdefghij" not in text
     assert "bad key" in text
-
-
-def test_ours_is_off_until_asked(monkeypatch: pytest.MonkeyPatch) -> None:
-    from drishti.engine.provider import registry
-
-    monkeypatch.delenv("DRISHTI_PROVIDERS", raising=False)
-    assert registry.provider_from_env("anthropic:claude-x", None) is None
-    monkeypatch.setenv("DRISHTI_PROVIDERS", "ours")
-    assert registry.provider_from_env("anthropic:claude-x", None).name == "anthropic:claude-x"
-    with pytest.raises(ValueError, match="does not serve 'openai'"):
-        registry.provider_from_env("openai:gpt-6", None)
-
-
-def test_the_tree_builds_ours_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The seam: the vendored registry is the only place the tree asks for a provider."""
-    from vendored.providers import get_provider
-    from vendored.providers.anthropic import AnthropicProvider as Vendored
-
-    monkeypatch.delenv("DRISHTI_PROVIDERS", raising=False)
-    assert type(get_provider("anthropic:claude-x")) is Vendored
-    monkeypatch.setenv("DRISHTI_PROVIDERS", "ours")
-    built = get_provider("anthropic:claude-x")
-    assert type(built) is ours_anthropic.AnthropicProvider
-    assert built.name == "anthropic:claude-x"

@@ -1,9 +1,9 @@
 """What a caller of the provider module can feel, pinned as it behaves today.
 
 The module under test is named once, in ROOT. Every import in this file goes
-through mod(), so pointing DRISHTI_PROVIDERS_ROOT at our port runs the same
-tests against it: that flip is the only change a swap is allowed to need, and
-it only works while our port keeps the module names and public names below.
+through mod(), so DRISHTI_PROVIDERS_ROOT names whichever package is under test:
+it is the only line a swap needs to change, and it only works while the package
+keeps the module names and public names below.
 
 The dataclasses (Frame, Message, ToolSpec) come from the vendored tree on
 purpose: they are the vocabulary the module speaks, not part of it.
@@ -30,7 +30,7 @@ import pytest
 
 from vendored.types import Frame, Message, ToolSpec
 
-ROOT = os.environ.get("DRISHTI_PROVIDERS_ROOT", "vendored.providers")
+ROOT = os.environ.get("DRISHTI_PROVIDERS_ROOT", "drishti.engine.provider")
 
 # Taken once, before any test replaces it: the openai modules build their own client.
 REAL_CLIENT = httpx.AsyncClient

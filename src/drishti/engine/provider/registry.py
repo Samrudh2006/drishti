@@ -17,7 +17,8 @@ from typing import Any
 
 from .anthropic import AnthropicProvider
 from .gemini import GeminiProvider
-from .openai import OpenAIProvider, is_ollama
+from .openai_compatible import OpenAICompatibleProvider as OpenAIProvider
+from .openai_compatible import is_ollama
 
 MODE_ENV = "DRISHTI_PROVIDERS"
 MODE_OURS = "ours"
