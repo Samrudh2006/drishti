@@ -1,0 +1,118 @@
+"""The CI session script's failure path, tested on any machine.
+
+The script itself only runs on Windows. What went wrong the first time it ran
+for real was not the desktop, it was the waiting: a fixed sleep and a brain
+whose output nobody kept. These tests pin the two mechanisms that replaced it,
+so a runner that fails again says why.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import socket
+import sys
+import time
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load() -> ModuleType:
+    path = ROOT / "scripts" / "ci" / "windows_engine_session.py"
+    spec = importlib.util.spec_from_file_location("windows_engine_session", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_child_output_lands_in_the_log(tmp_path: Path) -> None:
+    ci = load()
+    log = tmp_path / "brain.log"
+    proc, handle = ci.spawn(
+        [
+            sys.executable,
+            "-c",
+            "import sys; print('bound port 8765'); print('bad', file=sys.stderr); raise SystemExit(3)",
+        ],
+        log,
+    )
+    proc.wait(timeout=60)
+    handle.close()
+    text = log.read_text(encoding="utf-8", errors="replace")
+    assert "bound port 8765" in text
+    assert "bad" in text
+    assert proc.returncode == 3
+
+
+def test_a_dead_child_fails_the_wait_without_using_the_whole_timeout(tmp_path: Path) -> None:
+    ci = load()
+    log = tmp_path / "brain.log"
+    proc, handle = ci.spawn([sys.executable, "-c", "raise SystemExit(1)"], log)
+    try:
+        started = time.monotonic()
+        assert ci.wait_for_port(59999, proc, seconds=30.0) is False
+        assert time.monotonic() - started < 10.0  # the exit ends the wait, not the clock
+    finally:
+        proc.wait(timeout=60)
+        handle.close()
+
+
+def test_a_listening_port_passes_the_wait(tmp_path: Path) -> None:
+    ci = load()
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    log = tmp_path / "brain.log"
+    proc, handle = ci.spawn([sys.executable, "-c", "import time; time.sleep(30)"], log)
+    try:
+        assert ci.wait_for_port(port, proc, seconds=10.0) is True
+    finally:
+        listener.close()
+        proc.terminate()
+        proc.wait(timeout=60)
+        handle.close()
+
+
+def test_a_port_nothing_listens_on_never_passes(tmp_path: Path) -> None:
+    ci = load()
+    log = tmp_path / "brain.log"
+    proc, handle = ci.spawn([sys.executable, "-c", "import time; time.sleep(30)"], log)
+    try:
+        assert ci.wait_for_port(59998, proc, seconds=1.5) is False
+    finally:
+        proc.terminate()
+        proc.wait(timeout=60)
+        handle.close()
+
+
+def test_the_script_refuses_to_pretend_on_another_platform() -> None:
+    ci = load()
+    if sys.platform == "win32":  # pragma: no cover - the runner is Windows
+        pytest.skip("this check is for the other platforms")
+    assert ci.main([]) == 2
+
+
+def test_the_brain_is_started_with_our_engine(tmp_path: Path) -> None:
+    """`spawn` is what start_brain calls, so the env it sets is the env the brain gets."""
+    ci = load()
+    log = tmp_path / "brain.log"
+    proc, handle = ci.spawn(
+        [sys.executable, "-c", "import os; print('engine=' + os.environ.get('DRISHTI_ENGINE', ''))"],
+        log,
+        {"DRISHTI_ENGINE": "ours"},
+    )
+    proc.wait(timeout=60)
+    handle.close()
+    assert "engine=ours" in log.read_text(encoding="utf-8", errors="replace")
+
+
+def test_the_wait_is_used_instead_of_a_sleep() -> None:
+    source = (ROOT / "scripts" / "ci" / "windows_engine_session.py").read_text(encoding="utf-8")
+    assert "time.sleep(6)" not in source
+    assert "wait_for_port(" in source
+    assert "brain output" in source  # the log is printed on failure

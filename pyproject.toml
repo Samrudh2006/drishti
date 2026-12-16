@@ -123,6 +123,10 @@ freefall = ["tested_models.json", "update_keys.json"]
 markers = ["windows: needs a Windows machine"]
 testpaths = ["tests"]
 addopts = "-q"
+# Import from the source tree, so a clean checkout runs the suite without an
+# editable install. `tests` is a package, so its modules import siblings by
+# full name under any runner, not only when the working directory is on the path.
+pythonpath = ["src"]
 
 # CI gate (make ci, docs in CONTRIBUTING.md). Ruff runs on every Python file in
 # the repo; files ignored by git are skipped.

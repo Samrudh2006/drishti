@@ -22,10 +22,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -46,18 +48,44 @@ def capture_desktop(size: tuple[int, int] = (960, 600)) -> bytes:
     return buffer.getvalue()
 
 
-def start_brain(port: int) -> subprocess.Popen[str]:
-    """Start the brain with our engine selected."""
+def spawn(
+    argv: list[str], log_path: Path, extra_env: dict[str, str] | None = None
+) -> tuple[subprocess.Popen[bytes], Any]:
+    """Start a child whose output goes to `log_path`, and return it with its file.
+
+    The output goes to a file rather than a pipe: a pipe nobody reads fills up
+    and blocks the child, and when the child dies its last words are the only
+    thing that explains why. The file is printed when anything fails.
+    """
     env = dict(os.environ)
-    env["DRISHTI_ENGINE"] = "ours"
-    return subprocess.Popen(
-        [sys.executable, "-m", "drishti", "serve", "--port", str(port)],
-        cwd=str(ROOT),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    env.update(extra_env or {})
+    env["PYTHONUNBUFFERED"] = "1"
+    handle = log_path.open("wb")
+    proc = subprocess.Popen(argv, cwd=str(ROOT), env=env, stdout=handle, stderr=subprocess.STDOUT)
+    return proc, handle
+
+
+def start_brain(port: int, log_path: Path) -> tuple[subprocess.Popen[bytes], Any]:
+    """Start the brain with our engine selected."""
+    return spawn([sys.executable, "-m", "drishti", "serve", "--port", str(port)], log_path, {"DRISHTI_ENGINE": "ours"})
+
+
+def wait_for_port(port: int, proc: subprocess.Popen[bytes], seconds: float = 45.0) -> bool:
+    """Wait until the brain accepts a connection, or until it exits.
+
+    Polling the port beats sleeping a fixed six seconds: a runner can be slower
+    than a laptop, and a sleep that is long enough is still a guess.
+    """
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            return False
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return True
+        except OSError:
+            time.sleep(0.2)
+    return False
 
 
 async def run_task(port: int) -> dict[str, object]:
@@ -93,28 +121,38 @@ def main(argv: list[str] | None = None) -> int:
         print("this script is for a Windows desktop; it drives a real screen and a real client")
         return 2
 
-    brain = start_brain(args.port)
+    log_path = Path(args.report).with_suffix(".brain.log") if args.report else Path("windows-engine.brain.log")
+    brain, log = start_brain(args.port, log_path)
     lines: list[str] = []
     ok = True
     try:
-        time.sleep(6)  # the server binds and prints its port
-        seen = asyncio.run(run_task(args.port))
-        lines.append(f"session: {seen['session']}")
-        lines.append(f"frames sent: {seen['frames']}")
-        lines.append(f"task states: {seen['states']}")
-        lines.append(f"tasks done: {seen['events']}")
-        if not seen["events"]:
+        if not wait_for_port(args.port, brain):
             ok = False
-            lines.append("FAIL: no task reached done through our engine")
+            lines.append(f"FAIL: the brain never accepted a connection on 127.0.0.1:{args.port}")
+            lines.append(f"brain exit code: {brain.poll()}")
+        else:
+            seen = asyncio.run(run_task(args.port))
+            lines.append(f"session: {seen['session']}")
+            lines.append(f"frames sent: {seen['frames']}")
+            lines.append(f"task states: {seen['states']}")
+            lines.append(f"tasks done: {seen['events']}")
+            if not seen["events"]:
+                ok = False
+                lines.append("FAIL: no task reached done through our engine")
+    except Exception as exc:  # a traceback in the report beats a bare exit code
+        ok = False
+        lines.append(f"FAIL: {type(exc).__name__}: {exc}")
     finally:
-        brain.terminate()
-        try:
-            output = brain.communicate(timeout=10)[0] or ""
-        except subprocess.TimeoutExpired:
-            brain.kill()
-            output = ""
-        lines.append("--- brain output ---")
-        lines.extend(output.splitlines()[-40:])
+        if brain.poll() is None:
+            brain.terminate()
+            try:
+                brain.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                brain.kill()
+        log.close()
+        output = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        lines.append(f"--- brain output, {log_path} (last 60 lines) ---")
+        lines.extend(output.splitlines()[-60:] or ["(the brain printed nothing)"])
 
     text = "\n".join(lines)
     print(text)

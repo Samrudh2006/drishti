@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,11 +20,27 @@ PAGE = (
     "<!doctype html><html><body>"
     "<h1>Deploys</h1>"
     '<input id="q" placeholder="Search deploys">'
-    '<button onclick="document.getElementById(\'out\').textContent=document.getElementById(\'q\').value">Search</button>'
+    "<button onclick=\"document.getElementById('out').textContent=document.getElementById('q').value\">Search</button>"
     '<div id="out">idle</div>'
     "</body></html>"
 )
 DATA_URL = "data:text/html," + quote(PAGE)
+SRC = Path(__file__).resolve().parents[1] / "src"
+
+
+def run_script(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a generated script the way an installed package would run it.
+
+    The script imports drishti, so the source tree goes on its path. Without
+    this the test only passes where the package happens to be installed, and a
+    clean checkout fails for a reason that has nothing to do with the script.
+    """
+    env = dict(os.environ)
+    path = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
+    return subprocess.run(
+        [sys.executable, str(script), *args], capture_output=True, text=True, timeout=120, check=False, env=env
+    )
 
 
 def replay() -> dict[str, object]:
@@ -94,13 +111,7 @@ def test_a_drafted_skill_produces_a_script_that_really_runs(tmp_path: Path) -> N
     script = write_script(skill, data)
     assert script.name == SCRIPT_NAME
 
-    done = subprocess.run(
-        [sys.executable, str(script), "--url", DATA_URL, "--set", "search_deploys_value=hello deploys"],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
+    done = run_script(script, "--url", DATA_URL, "--set", "search_deploys_value=hello deploys")
     assert done.returncode == 0, done.stderr
     assert "did type into on 'Search deploys'" in done.stdout
     assert "did press on 'Search'" in done.stdout
@@ -121,8 +132,7 @@ def test_a_missing_value_stops_the_script_instead_of_typing_something(tmp_path: 
         chrome.close()
     skill = draft_skill(found, tmp_path / "check-deploys", name="check-deploys", when=["check deploys"])
     script = write_script(skill, load_replay(skill) or {})
-    done = subprocess.run([sys.executable, str(script), "--url", DATA_URL],
-                          capture_output=True, text=True, timeout=120, check=False)
+    done = run_script(script, "--url", DATA_URL)
     assert done.returncode == 2
     assert "no value for" in done.stderr
 
@@ -139,7 +149,6 @@ def test_an_element_that_is_not_there_stops_the_script_instead_of_clicking_elsew
     )
     skill = load_skill(folder)
     script = write_script(skill, {"steps": [{"do": "press", "target": "Ghost", "gap": ""}]})
-    done = subprocess.run([sys.executable, str(script), "--url", DATA_URL],
-                          capture_output=True, text=True, timeout=120, check=False)
+    done = run_script(script, "--url", DATA_URL)
     assert done.returncode == 3
     assert "could not find 'Ghost'" in done.stderr
