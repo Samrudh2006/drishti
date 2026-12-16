@@ -34,12 +34,6 @@ Drishti listens in Telugu, Tenglish, Hindi and English, decides whether you aske
 - **It acts on named things, not coordinates.** A window is read into a numbered element tree and an action names an element; a stale index is refused rather than resolved. In a browser the click goes through the DOM, so your keyboard focus stays where you left it.
 - **It shows what it is doing, and it can be taught.** A small floating pill carries the six phases, including the transcript before anything acts on it. Do a job once and it becomes a skill that replays as fixed steps.
 
-## See a run
-
-![A real run: one sentence, two tasks, two files on disk](docs/design/images/drishti-demo.gif)
-
-One sentence in, two files out, recorded on the Linux machine where the suite runs. `drishti do "make a poster about the demo, then write a report about the launch"` splits into two tasks, runs them in order, and writes `the-demo.png` and `the-launch.docx` itself. Nothing in that recording is a mockup.
-
 ## What is not there yet
 
 Specific, not hedged:
