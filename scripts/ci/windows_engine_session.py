@@ -50,6 +50,16 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "window": True,
         "text": "hello",
     },
+    "typing-into": {
+        # The phrase that used to be misrouted: "type hello into Notepad" names a
+        # window, so it goes to the screen and not to the file builder, and the
+        # frame shows the text in the box it named.
+        "utterances": ("type hello into Notepad",),
+        "plan": 'open "Notepad"\ntype "hello"\ndone "typed hello into Notepad"\n',
+        "target": "Notepad",
+        "window": True,
+        "text": "hello",
+    },
     "searching": {
         "utterances": ("open chrome https://example.com",),
         "plan": 'open "chrome https://example.com"\ndone "opened the page in Chrome"\n',
