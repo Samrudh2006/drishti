@@ -1,0 +1,188 @@
+"""The floating listening indicator.
+
+Skydive's most recognisable surface is not the clicks, it is the small thing on
+screen that tells you it is listening, thinking or acting. The vendored engine
+draws one on macOS only, so this is ours for Windows: a borderless always-on-top
+strip that follows the brain's state.
+
+The state machine is pure and tested. The window needs tkinter and a display; if
+either is missing it degrades to a log line instead of failing the session.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+STATES = ("idle", "listening", "thinking", "acting", "stopped", "error")
+
+_LABELS = {
+    "idle": "ready",
+    "listening": "listening",
+    "thinking": "thinking",
+    "acting": "working",
+    "stopped": "stopped",
+    "error": "error",
+}
+
+_COLORS = {
+    "idle": "#3a3f47",
+    "listening": "#2f8f5b",
+    "thinking": "#2f6fbf",
+    "acting": "#b7791f",
+    "stopped": "#8b3a3a",
+    "error": "#8b3a3a",
+}
+
+
+@dataclass
+class IndicatorState:
+    """What the indicator is showing, and why."""
+
+    state: str = "idle"
+    detail: str = ""
+    since: float = field(default_factory=time.monotonic)
+    history: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        text = _LABELS.get(self.state, self.state)
+        return f"{text}: {self.detail}" if self.detail else text
+
+    @property
+    def color(self) -> str:
+        return _COLORS.get(self.state, "#3a3f47")
+
+
+class Indicator:
+    """Feed it engine events; it decides what to show."""
+
+    def __init__(self, on_change: Callable[[IndicatorState], None] | None = None) -> None:
+        self.history: list[tuple[str, str]] = []
+        self.state = IndicatorState(history=self.history)
+        self._on_change = on_change
+
+    def _set(self, state: str, detail: str = "") -> IndicatorState:
+        requested = state
+        if state not in STATES:
+            state = "error"
+            detail = detail or f"unknown state {requested!r}"
+        if state == self.state.state and detail == self.state.detail:
+            return self.state
+        self.history.append((self.state.state, self.state.detail))
+        self.state = IndicatorState(state=state, detail=detail, history=self.history)
+        if self._on_change is not None:
+            self._on_change(self.state)
+        return self.state
+
+    # ---------------------------------------------------------- engine events
+    def feed(self, kind: str, **fields: object) -> IndicatorState:
+        """Map one brain event to a state. Unknown events change nothing."""
+        text = str(fields.get("text") or fields.get("summary") or "")
+        if kind in ("live.start", "session.created"):
+            return self._set("idle")
+        if kind in ("live.state", "client.state"):
+            mode = str(fields.get("state") or fields.get("status") or "")
+            if mode in ("listening", "hearing"):
+                return self._set("listening")
+            if mode in ("thinking", "planning"):
+                return self._set("thinking")
+            if mode in ("acting", "working"):
+                return self._set("acting")
+            if mode in ("stopped", "paused"):
+                return self._set("stopped")
+            return self._set("idle")
+        if kind in ("input.audio.end", "live.transcript"):
+            return self._set("thinking", text[:60])
+        if kind in ("computer.commands", "computer.command.results"):
+            return self._set("acting", text[:60])
+        if kind == "task.updated":
+            status = str(fields.get("status") or "")
+            if status == "active":
+                return self._set("acting", text[:60])
+            if status == "done":
+                return self._set("idle")
+            if status == "queued":
+                return self._set("thinking", "queued")
+            return self.state
+        if kind == "error":
+            return self._set("error", text[:80])
+        if kind in ("live.stop", "session.closed"):
+            return self._set("stopped")
+        if kind == "say":
+            return self._set("acting", text[:60])
+        return self.state
+
+
+class TkIndicator:
+    """A borderless always-on-top strip, bottom centre. One line of text."""
+
+    def __init__(self, width: int = 320, height: int = 44, corner: str = "bottom-centre") -> None:
+        self.width = width
+        self.height = height
+        self.corner = corner
+        self._root = None
+        self._label = None
+        self._frame = None
+
+    def available(self) -> bool:
+        try:
+            import tkinter  # noqa: F401
+        except Exception:
+            return False
+        if sys.platform.startswith("linux") and not (sys.platform and __import__("os").environ.get("DISPLAY")):
+            return False
+        return True
+
+    def open(self) -> bool:
+        if not self.available():
+            return False
+        import tkinter as tk
+
+        root = tk.Tk()
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        try:
+            root.attributes("-alpha", 0.92)
+        except Exception:
+            pass
+        screen_w = root.winfo_screenwidth()
+        screen_h = root.winfo_screenheight()
+        x = (screen_w - self.width) // 2
+        y = screen_h - self.height - 72 if self.corner.startswith("bottom") else 60
+        root.geometry(f"{self.width}x{self.height}+{x}+{y}")
+        frame = tk.Frame(root, bg="#3a3f47")
+        frame.pack(fill="both", expand=True)
+        label = tk.Label(frame, text="ready", fg="#f2f4f7", bg="#3a3f47", font=("Segoe UI", 11))
+        label.pack(expand=True)
+        self._root, self._frame, self._label = root, frame, label
+        return True
+
+    def show(self, state: IndicatorState) -> None:
+        if self._root is None:
+            return
+        self._label.config(text=state.label, bg=state.color)
+        self._frame.config(bg=state.color)
+        self._root.update_idletasks()
+
+    def close(self) -> None:
+        if self._root is not None:
+            self._root.destroy()
+            self._root = None
+
+
+def build(on_change: Callable[[IndicatorState], None] | None = None, gui: bool = True) -> Indicator:
+    """An Indicator wired to a window when one can be opened, otherwise to stderr."""
+    indicator = Indicator()
+    if gui:
+        window = TkIndicator()
+        if window.open():
+            indicator._on_change = window.show
+            return indicator
+    def _log(state: IndicatorState) -> None:
+        print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
+
+    indicator._on_change = on_change or _log
+    return indicator

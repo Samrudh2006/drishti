@@ -77,6 +77,12 @@ Measured with `small`: English exact, Hindi correct in Devanagari, Tenglish
 keeps the English words and the intent, Telugu alone fails. Your own models are
 the answer for Telugu; that is what the `command` backend is for.
 
+## The floating indicator
+
+`drishti indicator` shows the strip and walks it through its states, so you can
+see it before you trust it. In a session the brain drives it from its own label:
+Listening, Working, Paused. Borderless, always on top, bottom centre.
+
 ## If something is wrong
 
 | Symptom | Fix |
@@ -87,11 +93,22 @@ the answer for Telugu; that is what the `command` backend is for.
 | clicks the wrong thing | stay in `--mode dry-run` and read the plan first |
 | Ollama unreachable | `ollama serve` |
 
+## How it watches the screen
+
+Continuously, not one screenshot per step. The client streams frames; the brain
+keeps the newest ones in a ring (`capture/ring.py`), marks a frame changed when
+its bytes differ from the previous one, waits for a changed frame after each
+action (`wait_change_after`), and re-plans when the screen changes under it.
+Measured here: 0.002 ms per frame through the ring at 1920x1080, 32 KB a frame,
+which is not where any latency comes from - capture and encode in the client are.
+
 ## What is not done yet
 
-Continuous capture (a frame ring with a change gate) is not in; the engine looks
-on demand. Background input that does not steal focus and DXGI capture are the
-next two lifts from the vendored engine's Windows client, which already has both
-in Rust and needs wiring to our brain. The measurement harness for his hardware
-is `scripts/bench_loop.py` in the previous build; the equivalent here is
-`drishti doctor` plus per-step timings once the engine is wired.
+1. The Windows client does not yet send a change rectangle (`changed_rect` is
+   null in the core session), so the brain compares whole frames byte for byte.
+   That works; it just cannot tell "a cursor blinked" from "a dialog opened".
+2. Background input and DXGI capture are in the Rust client and unverified from
+   our side: no command from this brain has reached that client on Windows.
+3. The measurement that matters is the engine's own: `python -m freefall bench
+   capture` and `bench live`, run on his machine. Nothing here quotes a number
+   from a README.

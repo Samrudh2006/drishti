@@ -231,6 +231,7 @@ class Session:
         self.acting = False
         self.acting_owner = None
         self.current = None
+        self.indicator = None
         self.stopping = False
         self.stopped = set()
         self.state = {}
@@ -329,6 +330,33 @@ class Session:
         if value != self.status:
             self.status = value
             await self.emit("computer.label.updated", label=value)
+        self._feed_indicator(value)
+
+    def enable_indicator(self, gui: bool = True) -> None:
+        """Show what the brain is doing in a small always-on-top strip (Drishti)."""
+        try:
+            from drishti.indicator import build
+
+            self.indicator = build(gui=gui)
+        except Exception as exc:  # an indicator must never break a session
+            log(f"indicator unavailable: {exc}")
+            self.indicator = None
+
+    def _feed_indicator(self, value: str) -> None:
+        if getattr(self, "indicator", None) is None:
+            return
+        mapping = {
+            "Listening": "listening",
+            "Working": "acting",
+            "Thinking": "thinking",
+            "Paused": "stopped",
+            "Stopped": "stopped",
+        }
+        state = mapping.get(str(value), "idle")
+        try:
+            self.indicator.feed("client.state", state=state)
+        except Exception:
+            pass
 
     async def request(self, key, kind, timeout, **data):
         future = self.pending[key] = asyncio.get_running_loop().create_future()
@@ -916,7 +944,7 @@ class Session:
         except Exception:
             self.mode = previous
             raise
-        t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
+        t = self.tasks.activate(key) if key else self._enqueue(text)
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
         if user:
@@ -933,6 +961,54 @@ class Session:
             if not await self.ring.wait_for(lambda f: f.t > self.fresh_after, 5):
                 raise ValueError("waiting for a fresh frame")
             self.fresh_after = None
+
+    def _enqueue(self, text: str):
+        """One utterance can carry several instructions: queue them, run the first.
+
+        Drishti's splitter (tested in tests/test_scheduler.py against this very
+        TaskStore) turns "open chrome, then search flights, then email me" into
+        three tasks. The first is active immediately; the rest wait in the
+        engine's own queue and are started by _run_next_queued when a task ends.
+        """
+        if not getattr(self.cfg, "queue_split", True):
+            return self.tasks.add(text, activate=True)
+        try:
+            from drishti.scheduler import Scheduler
+
+            tasks = Scheduler(self.tasks).submit(text)
+        except Exception:
+            tasks = []
+        if not tasks:
+            return self.tasks.add(text, activate=True)
+        return tasks[0]
+
+    async def _run_next_queued(self) -> None:
+        """Start the next instruction from the same utterance, in order.
+
+        The brain is built before the task is activated: a model that will not
+        load must not deactivate the task that is already running, and it must
+        not leave a queued task with nothing active.
+        """
+        if not getattr(self.cfg, "queue_split", True):
+            return
+        queued = self.tasks.list("queued")
+        if not queued:
+            return
+        candidate = queued[0]
+        try:
+            b = self.brain(None, None, planning=True)
+        except Exception as exc:
+            log(f"could not start queued task {candidate.id}: {exc}")
+            self.tasks.note(f"could not start: {exc}", candidate.id)
+            self.tasks.done(candidate.id)
+            await self._run_next_queued()
+            return
+        nxt = self.tasks.activate(candidate.id)
+        if nxt is None:
+            return
+        self.current = nxt.id
+        self.job = asyncio.create_task(self.plan(b, nxt))
+        await self.label("Working")
 
     async def plan(self, b, t, routine=None):
         candidate = None
@@ -995,6 +1071,7 @@ class Session:
         self.current = None
         await self.publish_tasks(t.id, candidate)
         await self.label("Listening")
+        await self._run_next_queued()
 
     async def task_crashed(self, t, exc: Exception) -> None:
         """An unexpected exception ended the task: name it instead of a bare "Task failed"."""

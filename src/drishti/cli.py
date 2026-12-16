@@ -154,6 +154,20 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_indicator(args: argparse.Namespace) -> int:
+    """Show the indicator and walk it through its states, so you can see it on this machine."""
+    import time
+
+    from .indicator import build
+
+    indicator = build(gui=not args.headless)
+    states = ["idle", "listening", "thinking", "acting", "stopped", "idle"]
+    for state in states:
+        indicator.feed("client.state", state=state)
+        time.sleep(args.seconds)
+    return 0
+
+
 def _cmd_models(args: argparse.Namespace) -> int:
     print(json.dumps([m.id for m in FREE_VISION_MODELS], indent=2))
     return 0
@@ -187,6 +201,11 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--provider", default="ollama:qwen3-vl:8b")
     serve.add_argument("--decider", default="jev")
     serve.set_defaults(func=_cmd_serve)
+
+    indicator = sub.add_parser("indicator", help="show the floating listening indicator")
+    indicator.add_argument("--seconds", type=float, default=1.2)
+    indicator.add_argument("--headless", action="store_true")
+    indicator.set_defaults(func=_cmd_indicator)
 
     models = sub.add_parser("models", help="print the free model ids as json")
     models.set_defaults(func=_cmd_models)

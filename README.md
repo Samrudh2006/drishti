@@ -41,6 +41,11 @@ Vendored code stays under its own licence and is not ours: see
   fallback anywhere.
 - Speech backends behind one interface: `whisper` (faster-whisper) and
   `command` (your own STT or TTS program).
+- One utterance can carry several instructions: the splitter turns it into a
+  queue of tasks and the engine's live session drains that queue after each task
+  closes, so a second instruction is not lost while the first runs.
+- `drishti indicator` shows the floating listening strip and walks it through
+  its states, so you can see it before you trust it.
 - `drishti doctor` checks the machine; `drishti serve` runs the brain on
   `ws://127.0.0.1:8765/v1/session`.
 - `install.bat` sets up the virtual environment, installs Drishti and the
@@ -54,11 +59,18 @@ Vendored code stays under its own licence and is not ours: see
 - **The Windows path has not been run end to end by us.** `install.bat`, the
   MSI, the client and the brain have not been run together on a Windows machine.
   The Python side is exercised by the test suite; the Windows side is not.
-- **Continuous capture and the live-session queue wiring are not verified on
-  Windows.** The vendored Rust client carries capture and background input, but
-  no command from this brain has driven that client on a real screen yet.
-- **A live session still runs one task at a time.** The splitter is wired into
-  the `drishti do` command; it is not yet wired into the engine's session loop.
+- **Nothing here has driven a real screen.** The vendored Rust client carries
+  continuous capture and background input, but no command from this brain has
+  reached that client on Windows yet, so capture, clicks and the indicator are
+  unexecuted on a real desktop.
+- **The frame stream carries no change rectangle.** The engine streams frames
+  continuously and the loop reads a live frame buffer rather than one screenshot
+  per step, but the Windows client sends `changed_rect: null`, so the brain
+  compares whole frames. That works; it just cannot tell "a cursor blinked" from
+  "a dialog opened".
+- **The live-session queue is covered by a test that stubs the plan body**, which
+  needs a model and a screen. The queue itself, the drain after each task and the
+  guard that fails safe to one task are exercised; the model call is not.
 - **Telugu speech is not reliable.** With `whisper small`: English is exact,
   Hindi comes out correct in Devanagari, Tenglish keeps the English words and
   the intent, and Telugu alone fails. Use the `command` backend with your own
@@ -73,7 +85,7 @@ Vendored code stays under its own licence and is not ours: see
 python -m pytest
 ```
 
-Python 3.11 or newer. The suite has 55 tests and all of them pass on the tree in
+Python 3.11 or newer. The suite has 77 tests and all of them pass on the tree in
 this commit. No other test count or timing is claimed anywhere in this
 repository.
 
