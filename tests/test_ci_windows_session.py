@@ -272,3 +272,41 @@ def test_the_typing_into_scenario_runs_the_phrase_that_used_to_misroute() -> Non
     # lands, not before.
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/windows-engine.yml").read_text(encoding="utf-8")
     assert "typing-into" not in workflow, "do not run this scenario until the per-frame state leak is fixed"
+
+
+def _session_module():
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("windows_engine_session_check", root / "scripts/ci/windows_engine_session.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_frame_that_carried_out_another_tasks_line_fails_and_names_it() -> None:
+    """The leak: one feed built once, so a frame shows ticks from the frame before it."""
+    module = _session_module()
+    own = module.check_frame("typing-into", {"commands": ['open "Notepad"', 'type "hello"']})
+    assert own == [], own
+    foreign = module.check_frame("typing-into", {"commands": ['open "Notepad"', 'type "the draft"']})
+    assert len(foreign) == 1 and "type \"the draft\"" in foreign[0], foreign
+    assert "typing-into" in foreign[0], "the failure has to name the frame"
+
+
+def test_a_tick_from_another_task_fails_and_names_the_frame_and_the_tick() -> None:
+    module = _session_module()
+    assert module.check_frame("typing-into", {"ticks": ["open Notepad", "type hello"]}) == []
+    problems = module.check_frame("typing-into", {"ticks": ["open Notepad", "write the release notes"]})
+    assert len(problems) == 1
+    assert "write the release notes" in problems[0] and "typing-into" in problems[0], problems
+
+
+def test_the_frame_report_says_what_it_proves_and_what_it_does_not() -> None:
+    """The sentence that goes on the page next to the picture."""
+    module = _session_module()
+    text = module.frame_report("typing-into")
+    assert "type hello into Notepad" in text
+    assert "real Windows desktop" in text
+    assert "does not prove" in text and "client binary is not in this path" in text, text
