@@ -22,6 +22,7 @@ disappears when the sink speaks our types.
 from __future__ import annotations
 
 import asyncio
+import sys
 
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
@@ -273,6 +274,18 @@ class OurBrain:
         return lines
 
     def _execute(self, decision: Decision) -> Outcome:
+        _trace(f"line handed to the sink: verb={decision.verb} line={decision.raw!r}")
+        try:
+            outcome = self._execute_traced(decision)
+        except BaseException as exc:
+            import traceback
+
+            _trace(f"line raised {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+            raise
+        _trace(f"sink returned for {decision.raw!r}: ok={outcome.ok} detail={outcome.detail!r}")
+        return outcome
+
+    def _execute_traced(self, decision: Decision) -> Outcome:
         if decision.verb == "ink":
             return self._execute_ink(decision)
         if decision.on_element:
@@ -341,11 +354,20 @@ class OurBrain:
         global _MAIN_LOOP
         running = asyncio.get_running_loop()
         _MAIN_LOOP = running
+        _trace(f"task starts: {task!r}")
         try:
             run = await running.run_in_executor(None, loop.run, task)
+        except BaseException as exc:
+            import traceback
+
+            _trace(f"loop raised {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+            raise
         finally:
             _MAIN_LOOP = None
         self.said.extend(run.said)
+        _trace(
+            f"loop ended: stopped={run.stopped!r} steps={[st.line() for st in run.steps]} said={run.said!r}"
+        )
         if not run.steps and not run.said:
             # A task that did nothing at all is not a finished task: no line to the
             # client and nothing said to the user. That is the shape of the typing
@@ -365,6 +387,11 @@ class OurBrain:
             turns=len({step.index for step in run.steps}) or 0,
             commands=len(run.steps),
         )
+
+
+def _trace(text: str) -> None:
+    """One line of the plan runner's own account, on the brain's log."""
+    print(f"engine: {text}", file=sys.stdout, flush=True)
 
 
 @dataclass
