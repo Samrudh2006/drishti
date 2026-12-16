@@ -27,6 +27,7 @@ import socket
 import subprocess
 import sys
 import time
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 TASK = "open Notepad and type hello"
+# What the scripted planner writes. No model, no key, no bill: the job is about
+# our engine, sink and protocol, and a scripted plan answers that on its own.
+PLAN = 'open "Notepad"\ntype "hello"\ndone "typed hello into Notepad"\n'
+PROVIDER = "fake:" + PLAN
 
 
 def capture_desktop(size: tuple[int, int] = (960, 600)) -> bytes:
@@ -64,6 +69,23 @@ def spawn(
     handle = log_path.open("wb")
     proc = subprocess.Popen(argv, cwd=str(ROOT), env=env, stdout=handle, stderr=subprocess.STDOUT)
     return proc, handle
+
+
+def save_frame(jpeg: bytes, path: Path) -> bool:
+    """Write the frame to `path` as PNG. False when it came out blank.
+
+    The frames are the runner's own desktop, saved exactly as captured: no
+    crop, no retouch. A blank one is reported rather than shipped, because a
+    black rectangle on a page is the defect, not the evidence.
+    """
+    from PIL import Image, ImageStat
+
+    image = Image.open(BytesIO(jpeg)).convert("RGB")
+    image.save(path, format="PNG")
+    stat = ImageStat.Stat(image)
+    # A blank capture has no variation at all in any band.
+    blank = all(lo == hi for band in stat.extrema for lo, hi in [band])
+    return not blank
 
 
 def start_brain(port: int, log_path: Path) -> tuple[subprocess.Popen[bytes], Any]:
@@ -99,6 +121,13 @@ def wait_for_port(port: int, proc: subprocess.Popen[bytes], seconds: float = 45.
     return None
 
 
+def settled(result: Any) -> bool:
+    """Every task has finished: nothing is still running or waiting its turn."""
+    if not result.tasks:
+        return False
+    return all(task.get("state") in ("done", "stopped", "failed") for task in result.tasks)
+
+
 def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) -> str:
     """The URL the brain says it is listening on, pointed at the address that answered.
 
@@ -117,23 +146,35 @@ def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) ->
     raise RuntimeError(f"the brain never said where it was listening; log at {log_path}")
 
 
-async def run_task(url: str) -> dict[str, object]:
+async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object]:
     """Drive one task through the brain and collect what came back."""
     from drishti.harness import Harness
 
     seen: dict[str, object] = {"events": [], "frames": 0, "session": {}, "states": []}
-    harness = Harness(url, mode="background", platform="windows")
+    # dry-run is what a scripted planner is allowed to drive, and it still posts
+    # every line to the client: the protocol path is the thing being proved here.
+    harness = Harness(url, mode="dry-run", platform="windows")
     await harness.open()
     seen["session"] = harness.result.session
 
     frame = capture_desktop()
-    for _ in range(4):
+    saved: list[str] = []
+    blank: list[str] = []
+    for index in range(4):
         await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
         seen["frames"] = int(seen["frames"]) + 1
+        if frames_dir is not None:
+            path = frames_dir / f"frame-{index + 1:02d}.png"
+            if save_frame(frame, path):
+                saved.append(path.name)
+            else:
+                blank.append(path.name)
         await asyncio.sleep(0.3)
+    seen["saved_frames"] = saved
+    seen["blank_frames"] = blank
 
     await harness.say(TASK)
-    result = await harness.pump(seconds=45.0, stop_when=lambda res: res.done_titles)
+    result = await harness.pump(seconds=45.0, stop_when=lambda res: settled(res))
     await harness.close()
     seen["events"] = [title for title in result.done_titles]
     seen["states"] = result.states
@@ -151,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     log_path = Path(args.report).with_suffix(".brain.log") if args.report else Path("windows-engine.brain.log")
+    frames_dir = (Path(args.report).parent if args.report else Path(".")) / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
     brain, log = start_brain(args.port, log_path)
     lines: list[str] = []
     ok = True
@@ -165,14 +208,21 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"the brain answered on {address}:{args.port}")
             url = brain_url(log_path, address, args.port)
             lines.append(f"connecting to {url}")
-            seen = asyncio.run(run_task(url))
+            seen = asyncio.run(run_task(url, frames_dir))
             lines.append(f"session: {seen['session']}")
             lines.append(f"frames sent: {seen['frames']}")
             lines.append(f"task states: {seen['states']}")
             lines.append(f"tasks done: {seen['events']}")
+            lines.append(f"lines that reached the client: {seen.get('commands', [])}")
+            lines.append(f"frames saved: {seen.get('saved_frames', [])}")
+            if seen.get("blank_frames"):
+                lines.append(f"frames that came out blank (not shipped as evidence): {seen['blank_frames']}")
             if not seen["events"]:
                 ok = False
                 lines.append("FAIL: no task reached done through our engine")
+            if not seen.get("commands"):
+                ok = False
+                lines.append("FAIL: no command reached the client")
     except Exception as exc:  # a traceback in the report beats a bare exit code
         ok = False
         lines.append(f"FAIL: {type(exc).__name__}: {exc}")

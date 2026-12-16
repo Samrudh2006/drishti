@@ -42,6 +42,15 @@ class SessionOurBrain(OurBrain):
             self.recovery = Recovery()
         if self.flight is None:
             self.flight = Flight()
+        # The vendored brain wires its stop check into the sink only when the
+        # sink is the vendored class. Ours needs the same wire, or a stop that
+        # lands while the label goes out still posts the line.
+        if hasattr(self.executor, "stopping"):
+            # The sink keeps whatever stop check it already had (the client's),
+            # and gains ours on top. Never self.stopping(): that one asks the
+            # sink, and the sink asking back would be a loop.
+            client_check = getattr(self.executor, "stopping", None)
+            self.executor.stopping = lambda: bool(self._stopped) or (callable(client_check) and bool(client_check()))
 
     # A session keeps a recording of what it ran; ours is the loop's own trace.
     recording: Any = None

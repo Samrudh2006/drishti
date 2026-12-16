@@ -142,3 +142,30 @@ def test_the_result_fields_are_read_not_called() -> None:
     source = (ROOT / "scripts" / "ci" / "windows_engine_session.py").read_text(encoding="utf-8")
     assert "done_titles()" not in source
     assert "states()" not in source
+
+
+def test_a_frame_is_saved_as_png_and_a_blank_one_is_called_blank(tmp_path: Path) -> None:
+    """Frames go on a page as evidence, so a blank capture must be reported, not shipped."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    ci = load()
+
+    def jpeg(colour: tuple[int, int, int] | None) -> bytes:
+        buffer = BytesIO()
+        image = Image.new("RGB", (64, 48), colour or (0, 0, 0))
+        if colour is not None:
+            image.putpixel((10, 10), (255, 0, 0))
+        image.save(buffer, format="JPEG", quality=90)
+        return buffer.getvalue()
+
+    desk = tmp_path / "frame-01.png"
+    assert ci.save_frame(jpeg((90, 120, 150)), desk) is True
+    with Image.open(desk) as saved:
+        assert saved.format == "PNG"
+        assert saved.size == (64, 48)
+
+    black = tmp_path / "frame-02.png"
+    assert ci.save_frame(jpeg(None), black) is False
+    assert black.exists()  # still written, so the report can point at it

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 import pytest
 
@@ -146,7 +147,7 @@ def test_the_bridge_prints_through_the_printer_it_was_given() -> None:
 
 def test_an_unmapped_verb_is_reported_rather_than_dropped() -> None:
     """A verb the client has no shape for is reported, not silently dropped."""
-    ours, sink = make_ours([["task add \"book a flight\"", 'done "ok"']])
+    ours, sink = make_ours([['task add "book a flight"', 'done "ok"']])
     result = run(ours)
     assert sink.seen == []
     assert result.status in ("stuck", "done", "max_turns")
@@ -162,7 +163,7 @@ def test_a_box_reaches_the_client_as_an_overlay_shape() -> None:
 
 
 def test_every_overlay_shape_the_prompt_offers_reaches_the_client() -> None:
-    turns = [['circle 100 100 40', "clear", 'answer "the answer"', 'done "ok"']]
+    turns = [["circle 100 100 40", "clear", 'answer "the answer"', 'done "ok"']]
     ours, sink = make_ours(turns)
     run(ours)
     assert sink.seen == ["circle 100 100 40", "clear", 'answer "the answer"']
@@ -173,8 +174,10 @@ def test_an_ink_line_never_touches_the_app() -> None:
     ours, sink = make_ours([['box 10 20 30 40 "Send"', 'done "ok"']])
     ours.elements = {12: {"id": 12, "role": "button", "name": "Send"}}
     run(ours)
-    assert all(line.startswith(("box", "circle", "ellipse", "arrow", "label", "step", "erase", "clear", "answer"))
-               for line in sink.seen)
+    assert all(
+        line.startswith(("box", "circle", "ellipse", "arrow", "label", "step", "erase", "clear", "answer"))
+        for line in sink.seen
+    )
 
 
 def test_the_args_match_the_shape() -> None:
@@ -186,3 +189,27 @@ def test_the_args_match_the_shape() -> None:
     assert command.args == {"x": 10, "y": 20, "w": 30, "h": 40, "label": "Send"}
     circle = parse("circle 5 6 7")
     assert _ink_command(circle, "circle").args == {"x": 5, "y": 6, "r": 7}
+
+
+def test_the_provider_is_given_message_objects_not_dicts() -> None:
+    """A dict here failed the first real run: "dict object has no attribute role"."""
+    from freefall.types import Message
+
+    seen: list[object] = []
+
+    class Recorder(Provider):
+        def stream(self, messages: Any, *, images: Any = (), tools: Any = (), max_tokens: int = 800) -> Any:
+            seen.extend(messages)
+
+            async def gen() -> Any:
+                yield 'done "nothing to do"\n'
+
+            return gen()
+
+    brain, _ = make_ours([['done "nothing to do"']])
+    brain.provider = Recorder([])
+    run(brain)
+    assert seen, "the provider was never called"
+    assert all(isinstance(message, Message) for message in seen), [type(m) for m in seen]
+    assert seen[0].role == "user"
+    assert "do the thing" in seen[0].content

@@ -7,6 +7,10 @@ name: windows-engine
 # protocol with our harness standing in for the Rust client. It does not prove the shipped
 # client works with our engine - that needs the MSI on a machine - but it does exercise a
 # live session on a real screen, which is what has never happened.
+#
+# The planner is the scripted one (a fake provider, no model, no key, no bill): the job is
+# about our engine, our sink and our protocol, and a script answers that on its own. The
+# frames it sends are the runner's real desktop and are uploaded as PNG, unmodified.
 
 on:
   workflow_dispatch:
@@ -39,5 +43,14 @@ jobs:
         with:
           name: windows-engine-report
           path: windows-engine-report.txt
+      # The frames the harness sent, saved by the script as PNG exactly as
+      # captured: the runner's own desktop, unmodified. A page screenshot of
+      # this software has to come from a real machine.
+      - name: keep the desktop frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-desktop-frames
+          path: frames/
       - name: the unit tests, on Windows as well as Linux
         run: python -m pytest -q tests/test_engine_gate.py tests/test_engine_parity.py tests/test_engine_loop.py

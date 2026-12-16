@@ -35,7 +35,7 @@ from ..tasks import TaskStore
 from ..tasks.routines import Recording
 from ..elements import ElementStore
 from ..types import Frame
-from .dispatch import DryRunOnly, MissingKey, WireGate, scripted
+from .dispatch import DryRunOnly, MissingKey, scripted
 from . import routines
 
 HEADER = struct.Struct(">BdI")
@@ -807,7 +807,7 @@ class Session:
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
         # Drishti: our sink when DRISHTI_ENGINE=ours, the vendored one otherwise.
-        from drishti.engine.select import engine_from_env as _engine_choice, sink_class
+        from drishti.engine.select import engine_from_env as _engine_choice, gate_class as _gate_class, sink_class
 
         sink = sink_class(_engine_choice())(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
@@ -824,7 +824,7 @@ class Session:
             executor=sink,
             clock=self.clock,
             tasks=self.tasks,
-            gate=WireGate(self, decision),
+            gate=_gate_class(_engine_choice())(self, decision),
             printer=lambda _: None,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             elements=self.elements if self.target_app and not self.local else None,

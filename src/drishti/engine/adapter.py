@@ -21,8 +21,13 @@ disappears when the sink speaks our types.
 
 from __future__ import annotations
 
+import asyncio
+
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
+
+from freefall.brain.loop import BrainConfig
+from freefall.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import Frame as OurFrame
@@ -87,9 +92,21 @@ class OurBrain:
     tasks: Any = None
     killswitch: Any = None
     config: Any = None
+    # The vendored session code reads `brain.cfg` (the recording path and the
+    # dry-run checks); our own field is `config`. One alias, set below, so both
+    # callers work against either engine.
+    cfg: Any = None
     printer: Any = None
     elements: Any = None
     printed: list[str] = field(default_factory=list)
+    # Say lines, in order. The session reads this for the follow-up context and
+    # for a turn that was only a question, so it lives on the brain and not only
+    # in the turn's result.
+    said: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.cfg is None:
+            self.cfg = self.config if self.config is not None else BrainConfig()
 
     # -- the pieces the loop needs -----------------------------------------
 
@@ -129,13 +146,18 @@ class OurBrain:
         return OurFrame(
             width=newest.width,
             height=newest.height,
-            meta={"windows": (newest.meta or {}).get("windows"),
-                  "changed_rect": (newest.meta or {}).get("changed_rect")},
+            meta={
+                "windows": (newest.meta or {}).get("windows"),
+                "changed_rect": (newest.meta or {}).get("changed_rect"),
+            },
         )
 
     def _decide(self, frame: OurFrame, task: str, said: Sequence[str]) -> list[Decision | Refusal]:
         """One provider stream -> our typed decisions, with the safety gate applied."""
-        messages = [{"role": "user", "content": task}]
+        # A provider reads message objects, not dicts: every adapter in both
+        # layers asks for `.role` and `.content`, and a dict here failed the
+        # first real run with "dict object has no attribute role".
+        messages = [Message(role="user", content=task)]
         lines = self._stream(messages)
         out: list[Decision | Refusal] = []
         for line in lines:
@@ -189,7 +211,7 @@ class OurBrain:
                 payload[key] = value
         return payload
 
-    def _stream(self, messages: Sequence[dict[str, str]]) -> list[str]:
+    def _stream(self, messages: Sequence[Message]) -> list[str]:
         """Read the provider's stream to the end, collecting whole lines."""
         stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
         lines: list[str] = []
@@ -257,7 +279,17 @@ class OurBrain:
             min_area=self._min_area(),
             max_steps=int(getattr(self.config, "max_turns", 6) or 6),
         )
-        run = loop.run(task)
+        # The engine loop is synchronous and the session's loop must keep
+        # reading the client while it runs: a line is only posted once the
+        # client acknowledges it, and a blocked loop never sees that ack.
+        global _MAIN_LOOP
+        running = asyncio.get_running_loop()
+        _MAIN_LOOP = running
+        try:
+            run = await running.run_in_executor(None, loop.run, task)
+        finally:
+            _MAIN_LOOP = None
+        self.said.extend(run.said)
         status = STATUS.get(run.stopped, "error")
         if run.stopped.startswith("interrupted"):
             status = "stopped"
@@ -279,6 +311,13 @@ class _OneFrame:
         return self.frame
 
 
+# The loop a live session runs on, while one of our tasks is in flight. The
+# engine loop is synchronous, so it runs in a worker thread; the client boundary
+# belongs to the session's loop, which must stay free to read the client's
+# acknowledgement. A coroutine for that boundary is scheduled onto this loop.
+_MAIN_LOOP: Any = None
+
+
 def _await_sync(make: Callable[[], Any]) -> Any:
     """Run an awaitable from synchronous code, even when a loop is already running.
 
@@ -295,6 +334,10 @@ def _await_sync(make: Callable[[], Any]) -> Any:
     def drive() -> Any:
         return asyncio.run(make())
 
+    if _MAIN_LOOP is not None and _MAIN_LOOP.is_running():
+        # Called from the engine's worker thread: the coroutine touches the
+        # client connection, which belongs to the session's loop.
+        return asyncio.run_coroutine_threadsafe(make(), _MAIN_LOOP).result()
     try:
         asyncio.get_running_loop()
     except RuntimeError:
@@ -370,9 +413,13 @@ def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
     """Our element decision as the vendored element command the client expects."""
     from freefall.commands import Command
 
-    verb = {"click": "el_press", "double": "el_double", "type": "el_type", "focus": "el_focus", "point": "el_point"}.get(
-        decision.verb, "el_press"
-    )
+    verb = {
+        "click": "el_press",
+        "double": "el_double",
+        "type": "el_type",
+        "focus": "el_focus",
+        "point": "el_point",
+    }.get(decision.verb, "el_press")
     args: dict[str, Any] = {"el": decision.element, "element": element, "table": None}
     if decision.verb == "type":
         args["text"] = decision.text

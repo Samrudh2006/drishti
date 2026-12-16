@@ -69,6 +69,26 @@ def engine_from_env(environ: Any = None) -> str:
 _NOT_OURS = ("pointer", "app_notes", "telemetry", "cursor", "ax_chain", "user_idle")
 
 
+def gate_class(choice: str = "") -> Any:
+    """The safety gate a live session should build, from the same engine choice.
+
+    Ours reads the keys the client reports as held and counts them with the keys
+    the gate approved; the decision itself is still the vendored gate's. It is
+    chosen only when the engine is ours, and any failure to resolve the choice
+    falls back to the vendored gate.
+    """
+    try:
+        if resolve(choice) == OURS:
+            from .gatewire import ClientGate
+
+            return ClientGate
+    except Exception:  # pragma: no cover - a broken install must still start
+        pass
+    from freefall.server.dispatch import WireGate
+
+    return WireGate
+
+
 def sink_class(choice: str = "") -> Any:
     """The executor a live session should build, from the same engine choice.
 
