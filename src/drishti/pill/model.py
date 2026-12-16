@@ -43,6 +43,13 @@ def clean_transcript(text: str, limit: int = 96) -> str:
 class Step:
     text: str
     state: str = "pending"  # pending | running | done | failed
+    # Recorded timings, from the one source the pill has (the feed): when the step
+    # began, how long it took, when it is due to act (for the countdown), and why
+    # it stopped if it did. The pill never makes these up.
+    started: float | None = None
+    took: float | None = None
+    due_at: float | None = None
+    reason: str = ""
 
 
 @dataclass
@@ -58,6 +65,9 @@ class PillModel:
     # being dropped, even when every one of them runs.
     queue: list[str] = field(default_factory=list)
     reason: str = ""
+    # The user's own words for the task, and when it began, for the header.
+    title: str = ""
+    task_started: float | None = None
     levels: list[float] = field(default_factory=list)
     bars: int = 28
     # A level below this is treated as silence, so a quiet room's hiss does not
@@ -127,6 +137,15 @@ class PillModel:
         if self.steps:
             self.steps[0].state = "running"
         return self
+
+    def worst(self) -> str:
+        """The header follows the worst outcome in the list: failed, running, or done."""
+        states = {step.state for step in self.steps}
+        if "failed" in states:
+            return "failed"
+        if states and states <= {"done"}:
+            return "done"
+        return "running"
 
     def step_done(self, index: int, *, failed: bool = False) -> PillModel:
         if 0 <= index < len(self.steps):

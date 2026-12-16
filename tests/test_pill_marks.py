@@ -23,9 +23,9 @@ def mark_column_has_ink(img: Image.Image, scale: float) -> list[bool]:
     """For each of the four rows: is there anything drawn where the mark goes?"""
     out = []
     for index in range(4):
-        y = int((46 + index * 22) * scale)
-        # the mark column: left of where the step text starts, right of the margin
-        box = (int(52 * scale), y - int(7 * scale), int(64 * scale), y + int(7 * scale))
+        y = int((76 + index * 24 + 12) * scale)
+        # the marker column: left of where the step text starts, right of the margin
+        box = (int(52 * scale), y - int(8 * scale), int(70 * scale), y + int(8 * scale))
         region = img.convert("RGB").crop(box)
         bg = region.getpixel((0, 0))
         out.append(any(px != bg for px in region.getdata()))
