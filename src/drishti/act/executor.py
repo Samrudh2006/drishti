@@ -128,8 +128,9 @@ class Executor:
             if ev.x is not None and ev.y is not None:
                 self.pointer = (ev.x, ev.y)
             prev = ev
-        if self.live and res.error:
-            # The CLI reports these events as posted. Omit the unsent tail.
+        if res.error:
+            # The CLI reports these events as posted. Omit the unsent tail, in a
+            # dry run as well: a dry-run result is what the run would have posted.
             del res.events[posted:]
 
     def release_all(self) -> list[OSEvent]:

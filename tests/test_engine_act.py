@@ -345,6 +345,22 @@ def test_the_kill_switch_stops_the_line_partway_and_drops_the_unsent_tail() -> N
     assert len(res.events) == 1, "live: the events the CLI is told were posted are only the ones that went"
 
 
+def test_a_dry_run_does_not_report_events_that_were_never_posted() -> None:
+    """The result is what the CLI is told was posted, in dry-run as in live."""
+    killswitch = importlib.import_module("vendored.safety.killswitch").KillSwitch()
+    ex, _backend = executor(killswitch=killswitch)
+
+    class StopsAfterOne(Recording):
+        def post(self, ev: Any) -> None:
+            super().post(ev)
+            killswitch.trigger("stopped by a person")
+
+    ex.backend = StopsAfterOne()
+    res = run(ex, cmd("click", x=10, y=10))
+    assert res.error == "stopped by kill switch"
+    assert len(res.events) == 1, "the two events that never reached the backend are not reported"
+
+
 def test_a_release_lets_go_even_after_the_kill_switch() -> None:
     """It only lets go: a stop must never leave a key or button held."""
     killswitch = importlib.import_module("vendored.safety.killswitch").KillSwitch()
@@ -447,6 +463,26 @@ def test_the_only_key_with_no_windows_code_is_the_one_windows_does_not_have() ->
     """`fn` exists in the shared grammar for the Mac keyboard and nowhere on Windows."""
     windows = sub("windows")
     assert sorted(set(KEY_CODES) - set(windows.VK_NAMES)) == ["fn"]
+
+
+def test_a_bad_button_is_refused_before_the_pointer_moves() -> None:
+    """The refusal must not leave the cursor somewhere the user did not ask for."""
+    windows = sub("windows")
+    backend = windows.WindowsBackend.__new__(windows.WindowsBackend)
+    sent: list[int] = []
+
+    class User32:
+        def GetSystemMetrics(self, index: int) -> int:
+            return {76: 0, 77: 0, 78: 1920, 79: 1080}[index]
+
+        def SendInput(self, count: int, array: Any, size: int) -> int:
+            sent.append(count)
+            return count
+
+    backend._user32 = User32()
+    with pytest.raises(ValueError):
+        backend.post(sub("events").OSEvent("mouse_down", 10.0, 10.0, button="thumb"))
+    assert sent == [], "nothing was sent, so the pointer did not move to the point"
 
 
 def test_pressing_a_key_windows_has_no_code_for_is_refused_rather_than_sent_as_another() -> None:
