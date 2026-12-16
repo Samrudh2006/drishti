@@ -44,8 +44,8 @@ Which file covers which tree:
 
 Patched vendored files (our changes, not upstream's)
   While any vendored code remains, every file we changed is recorded here, with the
-  commit that changed it and the pinned commit it sits on top of. Seven entries over six files, all
-  under src/freefall:
+  commit that changed it and the pinned commit it sits on top of. Nine entries over seven files,
+  with each path written as it was when that change landed:
 
   1. src/freefall/audio/stt.py (Drishti: priming for mixed-language speech)
      Change: `OpenAITranscription` takes a `prompt` and sends it in `form()` as the
@@ -78,6 +78,13 @@ Patched vendored files (our changes, not upstream's)
      first and uses its answer when DRISHTI_PROVIDERS=ours; with the variable unset
      that call returns None and the vendored adapters are built exactly as before.
      A vendor our layer does not serve yet raises instead of falling back silently.
+  8. src/vendored/cli.py, +1 / -1, from 0d7b632 (Drishti update module)
+     Change: the update subcommand is added from `drishti.update` instead of the
+     vendored module's own `.update`. Nothing else in the file changed.
+  9. src/vendored/update.py, deleted in 0d7b632
+     Change: the update checker is ours now, at src/drishti/update.py, and the
+     vendored file is gone rather than patched. Its behaviour was pinned in
+     tests/test_update_characterization.py before it went.
 
   (session.py appears twice because it carries two independent changes: the
   indicator/queue work and the engine switch.)
