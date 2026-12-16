@@ -122,16 +122,16 @@ class Found:
         return {"x": self.x, "y": self.y, "label": self.label, "via": self.via, "ms": round(self.ms, 1)}
 
 
-def candidate_text(c: dict) -> str:
+def candidate_text(c: dict[str, Any]) -> str:
     return " ".join(str(c.get(k) or "") for k in ("title", "label", "placeholder", "id", "value"))
 
 
-def describe(c: dict) -> str:
+def describe(c: dict[str, Any]) -> str:
     name = next((c[k] for k in ("title", "label", "placeholder", "id") if c.get(k)), "")
     return f"{c.get('role', '')} '{name}'".strip()
 
 
-def score_candidate(target_words: list[str], roles: set[str] | None, c: dict) -> float:
+def score_candidate(target_words: list[str], roles: set[str] | None, c: dict[str, Any]) -> float:
     cw = set(words(candidate_text(c)))
     if not target_words:
         s = 0.6 if roles else 0.0
@@ -152,7 +152,9 @@ def score_candidate(target_words: list[str], roles: set[str] | None, c: dict) ->
     return min(s, 1.0)
 
 
-def match_ax(target: str, candidates: list[dict], threshold: float = 0.5) -> tuple[dict, float] | None:
+def match_ax(
+    target: str, candidates: list[dict[str, Any]], threshold: float = 0.5
+) -> tuple[dict[str, Any], float] | None:
     """Best AX candidate for a description, with ordinals ("second result")."""
     toks = words(target)
     ordinal = next((ORDINALS[t] for t in toks if t in ORDINALS), None)
@@ -179,15 +181,14 @@ def match_ax(target: str, candidates: list[dict], threshold: float = 0.5) -> tup
     for _, c in group:
         counts[c.get("role", "")] = counts.get(c.get("role", ""), 0) + 1
     role = max(counts, key=lambda r: (counts[r], r in INTERACTIVE and r != "AXStaticText"))
-    group = sorted(
-        (c for _, c in group if c.get("role", "") == role), key=lambda c: (round(c.get("y", 0) / 8), c.get("x", 0))
-    )
-    if not group:
+    same_role: list[tuple[float, dict[str, Any]]] = [(s, c) for s, c in group if c.get("role", "") == role]
+    ordered = sorted(same_role, key=lambda sc: (round(sc[1].get("y", 0) / 8), sc[1].get("x", 0)))
+    if not ordered:
         return None
-    i = len(group) - 1 if ordinal == -1 else ordinal - 1
-    if i >= len(group):
+    i = len(ordered) - 1 if ordinal == -1 else ordinal - 1
+    if i >= len(ordered):
         return None
-    return group[i], best
+    return ordered[i][1], best
 
 
 class ProviderGrounder:
@@ -199,7 +200,7 @@ class ProviderGrounder:
     Studio) through `openai-compatible:` / `lmstudio:` specs.
     """
 
-    def __init__(self, spec: str, config):
+    def __init__(self, spec: str, config: Any) -> None:
         from drishti.engine.provider import get_provider
 
         self.spec = spec
@@ -244,7 +245,7 @@ class ProviderGrounder:
         return None
 
 
-AxQuery = Callable[[], Awaitable[list[dict] | None]]
+AxQuery = Callable[[], Awaitable[list[dict[str, Any]] | None]]
 AX_POLL_S = 0.25
 
 
@@ -257,7 +258,7 @@ class Resolver:
         ax_query: AxQuery | None,
         grounder: ProviderGrounder | None,
         frame: Callable[[], Frame | None],
-        chooser=None,
+        chooser: Any = None,
         max_choices: int = 40,
         *,
         elements: ElementStore | None = None,
@@ -270,7 +271,7 @@ class Resolver:
         self.max_choices = max_choices
         self.stats = {"ax": 0, "ax_choice": 0, "grounder": 0, "miss": 0}
 
-    def _found(self, c: dict, via: str, t0: float, score: float) -> Found:
+    def _found(self, c: dict[str, Any], via: str, t0: float, score: float) -> Found:
         return Found(
             int(c["x"] + c["w"] / 2),
             int(c["y"] + c["h"] / 2),
@@ -281,7 +282,7 @@ class Resolver:
             c.get("role", ""),
         )
 
-    async def _choose(self, target: str, cands: list[dict]) -> dict | None:
+    async def _choose(self, target: str, cands: list[dict[str, Any]]) -> dict[str, Any] | None:
         from drishti.decide.base import Question
 
         usable = [c for c in cands if c.get("w", 0) > 0 and c.get("h", 0) > 0][: self.max_choices]
@@ -331,7 +332,7 @@ class Resolver:
         then the grounder."""
         t0 = time.perf_counter()
         deadline = t0 + wait_s
-        cands: list[dict] | None = None
+        cands: list[dict[str, Any]] | None = None
         while self.ax_query is not None:
             # A table can arrive while the client is answering ax.query.
             previous = self.elements.latest if self.elements is not None else None
@@ -348,7 +349,8 @@ class Resolver:
                 break
             await self._wait_for_retry(target, previous, min(AX_POLL_S, remaining))
         if cands and self.chooser is not None:
-            c = await self._choose(target, cands)
+            chosen = await self._choose(target, cands)
+            c = chosen if chosen is not None else {}
             if c is not None:
                 self.stats["ax_choice"] += 1
                 return self._found(c, "ax+choice", t0, 0.8)

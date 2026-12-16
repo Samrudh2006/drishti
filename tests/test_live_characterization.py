@@ -1,4 +1,4 @@
-"""What the vendored live package does today, outside its providers.
+"""What the live package does, outside its providers.
 
 The first slice of the preparation for porting `src/vendored/live/`: the words and
 the scoring the accessibility matcher uses to turn "the second result" into an
@@ -20,9 +20,9 @@ from typing import Any
 
 import pytest
 
-RESOLVE = "vendored.live.resolve"
-BASE = "vendored.live.base"
-LIVE = "vendored.live"
+RESOLVE = "drishti.engine.live.resolve"
+BASE = "drishti.engine.live.base"
+LIVE = "drishti.engine.live"
 
 resolve = importlib.import_module(RESOLVE)
 base = importlib.import_module(BASE)

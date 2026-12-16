@@ -12,11 +12,11 @@ from __future__ import annotations
 import base64
 from typing import Any, AsyncIterator, Sequence
 
+from drishti.engine.provider.base import ProviderError
 from drishti.engine.provider.gemini_live import (
     DEFAULT_BASE_URL,
     GeminiLiveSession,
     LiveSessionConfig,
-    ProviderError,
 )
 from drishti.engine.types import Frame, ToolSpec
 from .base import LiveEvent, Usage, resample_pcm16
@@ -105,25 +105,37 @@ class GeminiLiveBackend:
 
     async def send_audio(self, pcm: bytes, rate: int) -> None:
         chunk = resample_pcm16(pcm, rate, self.audio_rate)
-        await self.session.send_audio(chunk, sample_rate=self.audio_rate)
+        session = self.session
+        if session is None:
+            raise ProviderError("gemini live session is not connected")
+        await session.send_audio(chunk, sample_rate=self.audio_rate)
 
     async def send_frame(self, frame: Frame, note: str = "") -> bool:
-        ok = await self.session.send_frame(frame, wait=False)
+        session = self.session
+        if session is None:
+            raise ProviderError("gemini live session is not connected")
+        ok = await session.send_frame(frame, wait=False)
         if ok:
             self.frames_sent += 1
         return ok
 
     async def send_text(self, text: str) -> None:
-        await self.session.send_text(text)
+        session = self.session
+        if session is None:
+            raise ProviderError("gemini live session is not connected")
+        await session.send_text(text)
 
-    async def send_tool_result(self, call_id: str, name: str, result: dict) -> None:
-        await self.session.send_tool_response([{"id": call_id, "name": name, "response": result}])
+    async def send_tool_result(self, call_id: str, name: str, result: dict[str, Any]) -> None:
+        session = self.session
+        if session is None:
+            raise ProviderError("gemini live session is not connected")
+        await session.send_tool_response([{"id": call_id, "name": name, "response": result}])
 
     async def events(self) -> AsyncIterator[LiveEvent]:
         s = self.session
         while True:
             try:
-                msg = await s.recv_message()
+                msg = await s.recv_message()  # type: ignore[union-attr]
             except ProviderError as exc:
                 yield LiveEvent("error", text=str(exc))
                 yield LiveEvent("closed")
@@ -182,7 +194,7 @@ class GeminiLiveBackend:
             await self.session.close()
 
 
-def create(model: str, config, **kw) -> GeminiLiveBackend:
+def create(model: str, config: Any, **kw: Any) -> GeminiLiveBackend:
     return GeminiLiveBackend(
         model or "gemini-4-live",
         api_key=config.api_key("gemini"),

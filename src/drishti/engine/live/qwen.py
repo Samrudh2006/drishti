@@ -23,6 +23,7 @@ See the Live mode section of the README.
 from __future__ import annotations
 
 import base64
+from typing import Any, Sequence
 
 from drishti.engine.types import Frame
 from .openai import OpenAIRealtimeBackend
@@ -39,8 +40,8 @@ class QwenOmniBackend(OpenAIRealtimeBackend):
     def url(self) -> str:
         return self.base_url.replace("https://", "wss://", 1) + f"/realtime?model={self.model}"
 
-    def session_update(self, system: str, tools) -> dict:
-        session = {
+    def session_update(self, system: str, tools: Sequence[Any]) -> dict[str, Any]:
+        session: dict[str, Any] = {
             "modalities": ["text", "audio"] if self.speak else ["text"],
             "instructions": system,
             "input_audio_format": "pcm16",
@@ -67,7 +68,7 @@ class QwenOmniBackend(OpenAIRealtimeBackend):
         return True
 
 
-def create(model: str, config, **kw) -> QwenOmniBackend:
+def create(model: str, config: Any, **kw: Any) -> QwenOmniBackend:
     return QwenOmniBackend(
         model or "qwen3.8-omni-flash-realtime",
         api_key=config.api_key("dashscope"),

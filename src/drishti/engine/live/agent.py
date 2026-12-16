@@ -1,5 +1,5 @@
 """The always-on live session: one realtime model hears the user and watches
-the screen; its function calls become Freefall line commands.
+the screen; its function calls become Drishti line commands.
 
     mic PCM ──────────────┐
     screen frames (≤fps) ─┼─> LiveBackend (Gemini Live / OpenAI Realtime / Qwen)
@@ -25,22 +25,22 @@ from typing import Any
 
 from PIL import Image, ImageChops
 
-from .. import draw
+from vendored import draw  # still vendored: draw is the next package to port after live
 from drishti.engine.commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
 from drishti.decide.base import Question
 from drishti.engine.types import Frame, ToolSpec
 from .base import LiveBackend, LiveEvent, Usage
 from .resolve import Found, Resolver
 
-LIVE_PROMPT = f"""You are Freefall, a voice and screen assistant on the user's {"Windows PC" if sys.platform == "win32" else "Mac"}. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
+LIVE_PROMPT = f"""You are Drishti, a voice and screen assistant on the user's {"Windows PC" if sys.platform == "win32" else "Mac"}. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
 
 Act with tools as soon as the request is clear, even mid-sentence; harmless steps need no permission. Keep spoken replies to a few words and never read out coordinates.
 
 Tools:
-- act(lines): run Freefall command lines in order, one per item:
+- act(lines): run Drishti command lines in order, one per item:
     click @"target"    double @"target"    move @"target"    scroll @"target" 0 5
     type "text"        press enter         press {"ctrl" if sys.platform == "win32" else "cmd"}+a       wait 300
-  @"target" is a short description of a visible element ("search field", "Search button", "second result"); Freefall locates it. A ref from find (@t1) also works. Never write pixel coordinates.
+  @"target" is a short description of a visible element ("search field", "Search button", "second result"); Drishti locates it. A ref from find (@t1) also works. Never write pixel coordinates.
   To fill a field: click @"the field", then type "text", then press enter if it should submit.
 - find(target): check whether an element exists and where; returns a ref like t1.
 - check(question): yes/no question about the current screen, answered by a fast verifier. Use it to confirm an outcome instead of guessing.
@@ -56,7 +56,7 @@ If a tool fails, fix it or tell the user in a few words. If the user corrects yo
 TOOLS = [
     ToolSpec(
         "act",
-        'Run Freefall command lines in order (click @"target", type "text", press KEY, scroll, wait). Use @"description" or a find ref instead of coordinates.',
+        'Run Drishti command lines in order (click @"target", type "text", press KEY, scroll, wait). Use @"description" or a find ref instead of coordinates.',
         {
             "type": "object",
             "properties": {
@@ -121,7 +121,7 @@ class LiveMetrics:
     frames_skipped: int = 0
     crops_sent: int = 0
     audio_s: float = 0.0
-    tool_calls: list[dict] = field(default_factory=list)
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     decisions: int = 0
     decision_tokens: int = 0
@@ -227,10 +227,10 @@ def act_failed(status: str) -> bool:
 class LiveAgent:
     def __init__(
         self,
-        session,
+        session: Any,
         backend: LiveBackend,
         resolver: Resolver,
-        decider,
+        decider: Any,
         *,
         crop_below: float = 0.3,
         keepalive_s: float = 60.0,
@@ -256,10 +256,10 @@ class LiveAgent:
         self.trace: list[dict[str, Any]] = []
         self.metrics = LiveMetrics()
         self.refs: dict[str, Found] = {}
-        self.tasks: set[asyncio.Task] = set()
-        self._tool_tasks: dict[str, asyncio.Task] = {}
+        self.tasks: set[asyncio.Task[Any]] = set()
+        self._tool_tasks: dict[str, asyncio.Task[Any]] = {}
         self._cancelled_calls: set[str] = set()
-        self.loops: list[asyncio.Task] = []
+        self.loops: list[asyncio.Task[Any]] = []
         self.audio_q: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=500)
         self.act_lock = asyncio.Lock()
         self.last_act_t: float | None = None
@@ -287,7 +287,7 @@ class LiveAgent:
         await asyncio.gather(*others, return_exceptions=True)
         await self.backend.close()
 
-    def cancel_tools(self) -> list[asyncio.Task]:
+    def cancel_tools(self) -> list[asyncio.Task[Any]]:
         """Cancel the running tool calls and return them, so a caller can wait
         until they have let go of the session. The calling task is left
         alone: `task stop` is itself a tool and has to finish Session.stop
@@ -359,7 +359,7 @@ class LiveAgent:
                 last_sent = time.monotonic()
                 prev = img
 
-    def _crop(self, f: Frame, img: Image.Image, box) -> tuple[Frame, str]:
+    def _crop(self, f: Frame, img: Image.Image, box: Any) -> tuple[Frame, str]:
         x0, y0, x1, y1 = box
         pad = 24
         x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
@@ -392,7 +392,7 @@ class LiveAgent:
             if ev.call_id:
                 self._tool_tasks[ev.call_id] = t
 
-            def _done(task: asyncio.Task, cid: str = ev.call_id) -> None:
+            def _done(task: asyncio.Task[Any], cid: str = ev.call_id) -> None:
                 self.tasks.discard(task)
                 if cid:
                     self._cancelled_calls.discard(cid)
@@ -473,7 +473,7 @@ class LiveAgent:
         )
         await self._reply(ev, result)
 
-    async def _reply(self, ev: LiveEvent, result: dict) -> None:
+    async def _reply(self, ev: LiveEvent, result: dict[str, Any]) -> None:
         try:
             await self.backend.send_tool_result(ev.call_id, ev.name, result)
         except Exception as exc:
@@ -484,7 +484,7 @@ class LiveAgent:
         self.refs[key] = found
         return key
 
-    async def tool_find(self, target: str = "") -> dict:
+    async def tool_find(self, target: str = "") -> dict[str, Any]:
         f = await self.resolver.find(target, wait_s=0.6)
         if f is None:
             return {"ok": True, "found": False, "target": target}
@@ -505,7 +505,7 @@ class LiveAgent:
         if verb in REF_VERBS and REF.search(resolved):
             parts: list[str] = []
             pos = 0
-            target_at = len(line) - len(line[m_verb.end() :].lstrip())
+            target_at = len(line) - len(line[m_verb.end() :].lstrip()) if m_verb is not None else 0
             for m in REF.finditer(resolved):
                 if verb == "point" and m.start() != target_at:
                     continue
@@ -544,7 +544,7 @@ class LiveAgent:
                     return None, f'{line!r}: use @"description" or a find ref, not raw coordinates'
         return resolved, None
 
-    async def tool_act(self, lines: list[str] | str = ()) -> dict:
+    async def tool_act(self, lines: list[str] | str | None = None) -> dict[str, Any]:
         if isinstance(lines, str):
             lines = [l for l in lines.splitlines() if l.strip()]
         if not lines:
@@ -573,7 +573,7 @@ class LiveAgent:
                         return {"ok": False, "done": done, "error": status}
         return {"ok": True, "done": done}
 
-    async def tool_draw(self, lines: list[str] | str = ()) -> dict:
+    async def tool_draw(self, lines: list[str] | str | None = None) -> dict[str, Any]:
         """Draw lines only (draw.py), through the same path as act: the brain's
         draw limits, the client's checks. @"target" becomes its centre."""
         if isinstance(lines, str):
@@ -601,7 +601,7 @@ class LiveAgent:
             out = await self.s.live_act(ready)
         return {"ok": not any("denied" in o or "error" in o or "not drawn" in o for o in out), "done": out}
 
-    async def tool_check(self, question: str = "") -> dict:
+    async def tool_check(self, question: str = "") -> dict[str, Any]:
         if self.last_act_t is not None:
             # look at a frame taken after the last action
             await self.s.ring.wait_for(lambda f: f.t > self.last_act_t + 0.15, timeout=1.2)
@@ -616,11 +616,11 @@ class LiveAgent:
             return {"ok": False, "error": "no answer"}
         return {"ok": True, "answer": "yes" if p >= 0.5 else "no", "probability": round(p, 2)}
 
-    async def tool_say(self, text: str = "") -> dict:
+    async def tool_say(self, text: str = "") -> dict[str, Any]:
         await self.s.emit("say", text=text[:300])
         return {"ok": True}
 
-    async def tool_task(self, op: str = "status", text: str = "") -> dict:
+    async def tool_task(self, op: str = "status", text: str = "") -> dict[str, Any]:
         s = self.s
         if op == "delegate":
             if not text.strip():
@@ -654,7 +654,7 @@ class LiveAgent:
             await asyncio.gather(job, return_exceptions=True)
         d = self.s.describe(self.s.tasks.get(task_id))
         note = (d.get("notes") or [""])[-1]
-        await self.backend.send_text(f"[Freefall note] Delegated task #{task_id} ended ({d['state']}): {note}"[:500])
+        await self.backend.send_text(f"[Drishti note] Delegated task #{task_id} ended ({d['state']}): {note}"[:500])
 
     # ----------------------------------------------------------------- report
     def summary(self) -> dict[str, Any]:

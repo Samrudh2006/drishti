@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-LIVE = os.environ.get("DRISHTI_LIVE_PACKAGE", "vendored.live")
+LIVE = os.environ.get("DRISHTI_LIVE_PACKAGE", "drishti.engine.live")
 
 
 def sub(name: str) -> Any:

@@ -4,7 +4,7 @@ It behaves like a realtime model from the outside: it listens to the audio
 it is sent (energy VAD), and when an utterance ends (`silence_ms` of quiet
 after speech) it waits `think_s` and calls the next scripted tool. Everything
 around it is real: audio path, frame pacing, tools, AX resolver, safety gate,
-client execution. Use it to measure Freefall's own overhead; model latency
+client execution. Use it to measure Drishti's own overhead; model latency
 must come from a real backend.
 
 Spec: `fake:fixture` (the FixtureApp request: search for Jev, then open the
@@ -14,13 +14,13 @@ second result) or `fake:<anything>` with a script passed in code.
 from __future__ import annotations
 
 import asyncio
-from typing import AsyncIterator, Sequence
+from typing import Any, AsyncIterator, Sequence
 
 from drishti.engine.types import Frame, ToolSpec
 from .agent import voiced
 from .base import LiveEvent, Usage
 
-FIXTURE_SCRIPT: list[list[tuple[str, dict]]] = [
+FIXTURE_SCRIPT: list[list[tuple[str, dict[str, Any]]]] = [
     [("act", {"lines": ['click @"search field"', 'type "Jev"', "press enter"]})],
     [("act", {"lines": ['click @"second result"']}), ("check", {"question": "Is the second result opened?"})],
 ]
@@ -31,7 +31,14 @@ class FakeLiveBackend:
     audio_rate = 24_000
     prefers_crops = False
 
-    def __init__(self, model: str = "fixture", *, script=None, silence_ms: int = 300, think_s: float = 0.0):
+    def __init__(
+        self,
+        model: str = "fixture",
+        *,
+        script: Any = None,
+        silence_ms: int = 300,
+        think_s: float = 0.0,
+    ) -> None:
         self.model = model or "fixture"
         self.name = f"fake:{self.model}"
         self.script = list(script if script is not None else FIXTURE_SCRIPT)
@@ -40,7 +47,7 @@ class FakeLiveBackend:
         self.q: asyncio.Queue[LiveEvent] = asyncio.Queue()
         self.frames_sent = 0
         self.reconnects = 0
-        self.results: list[tuple[str, dict]] = []
+        self.results: list[tuple[str, dict[str, Any]]] = []
         self.system = ""
         self.tools: list[str] = []
         self._speaking = False
@@ -71,7 +78,7 @@ class FakeLiveBackend:
                 asyncio.get_running_loop().create_task(self._respond(self.script[self._utterance]))
             self._utterance += 1
 
-    async def _respond(self, calls) -> None:
+    async def _respond(self, calls: Any) -> None:
         if self.think_s:
             await asyncio.sleep(self.think_s)
         for name, args in calls:
@@ -87,7 +94,7 @@ class FakeLiveBackend:
         await self.q.put(LiveEvent("transcript_out", text="ok"))
         await self.q.put(LiveEvent("turn_complete"))
 
-    async def send_tool_result(self, call_id: str, name: str, result: dict) -> None:
+    async def send_tool_result(self, call_id: str, name: str, result: dict[str, Any]) -> None:
         self.results.append((name, result))
         await self.q.put(LiveEvent("usage", usage=Usage()))
 
@@ -102,5 +109,5 @@ class FakeLiveBackend:
         await self.q.put(LiveEvent("closed"))
 
 
-def create(model: str, config, silence_ms: int = 300, **kw) -> FakeLiveBackend:
+def create(model: str, config: Any, silence_ms: int = 300, **kw: Any) -> FakeLiveBackend:
     return FakeLiveBackend(model or "fixture", silence_ms=silence_ms, **kw)

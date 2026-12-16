@@ -1321,7 +1321,7 @@ class Session:
 
     # ------------------------------------------------------------- live mode
     async def live_start(self, provider: Any = None, speak: Any = False) -> Any:
-        from vendored.live import LiveAgent, ProviderGrounder, Resolver, make_backend
+        from drishti.engine.live import LiveAgent, ProviderGrounder, Resolver, make_backend
 
         if self.live is not None or self.guard_tripped():
             return

@@ -13,7 +13,7 @@ import asyncio
 import base64
 import json
 import ssl
-from typing import Any, AsyncIterator, Sequence
+from typing import Any, AsyncIterator, Literal, Sequence, cast
 from urllib.parse import urlencode
 
 import certifi
@@ -69,8 +69,8 @@ class OpenAIRealtimeBackend:
         self.silence_ms = silence_ms
         self.speak = speak
         self.transcribe = transcribe
-        self._ws = None
-        self._cm = None
+        self._ws: Any = None
+        self._cm: Any = None
         self._lock = asyncio.Lock()
         self._images: list[str] = []
         self._crops_since_full = 0
@@ -82,7 +82,7 @@ class OpenAIRealtimeBackend:
     def url(self) -> str:
         return self.base_url.replace("https://", "wss://", 1) + "/realtime?" + urlencode({"model": self.model})
 
-    def session_update(self, system: str, tools: Sequence[ToolSpec]) -> dict:
+    def session_update(self, system: str, tools: Sequence[ToolSpec]) -> dict[str, Any]:
         audio_in: dict[str, Any] = {
             "format": {"type": "audio/pcm", "rate": 24000},
             "turn_detection": {
@@ -114,7 +114,9 @@ class OpenAIRealtimeBackend:
             ssl=ssl.create_default_context(cafile=certifi.where()),
             additional_headers={"Authorization": f"Bearer {self._key}"},
             max_size=16 << 20,
-            proxy=ws_proxy(url),
+            # ws_proxy answers None (direct) or True (the system proxy), which is
+            # what websockets' proxy= takes; the bool|None annotation is wider than that.
+            proxy=cast("str | Literal[True] | None", ws_proxy(url)),
         )
         self._ws = await self._cm.__aenter__()
         await self._send(self.session_update(system, tools))
@@ -122,7 +124,7 @@ class OpenAIRealtimeBackend:
         self._crops_since_full = 0
         self.prefers_crops = False  # no full screen in the new conversation yet
 
-    async def _send(self, payload: dict) -> None:
+    async def _send(self, payload: dict[str, Any]) -> None:
         if self._ws is None:
             raise ProviderError("Realtime WebSocket is not connected")
         async with self._lock:
@@ -135,7 +137,7 @@ class OpenAIRealtimeBackend:
             {"type": "input_audio_buffer.append", "audio": base64.b64encode(resample_pcm16(pcm, rate, 24000)).decode()}
         )
 
-    def image_content(self, frame: Frame) -> dict:
+    def image_content(self, frame: Frame) -> dict[str, Any]:
         return {"type": "input_image", "image_url": f"data:{frame.mime};base64,{frame.b64()}"}
 
     async def send_frame(self, frame: Frame, note: str = "") -> bool:
@@ -175,7 +177,7 @@ class OpenAIRealtimeBackend:
         )
         await self._send({"type": "response.create"})
 
-    async def send_tool_result(self, call_id: str, name: str, result: dict) -> None:
+    async def send_tool_result(self, call_id: str, name: str, result: dict[str, Any]) -> None:
         await self._send(
             {
                 "type": "conversation.item.create",
@@ -231,7 +233,7 @@ class OpenAIRealtimeBackend:
                 pass
 
 
-def create(model: str, config, **kw) -> OpenAIRealtimeBackend:
+def create(model: str, config: Any, **kw: Any) -> OpenAIRealtimeBackend:
     return OpenAIRealtimeBackend(
         model or "gpt-realtime-2.1",
         api_key=config.api_key("openai"),
