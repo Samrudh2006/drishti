@@ -92,7 +92,9 @@ def denormalize_coord(value: int | float, size: int) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise ValueError(f"invalid coordinate: {value!r}")
     clamped = max(0.0, min(float(GRID_SIZE - 1), float(value)))
-    px = int((clamped / float(GRID_SIZE)) * size)
+    # 0 and 999 are the ends of the screen, not points inside it: the grid's
+    # ends map onto the last pixel, so the far column and row can be reached.
+    px = int(round((clamped / float(GRID_SIZE - 1)) * (size - 1)))
     return max(0, min(size - 1, px))
 
 
