@@ -73,11 +73,10 @@ Patched vendored files (our changes, not upstream's)
   6. src/freefall/cli.py, +1 / -1, from cb4ee2d
      Change: "ladder" added to the --capture-backend choices, so the ladder can be
      selected from the command line.
-  7. src/freefall/providers/__init__.py, +8 / -0 (Drishti provider switch)
-     Change: `get_provider` asks `drishti.engine.provider.registry.provider_from_env`
-     first and uses its answer when DRISHTI_PROVIDERS=ours; with the variable unset
-     that call returns None and the vendored adapters are built exactly as before.
-     A vendor our layer does not serve yet raises instead of falling back silently.
+  7. src/freefall/providers/__init__.py, deleted in the providers port
+     Change: the provider adapters are ours now, in src/drishti/engine/provider, and
+     the vendored src/vendored/providers/ package is gone rather than patched. This
+     entry used to describe a switch inside it.
   8. src/vendored/cli.py, +1 / -1, from 0d7b632 (Drishti update module)
      Change: the update subcommand is added from `drishti.update` instead of the
      vendored module's own `.update`. Nothing else in the file changed.
@@ -89,9 +88,14 @@ Patched vendored files (our changes, not upstream's)
   (session.py appears twice because it carries two independent changes: the
   indicator/queue work and the engine switch.)
 
-  Everything else under src/freefall, all of clients/ (84 files) and all of
-  protocol/ (both files) is byte-identical to 027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  as is README-freefall.md and LICENSE-freefall.
+  The next sentence is a claim that has NOT been re-checked since the providers and
+  update ports, nor since the engine work after them, and the path src/freefall above
+  is now src/vendored. It was true at the last tree diff against upstream:
+  everything else under the vendored source, all of clients/ (84 files) and all of
+  protocol/ (both files) was byte-identical to 027b9aa6bb363acadb06f3843113fe5f9ee093ae,
+  as were README-freefall.md and LICENSE-freefall. Until the diff is run again, treat
+  the list of patched files above as incomplete: other vendored files have been
+  edited since (for example src/vendored/server/session.py, brain/loop.py).
 
   How this list is checked: a tree diff against upstream at the pinned commit. A
   `git log` over the vendored tree cannot see a patch that was already in the tree
