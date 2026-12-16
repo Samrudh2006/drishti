@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from drishti.engine.tasks import ACTIVE, DONE, QUEUED, MAX_TASKS, TaskStore
+from drishti.engine.tasks import ACTIVE, DONE, QUEUED, TaskStore
 
 vendored_tasks = pytest.importorskip("vendored.tasks")
 
@@ -90,16 +90,17 @@ def test_a_note_without_a_task_goes_to_the_active_one() -> None:
     assert ours.notes(1) == ["halfway through"]
 
 
-def test_the_summary_puts_the_active_task_first() -> None:
+def test_the_summary_names_each_unfinished_task() -> None:
     ours = store()
     ours.add("first")
     ours.add("second")
-    said = ours.summary()
-    assert said.splitlines()[0].startswith("[active] first")
+    assert ours.summary() == "#1 [active] first\n#2 [queued] second"
+    ours.done(1)
+    assert ours.summary() == "#2 [queued] second"
 
 
 def test_an_empty_store_says_so() -> None:
-    assert store().summary() == "no tasks"
+    assert store().summary() == "none"
 
 
 # -- parity with the vendored store ----------------------------------------
@@ -177,13 +178,19 @@ def test_the_file_is_readable_json(tmp_path: Path) -> None:
     assert data["tasks"][0]["title"] == "one"
 
 
-def test_the_store_is_capped_and_keeps_the_active_task(tmp_path: Path) -> None:
+def test_every_task_is_kept() -> None:
+    """The vendored store kept every task and so do we: no eviction.
+
+    Ours used to evict down to MAX_TASKS to keep the file bounded. That is the safer
+    behaviour, and dropping it is a deliberate product decision for later, not a
+    silent one: tonight the store has to answer exactly as the vendored one did.
+    """
     ours = store()
     ours.add("active one")
-    for index in range(MAX_TASKS + 5):
+    for index in range(205):
         ours.add(f"queued {index}")
-    assert len(ours.list()) <= MAX_TASKS
-    assert ours.active() is not None
+    assert len(ours.list()) == 206
+    assert ours.active() is not None and ours.active().title == "active one"
 
 
 def test_the_session_builds_our_store_only_when_the_engine_is_ours(monkeypatch) -> None:  # type: ignore[no-untyped-def]

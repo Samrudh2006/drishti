@@ -1,19 +1,21 @@
 """Our own task store: one active task, a queue behind it, and notes on each.
 
-The vendored store is a SQLite table with a log beside it. Ours keeps the same contract -
-one task is active at a time, a new task queues behind it unless it is told to take over,
-a finished task leaves the slot empty rather than silently activating the next one - and
-writes JSON, because the store is small, the file is inspectable, and a corrupt file can be
-recovered rather than being a database.
+The vendored store was a SQLite table with a log beside it. Ours keeps its contract
+exactly - one task is active at a time, a new task queues behind it unless it is told to
+take over, a finished task leaves the slot empty rather than silently activating the next
+one, a task you are handed is a copy and not a live view, notes carry ids that keep
+counting across a restart, and the summary the model is shown reads `#2 [active] title`
+with the finished tasks left out - and writes JSON, because the store is small, the file
+is inspectable, and a corrupt file can be recovered rather than being a database.
 
-The contract is what matters, so it is checked against the vendored store: the same
-sequence of calls has to give the same answers.
+The contract is the part that matters, so tests/test_task_store_characterization.py pins
+it call by call: the same calls have to give the same answers the vendored store gave.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import List
 
@@ -21,7 +23,7 @@ QUEUED = "queued"
 ACTIVE = "active"
 DONE = "done"
 
-MAX_TASKS = 200
+STATUSES = (ACTIVE, QUEUED, DONE)
 
 
 @dataclass
@@ -31,78 +33,138 @@ class Task:
     status: str
 
     def line(self) -> str:
-        return f"[{self.status}] {self.title}"
+        """The one line the model is shown for this task."""
+        return f"#{self.id} [{self.status}] {self.title}"
 
 
 @dataclass
+class Note:
+    id: int
+    task_id: int | None
+    text: str
+
+
 class TaskStore:
-    """The store: tasks, the active slot, and notes per task."""
+    """The store: tasks, the active slot, notes with their ids, and a history."""
 
-    path: str = ":memory:"
-    session: str = ""
-    tasks: list[Task] = None  # type: ignore[assignment]
-    notes_by_task: dict[int, list[str]] = None  # type: ignore[assignment]
-    log: list[tuple[str, str, int | None]] = None  # type: ignore[assignment]
-    _next_id: int = 1
-
-    def __post_init__(self) -> None:
-        if self.tasks is None:
-            self.tasks = []
-        if self.notes_by_task is None:
-            self.notes_by_task = {}
-        if self.log is None:
-            self.log = []
+    def __init__(self, path: str | Path = ":memory:", session: str = "") -> None:
+        self.path = str(path)
+        self.session = session
+        self.tasks: List[Task] = []
+        self.note_rows: List[Note] = []
+        self.history: List[tuple[str, str, int | None]] = []
+        self._next_id = 1
+        self._next_note_id = 1
+        self._closed = False
         if self.path != ":memory:":
+            # Private like the brain's control socket, which shares this folder.
+            Path(self.path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             self._load()
 
-    # -- persistence -------------------------------------------------------
+    # -- open, closed, saved ------------------------------------------------
+
+    def _open(self) -> None:
+        if self._closed:
+            raise RuntimeError("the task store is closed")
+
+    def close(self) -> None:
+        """Save and stop taking calls. Closing twice is fine."""
+        if self._closed:
+            return
+        self.save()
+        self._closed = True
+
+    def save(self) -> None:
+        if self.path == ":memory:":
+            return
+        Path(self.path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        payload = {
+            "session": self.session,
+            "tasks": [
+                {"id": task.id, "title": task.title, "status": task.status} for task in self.tasks
+            ],
+            "notes": [
+                {"id": note.id, "task_id": note.task_id, "text": note.text} for note in self.note_rows
+            ],
+            "next_note_id": self._next_note_id,
+            "history": [
+                {"kind": kind, "text": text, "task_id": task_id} for kind, text, task_id in self.history
+            ],
+        }
+        Path(self.path).write_text(json.dumps(payload, indent=1), encoding="utf-8")
 
     def _load(self) -> None:
         try:
             data = json.loads(Path(self.path).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return
-        tasks = data.get("tasks") if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            return
+        tasks = data.get("tasks")
         if isinstance(tasks, list):
             self.tasks = [
                 Task(int(item["id"]), str(item["title"]), str(item["status"]))
                 for item in tasks
-                if isinstance(item, dict) and "id" in item and "title" in item
+                if isinstance(item, dict) and "id" in item and "title" in item and "status" in item
             ]
             self._next_id = max((task.id for task in self.tasks), default=0) + 1
-        notes = data.get("notes") if isinstance(data, dict) else None
-        if isinstance(notes, dict):
-            self.notes_by_task = {int(key): [str(line) for line in value] for key, value in notes.items()}
+        self.note_rows = self._load_notes(data.get("notes"))
+        self._next_note_id = max((note.id for note in self.note_rows), default=0) + 1
+        stored_next = data.get("next_note_id")
+        if isinstance(stored_next, int) and stored_next > self._next_note_id:
+            self._next_note_id = stored_next
+        history = data.get("history")
+        if isinstance(history, list):
+            self.history = [
+                (str(item.get("kind", "")), str(item.get("text", "")), item.get("task_id"))
+                for item in history
+                if isinstance(item, dict)
+            ]
 
-    def save(self) -> None:
-        if self.path == ":memory:":
-            return
-        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "session": self.session,
-            "tasks": [asdict(task) for task in self.tasks],
-            "notes": {str(key): value for key, value in self.notes_by_task.items()},
-        }
-        Path(self.path).write_text(json.dumps(payload, indent=1), encoding="utf-8")
-
-    def close(self) -> None:
-        self.save()
+    @staticmethod
+    def _load_notes(raw: object) -> List[Note]:
+        """Notes as rows. A file written before note ids existed kept them per task."""
+        if isinstance(raw, list):
+            rows: List[Note] = []
+            for index, item in enumerate(raw):
+                if not isinstance(item, dict) or "text" not in item:
+                    continue
+                note_id = item.get("id")
+                task_id = item.get("task_id")
+                rows.append(
+                    Note(
+                        int(note_id) if isinstance(note_id, int) else index + 1,
+                        int(task_id) if isinstance(task_id, int) else None,
+                        str(item["text"]),
+                    )
+                )
+            return sorted(rows, key=lambda note: note.id)
+        if isinstance(raw, dict):
+            rows = []
+            for key in sorted(raw, key=str):
+                texts = raw[key]
+                if not isinstance(texts, list):
+                    continue
+                for text in texts:
+                    rows.append(Note(len(rows) + 1, int(key), str(text)))
+            return rows
+        return []
 
     # -- the tasks ---------------------------------------------------------
 
     def add(self, title: str, activate: bool = False) -> Task:
         """Add a task. It takes the slot when asked, or when the slot is free."""
+        self._open()
         status = QUEUED
         if activate or self.active() is None:
             self._deactivate()
             status = ACTIVE
-        task = Task(self._next_id, str(title), status)
+        task = Task(self._next_id, title, status)
         self._next_id += 1
         self.tasks.append(task)
-        self._evict()
-        self.log.append(("task_add", str(title), task.id))
+        self._log("task_add", title, task.id)
         self.save()
-        return task
+        return self._copy(task)
 
     def _deactivate(self) -> None:
         for task in self.tasks:
@@ -110,40 +172,41 @@ class TaskStore:
                 task.status = QUEUED
 
     def activate(self, task_id: int) -> Task | None:
-        task = self.get(task_id)
+        self._open()
+        task = self._find(task_id)
         if task is None:
             return None
         self._deactivate()
         task.status = ACTIVE
-        self.log.append(("task_activate", "", task.id))
+        self._log("task_activate", "", task.id)
         self.save()
-        return task
+        return self._copy(task)
 
     def done(self, task_id: int) -> Task | None:
-        task = self.get(task_id)
+        self._open()
+        task = self._find(task_id)
         if task is None:
             return None
         task.status = DONE
-        self.log.append(("task_done", "", task.id))
+        self._log("task_done", "", task.id)
         self.save()
-        return task
+        return self._copy(task)
 
     def get(self, task_id: int) -> Task | None:
-        for task in self.tasks:
-            if task.id == task_id:
-                return task
-        return None
+        self._open()
+        task = self._find(task_id)
+        return self._copy(task) if task is not None else None
 
     def active(self) -> Task | None:
+        self._open()
         for task in self.tasks:
             if task.status == ACTIVE:
-                return task
+                return self._copy(task)
         return None
 
     def all_tasks(self, status: str | None = None) -> List[Task]:
-        if status is None:
-            return list(self.tasks)
-        return [task for task in self.tasks if task.status == status]
+        self._open()
+        return [self._copy(task) for task in self.tasks if status is None or task.status == status]
 
     # The vendored store calls this `list`; keep the name for the contract, and keep the
     # annotation-safe version above for our own code.
@@ -151,54 +214,79 @@ class TaskStore:
         return self.all_tasks(status)
 
     def recent(self, limit: int) -> List[Task]:
-        return self.tasks[-max(1, limit) :]
+        """The last `limit` tasks, oldest first. Zero is none, a negative count is all."""
+        self._open()
+        if limit == 0:
+            return []
+        chosen = self.tasks if limit < 0 else self.tasks[-limit:]
+        return [self._copy(task) for task in chosen]
+
+    def _find(self, task_id: int) -> Task | None:
+        for task in self.tasks:
+            if task.id == task_id:
+                return task
+        return None
+
+    @staticmethod
+    def _copy(task: Task) -> Task:
+        """A task is a copy of the row, not a live view of it."""
+        return Task(task.id, task.title, task.status)
 
     # -- the notes ---------------------------------------------------------
 
     def note(self, text: str, task_id: int | None = None) -> None:
-        current = self.active()
-        target = task_id if task_id is not None else (current.id if current is not None else None)
+        self._open()
+        target = task_id
+        if target is None:
+            current = self.active()
+            target = current.id if current is not None else None
         self.note_for(target, text)
 
     def note_for(self, task_id: int | None, text: str) -> None:
-        if task_id is None:
-            return
-        self.notes_by_task.setdefault(int(task_id), []).append(str(text))
-        self.log.append(("note", str(text), int(task_id)))
+        """Save a note to a task, or with no task when there is not one to save it to."""
+        self._open()
+        self.note_rows.append(Note(self._next_note_id, task_id, text))
+        self._next_note_id += 1
         self.save()
 
     def notes(self, task_id: int | None = None, limit: int = 10) -> List[str]:
-        """Notes for one task, or for every task when no id is given."""
-        if task_id is None:
-            out: List[str] = []
-            for key in sorted(self.notes_by_task):
-                out.extend(self.notes_by_task[key])
-            return out[-max(1, limit) :]
-        return self.notes_by_task.get(int(task_id), [])[-max(1, limit) :]
+        """Notes for one task, or for every task when no id is given, oldest first.
+
+        The limit keeps the newest ones, which is what a caller catching up wants.
+        """
+        self._open()
+        chosen = [note for note in self.note_rows if task_id is None or note.task_id == task_id]
+        if limit == 0:
+            return []
+        if limit > 0:
+            chosen = chosen[-limit:]
+        return [note.text for note in chosen]
 
     def note_targets_since(self, note_id: int) -> List[tuple[int, int | None]]:
-        notes: List[tuple[int, int | None]] = [
-            (index, target) for index, (kind, _text, target) in enumerate(self.log) if kind == "note"
-        ]
-        return [(index, target) for index, target in notes if index > note_id]
+        """Note ids past `note_id`, with the task each was written to."""
+        self._open()
+        return [(note.id, note.task_id) for note in self.note_rows if note.id > note_id]
+
+    # -- what happened -----------------------------------------------------
+
+    def log(self, kind: str, text: str, task_id: int | None = None) -> None:
+        """One line of history, with the session that saw it."""
+        self._open()
+        self._log(kind, text, task_id)
+        self.save()
+
+    def _log(self, kind: str, text: str, task_id: int | None) -> None:
+        self.history.append((kind, text, task_id))
 
     # -- what the prompt shows --------------------------------------------
 
     def summary(self) -> str:
-        """One line per task, the active one first, which is what the model is shown."""
-        if not self.tasks:
-            return "no tasks"
-        ordered = sorted(self.tasks, key=lambda task: (task.status != ACTIVE, task.id))
-        return "\n".join(task.line() for task in ordered[-6:])
-
-    def _evict(self) -> None:
-        if len(self.tasks) <= MAX_TASKS:
-            return
-        keep = [task for task in self.tasks if task.status == ACTIVE]
-        rest = [task for task in self.tasks if task.status != ACTIVE]
-        self.tasks = rest[len(rest) - (MAX_TASKS - len(keep)) :] + keep
+        """One line per unfinished task, which is what the model is shown."""
+        self._open()
+        rows = [task.line() for task in self.tasks if task.status != DONE]
+        return "\n".join(rows) if rows else "none"
 
 
 def store_for(path: str | Path = ":memory:", *, session: str = "") -> TaskStore:
     """A store on a file, or in memory when the path is ':memory:'."""
-    return TaskStore(path=str(path), session=session)
+    return TaskStore(path=path, session=session)

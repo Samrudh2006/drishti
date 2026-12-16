@@ -27,14 +27,28 @@ import tempfile
 
 import pytest
 
-MODULE = "vendored.tasks"
+MODULE = "drishti.engine.tasks"
 
-_module = importlib.import_module(MODULE)
-TaskStore = _module.TaskStore
+# The vendored store, while it is still in the tree. Its storage is pinned against
+# this name rather than against `MODULE`, so those tests keep checking the vendored
+# store until it is deleted and only then skip.
+VENDORED = "vendored.tasks"
+
+TaskStore = importlib.import_module(MODULE).TaskStore
+
+
+def _vendored_store_class() -> object:
+    try:
+        return importlib.import_module(VENDORED).TaskStore
+    except (ImportError, AttributeError):
+        return None
+
+
+VendoredTaskStore = _vendored_store_class()
 
 requires_sqlite = pytest.mark.skipif(
-    not hasattr(TaskStore(":memory:"), "db"),
-    reason="the vendored store keeps SQLite; the replacement keeps JSON",
+    VendoredTaskStore is None or not hasattr(VendoredTaskStore(":memory:"), "db"),  # type: ignore[operator]
+    reason="the vendored store keeps SQLite; it is gone once it is deleted",
 )
 
 # A closed store refuses with the database's own error today; the replacement
@@ -44,6 +58,10 @@ REFUSES_AFTER_CLOSE = (sqlite3.ProgrammingError, RuntimeError)
 
 def store(path: str = ":memory:", session: str = "") -> object:
     return TaskStore(path=path, session=session)
+
+
+def vendored_store(path: str = ":memory:", session: str = "") -> object:
+    return VendoredTaskStore(path=path, session=session)  # type: ignore[operator]
 
 
 def shape(task: object) -> tuple[int, str, str]:
@@ -272,7 +290,7 @@ def test_closing_twice_is_fine() -> None:
 def test_the_file_is_a_sqlite_database() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "store.file")
-        tasks = store(path)
+        tasks = vendored_store(path)
         tasks.add("first")
         tasks.close()
         with open(path, "rb") as handle:
@@ -286,7 +304,7 @@ def test_the_file_is_a_sqlite_database() -> None:
 
 @requires_sqlite
 def test_the_schema_is_three_tables_and_one_index() -> None:
-    tasks = store()
+    tasks = vendored_store()
     rows = tasks.db.execute("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
     assert [tuple(row) for row in rows] == [
         ("index", "notes_by_task"),
@@ -306,7 +324,7 @@ def test_the_schema_is_three_tables_and_one_index() -> None:
 
 @requires_sqlite
 def test_the_history_rows_record_each_change() -> None:
-    tasks = store()
+    tasks = vendored_store()
     tasks.add("first")
     tasks.add("second")
     tasks.activate(2)
@@ -323,14 +341,14 @@ def test_the_history_rows_record_each_change() -> None:
 
 @requires_sqlite
 def test_the_session_rides_on_every_history_row() -> None:
-    tasks = store(session="sess-1")
+    tasks = vendored_store(session="sess-1")
     tasks.add("with a session")
     assert history_rows(tasks) == [("task_add", "with a session", 1, "sess-1")]
 
 
 @requires_sqlite
 def test_the_refusals_are_the_database_saying_no() -> None:
-    tasks = store()
+    tasks = vendored_store()
     with pytest.raises(sqlite3.IntegrityError) as refused:
         tasks.db.execute("INSERT INTO tasks (title, status, created, updated) VALUES ('x', 'bogus', 0, 0)")
     assert str(refused.value) == "CHECK constraint failed: status IN ('active','queued','done')"
@@ -349,7 +367,7 @@ def test_the_refusals_are_the_database_saying_no() -> None:
 def test_two_handles_on_one_path_see_each_other() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "store.file")
-        first = store(path)
+        first = vendored_store(path)
         first.add("from the first handle")
-        second = store(path)
+        second = vendored_store(path)
         assert [task.title for task in second.list()] == ["from the first handle"]
