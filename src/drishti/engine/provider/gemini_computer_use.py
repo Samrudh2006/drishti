@@ -17,6 +17,7 @@ from typing import Any, AsyncIterator, Mapping, Sequence
 
 from drishti.engine.keys import normalize_key
 from drishti.engine.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
+from drishti.engine.types import Frame, Message, ToolSpec
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
 from .gemini import _drop_thinking_for_retry, default_thinking
