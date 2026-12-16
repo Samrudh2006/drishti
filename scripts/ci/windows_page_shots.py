@@ -33,7 +33,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import windows_engine_session as base  # noqa: E402 - the CI script next door
 
-TYPING_PLAN = 'open "Notepad"\ntype "release notes, first draft"\ndone "typed the first line"\n'
+# One line per task. The brain replays the plan from its first line for every
+# task it makes, so a plan that names two steps runs both twice when one
+# utterance becomes two tasks: the frames then show "open Notepad" twice, which
+# reads as a broken product. Each utterance gets the one line it should run.
+OPEN_PLAN = 'open "Notepad"\n'
+TYPE_PLAN = 'type "release notes, first draft"\n'
 # A real page with real content on it: a blank white page is a real capture of
 # nothing, and the hero frame is the first thing anyone sees.
 SEARCH_URL = "https://en.wikipedia.org/wiki/Hyderabad"
@@ -310,7 +315,13 @@ def element_tree_console(out: Path) -> dict[str, Any]:
 
 
 async def drive(
-    url: str, plan_file: Path, utterances: tuple[str, ...], target: str, out: Path, live: Any
+    url: str,
+    plan_file: Path,
+    utterances: tuple[str, ...],
+    plans: tuple[str, ...],
+    target: str,
+    out: Path,
+    live: Any,
 ) -> dict[str, Any]:
     from drishti.actor import actor_for_platform
     from drishti.harness import Harness
@@ -327,8 +338,8 @@ async def drive(
         for _ in range(3):
             await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
             await asyncio.sleep(0.3)
-        for utterance in utterances:
-            write(plan_file, TYPING_PLAN if "Notepad" in target else SEARCH_PLAN if "chrome" in target else FAIL_PLAN)
+        for index, utterance in enumerate(utterances):
+            write(plan_file, plans[index])
             before = len(harness.result.tasks)
             await harness.say(utterance)
             await harness.pump(
@@ -370,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     report: list[str] = []
     shots: list[dict[str, Any]] = []
-    plan_file = write(out / "plan.txt", TYPING_PLAN)
+    plan_file = write(out / "plan.txt", OPEN_PLAN)
     brain, brain_log = base.start_brain(args.port, out / "brain.log", plan_file)
     live = LivePill()
     ok = True
@@ -382,7 +393,15 @@ def main(argv: list[str] | None = None) -> int:
         url = base.brain_url(out / "brain.log", address, args.port)
 
         typed = asyncio.run(
-            drive(url, plan_file, ("open Notepad and type the first line",), "Notepad", out, live)
+            drive(
+                url,
+                plan_file,
+                ("open Notepad", "type release notes, first draft"),
+                (OPEN_PLAN, TYPE_PLAN),
+                "Notepad",
+                out,
+                live,
+            )
         )
         report.append(f"typing: {typed}")
         shots.append(
@@ -398,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"Notepad does not hold the typed line: window={typed['window']!r} text={typed.get('window_text')!r}"
             )
 
-        searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), "chrome", out, live))
+        searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), (SEARCH_PLAN,), "chrome", out, live))
         # The actor looks for the window once, three seconds in, and a browser can
         # appear after that. Find it the way Windows names it before the shutter,
         # or the frame is of whatever happened to be on the desktop.
@@ -424,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         shots.append(hero)
 
-        failed = asyncio.run(drive(url, plan_file, ("open nosuchapp.exe",), "Notepad", out, live))
+        failed = asyncio.run(drive(url, plan_file, ("open nosuchapp.exe",), (FAIL_PLAN,), "Notepad", out, live))
         report.append(f"failure: {failed}")
         # The pill's error state, with the reason the run actually failed.
         reason = " ".join(str(item.get("message", "")) for item in failed["errors"]).strip()
