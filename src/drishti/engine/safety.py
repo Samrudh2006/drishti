@@ -228,6 +228,10 @@ class SafetyGate:
         self.confirm_combos = rules.CONFIRM_COMBOS + rules.WINDOWS_CONFIRM_COMBOS if not_mac else rules.CONFIRM_COMBOS
         self.send_combos = rules.WINDOWS_SEND_COMBOS if not_mac else rules.SEND_COMBOS
         self.safe_combos = rules.WINDOWS_SAFE_COMBOS if not_mac else rules.SAFE_COMBOS
+        # The field the last line typed into, when it typed into whatever had focus.
+        # A Return straight after that is committing text we just put there, not a
+        # blind press on an unknown target, so the unknown-focus floor does not apply.
+        self.typed_into_focus = False
 
     # -- what is held down --------------------------------------------------
     def keys_down(self, cmd: Command, held: Iterable[str] = ()) -> set[str]:
@@ -432,13 +436,28 @@ class SafetyGate:
         verdict = self.rule_check(cmd, held)
         if verdict is not None and verdict.action == "deny":
             return verdict
+        # Remember what this line did to the focus for the next one, then answer this
+        # line with what the previous one did.
+        typed_before = self.typed_into_focus
+        typed_now = bool(cmd.verb in TEXT_VERBS and not command_element(cmd))
+        # A press leaves the memory alone, so a line assessed twice (the loop asks
+        # again when a score needs a second look) is answered the same way both times.
+        if cmd.verb != "press":
+            self.typed_into_focus = typed_now
         if verdict is None and self.needs_risk_check(cmd, held):
             why = self.fast_allow(cmd, held, targets) if allow_fast else None
             if why is not None:
                 return Verdict("allow", f"fast path: {why}", None, 0.0, "fast path", fast=True)
             score, milliseconds, backend = await self.risk(cmd, frame, context, under, targets)
             floor = self.floor(cmd, under, targets)
-            if not floor and presses_focus(cmd) and not command_element(cmd) and not targets and not under:
+            if (
+                not floor
+                and presses_focus(cmd)
+                and not command_element(cmd)
+                and not targets
+                and not under
+                and not (typed_before and cmd.verb == "press")
+            ):
                 floor = "the focused element is unknown"
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                 # Tab moves focus mid-text, and the space or line break after it
