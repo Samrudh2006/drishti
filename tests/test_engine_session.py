@@ -173,7 +173,7 @@ class RefusingSink(WireSinkLike):
         self.attempts = 0
 
     async def execute(self, cmd, frame=None):  # type: ignore[no-untyped-def]
-        from vendored.act.executor import ExecResult
+        from drishti.act.executor import ExecResult
 
         self.attempts += 1
         if self.attempts == 1:

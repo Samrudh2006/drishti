@@ -11,10 +11,10 @@ from __future__ import annotations
 import sys
 import threading
 import time
-from typing import Callable
+from typing import Any, Callable
 
-from ..safety.killswitch import KillSwitch
-from .quartz import OUR_TAG
+from vendored._win32 import OUR_TAG  # the mark our own injected events carry
+from vendored.safety.killswitch import KillSwitch
 
 ESC_KEYCODE = 0x1B if sys.platform == "win32" else 53
 
@@ -71,7 +71,7 @@ class UserInputMonitor:
 
     def _run_quartz(self) -> None:
         try:
-            import Quartz as Q
+            import Quartz as Q  # type: ignore[import-not-found]
         except Exception as exc:
             self.error = f"pyobjc Quartz unavailable: {exc}"
             self._ready.set()
@@ -88,9 +88,9 @@ class UserInputMonitor:
         mask = 0
         for t in kinds:
             mask |= Q.CGEventMaskBit(t)
-        holder: dict = {}
+        holder: dict[str, Any] = {}
 
-        def callback(proxy, etype, event, refcon):
+        def callback(proxy: Any, etype: Any, event: Any, refcon: Any) -> Any:
             if etype in (Q.kCGEventTapDisabledByTimeout, Q.kCGEventTapDisabledByUserInput):
                 if holder.get("tap") is not None:
                     Q.CGEventTapEnable(holder["tap"], True)
@@ -123,7 +123,7 @@ class UserInputMonitor:
         Q.CFRunLoopRun()
 
     def start(self) -> "UserInputMonitor":
-        self._thread = threading.Thread(target=self._run, name="freefall-input-tap", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="drishti-input-tap", daemon=True)
         self._thread.start()
         if not self._ready.wait(2.0):
             self.error = "input monitor startup timed out"

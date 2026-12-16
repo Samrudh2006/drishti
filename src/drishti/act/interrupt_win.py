@@ -8,10 +8,12 @@ by the shared UserInputMonitor.handle logic.
 from __future__ import annotations
 
 import ctypes
+import sys
 import threading
 from ctypes import wintypes
+from typing import Any
 
-from .._win32 import OUR_TAG
+from vendored._win32 import OUR_TAG
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
@@ -65,7 +67,13 @@ class MSLLHOOKSTRUCT(ctypes.Structure):
     ]
 
 
-HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+# The hook procedure type only exists on Windows. The parsers below are pure and
+# are what the tests reach, so the module still imports where the hook cannot run.
+HOOKPROC: Any = (
+    ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)  # type: ignore[attr-defined]
+    if sys.platform == "win32"
+    else None
+)
 
 
 def key_event(wparam: int, info: KBDLLHOOKSTRUCT) -> tuple[str, int, bool] | None:
@@ -83,9 +91,9 @@ def mouse_event(wparam: int, info: MSLLHOOKSTRUCT) -> tuple[str, bool] | None:
     return kind, int(info.dwExtraInfo) == OUR_TAG
 
 
-def _api():
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+def _api() -> tuple[Any, Any]:
+    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
     user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
     user32.SetWindowsHookExW.restype = wintypes.HANDLE
     user32.UnhookWindowsHookEx.argtypes = [wintypes.HANDLE]
@@ -111,14 +119,14 @@ def _api():
     return user32, kernel32
 
 
-def run_hook(monitor) -> None:
+def run_hook(monitor: Any) -> None:
     """Install both hooks on the calling thread and pump messages until stopped."""
     user32, kernel32 = _api()
     msg = wintypes.MSG()
     # Create this thread's message queue before another thread can post WM_QUIT.
     user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
 
-    def keyboard_proc(n_code, wparam, lparam):
+    def keyboard_proc(n_code: int, wparam: int, lparam: int) -> Any:
         if n_code >= 0:
             try:
                 parsed = key_event(int(wparam), KBDLLHOOKSTRUCT.from_address(int(lparam)))
@@ -129,7 +137,7 @@ def run_hook(monitor) -> None:
                 pass
         return user32.CallNextHookEx(None, n_code, wparam, lparam)
 
-    def mouse_proc(n_code, wparam, lparam):
+    def mouse_proc(n_code: int, wparam: int, lparam: int) -> Any:
         if n_code >= 0:
             try:
                 parsed = mouse_event(int(wparam), MSLLHOOKSTRUCT.from_address(int(lparam)))
@@ -145,12 +153,12 @@ def run_hook(monitor) -> None:
     hmod = kernel32.GetModuleHandleW(None)
     h_keyboard = user32.SetWindowsHookExW(WH_KEYBOARD_LL, kb_proc, hmod, 0)
     if not h_keyboard:
-        monitor.error = f"could not install keyboard hook (Windows error {ctypes.get_last_error()})"
+        monitor.error = f"could not install keyboard hook (Windows error {ctypes.get_last_error()})"  # type: ignore[attr-defined]
         monitor._ready.set()
         return
     h_mouse = user32.SetWindowsHookExW(WH_MOUSE_LL, mouse_proc_ref, hmod, 0)
     if not h_mouse:
-        err = ctypes.get_last_error()
+        err = ctypes.get_last_error()  # type: ignore[attr-defined]
         user32.UnhookWindowsHookEx(h_keyboard)
         monitor.error = f"could not install mouse hook (Windows error {err})"
         monitor._ready.set()
@@ -162,7 +170,7 @@ def run_hook(monitor) -> None:
         while not monitor.error:
             ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
             if ret == -1:
-                raise ctypes.WinError(ctypes.get_last_error())
+                raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
             if ret == 0:
                 break
     finally:
@@ -171,7 +179,7 @@ def run_hook(monitor) -> None:
         monitor._hook_thread_id = None
 
 
-def stop_hook(monitor) -> None:
+def stop_hook(monitor: Any) -> None:
     thread_id = getattr(monitor, "_hook_thread_id", None)
     if not thread_id:
         return

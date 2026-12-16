@@ -24,7 +24,7 @@ from drishti.engine.keys import KEY_CODES, MODIFIERS
 from drishti.engine.mapping import Mapping
 from drishti.engine.types import Frame
 
-ACT = os.environ.get("DRISHTI_ACT_PACKAGE", "vendored.act")
+ACT = os.environ.get("DRISHTI_ACT_PACKAGE", "drishti.act")
 
 
 def sub(name: str) -> Any:
@@ -298,12 +298,12 @@ def test_an_element_command_is_refused_without_a_client_that_sent_elements() -> 
 def test_opening_an_app_needs_the_app_client_when_live() -> None:
     """Opening apps and folders is the app client's job; the engine refuses in live mode."""
     ex, _backend = executor(live=True)
-    assert run(ex, cmd("open", target="Finder")).error == "open needs the Freefall app client"
+    assert run(ex, cmd("open", target="Finder")).error == "open needs the Drishti app client"
 
 
 def test_copying_needs_the_app_client_when_live() -> None:
     ex, _backend = executor(live=True)
-    assert run(ex, cmd("copy")).error == "copy needs the Freefall app client"
+    assert run(ex, cmd("copy")).error == "copy needs the Drishti app client"
 
 
 def test_a_line_with_no_input_is_stamped_and_posts_nothing() -> None:

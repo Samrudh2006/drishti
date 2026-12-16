@@ -5,14 +5,18 @@ from __future__ import annotations
 import asyncio
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Any, Callable
 
-from ..clock import SessionClock
 from drishti.engine.commands import ELEMENT_VERBS, Command
-from ..safety.killswitch import KillSwitch
-from drishti.engine.types import Frame
-from .events import HeldState, OSEvent, plan_events, release_all
 from drishti.engine.mapping import Mapping
+from drishti.engine.types import Frame
+
+# Both still live in the vendored tree: the clock and the kill switch are theirs
+# until they are ported, and nothing in this module decides either one.
+from vendored.clock import SessionClock
+from vendored.safety.killswitch import KillSwitch
+
+from .events import HeldState, OSEvent, plan_events, release_all
 
 INPUT_VERBS = {"move", "click", "double", "drag", "scroll", "type", "press", "hold", "release", "wait"}
 
@@ -30,7 +34,13 @@ class ExecResult:
 
 
 class Executor:
-    def __init__(self, backend, clock: SessionClock, killswitch: KillSwitch | None = None, live: bool = False):
+    def __init__(
+        self,
+        backend: Any,
+        clock: SessionClock,
+        killswitch: KillSwitch | None = None,
+        live: bool = False,
+    ) -> None:
         self.backend = backend
         self.clock = clock
         self.killswitch = killswitch or KillSwitch()
@@ -49,11 +59,11 @@ class Executor:
             res.error = "element commands need a client with an element table"
             return res
         if cmd.verb == "open" and self.live:
-            # Opening apps and folders is done by the Freefall app client.
-            res.error = "open needs the Freefall app client"
+            # Opening apps and folders is done by the Drishti app client.
+            res.error = "open needs the Drishti app client"
             return res
         if cmd.verb == "copy" and self.live:
-            res.error = "copy needs the Freefall app client"
+            res.error = "copy needs the Drishti app client"
             return res
         if cmd.verb not in INPUT_VERBS:
             res.posted_t = self.clock.now()
@@ -104,9 +114,9 @@ class Executor:
                 if count is not None and count() != before:
                     res.error = "typing interrupted by user input"
                     break
-            if ev.kind == "key_down" and ev.key not in self.held.keys:
+            if ev.kind == "key_down" and ev.key is not None and ev.key not in self.held.keys:
                 self.held.keys.append(ev.key)
-            elif ev.kind == "key_up" and ev.key in self.held.keys:
+            elif ev.kind == "key_up" and ev.key is not None and ev.key in self.held.keys:
                 self.held.keys.remove(ev.key)
             elif ev.kind == "mouse_down":
                 self.held.button = ev.button

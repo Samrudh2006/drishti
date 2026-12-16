@@ -7,6 +7,7 @@ so the agent keeps working from pixels when AX is unavailable.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -27,7 +28,7 @@ class AXElement:
         return f"{self.role.removeprefix('AX') or 'element'} {name!r}".strip()
 
 
-def _attr(AS, elem, name):
+def _attr(AS: Any, elem: Any, name: str) -> Any:
     try:
         err, val = AS.AXUIElementCopyAttributeValue(elem, name, None)
     except Exception:
@@ -35,7 +36,7 @@ def _attr(AS, elem, name):
     return val if err == 0 else None
 
 
-def _describe(AS, elem) -> AXElement:
+def _describe(AS: Any, elem: Any) -> AXElement:
     out = AXElement(ref=elem)
     for field, attr in (
         ("role", "AXRole"),
@@ -65,7 +66,7 @@ def _describe(AS, elem) -> AXElement:
 def element_chain(gx: float, gy: float, depth: int = 4) -> list[AXElement]:
     """The element at a global point plus up to `depth` ancestors."""
     try:
-        import ApplicationServices as AS
+        import ApplicationServices as AS  # type: ignore[import-not-found]
     except Exception:
         return []
     try:
@@ -93,7 +94,7 @@ def press(element: AXElement) -> bool:
     try:
         import ApplicationServices as AS
 
-        return AS.AXUIElementPerformAction(element.ref, "AXPress") == 0
+        return bool(AS.AXUIElementPerformAction(element.ref, "AXPress") == 0)
     except Exception:
         return False
 

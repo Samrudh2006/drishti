@@ -16,8 +16,8 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Callable, TextIO, Protocol
 
-from ..act.events import HeldState, OSEvent
-from ..act.executor import ExecResult
+from drishti.act.events import HeldState, OSEvent
+from drishti.act.executor import ExecResult
 from drishti.engine.mapping import Mapping
 from ..clock import ActionTiming, SessionClock
 from .. import draw

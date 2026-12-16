@@ -162,7 +162,7 @@ def _perm_checks_macos() -> list[tuple[str, str, str]]:
         rows.append(("Post events", "ok" if Q.CGPreflightPostEventAccess() else "MISSING", "--live injection"))
     except Exception as exc:
         rows.append(("Quartz", f"ERROR {exc}", ""))
-    from vendored.act.ax import is_trusted
+    from .act.ax import is_trusted
 
     rows.append(("Accessibility", "ok" if is_trusted() else "MISSING", "AX inspect, --live injection"))
     try:
@@ -723,8 +723,8 @@ def watch_user_input(brain: Any, executor: Any, loop: Any) -> Any:
 
 
 async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
-    from vendored.act.backend import make_input_backend
-    from vendored.act.executor import Executor
+    from .act.backend import make_input_backend
+    from .act.executor import Executor
     from vendored.brain import Brain, BrainConfig, Printer, timing_table
     from vendored.capture.backends import make_backend
     from vendored.capture.capturer import Capturer
@@ -811,7 +811,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         fast_path=cfg.risk_fast_path,
     )
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
-    from vendored.act.ax import element_chain
+    from .act.ax import element_chain
 
     brain = Brain(
         provider=provider,
@@ -841,7 +841,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
 
     monitor = None
     if not args.no_tap:
-        from vendored.act.interrupt import UserInputMonitor
+        from .act.interrupt import UserInputMonitor
 
         loop = asyncio.get_running_loop()
         on_user_input = watch_user_input(brain, executor, loop)
