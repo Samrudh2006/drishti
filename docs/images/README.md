@@ -2,7 +2,17 @@
 
 Images used by the top-level README.
 
-- `drishti-banner-1600x900.png`: the brand banner, 1600 by 900, from the brand assets.
+## Brand
+
+- `drishti-mark.svg`: the mark, drawn for a light background.
+- `drishti-mark-on-dark.svg`: the same mark, drawn for a dark background.
+- `drishti-mark-1024-light.png` and `drishti-mark-1024-dark.png`: the mark at 1024, on cream and on ink.
+- `drishti-wordmark.svg`: the wordmark alone.
+- `drishti-app-icon-512.png`: the app icon at 512, the size a store listing and a social preview want.
+- `drishti-banner-1600x900.png`: the banner, mark and wordmark together, used as the README header.
+
+## Product
+
 - `brain-run-linux.png`: a still from the recorded brain run on Linux, where one utterance becomes two tasks and both complete. The caption in the README says it is the brain, not the application.
 
 Application screenshots go here once the Windows build has run: the client attached to a session, the indicator, and one task carried out on screen.
