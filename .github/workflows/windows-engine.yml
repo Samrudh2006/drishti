@@ -26,6 +26,12 @@ jobs:
   our-engine:
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      # Four real runs, one per state the page shows: typing, searching, drafting
+      # and a failure with its reason. Each is a different real window.
+      matrix:
+        scenario: [typing, searching, drafting, failure]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,14 +48,14 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Get-DisplayResolution
-      - name: our engine, one task, a real desktop
-        run: python scripts/ci/windows_engine_session.py --report windows-engine-report.txt
+      - name: our engine, one task, a real desktop (${{ matrix.scenario }})
+        run: python scripts/ci/windows_engine_session.py --scenario ${{ matrix.scenario }} --report windows-engine-${{ matrix.scenario }}.txt
       - name: keep the report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-engine-report
-          path: windows-engine-report.txt
+          name: windows-engine-report-${{ matrix.scenario }}
+          path: windows-engine-${{ matrix.scenario }}.txt
       # The frames the harness sent, saved by the script as PNG exactly as
       # captured: the runner's own desktop, unmodified. A page screenshot of
       # this software has to come from a real machine.
@@ -57,7 +63,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-desktop-frames
+          name: windows-desktop-frames-${{ matrix.scenario }}
           path: frames/
       - name: the unit tests, on Windows as well as Linux
         run: python -m pytest -q tests/test_engine_gate.py tests/test_engine_parity.py tests/test_engine_loop.py

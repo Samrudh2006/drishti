@@ -38,11 +38,41 @@ sys.path.insert(0, str(ROOT / "src"))
 # type hello") is split into a task per verb, and the scripted plan replays from
 # its first line for every task, so the whole plan ran twice: two opens, two
 # types, "hellohello" in the box. Two direct instructions run once each.
-UTTERANCES = ("open chrome https://example.com",)
-TARGET_APP = "chrome"
-# What the scripted planner writes. No model, no key, no bill: the job is about
-# our engine, sink and protocol, and a scripted plan answers that on its own.
-PLAN = 'open "chrome https://example.com"\ndone "opened the page in Chrome"\n'
+DRAFT = "Notes for the release: the engine is ours, the gate is ours, the sink is ours."
+# Four real runs, each on a different real window, so the page can show four
+# different states instead of one picture four times.
+SCENARIOS: dict[str, dict[str, Any]] = {
+    "typing": {
+        "utterances": ("open Notepad", "type hello"),
+        "plan": 'open "Notepad"\ntype "hello"\ndone "typed hello into Notepad"\n',
+        "target": "Notepad",
+        "window": True,
+        "text": "hello",
+    },
+    "searching": {
+        "utterances": ("open chrome https://example.com",),
+        "plan": 'open "chrome https://example.com"\ndone "opened the page in Chrome"\n',
+        "target": "chrome",
+        "window": True,
+        "text": None,
+    },
+    "drafting": {
+        "utterances": ("open Notepad", 'type "' + DRAFT + '"'),
+        "plan": 'open "Notepad"\ntype "' + DRAFT + '"\ndone "wrote the draft"\n',
+        "target": "Notepad",
+        "window": True,
+        "text": "release",
+    },
+    "failure": {
+        # A control that is genuinely not there: the app does not exist on this
+        # machine, so the run fails and the pill shows the reason.
+        "utterances": ("open nosuchapp.exe",),
+        "plan": 'open "nosuchapp.exe"\ndone "never gets here"\n',
+        "target": "",
+        "window": False,
+        "text": None,
+    },
+}
 PROVIDER = "fake:"
 
 
@@ -98,10 +128,10 @@ def save_frame(jpeg: bytes, path: Path) -> bool:
     return not blank
 
 
-def write_plan(folder: Path) -> Path:
-    """The scripted planner's plan, as a file the fake provider reads."""
+def write_plan(folder: Path, scenario: str) -> Path:
+    """The scripted planner's plan for this scenario, as a file the fake provider reads."""
     path = folder / "plan.txt"
-    path.write_text(PLAN, encoding="utf-8")
+    path.write_text(str(SCENARIOS[scenario]["plan"]), encoding="utf-8")
     return path
 
 
@@ -188,7 +218,8 @@ def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) ->
     raise RuntimeError(f"the brain never said where it was listening; log at {log_path}")
 
 
-async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object]:
+async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "typing") -> dict[str, object]:
+    spec = SCENARIOS[scenario]
     """Drive one task through the brain and collect what came back."""
     from drishti.actor import actor_for_platform
     from drishti.harness import Harness
@@ -199,7 +230,7 @@ async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object
     # Background, not dry-run: this run is meant to act on the desktop. The
     # actor is what carries the commands out; without it the harness only acks.
     actor = actor_for_platform(sys.platform)
-    harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=TARGET_APP)
+    harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=str(spec["target"]))
     await harness.open()
     seen["session"] = harness.result.session
 
@@ -219,7 +250,7 @@ async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object
     seen["saved_frames"] = saved
     seen["blank_frames"] = blank
 
-    for utterance in UTTERANCES:
+    for utterance in spec["utterances"]:
         seen_before = len(harness.result.tasks)
         await harness.say(utterance)
         await harness.pump(
@@ -259,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="one task through our engine on a real desktop")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--report", default="")
+    parser.add_argument("--scenario", default="typing", choices=sorted(SCENARIOS))
     args = parser.parse_args(argv)
 
     if sys.platform != "win32":
@@ -268,17 +300,17 @@ def main(argv: list[str] | None = None) -> int:
     log_path = Path(args.report).with_suffix(".brain.log") if args.report else Path("windows-engine.brain.log")
     frames_dir = (Path(args.report).parent if args.report else Path(".")) / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
-    plan_path = write_plan(frames_dir.parent)
+    plan_path = write_plan(frames_dir.parent, args.scenario)
     brain, log = start_brain(args.port, log_path, plan_path)
     # Our own pill on the desktop while the engine works: the product's own
     # interface in the frame, drawn by our code, on a real screen. It is
     # capturable only because this sets the evidence flag; in use the pill is
     # out of every capture path.
-    pill, pill_log = spawn(
-        [sys.executable, "-m", "drishti", "indicator", "--seconds", "6"],
-        frames_dir / "pill.log",
-        {"DRISHTI_PILL_CAPTURABLE": "1"},
-    )
+    pill_state = "error" if SCENARIOS[args.scenario]["window"] is False else ""
+    pill_argv = [sys.executable, "-m", "drishti", "indicator", "--seconds", "8"]
+    if pill_state:
+        pill_argv += ["--state", pill_state]
+    pill, pill_log = spawn(pill_argv, frames_dir / "pill.log", {"DRISHTI_PILL_CAPTURABLE": "1"})
     lines: list[str] = []
     ok = True
     try:
@@ -292,7 +324,8 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"the brain answered on {address}:{args.port}")
             url = brain_url(log_path, address, args.port)
             lines.append(f"connecting to {url}")
-            seen = asyncio.run(run_task(url, frames_dir))
+            seen = asyncio.run(run_task(url, frames_dir, args.scenario))
+            lines.append(f"scenario: {args.scenario}")
             lines.append(f"session: {seen['session']}")
             lines.append(f"frames sent: {seen['frames']}")
             lines.append(f"task states: {seen['states']}")
@@ -304,11 +337,15 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"task errors: {seen.get('errors', [])}")
             if seen.get("blank_frames"):
                 lines.append(f"frames that came out blank (not shipped as evidence): {seen['blank_frames']}")
-            if not seen["events"]:
+            expects_window = bool(SCENARIOS[args.scenario]["window"])
+            if expects_window and not seen["events"]:
                 ok = False
                 lines.append("FAIL: no task reached done through our engine")
+            if not expects_window and seen["events"]:
+                ok = False
+                lines.append("FAIL: the failure scenario finished a task, so it is not a failure")
             stopped = [state for _title, state in seen["states"] if state not in ("done",)]
-            if stopped:
+            if expects_window and stopped:
                 # A stopped task can leave its effect on the screen: the window
                 # may hold the text while the run was not a success.
                 ok = False
@@ -317,11 +354,11 @@ def main(argv: list[str] | None = None) -> int:
                 ok = False
                 lines.append("FAIL: no command reached the client")
             title = str(seen.get("window", ""))
-            if not title:
+            if expects_window and not title:
                 ok = False
                 lines.append("FAIL: no window was opened, so there is nothing to photograph")
             crop = seen.get("window_crop")
-            if not isinstance(crop, dict) or not crop.get("cropped"):
+            if expects_window and (not isinstance(crop, dict) or not crop.get("cropped")):
                 ok = False
                 lines.append(f"FAIL: no crop of the window was made: {crop}")
     except Exception as exc:  # a traceback in the report beats a bare exit code
@@ -335,6 +372,14 @@ def main(argv: list[str] | None = None) -> int:
             except subprocess.TimeoutExpired:
                 pill.kill()
         pill_log.close()
+        pill_text = (
+            (frames_dir / "pill.log").read_text(encoding="utf-8", errors="replace")
+            if (frames_dir / "pill.log").exists()
+            else ""
+        )
+        lines.append(
+            f"pill: exit code {pill.poll()}; {pill_text.strip().splitlines()[-1] if pill_text.strip() else 'no output'}"
+        )
         if brain.poll() is None:
             brain.terminate()
             try:

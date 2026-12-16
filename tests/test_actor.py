@@ -123,10 +123,12 @@ def test_the_plan_file_is_the_script_the_brain_reads(tmp_path: Path) -> None:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    path = module.write_plan(tmp_path)
-    text = path.read_text(encoding="utf-8")
-    assert "open" in text
-    assert "done" in text
+    for scenario in ("typing", "searching", "drafting", "failure"):
+        path = module.write_plan(tmp_path, scenario)
+        text = path.read_text(encoding="utf-8")
+        assert "open" in text
+        assert "done" in text
+        assert text == module.SCENARIOS[scenario]["plan"]
 
 
 def test_the_input_struct_is_the_size_windows_checks() -> None:

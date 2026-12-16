@@ -296,7 +296,7 @@ def _cmd_indicator(args: argparse.Namespace) -> int:
     from .indicator import build
 
     indicator = build(gui=not args.headless)
-    states = ["idle", "listening", "thinking", "acting", "stopped", "idle"]
+    states = [args.state] * 60 if args.state else ["idle", "listening", "thinking", "acting", "stopped", "idle"]
     for state in states:
         indicator.feed("client.state", state=state)
         time.sleep(args.seconds)
@@ -752,6 +752,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     indicator = sub.add_parser("indicator", help="show the floating listening indicator")
     indicator.add_argument("--seconds", type=float, default=1.2)
+    indicator.add_argument("--state", default="", help="hold one state instead of walking through them")
     indicator.add_argument("--headless", action="store_true")
     indicator.add_argument("--preview", default="", help="write the design preview image to this path and exit")
     indicator.add_argument("--scale", type=float, default=1.5, help="preview scale")
