@@ -245,6 +245,9 @@ class Session:
         # A plan shown and waiting for the user's go: (task id, steps). While it
         # is set, no acting line may be sent, whatever the client says.
         self.pending_plan: tuple[int, list[str]] | None = None
+        # The task whose line is being sent right now (None: not known, so the
+        # pending plan's own).
+        self.line_task: int | None = None
         # Every acting line refused because a plan still looked pending. It is a
         # refusal, not a no-op: the task it belongs to has to end as a failure, and
         # the count is what a green run is allowed to leave at zero.
@@ -1072,7 +1075,11 @@ class Session:
             return _PlanWaiting(status="stopped", summary="plan shown, waiting for a go")
         refused_before = len(self.plan_refusals)
         ran_before = len(getattr(b, "confirmed", []) or [])
-        result = await b.run(t.title)
+        self.line_task = t.id
+        try:
+            result = await b.run(t.title)
+        finally:
+            self.line_task = None
         return self._plan_ran(result, steps, refused_before, ran_before, b, t.id)
 
     def _plan_ran(self, result, steps, refused_before, ran_before, b, task_id):
