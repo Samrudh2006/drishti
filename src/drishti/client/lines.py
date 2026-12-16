@@ -3,7 +3,7 @@
 The brain writes most lines the way the model did - `click 10, 20`,
 `hotkey ctrl+t`, `type hello` - so this reads all of those, plus the element
 forms (`press #N`, `type #N "text"`, `focus #N`) and the drawing lines. The
-grammar is the one in `protocol/freefall-protocol.v1.json`; this is our own
+grammar is the one in the vendored protocol document; this is our own
 reader of it, written from the behaviour, and it refuses anything it cannot
 carry out instead of guessing.
 

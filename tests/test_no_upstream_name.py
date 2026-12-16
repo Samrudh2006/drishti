@@ -42,6 +42,7 @@ ALLOWED = (
     '"Freefall" not in',  # a test asserting the prompt does not say it
     'Copyright (c) 2026 Freefall contributors',  # the notice the licence must carry
     'LICENSE-freefall',  # a test asserting that file is gone
+    "protocol/freefall-protocol.v1.json",  # the upstream protocol document's name
 )
 
 CHECKED_SUFFIXES = (".py", ".md", ".toml", ".bat", ".yml", ".yaml", ".spec", ".json", ".html", ".css", ".js")
