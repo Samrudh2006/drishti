@@ -4659,3 +4659,222 @@ a.skip {
   }
   .drift__tile { animation: none !important; transform: none !important; }
 }
+
+/* ==========================================================================
+   THE HERO, REBUILT TO THE REFERENCE'S STRUCTURE
+   Badge, headline, the Telugu line large under it, a short lede, two buttons
+   and a checks row, with the real capture beside it and four feature cards
+   under the whole band. The band keeps the paper ground it already had, so
+   nothing below the cards moves and no two neighbours end up the same hue.
+   The Telugu line is marigold in type, which on paper means the dark marigold
+   (#9a5c12, 5.1:1), not the fill colour: #e9a13b as type is 2.1:1.
+   ========================================================================== */
+
+.hero__type { min-width: 0; }
+
+.hero__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 clamp(18px, 2.2vw, 26px);
+  padding: 7px 14px 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-full);
+  font: 500 12.5px/1 var(--sans);
+  letter-spacing: 0.002em;
+  color: var(--t2);
+  white-space: nowrap;
+}
+
+.hero__badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--marigold);
+  flex: none;
+}
+
+.hero__te {
+  font: 400 clamp(30px, 3.6vw, 46px) / 1.3 var(--telugu);
+  letter-spacing: 0;
+  color: var(--marigold-text);
+  margin-top: clamp(8px, 1vw, 14px);
+}
+
+.hero__lede { max-width: 42ch; }
+
+.hero__actions {
+  gap: var(--s-3) var(--s-3);
+  margin-top: clamp(24px, 2.6vw, 32px);
+}
+
+.hero__actions .btn {
+  border-radius: var(--r-full);
+  padding: 15px 24px;
+  font-size: 15px;
+}
+
+.btn--hero,
+.btn--hero:hover {
+  border-color: var(--marigold);
+}
+
+.btn--hero {
+  background: var(--marigold);
+  color: var(--ink-800);
+}
+
+.btn--hero:hover {
+  background: var(--marigold-display);
+  color: var(--ink-800);
+}
+
+.hero__checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px 22px;
+  margin: clamp(22px, 2.4vw, 30px) 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 13.5px/1.45 var(--sans);
+  color: var(--t2);
+}
+
+.hero__checks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.hero__checks svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--marigold-text);
+}
+
+/* the four cards sit inside the hero band, on its own paper ground */
+.feats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: clamp(34px, 4vw, 56px) 0 0;
+  padding: clamp(26px, 2.8vw, 34px) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.feat {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  row-gap: 5px;
+  padding: 0 clamp(16px, 2vw, 26px);
+  border-left: 1px solid var(--line);
+}
+
+.feat:first-child { padding-left: 0; border-left: 0; }
+.feat:last-child { padding-right: 0; }
+
+.feat__mark {
+  grid-row: 1 / span 2;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  color: var(--marigold-text);
+}
+
+.feat b {
+  font: 600 15px/1.3 var(--sans);
+  letter-spacing: -0.012em;
+  color: var(--t1);
+}
+
+.feat span {
+  font: 400 14px/1.5 var(--sans);
+  color: var(--t2);
+}
+
+@media (max-width: 1000px) {
+  .feats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: clamp(22px, 3vw, 30px);
+  }
+  .feat:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .feat:nth-child(even) { padding-right: 0; }
+}
+
+@media (max-width: 560px) {
+  .hero__badge { white-space: normal; font-size: 12px; padding: 6px 12px 6px 10px; }
+  .hero__actions { flex-direction: column; align-items: stretch; }
+  .hero__actions .btn { justify-content: center; }
+  .feats { grid-template-columns: 1fr; row-gap: 0; }
+  .feat {
+    padding: 18px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .feat:first-child { padding-top: 0; border-top: 0; }
+  .feat:last-child { padding-bottom: 0; }
+}
+
+/* ==========================================================================
+   VARIANT B: the same capture inside a drawn laptop
+   The frame is hardware only. The picture inside it is the same file, at the
+   same region, uncropped, so the caption under it stays true. No browser
+   chrome, no panel, no logo on the lid, nothing invented on the screen.
+   ========================================================================== */
+
+.device { position: relative; }
+
+.device__lid {
+  padding: 8px 8px 16px;
+  border-radius: 12px 12px 4px 4px;
+  background: linear-gradient(180deg, #2d323b 0%, #23272e 58%, #1a1e24 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 34px 64px -36px rgba(21, 27, 43, 0.6),
+    0 10px 20px -12px rgba(21, 27, 43, 0.35);
+}
+
+.device__screen {
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #0d1117;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.device__screen img,
+.hero-win--device img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.device__base {
+  position: relative;
+  height: 12px;
+  margin: 0;
+  border-radius: 0 0 9px 9px;
+  background: linear-gradient(180deg, #272c34 0%, #191d23 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 20px 30px -20px rgba(21, 27, 43, 0.5);
+}
+
+.device__base::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 72px;
+  height: 4px;
+  margin-left: -36px;
+  border-radius: 0 0 6px 6px;
+  background: #101319;
+}

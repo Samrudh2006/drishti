@@ -91,23 +91,69 @@
 <main id="top">
 
   <!-- ============ hero ============ -->
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 12.7 9.7 17.8 19.4 6.8"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="4.6" width="18.4" height="12.4" rx="1.6"/><path d="M9 20.4h6M12 17v3.4"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9.2" y="2.8" width="5.6" height="10.4" rx="2.8"/><path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6v3.6M8.6 21.2h6.8"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.4 12.4 20.6a2 2 0 0 1-2.8 0L3.4 14.4V3.4h11l6.2 6.2a2 2 0 0 1 0 2.8Z"/><circle cx="7.7" cy="7.7" r="1.5"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.7 2.6 14.5 0 17.2M12 3.4c-2.6 2.7-2.6 14.5 0 17.2"/></symbol>
+  </svg>
+
   <section class="hero hero--stage">
-    <div class="wrap hero__grid">
-      <div>
-        <h1><span>It sees<em>.</em></span> <span>It does<em>.</em></span></h1>
-        <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
-        <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you, finds the control by <b>name</b>, and clicks it. Telugu, Hindi or English, one sentence at a time.</p>
-        <div class="actions">
-          <a class="btn btn--hero" href="#install">Install on Windows</a>
-          <a class="linkarrow" href="#limits">What it won't do</a>
+    <div class="wrap">
+      <div class="hero__grid">
+        <div class="hero__type">
+          <p class="hero__badge"><i aria-hidden="true"></i>Open Source &middot; Windows Desktop Agent</p>
+          <h1><span>It sees<em>.</em></span> <span>It does<em>.</em></span></h1>
+          <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
+          <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you and clicks the control by <b>name</b>.</p>
+          <div class="actions hero__actions">
+            <a class="btn btn--hero" href="#install">Install on Windows</a>
+            <a class="btn btn--ghost" href="https://github.com/Samrudh2006/drishti" rel="noopener">Explore GitHub</a>
+          </div>
+          <ul class="hero__checks">
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Open Source (MIT)</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Windows desktop</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>English and Hindi, Telugu in development</li>
+          </ul>
         </div>
+
+        <figure class="hero-win hero-win--device">
+          <div class="device">
+            <div class="device__lid">
+              <span class="device__screen">
+                <img src="assets/hero-run.png" width="1555" height="1080" decoding="async"
+                     alt="A Windows desktop with Notepad open on one line reading release notes, first draft, its status bar at Ln 1, Col 27, and the Drishti pill below the window listing two steps: open &ldquo;Notepad&rdquo; and type &ldquo;release notes, first draft&rdquo;.">
+              </span>
+            </div>
+            <div class="device__base" aria-hidden="true"></div>
+          </div>
+          <figcaption><b>The client on a real Windows desktop.</b> The pill holds the plan it is running, in two steps: open &ldquo;Notepad&rdquo;, then type &ldquo;release notes, first draft&rdquo;. The line in the window is that second step, and Notepad counts it to column 27. This is a capture of the product running, not a mock-up.</figcaption>
+        </figure>
       </div>
 
-      <figure class="hero-win">
-        <img src="assets/hero-run.png" width="1555" height="1080" decoding="async"
-             alt="A Windows desktop with Notepad open on one line reading release notes, first draft, its status bar at Ln 1, Col 27, and the Drishti pill below the window listing two steps: open &ldquo;Notepad&rdquo; and type &ldquo;release notes, first draft&rdquo;.">
-        <figcaption><b>The client on a real Windows desktop.</b> The pill holds the plan it is running, in two steps: open &ldquo;Notepad&rdquo;, then type &ldquo;release notes, first draft&rdquo;. The line in the window is that second step, and Notepad counts it to column 27. This is a capture of the product running, not a mock-up.</figcaption>
-      </figure>
+      <ul class="feats">
+        <li class="feat">
+          <svg class="feat__mark" aria-hidden="true"><use href="#i-screen"/></svg>
+          <b>Windows Native</b>
+          <span>A desktop client, not a browser tab.</span>
+        </li>
+        <li class="feat">
+          <svg class="feat__mark" aria-hidden="true"><use href="#i-mic"/></svg>
+          <b>Voice First</b>
+          <span>Hold Ctrl + Alt + Space, say one sentence.</span>
+        </li>
+        <li class="feat">
+          <svg class="feat__mark" aria-hidden="true"><use href="#i-tag"/></svg>
+          <b>Named Controls</b>
+          <span>It clicks the control by its name, not its pixels.</span>
+        </li>
+        <li class="feat">
+          <svg class="feat__mark" aria-hidden="true"><use href="#i-globe"/></svg>
+          <b>Multilingual</b>
+          <span>English and Hindi now. Telugu in development.</span>
+        </li>
+      </ul>
     </div>
   </section>
 
