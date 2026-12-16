@@ -241,6 +241,7 @@ class LivePill:
         seen_commands = 0
         seen_steps = 0
         seen_plans = 0
+        seen_errors = 0
         while not stop.is_set():
             commands = harness.result.commands
             steps = harness.result.steps
@@ -259,6 +260,15 @@ class LivePill:
             while seen_steps < len(steps):
                 self.feed.result(bool(steps[seen_steps].get("ok")))
                 seen_steps += 1
+                changed = True
+            errors = harness.result.errors
+            while seen_errors < len(errors):
+                # A task that ends in an error ends on the pill too, with the reason:
+                # a pill that keeps saying it is running after the task has given up
+                # tells the person something that is no longer true.
+                item = errors[seen_errors]
+                self.feed.failed(str(item.get("message") or item.get("code") or "the task failed"))
+                seen_errors += 1
                 changed = True
             if changed:
                 self.paint()
