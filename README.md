@@ -80,7 +80,7 @@ Check the machine and see what is loaded:
 
 ## Status
 
-Counted in the tree at `drishti-win-20261216-e2b0db1a`: 328 test functions across 29 files (348 tests collected, 343 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-9dc57256`: 331 test functions across 30 files (351 tests collected, 346 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
