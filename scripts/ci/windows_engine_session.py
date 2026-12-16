@@ -198,6 +198,57 @@ def save_frame(jpeg: bytes, path: Path) -> bool:
     return not blank
 
 
+def plan_lines(scenario: str) -> list[str]:
+    """The lines this frame's own plan can put on the client, as written."""
+    plan = str(SCENARIOS[scenario]["plan"])
+    return [line.strip() for line in plan.splitlines() if line.strip()]
+
+
+def frame_report(scenario: str) -> str:
+    """One sentence for the page: what this frame proves, and what it does not."""
+    spec = SCENARIOS[scenario]
+    target = str(spec["target"]) or "no app"
+    said = ", ".join(f'"{u}"' for u in spec["utterances"])
+    proves = (
+        f"One instruction, {said}, run on a real Windows desktop: our brain decided it, "
+        f"the plan reached the client, the client worked {target}, and the frame is the "
+        "screen afterwards."
+    )
+    limits = (
+        "What it does not prove: the shipped client binary is not in this path - the "
+        "harness stands in for it - and nothing here is our own client yet."
+    )
+    return f"{proves} {limits}"
+
+
+def _plain(line: str) -> str:
+    """A line without its quoting, for comparing a tick with the line it came from."""
+    return " ".join(line.replace('"', "").replace("'", "").split()).lower()
+
+
+def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
+    """Every line this frame carried out must belong to this frame's own plan.
+
+    The failure this catches: a pill or a report showing ticks from another
+    scenario's task, which is what a feed built once and reused across frames does.
+    A foreign line is named with the frame it appeared in, because "some frame has
+    the wrong ticks" is not a report anyone can act on.
+    """
+    own = set(plan_lines(scenario))
+    problems: list[str] = []
+    for command in seen.get("commands") or []:
+        line = str(command).strip()
+        if line and line not in own:
+            problems.append(f"FAIL: frame {scenario!r} carried out a line that is not its own: {line!r}")
+    ticks = seen.get("ticks") or []
+    plain_own = [_plain(line) for line in own]
+    for tick in ticks:
+        text = str(tick).strip()
+        if text and not any(_plain(text) in line or line in _plain(text) for line in plain_own):
+            problems.append(f"FAIL: frame {scenario!r} shows a tick from another task: {text!r}")
+    return problems
+
+
 def write_plan(folder: Path, scenario: str) -> Path:
     """The scripted planner's plan for this scenario, as a file the fake provider reads."""
     path = folder / "plan.txt"
@@ -526,6 +577,13 @@ def main(argv: list[str] | None = None) -> int:
             if expects_window and (not isinstance(crop, dict) or not crop.get("cropped")):
                 ok = False
                 lines.append(f"FAIL: no crop of the window was made: {crop}")
+            # This frame's lines must be its own: a tick from another scenario is
+            # the leak that put another task's steps in a hero frame.
+            foreign = check_frame(args.scenario, seen)
+            if foreign:
+                ok = False
+                lines.extend(foreign)
+            lines.append(f"frame report: {frame_report(args.scenario)}")
     except Exception as exc:  # a traceback in the report beats a bare exit code
         ok = False
         lines.append(f"FAIL: {type(exc).__name__}: {exc}")
