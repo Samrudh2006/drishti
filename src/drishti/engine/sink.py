@@ -1,0 +1,122 @@
+"""Our side of the wire: turning one command into a client message and its ack.
+
+The client is the thing that touches the screen, so this is where a mistake is
+most visible: a click posted at the wrong point, a stale line sent anyway, a
+copy of nothing, a refusal read as a success. Every one of those is a decision
+here, and each has a test against the vendored answer.
+
+Where the vendored sink and this one differ is only in what they are called and
+in which module they ask for the six small decisions: `bridge` answers those,
+so the arithmetic that a person can see on screen lives in one place.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from freefall.act.executor import ExecResult, Executor
+from freefall.act.quartz import DryRunBackend
+from freefall.brain.loop import STOPPED_BEFORE_SEND
+from freefall.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING
+
+from . import bridge
+
+__all__ = ["CLIPBOARD_NOTICE", "ClientSink"]
+
+CLIPBOARD_NOTICE = "I copied a picture to your clipboard. It replaced what you had copied before."
+ACK_TIMEOUT_S = 30
+
+
+class ClientSink(Executor):
+    """Posts commands to the client and reports what came back."""
+
+    def __init__(self, session: Any, scripted: bool = False) -> None:
+        super().__init__(DryRunBackend(), session.clock)
+        self.s = session
+        # A scripted planner's lines never leave dry-run.
+        self.scripted = scripted
+        self.clipboard_said = False
+        # The brain's stop check: asked again after the last await, before a line
+        # is posted, because a stop can land while the label is going out.
+        self.stopping: Any = lambda: False
+
+    async def execute(self, cmd: Any, frame: Any) -> ExecResult:
+        s = self.s
+        if self.scripted and not s.scripted_ok(s.mode):
+            return ExecResult(cmd, error="dry_run_only")
+        if s.mode == "guide" and cmd.verb not in GUIDE_VERBS:
+            # The brain refuses these first; this holds even if a caller skips it.
+            return ExecResult(cmd, error="guide_mode: Guide never acts")
+
+        if cmd.verb == "say":
+            await s.emit("say", text=cmd.args["text"])
+        if cmd.verb == "task":
+            await s.publish_tasks()
+        if s.local:
+            # Input runs here, in the brain: nothing to withdraw from a client.
+            s.sent_cmd_id = s.cmd_id
+            local: ExecResult = await super().execute(cmd, frame)
+            if cmd.verb == "scroll" and local.error is None:
+                s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
+            return local
+
+        s.validate_mode(s.mode)
+        if bridge.is_stale(cmd, frame, s.ring.newest(), s.clock.now()):
+            return ExecResult(cmd, error="stale_target")
+        if cmd.verb == "inspect":
+            await s.emit("ink.draw", shape="rect", params=cmd.args, color="#4285ff", ttl_ms=1200)
+
+        item: dict[str, Any] = dict(cmd_id=s.cmd_id, line=cmd.raw, seq=frame.seq, frame_seq=frame.seq, mode=s.mode)
+        if point := bridge.aim_point(cmd, frame):
+            item["target"] = point
+        if cmd.verb == "copy":
+            # Cut from the frame the model looked at, so it is exactly what it
+            # asked for and nothing the client did not send.
+            image = bridge.crop_png(frame, cmd.args)
+            if image is None:
+                return ExecResult(cmd, error="bad_command: nothing to copy in that region")
+            item["image"] = image
+        if cmd.verb in ELEMENT_REF_VERBS:
+            if cmd.args.get("table") is None:
+                return ExecResult(cmd, error="no element table")
+            # The client resolves #N in this table and re-reads the element.
+            item["element"] = dict(table=cmd.args["table"], n=cmd.args["el"])
+            if cmd.args.get("ax_only"):
+                # The line took the gate's fast path: no click or keys at the
+                # element's centre if accessibility focus fails.
+                item["ax_only"] = True
+
+        decided = s.clock.now()
+        await s.label("Working")
+        if self.stopping():
+            return ExecResult(cmd, error=STOPPED_BEFORE_SEND)
+        s.sent_cmd_id = s.cmd_id
+        reply = await s.request(s.cmd_id, "computer.commands", ACK_TIMEOUT_S, cmds=[item])
+        if not reply or reply.get("ok") is not True:
+            return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
+
+        if cmd.verb in MUTATING:
+            acked = s.clock.now()
+            s.acted.append((acked, cmd.verb, cmd.raw))
+            s.action_times.append(
+                dict(
+                    line=cmd.raw,
+                    frame_t=frame.t,
+                    decided_t=decided,
+                    posted_t=bridge.session_time(reply.get("at"), s.ring.newest()),
+                    acked_t=acked,
+                )
+            )
+        if cmd.verb == "copy" and s.mode != "dry-run" and not self.clipboard_said:
+            # The picture replaced whatever the user had copied: say so, once.
+            self.clipboard_said = True
+            await s.emit("say", text=CLIPBOARD_NOTICE)
+        if cmd.verb == "scroll":  # "again" / "a little more" repeat it
+            s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
+
+        at = reply.get("at")
+        client_t = (
+            float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at) else None
+        )
+        return ExecResult(cmd, posted_t=s.clock.now(), posted_client_t=client_t)

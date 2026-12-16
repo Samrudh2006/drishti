@@ -54,6 +54,11 @@ def test_the_brain_listens_with_stdin_at_end_of_file(tmp_path: Path) -> None:
         with socket.create_connection(("127.0.0.1", port), timeout=5.0):
             pass
         assert proc.poll() is None, "the brain exited after one connection"
+        # A bare port probe is how a client asks "is anything there?". It is not
+        # a failure, and the log must not say it is.
+        time.sleep(0.5)
+        text = log.read_text(encoding="utf-8", errors="replace")
+        assert "opening handshake failed" not in text, text[-1500:]
     finally:
         proc.terminate()
         try:

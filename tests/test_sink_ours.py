@@ -1,0 +1,248 @@
+"""Parity: our client sink against the vendored one, command by command.
+
+Each case runs both sinks against the same fake session and the same frame and
+compares three things: the result (error, posted time, the client's clock), what
+the client was sent, and what the session was told. A sink that posts the right
+error but the wrong message is not parity.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from io import BytesIO
+from typing import Any
+
+import pytest
+from PIL import Image
+
+from drishti.engine.sink import CLIPBOARD_NOTICE, ClientSink
+from freefall.clock import SessionClock
+from freefall.commands import Command
+from freefall.server.dispatch import WireSink
+from freefall.types import Frame
+
+STALE_AFTER_S = 1.5
+
+
+def image(width: int = 200, height: int = 120, colour: tuple[int, int, int] = (10, 10, 10)) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (width, height), colour).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def frame(t: float = 0.0, jpeg: bytes | None = None, width: int = 200, height: int = 120) -> Frame:
+    return Frame(jpeg=jpeg or image(width, height), width=width, height=height, t=t, meta={"display": 0})
+
+
+class Ring:
+    def __init__(self, newest: Frame) -> None:
+        self.newest_frame = newest
+
+    def newest(self) -> Frame:
+        return self.newest_frame
+
+
+class FakeSession:
+    """What the sink is allowed to touch on a session, and nothing else."""
+
+    def __init__(self, *, mode: str = "background", local: bool = False, reply: dict[str, Any] | None = None) -> None:
+        self.clock = SessionClock()
+        self.mode = mode
+        self.local = local
+        self.cmd_id = "c_000000000007"
+        self.sent_cmd_id: str | None = None
+        self.ring = Ring(frame())
+        self.acted: list[tuple[float, str, str]] = []
+        self.action_times: list[dict[str, Any]] = []
+        self.last_scroll: tuple[float, int, int] | None = None
+        self.emitted: list[tuple[str, dict[str, Any]]] = []
+        self.requests: list[tuple[str, str, int, dict[str, Any]]] = []
+        self.labels: list[str] = []
+        self.published = 0
+        self._reply = reply if reply is not None else {"ok": True, "at": 5.0}
+
+    async def emit(self, kind: str, **data: Any) -> None:
+        self.emitted.append((kind, data))
+
+    async def request(self, cmd_id: str, kind: str, timeout: int, **payload: Any) -> dict[str, Any] | None:
+        self.requests.append((cmd_id, kind, timeout, payload))
+        return self._reply
+
+    async def label(self, text: str) -> None:
+        self.labels.append(text)
+
+    def validate_mode(self, mode: str) -> None:
+        if mode not in ("background", "dry-run", "guide", "drive"):
+            raise ValueError(f"bad mode {mode}")
+
+    def scripted_ok(self, mode: str) -> bool:
+        return mode == "dry-run"
+
+    async def publish_tasks(self) -> None:
+        self.published += 1
+
+
+def cmd(verb: str, raw: str | None = None, **args: Any) -> Command:
+    return Command(verb=verb, args=args, raw=raw or f"{verb} {' '.join(str(v) for v in args.values())}".strip())
+
+
+def run(sink: Any, command: Command, picture: Frame) -> tuple[Any, FakeSession]:
+    result = asyncio.run(sink.execute(command, picture))
+    return result, sink.s
+
+
+def compare(
+    make_cmd: Any, picture: Frame, *, session_kwargs: dict[str, Any] | None = None, scripted: bool = False
+) -> tuple[Any, FakeSession]:
+    """Run both sinks on the same input and fail on any difference."""
+    kwargs = dict(session_kwargs or {})
+    theirs = WireSink(FakeSession(**kwargs), scripted=scripted)
+    ours = ClientSink(FakeSession(**kwargs), scripted=scripted)
+    their_result, their_session = run(theirs, make_cmd(), picture)
+    our_result, our_session = run(ours, make_cmd(), picture)
+
+    assert our_result.error == their_result.error
+    assert our_result.posted_client_t == their_result.posted_client_t
+    assert (our_result.posted_t is None) == (their_result.posted_t is None)
+    assert our_session.emitted == their_session.emitted
+    assert our_session.requests == their_session.requests
+    assert our_session.labels == their_session.labels
+    assert our_session.published == their_session.published
+    assert our_session.sent_cmd_id == their_session.sent_cmd_id
+    assert our_session.last_scroll == their_session.last_scroll
+    assert [(v, r) for _, v, r in our_session.acted] == [(v, r) for _, v, r in their_session.acted]
+    assert [t["line"] for t in our_session.action_times] == [t["line"] for t in their_session.action_times]
+    return our_result, our_session
+
+
+def test_a_click_posts_the_same_message() -> None:
+    result, session = compare(lambda: cmd("click", "click 100 60", x=100, y=60), frame())
+    assert result.error is None
+    sent = session.requests[0][3]["cmds"][0]
+    assert sent["target"] == {"x": 100, "y": 60, "display": 0}
+    assert sent["line"] == "click 100 60"
+
+
+def test_say_is_emitted_and_also_posted() -> None:
+    """The client draws the line, so it goes out on the wire as well as the socket."""
+    _, session = compare(lambda: cmd("say", "say hello", text="hello"), frame())
+    assert session.emitted == [("say", {"text": "hello"})]
+    assert len(session.requests) == 1
+
+
+def test_task_republishes_the_list() -> None:
+    _, session = compare(lambda: cmd("task", "task"), frame())
+    assert session.published == 1
+
+
+def test_inspect_draws_ink_and_still_posts() -> None:
+    _, session = compare(lambda: cmd("inspect", "inspect 0 0 10 10", x=0, y=0, w=10, h=10), frame())
+    assert session.emitted[0][0] == "ink.draw"
+    assert session.requests
+
+
+def test_a_stale_frame_stops_the_click() -> None:
+    old = frame(t=0.0)
+    new = frame(t=0.1, jpeg=image(200, 120, colour=(240, 240, 240)))
+
+    def make() -> Any:
+        return cmd("click", "click 100 60", x=100, y=60)
+
+    theirs = WireSink(FakeSession(), scripted=False)
+    ours = ClientSink(FakeSession(), scripted=False)
+    theirs.s.ring = Ring(new)
+    ours.s.ring = Ring(new)
+    theirs.s.clock.now = lambda: 99.0  # type: ignore[method-assign]
+    ours.s.clock.now = lambda: 99.0  # type: ignore[method-assign]
+    their_result, _ = run(theirs, make(), old)
+    our_result, our_session = run(ours, make(), old)
+    assert our_result.error == their_result.error == "stale_target"
+    assert our_session.requests == []
+
+
+def test_a_copy_sends_the_region_and_says_so_once() -> None:
+    def make() -> Any:
+        return cmd("copy", "copy 20 20 80 40", x=20, y=20, w=80, h=40)
+
+    _, session = compare(make, frame())
+    assert session.requests[0][3]["cmds"][0]["image"]["width"] == 80
+    assert session.emitted == [("say", {"text": CLIPBOARD_NOTICE})]
+
+
+def test_a_copy_of_nothing_is_refused() -> None:
+    _, session = compare(lambda: cmd("copy", "copy 500 500 10 10", x=500, y=500, w=10, h=10), frame())
+    assert session.requests == []
+    assert session.emitted == []
+
+
+ELEMENT = {"x": 40, "y": 20, "w": 60, "h": 30}
+
+
+def test_an_element_command_needs_a_table() -> None:
+    _, session = compare(lambda: cmd("el_press", "el_press 3 12", element=ELEMENT, el=3), frame())
+    assert session.requests == []
+
+
+def test_an_element_command_sends_the_table_and_the_number() -> None:
+    table = {"app": "Notepad", "rows": []}
+    result, session = compare(lambda: cmd("el_press", "el_press 3 12", element=ELEMENT, table=table, el=3), frame())
+    assert result.error is None
+    assert session.requests[0][3]["cmds"][0]["element"] == {"table": table, "n": 3}
+
+
+def test_an_ax_only_line_says_so() -> None:
+    table = {"app": "Notepad", "rows": []}
+    _, session = compare(
+        lambda: cmd("el_focus", "el_focus 3 12", element=ELEMENT, table=table, el=3, ax_only=True), frame()
+    )
+    assert session.requests[0][3]["cmds"][0]["ax_only"] is True
+
+
+def test_a_stop_while_the_label_goes_out_posts_nothing() -> None:
+    theirs = WireSink(FakeSession())
+    ours = ClientSink(FakeSession())
+    theirs.stopping = lambda: True
+    ours.stopping = lambda: True
+    command = cmd("click", "click 100 60", x=100, y=60)
+    their_result, their_session = run(theirs, command, frame())
+    our_result, our_session = run(ours, command, frame())
+    assert our_result.error == their_result.error
+    assert our_session.requests == their_session.requests == []
+
+
+def test_guide_mode_refuses_to_act() -> None:
+    _, session = compare(lambda: cmd("click", "click 100 60", x=100, y=60), frame(), session_kwargs={"mode": "guide"})
+    assert session.requests == []
+
+
+def test_a_scripted_planner_never_leaves_dry_run() -> None:
+    _, session = compare(
+        lambda: cmd("click", "click 100 60", x=100, y=60), frame(), session_kwargs={"mode": "background"}, scripted=True
+    )
+    assert session.requests == []
+
+
+@pytest.mark.parametrize("reply", [{"ok": False, "error": "no_target_app: nothing focused"}, {}, {"ok": False}])
+def test_a_refusal_carries_the_client_reason(reply: dict[str, Any]) -> None:
+    result, session = compare(
+        lambda: cmd("click", "click 100 60", x=100, y=60), frame(), session_kwargs={"reply": reply}
+    )
+    assert result.error is not None
+    assert session.acted == []
+
+
+def test_an_ack_without_a_client_time_reports_none() -> None:
+    result, _ = compare(
+        lambda: cmd("click", "click 100 60", x=100, y=60), frame(), session_kwargs={"reply": {"ok": True}}
+    )
+    assert result.posted_client_t is None
+
+
+def test_the_session_builds_our_sink_only_when_the_engine_is_ours(monkeypatch: pytest.MonkeyPatch) -> None:
+    from drishti.engine.select import sink_class
+    from freefall.server.dispatch import WireSink as VendoredSink
+
+    monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
+    assert sink_class() is VendoredSink
+    assert sink_class("ours") is ClientSink
+    assert sink_class("nonsense") is VendoredSink

@@ -208,7 +208,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     """Run the brain the Windows client talks to, over loopback WebSocket."""
     try:
         from freefall.config import Config
-        from freefall.server import Hub
+        from freefall.server import Hub, ws_logger
         from websockets.asyncio.server import serve
     except Exception as exc:
         print(f"the engine is not importable here: {exc}")
@@ -217,7 +217,12 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     async def main() -> None:
         cfg = Config(provider=args.provider, decider=args.decider, data_dir=str(ensure_config_dir()))
         hub = Hub(cfg)  # type: ignore[no-untyped-call]
-        async with serve(hub.websocket, "127.0.0.1", args.port, max_size=8 << 20, origins=[None]) as server:
+        # ws_logger drops the "opening handshake failed" line a bare port probe
+        # causes: the macOS client and CI both connect and close to ask whether a
+        # brain is listening, and that is not a failure.
+        async with serve(
+            hub.websocket, "127.0.0.1", args.port, max_size=8 << 20, origins=[None], logger=ws_logger()
+        ) as server:
             port = list(server.sockets)[0].getsockname()[1]
             print(f"{APP_NAME} brain listening on ws://127.0.0.1:{port}/v1/session", flush=True)
             print("start the client with: freefall-windows --brain ws://127.0.0.1:%d/v1/session" % port)

@@ -35,7 +35,7 @@ from ..tasks import TaskStore
 from ..tasks.routines import Recording
 from ..elements import ElementStore
 from ..types import Frame
-from .dispatch import DryRunOnly, MissingKey, SessionBrain, WireGate, WireSink, scripted
+from .dispatch import DryRunOnly, MissingKey, WireGate, scripted
 from . import routines
 
 HEADER = struct.Struct(">BdI")
@@ -806,7 +806,10 @@ class Session:
                 decision = get_decider(decider or cfg.decider, cfg)
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
-        sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
+        # Drishti: our sink when DRISHTI_ENGINE=ours, the vendored one otherwise.
+        from drishti.engine.select import engine_from_env as _engine_choice, sink_class
+
+        sink = sink_class(_engine_choice())(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
         # Drishti: our own engine when DRISHTI_ENGINE=ours, the vendored one otherwise.

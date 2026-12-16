@@ -6,11 +6,11 @@ by hand - run the script with `--write`.
 
 | | files | lines |
 |---|---|---|
-| ours: drishti (python) | 82 | 12497 |
-| vendored: freefall brain (python) | 94 | 19525 |
+| ours: drishti (python) | 83 | 12605 |
+| vendored: freefall brain (python) | 94 | 19526 |
 | vendored: freefall clients (rust) | 59 | 13273 |
 
-ours 12497 lines, vendored 32798 lines, 27.6% ours
+ours 12605 lines, vendored 32799 lines, 27.8% ours
 
 The vendored engine is freefall's Python brain plus its Rust clients. Both have to
 be replaced for the engine to be ours, so both are in the denominator. The ratio

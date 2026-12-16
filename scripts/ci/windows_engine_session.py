@@ -133,10 +133,10 @@ async def run_task(url: str) -> dict[str, object]:
         await asyncio.sleep(0.3)
 
     await harness.say(TASK)
-    result = await harness.pump(seconds=45.0, stop_when=lambda res: res.done_titles())
+    result = await harness.pump(seconds=45.0, stop_when=lambda res: res.done_titles)
     await harness.close()
-    seen["events"] = [title for title in result.done_titles()]
-    seen["states"] = result.states()
+    seen["events"] = [title for title in result.done_titles]
+    seen["states"] = result.states
     return seen
 
 

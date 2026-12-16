@@ -25,8 +25,7 @@ CHOICES = (VENDORED, OURS)
 #
 # Still missing, and each one is a client-visible behaviour rather than a hook:
 MISSING_HOOKS = (
-    "a real session on a real desktop: ours has never run one, and until it has, "
-    "the vendored engine stays the default",
+    "a real session on a real desktop: ours has never run one, and until it has, the vendored engine stays the default",
 )
 
 
@@ -68,6 +67,25 @@ def engine_from_env(environ: Any = None) -> str:
 # Arguments a session passes that our engine does not take. They are dropped rather
 # than silently swallowed, and the list is written down so it can shrink.
 _NOT_OURS = ("pointer", "app_notes", "telemetry", "cursor", "ax_chain", "user_idle")
+
+
+def sink_class(choice: str = "") -> Any:
+    """The executor a live session should build, from the same engine choice.
+
+    Ours posts commands through `drishti.engine.sink`, whose decisions are held to
+    the vendored ones by parity tests. It is chosen only when the engine is ours,
+    and any failure to resolve the choice falls back to the vendored sink.
+    """
+    try:
+        if resolve(choice) == OURS:
+            from .sink import ClientSink
+
+            return ClientSink
+    except Exception:  # pragma: no cover - a broken install must still start
+        pass
+    from freefall.server.dispatch import WireSink
+
+    return WireSink
 
 
 def session_brain_class(choice: str = "") -> Any:

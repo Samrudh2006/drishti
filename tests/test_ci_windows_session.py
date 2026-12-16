@@ -131,3 +131,14 @@ def test_the_websocket_url_comes_from_the_brain_not_from_here(tmp_path: Path) ->
     assert ci.brain_url(log, "::1", 9000) == "ws://[::1]:9000/v1/session"
     with pytest.raises(RuntimeError, match="never said where"):
         ci.brain_url(tmp_path / "empty.log", "127.0.0.1", 8765, seconds=0.2)
+
+
+def test_the_result_fields_are_read_not_called() -> None:
+    """`done_titles` and `states` are properties; calling them raised TypeError on a runner."""
+    from drishti.harness import HarnessResult
+
+    assert isinstance(HarnessResult.__dict__["done_titles"], property)
+    assert isinstance(HarnessResult.__dict__["states"], property)
+    source = (ROOT / "scripts" / "ci" / "windows_engine_session.py").read_text(encoding="utf-8")
+    assert "done_titles()" not in source
+    assert "states()" not in source
