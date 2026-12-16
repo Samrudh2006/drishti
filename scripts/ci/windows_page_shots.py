@@ -630,6 +630,17 @@ def watermark_gone(
     return f"block {box} re-read from {target.name}: {changed} of {len(before)} pixels changed ({share:.1f}%), {verdict}"
 
 
+async def report_front(harness: Any, app: str) -> None:
+    """Tell the brain which app is in front, the way a real client does.
+
+    LITERAL, not a query: the harness already knows which app the scenario drives,
+    so it states it. A real client has to ask Windows (the foreground window), and
+    that client-side report is separate work; this literal must not be read as
+    evidence that the real client sends one.
+    """
+    await harness.send("client.state", {"held": [], "frontmost_app": app})
+
+
 async def pump_with_go(harness: Any, seconds: float, stop_when: Any = None) -> Any:
     """Pump the session, answering every plan the engine shows with a go.
 
@@ -673,6 +684,7 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
     live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app="Notepad")
     await harness.open()
+    await report_front(harness, "Notepad")
     stop_watching = threading.Event()
     watcher = threading.Thread(target=live.watch, args=(harness, stop_watching), daemon=True)
     watcher.start()
@@ -749,6 +761,7 @@ async def drive(
     live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=target)
     await harness.open()
+    await report_front(harness, target)
     # The pill is painted from this session while it runs: a real step, a real tick.
     stop_watching = threading.Event()
     watcher = threading.Thread(target=live.watch, args=(harness, stop_watching), daemon=True)
