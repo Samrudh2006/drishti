@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 import pytest
 
-VOICE = os.environ.get("DRISHTI_VOICE_MODULE", "vendored.audio.voice")
+VOICE = os.environ.get("DRISHTI_VOICE_MODULE", "drishti.audio.voice")
 
 
 def voice() -> Any:

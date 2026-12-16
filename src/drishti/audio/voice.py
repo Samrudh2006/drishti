@@ -14,10 +14,11 @@ import asyncio
 import re
 import time
 from dataclasses import dataclass, field
-from typing import AsyncIterator, Awaitable, Callable
+from typing import Any, AsyncIterator, Awaitable, Callable
 
-from ..decide import base as dq
-from ..decide.base import Decider
+# decide/base.py has not been ported yet; these two lines move with it.
+from vendored.decide import base as dq
+from vendored.decide.base import Decider
 from drishti.audio.stt import STT
 from .utterance import clean_transcript
 from .vad import EnergyVAD
@@ -102,7 +103,7 @@ class VoicePipeline:
         except Exception:
             return None, (time.perf_counter() - t0) * 1000
 
-    async def _emit(self, cb, text: str) -> None:
+    async def _emit(self, cb: Callable[[str], Awaitable[None] | None] | None, text: str) -> None:
         if cb is None:
             return
         r = cb(text)
@@ -115,7 +116,7 @@ class VoicePipeline:
         last_partial = 0.0
         self.had_final_decision_failure = False
         self._fired = False
-        pending: asyncio.Task | None = None
+        pending: asyncio.Task[Any] | None = None
         pending_fired = False
         accept_partials = False
 

@@ -2,8 +2,8 @@
 
 from .sources import mic_chunks, read_wav, wav_chunks, write_wav
 from drishti.audio.stt import FakeSTT, make_stt
-from .vad import EnergyVAD, rms_dbfs
-from .voice import VoiceEvent, VoicePipeline
+from drishti.audio.vad import EnergyVAD, rms_dbfs
+from drishti.audio.voice import VoiceEvent, VoicePipeline
 
 __all__ = [
     "EnergyVAD",

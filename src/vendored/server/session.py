@@ -19,7 +19,7 @@ from .. import draw, instant
 from drishti.app_notes import AppNotes
 from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
-from ..audio.utterance import clean_transcript, heard_speech, is_stop
+from drishti.audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from drishti.engine.commands import PIXELS
@@ -116,7 +116,7 @@ def _transcription_error(spec: str, exc: Exception) -> str:
     """Keep the reason visible in the app's 40-character overlay."""
     import httpx
 
-    from ..audio.voice import stt_failure_reason
+    from drishti.audio.voice import stt_failure_reason
 
     if is_local(spec):
         return "On-device speech failed. Try typing."

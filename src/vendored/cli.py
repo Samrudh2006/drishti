@@ -849,7 +849,7 @@ async def _run_async(args, cfg: Config) -> int:
     voice_task = None
     try:
         if args.voice or args.voice_file:
-            from .audio.voice import TranscriptionFailed, VoiceDecisionFailed
+            from drishti.audio.voice import TranscriptionFailed, VoiceDecisionFailed
 
             try:
                 task_text = await _voice_start(args, cfg, decider, brain, out)
@@ -930,7 +930,7 @@ async def _voice_start(args, cfg: Config, decider, brain, out):
     (possibly a partial, before the user finished speaking)."""
     from .audio import VoicePipeline, make_stt, mic_chunks, wav_chunks
     from drishti.audio.stt import missing_key
-    from .audio.voice import TranscriptionFailed, VoiceDecisionFailed
+    from drishti.audio.voice import TranscriptionFailed, VoiceDecisionFailed
 
     try:
         stt = make_stt(cfg.stt, cfg)

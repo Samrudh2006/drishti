@@ -17,8 +17,8 @@ from typing import Any
 
 import pytest
 
-UTTERANCE = os.environ.get("DRISHTI_UTTERANCE_MODULE", "vendored.audio.utterance")
-VAD = os.environ.get("DRISHTI_VAD_MODULE", "vendored.audio.vad")
+UTTERANCE = os.environ.get("DRISHTI_UTTERANCE_MODULE", "drishti.audio.utterance")
+VAD = os.environ.get("DRISHTI_VAD_MODULE", "drishti.audio.vad")
 
 
 def utterance() -> Any:
