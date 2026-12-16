@@ -140,6 +140,13 @@ class MSSBackend:
 
 def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = None):
     errors = []
+    if prefer == "ladder":
+        # Drishti's own Windows capture ladder (PrintWindow -> BitBlt -> DXGI ->
+        # mss). Opt-in: "auto" still picks the backend that works today, so the
+        # ladder is never the reason capture stops working.
+        from drishti.capture.win_capture import default_ladder
+
+        return default_ladder()
     if sys.platform == "win32":
         if exclude_bundle_ids:
             raise CaptureError("--exclude-app requires macOS. Windows captures the entire selected display.")

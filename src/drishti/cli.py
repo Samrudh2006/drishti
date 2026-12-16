@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import ctypes
 import json
 import shutil
 import sys
@@ -202,6 +203,53 @@ def _cmd_models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_capture_probe(args: argparse.Namespace) -> int:
+    """Report the capture ladder: which rungs exist here and which one serves."""
+    from .capture.ladder import CaptureUnavailable, frame_stats
+    from .capture.win_capture import default_ladder
+
+    ladder = default_ladder()
+    if not args.grab:
+        print(json.dumps(ladder.describe(), indent=2))
+        return 0
+    try:
+        img = ladder.grab(_ProbeDisplay(), args.max_edge)
+    except CaptureUnavailable as exc:
+        print(f"no usable frame: {exc}")
+        print(json.dumps(ladder.describe(), indent=2))
+        return 1
+    stats = frame_stats(img)
+    print(f"rung={ladder.current} size={img.width}x{img.height} "
+          f"mean_luma={stats.mean_luma:.1f} black={stats.black_fraction:.3f}")
+    print(json.dumps(ladder.describe(), indent=2))
+    return 0
+
+
+class _ProbeDisplay:
+    """The primary display's geometry, for a one-off grab from the CLI.
+
+    Read from Windows itself rather than from the engine's display list, so the
+    probe still works when the engine's own geometry is what is being doubted.
+    """
+
+    def __init__(self) -> None:
+        self.x = 0.0
+        self.y = 0.0
+        self.width_pt = 1920.0
+        self.height_pt = 1080.0
+        if sys.platform != "win32":
+            return
+        try:
+            user32 = ctypes.WinDLL("user32")
+            width = int(user32.GetSystemMetrics(0))
+            height = int(user32.GetSystemMetrics(1))
+        except Exception:
+            return
+        if width > 0 and height > 0:
+            self.width_pt = float(width)
+            self.height_pt = float(height)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -243,6 +291,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     models = sub.add_parser("models", help="print the free model ids as json")
     models.set_defaults(func=_cmd_models)
+
+    probe = sub.add_parser("capture-probe", help="report the screen capture ladder, optionally grabbing one frame")
+    probe.add_argument("--grab", action="store_true")
+    probe.add_argument("--max-edge", type=int, default=1280)
+    probe.set_defaults(func=_cmd_capture_probe)
     return parser
 
 

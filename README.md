@@ -19,8 +19,11 @@ Working means the capability is implemented and the test in the evidence column 
 | Session against the real brain over a loopback WebSocket | working | `tests/test_harness_protocol.py` |
 | Continuous frames: ring buffer, changed frames, wait for a change | working | `tests/test_frame_stream.py` |
 | Changed rectangle, and the rule for a small change | working | `tests/test_changed_rect.py` |
+| Capture ladder: PrintWindow, BitBlt, DXGI, mss, in that order, demoting on error or a dead frame and re-probing after good frames | working | `tests/test_capture_ladder.py` |
+| Capture rungs: the ctypes call sequence and the DIB plumbing, against fake DLLs | working | `tests/test_win_capture.py`, `drishti capture-probe` |
+| The three Windows capture calls on a live desktop | written but unexecuted on Windows | `tests/test_win_capture.py`, marked `windows`; the CI windows job is their first real run |
 | File building: pptx, docx, png, gif, md, txt, csv; mp4 through ffmpeg | working | `tests/test_deliver.py` |
-| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator` | working | `tests/test_cli.py` |
+| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `capture-probe` | working | `tests/test_cli.py` |
 | Speech backends behind one interface: whisper, sherpa, command | working | `tests/test_pluggable.py` |
 | Free-model list, with paid models refused | working | `tests/test_free_models.py` |
 | Skills: folder format, loader, matcher, fixed steps | working | `tests/test_skills.py` |
@@ -39,7 +42,7 @@ Working means the capability is implemented and the test in the evidence column 
 | Streaming speech recognition | planned | none |
 | Telugu speech recognition | planned | none |
 
-The recorder, the selectors and replay against a live window have never run. Telugu on its own is not recognised by the whisper backend as shipped: with `small`, English comes out exact, Hindi comes out correct in Devanagari, Tenglish keeps the English words and the intent, and Telugu alone fails. Your own model behind the `command` backend is the answer for Telugu.
+The recorder, the selectors and replay against a live window have never run. The three Windows capture calls have never run on a live desktop either: the rungs are exercised here against fake DLLs, and the windows CI job is the first real run. Telugu on its own is not recognised by the whisper backend as shipped: with `small`, English comes out exact, Hindi comes out correct in Devanagari, Tenglish keeps the English words and the intent, and Telugu alone fails. Your own model behind the `command` backend is the answer for Telugu.
 
 ## Install
 
@@ -84,6 +87,7 @@ drishti doctor          # python, engine, client, ffmpeg, faster-whisper, config
 drishti skills          # the skills in ./skills, or match one: drishti skills "make a deck"
 drishti free-models     # the free models that can see a screen, and the config block
 drishti indicator       # walk the floating indicator through its states
+drishti capture-probe   # which capture rungs exist here, and grab one frame
 drishti serve           # the brain on its own, when you want it in a terminal
 ```
 
