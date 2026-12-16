@@ -20,7 +20,7 @@ from typing import Any, Awaitable, Callable
 
 from ..commands import POINTER, Command, parse_line
 from ..elements import ElementStore, ElementTable
-from ..providers.base import Message
+from drishti.engine.provider.base import Message
 from ..types import Frame
 
 TEXT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"}
@@ -200,7 +200,7 @@ class ProviderGrounder:
     """
 
     def __init__(self, spec: str, config):
-        from ..providers import get_provider
+        from drishti.engine.provider import get_provider
 
         self.spec = spec
         self.provider = get_provider(spec, config)

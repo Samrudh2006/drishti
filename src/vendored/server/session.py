@@ -29,7 +29,7 @@ from ..capture.ring import FrameRing
 from ..clock import SessionClock
 from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
-from ..providers import get_provider
+from drishti.engine.provider import get_provider
 from ..redact import error_text, redact
 from ..tasks.routines import Recording
 from ..elements import ElementStore

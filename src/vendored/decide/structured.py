@@ -3,7 +3,7 @@
 import json
 from time import perf_counter
 
-from ..providers.base import Message, Provider
+from drishti.engine.provider.base import Message, Provider
 from .base import Answer, Question
 
 
@@ -135,6 +135,6 @@ class StructuredDecider:
 
 
 def create(spec_rest, config):
-    from ..providers import get_provider
+    from drishti.engine.provider import get_provider
 
     return StructuredDecider(get_provider(spec_rest, config))

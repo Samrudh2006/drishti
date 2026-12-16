@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 from typing import Any, AsyncIterator, Sequence
 
-from ..providers.gemini_live import (
+from drishti.engine.provider.gemini_live import (
     DEFAULT_BASE_URL,
     GeminiLiveSession,
     LiveSessionConfig,
