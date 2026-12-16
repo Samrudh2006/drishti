@@ -32,7 +32,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from .act.keys import parse_combo
+from drishti.engine.keys import parse_combo
 from .platforms import resolve_platform
 from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from drishti.engine.commands import MAX_OPEN_CHARS as MAX_LINK_CHARS

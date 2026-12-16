@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any, Union
 
 from vendored import draw
-from vendored.act.keys import MODIFIERS, normalize_key, parse_combo
+from drishti.engine.keys import MODIFIERS, normalize_key, parse_combo
 from vendored.open_links import link_error
 
 # ----------------------------------------------------------------- the surface
