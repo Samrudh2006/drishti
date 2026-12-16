@@ -104,12 +104,31 @@ _FILE_NOUNS = frozenset({"docx", "pptx", "csv", "xlsx"})
 _CODE_WORDS = ("function", "script", "program", "code", "snippet", "class")
 
 
+# Operations on something that is already there. "Rename the selected document to
+# final.txt" is not a request to write a document: the document exists, the app is
+# open, and building a fresh one leaves the original untouched while reporting done.
+_EXISTING_OBJECT_VERBS = ("rename", "move", "delete", "remove", "duplicate", "trash", "copy", "cut", "paste")
+_DEFINITE_OBJECTS = (
+    "the selected", "this file", "this document", "this folder", "this deck", "this sheet",
+    "that file", "that document", "that folder", "the file", "the document", "the folder",
+)
+
+
+def acts_on_something_that_exists(instruction: str) -> bool:
+    """True when the request operates on an object that is already there."""
+    text = instruction.lower()
+    verbs = any(re.search(r"\b%s\b" % verb, text) for verb in _EXISTING_OBJECT_VERBS)
+    return verbs and any(noun in text for noun in _DEFINITE_OBJECTS)
+
+
 def capability(instruction: str) -> str | None:
     """The kind of file this request is asking for, if it is asking for one.
 
     A document, a deck or a sheet is a file by its own name. Code and prose are
     not: "check the code" is something to look at, so those need a making verb.
     """
+    if acts_on_something_that_exists(instruction):
+        return None  # the object is already there: this is a screen operation
     text = instruction.lower()
     makes = any(re.search(r"\b%s\b" % verb, text) for verb in _MAKE_VERBS)
     if makes and any(re.search(r"\b%s\b" % word, text) for word in _CODE_WORDS):
@@ -136,6 +155,8 @@ def route(instruction: str) -> str:
 
     if parse_media(text) is not None:
         return "media"
+    if acts_on_something_that_exists(text):
+        return "screen"
     if capability(text) is not None:
         return "artifact"
     kind = detect_kind(text)

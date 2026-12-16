@@ -95,3 +95,35 @@ def test_gif_has_frames(tmp_path: Path) -> None:
 def test_unknown_format_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         build("make a thing", tmp_path, kind="exe")
+
+
+def test_renaming_something_that_exists_is_not_building_a_file() -> None:
+    """The bug from the benchmark: a rename became a new .docx and a done task.
+
+    "rename the selected document to final.txt" acts on a document that is already
+    there, in an app that is already open. Building a fresh document and reporting
+    done leaves the original untouched and the person believing it was renamed.
+    """
+    from drishti.deliver import capability, route
+
+    for instruction in (
+        "rename the selected document to final.txt",
+        "rename this file to notes.md",
+        "move the selected file to the Desktop",
+        "delete the selected document",
+        "duplicate this document",
+    ):
+        assert route(instruction) == "screen", instruction
+        assert capability(instruction) is None, instruction
+
+
+def test_making_a_document_is_still_building_a_file() -> None:
+    """The guard must not swallow the requests the artifact lane is for."""
+    from drishti.deliver import route
+
+    for instruction in (
+        "write a report about the quarter",
+        "make a deck about our roadmap",
+        "create a document summarising the meeting",
+    ):
+        assert route(instruction) == "artifact", instruction
