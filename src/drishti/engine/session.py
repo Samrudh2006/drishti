@@ -111,13 +111,15 @@ class SessionOurBrain(OurBrain):
         for key in self.UNUSED:
             kwargs.pop(key, None)
         super().__init__(**kwargs)
-        # The session appends to these when it builds a brain: the client's state,
-        # memory, history, drawing notes. The vendored loop owns them; ours has to
-        # carry them too, or any client that reports its state crashes the task with
-        # an AttributeError. NOTE: this engine does not put them in the prompt yet,
-        # so what they hold is accepted and not used.
-        self.hints: list[str] = []
-        self.private_hints: list[str] = []
+        # The vendored brain collects per-turn hints here and hands them to the
+        # model. Our engine builds its own prompt, so it has never needed them -
+        # until the client reports what is in front, which is what makes the
+        # brain ask which element the user meant. Missing, that path raised
+        # AttributeError and the task failed before a single line was posted.
+        if not hasattr(self, "hints"):
+            self.hints: list[str] = []
+        if not hasattr(self, "private_hints"):
+            self.private_hints: list[str] = []
         # A drawing budget per session; a turn resets it.
         if self.strokes is None:
             self.strokes = StrokeBudget()
