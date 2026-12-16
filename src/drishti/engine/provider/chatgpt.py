@@ -37,10 +37,12 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import ctypes
 import json
 import os
 import re
 import subprocess
+import sys
 from collections import deque
 from glob import glob
 from pathlib import Path
@@ -152,18 +154,153 @@ def _candidate_dirs(home: Path) -> list[str]:
 
 
 def ownership_issue() -> str | None:
-    """Windows needs a native ownership check before a CLI can be trusted."""
+    """A refusal when this platform cannot tell who may replace a program.
+
+    Windows answers it from the file's owner and DACL (`_windows_safe_owner`). A
+    POSIX system without uids cannot answer it at all, and then nothing is
+    trusted rather than everything."""
+    if sys.platform == "win32":
+        return None
     if not hasattr(os, "getuid"):
         return (
-            "Freefall could not find a trusted Codex CLI because file ownership checks "
-            "are unavailable on this platform. Choose another provider."
+            "Freefall will not run a Codex CLI here: this platform cannot tell who is allowed "
+            "to replace the program. Choose another provider."
         )
     return None
 
 
+# ------------------------------------------------------------------- Windows trust
+# Windows has no uid. What it has is an owner SID and a DACL, so "nobody but me
+# can replace this program" is read from those two: the owner must be this user,
+# SYSTEM, Administrators or TrustedInstaller, and no access-allowed entry may
+# give the right to write to anyone else. The rights that can replace a file:
+# write data/append data/write EA/write attributes, delete, delete child, and
+# the two that rewrite the security descriptor itself.
+_WIN_WRITE_RIGHTS = 0x00000002 | 0x00000004 | 0x00000010 | 0x00000020 | 0x00000040 | 0x00010000
+_WIN_WRITE_RIGHTS |= 0x00040000 | 0x00080000 | 0x40000000 | 0x10000000  # WRITE_DAC, WRITE_OWNER, GENERIC_WRITE, GENERIC_ALL
+_WIN_ACE_ALLOWED = 0
+_WIN_ACE_ALLOWED_OBJECT = 4
+_WIN_ACE_DENIED = 1
+_WIN_ALLOWED_SIDS = {
+    "S-1-5-18",  # SYSTEM
+    "S-1-5-32-544",  # Administrators
+    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",  # TrustedInstaller
+}
+
+
+class _AceHeader(ctypes.Structure):
+    _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte), ("AceSize", ctypes.c_ushort)]
+
+
+class _AclSize(ctypes.Structure):
+    _fields_ = [
+        ("AceCount", ctypes.c_uint32),
+        ("AclBytesInUse", ctypes.c_uint32),
+        ("AclBytesFree", ctypes.c_uint32),
+    ]
+
+
+def _advapi():  # type: ignore[no-untyped-def]
+    return ctypes.WinDLL("advapi32", use_last_error=True)
+
+
+def _kernel32():  # type: ignore[no-untyped-def]
+    return ctypes.WinDLL("kernel32", use_last_error=True)
+
+
+def _sid_text(sid: int) -> str:
+    """A SID as its string form, so it can be compared without EqualSid."""
+    out = ctypes.c_wchar_p()
+    if not _advapi().ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(out)):
+        raise OSError(ctypes.get_last_error(), "ConvertSidToStringSidW failed")
+    try:
+        return out.value or ""
+    finally:
+        _kernel32().LocalFree(out)
+
+
+def _this_user_sid() -> str:
+    """The SID of the account this process runs as."""
+    advapi, kernel32 = _advapi(), _kernel32()
+    token = ctypes.c_void_p()
+    if not advapi.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+        raise OSError(ctypes.get_last_error(), "OpenProcessToken failed")
+    try:
+        size = ctypes.c_uint32(0)
+        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser
+        buf = ctypes.create_string_buffer(size.value)
+        if not advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)):
+            raise OSError(ctypes.get_last_error(), "GetTokenInformation failed")
+        return _sid_text(ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0] or 0)
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def _acl_trusted(name: str) -> bool:
+    """True when only this user, SYSTEM, Administrators or TrustedInstaller may
+    replace `name`. Raises OSError when the question cannot be answered."""
+    advapi, kernel32 = _advapi(), _kernel32()
+    owner = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    rc = advapi.GetNamedSecurityInfoW(
+        ctypes.c_wchar_p(name),
+        1,  # SE_FILE_OBJECT
+        0x00000001 | 0x00000004,  # OWNER | DACL
+        ctypes.byref(owner),
+        None,
+        ctypes.byref(dacl),
+        None,
+        ctypes.byref(descriptor),
+    )
+    if rc != 0:
+        raise OSError(rc, f"GetNamedSecurityInfo failed for {name}")
+    try:
+        allowed = _WIN_ALLOWED_SIDS | {_this_user_sid()}
+        if not owner.value or _sid_text(owner.value) not in allowed:
+            return False
+        if not dacl.value:
+            return False  # a NULL DACL grants everyone everything
+        size = _AclSize()
+        if not advapi.GetAclInformation(dacl, ctypes.byref(size), ctypes.sizeof(size), 2):
+            raise OSError(ctypes.get_last_error(), "GetAclInformation failed")
+        for index in range(size.AceCount):
+            ace = ctypes.c_void_p()
+            if not advapi.GetAce(dacl, index, ctypes.byref(ace)):
+                raise OSError(ctypes.get_last_error(), "GetAce failed")
+            header = ctypes.cast(ace, ctypes.POINTER(_AceHeader)).contents
+            if header.AceType in (_WIN_ACE_DENIED,):
+                continue
+            if header.AceType == _WIN_ACE_ALLOWED_OBJECT:
+                return False  # an object entry we cannot read: refuse rather than guess
+            if header.AceType != _WIN_ACE_ALLOWED:
+                continue
+            base = ace.value
+            mask = ctypes.c_uint32.from_address(base + 4).value
+            if not mask & _WIN_WRITE_RIGHTS:
+                continue
+            if _sid_text(base + 8) not in allowed:
+                return False
+        return True
+    finally:
+        if descriptor.value:
+            kernel32.LocalFree(descriptor)
+
+
+def _windows_safe_owner(path: Path) -> bool:
+    try:
+        return _acl_trusted(str(path))
+    except OSError:
+        return False  # a question we could not answer is a no
+
+
 def _safe_owner(path: Path) -> bool:
-    """Owned by root or this user, and not writable by others or by a group that
-    is not wheel/admin."""
+    """Whether only root, an admin or this user can replace `path`.
+
+    POSIX reads uid, gid and the mode bits; Windows reads the owner and the DACL.
+    """
+    if sys.platform == "win32":
+        return _windows_safe_owner(path)
     if ownership_issue():
         return False
     try:
