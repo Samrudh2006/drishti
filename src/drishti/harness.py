@@ -18,7 +18,7 @@ import struct
 import time
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Any, Iterable
+from typing import Any, Iterable, cast
 
 from PIL import Image
 
@@ -140,7 +140,7 @@ class Harness:
             message = await self._ws.recv()
             if isinstance(message, bytes):
                 continue
-            return json.loads(message)
+            return cast("dict[str, Any]", json.loads(message))
 
     async def pump(self, *, seconds: float, stop_when: Any = None) -> HarnessResult:
         """Read events until the condition holds or the time is up."""

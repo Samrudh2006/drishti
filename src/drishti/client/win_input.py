@@ -1,0 +1,149 @@
+"""SendInput: the drive path.
+
+Structures are defined exactly, because a wrong size here is silently ignored by
+Windows rather than raising. `to_absolute` is imported from `drishti.geometry`
+so the arithmetic is the same one the tests pin.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from typing import Any
+import sys
+import time
+from ctypes import wintypes
+
+IS_WIN = sys.platform == "win32"
+
+
+def _windll() -> Any:
+    """ctypes.windll behind a typed shim, so this imports off Windows."""
+    from ctypes import windll  # type: ignore[attr-defined]
+
+    return windll
+
+MOUSEEVENTF_MOVE = 0x0001
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_ABSOLUTE = 0x8000
+MOUSEEVENTF_VIRTUALDESK = 0x4000
+KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_void_p),
+    ]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_void_p),
+    ]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+
+class _INPUTunion(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("union", _INPUTunion)]
+
+
+INPUT_MOUSE = 0
+INPUT_KEYBOARD = 1
+
+
+def struct_sizes() -> dict[str, int]:
+    """What Windows requires: 40 bytes per INPUT on x64, 28 on x86."""
+    return {
+        "INPUT": ctypes.sizeof(INPUT),
+        "MOUSEINPUT": ctypes.sizeof(MOUSEINPUT),
+        "KEYBDINPUT": ctypes.sizeof(KEYBDINPUT),
+        "expected_INPUT": 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28,
+    }
+
+
+def _send(inputs: list[INPUT]) -> int:
+    if not IS_WIN:
+        raise OSError("SendInput is a Windows API")
+    user32 = _windll().user32
+    count = len(inputs)
+    array = (INPUT * count)(*inputs)
+    sent = int(user32.SendInput(count, array, ctypes.sizeof(INPUT)))
+    if sent != count:
+        raise OSError(f"SendInput injected {sent} of {count} events")
+    return sent
+
+
+def _mouse(flags: int, dx: int = 0, dy: int = 0, data: int = 0) -> INPUT:
+    item = INPUT(type=INPUT_MOUSE)
+    item.union.mi = MOUSEINPUT(dx, dy, data, flags, 0, None)
+    return item
+
+
+def _key(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
+    item = INPUT(type=INPUT_KEYBOARD)
+    item.union.ki = KEYBDINPUT(vk, scan, flags, 0, None)
+    return item
+
+
+def move(x: int, y: int, desktop: tuple[int, int, int, int]) -> int:
+    from drishti.geometry import to_absolute
+
+    vx, vy, vw, vh = desktop
+    dx, dy = to_absolute(x, y, vx, vy, vw, vh)
+    return _send([_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, dx, dy)])
+
+
+def click(x: int, y: int, desktop: tuple[int, int, int, int], button: str = "left", double: bool = False) -> int:
+    from drishti.geometry import to_absolute
+
+    vx, vy, vw, vh = desktop
+    dx, dy = to_absolute(x, y, vx, vy, vw, vh)
+    down = MOUSEEVENTF_LEFTDOWN if button == "left" else MOUSEEVENTF_RIGHTDOWN
+    up = MOUSEEVENTF_LEFTUP if button == "left" else MOUSEEVENTF_RIGHTUP
+    base = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK
+    events = [_mouse(base, dx, dy), _mouse(down), _mouse(up)]
+    if double:
+        events += [_mouse(down), _mouse(up)]
+    return _send(events)
+
+
+def scroll(clicks: int) -> int:
+    return _send([_mouse(MOUSEEVENTF_WHEEL, data=int(clicks * 120))])
+
+
+def type_text(text: str, per_char_s: float = 0.002) -> int:
+    from drishti.geometry import utf16_units
+
+    events: list[INPUT] = []
+    for unit in utf16_units(text):
+        events.append(_key(scan=unit, flags=KEYEVENTF_UNICODE))
+        events.append(_key(scan=unit, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
+    sent = _send(events)
+    if per_char_s:
+        time.sleep(min(0.5, per_char_s * len(text)))
+    return sent
+
+
+def press_keys(codes: list[int]) -> int:
+    events = [_key(vk=code) for code in codes] + [_key(vk=code, flags=KEYEVENTF_KEYUP) for code in reversed(codes)]
+    return _send(events)

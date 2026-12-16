@@ -151,7 +151,7 @@ def _resample(samples: np.ndarray, source: int, target: int) -> np.ndarray:
         return samples
     count = max(1, int(round(samples.size * float(target) / float(source))))
     positions = np.linspace(0, samples.size - 1, count)
-    return np.interp(positions, np.arange(samples.size), samples).astype(np.float32)
+    return np.asarray(np.interp(positions, np.arange(samples.size), samples), dtype=np.float32)
 
 
 # ----------------------------------------------------------------- speech out

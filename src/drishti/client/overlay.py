@@ -1,0 +1,102 @@
+"""The indicator window as a Windows overlay: click-through, and invisible to capture.
+
+Two problems this solves, and the second is the one that bites:
+
+1. Click-through: the strip must not swallow a click meant for the app under it,
+   and must never take focus, or the agent's own typing lands in the indicator.
+2. Capture exclusion: if the indicator is in the frame, the model sees its own
+   status text, and a model that reads "thinking" on screen can decide to act on
+   it. `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` keeps it out of every
+   capture path (BitBlt, DXGI and WGC all honour it).
+
+The style bits and the affinity constant are Windows API values. The idea of
+excluding the overlay from capture comes from cua's published delivery contract
+(credited in CREDITS); the code here is ours. The composition logic is pure so
+it can be tested anywhere.
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+from typing import Any
+
+IS_WIN = sys.platform == "win32"
+
+GWL_EXSTYLE = -20
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_NOACTIVATE = 0x08000000
+WS_EX_TOOLWINDOW = 0x00000080
+
+WDA_NONE = 0x00000000
+WDA_MONITOR = 0x00000001
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
+
+
+def _windll() -> Any:
+    """ctypes.windll behind a typed shim, so this imports off Windows."""
+    from ctypes import windll  # type: ignore[attr-defined]
+
+    return windll
+
+
+def overlay_style(current: int = 0) -> int:
+    """The extended style an indicator window needs, on top of what it has."""
+    return current | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+
+
+def has_overlay_style(style: int) -> bool:
+    required = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    return (style & required) == required
+
+
+@dataclass(frozen=True)
+class Applied:
+    hwnd: int
+    style: int
+    excluded: bool
+
+    @property
+    def click_through(self) -> bool:
+        return has_overlay_style(self.style)
+
+    @property
+    def ok(self) -> bool:
+        return self.click_through and self.excluded
+
+
+def apply(hwnd: int, *, exclude: bool = True) -> Applied:  # pragma: no cover - Windows API
+    """Make `hwnd` click-through, no-activate, out of the taskbar, and uncapturable."""
+    if not IS_WIN:
+        raise OSError("window styles are a Windows API")
+    if not hwnd:
+        raise ValueError("apply() needs a window handle")
+    user32 = _windll().user32
+    current = int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE))
+    style = overlay_style(current)
+    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
+    excluded = False
+    if exclude:
+        excluded = bool(user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE))
+    return Applied(hwnd=hwnd, style=int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE)), excluded=excluded)
+
+
+def top_level(hwnd: int) -> int:  # pragma: no cover - Windows API
+    """Tk gives a child handle; the styles belong on the top-level window."""
+    if not IS_WIN:
+        raise OSError("window handles are a Windows API")
+    parent = int(_windll().user32.GetParent(hwnd))
+    return parent or hwnd
+
+
+def prepare_tk_window(root: Any, *, exclude: bool = True) -> Applied | None:
+    """Call after the Tk window exists. Returns None when it could not be applied."""
+    if not IS_WIN:
+        return None
+    try:
+        root.update_idletasks()
+        hwnd = top_level(int(root.winfo_id()))
+        return apply(hwnd, exclude=exclude)
+    except Exception:
+        return None

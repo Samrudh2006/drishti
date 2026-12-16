@@ -98,7 +98,7 @@ local-stt = [
 ]
 # coverage: the CI gate's coverage floor (make ci-python); no dependencies of its own.
 dev = ["pytest==9.2.0", "iniconfig==2.3.1", "packaging==26.4", "pluggy==1.7.0", "pygments==2.21.0",
-       "coverage==7.18.0"]
+       "coverage==7.18.0", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.11", "pyinstaller>=6.6"]
 
 [project.scripts]
 drishti = "drishti.cli:main"
@@ -149,3 +149,7 @@ data_file = ".scratch/coverage/.coverage"
 precision = 2
 show_missing = false
 skip_covered = true
+
+[[tool.mypy.overrides]]
+module = ["faster_whisper.*", "pptx.*", "docx.*", "freefall.*"]
+ignore_missing_imports = true

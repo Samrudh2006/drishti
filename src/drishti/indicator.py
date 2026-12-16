@@ -14,7 +14,7 @@ from __future__ import annotations
 import sys
 import time
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Any, Callable
 
 STATES = ("idle", "listening", "thinking", "acting", "stopped", "error")
 
@@ -123,9 +123,9 @@ class TkIndicator:
         self.width = width
         self.height = height
         self.corner = corner
-        self._root = None
-        self._label = None
-        self._frame = None
+        self._root: Any = None
+        self._label: Any = None
+        self._frame: Any = None
 
     def available(self) -> bool:
         try:
@@ -136,7 +136,7 @@ class TkIndicator:
             return False
         return True
 
-    def open(self) -> bool:
+    def open(self) -> bool:  # pragma: no cover - needs a display
         if not self.available():
             return False
         import tkinter as tk
@@ -158,16 +158,24 @@ class TkIndicator:
         label = tk.Label(frame, text="ready", fg="#f2f4f7", bg="#3a3f47", font=("Segoe UI", 11))
         label.pack(expand=True)
         self._root, self._frame, self._label = root, frame, label
+        # Windows: click-through, never focus, and out of every capture path, so
+        # the model never sees its own status text in the frame.
+        try:
+            from .client.overlay import prepare_tk_window
+
+            prepare_tk_window(root)
+        except Exception:
+            pass
         return True
 
-    def show(self, state: IndicatorState) -> None:
+    def show(self, state: IndicatorState) -> None:  # pragma: no cover - needs a display
         if self._root is None:
             return
         self._label.config(text=state.label, bg=state.color)
         self._frame.config(bg=state.color)
         self._root.update_idletasks()
 
-    def close(self) -> None:
+    def close(self) -> None:  # pragma: no cover - needs a display
         if self._root is not None:
             self._root.destroy()
             self._root = None

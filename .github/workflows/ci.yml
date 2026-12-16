@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: ruff
+        run: ruff check src/drishti tests
+      - name: mypy strict (our package only)
+        run: mypy --strict src/drishti
+      - name: pytest with coverage floor
+        run: pytest --cov=drishti --cov-report=term --cov-fail-under=80
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: pytest (the windows-marked tests run here and only here)
+        run: pytest -q
+      - name: the client pieces that need a real desktop
+        run: pytest -q -m windows -v
+
+  package:
+    runs-on: windows-latest
+    needs: [linux, windows]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: build the brain
+        run: pyinstaller packaging/drishti.spec
+      - name: smoke test the frozen build
+        run: dist/drishti/drishti.exe doctor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drishti-windows
+          path: dist/drishti/

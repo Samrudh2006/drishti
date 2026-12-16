@@ -9,9 +9,9 @@ of what happened to each.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from .tasks import MAX_TASKS, split_tasks
 
@@ -57,7 +57,7 @@ class Scheduler:
         return self.store.active()
 
     def queued(self) -> list[Any]:
-        return self.store.list("queued")
+        return cast("list[Any]", self.store.list("queued"))
 
     def total(self) -> int:
         return len(self.store.list())
@@ -119,4 +119,4 @@ class Scheduler:
         return results
 
     def summary(self) -> str:
-        return self.store.summary()
+        return str(self.store.summary())

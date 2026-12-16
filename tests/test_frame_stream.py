@@ -11,7 +11,6 @@ import asyncio
 import time
 from io import BytesIO
 
-import pytest
 from PIL import Image
 
 from freefall.capture.ring import FrameRing

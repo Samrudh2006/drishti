@@ -7,12 +7,12 @@ import asyncio
 import json
 import shutil
 import sys
-from pathlib import Path
+from typing import Any
 
 from . import APP_NAME, __version__
-from .config import config_dir, ensure_config_dir
+from .config import ensure_config_dir
 from .deliver import build, route
-from .free_models import FREE_VISION_MODELS, config_block, pick
+from .free_models import FREE_VISION_MODELS, config_block
 from .tasks import TaskOutcome, split_tasks, summarize
 
 
@@ -26,7 +26,7 @@ def _cmd_make(args: argparse.Namespace) -> int:
     return 0
 
 
-def _screen_runner(instruction: str) -> dict:
+def _screen_runner(instruction: str) -> dict[str, Any]:
     """Hand one goal to the vendored engine's task runner when it is available."""
     try:
         from freefall.tasks.routines import run_task  # type: ignore
@@ -63,7 +63,7 @@ def _cmd_do(args: argparse.Namespace) -> int:
     except Exception:
         store = TaskStore(":memory:")
 
-    def run_one(goal: str) -> dict:
+    def run_one(goal: str) -> dict[str, Any]:
         if route(goal) == "artifact":
             try:
                 artifact = build(goal, args.out)
@@ -143,9 +143,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     async def main() -> None:
         cfg = Config(provider=args.provider, decider=args.decider, data_dir=str(ensure_config_dir()))
-        hub = Hub(cfg)
+        hub = Hub(cfg)  # type: ignore[no-untyped-call]
         async with serve(hub.websocket, "127.0.0.1", args.port, max_size=8 << 20, origins=[None]) as server:
-            port = server.sockets[0].getsockname()[1]
+            port = list(server.sockets)[0].getsockname()[1]
             print(f"{APP_NAME} brain listening on ws://127.0.0.1:{port}/v1/session", flush=True)
             print("start the client with: freefall-windows --brain ws://127.0.0.1:%d/v1/session" % port)
             await asyncio.get_running_loop().run_in_executor(None, sys.stdin.read)

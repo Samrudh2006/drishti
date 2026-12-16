@@ -78,8 +78,9 @@ def detect_kind(instruction: str) -> str | None:
         for word in words:
             if re.search(r"\b%s\b" % re.escape(word), text):
                 return kind
-    if re.search(r"\.(pptx|docx|png|gif|mp4|md|csv)\b", text):
-        return re.search(r"\.(pptx|docx|png|gif|mp4|md|csv)\b", text).group(1)
+    suffix = re.search(r"\.(pptx|docx|png|gif|mp4|md|csv)\b", text)
+    if suffix is not None:
+        return suffix.group(1)
     return None
 
 
@@ -214,6 +215,9 @@ def _poster(title: str, sections: Sequence[tuple[str, Sequence[str]]], size: tup
     width, height = size
     image = Image.new("RGB", size, (18, 20, 24))
     draw = ImageDraw.Draw(image)
+    big: Any
+    mid: Any
+    small: Any
     try:
         big = ImageFont.truetype("DejaVuSans-Bold.ttf", 78)
         mid = ImageFont.truetype("DejaVuSans.ttf", 34)
