@@ -64,10 +64,18 @@ WINDOW_WORDS = (
 )
 
 
+_WINDOW = re.compile(r"\b(?:" + "|".join(WINDOW_WORDS) + r")\b", re.IGNORECASE)
+
+
 def names_a_window(task: str) -> bool:
-    """Whether the request names a window, so the screen answers it and not a file."""
+    """Whether the request names a window, so the screen answers it and not a file.
+
+    Whole words, not substrings: "a report on knowledge work" is not a request for
+    Word, "an excellent summary" is not Excel, and "a docx about password hygiene"
+    is not Word either. Matching inside words sent all three to the screen.
+    """
     text = " ".join((task or "").lower().split())
-    if any(word in text for word in WINDOW_WORDS):
+    if _WINDOW.search(text):
         return True
     return re.search(r"\binto\s+(?:the\s+)?[a-z0-9]", text) is not None
 
