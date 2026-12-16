@@ -585,7 +585,7 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
 def agent_accounts_check(detect=None) -> list[str]:
     """`codex login status`, `claude auth status` and `agy login --status`, at
     once, each with a deadline; categories only, no credential file opened."""
-    from . import accounts
+    from drishti import accounts
 
     return accounts.summary((detect or accounts.detect)())
 

@@ -1,4 +1,4 @@
-"""Agent CLIs signed in on this computer ("Signed in on this Mac").
+"""Agent CLIs signed in on this computer ("Signed in on this PC").
 
 Runs each CLI's own status command, all at once, each with its own
 deadline: `codex login status`, `claude auth status`, `agy login --status`.
@@ -8,15 +8,14 @@ Same boundary as the ChatGPT plan provider (providers/chatgpt.py):
   (never empty, relative or current-folder entries), and run only if
   `trusted_executable` passes, with a trimmed environment (no API keys) and the
   home folder as working folder.
-- Freefall never reads, copies or opens another tool's credential files or
+- Drishti never reads, copies or opens another tool's credential files or
   tokens; the CLI keeps its own state. The output is reduced to a category and
   dropped (it can hold an email address or a masked key).
 
 Only a ChatGPT sign-in can be used as a model today (`chatgpt:`). Anthropic's
 terms do not let other apps route requests through a Claude Free, Pro, Max or
 Ultra plan, so a signed-in Claude Code leads to an Anthropic API key instead.
-There is no Antigravity route yet. Kept in step with
-app/Sources/FreefallCore/AgentAccounts.swift.
+There is no Antigravity route yet.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 from drishti.engine.provider import chatgpt
 
@@ -80,7 +79,7 @@ class AgentCLI:
     binary: str
     args: tuple[str, ...]
     account: str  # what the account is called
-    route: str  # what using it means in Freefall
+    route: str  # what using it means in Drishti
     classify: Callable[[int, str], str]
 
 
@@ -111,11 +110,11 @@ def find(cli: AgentCLI, env: dict[str, str] | None = None, home: Path | None = N
     """Absolute path to a trusted `cli.binary`, or None. Looks only; never installs."""
     if chatgpt.ownership_issue():
         return None
-    env = os.environ if env is None else env
+    environ: Mapping[str, str] = os.environ if env is None else env
     if cli.id == "codex":
-        return chatgpt.find_codex(None, env=env, home=home)
+        return chatgpt.find_codex(None, env=environ, home=home)
     seen: set[str] = set()
-    for folder in [*chatgpt._candidate_dirs(home or Path.home()), *chatgpt._path_dirs(env)]:
+    for folder in [*chatgpt._candidate_dirs(home or Path.home()), *chatgpt._path_dirs(environ)]:
         if folder in seen or not chatgpt._safe_owner(Path(folder)):
             continue
         seen.add(folder)
@@ -190,7 +189,7 @@ def detect(
 
 
 def summary(found: dict[str, str]) -> list[str]:
-    """Plain lines for `freefall doctor`: what is signed in and what Freefall does with it."""
+    """Plain lines for `drishti doctor`: what is signed in and what Drishti does with it."""
     words = {
         SIGNED_IN: "signed in",
         API_KEY_ONLY: "signed in with an API key",

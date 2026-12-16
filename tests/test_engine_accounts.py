@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-ACCOUNTS = os.environ.get("DRISHTI_ACCOUNTS_MODULE", "vendored.accounts")
+ACCOUNTS = os.environ.get("DRISHTI_ACCOUNTS_MODULE", "drishti.accounts")
 
 
 def accounts() -> Any:
