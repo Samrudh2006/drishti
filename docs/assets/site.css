@@ -49,7 +49,7 @@
   --dur-base: 220ms;
   --dur-slow: 520ms;
   --ink-brand: #151b2b;
-  --cream-brand: #fbfcfd;
+  --cream-brand: #fbfaf7;
   --marigold-brand: #e9a13b;
   --font-wordmark: "Quicksand", system-ui, sans-serif;
   --font-telugu: "Noto Sans Telugu", system-ui, sans-serif;
@@ -100,7 +100,7 @@
 :root {
   /* The three brand colours, from the brand sheet. Nothing else is a colour. */
   --ink: #151b2b;
-  --cream: #f7f9fb;
+  --cream: #faf7f1;
   --marigold: #e9a13b;
 
   /* The ink ramp: ink at nine lightnesses, for surfaces and text weights. */
@@ -118,7 +118,7 @@
   --cream-400: #d5dbe3;
   --cream-300: #e3e8ee;
   --cream-200: #eef1f5;
-  --cream-100: #f7f9fb;
+  --cream-100: #faf7f1;
   --cream-50: #ffffff;
 
   /* Two derived accents, both the marigold hue, darkened and lifted so text
@@ -2411,7 +2411,7 @@ html.js [data-reveal].is-in {
   --on-field: #f4f6f9;
   --on-field-muted: rgba(247, 249, 251, 0.76);
   --on-field-faint: rgba(247, 249, 251, 0.87);
-  --card: #fbfcfd;
+  --card: #fffdfa;
   --card-ink: #151b2b;
   --card-body: #3c4454;
   --card-faint: #5a6272;
@@ -2458,22 +2458,23 @@ html.js [data-reveal].is-in {
 /* the one line that states the repository is private: the whole of that claim
    lives here, so it is one line to replace when the repository opens */
 .built__gate {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+  position: relative;
   margin: calc(var(--rhythm) * -3) 0 calc(var(--rhythm) * 3);
+  padding-left: 17px;
   font: 500 15px/1.5 var(--sans);
   color: var(--on-field);
+  overflow-wrap: break-word;
 }
 
 .built__gate::before {
   content: "";
-  flex: none;
+  position: absolute;
+  left: 0;
+  top: calc(0.75em - 3.5px);
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
-  transform: translateY(-1px);
 }
 
 /* grain, so the field is a surface and not a smooth ramp */
@@ -2510,6 +2511,7 @@ html.js [data-reveal].is-in {
   color: var(--on-field);
   background: rgba(255, 255, 255, 0.09);
   padding: 2px 5px;
+  margin-inline: -5px;
   border-radius: 3px;
 }
 
@@ -2524,38 +2526,6 @@ html.js [data-reveal].is-in {
   background: var(--card);
   color: var(--card-ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), var(--shadow-card);
-}
-
-.repo__chrome {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  background: #e9edf2;
-  border-bottom: 1px solid rgba(21, 27, 43, 0.12);
-}
-
-.repo__dots { display: flex; gap: 6px; }
-.repo__dots i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: rgba(21, 27, 43, 0.22);
-}
-
-.repo__url {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 10px;
-  text-align: center;
-  font: 500 12px/1 var(--sans);
-  color: var(--card-faint);
-  background: rgba(255, 255, 255, 0.62);
-  border: 1px solid rgba(21, 27, 43, 0.1);
-  border-radius: 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .repo__body { padding: clamp(18px, 2.4vw, 26px); }
@@ -2575,9 +2545,22 @@ html.js [data-reveal].is-in {
   align-items: baseline;
   gap: 5px;
   font-size: 17px;
+  font-weight: 400;
   letter-spacing: -0.012em;
   color: var(--card-ink);
 }
+
+.repo__name-link {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.repo__name-link:hover,
+.repo__name-link:focus-visible { border-bottom-color: currentColor; }
 
 .repo__name b { font-weight: 600; }
 .repo__slash { color: var(--card-faint); }
@@ -2665,6 +2648,7 @@ html.js [data-reveal].is-in {
   color: var(--card-ink);
   background: rgba(21, 27, 43, 0.07);
   padding: 2px 4px;
+  margin-inline: -4px;
   border-radius: 3px;
 }
 
@@ -2909,7 +2893,7 @@ html.js [data-reveal].is-in {
     --on-field: #151b2b;
     --on-field-muted: rgba(21, 27, 43, 0.76);
     --on-field-faint: rgba(21, 27, 43, 0.66);
-    --card: #ffffff;
+    --card: #fffdfa;
     --card-body: #3c4454;
     --card-faint: #5a6272;
   }
@@ -2960,8 +2944,6 @@ html.js [data-reveal].is-in {
       0 18px 34px -20px rgba(21, 27, 43, 0.28),
       0 44px 80px -40px rgba(21, 27, 43, 0.32);
   }
-
-  .repo__chrome { background: #eef1f5; }
 
   .scene {
     background: #f2f4f7;
@@ -3064,6 +3046,7 @@ h1, h2, h3,
 .repo__credits code {
   font: 400 0.9em/1 var(--mono);
   padding: 2px 5px;
+  margin-inline: -5px;
   border-radius: 3px;
 }
 
@@ -3490,7 +3473,7 @@ span.repo__open {
 
 .statrow__row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(14px, 2.2vw, 34px);
 }
 
@@ -3531,12 +3514,13 @@ span.repo__open {
 
 /* ---------- the dark passage: what the machine prints ---------- */
 .section--dark {
-  --fg: #eef1f7;
-  --fg-muted: #a7b0c0;
-  --fg-faint: #7d8798;
-  --line: rgba(233, 237, 245, 0.14);
-  --line-strong: rgba(233, 237, 245, 0.3);
-  background: #12151e;
+  --fg: var(--paper);
+  --fg-muted: #c9c5bb;
+  --fg-faint: #a8a49a;
+  --line: rgba(251, 250, 247, 0.18);
+  --line-strong: rgba(251, 250, 247, 0.34);
+  --accent-text: var(--marigold-text-dark);
+  background: var(--indigo);
   color: var(--fg);
   border-top: 0;
 }
@@ -3647,11 +3631,9 @@ span.repo__open {
 
 .limits__h:first-of-type { margin-top: 0; }
 
-.limits__coda { margin-top: clamp(30px, 3.6vw, 46px); }
-
-.limits--coda { border-top: 1px solid var(--line-strong); }
-
-.limits--coda > div:first-child { padding-top: var(--s-5); }
+/* every row of the band shares one rhythm: the coda is the last two rows of
+   the same list, not a block set apart, so it carries no extra gap and no
+   second hairline */
 
 /* the inline commands in the last install step */
 .steps p code { font-size: 0.94em; }
@@ -4066,338 +4048,539 @@ span.repo__open {
   .notes { grid-template-columns: 1fr; }
 }
 
+
 /* ==========================================================================
-   SUNSET THEME
-   The page ground is the sky in the order of the photograph: indigo at the
-   top, purple through the middle, and the horizon at the end of the page
-   where the footer sits. Every band carries one slice of it, so the sky is
-   continuous whatever the content height is. Accents, rules, chips, focus
-   rings and charts are re-derived from the same palette; nothing blue is
-   left. The horizon bands switch their text tokens to ink, because cream on
-   peach fails and ink on peach does not.
+   THE SYSTEM, MEASURED FROM THE DESIGN FILE, IN DRISHTI'S COLOURS
+   The file is a measurement of another product: its type scale and tracking,
+   its spacing steps, its radii, its shadow shapes and its motion. None of its
+   colours are here. The page is warm end to end and carries no blue at all:
+   the captures are Windows screenshots, so their wallpaper is the only blue
+   the page shows, and a pale blue ground would put the page back in another
+   product's family. Six surfaces, one per band, so the masthead, every section
+   and the footer each sit on their own ground and the page still reads as one
+   thing: paper #fbfaf7, sand #f1ece1, clay #f4ded4, peach #f6e3d5, indigo
+   #151747, ink #151b2b and near black #0d1117, with marigold #e9a13b on the CTA
+   band alone. Clay is the boundaries band only: it is one step warmer and
+   deeper than sand, so the longest reading stretch of the page changes hue at
+   its boundary instead of running two sand bands together.
+
+   Marigold is a fill, a mark and an accent. It never carries text on paper:
+   #e9a13b on paper is 2.1:1, so where the page needs an accent-coloured line
+   of type it uses #6f4209 (6.9:1 on peach) and ink on the marigold band
+   (7.9:1). That is the one place the file's accent rule loses to contrast.
    ========================================================================== */
 
+/* ---------- one token set, no second theme ---------- */
 :root {
-  /* --- the palette, taken from the sky --- */
-  --sky-950: #100e33;
-  --sky-900: #151747;
-  --sky-850: #1a1a4e;
-  --sky-800: #25225a;
-  --sky-750: #2a2665;
-  --sky-700: #2e296b;
-  --sky-650: #382b6e;
-  --sky-600: #422f6b;
-  --sky-550: #4e3577;
-  --sky-500: #5a3b7e;
-  --sky-450: #634083;
-  --sky-400: #6c4584;
-  --rose-400: #9a506d;
-  --rose-300: #b26883;
-  --rose-200: #d9877c;
-  --peach-200: #eca788;
-  --peach-100: #f4a16b;
-  --peach-50: #fcebdd;
-  --night: #20122e;
+  /* the surfaces. The page is warm end to end and carries no blue: the captures
+     are Windows screenshots, so their wallpaper is the only blue on screen, and
+     a pale blue ground would put the page back in another product's family.
+     Six surfaces plus marigold, one per band, mapped below. */
+  --paper: #fbfaf7;      /* every reading section            */
+  --white: #ffffff;      /* the masthead bar, one step off paper */
+  --sand: #f1ece1;       /* platforms, compare, privacy      */
+  --clay: #f4ded4;       /* limits: the honest boundaries    */
+  --peach: #f6e3d5;      /* the four-states band              */
+  --indigo: #151747;     /* how it works, the dark passage    */
+  --band-ink: #151b2b;   /* the stat row and the install panel */
+  --near-black: #0d1117; /* the footer                        */
 
-  /* --- the ramps every component already reads --- */
-  --ink-950: #0e0b28;
-  --ink-900: #151747;
-  --ink-800: #241a33;
-  --ink-700: #25225a;
-  --ink-600: #2e296b;
-  --ink-500: #422f6b;
-  --ink-400: #6c4584;
-  --ink-300: #9a506d;
-  --ink-200: #b26883;
+  /* four text levels, built from the ink rather than from a blue-grey: each is
+     the ink stepped toward the paper, so the type stays warm. All four clear
+     4.5:1 on paper, on sand and on peach, so one set carries every light band. */
+  --t1: #151b2b;
+  --t2: #3f4048;
+  --t3: #4d4e55;
+  --t4: #5b5b62;
 
-  --cream-400: #d8c4d6;
-  --cream-300: #e8d8e6;
-  --cream-200: #f1e4ec;
-  --cream-100: #fbf3ee;
-  --cream-50: #fff8f2;
+  /* the bar inside a figure, so it inverts with the band it sits on */
+  --fig-track: rgba(21, 27, 43, 0.1);
+  --fig-track-line: rgba(21, 27, 43, 0.14);
+  --fig-ours: var(--ink-800);
+  --fig-theirs: rgba(21, 27, 43, 0.22);
 
-  --ink: #151747;
-  --cream: #fbf3ee;
-  --marigold: #f4a16b;
-  --marigold-text: #8a3a1c;
-  --marigold-text-dark: #f7c3a0;
-  --marigold-display: #f4a16b;
-  --teal-lift: #c9a7e0;
-  --teal: #c9a7e0;
-
-  /* --- surfaces: the sky itself, plus one flat panel for long copy --- */
-  --bg: transparent;
-  --sunk: rgba(16, 14, 51, 0.42);
+  --bg: var(--paper);
+  --fg: var(--t1);
+  --fg-muted: var(--t2);
+  --fg-faint: var(--t3);
+  --line: rgba(21, 27, 43, 0.12);
+  --line-strong: rgba(21, 27, 43, 0.24);
+  --bg-raised: #ffffff;
+  --sunk: rgba(21, 27, 43, 0.06);
   --bg-sunk: var(--sunk);
-  --bg-raised: rgba(251, 243, 238, 0.055);
-  --warm: rgba(236, 167, 136, 0.14);
-  --panel: rgba(16, 14, 51, 0.46);
-  --panel-line: rgba(251, 243, 238, 0.14);
+  --card: #fffdfa;
+  --card-ink: var(--t1);
+  --card-body: var(--t2);
+  --card-faint: var(--t3);
+  --on-field: var(--t1);
+  --on-field-muted: var(--t2);
+  --on-field-faint: var(--t3);
 
-  --fg: #fbf3ee;
-  --fg-muted: #e8d8e6;
-  --fg-faint: #d8c4d6;
-  --line: rgba(251, 243, 238, 0.16);
-  --line-strong: rgba(251, 243, 238, 0.32);
-  --accent: var(--peach-100);
-  --accent-text: #f7c3a0;
-  --accent-display: var(--peach-100);
-  --ok: var(--teal-lift);
-  --bad: #f5a3ae;
-  --on-ink: var(--night);
+  --accent: var(--marigold);
+  --accent-text: #6f4209;
+  --accent-display: #c2791b;
+  --ok: var(--teal);
+  --bad: #b23a28;
 
+  --code-bg: var(--ink-900);
+  --code-fg: var(--cream-100);
   --pill-bg: #101623;
   --pill-fg: var(--cream-100);
   --pill-line: rgba(247, 249, 251, 0.18);
   --on-pill-accent: var(--marigold);
-  --code-bg: #140f2b;
-  --code-fg: #f3e7f0;
 
-  --shadow: 0 40px 70px -40px rgba(16, 14, 51, 0.75);
-  --shadow-pill: 0 18px 34px -16px rgba(16, 14, 51, 0.8);
-  --shadow-card: 0 28px 60px -30px rgba(16, 14, 51, 0.72), 0 2px 6px rgba(16, 14, 51, 0.32);
+  --cta-bg: var(--marigold);
+  --cta-fg: var(--ink-800);
+  --cta-fg-2: #2a3142;
+  --cta-fg-3: #3a4356;
+  --cta-line: rgba(21, 27, 43, 0.35);
 
-  --ground-a: transparent;
-  --ground-mid: transparent;
-  --ground-b: transparent;
+  /* the status trio and the cool surface, at their daylight values, so a
+     reader whose system is dark still gets the light page */
+  --status-ok: #0e574f;
+  --status-wait: #8a5a14;
+  --status-no: #5a6272;
+  --cool-surface: var(--ink-900);
+  --cool-line: rgba(21, 27, 43, 0.2);
+  --warm: #f8f4ee;
 
-  --cool-surface: #1a1240;
-  --cool-surface-2: #120c30;
-  --cool-line: rgba(251, 243, 238, 0.26);
-  --sunk-line: rgba(251, 243, 238, 0.18);
-  --status-ok: var(--teal-lift);
-  --status-wait: #f2c48f;
-  --status-no: #d8c4d6;
-  --state-tick: var(--night);
+  /* shadows in the file's shapes, tinted with this page's ink rather than
+     another product's blue */
+  --shadow: 0 30px 60px -30px rgba(21, 27, 43, 0.35);
+  --shadow-pill: 0 18px 34px -18px rgba(12, 17, 25, 0.35);
+  --shadow-card:
+    0 30px 60px -30px rgba(21, 27, 43, 0.35),
+    0 4px 10px -6px rgba(21, 27, 43, 0.08);
+  --ring: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
 
-  --cta-bg: var(--peach-100);
-  --cta-fg: var(--night);
-  --cta-fg-2: #4a2b3a;
-  --cta-fg-3: #4a2b3a;
-  --cta-line: rgba(32, 18, 46, 0.35);
+  /* radii: pills for anything you press, 16px for anything you read on */
+  --r-xs: 6px;
+  --r-sm: 12px;
+  --r-md: 14px;
+  --r-lg: 16px;
+  --r-xl: 24px;
+  --r-full: 9999px;
+  --radius: var(--r-lg);
+
+  /* motion: the file's four durations, and nothing slower than 0.45s */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 0.15s;
+  --dur-base: 0.2s;
+  --dur-slow: 0.3s;
+
+  /* the file's small steps, beside the page's own 4/8/12/16/24/32/48/64 */
+  --s-2px: 2px;
+  --s-6px: 6px;
+  --s-10px: 10px;
+
+  /* type: the file's scale, on this page's two families */
+  --type-hero: clamp(44px, 5vw, 72px);
+  --type-hero-sm: clamp(38px, 11vw, 44px);
+  --type-h2: clamp(32px, 3.4vw, 48px);
+  --type-h3: 24px;
+  --type-lead: 18px;
+  --type-body: 16px;
+  --type-small: 14px;
+  --type-caption: 13px;
+
+  /* spacing: 120px sections, 96px page margin */
+  --pad-y: clamp(72px, 8.4vw, 120px);
+  --wrap: 1248px;
 }
 
 body {
-  background: var(--sky-900);
+  background: var(--paper);
   color: var(--fg);
+  font: 400 16px/1.55 var(--sans);
 }
 
-/* --- the sky, band by band, top of the photograph to the horizon --- */
-.hero        { background: linear-gradient(180deg, #151747 0%, #1a1a4e 100%); }
-.platforms   { background: linear-gradient(180deg, #1a1a4e 0%, #25225a 100%); }
-.statrow     { background: linear-gradient(180deg, #25225a 0%, #2a2665 100%); }
-#what        { background: linear-gradient(180deg, #2a2665 0%, #2e296b 100%); }
-#states      { background: linear-gradient(180deg, #2e296b 0%, #382b6e 100%); }
-#how         { background: linear-gradient(180deg, #382b6e 0%, #422f6b 100%); }
-#compare     { background: linear-gradient(180deg, #422f6b 0%, #4e3577 100%); }
-#limits      { background: linear-gradient(180deg, #4e3577 0%, #5a3b7e 100%); }
-.built       { background: linear-gradient(180deg, #5a3b7e 0%, #634083 100%); }
-#privacy     { background: linear-gradient(180deg, #634083 0%, #6c4584 100%); }
-.ctaband     { background: linear-gradient(180deg, #eca788 0%, #f4a16b 100%); }
-#install     { background: linear-gradient(180deg, #f4a16b 0%, #eca788 100%); }
-.foot        { background: linear-gradient(180deg, #eca788 0%, #d9877c 100%); }
+h1, h2, h3 { font-weight: 500; }
 
-/* The horizon bands: ink on peach. Overriding the tokens here carries into
-   every child, so a caption inside the footer gets the footer's text colours. */
-.ctaband,
-#install,
-.foot {
-  --fg: #20122e;
-  --fg-muted: #4a2b3a;
-  --fg-faint: #4a2b3a;
-  --line: rgba(32, 18, 46, 0.24);
-  --line-strong: rgba(32, 18, 46, 0.42);
-  --accent: #8a3a1c;
-  /* 12px step numbers on peach measured 3.75:1 at the old tone; this one
-     measures 5.9:1, so the panel keeps its colour and the type gets darker */
-  --accent-text: #5e2410;
-  --code-bg: rgba(32, 18, 46, 0.92);
-  --code-fg: #fbf3ee;
-  --bg-raised: rgba(255, 248, 242, 0.55);
-  --sunk: rgba(255, 248, 242, 0.4);
-  color: var(--fg);
+.hero h1 {
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  font-weight: 500;
 }
 
-/* A flat panel for anything that has to be read in long lines. The sky keeps
-   running behind it, but the paragraph sits on one steady value. */
+.sechead h2,
+h2 {
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+}
+
+h3 {
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+}
+
+.hero__lede,
+.sechead__lede {
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+}
+
+/* ---------- one surface per band, hard edges, no two neighbours alike ---------- */
+.masthead   { background: #ffffff; }
+.hero--stage{ background: var(--paper); }
+.platforms  { background: var(--sand); }
+.statrow    { background: var(--band-ink); }
+#what       { background: var(--peach); }
+#states     { background: var(--paper); }
+#how        { background: var(--indigo); }
+#compare    { background: var(--sand); }
+#limits     { background: var(--clay); }
+#built      { background: var(--paper); }
+#privacy    { background: var(--sand); }
+.ctaband    { background: var(--marigold); }
+#install    { background: var(--band-ink); }
+.foot       { background: var(--near-black); }
+
+/* the section step the page used to draw as a rule is the surface change now */
+.section { border-top: 0; }
 .section--sunk,
-.panel {
-  background: var(--panel);
-  border-top: 1px solid var(--panel-line);
-  border-bottom: 1px solid var(--panel-line);
-}
-
-/* ==========================================================================
-   SUNSET THEME, PASS 2
-   What the first pass left behind: the old dark-theme text tokens on #how,
-   the light "field" under #built, and the page-chrome buttons that still
-   read the product's own night. Re-derived here against the same sky.
-   ========================================================================== */
-
-/* --- #how: the band is plum now, so its text tokens come back to cream --- */
-.section--dark {
-  --fg: var(--cream-100);
-  --fg-muted: #ecd9e7;
-  --fg-faint: #dcc6d8;
-  --line: rgba(251, 243, 238, 0.15);
-  --line-strong: rgba(251, 243, 238, 0.3);
-  background: transparent;
-  color: var(--fg);
-}
-
-/* --- page chrome: the nav button and the skip link take the palette's
-   night, not the product pill's own surface --- */
-.btn,
-a.skip {
-  background: var(--night);
-  border-color: var(--night);
-  color: var(--cream-100);
-}
-
-.btn:hover { background: #2b1a3f; border-color: #2b1a3f; }
-
-.btn--hero,
-.btn--hero:hover {
-  background: var(--peach-100);
-  border-color: var(--peach-100);
-  color: #241a33;
-}
-
-.btn--hero svg { stroke: #241a33; }
-
-.btn--hero:hover { background: var(--peach-200); border-color: var(--peach-200); }
-
-/* --- #built: the section joins the sky; the repo card is the one flat panel,
-   because a repository page is a light surface and it has to be read --- */
-.built {
-  --on-field: var(--cream-100);
-  --on-field-muted: #ecd9e7;
-  --on-field-faint: #dcc6d8;
-  --card: #fdf7f4;
-  --card-ink: #2a1c33;
-  --card-body: #4d3a52;
-  --card-faint: #6d5771;
-  background: linear-gradient(180deg, #5a3b7e 0%, #634083 100%);
-}
-
+.panel,
+.proof { background: transparent; border-block: 0; }
+.section--install { background: var(--band-ink); padding-bottom: 0; }
 .built__field { display: none; }
 
-.built .label { color: #ecd9e7; }
-.built .label b { color: var(--peach-100); }
-.built h2 { color: var(--cream-100); }
-.built .sechead__lede { color: #ecd9e7; }
-.built .sechead__lede code {
-  color: var(--cream-100);
-  background: rgba(251, 243, 238, 0.12);
+/* the lower half of the ladder carries deeper paper, so its faint level steps
+   up to the muted value and its accent text darkens: #6f4209 clears 4.5:1 down
+   to --p6, #5c3607 clears it on every step below that */
+/* the stat row is the page's second dark passage: its numbers carry paper text,
+   and so does the figure inside it */
+.statrow {
+  --fg: var(--paper);
+  --fg-muted: #c9c5bb;
+  --fg-faint: #a8a49a;
+  --line: rgba(251, 250, 247, 0.18);
+  --line-strong: rgba(251, 250, 247, 0.34);
+  --accent: var(--marigold);
+  --accent-text: var(--marigold-text-dark);
+  --accent-display: var(--marigold);
+  --fig-track: rgba(251, 250, 247, 0.16);
+  --fig-track-line: rgba(251, 250, 247, 0.22);
+  --fig-ours: var(--paper);
+  --fig-theirs: rgba(251, 250, 247, 0.3);
+  --sunk: rgba(251, 250, 247, 0.07);
+  --bg-sunk: var(--sunk);
+  color: var(--fg);
 }
 
-.built__gate { color: #ecd9e7; }
-.built__gate b { color: var(--cream-100); }
-.credits { color: #dcc6d8; }
-.credits b { color: var(--cream-100); }
+.section--dark h2,
+.section--dark h3 { color: var(--fg); }
+.section--dark .sechead__lede { color: var(--fg-muted); }
+.section--dark a { color: var(--accent-text); }
 
-.repo {
-  background: var(--card);
-  color: var(--card-ink);
-  box-shadow:
-    inset 0 1px 0 #fffaf7,
-    0 2px 6px rgba(16, 14, 51, 0.3),
-    0 30px 60px -34px rgba(16, 14, 51, 0.85);
+/* ---------- the two ends of the ladder, where the text inverts ---------- */
+#install,
+.foot {
+  --fg: var(--cream-100);
+  --fg-muted: #c9d1dd;
+  --fg-faint: #a7b1c1;
+  --line: rgba(247, 249, 251, 0.16);
+  --line-strong: rgba(247, 249, 251, 0.3);
+  --accent: var(--marigold);
+  --accent-text: var(--marigold-text-dark);
+  --accent-display: var(--marigold);
+  --code-bg: #0d1320;
+  --code-fg: var(--cream-100);
+  --sunk: rgba(247, 249, 251, 0.07);
+  --bg-sunk: var(--sunk);
+  --bg-raised: rgba(247, 249, 251, 0.06);
+  color: var(--fg);
 }
 
-.repo__chrome {
-  background: #f2e3e6;
-  border-bottom: 1px solid rgba(42, 28, 51, 0.14);
+/* the marigold band carries ink, and its accent text is ink too */
+.ctaband,
+.cta {
+  --fg: var(--ink-800);
+  --fg-muted: #2a3142;
+  --fg-faint: #3a4356;
+  --line: rgba(21, 27, 43, 0.22);
+  --line-strong: rgba(21, 27, 43, 0.4);
+  --accent: var(--ink-800);
+  --accent-text: var(--ink-800);
+  --accent-display: var(--ink-800);
+  color: var(--fg);
 }
 
-.repo__dots i { background: #d9bfc9; }
-
-.repo__icon { color: #8b7490; }
-
-.repo__files { border-color: rgba(42, 28, 51, 0.12); }
-.repo__files li { border-top-color: rgba(42, 28, 51, 0.08); }
-
-.repo__topics li {
-  color: #6c4584;
-  background: rgba(108, 69, 132, 0.1);
+/* ---------- controls: pills, 40px, the file's two button roles ---------- */
+.btn,
+a.skip {
+  height: 40px;
+  padding: 0 16px;
+  gap: var(--s-6px);
+  border-radius: var(--r-full);
+  background: var(--ink-800);
+  border: 1px solid var(--ink-800);
+  color: var(--cream-brand);
+  font: 500 14px/1 var(--sans);
+  letter-spacing: 0;
 }
 
-.repo__lang b { color: var(--card-ink); }
-.repo__lang { color: var(--card-body); }
-
-/* the language bar's own colours stay the languages' own colours; only the
-   track behind them is re-derived */
-.fig__bar { background: rgba(32, 18, 46, 0.34); border-color: rgba(251, 243, 238, 0.14); }
-
-/* --- the seven phase marks are the pill's own output, so their colours stay
-   the product's; the tile behind them becomes a panel so they read --- */
-.drift__tile {
-  background: rgba(16, 14, 51, 0.4);
-  border-color: rgba(251, 243, 238, 0.14);
-  box-shadow: 0 20px 34px -26px rgba(16, 14, 51, 0.9), inset 0 1px 0 rgba(251, 243, 238, 0.08);
+.btn:hover,
+.btn:focus-visible {
+  background: var(--ink-600);
+  border-color: var(--ink-600);
+  color: var(--cream-brand);
 }
 
-.drift__tile b { color: var(--cream-100); }
-
-/* the card's own hairlines and tints are warm paper ink, not the old cool ink */
-.repo code,
-.built .sechead__lede code { background: rgba(42, 28, 51, 0.08); }
-.repo__url { border-color: rgba(42, 28, 51, 0.1); }
-.repo__pill { border-color: rgba(42, 28, 51, 0.22); }
-.repo__note { border-top-color: rgba(42, 28, 51, 0.14); }
-.repo__bar { background: rgba(42, 28, 51, 0.08); }
-
-/* ==========================================================================
-   OFFICIAL MARKS AND THE HEADER'S STAR
-   Every image below is the owner's own artwork, at its own proportions, in
-   its own colours, with clear space kept around it. Nothing is redrawn.
-   ========================================================================== */
-
-.mark { display: block; flex: 0 0 auto; }
-.mark--py { width: auto; }
-
-.nav__gh {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.btn--hero,
+.btn--nav {
+  background: var(--ink-800);
+  border-color: var(--ink-800);
+  color: var(--cream-brand);
 }
 
-.nav__gh .mark { width: 18px; height: 18px; }
+.btn--hero:hover,
+.btn--nav:hover {
+  background: var(--ink-600);
+  border-color: var(--ink-600);
+}
 
-.nav__gh-in { align-items: center; gap: 9px; }
-.nav.is-open .nav__gh-in { display: flex; }
-.nav__gh-in .mark { width: 18px; height: 18px; }
+/* the quiet partner: an outline pill, the file's second button */
+.btn--ghost,
+.hero__second {
+  background: transparent;
+  border: 1px solid var(--ink-800);
+  color: var(--ink-800);
+  border-radius: var(--r-full);
+  height: 40px;
+  padding: 0 16px;
+  font: 500 14px/1 var(--sans);
+}
+
+.btn--ghost:hover,
+.hero__second:hover {
+  background: rgba(21, 27, 43, 0.05);
+  color: var(--ink-800);
+}
+
+.btn--on-cta,
+.btn--on-cta:hover {
+  background: var(--ink-800);
+  border-color: var(--ink-800);
+  color: var(--cream-brand);
+  border-radius: var(--r-full);
+}
 
 .star {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 14px 9px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  font: 600 13.5px/1 var(--sans);
-  color: var(--fg);
-  text-decoration: none;
   white-space: nowrap;
-  transition: border-color var(--dur-fast) linear, background var(--dur-fast) linear;
+  height: 40px;
+  padding: 0 16px;
+  gap: var(--s-6px);
+  border: 1px solid var(--ink-800);
+  border-radius: var(--r-full);
+  font: 500 14px/1 var(--sans);
+  color: var(--ink-800);
+  background: transparent;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 .star:hover {
-  border-color: var(--accent);
-  background: rgba(251, 243, 238, 0.07);
+  border-color: var(--ink-800);
+  background: rgba(21, 27, 43, 0.05);
 }
 
 .star .mark { width: 16px; height: 16px; }
 
-/* the marks inside the runs-on strip */
-.platforms__item .mark { width: 17px; height: 17px; }
-.platforms__item .mark--py { width: auto; height: 21px; }
+/* ---------- the masthead is its own surface, white above paper ---------- */
+.masthead {
+  border-bottom: 1px solid var(--line);
+  transition: background var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
+}
 
-/* a product mark beside an install step's title */
+.masthead.is-stuck {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: saturate(150%) blur(12px);
+          backdrop-filter: saturate(150%) blur(12px);
+  border-bottom-color: var(--line);
+  box-shadow: 0 1px 0 rgba(21, 27, 43, 0.04), 0 10px 30px -24px rgba(21, 27, 43, 0.35);
+}
+
+/* the ink artwork, because the bar is light again */
+.masthead .brand__eye--on-light,
+.masthead .brand__word--on-light { display: block; }
+
+.masthead .brand__eye--on-dark,
+.masthead .brand__word--on-dark { display: none; }
+
+.nav__gh {
+  font: 500 14px/1 var(--sans);
+  color: var(--fg-muted);
+  padding: 8px 2px;
+}
+
+.nav__gh:hover { color: var(--fg); }
+
+/* ---------- the runs-on strip: a bar on the ladder ---------- */
+.platforms__row { row-gap: 8px; }
+.platforms__label { letter-spacing: 0; }
+
+/* ---------- the stat row: the numbers, paper on ink ---------- */
+.statrow { border-bottom: 0; }
+.stat b { color: var(--fg); letter-spacing: -0.045em; }
+.stat span { color: var(--fg-muted); }
+.statrow__note { color: var(--fg-faint); }
+.statrow__note a { color: var(--accent-text); text-decoration-color: rgba(240, 180, 92, 0.45); }
+
+.fig__bar {
+  background: var(--fig-track);
+  border-color: var(--fig-track-line);
+}
+
+.fig__seg--ours { background: var(--fig-ours); }
+.fig__seg--skip { background: var(--marigold); opacity: 1; }
+.fig__seg--theirs { background: var(--fig-theirs); }
+.fig__lab { color: var(--fg); }
+.fig__val { color: var(--fg-muted); }
+
+/* ---------- the four states: one panel, raised off the ladder ---------- */
+.bandlist {
+  margin: clamp(28px, 3.4vw, 44px) 0 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  box-shadow: var(--shadow-card), var(--ring);
+}
+
+.bandlist__rows { display: grid; }
+
+.bandlist__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: clamp(18px, 2.4vw, 36px);
+  align-items: center;
+  padding: clamp(18px, 2vw, 26px) clamp(18px, 2.2vw, 30px);
+  border-top: 1px solid var(--line);
+}
+
+.bandlist__row:first-child { border-top: 0; }
+
+/* the pill is the only object in the row: no window, no frame, no ground of
+   its own. The cell takes the plan pill's own aspect ratio, so it is exactly
+   as tall as the tallest render and the three short ones centre inside it. */
+.bandlist__shot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 840 / 288;
+}
+
+.bandlist__shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+}
+
+.bandlist__cap h3 {
+  font-family: var(--display);
+  font-size: clamp(17px, 1.5vw, 21px);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+  color: var(--t1);
+}
+
+.bandlist__cap p {
+  margin-top: 7px;
+  font-size: var(--type-small);
+  line-height: 1.55;
+  color: var(--t2);
+  max-width: 46ch;
+}
+
+.bandlist__cap .bandlist__note {
+  margin-top: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+
+.bandlist__foot {
+  padding: 14px clamp(18px, 2.2vw, 30px) 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--t3);
+}
+
+@media (max-width: 860px) {
+  .bandlist__row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+
+/* ---------- the seven marks: raised tiles ---------- */
+.drift__tile {
+  background: #fffdfa;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: 0 18px 34px -26px rgba(21, 27, 43, 0.35), var(--ring);
+}
+
+.drift__tile b { color: var(--t1); }
+.drift__tile span { color: var(--t3); }
+
+/* ---------- the repository: a paper card on the deepest paper step ---------- */
+.built { --card: #fffdfa; --card-ink: var(--t1); --card-body: var(--t2); --card-faint: var(--t3); }
+
+.repo {
+  background: var(--card);
+  color: var(--card-ink);
+  border-radius: var(--r-xl);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card), var(--ring);
+}
+
+.repo__icon { color: var(--t3); }
+.repo__files { border-color: var(--line); }
+.repo__files li { border-top-color: rgba(21, 27, 43, 0.08); }
+.repo__topics li { color: var(--t2); background: rgba(21, 27, 43, 0.06); }
+.repo__lang { color: var(--card-body); }
+.repo__lang b { color: var(--card-ink); }
+.repo code { background: rgba(21, 27, 43, 0.06); }
+.repo__pill { border-color: rgba(21, 27, 43, 0.22); }
+.repo__note { border-top-color: var(--line); }
+.repo__bar { background: rgba(21, 27, 43, 0.08); }
+
+/* the language bar's own colours stay the languages' own colours */
+.fig__bar { border-color: var(--line); }
+
+/* ---------- the captures: dark frames on paper, and their small type ---------- */
+.win__meta { color: #98a2b3; }
+.win figcaption { color: #9aa4b4; }
+
+/* ---------- the call to action: the one marigold surface ---------- */
+.cta { background: var(--cta-bg); }
+
+.cta h2 { color: var(--cta-fg); }
+.cta .label { color: var(--cta-fg-2); }
+.cta .label b { color: var(--cta-fg); }
+.cta__lede { color: var(--cta-fg-2); }
+
+.creditline--on-cta {
+  color: var(--cta-fg-2);
+  border-left: 2px solid var(--cta-line);
+}
+
+.creditline--on-cta code { background: rgba(21, 27, 43, 0.1); color: var(--cta-fg); }
+
+/* ---------- the install steps, on ink ---------- */
+.steps { border-top: 1px solid var(--line); }
+.steps > li { border-bottom: 1px solid var(--line); }
+.steps p { color: var(--fg-muted); }
+
 .steps h3 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-10px);
+  color: var(--fg);
 }
 
 .step__logo { flex: 0 0 auto; width: auto; height: 24px; }
@@ -4411,38 +4594,51 @@ a.skip {
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border-radius: 7px;
+  border-radius: var(--r-xs);
   background: var(--cream-50);
 }
 
 .step__panel img { display: block; width: auto; height: 21px; }
 
-/* every anchor lands clear of the bar, whatever the bar's height is */
+.cmd {
+  border-radius: var(--r-xs);
+  border-color: rgba(247, 249, 251, 0.14);
+}
+
+.note { border-radius: var(--r-sm); }
+
+/* ---------- the footer: the deepest step, cream on it ---------- */
+.foot a { color: var(--cream-100); text-decoration-color: rgba(247, 249, 251, 0.4); }
+.foot .brand { color: var(--cream-100); }
+.foot__tag { color: rgba(247, 249, 251, 0.82); }
+.foot .foot__h { color: rgba(247, 249, 251, 0.66); }
+.foot ul { color: rgba(247, 249, 251, 0.88); }
+.foot__legal { color: rgba(247, 249, 251, 0.74); border-top-color: rgba(247, 249, 251, 0.2); }
+.foot__legal .accent { color: var(--marigold); }
+
+/* ---------- the marks, and the anchors under the bar ---------- */
+.mark { display: block; flex: 0 0 auto; }
+.mark--py { width: auto; }
+
+.nav__gh { display: inline-flex; align-items: center; gap: 8px; }
+.nav__gh .mark { width: 18px; height: 18px; }
+.nav__gh-in { align-items: center; gap: 9px; }
+.nav.is-open .nav__gh-in { display: flex; }
+.nav__gh-in .mark { width: 18px; height: 18px; }
+
+.platforms__item .mark { width: 17px; height: 17px; }
+.platforms__item .mark--py { width: auto; height: 21px; }
+
 [id] { scroll-margin-top: calc(var(--head-h, 71px) + 16px); }
 
 @media (max-width: 760px) {
   .btn__long { display: none; }
-  .star { padding: 8px 11px; gap: 6px; }
+  .star { padding: 0 12px; gap: var(--s-6px); }
   .star__t { display: none; }
   .star .mark { width: 17px; height: 17px; }
   .step__logo { height: 21px; }
   .step__panel { width: 27px; height: 27px; }
   .step__panel img { height: 19px; }
-}
-
-/* The GitHub link sits in the nav row with the other items, so the bar has one
-   link per destination; the star pill is the bar's action. On a phone both fold
-   into the same drawer row they already use. */
-.nav__gh {
-  font: 500 14px/1 var(--sans);
-  color: var(--fg-muted);
-  text-decoration: none;
-  padding: 8px 2px;
-}
-
-.nav__gh:hover { color: var(--fg); }
-
-@media (max-width: 760px) {
   .nav__gh {
     padding: 14px 0;
     font-size: 16px;
@@ -4451,167 +4647,15 @@ a.skip {
   .nav__gh .mark { width: 19px; height: 19px; }
 }
 
-/* The page is the sky in both colour schemes now, so the bar always takes the
-   artwork drawn for a dark ground: the cream wordmark and the rose disc. The
-   footer sits on the horizon, which is light, so it keeps the ink wordmark. */
-.masthead .brand__eye--on-light,
-.masthead .brand__word--on-light { display: none; }
-
-.masthead .brand__eye--on-dark,
-.masthead .brand__word--on-dark { display: block; }
-
-/* The footer sits on the horizon, which is light. Its own rules were written
-   for a dark ground, so every value below is re-derived as ink on peach. */
-.foot a { color: #20122e; text-decoration-color: rgba(32, 18, 46, 0.42); }
-.foot .brand { color: #20122e; }
-.foot__tag { color: #3d2130; }
-.foot .foot__h { color: rgba(32, 18, 46, 0.78); }
-.foot ul { color: #2c1826; }
-.foot__legal { color: rgba(32, 18, 46, 0.8); border-top-color: rgba(32, 18, 46, 0.22); }
-.foot__legal .accent { color: #5e2410; }
-
-/* the bar's primary action takes the accent, so it reads as the way in rather
-   than as a dark hole in the bar */
-.btn--nav,
-.btn--nav:hover {
-  background: var(--peach-100);
-  border-color: var(--peach-100);
-  color: #20122e;
-}
-
-.btn--nav:hover { background: var(--peach-200); border-color: var(--peach-200); }
-
-/* The sky runs behind every band, so a hairline at each section edge is a seam
-   across a gradient rather than a divider between two surfaces. The bands
-   themselves are the division. */
-.section { border-top: 0; }
-.section--sunk { border-top: 1px solid var(--panel-line); border-bottom: 1px solid var(--panel-line); }
-
-/* ==========================================================================
-   THE FOUR STATES AS ONE PANEL
-   Four frames stacked read as four cards. One panel with four rows, a strip of
-   the same window beside each caption, reads as one screen in four moments.
-   ========================================================================== */
-
-.bandlist {
-  margin: clamp(28px, 3.4vw, 44px) 0 0;
-  background: var(--panel);
-  border: 1px solid var(--panel-line);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 30px 60px -40px rgba(16, 14, 51, 0.9);
-}
-
-.bandlist__rows { display: grid; }
-
-.bandlist__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: clamp(18px, 2.4vw, 36px);
-  align-items: center;
-  padding: clamp(16px, 1.9vw, 24px) clamp(16px, 2vw, 26px);
-  border-top: 1px solid var(--line);
-}
-
-.bandlist__row:first-child { border-top: 0; }
-
-/* One height for every strip, set by the panel rather than by whatever the
-   poster's own pixel size happens to be, so all four rows show the same
-   window region with the pill at the same offset from the bottom edge. */
-.bandlist__shot {
-  position: relative;
-  height: clamp(124px, 10.6vw, 152px);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--night);
-  box-shadow: 0 12px 24px -16px rgba(16, 14, 51, 0.8);
-}
-
-.bandlist__shot video {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center bottom;
-}
-
-.bandlist__cap h3 {
-  font-family: var(--display);
-  font-size: clamp(17px, 1.5vw, 21px);
-  font-weight: 600;
-  letter-spacing: -0.018em;
-  line-height: 1.25;
-  color: var(--cream-100);
-}
-
-.bandlist__cap p {
-  margin-top: 7px;
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: var(--fg-muted);
-  max-width: 46ch;
-}
-
-.bandlist__cap .bandlist__note {
-  margin-top: 9px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--fg-faint);
-}
-
-.bandlist__foot {
-  padding: 14px clamp(16px, 2vw, 26px) 16px;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--fg-faint);
-}
-
-@media (max-width: 860px) {
-  .bandlist__row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .bandlist__shot { height: 128px; }
-}
-
-/* The strip is a screen edge, not a window: the pill at twice its own pixels
-   with the window's status line under it as the only hint of the desktop. 900x438
-   at 2x, so the pill's own text stays readable at the panel's width. */
-.bandlist__row { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); }
-
-.bandlist__shot { height: auto; }
-
-.bandlist__shot video {
-  position: static;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 711 / 255;
-  object-fit: cover;
-  object-position: center bottom;
-}
-
-@media (max-width: 860px) {
-  .bandlist__row { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* The pill is the only object in the row: no window, no frame, no ground of
-   its own. The cell takes the plan pill's own aspect ratio, so it is exactly as
-   tall as the tallest render and the three short ones centre inside it. */
-.bandlist__shot {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 840 / 288;
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-
-.bandlist__shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 100%;
+/* ---------- motion: quick, and quiet when asked ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .drift__tile { animation: none !important; transform: none !important; }
 }

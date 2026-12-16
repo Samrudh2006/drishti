@@ -34,3 +34,9 @@ Windows
   obtained. The platform is named in text only. No mark is drawn for it.
 
 NOT APPLIED, and why: the Windows logo. See above.
+
+github-mark-ink.svg
+  The same official GitHub Invertocat path as github-mark-white.svg, in the
+  black GitHub's guidelines ask for on a light surface (#151b2b, this page's
+  ink, standing in for their black). The artwork is unmodified; only the fill
+  changed, because the masthead is white and a white mark is invisible on it.
