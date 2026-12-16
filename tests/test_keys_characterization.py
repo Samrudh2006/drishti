@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import importlib
 import os
-import sys
 
 import pytest
 
@@ -69,12 +68,19 @@ def test_a_key_that_is_not_a_key_is_none(written: str) -> None:
     assert keys.normalize_key(written) is None
 
 
-def test_on_windows_the_delete_key_is_forward_delete(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Backspace stays backspace; the key labelled Delete deletes forwards."""
-    monkeypatch.setattr(sys, "platform", "win32")
-    assert keys.normalize_key("delete") == "forwarddelete"
-    assert keys.normalize_key("backspace") == "delete"
-    monkeypatch.setattr(sys, "platform", "linux")
+def test_on_windows_the_delete_key_is_forward_delete() -> None:
+    """Backspace stays backspace; the key labelled Delete deletes forwards.
+
+    The platform asked is the client's, not the brain's: monkeypatching
+    sys.platform no longer moves this, because a Linux brain driving a Windows
+    client has to read "delete" the Windows way.
+    """
+    keys.declare_platform("windows")
+    try:
+        assert keys.normalize_key("delete") == "forwarddelete"
+        assert keys.normalize_key("backspace") == "delete"
+    finally:
+        keys.declare_platform(None)
     assert keys.normalize_key("delete") == "delete"
 
 

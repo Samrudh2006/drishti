@@ -14,8 +14,6 @@ round, and a plan written on one must mean the same thing on the other.
 
 from __future__ import annotations
 
-import sys
-
 # Canonical key name -> the platform's virtual key code.
 KEY_CODES: dict[str, int] = {
     'a': 0,
@@ -170,6 +168,27 @@ MODIFIER_FLAGS: dict[str, int] = {
 
 MODIFIERS = frozenset(MODIFIER_FLAGS)
 
+# The platform the client is on, declared once per session. None means nobody said,
+# and then the brain's own OS answers - which is the terminal case, no client
+# attached. It is never read from sys.platform here: a Linux brain driving a Windows
+# client has to read "delete" the Windows way, and sys.platform would say Linux.
+_DECLARED: str | None = None
+
+
+def declare_platform(name: str | None) -> None:
+    """Say which platform the client is on, before any plan is read as keys."""
+    global _DECLARED
+    _DECLARED = (name or "").strip().lower() or None
+
+
+def platform_now() -> str:
+    """The platform the plan's keys must mean: the client's, not the brain's."""
+    if _DECLARED is not None:
+        return _DECLARED
+    from drishti.engine.context import client_platform
+
+    return client_platform(None)
+
 
 def normalize_key(name: str) -> str | None:
     """The canonical name of a key, or None when it is not a key we can press."""
@@ -181,7 +200,7 @@ def normalize_key(name: str) -> str | None:
     # Windows has one key that deletes forwards and one that rubs out backwards;
     # the platform's "delete" is the forward one, and the grammar keeps both names
     # stable across platforms so a plan means the same thing wherever it runs.
-    if sys.platform == "win32" and key == "delete":
+    if platform_now() == "windows" and key == "delete":
         return "forwarddelete"
     key = ALIASES.get(key, key)
     return key if key in KEY_CODES else None

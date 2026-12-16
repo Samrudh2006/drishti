@@ -274,8 +274,14 @@ class OurBrain:
         a picture and nothing about the screen.
         """
         from . import context as context_module
+        from . import keys as keys_module
         from drishti.engine.types import Frame as VendoredFrame
 
+        # The key grammar reads the client's OS too: "delete" is a forward delete on
+        # Windows and a rub-out on macOS, and the brain's own OS is the wrong answer
+        # when the client is somewhere else. Declared here, once, from the same
+        # function the prompt uses.
+        keys_module.declare_platform(context_module.client_platform(self.config))
         space = self._space()
         elements = self._element_lines(frame, space)
         # What the session gathered (client state, memory, history), in the order it
