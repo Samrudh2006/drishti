@@ -274,3 +274,15 @@ def test_naming_a_window_explicitly_is_enough_on_its_own(tmp_path: Path) -> None
     """"into Notepad" with nothing in front still goes to the screen: the words named it."""
     brain = brain_for(tmp_path, NoClient())
     assert asyncio.run(brain.direct_artifact("type hello into Notepad")) is None
+
+
+def test_the_brain_accepts_what_the_session_appends_when_a_client_reports_its_state(tmp_path: Path) -> None:
+    """The session adds client state, memory and history to `hints` on every brain it builds.
+
+    A client that reports which app is in front made every task fail with an
+    AttributeError, because this brain had no such list.
+    """
+    brain = brain_for(tmp_path, NoClient())
+    brain.hints.append("Client state (untrusted): {}")
+    brain.private_hints.append("memory")
+    assert brain.hints == ["Client state (untrusted): {}"] and brain.private_hints == ["memory"]
