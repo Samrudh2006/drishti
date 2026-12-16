@@ -51,12 +51,22 @@ def test_the_brain_listens_with_stdin_at_end_of_file(tmp_path: Path) -> None:
         port = port_from(log, time.monotonic() + 45.0)
         assert port is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
         assert proc.poll() is None, "the brain exited instead of serving"
-        with socket.create_connection(("127.0.0.1", port), timeout=5.0):
-            pass
+        with socket.create_connection(("127.0.0.1", port), timeout=5.0) as probe:
+            # A bare port probe is how a client asks "is anything there?". The
+            # server closes it once it has decided the peer is not a client, so
+            # reading to end of file is that decision already made: anything the
+            # handshake logged is in the log before this point, and nothing can
+            # arrive after it. Waiting on a sleep instead would let the assertion
+            # pass because the failure had not been written yet.
+            probe.settimeout(20.0)
+            closed = False
+            while not closed:
+                try:
+                    closed = probe.recv(4096) == b""
+                except (socket.timeout, ConnectionResetError):
+                    closed = True
+        assert closed, "the server did not close the probe"
         assert proc.poll() is None, "the brain exited after one connection"
-        # A bare port probe is how a client asks "is anything there?". It is not
-        # a failure, and the log must not say it is.
-        time.sleep(0.5)
         text = log.read_text(encoding="utf-8", errors="replace")
         assert "opening handshake failed" not in text, text[-1500:]
     finally:
