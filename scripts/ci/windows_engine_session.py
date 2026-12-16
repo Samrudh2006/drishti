@@ -220,6 +220,10 @@ async def run_task(url: str, frames_dir: Path | None = None) -> dict[str, object
     # One more frame after the task, at full resolution: this is the one that
     # shows what the run did, and it is cropped to the window the actor used.
     seen["window"] = getattr(actor, "title", "")
+    if actor is not None:
+        # What the window holds after the run: the run proves itself here rather
+        # than leaving an empty box to be noticed in a picture.
+        seen["window_text"] = actor.read_text()
     if frames_dir is not None:
         await asyncio.sleep(0.5)
         after = capture_desktop(size=None)
@@ -277,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"lines that reached the client: {seen.get('commands', [])}")
             lines.append(f"frames saved: {seen.get('saved_frames', [])}")
             lines.append(f"window: {seen.get('window', '')} crop: {seen.get('window_crop', {})}")
+            lines.append(f"window text after the task: {seen.get('window_text')!r}")
             lines.append(f"task errors: {seen.get('errors', [])}")
             if seen.get("blank_frames"):
                 lines.append(f"frames that came out blank (not shipped as evidence): {seen['blank_frames']}")

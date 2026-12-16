@@ -115,7 +115,16 @@ class DesktopActor:
         if verb == "type":
             text = rest.strip().strip('"')
             typed = self._type(text)
-            return {"via": "harness-actor", "did": f"typed {typed} chars into {self.title or 'the screen'}"}
+            shown = self.read_text()
+            # The window is the proof. A run that typed into nothing must say so
+            # here, not leave an empty box for someone to notice in a picture.
+            if shown is not None and text not in shown:
+                raise WindowsRefused(f"typed {typed} chars but the window shows {shown[:60]!r}")
+            return {
+                "via": "harness-actor",
+                "did": f"typed {typed} chars into {self.title or 'the screen'}",
+                **({"text": shown[:200]} if shown is not None else {}),
+            }
         numbers = [int(part) for part in rest.split() if part.lstrip("-").isdigit()]
         if len(numbers) < 2:
             raise Unsupported(f"{verb} needs a point: {line!r}")
@@ -242,6 +251,19 @@ class DesktopActor:
         user32.SetForegroundWindow(hwnd)
         user32.BringWindowToTop(hwnd)
         time.sleep(0.2)
+
+    def read_text(self) -> str | None:
+        """What the window's edit control holds, or None when it cannot be read."""
+        if not self.window:
+            return None
+        user32 = self._user32()
+        for klass in ("Edit", "RichEditD2DPT", "RichEdit20W"):
+            control = user32.FindWindowExW(self.window, None, klass, None)
+            if control:
+                buffer = ctypes.create_unicode_buffer(4096)
+                user32.SendMessageW(control, 0x000D, 4096, buffer)  # WM_GETTEXT
+                return buffer.value
+        return None
 
     def window_rect(self) -> tuple[int, int, int, int] | None:
         """The window's rectangle on screen, title bar included, or None."""

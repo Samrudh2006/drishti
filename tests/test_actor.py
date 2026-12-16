@@ -143,3 +143,25 @@ def test_the_input_struct_is_the_size_windows_checks() -> None:
 
     expected = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
     assert ctypes.sizeof(INPUT) == expected
+
+
+def test_typing_that_did_not_land_is_a_refusal() -> None:
+    """An empty box is a failure, and it is caught here rather than in a picture."""
+
+    class Deaf(Recorder):
+        def read_text(self) -> str | None:
+            return ""
+
+    from drishti.actor import WindowsRefused
+
+    with pytest.raises(WindowsRefused, match="window shows"):
+        Deaf().run({"line": 'type "hello"'})
+
+
+def test_typing_that_landed_says_what_the_window_holds() -> None:
+    class Heard(Recorder):
+        def read_text(self) -> str | None:
+            return "hello"
+
+    done = Heard().run({"line": 'type "hello"'})
+    assert done["text"] == "hello"
