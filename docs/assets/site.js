@@ -1,3 +1,4 @@
+document.documentElement.classList.add("js");
 /* Drishti — 40 lines of behaviour. Nothing here is required to read the page. */
 (function () {
   "use strict";
@@ -84,4 +85,23 @@
 
   var year = document.getElementById("year");
   if (year) year.textContent = new Date().getFullYear();
+})();
+
+/* One reveal, once per element. Elements only start hidden when this script
+   has run, so a reader without JavaScript sees the whole page. */
+(function () {
+  var items = document.querySelectorAll("[data-reveal]");
+  if (!items.length || !("IntersectionObserver" in window)) return;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      e.target.classList.add("is-in");
+      io.unobserve(e.target);
+    });
+  }, { rootMargin: "0px 0px -6% 0px", threshold: 0.06 });
+  items.forEach(function (el) { io.observe(el); });
+  /* Safety net: nothing stays faint because a scroll event was missed. */
+  setTimeout(function () {
+    items.forEach(function (el) { el.classList.add("is-in"); io.unobserve(el); });
+  }, 1600);
 })();

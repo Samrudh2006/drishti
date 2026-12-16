@@ -56,9 +56,9 @@
   /* The page scale: the brand sizes above, multiplied for a landing page.
      Every display size on the page is one of these, never a literal.
      hero 1.625x display, h2 1.25x h1, h3 0.9x h3, lead 1.06x body. */
-  --type-hero: clamp(calc(var(--size-display) * 0.875), 5.4vw, calc(var(--size-display) * 1.625));
+  --type-hero: clamp(calc(var(--size-display) * 0.92), 6.1vw, calc(var(--size-display) * 1.92));
   --type-hero-sm: clamp(calc(var(--size-display) * 0.79), 11.5vw, calc(var(--size-display) * 1.04));
-  --type-h2: clamp(calc(var(--size-h2) * 1.125), 3.2vw, calc(var(--size-h1) * 1.25));
+  --type-h2: clamp(calc(var(--size-h2) * 1.125), 3.2vw, calc(var(--size-h1) * 1.3));
   --type-h3: calc(var(--size-h3) * 0.9);
   --type-lead: calc(var(--size-body) * 1.06);
   --type-body: var(--size-body);
@@ -66,7 +66,10 @@
   --type-caption: var(--size-caption);
 }
 
-/* ---------- tokens: the palette ---------- */
+/* ---------- tokens: the palette ----------
+   Ink first: the default ground is ink, the text is cream, and marigold is
+   spent in exactly two places (the install block and the pill's running
+   step). Every other warm mark on the page is cream. */
 
 :root {
   /* The three brand colours, from the brand sheet. Nothing else is a colour. */
@@ -99,28 +102,28 @@
   --marigold-display: #c87f1f;
 
   /* Semantic tokens. Light is the default: the product is used in daylight. */
-  --bg: var(--cream-50);
-  --bg-sunk: var(--cream-100);
-  --bg-raised: #ffffff;
-  --fg: var(--ink-800);
-  --fg-muted: var(--ink-400);
-  --fg-faint: var(--ink-300);
-  --line: rgba(21, 27, 43, 0.14);
-  --line-strong: rgba(21, 27, 43, 0.26);
-  --accent: var(--marigold);
-  --accent-text: var(--marigold-text);
-  --accent-display: var(--marigold-display);
-  --ok: #1e5b45;
-  --bad: #b63b29;
-  --on-ink: var(--cream-100);
-  --pill-bg: var(--ink-800);
-  --pill-fg: var(--cream-100);
-  --pill-line: rgba(251, 241, 222, 0.18);
-  --on-pill-accent: var(--marigold);
+  --bg: var(--ink-800);      /* the brand ink itself is the page ground */
+  --bg-sunk: var(--ink-900);
+  --bg-raised: var(--ink-700);
+  --fg: var(--cream-100);
+  --fg-muted: #a7aebc;
+  --fg-faint: #6f7788;
+  --line: rgba(251, 241, 222, 0.14);
+  --line-strong: rgba(251, 241, 222, 0.28);
+  --accent: var(--cream-300);
+  --accent-text: var(--cream-300);
+  --accent-display: var(--cream-100);
+  --ok: #63c39d;
+  --bad: #e47763;
+  --on-ink: var(--ink-800);
+  --pill-bg: var(--cream-100);
+  --pill-fg: var(--ink-800);
+  --pill-line: rgba(21, 27, 43, 0.14);
+  --on-pill-accent: var(--marigold-text);
   --code-bg: var(--ink-800);
   --code-fg: var(--cream-100);
-  --shadow: 0 40px 70px -46px rgba(21, 27, 43, 0.55);
-  --shadow-pill: 0 18px 34px -18px rgba(12, 17, 25, 0.55);
+  --shadow: 0 40px 70px -40px rgba(0, 0, 0, 0.55);
+  --shadow-pill: 0 18px 34px -16px rgba(0, 0, 0, 0.7);
 
   /* Type */
   --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -141,35 +144,50 @@
 
   --gut: clamp(20px, 4vw, 32px);
   --wrap: 1140px;
-  --pad-y: clamp(56px, 7vw, 104px);
+  /* One rhythm unit. Every section's padding, and the space between a heading
+     and the paragraph under it, is a multiple of it: 8px base, x7 floor,
+     x12 ceiling. Nothing on the page spaces itself by a number outside it. */
+  --rhythm: 8px;
+  --pad-y: clamp(calc(var(--rhythm) * 7), 7vw, calc(var(--rhythm) * 12));
   --radius: 4px;
+
+  /* The single colour block on the page: the install band. Marigold ground,
+     ink on top of it, the same in both themes. */
+  --cta-bg: var(--marigold);
+  --cta-fg: var(--ink-800);
+  --cta-fg-2: var(--ink-600);
+  --cta-fg-3: var(--ink-500);
+  --cta-line: rgba(21, 27, 43, 0.35);
 }
 
 /* Dark is the same tokens, inverted: ink becomes the ground, cream the text,
    marigold lifted one step so it still passes on a dark field. */
-@media (prefers-color-scheme: dark) {
+/* Light is the same tokens, inverted the other way: cream becomes the ground
+   and ink the text. Dark is the default, because that is where the product
+   itself lives; this block is the alternative, and it stays correct. */
+@media (prefers-color-scheme: light) {
   :root {
-    --bg: var(--ink-950);
-    --bg-sunk: var(--ink-900);
-    --bg-raised: var(--ink-800);
-    --fg: var(--cream-100);
-    --fg-muted: #a7aebc;
-    --fg-faint: #6f7788;
-    --line: rgba(251, 241, 222, 0.14);
-    --line-strong: rgba(251, 241, 222, 0.28);
-    --accent-text: var(--marigold-text-dark);
-    --accent-display: var(--marigold);
-    --ok: #63c39d;
-    --bad: #e47763;
-    --on-ink: var(--ink-800);
-    --pill-bg: var(--cream-100);
-    --pill-fg: var(--ink-800);
-    --pill-line: rgba(21, 27, 43, 0.14);
-    --on-pill-accent: var(--marigold-text);
+    --bg: var(--cream-50);
+    --bg-sunk: var(--cream-100);
+    --bg-raised: #ffffff;
+    --fg: var(--ink-800);
+    --fg-muted: var(--ink-400);
+    --fg-faint: var(--ink-300);
+    --line: rgba(21, 27, 43, 0.14);
+    --line-strong: rgba(21, 27, 43, 0.26);
+    --accent-text: var(--marigold-text);
+    --accent-display: var(--marigold-display);
+    --ok: #1e5b45;
+    --bad: #b63b29;
+    --on-ink: var(--cream-100);
+    --pill-bg: var(--ink-800);
+    --pill-fg: var(--cream-100);
+    --pill-line: rgba(251, 241, 222, 0.18);
+    --on-pill-accent: var(--marigold);
     --code-bg: var(--ink-800);
     --code-fg: var(--cream-100);
-    --shadow: 0 40px 70px -40px rgba(0, 0, 0, 0.8);
-    --shadow-pill: 0 18px 34px -16px rgba(0, 0, 0, 0.7);
+    --shadow: 0 40px 70px -46px rgba(21, 27, 43, 0.55);
+    --shadow-pill: 0 18px 34px -18px rgba(12, 17, 25, 0.55);
   }
 }
 
@@ -985,7 +1003,7 @@ svg {
 
 .proof {
   border-block: 1px solid var(--line);
-  background: var(--bg-sunk);
+  background: transparent;
 }
 
 .proof__grid {
@@ -995,12 +1013,12 @@ svg {
 }
 
 .proof__item {
-  padding: var(--s-5) var(--s-5) var(--s-5) 0;
+  padding: var(--s-6) var(--s-6) var(--s-6) 0;
 }
 
 .proof__item + .proof__item {
   border-left: 1px solid var(--line);
-  padding-left: var(--s-5);
+  padding-left: var(--s-6);
 }
 
 .proof__item dt {
@@ -1032,7 +1050,8 @@ svg {
 }
 
 .dot--wait {
-  background: var(--marigold);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fg-muted);
 }
 
 .dot--no {
@@ -1055,7 +1074,18 @@ svg {
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
   gap: 0 clamp(32px, 5vw, 64px);
   align-items: end;
-  margin-bottom: clamp(32px, 4.4vw, 56px);
+  margin-bottom: calc(var(--rhythm) * 5);
+}
+
+/* One heading rhythm: the heading sits a half-step above its paragraph, and
+   the paragraph takes the measure. */
+.sechead h2 {
+  margin: 0 0 var(--s-3);
+}
+
+.sechead__lede {
+  margin: 0;
+  max-width: 66ch;
 }
 
 .sechead .label {
@@ -1126,23 +1156,20 @@ svg {
 .cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  overflow: hidden;
+  gap: 0 clamp(24px, 3.4vw, 56px);
 }
 
 .card {
-  background: var(--bg);
-  padding: clamp(22px, 2.4vw, 32px);
+  background: transparent;
+  border-top: 1px solid var(--line);
+  padding: clamp(20px, 2.2vw, 28px) 0 clamp(30px, 3.2vw, 44px);
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
 }
 
 .section--sunk .card {
-  background: var(--bg-sunk);
+  background: transparent;
 }
 
 .card__top {
@@ -1865,5 +1892,390 @@ svg {
 
   .pill__text--done {
     opacity: 0;
+  }
+}
+
+/* ---------- the install band: the one place marigold is a surface ---------- */
+
+.section--install {
+  padding-bottom: 0;
+}
+
+.cta {
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  padding-block: clamp(40px, 5.4vw, 76px);
+}
+
+.cta__in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: clamp(24px, 4vw, 56px);
+  align-items: center;
+}
+
+.cta__text {
+  max-width: 62ch;
+}
+
+.cta h2 {
+  color: var(--cta-fg);
+  margin: var(--s-3) 0 0;
+  max-width: 24ch;
+  font-size: clamp(calc(var(--size-h2) * 1.25), 3.6vw, calc(var(--size-h1) * 1.4));
+  letter-spacing: -0.02em;
+}
+
+.cta .label {
+  color: var(--cta-fg-2);
+}
+
+.cta .label b {
+  color: var(--cta-fg);
+}
+
+.cta__lede {
+  margin: var(--s-4) 0 0;
+  max-width: 56ch;
+  color: var(--cta-fg-2);
+  font-size: var(--type-lead);
+  line-height: 1.5;
+}
+
+.creditline--on-cta {
+  grid-column: auto;
+  margin-top: var(--s-5);
+  padding: var(--s-1) 0 var(--s-1) var(--s-4);
+  border-left: 2px solid var(--cta-line);
+  background: transparent;
+  border-radius: 0;
+  color: var(--cta-fg-2);
+}
+
+.creditline--on-cta code {
+  background: rgba(21, 27, 43, 0.1);
+  color: var(--cta-fg);
+}
+
+.btn--on-cta {
+  background: var(--cta-fg);
+  color: var(--cream-brand);
+  border-color: var(--cta-fg);
+  padding: 18px 26px;
+  font-size: var(--type-body);
+  white-space: nowrap;
+}
+
+.btn--on-cta:hover {
+  background: var(--ink-950);
+  border-color: var(--ink-950);
+}
+
+/* The pill's running step is the second and last place marigold appears: the
+   row that is running is marigold, and it goes back to ink when it is done.
+   The windows match the markers' own keyframes, so the colour and the marker
+   are always telling the same story. */
+.step:nth-child(1),
+.step:nth-child(1) em {
+  animation: row1 11s linear infinite;
+}
+
+.step:nth-child(2),
+.step:nth-child(2) em {
+  animation: row2 11s linear infinite;
+}
+
+@keyframes row1 {
+  0%, 13% { color: var(--pill-fg); }
+  14%, 32% { color: var(--on-pill-accent); }
+  33%, 100% { color: var(--pill-fg); }
+}
+
+@keyframes row2 {
+  0%, 47% { color: var(--pill-fg); }
+  48%, 64% { color: var(--on-pill-accent); }
+  65%, 100% { color: var(--pill-fg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step:nth-child(1),
+  .step:nth-child(1) em,
+  .step:nth-child(2),
+  .step:nth-child(2) em {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .cta__in {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .cta__in {
+    justify-items: start;
+  }
+  .btn--on-cta {
+    justify-self: start;
+  }
+}
+
+/* ---------- the hero action, and the phone fold ---------- */
+
+/* The primary action is the first of the page's two marigold moments: ink on
+   marigold, 7.87:1, at the button's own 14.5px/600. */
+.btn--hero {
+  background: var(--marigold);
+  color: var(--ink-800);
+  border-color: var(--marigold);
+}
+
+.btn--hero svg {
+  stroke: var(--ink-800);
+}
+
+@media (max-width: 760px) {
+  /* On a phone the pill is the point, so it moves ahead of the page content
+     and the page crops to its top. The first screen shows the product
+     reacting, not the top of a mock browser. */
+  .pill {
+    order: -1;
+    position: static;
+    transform: none;
+    width: 100%;
+    margin-bottom: var(--s-3);
+    box-shadow: none;
+  }
+
+  .app__page {
+    max-height: 186px;
+    overflow: hidden;
+  }
+}
+
+/* ---------- refinement pass ---------- */
+
+/* Optical type: tighter tracking as the size grows, nothing loosened. */
+.hero h1 {
+  letter-spacing: -0.038em;
+}
+
+.sechead h2,
+.section h2 {
+  letter-spacing: -0.024em;
+}
+
+/* Measure. Every paragraph of running text lands between 62 and 72
+   characters at the sizes above; the hero lede is the narrowest on purpose. */
+.hero__lede,
+.card__get,
+.limits dd,
+#limits dd,
+.faq p,
+.note,
+.creditline,
+.steps p {
+  max-width: 68ch;
+}
+
+.hero__lede {
+  max-width: 46ch;
+}
+
+/* Section transitions are surface steps, not rules: the page reads as layered
+   rather than ruled. Three places use the step, and the hairlines they replace
+   are gone. */
+.section--sunk {
+  background: var(--bg-sunk);
+}
+
+.proof {
+  background: var(--bg-sunk);
+  border-block: 0;
+}
+
+.section--install {
+  background: var(--bg-sunk);
+}
+
+/* The three states, drawn in the same language as the pill's plan markers:
+   a filled disc with a tick, a dashed ring, an empty ring. Not coloured dots. */
+.state {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.state--ok {
+  color: var(--ok);
+}
+
+.state--wait {
+  color: var(--fg-muted);
+  stroke-dasharray: 2.4 2;
+}
+
+.state--no {
+  color: var(--bad);
+}
+
+.proof__item dt {
+  gap: var(--s-2);
+  font-size: 11px;
+}
+
+.proof__item dd {
+  margin-top: var(--s-2);
+}
+
+/* One reveal on scroll, and only that: 10px and a fade, once per element,
+   skipped entirely when the reader has asked for less motion. */
+html.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 520ms ease, transform 520ms ease;
+}
+
+html.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  /* The band is a band, not a wall: less padding, smaller heading. */
+  .cta {
+    padding-block: var(--s-7);
+  }
+  .cta h2 {
+    font-size: clamp(calc(var(--size-h2) * 1.2), 7vw, calc(var(--size-h1) * 1.1));
+  }
+  .cta__lede {
+    font-size: var(--type-body);
+  }
+  .proof__item {
+    padding: var(--s-5) 0;
+  }
+  .proof__item + .proof__item {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-left: 0;
+  }
+  .proof__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- from the freefall.run comparison ---------- */
+
+/* Their optical rule, which we can take without a third weight: tracking
+   tightens as the size grows (-0.045em at display, -0.03em at section,
+   -0.02em at card). Weight stays 600: their 500 would cost a third woff2. */
+.hero h1 {
+  letter-spacing: -0.042em;
+}
+
+.sechead h2,
+.section h2 {
+  letter-spacing: -0.03em;
+}
+
+.card h3,
+.four h3 {
+  letter-spacing: -0.02em;
+}
+
+/* The three facts that decide whether it is for you, on one line each,
+   directly under the status strip. They were buried in a note at the
+   bottom of the page. */
+.band {
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-sunk);
+}
+
+.band__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-5) clamp(24px, 4vw, 56px);
+  padding-block: var(--s-5);
+}
+
+.band__row p {
+  margin: 0;
+  font-size: var(--type-small);
+  line-height: 1.55;
+  color: var(--fg-muted);
+  max-width: 40ch;
+}
+
+.band__row b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* Four steps, one line each: the mechanism, which their page proves with a
+   diagram and ours only explained in prose. */
+.four {
+  list-style: none;
+  margin: calc(var(--rhythm) * 6) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 clamp(20px, 2.6vw, 40px);
+  counter-reset: four;
+}
+
+.four li {
+  border-top: 1px solid var(--line-strong);
+  padding-top: var(--s-4);
+}
+
+.four__n {
+  display: block;
+  font: 400 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--fg-muted);
+  margin-bottom: var(--s-3);
+}
+
+.four h3 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--type-h3);
+}
+
+.four p {
+  margin: 0;
+  font-size: var(--type-small);
+  line-height: 1.55;
+  color: var(--fg-muted);
+  max-width: 34ch;
+}
+
+@media (max-width: 900px) {
+  .four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-5) clamp(20px, 3vw, 32px);
+  }
+}
+
+@media (max-width: 760px) {
+  .band__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-3);
+  }
+  .four {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
   }
 }

@@ -124,7 +124,7 @@
         <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
         <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you, finds the control by <b>name</b>, and clicks it. Telugu, Hindi or English, one sentence at a time.</p>
         <div class="actions">
-          <a class="btn" href="#install">Install on Windows
+          <a class="btn btn--hero" href="#install">Install on Windows
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2v9M4.5 7.5 8 11l3.5-3.5M2.5 13.5h11"/></svg>
           </a>
           <a class="linkarrow" href="#limits">What it won't do</a>
@@ -197,18 +197,26 @@
     <div class="wrap">
       <dl class="proof__grid">
         <div class="proof__item">
-          <dt><span class="dot dot--ok"></span> Proven</dt>
+          <dt><svg class="state state--ok" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.4" fill="currentColor" stroke="none"/><path d="M3.9 6.7 5.7 8.5l3.4-3.7" stroke="var(--bg-sunk)" stroke-width="1.5"/></svg> Proven</dt>
           <dd>The brain and the file builder. 502 tests collected, 497 passing, 5 skipped as Windows-only.</dd>
         </div>
         <div class="proof__item">
-          <dt><span class="dot dot--wait"></span> Written, first run pending</dt>
+          <dt><svg class="state state--wait" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M6.5 4.2v3.1" stroke-width="1.5"/></svg> Written, first run pending</dt>
           <dd>The Windows client: screen capture, keystrokes, the pill on a real display. None of it has run on Windows yet.</dd>
         </div>
         <div class="proof__item">
-          <dt><span class="dot dot--no"></span> Not written</dt>
+          <dt><svg class="state state--no" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M4.2 6.5h4.6" stroke-width="1.5"/></svg> Not written</dt>
           <dd>Telugu speech recognition. A Telugu-first assistant that cannot hear Telugu is not finished.</dd>
         </div>
       </dl>
+    </div>
+  </section>
+
+  <section class="band" aria-label="What it needs">
+    <div class="wrap band__row">
+      <p><b>Runs on your machine.</b> The default model is local, through Ollama, and speech runs there too.</p>
+      <p><b>No key, no bill.</b> OpenRouter stays off until you put a key in the config, and a rate-limited free model hands over to the local one.</p>
+      <p><b>Windows only, pre-alpha.</b> The brain is tested; the Windows client has not had its first run.</p>
     </div>
   </section>
 
@@ -222,7 +230,7 @@
       </div>
 
       <div class="cards">
-        <article class="card">
+        <article class="card" data-reveal>
           <div class="card__top"><span class="card__n">01</span></div>
           <h3>Hands-free control</h3>
           <p class="card__get">Your hands stay off the mouse.</p>
@@ -251,7 +259,7 @@
           </figure>
         </article>
 
-        <article class="card">
+        <article class="card" data-reveal>
           <div class="card__top"><span class="card__n">02</span></div>
           <h3>Drafts that never send</h3>
           <p class="card__get">Replies waiting in Drafts, and nothing sent.</p>
@@ -279,7 +287,7 @@
           </figure>
         </article>
 
-        <article class="card">
+        <article class="card" data-reveal>
           <div class="card__top"><span class="card__n">03</span></div>
           <h3>An answer for the error</h3>
           <p class="card__get">The fix, not the stack trace.</p>
@@ -300,7 +308,7 @@
           </figure>
         </article>
 
-        <article class="card">
+        <article class="card" data-reveal>
           <div class="card__top"><span class="card__n">04</span></div>
           <h3>It draws while it talks</h3>
           <p class="card__get">It points at the thing it means.</p>
@@ -322,7 +330,7 @@
           </figure>
         </article>
 
-        <article class="card">
+        <article class="card" data-reveal>
           <div class="card__top"><span class="card__n">05</span></div>
           <h3>A video editor you talk to</h3>
           <p class="card__get">An edit in a sentence, no timeline.</p>
@@ -345,7 +353,7 @@
           </figure>
         </article>
 
-        <article class="card">
+        <article class="card" data-reveal>
           <div class="card__top"><span class="card__n">06</span></div>
           <h3>It repairs its own misses</h3>
           <p class="card__get">A miss that fixes itself, and remembers.</p>
@@ -426,7 +434,32 @@
         </div>
       </div>
     </div>
-  </section>
+
+    <div class="wrap">
+      <ol class="four" data-reveal>
+        <li>
+          <span class="four__n">Step 1</span>
+          <h3>You speak</h3>
+          <p>Hold Ctrl+Alt+Space and say it once. The same keys stop it.</p>
+        </li>
+        <li>
+          <span class="four__n">Step 2</span>
+          <h3>It reads the window</h3>
+          <p>It lists the controls on screen, each with a name, a role and its rectangle.</p>
+        </li>
+        <li>
+          <span class="four__n">Step 3</span>
+          <h3>It picks one by name</h3>
+          <p>The model answers with a name, never a coordinate, and the name is checked against the list.</p>
+        </li>
+        <li>
+          <span class="four__n">Step 4</span>
+          <h3>It clicks, once</h3>
+          <p>The action goes to that control. Esc twice stops everything, in every mode.</p>
+        </li>
+      </ol>
+    </div>
+    </section>
 
   <!-- ============ 03 limits ============ -->
   <section class="section" id="limits">
@@ -498,16 +531,20 @@
   </section>
 
   <!-- ============ 05 install ============ -->
-  <section class="section" id="install">
-    <div class="wrap">
-      <div class="sechead">
-        <p class="label"><b>05</b> Install</p>
-        <h2>Two prerequisites, then one file.</h2>
-        <p class="sechead__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
-        <p class="creditline">Drishti is a layer on the <b>freefall</b> engine. freefall is MIT, vendored at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> credits the projects whose ideas are in it.</p>
+  <section class="section section--install" id="install">
+    <div class="cta">
+      <div class="wrap cta__in">
+        <div class="cta__text">
+          <p class="label"><b>05</b> Install</p>
+          <h2>Two prerequisites, then one file.</h2>
+          <p class="cta__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
+          <p class="creditline creditline--on-cta">Drishti is a layer on the <b>freefall</b> engine. freefall is MIT, vendored at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> credits the projects whose ideas are in it.</p>
+        </div>
+        <a class="btn btn--on-cta" href="#install-steps">Install on Windows</a>
       </div>
-
-      <ol class="steps">
+    </div>
+    <div class="wrap">
+      <ol class="steps" id="install-steps">
         <li>
           <div>
             <h3>Python 3.12</h3>
