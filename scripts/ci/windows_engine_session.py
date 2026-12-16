@@ -240,6 +240,18 @@ def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
         line = str(command).strip()
         if line and line not in own:
             problems.append(f"FAIL: frame {scenario!r} carried out a line that is not its own: {line!r}")
+    for step in seen.get("steps") or []:
+        if isinstance(step, dict) and step.get("ok") is False:
+            # A line the client refused is the reason a window is empty. Name the
+            # line and what the client said, so the frame report says why rather
+            # than only that the text is not there.
+            problems.append(
+                f"FAIL: frame {scenario!r} had a line refused: {step.get('line', '')!r} - "
+                f"{step.get('error', '') or step.get('did', '')}"
+            )
+    if seen.get("errors"):
+        for error in seen["errors"]:
+            problems.append(f"FAIL: frame {scenario!r} reported an error: {error}")
     ticks = seen.get("ticks") or []
     plain_own = [_plain(line) for line in own]
     for tick in ticks:

@@ -310,3 +310,20 @@ def test_the_frame_report_says_what_it_proves_and_what_it_does_not() -> None:
     assert "type hello into Notepad" in text
     assert "real Windows desktop" in text
     assert "does not prove" in text and "client binary is not in this path" in text, text
+
+
+def test_a_refused_line_or_a_reported_error_fails_the_frame_and_says_why() -> None:
+    """An empty window has a reason, and the frame report has to carry it."""
+    module = _session_module()
+    refused = module.check_frame(
+        "typing-into",
+        {"commands": ['type "hello"'], "steps": [{"line": 'type "hello"', "ok": False, "error": "stale_target"}]},
+    )
+    assert len(refused) == 1 and "stale_target" in refused[0] and "typing-into" in refused[0], refused
+    errored = module.check_frame("typing-into", {"commands": [], "errors": [{"code": "instant", "message": "did not run"}]})
+    assert len(errored) == 1 and "did not run" in errored[0], errored
+    clean = module.check_frame(
+        "typing-into",
+        {"commands": ['type "hello"'], "steps": [{"line": 'type "hello"', "ok": True, "did": "typed"}]},
+    )
+    assert clean == [], clean
