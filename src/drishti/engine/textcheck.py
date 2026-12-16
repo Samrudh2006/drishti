@@ -29,6 +29,14 @@ def normalise(text: str) -> str:
     return " ".join((text or "").split()).casefold()
 
 
+# Words that say "this next part is the text itself, not a description of it".
+_FORCED = re.compile(r"\b(?:type|enter|write)\s+(?:exactly|literally)\s+(.+)$", re.IGNORECASE)
+# "into the box" names a destination; "in" does not, because "in" turns up inside
+# the text itself ("the notes are in the drive").
+_INTO = re.compile(r"\s+into\s+.*$", re.IGNORECASE)
+_COLON = re.compile(r":\s*(.+)$")
+
+
 def requested_text(task: str) -> str | None:
     """The literal text the person asked to be typed, or None when they gave none.
 
@@ -40,6 +48,21 @@ def requested_text(task: str) -> str | None:
     if found is not None:
         literal = found.group(1) or found.group(2) or ""
         return literal.strip() or None
+    # "type exactly X" and "type literally X" are the person saying "this is the
+    # text": the first word is part of it even when it is a determiner, because
+    # "type exactly the password" means the password's text, not the word "the".
+    forced = _FORCED.search(task or "")
+    if forced is not None:
+        literal = _INTO.sub("", forced.group(1).strip()).strip()
+        return literal or None
+    # A colon hands over what follows it, unless what follows is itself a
+    # description ("type the draft: the notes are in the drive").
+    colon = _COLON.search(task or "")
+    if colon is not None and _TYPED_AFTER.search(task or "") is not None:
+        literal = _INTO.sub("", colon.group(1).strip()).strip()
+        first = literal.split(" ", 1)[0].lower()
+        if literal and first not in _NAMES_A_THING:
+            return literal
     after = _TYPED_AFTER.search(task or "")
     if after is not None:
         literal = after.group(1).strip()
