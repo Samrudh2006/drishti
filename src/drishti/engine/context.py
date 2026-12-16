@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import re
 
-from vendored.commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
+from drishti.engine.commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
 from vendored.platforms import PLATFORM_NAMES, local_platform, resolve_platform
-from vendored.types import Frame
+from drishti.engine.types import Frame
 
 # Sequences in a user's note that could pass for prompt structure: code fences,
 # chat-template tokens and role tags, heading or quote markers, separator runs.

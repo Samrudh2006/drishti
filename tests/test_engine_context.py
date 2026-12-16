@@ -23,7 +23,7 @@ def prompt_mod() -> Any:
     return importlib.import_module(PROMPT)
 
 
-FRAME = os.environ.get("DRISHTI_FRAME_MODULE", "vendored.types")
+FRAME = os.environ.get("DRISHTI_FRAME_MODULE", "drishti.engine.types")
 
 
 def a_frame(width: int = 1280, height: int = 800, t: float = 1.25, display: Any = None) -> Any:

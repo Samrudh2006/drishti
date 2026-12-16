@@ -22,10 +22,10 @@ from tests.test_engine_vendored_parity import Provider, Ring, Sink
 pytest.importorskip("vendored.brain.loop")
 from vendored.brain.loop import BrainConfig  # noqa: E402
 from vendored.clock import SessionClock  # noqa: E402
-from vendored.safety.gate import SafetyGate  # noqa: E402
+from drishti.engine.safety import SafetyGate  # noqa: E402
 from vendored.safety.killswitch import KillSwitch  # noqa: E402
 from vendored.tasks import TaskStore  # noqa: E402
-from vendored.types import DisplayGeometry, Frame as VendoredFrame  # noqa: E402
+from drishti.engine.types import DisplayGeometry, Frame as VendoredFrame  # noqa: E402
 
 
 class Recording(Provider):

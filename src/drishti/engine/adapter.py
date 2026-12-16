@@ -274,7 +274,7 @@ class OurBrain:
         a picture and nothing about the screen.
         """
         from . import context as context_module
-        from vendored.types import Frame as VendoredFrame
+        from drishti.engine.types import Frame as VendoredFrame
 
         space = self._space()
         elements = self._element_lines(frame, space)
