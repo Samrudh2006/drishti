@@ -631,9 +631,17 @@ async def pump_with_go(harness: Any, seconds: float, stop_when: Any = None) -> A
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         await harness.pump(seconds=0.25, stop_when=stop_when)
+        answered = 0
         while approved < len(harness.result.plans):
             await harness.approve_plan()
             approved += 1
+            answered += 1
+        if answered:
+            # A plan was answered this pass, so the task has to run it before
+            # anything is settled: a task that is "stopped, waiting for a go"
+            # satisfies the stop condition, and breaking here ended the pump with
+            # the plan shown, the go sent, and no line ever run.
+            continue
         if stop_when is not None and stop_when(harness.result):
             break
     return harness.result
