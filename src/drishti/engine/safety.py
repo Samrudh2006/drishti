@@ -345,9 +345,16 @@ class SafetyGate:
         names = element_names(element)
         return bool(names) and all(fast_name_ok(name) for name in names)
 
-    def fast_allow(self, cmd: Command, held: Iterable[str] = ()) -> str | None:
+    def fast_allow(
+        self, cmd: Command, held: Iterable[str] = (), targets: Sequence[dict[str, Any]] = ()
+    ) -> str | None:
         """Why this needs no decider call, or None. Only `press #N` on, and one plain
-        line into, an ordinary named text field."""
+        line into, an ordinary named text field.
+
+        A line that names no element goes to whatever has focus, so the caller's
+        report of the focused element is used when it is the only one: that is what
+        keeps a plain `type` into the search box he is looking at from asking.
+        """
         if not self.fast_path or self.mode == "off" or cmd.verb not in rules.FAST_VERBS:
             return None
         if self.held_keys(held) or self.mouse_held(held):
@@ -355,6 +362,8 @@ class SafetyGate:
         if cmd.verb == "el_type" and not plain_line(cmd.args["text"]):
             return None
         element = command_element(cmd)
+        if element is None and len(targets) == 1:
+            element = dict(targets[0])  # the focused element, reported by the client
         if element is None or not self.fast_field(element) or self.floor(cmd, "", [element]):
             return None
         what = element_describe(element)
@@ -424,7 +433,7 @@ class SafetyGate:
         if verdict is not None and verdict.action == "deny":
             return verdict
         if verdict is None and self.needs_risk_check(cmd, held):
-            why = self.fast_allow(cmd, held) if allow_fast else None
+            why = self.fast_allow(cmd, held, targets) if allow_fast else None
             if why is not None:
                 return Verdict("allow", f"fast path: {why}", None, 0.0, "fast path", fast=True)
             score, milliseconds, backend = await self.risk(cmd, frame, context, under, targets)
@@ -445,8 +454,24 @@ class SafetyGate:
                 verdict = Verdict("allow", "", score, milliseconds, backend)
         return verdict or Verdict("allow")
 
-    async def check(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
-        return await self.finalize(cmd, await self.assess(cmd, frame, context))
+    async def check(
+        self,
+        cmd: Command,
+        frame: Frame | None = None,
+        context: str = "",
+        *,
+        under: str = "",
+        targets: Sequence[dict[str, Any]] = (),
+        held: Iterable[str] = (),
+    ) -> Verdict:
+        """Assess and act on one line, with whatever the caller knows about the focus.
+
+        `targets` is the evidence the caller has about what the line acts on - the
+        client's report of the focused element, for a line that does not name one.
+        Without it the gate cannot tell a safe `type` into a search box from a
+        `type` that presses something, so it asks.
+        """
+        return await self.finalize(cmd, await self.assess(cmd, frame, context, under=under, targets=targets, held=held))
 
     def ordered_verdict(self, cmd: Command, verdict: Verdict) -> Verdict:
         """Re-check an allowed line against what is held now, in command order.
