@@ -1,0 +1,96 @@
+"""Reading the brain's lines: the grammar, and the refusals.
+
+The brain writes most lines the way the model did, so these are the forms it
+actually sends - `click 10, 20`, `hotkey ctrl+t`, `type hello` - plus the element
+forms and the drawing lines, which arrive only for clients that offer them.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from drishti.client.lines import BadLine, parse
+
+
+def test_a_pointer_line_takes_spaces_or_commas() -> None:
+    assert parse("click 10, 20").args == {"x": 10, "y": 20, "button": "left", "count": 1}
+    assert parse("move 640 360").args == {"x": 640, "y": 360}
+    assert parse("drag 1 2 3 4").args == {"x1": 1, "y1": 2, "x2": 3, "y2": 4}
+    assert parse("scroll 5 6 -3 120").args == {"x": 5, "y": 6, "dx": -3, "dy": 120}
+
+
+def test_a_click_can_name_its_button_and_count() -> None:
+    line = parse("click 10 20 right x2")
+    assert line.args["button"] == "right"
+    assert line.args["count"] == 2
+    with pytest.raises(BadLine):
+        parse("click 10 20 sideways")
+
+
+def test_a_fractional_coordinate_rounds_to_a_whole_pixel() -> None:
+    assert parse("click 10.4 20.6").args["x"] == 10
+    assert parse("click 10.4 20.6").args["y"] == 21
+
+
+def test_text_keeps_its_quotes_escapes_and_newlines() -> None:
+    assert parse('type "hello"').args["text"] == "hello"
+    assert parse("type hello world").args["text"] == "hello world"
+    assert parse(r'type "one\ntwo"').args["text"] == "one\ntwo"
+    # An escape we do not know stays as typed: what the brain checked is what
+    # gets typed.
+    assert parse(r'type "a\qb"').args["text"] == r"a\qb"
+    with pytest.raises(BadLine):
+        parse('type "unterminated')
+
+
+def test_a_key_combination_is_split_into_keys() -> None:
+    assert parse("press ctrl+t").args["keys"] == ["ctrl", "t"]
+    assert parse("hotkey cmd + shift + t").args["keys"] == ["cmd", "shift", "t"]
+    assert parse("press cmd++").args["keys"] == ["cmd", "+"]
+    assert parse("press return").args["keys"] == ["return"]
+    with pytest.raises(BadLine):
+        parse("press")
+
+
+def test_element_lines_are_their_own_lane() -> None:
+    press = parse("press #2")
+    assert (press.verb, press.lane, press.element) == ("press #", "element", 2)
+    typed = parse('type #2 "hello"')
+    assert (typed.lane, typed.element, typed.args["text"]) == ("element", 2, "hello")
+    assert parse("focus #9").element == 9
+    with pytest.raises(BadLine):
+        parse("type #2 hello")  # the text of an element line is quoted
+    with pytest.raises(BadLine):
+        parse("press #0")
+
+
+def test_open_needs_a_name_and_is_an_app_line() -> None:
+    line = parse('open "Notepad"')
+    assert (line.lane, line.args["target"]) == ("app", "Notepad")
+    with pytest.raises(BadLine):
+        parse("open")
+
+
+def test_a_wait_is_bounded_and_silent() -> None:
+    assert parse("wait 250").args["ms"] == 250
+    assert parse("wait 250").lane == "wait"
+    with pytest.raises(BadLine):
+        parse("wait 99999")
+
+
+def test_the_lines_that_post_nothing_are_recognised_not_refused() -> None:
+    for line in ("say something", "done", "note x", "task y", "inspect", "point"):
+        assert parse(line).lane == "silent", line
+
+
+def test_drawing_lines_are_drawing_not_unknown() -> None:
+    for line in ('box 1 2 3 4 "here"', "circle 5 5 10", "clear", 'answer "# hi"'):
+        assert parse(line).lane == "draw", line
+
+
+def test_an_unknown_word_is_refused_with_words_a_person_can_read() -> None:
+    with pytest.raises(BadLine) as caught:
+        parse("teleport 1 2")
+    assert "teleport" in caught.value.words
+    with pytest.raises(BadLine):
+        parse("")

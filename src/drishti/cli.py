@@ -668,6 +668,76 @@ def _cmd_media(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def _cmd_client(args: argparse.Namespace) -> int:
+    """Run our client against a brain: the executable a person launches."""
+    from .client.app import Client
+    from .client.dispatch import Dispatcher
+
+    actor = None
+    if args.desktop:
+        from .actor import DesktopActor
+
+        try:
+            actor = DesktopActor()
+        except RuntimeError as exc:
+            print(f"cannot drive this desktop: {exc}")
+            return 1
+    dispatcher = Dispatcher(actor=actor, mode=args.mode)
+    client = Client(
+        args.url,
+        mode=args.mode,
+        dispatcher=dispatcher,
+        seconds=args.seconds,
+        utterance=args.utterance,
+        exit_when_done=args.exit_when_done,
+        approve=not args.ask,
+        frames=args.frames,
+    )
+    try:
+        report = asyncio.run(client.run())
+    except Exception as exc:
+        print(f"the session ended early: {type(exc).__name__}: {exc}")
+        return 1
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "url": report.url,
+                    "session": report.session,
+                    "modes": client.modes(),
+                    "capabilities": client.capabilities(),
+                    "commands": report.commands,
+                    "said": report.said,
+                    "tasks": report.tasks,
+                    "errors": report.errors,
+                    "closed": report.closed,
+                },
+                ensure_ascii=False,
+            )
+        )
+        return 0
+    _print_client_report(report, client)
+    return 0 if not report.refused else 1
+
+
+def _print_client_report(report: Any, client: Any) -> None:
+    offered = ", ".join(client.modes())
+    print(f"connected to {report.url}")
+    print(f"offering modes: {offered or 'none'}")
+    if report.commands:
+        print(f"lines carried out: {len(report.commands)}")
+        for command in report.commands:
+            mark = "ok" if command["ok"] else "refused"
+            print(f"  {mark}: {command['line']} -> {command['did'] or command['error']}")
+    if report.tasks:
+        print("tasks:")
+        for task in report.tasks:
+            print(f"  {task.get('state')}: {task.get('title')}")
+    for error in report.errors:
+        print(f"the brain reported: {error}")
+    print(f"session closed: {report.closed or 'still open'}")
+
+
 def _cmd_record(args: argparse.Namespace) -> int:
     """Turn a captured event log into replay.json for a skill folder."""
     from .recorder import record_events, resolver_from_elements
@@ -783,6 +853,21 @@ def build_parser() -> argparse.ArgumentParser:
     first = sub.add_parser("first-run", help="check every piece, and install what can be installed")
     first.add_argument("--fix", action="store_true", help="run the install commands for what is missing")
     first.set_defaults(func=_cmd_first_run)
+
+    client = sub.add_parser("client", help="run our client against a brain")
+    client.add_argument("--url", default="ws://127.0.0.1:8765/v1/session")
+    client.add_argument("--mode", default="dry-run", choices=["dry-run", "drive"])
+    client.add_argument("--utterance", default="", help="say this once the session opens")
+    client.add_argument("--seconds", type=float, default=30.0, help="how long to stay connected")
+    client.add_argument("--exit-when-done", action="store_true", help="leave when the last task finishes")
+    client.add_argument("--desktop", action="store_true", help="carry lines out on this machine's desktop")
+    client.add_argument("--ask", action="store_true", help="refuse confirmations instead of answering yes")
+    client.add_argument(
+        "--frames", default="",
+        help="send this image as the screen, for a machine with no capture backend (a debugging aid)",
+    )
+    client.add_argument("--json", action="store_true")
+    client.set_defaults(func=_cmd_client)
 
     record = sub.add_parser("record", help="turn a captured event log into a skill's replay.json")
     record.add_argument("--events", default="")
