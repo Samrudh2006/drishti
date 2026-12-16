@@ -17,7 +17,7 @@ import os
 
 import pytest
 
-TARGET = os.environ.get("DRISHTI_COMMANDS_MODULE", "vendored.commands")
+TARGET = os.environ.get("DRISHTI_COMMANDS_MODULE", "drishti.engine.commands")
 commands = importlib.import_module(TARGET)
 
 Command = commands.Command

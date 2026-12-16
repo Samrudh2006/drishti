@@ -17,7 +17,7 @@ from PIL import Image
 
 from drishti.engine.sink import CLIPBOARD_NOTICE, ClientSink
 from vendored.clock import SessionClock
-from vendored.commands import Command
+from drishti.engine.commands import Command
 from vendored.server.dispatch import WireSink
 from vendored.types import Frame
 

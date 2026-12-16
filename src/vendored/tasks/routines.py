@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..commands import MUTATING, Command, command_element, element_dialog, element_name, parse_line, quote
+from drishti.engine.commands import MUTATING, Command, command_element, element_dialog, element_name, parse_line, quote
 from ..decide.local import readings
 from ..elements import ACTIONABLE, ElementTable
 from ..redact import redact

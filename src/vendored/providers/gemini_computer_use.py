@@ -16,7 +16,7 @@ import sys
 from typing import Any, AsyncIterator, Mapping, Sequence
 
 from ..act.keys import normalize_key
-from ..commands import MAX_TYPE_CHARS, MAX_WAIT_MS
+from drishti.engine.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
 from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 from .gemini import _drop_thinking_for_retry, default_thinking
@@ -159,7 +159,7 @@ def action_to_lines(
     """Convert one Gemini Computer Use function call into Freefall command lines.
 
     Every returned line conforms to the command grammar and parses
-    cleanly with `vendored.commands.parse_line(..., width=width, height=height)`.
+    cleanly with `drishti.engine.commands.parse_line(..., width=width, height=height)`.
     """
     action = (name or "").strip().lower()
     data: Mapping[str, Any] = args if isinstance(args, Mapping) else {}

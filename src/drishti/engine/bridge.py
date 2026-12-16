@@ -26,7 +26,7 @@ from typing import Any
 
 from PIL import Image
 
-from vendored.commands import COORD_VERBS, ELEMENT_REF_VERBS
+from drishti.engine.commands import COORD_VERBS, ELEMENT_REF_VERBS
 
 __all__ = [
     "MAX_RECOVERIES",

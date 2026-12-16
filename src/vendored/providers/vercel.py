@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from typing import Any, AsyncIterator, Sequence
 
-from ..commands import quote
+from drishti.engine.commands import quote
 from ..redact import redact
 from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec

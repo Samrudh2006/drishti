@@ -14,7 +14,7 @@ import pytest
 from PIL import Image
 
 from drishti.engine import bridge as ours
-from vendored.commands import Command, parse_line
+from drishti.engine.commands import Command, parse_line
 from vendored.server import dispatch as vendored_dispatch
 from vendored.types import Frame
 
