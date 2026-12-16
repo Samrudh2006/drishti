@@ -426,6 +426,12 @@ def test_a_dry_run_ask_gets_the_dry_run_backend() -> None:
     assert sub("backend").make_input_backend(live=False).name == "dry-run"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="this is the other platform's path")
+def test_live_input_off_windows_says_so_instead_of_reaching_for_a_mac_framework() -> None:
+    with pytest.raises(RuntimeError):
+        sub("backend").live_backend()
+
+
 def test_a_live_ask_on_windows_gets_the_sendinput_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     backend = sub("backend")
     windows = sub("windows")

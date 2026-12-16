@@ -15,8 +15,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
-from vendored.act.quartz import DryRunBackend
 from vendored.brain.loop import STOPPED_BEFORE_SEND
 from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 

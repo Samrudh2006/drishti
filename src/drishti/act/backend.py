@@ -5,19 +5,32 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-# The dry-run backend and the macOS injector are the one part of the package left
-# in the vendored tree: Quartz cannot be ported as it is (it imports pyobjc's
-# Quartz, which a Windows build does not have) and deleting it is a separate
-# decision. Everything that uses a backend reaches it through this module.
-from vendored.act.quartz import DryRunBackend, QuartzBackend
+from .events import OSEvent
+
+
+class DryRunBackend:
+    """Records events instead of posting them. Injects nothing."""
+
+    name = "dry-run"
+
+    def __init__(self) -> None:
+        self.posted: list[OSEvent] = []
+
+    def post(self, e: OSEvent) -> None:
+        self.posted.append(e)
 
 
 def live_backend() -> Any:
-    if sys.platform == "win32":
-        from .windows import WindowsBackend
+    """The backend that really moves the pointer and types, on the platform we ship.
 
-        return WindowsBackend()
-    return QuartzBackend()
+    There is one: SendInput on Windows. Live input on another platform has no
+    backend here, and saying so is better than reaching for one that cannot load.
+    """
+    if sys.platform != "win32":
+        raise RuntimeError(f"live input is Windows only; this is {sys.platform}")
+    from .windows import WindowsBackend
+
+    return WindowsBackend()
 
 
 def make_input_backend(live: bool) -> Any:
