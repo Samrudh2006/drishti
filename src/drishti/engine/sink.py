@@ -139,6 +139,9 @@ class ClientSink(Executor):
         if not reply or reply.get("ok") is not True:
             return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
 
+        posted = getattr(s, "posted_lines", None)
+        if isinstance(posted, list):
+            posted.append(cmd.raw)
         if cmd.verb in MUTATING:
             acked = s.clock.now()
             s.acted.append((acked, cmd.verb, cmd.raw))
