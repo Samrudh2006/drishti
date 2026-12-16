@@ -20,7 +20,7 @@ from typing import Any, Awaitable, Callable
 
 from drishti.engine.commands import POINTER, Command, parse_line
 from drishti.elements import ElementStore, ElementTable
-from ..providers.base import Message
+from drishti.engine.provider.base import Message
 from drishti.engine.types import Frame
 
 TEXT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"}
