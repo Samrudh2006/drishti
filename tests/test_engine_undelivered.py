@@ -160,3 +160,42 @@ def test_the_same_instruction_with_nothing_in_front_builds_the_file(tmp_path: Pa
     built = asyncio.run(brain.direct_artifact("type release notes, first draft"))
     assert built is not None and built.status == "error"  # built, but nobody was told
     assert list(tmp_path.glob("*.md")), "the file was not built"
+
+
+def test_an_instant_command_with_a_working_client_reaches_it() -> None:
+    """The happy path opposite the failure test: the line really arrives.
+
+    The session's `raw` is the instant lane: it reads the lines, then hands the
+    batch to `_run_lines`, which is what reaches the client. The failure test
+    above proves a line that raises is an error; this proves a line that can be
+    sent is sent, and that the session's own record of the batch says so.
+    """
+    from drishti.engine.adapter import Outcome
+    from drishti.engine.gate import Frame
+    from drishti.engine.session import SessionOurBrain
+
+    class Ring:
+        def newest(self) -> Any:
+            return Frame(width=100, height=100)
+
+        def latest(self, _n: int = 1) -> list[Any]:
+            return [Frame(width=100, height=100)]
+
+    class Session(SessionOurBrain):
+        """The parts of a session the instant lane touches, and nothing else."""
+
+        def __init__(self) -> None:
+            self.ring = Ring()
+            self.elements = None
+            self.timings = []
+            self.confirmed = []
+            self.sent: list[str] = []
+
+        def _execute(self, decision: Any) -> Any:  # type: ignore[override]
+            self.sent.append(str(decision.raw))
+            return Outcome(True, detail="")
+
+    brain = Session()
+    confirmed = asyncio.run(brain.raw(['open "Notepad"']))
+    assert brain.sent == ['open "Notepad"'], brain.sent
+    assert confirmed == ['open "Notepad" (ok)'], confirmed
