@@ -1091,7 +1091,11 @@ class Session:
             first = refused[0]
             line = str(first.get("line", ""))[:120]
             self.tasks.note(f"not sent, waiting for approval: {line}", task_id)
-            return _PlanWaiting(status="error", summary=f"not sent, waiting for approval: {line}")
+            return _PlanWaiting(
+                status="error",
+                summary=f"not sent, waiting for approval: {line}",
+                error=f"not sent, waiting for approval: {line}",
+            )
         acting = [
             step
             for step in steps
@@ -1102,6 +1106,7 @@ class Session:
             return _PlanWaiting(
                 status="error",
                 summary="the plan named acting steps and none of them reached the client",
+                error="the plan named acting steps and none of them reached the client",
             )
         return result
 
