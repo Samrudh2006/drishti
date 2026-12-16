@@ -128,7 +128,13 @@ def test_a_real_excluded_window_reports_itself_capturable_after_a_clear() -> Non
     """The real API, on a real window: GetWindowDisplayAffinity agrees with us."""
     import tkinter as tk
 
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        # Not a product failure: this Python has no usable Tcl/Tk runtime, so there
+        # is no real window to ask. Skipped by name, with the reason, so it shows in
+        # the report instead of reading as a regression or passing by luck.
+        pytest.skip(f"no usable Tcl/Tk on this machine: {exc}"[:200])
     try:
         applied = overlay.prepare_tk_window(root, exclude=True)
         assert applied is not None and applied.excluded is True
