@@ -14,7 +14,7 @@ from typing import Any, AsyncIterator, Sequence
 
 from drishti.engine.commands import quote
 from drishti.engine.types import Frame, Message, ToolSpec
-from vendored.redact import redact
+from drishti.redact import redact
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
 from .openai_compatible import OpenAICompatibleProvider

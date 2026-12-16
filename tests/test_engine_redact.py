@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-REDACT = os.environ.get("DRISHTI_REDACT_MODULE", "vendored.redact")
+REDACT = os.environ.get("DRISHTI_REDACT_MODULE", "drishti.redact")
 
 
 def mod() -> Any:

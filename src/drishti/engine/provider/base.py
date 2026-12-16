@@ -38,7 +38,7 @@ class ProviderError(RuntimeError):
     """An HTTP or protocol error, with every configured key scrubbed out."""
 
     def __init__(self, *args: object) -> None:
-        from vendored.redact import redact
+        from drishti.redact import redact
 
         super().__init__(*(redact(a) if isinstance(a, str) else a for a in args))
 

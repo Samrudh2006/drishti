@@ -25,7 +25,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from drishti.config import ws_proxy
-from vendored.redact import redact
+from drishti.redact import redact
 from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming

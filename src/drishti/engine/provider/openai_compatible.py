@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from drishti.engine.commands import model_space
 from drishti.config import _is_loopback
 from drishti.engine.types import Frame, Message, ToolSpec
-from vendored.redact import redact
+from drishti.redact import redact
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
 

@@ -41,7 +41,7 @@ from ..decide import base as dq
 from ..decide.base import Decider
 from ..open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
-from ..redact import error_text
+from drishti.redact import error_text
 from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore

@@ -30,7 +30,7 @@ from ..clock import SessionClock
 from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from drishti.engine.provider import get_provider
-from ..redact import error_text, redact
+from drishti.redact import error_text, redact
 from ..tasks.routines import Recording
 from ..elements import ElementStore
 from drishti.engine.types import Frame

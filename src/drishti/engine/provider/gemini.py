@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, AsyncIterator, Sequence, cast
 
-from vendored.redact import redact
+from drishti.redact import redact
 from drishti.engine.types import Frame, Message, ToolSpec
 
 from ._http import sse_json

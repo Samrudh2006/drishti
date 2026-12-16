@@ -345,8 +345,7 @@ class Config:
         return think is True
 
     def set_key_env(self, vendor: str, env_name: str) -> None:
-        # redact.py has not been ported yet; this line moves with it.
-        from vendored.redact import remember_env
+        from drishti.redact import remember_env
 
         remember_env(env_name)  # its value is scrubbed from provider errors
         envs = self.key_envs.setdefault(vendor, [])

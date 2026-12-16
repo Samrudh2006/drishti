@@ -8,7 +8,7 @@ from typing import Any
 from drishti.engine.commands import MUTATING, Command, command_element, element_dialog, element_name, parse_line, quote
 from ..decide.local import readings
 from ..elements import ACTIONABLE, ElementTable
-from ..redact import redact
+from drishti.redact import redact
 from drishti.engine.safety import SENSITIVE_FIELD, SafetyGate, fast_name_ok
 
 MAX_STEPS = 40
