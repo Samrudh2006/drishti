@@ -96,3 +96,19 @@ def test_an_empty_queue_is_a_no_op(session: Session) -> None:
     asyncio.run(run())
     assert session.current is None
     assert session.job is None
+
+
+def test_a_task_the_user_started_is_still_theirs_when_it_is_re_activated(session: Session) -> None:
+    """`receive` looks a task up by the int the client sent, so the set of tasks
+    the user started has to hold ints too: a str there would make every
+    re-activated task look model-made and the app's memory would drop it.
+
+    `start(..., user=True)` is what adds to the set; it needs a brain, so this
+    does what it does to the set and then asks the session to describe the task
+    the way a re-activation would.
+    """
+    first = session._enqueue("open chrome")
+    session.user_tasks.add(first.id)  # what start(..., user=True) does
+    key = int(str(first.id))  # what receive does with the id the client sent
+    assert key in session.user_tasks
+    assert session.describe(session.tasks.get(key))["origin"] == "user"

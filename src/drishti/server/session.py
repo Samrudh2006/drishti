@@ -328,11 +328,11 @@ class Session:
         # the app with memory.set. Held in this session only, never written
         # here; it reaches only the planner prompt.
         self.memory = ""
-        # Task ids the user started. Left untyped on purpose: `create` adds a
-        # task's own id here while `receive` looks tasks up by the int the client
-        # sent, and whether those are the same value is a question for its own
-        # commit, not for a port that changes no behaviour.
-        self.user_tasks: set[Any] = set()  # task ids the user started in the app (origin "user")
+        # Task ids the user started in the app (origin "user"). The store's ids are
+        # ints and `receive` turns the client's task_id back into one, so this set
+        # holds ints; tests/test_session_queue.py pins that they still match after
+        # a re-activation.
+        self.user_tasks: set[int] = set()  # task ids the user started in the app (origin "user")
         self.routines: dict[str, Any] = {}  # supplied by this client only, never read from another session
         self.displays: dict[Any, Any] = {}  # display id -> session.create display info (origin, size in points)
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
