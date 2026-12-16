@@ -47,12 +47,53 @@ def write(path: Path, text: str) -> Path:
     return path
 
 
-def capture(out: Path, name: str) -> dict[str, Any]:
+def hide_foreign_windows(keep: tuple[str, ...] = ()) -> list[str]:
+    """Minimise every window this run did not open, before the shutter.
+
+    A frame that shows the runner's own console advertises the machine that took
+    the photo, which is the one thing a real capture must never do. Only the
+    windows the product opened - and the pill - may be in frame.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    sw_minimize = 6
+    hidden: list[str] = []
+    prototype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+    callback_type = prototype(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+    def callback(hwnd: Any, _param: Any) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = int(user32.GetWindowTextLengthW(hwnd))
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        title = buffer.value
+        if any(word.lower() in title.lower() for word in keep if word):
+            return True
+        user32.ShowWindow(hwnd, sw_minimize)
+        hidden.append(title)
+        return True
+
+    user32.EnumWindows(callback_type(callback), 0)
+    return hidden
+
+
+def capture(out: Path, name: str, keep: tuple[str, ...] = ()) -> dict[str, Any]:
     """Save the whole desktop, unmodified, and say whether it is a real picture."""
+    hidden = hide_foreign_windows(keep)
     frame = base.capture_desktop(size=None)
     path = out / name
     saved = base.save_frame(frame, path)
-    return {"file": name, "saved": bool(saved), "bytes": path.stat().st_size if path.exists() else 0}
+    return {
+        "file": name,
+        "saved": bool(saved),
+        "bytes": path.stat().st_size if path.exists() else 0,
+        **({"minimised": hidden} if hidden else {}),
+    }
 
 
 class LivePill:
@@ -87,10 +128,18 @@ class LivePill:
         """Repaint whenever the session sends a line or the client answers one."""
         seen_commands = 0
         seen_steps = 0
+        seen_plans = 0
         while not stop.is_set():
             commands = harness.result.commands
             steps = harness.result.steps
+            plans = harness.result.plans
             changed = False
+            while seen_plans < len(plans):
+                # A plan the engine showed before acting: the pill displays the
+                # model's own steps, with nothing marked running yet.
+                self.feed.plan_shown([str(item) for item in plans[seen_plans].get("steps") or []])
+                seen_plans += 1
+                changed = True
             while seen_commands < len(commands):
                 self.feed.command(str(commands[seen_commands].get("line", "")))
                 seen_commands += 1
@@ -129,6 +178,7 @@ def element_tree_console(out: Path) -> dict[str, Any]:
     dump cannot read the tree (no uiautomation, no window), this frame is not
     evidence and says so instead of photographing an error.
     """
+    out = out.resolve()
     dump = out / "tree.json"
     text = out / "elements.txt"
     run = subprocess.run(  # noqa: S603 - a fixed command with fixed arguments
@@ -139,8 +189,26 @@ def element_tree_console(out: Path) -> dict[str, Any]:
         timeout=120,
         check=False,
     )
-    text.write_text((run.stdout or "") + (run.stderr or ""), encoding="utf-8")
-    ok = run.returncode == 0 and dump.exists() and dump.stat().st_size > 0 and bool((run.stdout or "").strip())
+    # The dump writes the tree and prints a one-line summary; the numbered
+    # vocabulary the page is meant to show comes from reading that tree back.
+    shown = subprocess.run(  # noqa: S603 - a fixed command with fixed arguments
+        [sys.executable, "-m", "drishti", "elements", "--from-json", str(dump), "--max-lines", "40"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    text.write_text(
+        (run.stdout or "") + (run.stderr or "") + "\n" + (shown.stdout or "") + (shown.stderr or ""), encoding="utf-8"
+    )
+    ok = (
+        run.returncode == 0
+        and shown.returncode == 0
+        and dump.exists()
+        and dump.stat().st_size > 0
+        and bool((shown.stdout or "").strip())
+    )
     shot: dict[str, Any] = {
         "file": "shot-06-element-tree.png",
         "window": "cmd.exe console showing the dump's own output",
@@ -158,7 +226,7 @@ def element_tree_console(out: Path) -> dict[str, Any]:
         cwd=str(ROOT),
     )
     time.sleep(6.0)
-    shot.update(capture(out, "shot-06-element-tree.png"))
+    shot.update(capture(out, "shot-06-element-tree.png", keep=("cmd.exe", "Administrator:")))
     proc.terminate()
     return shot
 
@@ -241,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
         report.append(f"typing: {typed}")
         shots.append(
             {
-                **capture(out, "shot-01-notepad-typing.png"),
+                **capture(out, "shot-01-notepad-typing.png", keep=(typed["window"], "Drishti")),
                 "ran": "open Notepad, type a real line",
                 "window": typed["window"],
             }
@@ -254,7 +322,7 @@ def main(argv: list[str] | None = None) -> int:
 
         searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), "chrome", out, live))
         report.append(f"searching: {searched}")
-        hero = capture(out, "shot-05-hero.png")
+        hero = capture(out, "shot-05-hero.png", keep=(searched["window"], "Drishti"))
         hero.update(
             {
                 "ran": f"open chrome {SEARCH_URL}",
@@ -272,10 +340,15 @@ def main(argv: list[str] | None = None) -> int:
 
         failed = asyncio.run(drive(url, plan_file, ("open nosuchapp.exe",), "Notepad", out, live))
         report.append(f"failure: {failed}")
-        error_shot = capture(out, "shot-04-pill-error.png")
+        # The pill's error state, with the reason the run actually failed.
+        reason = " ".join(str(item.get("message", "")) for item in failed["errors"]).strip()
+        live.feed.failed(reason or "the run failed")
+        live.paint()
+        time.sleep(0.5)
+        error_shot = capture(out, "shot-04-pill-error.png", keep=(failed["window"], "Drishti"))
         error_shot.update(
             {
-                "ran": "open nosuchapp.exe, which is not on this machine: the failure is real, and the pill's error state is set from that failure",
+                "ran": "open nosuchapp.exe, which is not on this machine: the failure is real, and the pill shows that failure's own words",
                 "window": failed["window"],
             }
         )

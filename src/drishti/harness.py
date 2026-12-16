@@ -44,6 +44,9 @@ class HarnessResult:
     # Every command the client carried out, in order, with what it did and what
     # it said back. Task states and lines alone cannot say where a run stalled.
     steps: list[dict[str, Any]] = field(default_factory=list)
+    # A plan the engine showed before acting: the steps, and whether anything ran
+    # before the user's go.
+    plans: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def done_titles(self) -> list[str]:
@@ -148,6 +151,10 @@ class Harness:
     async def say(self, text: str) -> None:
         await self.send("input.text.append", {"text": text})
 
+    async def approve_plan(self, *, approved: bool = True) -> None:
+        """Answer a shown plan: the go, or a no."""
+        await self.send("plan.reply", {"approved": approved})
+
     async def stop(self) -> None:
         """The user stops: end the running task now, leave the queue alone."""
         await self.send("stop", {})
@@ -191,6 +198,8 @@ class Harness:
             await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": self.approve})
         elif kind == "computer.label.updated":
             self.result.labels.append(str(data.get("label", "")))
+        elif kind == "computer.plan":
+            self.result.plans.append(dict(data))
         elif kind == "say":
             self.result.said.append(str(data.get("text", "")))
         elif kind == "error":

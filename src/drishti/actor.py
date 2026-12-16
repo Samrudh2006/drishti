@@ -203,7 +203,7 @@ class DesktopActor:
         name = name.strip()
         exe = resolve_executable(EXECUTABLES.get(name.lower(), name))
         argv = [exe]
-        if exe.lower() in ("chrome.exe", "msedge.exe"):
+        if os.path.basename(exe).lower() in ("chrome.exe", "msedge.exe"):
             # A first-run bubble or a "restore pages" prompt would sit in front of
             # the page the frame is meant to show.
             argv += ["--no-first-run", "--no-default-browser-check"]

@@ -13,7 +13,17 @@ ticks a step the desktop refused is lying to the person watching it.
 
 from __future__ import annotations
 
+from typing import Sequence
+
 from .model import PillModel, Step
+
+
+def _same(planned: str, line: str) -> bool:
+    """Whether a planned step and a sent line are the same instruction."""
+    strip = str.maketrans("", "", "\"'`")
+    a = " ".join(planned.translate(strip).lower().split())
+    b = " ".join(line.translate(strip).lower().split())
+    return a == b or a.startswith(b) or b.startswith(a)
 
 
 class PillFeed:
@@ -29,15 +39,35 @@ class PillFeed:
         self._running = -1
         return self.model.plan([title])
 
+    def plan_shown(self, steps: Sequence[str]) -> PillModel:
+        """The engine showed a plan: the pill shows the steps before any of them runs.
+
+        Nothing is marked running yet, because nothing is: the plan is waiting for
+        the user's go. That is the difference between a preview and a progress
+        bar, and it is the whole point of showing it first.
+        """
+        self.model.plan([str(step) for step in steps])
+        for step in self.model.steps:
+            step.state = "pending"
+        self._running = -1
+        return self.model
+
     def command(self, line: str) -> PillModel:
         """A line the engine sent to the client: it is the step running now."""
         text = str(line).strip()
         if not text:
             return self.model
-        if self.model.phase != "plan":
+        if self.model.phase != "plan" or not self.model.steps:
             self.model.plan([text])
             self._running = 0
             return self.model
+        # A step the plan already names is the step that is running now: the plan
+        # is what the engine said it would do, and this line is it being done.
+        for index, step in enumerate(self.model.steps):
+            if step.state == "pending" and _same(step.text, text):
+                step.state = "running"
+                self._running = index
+                return self.model
         if 0 <= self._running < len(self.model.steps):
             # The previous line is finished, because the engine moved on to this one.
             self.model.steps[self._running].state = "done"

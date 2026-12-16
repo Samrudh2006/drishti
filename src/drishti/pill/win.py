@@ -28,6 +28,7 @@ from __future__ import annotations
 import os
 
 import ctypes
+from ctypes import wintypes
 import sys
 from typing import Any, Callable
 
@@ -50,6 +51,7 @@ AC_SRC_OVER = 0x00
 AC_SRC_ALPHA = 0x01
 WDA_NONE = 0x0
 WDA_MONITOR = 0x1
+SPI_GETWORKAREA = 0x0030  # SystemParametersInfo: the screen without the taskbar
 WDA_EXCLUDEFROMCAPTURE = 0x11
 
 DllLoader = Callable[[str], Any]
@@ -154,12 +156,30 @@ class PillWindow:
 
     # -- placement ---------------------------------------------------------
 
+    def _work_area(self) -> tuple[int, int, int, int] | None:
+        """The screen without the taskbar, which is where the pill may sit.
+
+        The bottom margin is measured from the work area, not the screen: on
+        Windows the taskbar is part of the screen, so a pill placed 72px above
+        the screen's bottom edge lands on top of the taskbar.
+        """
+        try:
+            user32 = self._dlls("user32")
+            rect = wintypes.RECT()
+            if user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0):
+                return (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))
+        except Exception:
+            return None
+        return None
+
     def position(self, screen_width: int, screen_height: int) -> tuple[int, int]:
         """Bottom centre, `margin_bottom` above the edge, in physical pixels."""
         width = self.theme.px_width
         height = self.theme.px_height
         x = max(0, (screen_width - width) // 2)
-        y = max(0, screen_height - height - int(round(self.theme.margin_bottom * self.theme.scale)))
+        work = self._work_area()
+        bottom = work[3] if work is not None else screen_height
+        y = max(0, bottom - height - int(round(self.theme.margin_bottom * self.theme.scale)))
         return (x, y)
 
     def style(self) -> int:
