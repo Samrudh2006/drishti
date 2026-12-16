@@ -47,7 +47,10 @@ class Usage:
         p = PRICES.get(model)
         if p is None:
             return 0.0
-        return sum(getattr(self, k) * p[k] for k in p) / 1e6
+        # Spelled out: p[k] comes out of a plain dict, so the sum is Any to the
+        # mypy pinned in pyproject (2.4.1) even though a newer one infers float.
+        spent: float = sum(float(getattr(self, k)) * float(p[k]) for k in p)
+        return spent / 1e6
 
     def total(self) -> int:
         return sum(getattr(self, k) for k in self.__dataclass_fields__)
