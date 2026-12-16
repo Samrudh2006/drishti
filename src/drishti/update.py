@@ -28,7 +28,6 @@ changed. Each one is a decision for its own commit:
 
 TODO: the "older than the running version" refusal is unreachable, so rule 2 above
       holds only through the manifest check, not through that message.
-TODO: the timeout sentence always says "10 seconds", whatever TIMEOUT is set to.
 TODO: `platform_id()` answers `system-machine` for anything it does not recognise,
       which matches no release asset instead of saying the platform is unsupported.
 """
@@ -208,7 +207,7 @@ def _open(feed: Feed, url: str, accept: str, timeout: float) -> tuple[http.clien
             resp = conn.getresponse()
         except (OSError, http.client.HTTPException) as exc:
             conn.close()
-            raise UpdateError(_network_words(exc)) from None
+            raise UpdateError(_network_words(exc, timeout)) from None
         if resp.status in (301, 302, 303, 307, 308):
             location = resp.getheader("Location")
             conn.close()
@@ -231,9 +230,9 @@ def _status_words(status: int) -> str:
     return f"GitHub answered {status}. Try again later."
 
 
-def _network_words(exc: BaseException) -> str:
+def _network_words(exc: BaseException, timeout: float) -> str:
     if isinstance(exc, TimeoutError) or "timed out" in str(exc):
-        return "GitHub did not answer within 10 seconds. Check your connection and try again."
+        return f"GitHub did not answer within {timeout:g} seconds. Check your connection and try again."
     if isinstance(exc, ssl.SSLError):
         return "The secure connection to GitHub failed, so nothing was downloaded."
     return "Could not reach GitHub. Check your connection and try again."
@@ -248,7 +247,7 @@ def fetch(feed: Feed, url: str, cap: int, accept: str = "application/octet-strea
             try:
                 chunk = resp.read(65536)
             except (OSError, http.client.HTTPException) as exc:
-                raise UpdateError(_network_words(exc)) from None
+                raise UpdateError(_network_words(exc, timeout)) from None
             if not chunk:
                 return bytes(out)
             out += chunk
@@ -574,7 +573,7 @@ def download(
                     try:
                         chunk = resp.read(1 << 20)
                     except (OSError, http.client.HTTPException) as exc:
-                        raise UpdateError(_network_words(exc)) from None
+                        raise UpdateError(_network_words(exc, timeout)) from None
                     if not chunk:
                         break
                     got += len(chunk)

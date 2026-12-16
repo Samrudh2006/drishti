@@ -649,7 +649,7 @@ def test_a_network_that_is_down_is_reported_as_down(github: FakeGitHub, tmp_path
     said = str(refused.value)
     assert said in (
         "Could not reach GitHub. Check your connection and try again.",
-        "GitHub did not answer within 10 seconds. Check your connection and try again.",
+        "GitHub did not answer within 2 seconds. Check your connection and try again.",
     ), said
 
 
@@ -659,8 +659,11 @@ def test_a_slow_answer_is_reported_in_seconds(github: FakeGitHub) -> None:
     feed = Feed.loopback(github.base)
     with pytest.raises(UpdateError) as refused:
         update.fetch(feed, f"{github.base}/slow", 1024, timeout=0.05)
-    # Pinned as it is: the sentence names ten seconds whatever timeout was asked for.
-    assert str(refused.value) == "GitHub did not answer within 10 seconds. Check your connection and try again."
+    # The sentence names the timeout it was actually given, so a person reading it
+    # is not told ten seconds when the code waited five hundredths of one.
+    said = str(refused.value)
+    assert said == "GitHub did not answer within 0.05 seconds. Check your connection and try again.", said
+    assert "10 seconds" not in said
 
 
 def test_a_body_larger_than_the_cap_is_refused(github: FakeGitHub) -> None:
