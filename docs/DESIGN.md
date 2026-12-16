@@ -141,9 +141,7 @@ The hero frame already carries the video element; adding the file and one `src` 
 **The mark is Peak**, from the brand bundle (`tokens/`, `svg/`, `png/`). It appears in two forms and they are not interchangeable:
 
 - The **lockup** (`assets/lockup-horizontal-light.svg`, `-dark.svg`) in the header and the footer. Header width is `var(--lockup-h-min)` = 120px (the brand's minimum is 120 in `tokens.css` and 112 in `USAGE.md`; 120 satisfies both). Footer uses the cream lockup at 132px on the ink panel. The two files swap with `prefers-color-scheme`; the artwork is never recoloured in CSS.
-- The **mark alone**, once, as `<symbol id="mark">` at the top of `index.html`, carrying the Peak path from `svg/peak-mark-mono-ink.svg` with `fill="currentColor"`. The app frame's title bar and the floating pill use it through `<use href="#mark"/>`.
-
-Clear space is half the mark's height on every side. Inside a 120px lockup the mark is ~18.8px tall, so the clear space is ~9.4px; the lockup's own artboard padding covers part of it and the header's 16px `padding-block` covers the rest. Nothing else is allowed in it. The mark alone holds down to 16px, the horizontal lockup to 120px, and a favicon is always the icon tile, never the lockup.
+- The **mark alone** is the product's own eye, not a traced path: `render_mark()` in `src/drishti/pill/draw.py`, rendered at 512 and downscaled, used as `assets/mark-chip.png` beside the wordmark and as the whole favicon set. The site and the widget therefore carry the same mark, drawn by the same code. The borrowed triangle that used to sit before the wordmark was cut out of both lockup files.n is always the icon tile, never the lockup.
 
 The icon set is generated from the same path:
 
