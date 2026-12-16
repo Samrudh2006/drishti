@@ -1,4 +1,4 @@
-![Drishti: one spoken sentence becomes two tasks, and two files land on disk](docs/images/drishti-hero.png)
+![Drishti: one spoken sentence becomes two tasks, and two files land on disk](docs/design/images/drishti-hero.png)
 
 <h1>
   <picture>
@@ -36,7 +36,7 @@ Drishti listens in Telugu, Tenglish, Hindi and English, decides whether you aske
 
 ## See a run
 
-![A real run: one sentence, two tasks, two files on disk](docs/images/drishti-demo.gif)
+![A real run: one sentence, two tasks, two files on disk](docs/design/images/drishti-demo.gif)
 
 One sentence in, two files out, recorded on the Linux machine where the suite runs. `drishti do "make a poster about the demo, then write a report about the launch"` splits into two tasks, runs them in order, and writes `the-demo.png` and `the-launch.docx` itself. Nothing in that recording is a mockup.
 
@@ -66,7 +66,7 @@ Three engine files carry our edits, and they are named here so nobody has to gue
 
 ## How it fits together
 
-![Drishti, end to end: what comes in, what decides, what acts, what shows](docs/images/drishti-architecture.svg)
+![Drishti, end to end: what comes in, what decides, what acts, what shows](docs/design/images/drishti-architecture.svg)
 
 One utterance is heard, gated, split, carried out and shown, left to right. Every row is a module in this tree, and the mark beside it says how far it has been proved: filled means a test runs it on every push, dashed means written and waiting for the first Windows run, hollow means not written.
 
