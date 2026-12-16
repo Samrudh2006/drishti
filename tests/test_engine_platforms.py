@@ -49,12 +49,19 @@ def test_no_platform_means_the_brains_own() -> None:
     assert p.resolve_platform(None) == p.local_platform()
 
 
-def test_the_brains_own_platform_is_windows_here_and_macos_anywhere_else() -> None:
-    """Not the truth about Linux, but it is what the client is told today: a
-    Linux brain asks for the macOS keyboard. Pinned so the move does not quietly
-    change it; changing it is its own decision."""
+def test_the_brains_own_platform_is_named_as_itself_on_each_of_the_three(monkeypatch: pytest.MonkeyPatch) -> None:
     p = plats()
-    assert p.local_platform() == ("windows" if sys.platform == "win32" else "macos")
+    for sys_name, expected in (("win32", "windows"), ("darwin", "macos"), ("linux", "linux")):
+        monkeypatch.setattr(sys, "platform", sys_name)
+        assert p.local_platform() == expected
+
+
+def test_a_machine_we_do_not_name_gets_the_posix_keyboard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A POSIX box that is not Linux needs ctrl shortcuts and alt+left, which is
+    what "linux" means to the planner. Answering "macos" would send cmd."""
+    p = plats()
+    monkeypatch.setattr(sys, "platform", "freebsd14")
+    assert p.local_platform() == "linux"
 
 
 def test_an_unknown_platform_is_refused() -> None:

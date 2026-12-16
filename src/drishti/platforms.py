@@ -14,9 +14,18 @@ PLATFORMS = ("macos", "windows", "linux")
 PLATFORM_NAMES = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
 
 
+_BY_SYS_PLATFORM = {"win32": "windows", "darwin": "macos", "linux": "linux"}
+
+
 def local_platform() -> str:
-    """The brain's own OS: Windows when it runs there, else macOS."""
-    return "windows" if sys.platform == "win32" else "macos"
+    """The brain's own OS, named as the client names it.
+
+    Windows, macOS and Linux are answered as themselves. A machine running
+    something else gets "linux", because the keyboard it needs is the POSIX one
+    (ctrl shortcuts, alt+left); naming an OS it is not would send the planner
+    cmd shortcuts instead, which is the bug this replaces.
+    """
+    return _BY_SYS_PLATFORM.get(sys.platform, "linux")
 
 
 def resolve_platform(platform: str | None) -> str:
