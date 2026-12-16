@@ -11,3 +11,6 @@ build/
 
 # A scratch folder is for work in progress, never for source.
 .scratch/
+
+# Real-model benchmark results stay private and out of git.
+bench-results/

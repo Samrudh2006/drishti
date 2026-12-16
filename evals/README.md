@@ -2,7 +2,10 @@
 
 This is a developer scorecard, not a landing-page benchmark. Keep reports outside
 Git and do not upload them to public CI, the website, or releases. The fixture
-inputs and tools contain no user records.
+inputs and tools contain no user records. A run against a real model
+(`scripts/benchmark_real.py`) keeps the same rule: its reports, traces and the
+model's raw replies stay in a private scratch folder, and no API key is ever
+written to a report or to disk.
 
 ```sh
 python -m pip install -e ".[dev]"
