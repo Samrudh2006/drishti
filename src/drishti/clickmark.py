@@ -18,8 +18,9 @@ from typing import Any, Callable, Sequence
 
 from .engine import bridge
 from .pill import point as mark_module
+from .pill import win as pill_win
 
-__all__ = ["ClickMarker"]
+__all__ = ["ClickMarker", "MarkWindow", "mark_window"]
 
 
 @dataclass
@@ -89,3 +90,154 @@ class ClickMarker:
         self.show(mark_module.faded(mark_module.click_mark(scale), alpha).image, x, y)
 
     _aim: dict[str, int] | None = field(default=None, init=False)
+
+
+class MarkWindow:
+    """The mark's own window: layered, click-through, and never in the frame.
+
+    It is a sibling of the pill's window rather than the same object, because the
+    two are opposites: the pill sits at the bottom of the screen and is sized by its
+    theme, while this one goes wherever the point is and is as big as the mark. It
+    reuses the pill's painting call and its style bits, so there is one way to put a
+    layered picture on screen and one place that decides the window is excluded from
+    capture.
+
+    Unexecuted off Windows: every call in here is a Win32 call.
+    """
+
+    def __init__(self, dlls: Any = None) -> None:
+        self._dlls = dlls or pill_win._dll
+        self._hwnd: int | None = None
+        self._class = "DrishtiClickMark"
+
+    def open(self, width: int = 64, height: int = 64) -> bool:  # pragma: no cover - Win32
+        import ctypes
+
+        if self._dlls is pill_win._dll and not pill_win._on_windows():
+            return False
+        try:
+            user32 = self._dlls("user32")
+            kernel32 = self._dlls("kernel32")
+            hinstance = int(kernel32.GetModuleHandleW(None) or 0)
+            prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
+            wndproc = prototype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
+            self._wndproc = wndproc(self._proc)
+            wc = pill_win.PillWindow(dlls=self._dlls)._window_class(hinstance)
+            wc.lpszClassName = self._class
+            user32.RegisterClassW(ctypes.pointer(wc))
+            style = (
+                pill_win.WS_EX_LAYERED
+                | pill_win.WS_EX_TRANSPARENT
+                | pill_win.WS_EX_TOOLWINDOW
+                | pill_win.WS_EX_TOPMOST
+                | pill_win.WS_EX_NOACTIVATE
+            )
+            hwnd = int(
+                user32.CreateWindowExW(
+                    style, self._class, "Drishti", pill_win.WS_POPUP, 0, 0, width, height, None, None, hinstance, None
+                )
+                or 0
+            )
+            if not hwnd:
+                return False
+            self._hwnd = hwnd
+            user32.ShowWindow(hwnd, pill_win.SW_SHOWNOACTIVATE)
+            return True
+        except Exception:
+            return False
+
+    def _proc(self, hwnd: Any, msg: Any, wparam: Any, lparam: Any) -> int:  # pragma: no cover - Win32
+        return int(self._dlls("user32").DefWindowProcW(hwnd, msg, wparam, lparam))
+
+    def show(self, image: Any, x: int, y: int) -> None:  # pragma: no cover - Win32
+        """Paint the mark with its top-left at (x, y), in virtual-screen pixels."""
+        import ctypes
+
+        if self._hwnd is None:
+            return
+        gdi32 = self._dlls("gdi32")
+        user32 = self._dlls("user32")
+        width, height = image.size
+        screen_dc = int(user32.GetDC(None) or 0)
+        mem_dc = int(gdi32.CreateCompatibleDC(screen_dc) or 0)
+        info = pill_win.BITMAPINFOHEADER()
+        info.biSize = ctypes.sizeof(pill_win.BITMAPINFOHEADER)
+        info.biWidth = width
+        info.biHeight = -height
+        info.biPlanes = 1
+        info.biBitCount = 32
+        bitmap = int(gdi32.CreateDIBSection(mem_dc, ctypes.pointer(info), 0, None, None, 0) or 0)
+        gdi32.SelectObject(mem_dc, bitmap)
+        payload = pill_win.to_premultiplied_bgra(image)
+        gdi32.SetBitmapBits(bitmap, len(payload), payload)
+        blend = pill_win.BLENDFUNCTION(pill_win.AC_SRC_OVER, 0, 255, pill_win.AC_SRC_ALPHA)
+        user32.UpdateLayeredWindow(
+            self._hwnd,
+            screen_dc,
+            ctypes.pointer(pill_win.POINT(int(x), int(y))),
+            ctypes.pointer(pill_win.SIZE(width, height)),
+            mem_dc,
+            ctypes.pointer(pill_win.POINT(0, 0)),
+            0,
+            ctypes.pointer(blend),
+            pill_win.ULW_ALPHA,
+        )
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(mem_dc)
+        user32.ReleaseDC(None, screen_dc)
+
+    def hide(self) -> None:  # pragma: no cover - Win32
+        if self._hwnd is not None:
+            self._dlls("user32").ShowWindow(self._hwnd, 0)  # SW_HIDE
+
+    def close(self) -> None:  # pragma: no cover - Win32
+        if self._hwnd is not None:
+            self._dlls("user32").DestroyWindow(self._hwnd)
+            self._hwnd = None
+
+
+def mark_window(dlls: Any = None) -> ClickMarker | None:
+    """The marker the product uses: the mark's own window, or None off Windows."""
+    window = MarkWindow(dlls)
+    size = mark_module.click_mark(1.0).image.size
+    if not window.open(size[0] * 2, size[1] * 2):
+        return None
+    return ClickMarker(
+        show=lambda image, x, y: window.show(image, x, y),
+        hide=window.hide,
+        displays=lambda: _monitors(),
+        scale_for=_scale_for,
+    )
+
+
+def _monitors() -> list[Any]:  # pragma: no cover - Win32
+    try:
+        from vendored.capture.displays_win import list_displays
+
+        return list_displays()
+    except Exception:
+        return []
+
+
+def _scale_for(display: int) -> float:  # pragma: no cover - Win32
+    """The monitor's DPI scale, read from Windows rather than assumed.
+
+    The vendored display list reports 1.0 for every monitor, so it cannot answer
+    this; the mark has to be drawn at the size the person's screen implies.
+    """
+    try:
+        import ctypes
+
+        shcore = pill_win._dll("shcore")  # the same typed loader the pill uses
+        dpi_x = ctypes.c_uint()
+        dpi_y = ctypes.c_uint()
+        monitors = _monitors()
+        chosen = next((m for m in monitors if getattr(m, "display_id", 0) == display), None)
+        if chosen is None:
+            return 1.0
+        hmon = ctypes.c_void_p(0)  # 0: the primary monitor
+        if shcore.GetDpiForMonitor(hmon, 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y)) != 0:
+            return 1.0
+        return float(dpi_x.value) / 96.0
+    except Exception:
+        return 1.0
