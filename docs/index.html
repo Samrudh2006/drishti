@@ -172,9 +172,9 @@
   <!-- ============ 01 what it does ============ -->
   <section class="section" id="what">
     <div class="wrap">
-      <div class="sechead">
+      <div class="sechead sechead--states">
         <h2>Four states of the widget, drawn by its own code.</h2>
-        <p class="sechead__lede">Every band below is cropped from the same real Windows capture, with <code>src/drishti/pill/draw.py</code> drawing one state over it at the place the widget puts itself: bottom centre, 72 px above the edge. They are composites of one run, not four separate runs, and the recording replaces the still as each one lands.</p>
+        <p class="sechead__lede">Every frame below is a real Windows capture with <code>src/drishti/pill/draw.py</code> drawing one state over it at the place the widget puts itself: bottom centre, 72 px above the edge. They are composites of one run, not four separate runs, and a recording of the run replaces the still as it lands.</p>
       </div>
 
       <!-- Bands are composites: a widget state drawn by src/drishti/pill/draw.py over one real
@@ -183,71 +183,67 @@
            When a real recording of a run lands for a band, that band's caption becomes a statement
            that it is a recording of the run, and not before. A band that stays a composite keeps
            the composited wording for good. -->
-      <div class="prow">
-        <figure class="prow__fig prow__fig--shot">
+      <figure class="bandstate">
+        <div class="bandstate__screen">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-plan.png"
                  aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre running a plan, open chrome ticked, search the weather in hyderabad as the running step in marigold, and a stop control at the right."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-plan.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>A widget state drawn over a real Windows capture: a done step, the running step in marigold, and a stop control inside the pill.</figcaption>
-        </figure>
-        <div class="prow__text">
-          <h3>Hands-free control</h3>
-          <p>Hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> and say one sentence. What comes back is the plan with its steps in order, the step that is running marked, and a stop control inside the pill. Nothing is clicked before the plan is on screen.</p>
         </div>
-      </div>
-
-      <div class="prow prow--flip">
-        <figure class="prow__fig prow__fig--shot">
+        <figcaption class="bandstate__cap">
+          <h3>Hands-free control</h3>
+          <p class="bandstate__say">Hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> and say one sentence. What comes back is the plan with its steps in order, the step that is running marked, and a stop control inside the pill. The steps appear as they are carried out, not before.</p>
+          <!-- The pill has no preview: steps are shown as they are sent, not before the
+               first one runs. Do not write that the plan is on screen before anything is
+               clicked. The per-step state is real from cd0606d. -->
+          <p class="bandstate__note">A widget state drawn over a real Windows capture: a done step, the running step in marigold, and a stop control inside the pill.</p>
+        </figcaption>
+      </figure>
+      <figure class="bandstate">
+        <div class="bandstate__screen">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-listen.png"
                  aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre in its listening state, a waveform and the word Listening."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-listen.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>A widget state drawn over a real Windows capture: the listening state, waveform and word.</figcaption>
-        </figure>
-        <div class="prow__text">
-          <h3>You can see it listening</h3>
-          <p>The waveform is the microphone&rsquo;s real level history. On silence it sits still at the floor, so a dead microphone looks dead instead of looking like an assistant that heard nothing.</p>
         </div>
-      </div>
-
-      <div class="prow">
-        <figure class="prow__fig prow__fig--shot">
+        <figcaption class="bandstate__cap">
+          <h3>You can see it listening</h3>
+          <p class="bandstate__say">The waveform is the microphone&rsquo;s real level history. On silence it sits still at the floor, so a dead microphone looks dead instead of looking like an assistant that heard nothing.</p>
+          <p class="bandstate__note">A widget state drawn over a real Windows capture: the listening state, waveform and word.</p>
+        </figcaption>
+      </figure>
+      <figure class="bandstate">
+        <div class="bandstate__screen">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-confirm.png"
                  aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre showing what it heard, Got it, open chrome and search the weather in hyderabad."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-confirm.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>A widget state drawn over a real Windows capture: the transcript on screen before anything runs.</figcaption>
-        </figure>
-        <div class="prow__text">
-          <h3>It shows what it heard</h3>
-          <p>The transcript goes in front of you before anything runs. The model file calls this the most important line in the whole interface, because a wrong transcript has to be visible before the click rather than after it.</p>
         </div>
-      </div>
-
-      <div class="prow prow--flip">
-        <figure class="prow__fig prow__fig--shot">
+        <figcaption class="bandstate__cap">
+          <h3>It shows what it heard</h3>
+          <p class="bandstate__say">The transcript goes in front of you before anything runs. The model file calls this the most important line in the whole interface, because a wrong transcript has to be visible before the click rather than after it.</p>
+          <p class="bandstate__note">A widget state drawn over a real Windows capture: the transcript on screen before anything runs.</p>
+        </figcaption>
+      </figure>
+      <figure class="bandstate">
+        <div class="bandstate__screen">
           <video class="band" width="754" height="302" muted loop playsinline autoplay preload="none"
                  poster="assets/band-pill-error.png"
                  aria-label="A widget state drawn over a real Windows capture: the bottom of the Notepad window with the Drishti pill at bottom centre in its error state, the mark in kumkum and one line saying it could not find a Search box in this window."></video>
           <!-- Recording slot: when the run is recorded, add
                <source src="assets/band-error.mp4" type="video/mp4"> inside the video above. -->
-          <figcaption>A widget state drawn over a real Windows capture: the reason on one line, and the plan stops there.</figcaption>
-        </figure>
-        <div class="prow__text">
-          <h3>An answer for the error</h3>
-          <p>When the control is not in the window it names the one it could not find and stops. It does not click the nearest thing and hope, which is the failure a coordinate-based agent cannot avoid.</p>
         </div>
-      </div>
-
-
-
+        <figcaption class="bandstate__cap">
+          <h3>An answer for the error</h3>
+          <p class="bandstate__say">When the control is not in the window it names the one it could not find and stops. It does not click the nearest thing and hope, which is the failure a coordinate-based agent cannot avoid.</p>
+          <p class="bandstate__note">A widget state drawn over a real Windows capture: the reason on one line, and the plan stops there.</p>
+        </figcaption>
+      </figure>
     </div>
   </section>
-
 
   <!-- ============ 01b the mark, and the desktop ============ -->
   <section class="section section--sunk" id="states" aria-labelledby="states-h">
@@ -267,31 +263,6 @@
         <li class="drift__tile"><img src="assets/brand/orb-error.svg" width="64" height="64" alt="" loading="lazy" decoding="async"><b>Error</b><span>Small pupil, one broken arc.</span></li>
       </ul>
 
-      <div class="strip" data-strip>
-        <div class="strip__head">
-          <h3>Three real captures.</h3>
-          <div class="strip__nav">
-            <button type="button" class="strip__btn" data-strip-prev aria-controls="strip-track">Previous</button>
-            <button type="button" class="strip__btn" data-strip-next aria-controls="strip-track">Next</button>
-          </div>
-        </div>
-        <div class="strip__track" id="strip-track" tabindex="0" aria-label="Real captures, scroll or use the buttons">
-          <figure class="strip__card">
-            <img src="assets/window-hero.png" width="754" height="512" alt="A Windows desktop with Notepad open and the word hello typed into it, the caret after the last letter, and Ln 1, Col 6 in the status bar." loading="lazy" decoding="async">
-            <figcaption>A real Windows desktop with Notepad open and hello typed into it.</figcaption>
-          </figure>
-          <figure class="strip__card">
-            <img src="assets/cap-elements.png" width="1881" height="469" alt="Console output of the numbered element list: one numbered line per control, with its role, its name, its value and the actions it supports." loading="lazy" decoding="async">
-            <figcaption>The numbered element list the console prints: one line per control, before anything is clicked.</figcaption>
-          </figure>
-          <figure class="strip__card">
-            <img src="assets/cap-inbox-triage.png" width="1175" height="206" alt="Console output from the inbox module: three of five messages need an answer, two of them time-bound, then one line for each message that needs one." loading="lazy" decoding="async">
-            <figcaption>Console output from the inbox module: three of five messages need an answer, two do not.</figcaption>
-          </figure>
-          <!-- Recording slots: the searching and failure captures join this strip as two
-               more <figure class="strip__card"> blocks when the runs produce them. -->
-        </div>
-      </div>
     </div>
   </section>
 
@@ -302,16 +273,6 @@
         <h2>It clicks a name, not a pixel.</h2>
         <p class="sechead__lede">The model answers with a number from a list of the controls actually on screen, and the action is checked against that control before anything is clicked.</p>
       </div>
-
-      <figure class="win" data-reveal>
-        <div class="win__bar">
-          <span class="win__name">drishti elements --from-json tree.json</span>
-          <span class="win__meta">2x</span>
-        </div>
-        <img src="assets/cap-elements.png" width="1881" height="469" loading="lazy" decoding="async"
-             alt="Console output of the numbered element list: one numbered line per control, with its role, its name, its value and the actions it supports.">
-        <figcaption><b>The list the model reads.</b> One numbered line per control: its role, its name, its value, and the actions that control supports. The tree in this capture is a sample dump; a live Windows UI Automation tree feeds the same renderer, and the numbering, the snapshot token and the refusal rules are the code that ships.</figcaption>
-      </figure>
 
       <div class="mech">
         <table>
@@ -384,16 +345,6 @@
         <h3>And when the work is a reply, it drafts and stops</h3>
         <p class="darkmove__lede">The inbox module sorts what needs an answer from what does not, counts the time-bound ones, and writes the reply. There is no send function in it: <code>refuse_to_send</code> exists so the refusal is a code path rather than a promise.</p>
       </div>
-
-      <figure class="win win--short" data-reveal>
-        <div class="win__bar">
-          <span class="win__name">inbox.py · brief() then draft_reply()</span>
-          <span class="win__meta">2x</span>
-        </div>
-        <img src="assets/cap-inbox-triage.png" width="1175" height="206" loading="lazy" decoding="async"
-             alt="Console output from the inbox module: three of five messages need an answer, two of them time-bound, then one line for each message that needs one.">
-        <figcaption><b>Sample messages, real output.</b> The words are the module&rsquo;s own, printed on a Linux machine. Every draft it writes ends with the question rather than a Send button, because there is nothing to press.</figcaption>
-      </figure>
 
     </div>
     </section>
@@ -750,19 +701,6 @@
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       bands.forEach(function (v) { v.removeAttribute("autoplay"); v.pause(); });
     }
-    // Capture strip: the buttons move one card, the track itself stays natively scrollable.
-    [].slice.call(document.querySelectorAll("[data-strip]")).forEach(function (strip) {
-      var track = strip.querySelector(".strip__track");
-      if (!track) return;
-      function step(dir) {
-        var card = track.querySelector(".strip__card");
-        var w = card ? card.getBoundingClientRect().width + 24 : track.clientWidth * 0.8;
-        track.scrollBy({ left: dir * w, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      }
-      var prev = strip.querySelector("[data-strip-prev]"), next = strip.querySelector("[data-strip-next]");
-      if (prev) prev.addEventListener("click", function () { step(-1); });
-      if (next) next.addEventListener("click", function () { step(1); });
-    });
     // The runs-on marquee is one set of marks repeated; the second copy is decoration only.
     var runs = document.getElementById("runs-track");
     if (runs) {

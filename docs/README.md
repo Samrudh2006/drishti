@@ -122,19 +122,17 @@ are the modules' own output, photographed in a real terminal.
 
 | File | Where it comes from | What it is |
 | --- | --- | --- |
-| `cap-pill-plan.png`, `cap-pill-confirm.png`, `cap-pill-listen.png`, `cap-pill-error.png` | `render_scaled(model, 2.0)` in `src/drishti/pill/draw.py` | the widget's four states: a plan with a done step and the running step in marigold, the confirm line, the live waveform, and the error state whose reason appears once on one line |
-| `cap-elements.png` | `drishti elements --from-json tree.json`, captured in a terminal at 2x | the numbered element vocabulary, one line per control. The tree is a sample dump; a live Windows UI Automation tree feeds the same renderer |
-| `cap-inbox-triage.png` | `triage()`, `brief()` in `src/drishti/inbox.py`, captured in a terminal at 2x | the inbox count and the rows that need an answer. The messages are samples; the words are the module's |
-| `mark-chip.png`, `mark-eye.png` | `render_mark()` in `src/drishti/pill/draw.py` at 512 | the eye, which is the site's mark: the header, the footer, every favicon |
-| `favicon.ico`, `favicon-16/24/32/48.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | the same eye, on the widget's own #101623 ground | the icon set |
-| `lockup-word-light.svg`, `lockup-word-dark.svg` | the brand artwork, with the borrowed triangle glyph cut out | the wordmark beside the eye |
+| `band-pill-plan.png`, `band-pill-confirm.png`, `band-pill-listen.png`, `band-pill-error.png` | one real Windows capture, with `render_scaled(model, 2.0)` in `src/drishti/pill/draw.py` drawing one state over it | a widget state drawn over a real Windows capture. Every caption, aria label and alt text says exactly that |
+| `window-hero.png` | a real Windows desktop capture | the hero frame: Notepad with text typed into it, read back out of the window |
+| `favicon.ico`, `favicon.svg`, `favicon-16/24/32/48.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | one drawing, made for 16px: marigold disc, ink pupil, no ring | the icon set |
+| `lockup-word-light.svg`, `lockup-word-dark.svg` | the wordmark, with the borrowed triangle glyph cut out | the wordmark beside the orb |
+| `brand/orb-flat*.svg`, `brand/orb.svg`, `brand/orb-*.svg` | the product's own drawing code | the flat orb for the header and footer, the machined orb for 200px and up, the seven phase marks |
 
-Older files that the page no longer requests are still in `assets/` and are
-listed here so nobody mistakes them for live art: `element-tree.svg` (the
-vocabulary drawn by hand, replaced by `cap-elements.png`), `pill-plan.png`,
-`pill-error.png`, `scene-stage-light.png`, `scene-stage-dark.png`,
-`screen-blur.png`, `screen-frame.png`, `drishti-capabilities.png`,
-`drishti-architecture.svg`, `peak-mark-ink.svg`, `peak-mark-cream.svg`,
-`lockup-horizontal-light.svg`, `lockup-horizontal-dark.svg`, `favicon.svg`.
-Delete them when the next person is sure nothing else points at them.
+Removed because they were pictures of text we typed rather than captures of anything:
+`cap-elements.png` and `cap-inbox-triage.png`, with the capture strip and the two
+console figures that carried them. They come back only as captures of real output.
+
+Files the page no longer requests, kept only until someone is sure nothing points at
+them: `pill-plan.png`, `pill-error.png`, `mark-eye.png`, `peak-mark-ink.svg`,
+`grain.png`, `tokens.css`, `tokens.json`.
 
