@@ -81,6 +81,23 @@ def names_a_window(task: str) -> bool:
     return re.search(r"\binto\s+(?:the\s+)?[a-z0-9]", text) is not None
 
 
+# The verb decides the lane. "Type", "enter", "fill in" and "write into" mean put
+# these characters on the screen; a request for a file or a document uses other
+# verbs ("draft", "make", "write a ..."). The shape of the rest of the sentence
+# (a title, a name) says nothing about which one the person meant.
+_SCREEN_VERB = re.compile(r"^\s*(?:please\s+)?(?:type|enter|fill\s+in|write\s+into)\b", re.IGNORECASE)
+
+NO_SCREEN_SAID = (
+    "I could not tell which window to type into, so I did not type anything. "
+    "Click the window you want and say it again."
+)
+
+
+def asks_for_the_screen(task: str) -> bool:
+    """Whether the instruction's verb is one that acts on the screen."""
+    return _SCREEN_VERB.match(task or "") is not None
+
+
 @dataclass
 class SessionOurBrain(OurBrain):
     """Our engine with the session hooks the client needs."""
@@ -139,6 +156,16 @@ class SessionOurBrain(OurBrain):
         and the screen is never touched. Everything else goes to the screen
         agent as before.
         """
+        if asks_for_the_screen(task):
+            # A screen verb never reaches the file lanes. With a window to act on it
+            # goes to the screen agent; without one it is refused, because building
+            # something the person did not ask for is the plausible-but-wrong answer.
+            if not (self.notes_app() or names_a_window(task)):
+                from .adapter import Result
+
+                await self._say_line(NO_SCREEN_SAID)
+                return Result("error", error=NO_SCREEN_SAID, summary=NO_SCREEN_SAID)
+            return await super().run(task)
         edited = await self.direct_edit(task)
         if edited is not None:
             print(f"engine: {task!r} answered by the direct edit lane, not the screen", flush=True)
@@ -320,7 +347,7 @@ class SessionOurBrain(OurBrain):
         # ("type release notes, first draft") reads as a document to write, but if
         # there is a window in front, or the request names one, the person is
         # looking at that window and meant it. Words must not outvote the screen.
-        if self.frontmost_app() or names_a_window(task):
+        if asks_for_the_screen(task) or names_a_window(task):
             return None
         from .. import deliver
         from .adapter import Result
