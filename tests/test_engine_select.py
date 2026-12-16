@@ -60,7 +60,7 @@ def test_the_factory_builds_the_vendored_brain_by_default() -> None:
     from vendored.clock import SessionClock
     from drishti.engine.safety import SafetyGate
     from vendored.safety.killswitch import KillSwitch
-    from vendored.tasks import TaskStore
+    from drishti.engine.tasks import TaskStore
 
     from tests.test_engine_vendored_parity import BrainConfig
 
@@ -88,7 +88,7 @@ def test_the_factory_builds_ours_when_asked_and_drops_the_arguments_it_does_not_
     from vendored.clock import SessionClock
     from drishti.engine.safety import SafetyGate
     from vendored.safety.killswitch import KillSwitch
-    from vendored.tasks import TaskStore
+    from drishti.engine.tasks import TaskStore
 
     from tests.test_engine_vendored_parity import BrainConfig
 

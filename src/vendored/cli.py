@@ -715,7 +715,7 @@ async def _run_async(args, cfg: Config) -> int:
     from drishti.engine.provider import get_provider
     from drishti.engine.provider._http import aclose_all
     from .safety import KillSwitch, SafetyGate, terminal_confirm
-    from .tasks import TaskStore
+    from drishti.engine.tasks import TaskStore
     from .telemetry import Telemetry
 
     live = bool(args.live)

@@ -6,7 +6,7 @@ import pytest
 
 from drishti.scheduler import Scheduler
 
-from vendored.tasks import TaskStore
+from drishti.engine.tasks import TaskStore
 
 
 @pytest.fixture()

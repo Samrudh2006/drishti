@@ -1,23 +1,16 @@
-"""Our task store: one active task, a queue behind it, and the same answers as theirs."""
+"""Our task store: one active task, a queue behind it, and the answers pinned in
+`test_task_store_characterization.py`."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-import pytest
-
 from drishti.engine.tasks import ACTIVE, DONE, QUEUED, TaskStore
-
-vendored_tasks = pytest.importorskip("vendored.tasks")
 
 
 def store(path: str = ":memory:") -> TaskStore:
     return TaskStore(path=path)
-
-
-def vendored() -> object:
-    return vendored_tasks.TaskStore(":memory:")
 
 
 # -- the contract -----------------------------------------------------------
@@ -103,52 +96,6 @@ def test_an_empty_store_says_so() -> None:
     assert store().summary() == "none"
 
 
-# -- parity with the vendored store ----------------------------------------
-
-
-SCRIPT = [
-    ("add", "first"),
-    ("add", "second"),
-    ("add", "third"),
-    ("done", 1),
-    ("activate", 2),
-    ("done", 2),
-]
-
-
-def run_script(store_object: object) -> list[tuple[str, object]]:
-    """The same calls against either store, recording what each answers."""
-    answers: list[tuple[str, object]] = []
-    for action, argument in SCRIPT:
-        if action == "add":
-            task = store_object.add(argument)  # type: ignore[attr-defined]
-            answers.append(("add", task.status))
-        elif action == "done":
-            task = store_object.done(argument)  # type: ignore[attr-defined]
-            answers.append(("done", task.status if task else None))
-        else:
-            task = store_object.activate(argument)  # type: ignore[attr-defined]
-            answers.append(("activate", task.status if task else None))
-        active = store_object.active()  # type: ignore[attr-defined]
-        answers.append(("active", active.title if active else None))
-    return answers
-
-
-def test_the_same_calls_give_the_same_answers_as_the_vendored_store() -> None:
-    assert run_script(store()) == run_script(vendored())
-
-
-def test_the_same_calls_leave_the_same_statuses() -> None:
-    ours = store()
-    theirs = vendored()
-    run_script(ours)
-    run_script(theirs)
-    assert [(task.title, task.status) for task in ours.list()] == [
-        (task.title, task.status)
-        for task in theirs.list()  # type: ignore[attr-defined]
-    ]
-
-
 # -- the file ---------------------------------------------------------------
 
 
@@ -193,12 +140,9 @@ def test_every_task_is_kept() -> None:
     assert ours.active() is not None and ours.active().title == "active one"
 
 
-def test_the_session_builds_our_store_only_when_the_engine_is_ours(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+def test_the_session_builds_our_store_whatever_the_engine_is() -> None:  # type: ignore[no-untyped-def]
     from drishti.engine.select import task_store_class
-    from drishti.engine.tasks import TaskStore as OurStore
-    from vendored.tasks import TaskStore as VendoredStore
 
-    monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
-    assert task_store_class() is VendoredStore
-    assert task_store_class("ours") is OurStore
-    assert task_store_class("nonsense") is VendoredStore
+    assert task_store_class() is TaskStore
+    assert task_store_class("ours") is TaskStore
+    assert task_store_class("nonsense") is TaskStore

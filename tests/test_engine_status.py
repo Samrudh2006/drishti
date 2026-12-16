@@ -7,10 +7,11 @@ import pytest
 from drishti.engine.select import report
 
 
-def test_nothing_is_ours_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_the_task_store_is_ours_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
     said = report()
-    assert said["engine"] == said["sink"] == said["gate"] == said["task store"] == "vendored"
+    assert said["engine"] == said["sink"] == said["gate"] == "vendored"
+    assert said["task store"] == "ours", "the store is ours whichever loop runs"
     # The provider layer has no other implementation left to fall back to.
     assert said["providers"] == "ours"
 

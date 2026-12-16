@@ -96,22 +96,16 @@ def report(choice: str = "") -> dict[str, str]:
 
 
 def task_store_class(choice: str = "") -> Any:
-    """The task store a live session should build, from the same engine choice.
+    """The task store a live session builds: ours, whichever loop runs.
 
-    Ours keeps the same API and the same behaviour, held by parity tests. It is
-    chosen only when the engine is ours, and any failure to resolve the choice
-    falls back to the vendored store rather than leaving a session without one.
+    The vendored store was deleted once ours answered the same calls the same way;
+    tests/test_task_store_characterization.py is what holds that. `choice` still
+    picks the loop, the sink and the gate, so it stays in the signature for the
+    callers that pass it.
     """
-    try:
-        if resolve(choice) == OURS:
-            from .tasks import TaskStore
+    from .tasks import TaskStore
 
-            return TaskStore
-    except Exception:  # pragma: no cover - a broken install must still start
-        pass
-    from vendored.tasks import TaskStore as VendoredTaskStore
-
-    return VendoredTaskStore
+    return TaskStore
 
 
 def gate_class(choice: str = "") -> Any:

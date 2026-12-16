@@ -11,7 +11,7 @@ from drishti.engine.session import SessionOurBrain
 vendored_brain = pytest.importorskip("vendored.brain.loop")
 from drishti.engine.safety import SafetyGate  # noqa: E402
 from vendored.safety.killswitch import KillSwitch  # noqa: E402
-from vendored.tasks import TaskStore  # noqa: E402
+from drishti.engine.tasks import TaskStore  # noqa: E402
 
 from tests.test_engine_vendored_parity import Provider, Ring, Sink  # noqa: E402
 from vendored.clock import SessionClock  # noqa: E402
@@ -185,7 +185,7 @@ def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBra
     from vendored.clock import SessionClock
     from drishti.engine.safety import SafetyGate
     from vendored.safety.killswitch import KillSwitch
-    from vendored.tasks import TaskStore
+    from drishti.engine.tasks import TaskStore
 
     from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring
 

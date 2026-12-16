@@ -87,7 +87,7 @@ def _cmd_do(args: argparse.Namespace) -> int:
     from .scheduler import Scheduler
 
     try:
-        from vendored.tasks import TaskStore
+        from .engine.tasks import TaskStore
     except Exception as exc:
         print(f"the engine's task store is not importable: {exc}")
         return 1
