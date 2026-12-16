@@ -90,3 +90,33 @@ not have to wait for all of it either:
 
 Total for these two additions: **5.5 days**, of which 1 day is already written
 and tested.
+
+## The UIA resolver, as built
+
+`src/drishti/structure/elements.py` is the platform-free half:
+
+- `Snapshot` turns a tree into the numbered vocabulary the model reads
+  (`[2] edit "Search" value='rock' (click, focus, type)`), collapses repeated
+  identical elements past three, cuts long names, and caps the whole thing by
+  lines and characters so a 400-element window cannot flood the prompt.
+- `parse_action` reads the model's answer (`click(3)`, `type(3, "text")`,
+  `scroll(2, down)`).
+- `Snapshot.resolve` checks that action against the element it names: an unknown
+  index, an action the role does not support, a disabled element, and typing
+  nothing into an empty box are each refused with the reason. An action carrying
+  an older snapshot's token is refused rather than resolved against the new tree,
+  where index 3 is a different element.
+
+`src/drishti/structure/uia_win.py` is the Windows reader: a depth- and
+size-capped walk over the UI Automation tree through `uiautomation` (pinned in
+the `uia` extra), turning `ButtonControl` into `button`, reading a value where
+the control has one, and skipping offscreen, zero-area and nameless-unusable
+nodes. One unreadable control is counted and skipped, because Windows throws on
+elements that vanish mid-walk.
+
+Unexecuted here: the real UI Automation call and the `uiautomation` client.
+Everything around it - the walk order, the caps, the skipping, the role mapping,
+the value reading, the JSON dump and its render - is tested on Linux with fake
+controls (95.42% of the reader's lines). A Windows box reads a real window with
+`drishti elements --dump tree.json --title Notepad`, and any other box renders
+that dump with `drishti elements --from-json tree.json`.

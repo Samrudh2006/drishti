@@ -23,7 +23,7 @@ Working means the capability is implemented and the test in the evidence column 
 | Capture rungs: the ctypes call sequence and the DIB plumbing, against fake DLLs | working | `tests/test_win_capture.py`, `drishti capture-probe` |
 | The three Windows capture calls on a live desktop | written but unexecuted on Windows | `tests/test_win_capture.py`, marked `windows`; the CI windows job is their first real run |
 | File building: pptx, docx, png, gif, md, txt, csv; mp4 through ffmpeg | working | `tests/test_deliver.py` |
-| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `capture-probe` | working | `tests/test_cli.py` |
+| Command line: `make`, `do`, `free-models`, `models`, `doctor`, `serve`, `skills`, `indicator`, `elements`, `capture-probe` | working | `tests/test_cli.py` |
 | Speech backends behind one interface: whisper, sherpa, command | working | `tests/test_pluggable.py` |
 | Free-model list, with paid models refused | working | `tests/test_free_models.py` |
 | Skills: folder format, loader, matcher, fixed steps | working | `tests/test_skills.py` |
@@ -37,7 +37,10 @@ Working means the capability is implemented and the test in the evidence column 
 | Changed rectangle sent by the Windows client | written but unexecuted on Windows | `patches/windows-changed-rect/`, not compiled |
 | Vendored Windows client end to end: MSI install, handshake, capture, clicks | written but unexecuted on Windows | none |
 | PyInstaller build and the frozen `drishti doctor` | written but unexecuted on Windows | `packaging/drishti.spec` |
-| Structure layer: app HTTP, DOM over CDP, UIA, pixels | planned | none |
+| Element vocabulary: a numbered tree the model acts on by index, action syntax, and a refusal for a stale or mismatched element | working | `tests/test_structure_elements.py`, `tests/test_structure_cli.py` |
+| UIA reader: walk order, caps, role mapping, value reading, JSON dump | working | `tests/test_structure_uia.py`, against fake controls |
+| A real UI Automation read of a live window | written but unexecuted on Windows | none; needs a Windows desktop |
+| Structure layer: app HTTP surface, DOM over CDP, pixel fallback | planned | none |
 | Recorder: input hook plus selector resolution | planned | none |
 | Streaming speech recognition | planned | none |
 | Telugu speech recognition | planned | none |
@@ -88,6 +91,8 @@ drishti skills          # the skills in ./skills, or match one: drishti skills "
 drishti free-models     # the free models that can see a screen, and the config block
 drishti indicator       # walk the floating indicator through its states
 drishti capture-probe   # which capture rungs exist here, and grab one frame
+drishti elements --dump tree.json   # read the live Windows UI tree into a file
+drishti elements --from-json tree.json   # the numbered vocabulary the model acts on
 drishti serve           # the brain on its own, when you want it in a terminal
 ```
 
@@ -112,7 +117,7 @@ Four parts.
 | 3 | UIA, for native windows | name, role, patterns, box | canvas apps that publish no tree |
 | 4 | Pixel point from the vision model | something, at least | always, eventually |
 
-A wrong transcript survives this way: "Save" typed badly still matches the Save button by name in the tree, while a point does not. CDP clicks also leave the cursor alone, so structure and background input come in one step. None of the four resolvers is written yet. The design is in `docs/STRUCTURE-AND-SKILLS.md`.
+A wrong transcript survives this way: "Save" typed badly still matches the Save button by name in the tree, while a point does not. CDP clicks also leave the cursor alone, so structure and background input come in one step. The UIA half exists: the vocabulary, the action syntax and the reader that walks a Windows tree, tested against fake controls, with a real read of a live window still unexecuted. The app HTTP surface, DOM over CDP and the pixel fallback are not written yet. The design is in `docs/STRUCTURE-AND-SKILLS.md`.
 
 **Skills.** Fixed steps for jobs you do often, recorded once and replayed.
 
@@ -203,7 +208,7 @@ MIT. See `LICENSE`. The vendored engine keeps its own licence file in `LICENSE-f
 1. First run on the Windows laptop: `install.bat`, `run.bat` in dry-run, `drishti doctor`. This is the only step that proves the application.
 2. Capture: measure capture and encode on real hardware with `python -m freefall bench capture`, then choose the capture path from those numbers.
 3. Send the changed rectangle from the client, so the brain can tell a blinking cursor from a dialog.
-4. Structure layer: the UIA resolver first, then DOM over CDP, then the app HTTP adapters.
+4. Structure layer: the first real UIA read on Windows, then DOM over CDP, then the app HTTP adapters.
 5. Recorder: the input hook plus selector resolution, so a recording names elements.
 6. Skills wired into `do`: match, replay, and ask the model only at a gap.
 7. Our own client as the default, after running it beside the vendored one on the same three tasks.

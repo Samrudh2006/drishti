@@ -250,6 +250,44 @@ class _ProbeDisplay:
             self.height_pt = float(height)
 
 
+def _cmd_elements(args: argparse.Namespace) -> int:
+    """Render the numbered element vocabulary from a dumped tree."""
+    from .structure.elements import ActionError, Snapshot, parse_action, summarise, tree_from_json
+
+    if args.dump:
+        from .structure.uia_win import UiaReader, UiaUnavailable
+
+        try:
+            summary = UiaReader().dump(args.dump, UiaReader().window(args.title) if args.title else None)
+        except UiaUnavailable as exc:
+            print(f"UI Automation is not available here: {exc}")
+            return 1
+        print(f"wrote {summary['elements']} elements to {summary['path']} "
+              f"(skipped {summary['skipped']}, errors {summary['errors']})")
+        return 0
+    if not args.from_json:
+        print("nothing to read: give a dumped tree with --from-json, or read a live window with --dump")
+        return 2
+    try:
+        payload = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        elements = tree_from_json(payload)
+    except (OSError, json.JSONDecodeError, ActionError) as exc:
+        print(f"could not read {args.from_json}: {exc}")
+        return 1
+    snapshot = Snapshot(elements, source=Path(args.from_json).name)
+    print(snapshot.render(max_lines=args.max_lines))
+    counts = summarise(elements)
+    print(f"# {counts['elements']} elements, {counts['actionable']} actionable, token {snapshot.token}")
+    if args.action:
+        try:
+            element = snapshot.resolve(parse_action(args.action), token=None if args.any_token else snapshot.token)
+        except ActionError as exc:
+            print(f"refused: {exc}")
+            return 1
+        print(f"would act on {element.eid or element.role}: {element.label()}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drishti", description=f"{APP_NAME} {__version__}: a local screen-and-voice agent")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -291,6 +329,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     models = sub.add_parser("models", help="print the free model ids as json")
     models.set_defaults(func=_cmd_models)
+
+    elements = sub.add_parser("elements", help="render the numbered element vocabulary from a dumped tree")
+    elements.add_argument("--from-json", default="")
+    elements.add_argument("--dump", default="", help="read the live Windows UI tree into this JSON file")
+    elements.add_argument("--title", default="", help="window whose title contains this text (default: the foreground window)")
+    elements.add_argument("--max-lines", type=int, default=80)
+    elements.add_argument("--action", default="", help='check one action against the tree, e.g. "click(2)"')
+    elements.add_argument("--any-token", action="store_true", help="skip the snapshot-token check")
+    elements.set_defaults(func=_cmd_elements)
 
     probe = sub.add_parser("capture-probe", help="report the screen capture ladder, optionally grabbing one frame")
     probe.add_argument("--grab", action="store_true")
