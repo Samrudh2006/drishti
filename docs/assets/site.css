@@ -67,9 +67,21 @@
 }
 
 /* ---------- tokens: the palette ----------
-   Ink first: the default ground is ink, the text is cream, and marigold is
-   spent in exactly two places (the install block and the pill's running
-   step). Every other warm mark on the page is cream. */
+   Four roles, four temperatures, and every one of them derived from a brand
+   colour rather than from a UI kit's neutral grey.
+
+   Ink gives the structure: the page, the bands and the text are all the ink's
+   own hue (224) at four lightnesses, so the greys belong to the brand even
+   though none of them reads as blue. Marigold gives the paper: one very low
+   chroma warm surface (hue 35, 42% saturation, 95% lightness) used only where
+   the page is being honest about the code. White is the card. And the second
+   accent is teal, the colour the product itself uses for a route that worked,
+   so marigold is never alone: marigold acts, teal verifies, kumkum fails.
+
+   No tint here is nameable by looking at it. The page is #F6F7FB, five points
+   of blue over white; the paper is four points of red over that. The depth
+   comes from the steps between the four surfaces, not from the saturation of
+   any one of them. */
 
 :root {
   /* The three brand colours, from the brand sheet. Nothing else is a colour. */
@@ -99,33 +111,12 @@
      in them passes contrast. Ratios are in DESIGN.md. */
   --marigold-text: #9a5c12;
   --marigold-text-dark: #f0b45c;
-  --marigold-display: #c87f1f;
+  --marigold-display: #c2791b;
 
-  /* Semantic tokens. Light is the default: the product is used in daylight. */
-  --bg: var(--ink-800);      /* the brand ink itself is the page ground */
-  --bg-sunk: var(--ink-900);
-  --bg-raised: var(--ink-700);
-  --fg: var(--cream-100);
-  --fg-muted: #a7aebc;
-  --fg-faint: #858e9f;
-  --line: rgba(247, 249, 251, 0.14);
-  --line-strong: rgba(247, 249, 251, 0.28);
-  --accent: var(--cream-300);
-  --accent-text: var(--cream-300);
-  --accent-display: var(--cream-100);
-  --ok: #63c39d;
-  --bad: #e47763;
-  --on-ink: var(--ink-800);
-  /* the pill keeps the product's own dark surface in both themes: repainting
-     it light would show a widget that does not exist */
-  --pill-bg: #101623;
-  --pill-fg: var(--cream-100);
-  --pill-line: rgba(247, 249, 251, 0.16);
-  --on-pill-accent: var(--marigold-text-dark);
-  --code-bg: var(--ink-800);
-  --code-fg: var(--cream-100);
-  --shadow: 0 40px 70px -40px rgba(0, 0, 0, 0.55);
-  --shadow-pill: 0 18px 34px -16px rgba(0, 0, 0, 0.7);
+  /* The second accent. Teal is what the product draws for a route that worked
+     and a test that passed, so it is the page's colour for proof, and it is
+     the partner marigold needed: marigold is an action, teal is a result. */
+  --teal-lift: #77c9bb;
 
   /* Type */
   --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -162,62 +153,96 @@
   --cta-fg-3: var(--ink-500);
   --cta-line: rgba(21, 27, 43, 0.35);
 
-  /* Four roles. One: warm accent, action (marigold, above). Two: cool accent,
-     surfaces the product owns, never body text. Three: status, one colour per
-     state, always paired with a shape. Four: everything else, ink and cream
-     tints. The defaults below are ink tints, so the shipped page is unchanged
-     until a palette is chosen. */
-  /* Shipped: teal base. A deep desaturated teal for surfaces the product
-     owns, so the cool role reads as a second colour rather than a shade of
-     ink. Status colours sit under it: a muted green, a muted amber, and a
-     neutral grey for absence. */
-  --cool-surface: #0e1f1e;
-  --cool-surface-2: #102423;
-  --cool-line: #3a6660;
-  /* The stepped section surfaces. Dark here, pale in light mode: a section
-     that carries ink text cannot stay teal. */
-  --sunk: var(--cool-surface-2);
-  --sunk-line: var(--cool-line);
-  --status-ok: #5fa88a;
-  --status-wait: #c99a5b;
-  --status-no: #8a90a0;
-  --state-tick: #102423;
+  /* ---------- dark: the default ----------
+     Four surfaces keep their order and their temperatures. The night field in
+     the repo section stays the deepest thing on the page, the page sits above
+     it, the bands sink below the page, the cards rise above it, and the paper
+     stays warm. Marigold and teal are both lifted one step so they still pass
+     on a dark field, which keeps the accent relationship the same as daylight:
+     marigold acts, teal verifies. */
+  --bg: #171b27;
+  --sunk: #12151e;
+  --bg-sunk: var(--sunk);
+  --bg-raised: #212633;
+  --warm: #201c16;
+
+  --fg: #e9edf5;
+  --fg-muted: #a9b1c1;
+  --fg-faint: #7e8798;
+  --line: rgba(233, 237, 245, 0.13);
+  --line-strong: rgba(233, 237, 245, 0.26);
+  --accent: var(--marigold);
+  --accent-text: var(--marigold-text-dark);
+  --accent-display: var(--marigold);
+  --teal: var(--teal-lift);
+  --ok: var(--teal-lift);
+  --bad: #e47763;
+  --on-ink: var(--ink-800);
+  /* the pill keeps the product's own dark surface in both themes: repainting
+     it light would show a widget that does not exist */
+  --pill-bg: #101623;
+  --pill-fg: var(--cream-100);
+  --pill-line: rgba(247, 249, 251, 0.18);
+  --on-pill-accent: var(--marigold);
+  --code-bg: #0b0f17;
+  --code-fg: #e9edf5;
+  --shadow: 0 40px 70px -40px rgba(0, 0, 0, 0.7);
+  --shadow-pill: 0 18px 34px -16px rgba(0, 0, 0, 0.75);
+
+  /* Four roles. One: warm accent, action (marigold). Two: cool accent, proof
+     (teal). Three: status, one colour per state, always paired with a shape.
+     Four: everything else, ink and paper. */
+  --cool-surface: var(--ink-900);
+  --cool-surface-2: var(--ink-950);
+  --cool-line: rgba(233, 237, 245, 0.22);
+  --sunk-line: rgba(233, 237, 245, 0.16);
+  --status-ok: var(--teal-lift);
+  --status-wait: #d9a566;
+  --status-no: #8a93a3;
+  --state-tick: #12151e;
 }
 
-/* Dark is the same tokens, inverted: ink becomes the ground, cream the text,
-   marigold lifted one step so it still passes on a dark field. */
-/* Light is the same tokens, inverted the other way: cream becomes the ground
-   and ink the text. Dark is the default, because that is where the product
-   itself lives; this block is the alternative, and it stays correct. */
+/* Daylight: the same four surfaces in the other direction. Ink at 97 and 94
+   for the page and its bands, marigold at 35/42/95 for the paper, white for
+   the card, and the ink for text. The pill does not change: it is the one
+   dark object the page is about. */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #fafbfc;
-    --bg-sunk: #f2f4f7;
+    --bg: #f6f7fb;
+    --sunk: #ebeef4;
+    --bg-sunk: var(--sunk);
     --bg-raised: #ffffff;
+    --warm: #f8f4ee;
+
     --fg: var(--ink-800);
-    --fg-muted: var(--ink-400);
-    --fg-faint: var(--ink-300);
-    --line: rgba(21, 27, 43, 0.14);
-    --line-strong: rgba(21, 27, 43, 0.26);
+    --fg-muted: #4f5769;
+    --fg-faint: #626b7c;
+    --line: rgba(21, 27, 43, 0.13);
+    --line-strong: rgba(21, 27, 43, 0.24);
+    --accent: var(--marigold);
     --accent-text: var(--marigold-text);
     --accent-display: var(--marigold-display);
-    --ok: #1e5b45;
-    --bad: #b63b29;
+    --teal: #0e574f;
+    --ok: var(--teal);
+    --bad: #b23a28;
     --on-ink: var(--cream-100);
-    --pill-bg: var(--ink-800);
+    --pill-bg: #101623;
     --pill-fg: var(--cream-100);
-    --pill-line: rgba(247, 249, 251, 0.18);
+    --pill-line: rgba(247, 249, 251, 0.16);
     --on-pill-accent: var(--marigold);
     --code-bg: var(--ink-800);
     --code-fg: var(--cream-100);
-    --shadow: 0 40px 70px -46px rgba(21, 27, 43, 0.55);
+    --shadow: 0 40px 70px -46px rgba(21, 27, 43, 0.5);
     --shadow-pill: 0 18px 34px -18px rgba(12, 17, 25, 0.55);
-    --sunk: #edf0f4;
-    --sunk-line: rgba(21, 27, 43, 0.16);
-    --status-ok: #1e5b45;
+
+    --cool-surface: var(--ink-900);
+    --cool-surface-2: var(--ink-950);
+    --cool-line: rgba(21, 27, 43, 0.2);
+    --sunk-line: rgba(21, 27, 43, 0.14);
+    --status-ok: var(--teal);
     --status-wait: #8a5a14;
     --status-no: #5a6272;
-    --state-tick: #f7f9fb;
+    --state-tick: #ffffff;
   }
 }
 
@@ -1423,16 +1448,25 @@ svg {
   white-space: nowrap;
 }
 
+/* the badge carries the state in two ways: its border says how it was
+   checked, its colour says whether the thing works. Teal for proof, amber for
+   a check that is not the real one, grey for the part that is not written. */
 .rs--solid {
   border-style: solid;
+  color: var(--status-ok);
+  border-color: currentColor;
 }
 
 .rs--dashed {
   border-style: dashed;
+  color: var(--status-wait);
+  border-color: currentColor;
 }
 
 .rs--dotted {
   border-style: dotted;
+  color: var(--status-no);
+  border-color: currentColor;
 }
 
 /* ---------- limits ---------- */
@@ -1629,77 +1663,6 @@ svg {
 
 .note code {
   color: var(--fg);
-}
-
-/* ---------- questions ---------- */
-
-.qa {
-  border-top: 1px solid var(--line);
-}
-
-.qa details {
-  border-bottom: 1px solid var(--line);
-}
-
-.qa summary {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  padding: var(--s-4) 0;
-  cursor: pointer;
-  list-style: none;
-  font: 600 15.5px/1.45 var(--sans);
-  letter-spacing: -0.01em;
-}
-
-.qa summary::-webkit-details-marker {
-  display: none;
-}
-
-.qa summary::after {
-  content: "+";
-  margin-left: auto;
-  font: 400 18px/1 var(--sans);
-  color: var(--fg-muted);
-}
-
-.qa details[open] summary::after {
-  content: "–";
-}
-
-.qa details > div {
-  padding: 0 0 var(--s-5);
-  max-width: 66ch;
-  color: var(--fg-muted);
-  font-size: var(--type-small);
-}
-
-.qa details > div p + p {
-  margin-top: var(--s-2);
-}
-
-/* ---------- close ---------- */
-
-.close {
-  border-top: 1px solid var(--line);
-  padding-block: clamp(48px, 6vw, 88px);
-}
-
-.close h2 {
-  font-size: var(--type-h2);
-  line-height: 1.06;
-  letter-spacing: -0.028em;
-  max-width: 24ch;
-}
-
-.close p {
-  margin-top: var(--s-3);
-  color: var(--fg-muted);
-  max-width: 50ch;
-}
-
-.close .actions {
-  margin-top: var(--s-5);
 }
 
 /* ---------- footer ---------- */
@@ -2122,7 +2085,7 @@ svg {
 }
 
 .proof {
-  background: var(--sunk);
+  background: var(--warm);
   border-block: 0;
 }
 
@@ -2164,6 +2127,12 @@ svg {
 .proof__item dd {
   margin-top: var(--s-2);
 }
+
+/* the strip is the page's legend: a proven thing is teal, a pending one is
+   amber, an absent one is grey. The label takes the colour of its mark. */
+.proof__item--ok dt { color: var(--status-ok); }
+.proof__item--wait dt { color: var(--status-wait); }
+.proof__item--no dt { color: var(--status-no); }
 
 /* One reveal on scroll, and only that: 10px and a fade, once per element,
    skipped entirely when the reader has asked for less motion. */
@@ -2310,58 +2279,6 @@ html.js [data-reveal].is-in {
   .four {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-4);
-  }
-}
-
-/* ---------- who it is for ---------- */
-
-.who {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 clamp(24px, 3.4vw, 56px);
-}
-
-.who__item {
-  border-top: 1px solid var(--line);
-  padding: clamp(20px, 2.2vw, 28px) 0 clamp(28px, 3vw, 40px);
-}
-
-.who__item h3 {
-  margin: 0 0 var(--s-3);
-  font-size: var(--type-h3);
-  letter-spacing: -0.02em;
-  max-width: 30ch;
-}
-
-.who__item p {
-  margin: 0 0 var(--s-3);
-  font-size: var(--type-small);
-  line-height: 1.6;
-  color: var(--fg-muted);
-  max-width: 52ch;
-}
-
-.who__item code {
-  font-size: 0.92em;
-}
-
-.who__status {
-  display: flex;
-  gap: var(--s-2);
-  align-items: flex-start;
-  margin-top: var(--s-4) !important;
-  color: var(--fg) !important;
-  font-size: var(--type-caption) !important;
-  line-height: 1.5;
-}
-
-.who__status .state {
-  margin-top: 2px;
-}
-
-@media (max-width: 760px) {
-  .who {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2740,70 +2657,6 @@ html.js [data-reveal].is-in {
 
 .repo__note b { color: var(--card-ink); font-weight: 600; }
 
-/* ---------- the three small cards ---------- */
-
-.opencards {
-  list-style: none;
-  margin: clamp(26px, 3.4vw, 42px) 0 0;
-  padding: 0;
-  max-width: 940px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(14px, 1.5vw, 20px);
-}
-
-.opencard {
-  /* above the repository card's shadow: a card's shadow must not fall across
-     the card below it, and the licence tag was losing contrast to it */
-  position: relative;
-  z-index: 1;
-  background: var(--card);
-  border-radius: 14px;
-  padding: 20px 20px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.2),
-    0 16px 30px -20px rgba(0, 0, 0, 0.7),
-    0 34px 60px -34px rgba(0, 0, 0, 0.85);
-}
-
-.opencard__tag {
-  margin: 0;
-  font: 500 11.5px/1 var(--sans);
-  letter-spacing: 0;
-  color: #8a5a14;
-}
-
-.opencard__title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.012em;
-  line-height: 1.3;
-  color: var(--card-ink);
-}
-
-a.opencard__title {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  align-self: flex-start;
-  padding-bottom: 2px;
-  border-bottom: 1px solid rgba(21, 27, 43, 0.3);
-}
-
-a.opencard__title:hover { border-bottom-color: var(--card-ink); }
-
-.opencard__d {
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: var(--card-body);
-}
-
 .built__fine {
   margin: clamp(22px, 3vw, 32px) 0 0;
   max-width: 68ch;
@@ -2813,7 +2666,6 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
 }
 
 @media (max-width: 860px) {
-  .opencards { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {
@@ -2822,7 +2674,6 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   .repo__open { margin-left: 0; width: 100%; margin-top: 4px; }
   .repo__files li { grid-template-columns: 15px 1fr; row-gap: 2px; }
   .repo__what { grid-column: 2; }
-  .opencard { padding: 18px; }
   .built__fine { font-size: 13px; }
 }
 
@@ -2987,12 +2838,12 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
 
 @media (prefers-color-scheme: light) {
   .built {
-    --field-top: #e8eef2;
-    --field-a: #eaeff3;
-    --field-b: #e9eef2;
-    --field-c: #e6ecf1;
-    --field-d: #e3e9ef;
-    --field-e: #e0e7ee;
+    --field-top: #eef1f8;
+    --field-a: #ecf0f7;
+    --field-b: #e8edf6;
+    --field-c: #e4eaf4;
+    --field-d: #e0e7f2;
+    --field-e: #dce4f0;
     --on-field: #151b2b;
     --on-field-muted: rgba(21, 27, 43, 0.76);
     --on-field-faint: rgba(21, 27, 43, 0.66);
@@ -3021,13 +2872,13 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
 
   .built__field::before {
     background: radial-gradient(120% 58% at 50% 0%,
-      rgba(250, 251, 252, 0.9) 0%,
-      rgba(250, 251, 252, 0.35) 45%,
-      rgba(250, 251, 252, 0) 75%);
+      rgba(246, 247, 251, 0.92) 0%,
+      rgba(246, 247, 251, 0.4) 45%,
+      rgba(246, 247, 251, 0) 78%);
   }
 
   .built__field::after {
-    opacity: 0.3;
+    opacity: 0.09;
     mix-blend-mode: multiply;
   }
 
@@ -3049,13 +2900,6 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   }
 
   .repo__chrome { background: #eef1f5; }
-
-  .opencard {
-    box-shadow:
-      0 1px 2px rgba(21, 27, 43, 0.08),
-      0 14px 26px -18px rgba(21, 27, 43, 0.3),
-      0 30px 52px -34px rgba(21, 27, 43, 0.35);
-  }
 
   .scene {
     background: #f2f4f7;
@@ -3101,7 +2945,6 @@ h1, h2, h3,
 .sechead h2,
 .card h3,
 .steps h3,
-.close h2,
 .proof__item dt,
 .limits dt {
   font-family: var(--display);
@@ -3112,8 +2955,7 @@ h1, h2, h3,
 
 .hero h1 { letter-spacing: -0.028em; }
 
-/* the two small labels that survive are set in the body face, sentence case */
-.opencard__tag,
+/* the one small label that survives is set in the body face, sentence case */
 .scene__legend__t {
   font: 500 12.5px/1.2 var(--sans);
   letter-spacing: 0;

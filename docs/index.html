@@ -52,31 +52,6 @@
         "A voice video editor",
         "Self-repair when a route fails"
       ]
-    },
-    {
-      "@type": "FAQPage",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "Is Drishti free?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Yes. MIT licence, and no paid path anywhere in the tree: the default model runs in Ollama on your machine, and the optional cloud tier only accepts models whose price is zero." }
-        },
-        {
-          "@type": "Question",
-          "name": "Do I need an API key?",
-          "acceptedAnswer": { "@type": "Answer", "text": "No. It is local first: nothing is required beyond Python and Ollama. A free OpenRouter key is optional and is only used if you add one." }
-        },
-        {
-          "@type": "Question",
-          "name": "Will it send or delete anything on its own?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Dry run is the default and it clicks nothing. When you let it act, drafts stay drafts: the mail path has no send in it. Esc twice stops everything." }
-        },
-        {
-          "@type": "Question",
-          "name": "Does it work on a Mac?",
-          "acceptedAnswer": { "@type": "Answer", "text": "No. Windows only for now. The brain runs on Linux, which is how it is tested, but the application is a Windows client." }
-        }
-      ]
     }
   ]
 }
@@ -103,7 +78,6 @@
       <a href="#what">What it does</a>
       <a href="#limits">Limits</a>
       <a href="#install">Install</a>
-      <a href="#questions">Questions</a>
       <a class="nav__star" href="https://github.com/Samrudh2006/drishti" hidden>
         <span data-stars></span>
       </a>
@@ -194,15 +168,15 @@
   <section class="proof" aria-label="Where the code stands">
     <div class="wrap">
       <dl class="proof__grid">
-        <div class="proof__item">
+        <div class="proof__item proof__item--ok">
           <dt><svg class="state state--ok" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.4" fill="currentColor" stroke="none"/><path d="M3.9 6.7 5.7 8.5l3.4-3.7" stroke="var(--bg-sunk)" stroke-width="1.5"/></svg> Proven</dt>
           <dd>The brain and the file builder. 502 tests collected, 497 passing, 5 skipped as Windows-only.</dd>
         </div>
-        <div class="proof__item">
+        <div class="proof__item proof__item--wait">
           <dt><svg class="state state--wait" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M6.5 4.2v3.1" stroke-width="1.5"/></svg> Written, first run pending</dt>
           <dd>The Windows client: screen capture, keystrokes, the pill on a real display. None of it has run on Windows yet.</dd>
         </div>
-        <div class="proof__item">
+        <div class="proof__item proof__item--no">
           <dt><svg class="state state--no" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M4.2 6.5h4.6" stroke-width="1.5"/></svg> Not written</dt>
           <dd>Telugu speech recognition. A Telugu-first assistant that cannot hear Telugu is not finished.</dd>
         </div>
@@ -420,38 +394,6 @@
   </section>
 
   <!-- ============ 02 who it is for ============ -->
-  <section class="section" id="who">
-    <div class="wrap">
-      <div class="sechead">
-        <h2>For the people who cannot just click the thing.</h2>
-        <p class="sechead__lede">Drishti exists because a pointer and a keyboard are not the only way, and for some people they are not a way at all. Each of these is a real path in the code, with its own status, because finding out after installing is not a fair thing to ask.</p>
-      </div>
-
-      <div class="who">
-        <div class="who__item">
-          <h3>If landing a pointer on the right control is the hard part</h3>
-          <p>You say what you want in a sentence. It reads the window, lists the controls by name, and clicks the one you named, so the target is a word instead of a 20-pixel box.</p>
-          <p class="who__status"><svg class="state state--ok" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.4" fill="currentColor" stroke="none"/><path d="M3.9 6.7 5.7 8.5l3.4-3.7" stroke="var(--state-tick)" stroke-width="1.5"/></svg><span> The name-based path is written and tested, against real Chrome and against fakes for Windows. The Windows client has not had its first run.</span></p>
-        </div>
-        <div class="who__item">
-          <h3>If a menu is easier to describe than to navigate</h3>
-          <p>Hold Ctrl+Alt+Space, say it once, and read the plan before anything moves. Dry run is the default, so the first few times it tells you what it would click and clicks nothing.</p>
-          <p class="who__status"><svg class="state state--wait" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M6.5 4.2v3.1" stroke-width="1.5"/></svg><span> Dry run and the pill are written. The screen client that puts the pill on a real display has not run on Windows yet.</span></p>
-        </div>
-        <div class="who__item">
-          <h3>If typing hurts, or the answer has to be a document</h3>
-          <p>Ask for the file instead of the click. It builds it on your machine and nothing opens on screen: <code>drishti make "a report about the launch" --format docx</code>.</p>
-          <p class="who__status"><svg class="state state--ok" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.4" fill="currentColor" stroke="none"/><path d="M3.9 6.7 5.7 8.5l3.4-3.7" stroke="var(--state-tick)" stroke-width="1.5"/></svg><span> Proven: the brain and the file builder are what the 502 collected tests cover, 497 passing.</span></p>
-        </div>
-        <div class="who__item">
-          <h3>If you speak Telugu</h3>
-          <p>Then this is the section that has to be blunt: the recogniser that handles Telugu is not written. A Telugu sentence does not work today, and the page will not pretend otherwise until it does.</p>
-          <p class="who__status"><svg class="state state--no" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.2"/><path d="M4.2 6.5h4.6" stroke-width="1.5"/></svg><span> Not written. English and Hindi come through; Telugu falls back to the model and gets it wrong. <a href="#limits">The limits are listed here.</a></span></p>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <section class="section section--sunk" id="how">
     <div class="wrap">
       <div class="sechead">
@@ -543,7 +485,7 @@
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Telugu speech</dt>
-          <dd>English comes out exact and Hindi comes out correct. Telugu on its own fails on the model we ship. This is a Telugu-first assistant that cannot hear Telugu yet, and the page will not call it finished.</dd>
+          <dd>English comes out exact and Hindi comes out correct. Telugu on its own fails on the model we ship. This is a Telugu-first assistant that cannot hear Telugu yet, and the page will not call it finished. It is Telugu first because English already works everywhere and a Telugu sentence does not, and that is the gap worth closing.</dd>
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Offline speech</dt>
@@ -681,24 +623,6 @@
         </div>
       </div>
 
-      <ul class="opencards">
-        <li class="opencard">
-          <p class="opencard__tag">Licence</p>
-          <a class="opencard__title when-public" href="https://github.com/Samrudh2006/drishti">Read the code <span aria-hidden="true">&#8599;</span></a>
-          <span class="opencard__title when-private">Both licences, MIT</span>
-          <p class="opencard__d">MIT for our layer, MIT for the engine. Both licences are in the repository, unchanged.</p>
-        </li>
-        <li class="opencard">
-          <p class="opencard__tag">Tests</p>
-          <p class="opencard__title">Tested offline</p>
-          <p class="opencard__d">No network and no model call. The tests that need Windows are skipped rather than run.</p>
-        </li>
-        <li class="opencard">
-          <p class="opencard__tag">Platform</p>
-          <p class="opencard__title">Windows first, nothing else</p>
-          <p class="opencard__d">The client is Windows. The brain runs and is tested on Linux. There is no macOS or Linux app.</p>
-        </li>
-      </ul>
 
 
     </div>
@@ -789,52 +713,6 @@
   </section>
 
   <!-- ============ 08 questions ============ -->
-  <section class="section" id="questions">
-    <div class="wrap">
-      <div class="sechead">
-        <h2>Short answers, the same ones the code would give.</h2>
-      </div>
-
-      <div class="qa">
-        <details open>
-          <summary>Is Drishti free?</summary>
-          <div><p>Yes. MIT licence, and no paid path anywhere in the tree: the default model runs in Ollama on your machine, and the optional cloud tier only accepts models whose price is zero.</p></div>
-        </details>
-        <details>
-          <summary>Do I need an API key?</summary>
-          <div><p>No. It is local first: nothing is required beyond Python and Ollama. A free OpenRouter key is optional and is only used if you add one.</p></div>
-        </details>
-        <details>
-          <summary>Will it send or delete anything on its own?</summary>
-          <div><p>Dry run is the default and it clicks nothing. When you let it act, drafts stay drafts: the mail path has no send in it. Esc twice stops everything.</p></div>
-        </details>
-        <details>
-          <summary>Does it work on a Mac?</summary>
-          <div><p>No. Windows only for now. The brain runs on Linux, which is how it is tested, but the application is a Windows client.</p></div>
-        </details>
-        <details>
-          <summary>How do I stop it?</summary>
-          <div><p>Esc twice, in every mode, including while it is acting. Dry run is the default and clicks nothing at all until you let it act, so the first stop is the one you never need.</p></div>
-        </details>
-        <details>
-          <summary>Why Telugu first?</summary>
-          <div><p>Because it is the language this was built in. English already works everywhere; a Telugu sentence does not, and that is the gap worth closing.</p></div>
-        </details>
-      </div>
-    </div>
-  </section>
-
-  <section class="close">
-    <div class="wrap">
-      <h2>Read the limits, then decide.</h2>
-      <p>If a Windows-only, pre-alpha assistant that cannot hear Telugu yet is still useful to you, the install path is six steps long and the source is MIT.</p>
-      <div class="actions">
-        <a class="btn" href="#install">Install on Windows</a>
-        <a class="linkarrow" href="#limits">What it won't do</a>
-      </div>
-    </div>
-  </section>
-
 </main>
 
 <footer class="foot">

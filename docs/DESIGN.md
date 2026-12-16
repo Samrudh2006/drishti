@@ -4,59 +4,84 @@ Everything here is in `assets/site.css` under "tokens". No component below that 
 
 ## Colour
 
-Three brand colours and two ramps derived from them. There is no fourth hue.
+Three brand colours, one product colour, and four surfaces derived from them. Nothing on the page is a neutral grey borrowed from a UI kit.
 
 | Token | Value | Role |
 |---|---|---|
-| `--ink` | `#151B2B` | the brand's black. Text in light, ground in dark |
-| `--cream` | `#F7F9FB` | the brand paper token, cooled. Text on ink; no longer a ground |
-| `--marigold` | `#E9A13B` | the accent. Marks, the live step, the click |
-| `--ink-950 … --ink-200` | `#0C1119` → `#B9BEC9` | nine steps of the same ink, for surfaces and quiet text |
-| `--cream-400 … --cream-50` | `#D5DBE3` → `#FFFFFF` | the same five steps, cooled: quiet surfaces, never a warm paper tone |
+| `--ink` | `#151B2B` | the brand's black. Text in daylight, ground at night |
+| `--cream` | `#F7F9FB` | the brand paper token, cooled. Text on ink; never a ground |
+| `--marigold` | `#E9A13B` | the action accent: the install block, the live step, the click |
+| `--teal` | `#0E574F` (day) / `#77C9BB` (night) | the proof accent, deepened from the product's own colour for a route that worked |
+| `--bad` (kumkum) | `#B23A28` (day) / `#E47763` (night) | failure, the colour the pill's error state uses |
+| `--ink-950 … --ink-200` | `#0C1119` → `#B9BEC9` | nine steps of the ink, for surfaces and quiet text |
+| `--cream-400 … --cream-50` | `#D5DBE3` → `#FFFFFF` | five steps of the cooled cream |
 | `--marigold-text` | `#9A5C12` | marigold darkened until small text passes on paper |
-| `--marigold-display` | `#C87F1F` | marigold for large display only, where 3:1 is the threshold |
+| `--marigold-display` | `#C2791B` | marigold for large display only, where 3:1 is the threshold |
 | `--marigold-text-dark` | `#F0B45C` | marigold lifted one step, for text on ink |
 
-The two derived marigolds exist for one reason: `#E9A13B` measures 2.14:1 on paper, which is fine for a 2px rule and not fine for a word. The hue is unchanged; only the lightness moves.
+Marigold measures 2.14:1 on paper, which is fine for a 2px rule and not fine for a word, so the two derived marigolds exist. The hue never moves; only the lightness does.
+
+### The four surfaces
+
+Depth comes from the step between surfaces, not from the saturation of any one of them. Each surface is the brand's own hue at a different lightness, so the greys belong to the page even though none of them reads as tinted.
+
+| Surface | Daylight | Night | Derivation |
+|---|---|---|---|
+| `--bg` (page) | `#F6F7FB` | `#171B27` | ink hue 224, at 97% lightness in daylight and 12% at night |
+| `--sunk` (bands) | `#EBEEF4` | `#12151E` | the same hue, three points below the page in daylight and below it at night: a band sinks in both themes |
+| `--warm` (paper) | `#F8F4EE` | `#221C14` | marigold hue 35 at 42% saturation: the honesty strip, and nothing else |
+| `--bg-raised` (card) | `#FFFFFF` | `#212633` | the lightest surface in both themes: a card always rises |
+
+The repo field in the next section keeps its own tokens and stays the deepest thing on the page in both themes, so the page has one dark moment of its own before the marigold install block.
 
 ### Semantic tokens
 
-| Token | Light | Dark |
+| Token | Daylight | Night |
 |---|---|---|
-| `--bg` | `#FAFBFC` | `--ink-950` |
-| `--bg-sunk` | `#F2F4F7` | `--ink-900` |
-| `--bg-raised` | `#FFFFFF` | `--ink-800` |
-| `--fg` | `--ink-800` | `--cream-100` |
-| `--fg-muted` | `--ink-400` | `#A7AEBC` |
-| `--line` / `--line-strong` | ink at 14% / 26% | cream at 14% / 28% |
+| `--bg` | `#F6F7FB` | `#171B27` |
+| `--sunk` / `--bg-sunk` | `#EBEEF4` | `#12151E` |
+| `--warm` | `#F8F4EE` | `#221C14` |
+| `--bg-raised` | `#FFFFFF` | `#212633` |
+| `--fg` | `--ink-800` | `#E9EDF5` |
+| `--fg-muted` | `#4F5769` | `#A9B1C1` |
+| `--fg-faint` | `#626B7C` | `#7E8798` |
+| `--line` / `--line-strong` | ink at 13% / 24% | cream at 13% / 26% |
 | `--accent-text` | `--marigold-text` | `--marigold-text-dark` |
 | `--accent-display` | `--marigold-display` | `--marigold` |
-| `--pill-bg` / `--pill-fg` | ink / cream | `#101623` / cream (the pill keeps its own dark surface in both themes) |
-| `--code-bg` / `--code-fg` | ink / cream | ink-800 / cream |
-| `--ok` / `--bad` | `#1E5B45` / `#B63B29` | `#63C39D` / `#E47763` |
+| `--teal` / `--ok` | `#0E574F` | `#77C9BB` |
+| `--bad` | `#B23A28` | `#E47763` |
+| `--status-wait` | `#8A5A14` | `#D9A566` |
+| `--status-no` | `#5A6272` | `#8A93A3` |
+| `--pill-bg` / `--pill-fg` | `#101623` / cream | `#101623` / cream (the pill keeps its own dark surface in both themes) |
+| `--code-bg` / `--code-fg` | ink / cream | `#0B0F17` / `#E9EDF5` |
 
-Dark mode is not a second palette: it maps the same brand values to the opposite roles. The green and the red are the two exceptions, and they are lifted in dark so they still read as states rather than as mud.
+Dark is not a second palette: the four surfaces keep their order and their temperatures, and both accents are lifted one step so the relationship is the same as daylight. Marigold acts, teal verifies, kumkum fails, in both themes.
 
 ## Contrast, measured on the rendered page
 
 Measured with `getComputedStyle` on the live DOM in both themes, against the real composited background, not against the values I intended. Threshold is 4.5:1 for body text, 3:1 for large text (≥24px, or ≥18.7px bold).
 
-| Pair | Light | Dark |
+| Pair | Daylight | Night |
 |---|---|---|
-| Body text on ground | 16.57 | 16.26 |
-| Muted text (section ledes, limits) | 5.92 | 7.70 |
-| Small labels (12px, weight 500) | 5.92 | 7.70 |
-| Marigold text, small | 5.18 | 9.31 |
-| Marigold display (the periods in the h1) | 3.11 | 7.87 |
-| Primary button (cream on ink, and inverted) | 16.26 | 16.26 |
-| Pill text on the pill's own ground | 16.26 | 17.14 |
-| Pill accent ("Got it.") | 7.87 | 4.79 |
-| Code block | 15.32 | 15.32 |
-| Footer text | 12.27 | 11.82 |
-| Footer accent | 8.67 | 8.29 |
-| Search result title inside the frame | 17.16 | 15.32 |
+| Body text on the page | 16.03 | 14.64 |
+| Body text on a card | 17.16 | 12.88 |
+| Body text on the paper band | 15.66 | 14.38 |
+| Muted text on the page | 6.76 | 7.97 |
+| Muted text on a band | 6.23 | 8.46 |
+| Faint labels on the page | 5.01 | 4.75 |
+| Marigold text on the paper band | 4.90 | 9.15 |
+| Marigold text on a card | 5.37 | 8.19 |
+| Marigold display (the periods in the h1) | 3.25 | 7.87 |
+| Teal, a proven thing | 7.86 | 8.88 |
+| Amber, a pending thing | 5.52 | 7.79 |
+| Kumkum, a failure | 5.56 | 5.82 |
+| Pill text on the pill | 17.14 | 17.14 |
+| Code block | 16.26 | 16.35 |
+| Footer text | 17.93 | 15.54 |
+| Repo field heading | 15.18 | 18.21 |
+| Repo field body | 5.42 | 7.75 |
 
-Every pair passes in both themes. The tightest is the pill accent in dark at 4.79:1, which is the cream pill with darkened marigold on it. Lighthouse agrees: accessibility 100 in both themes.
+Every pair passes in both themes. The tightest is marigold display on the page at 3.25:1, which is the two periods in the h1, set at 76px where the threshold is 3:1. The rendered-pixel harness (200 text runs, both themes, 1440 and 390) reports zero failures; it measures the composited background behind each run rather than the colour the CSS asked for.
 
 ## Type
 
