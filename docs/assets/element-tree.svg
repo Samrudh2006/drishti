@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 404" width="1120" height="404" role="img" aria-label="The element list the model reads: one numbered line per control, with its role, its name, its value and the actions that control supports.">
 <style>.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}</style>
-<rect x="0.5" y="0.5" width="1119" height="403" rx="18" fill="#FFFDF7" stroke="#C9C3B4"/>
+<rect x="0.5" y="0.5" width="1119" height="403" rx="18" fill="#FAFBFC" stroke="#C9CED6"/>
 <text x="40" y="46" class="m" font-size="19" fill="#5F6675" letter-spacing="1.4">THE ELEMENT LIST THE MODEL READS</text>
 <text x="40" y="86" class="m" font-size="24" fill="#5F6675" xml:space="preserve"># screen 4f2a (uia)</text>
 <text x="40" y="128" class="m" font-size="24" xml:space="preserve"><tspan fill="#8A5A14">[1]</tspan> <tspan fill="#151B2B">window</tspan> <tspan fill="#151B2B">"hyderabad weather - Google Chrome"</tspan> <tspan fill="#5F6675">(focus)</tspan></text>

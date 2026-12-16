@@ -3,24 +3,23 @@
    Tokens first. Components use tokens only: no literal colours below the
    token block except inside the brand mark's own SVG.
 
-   Type: two families, both OFL and self-hosted as one woff2 each, latin
-   subset: Fraunces for headings and Instrument Sans for body and UI. Code
-   and the element tree use the system monospace.
+   Type: Public Sans for body and UI, Bricolage Grotesque for headings, both
+   OFL, self-hosted and subset to the characters on this page. Monospace is
+   kept for code only: commands, paths, the file tree, the element list.
    ========================================================================== */
 
 @font-face {
-  font-family: "Fraunces";
-  src: url("fonts/fraunces.woff2") format("woff2");
-  font-weight: 400 600;
+  font-family: "Bricolage Grotesque";
+  src: url("fonts/bricolage.woff2") format("woff2");
+  font-weight: 200 800;
   font-style: normal;
   font-display: swap;
-  font-variation-settings: "opsz" 72;
 }
 
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("fonts/instrument-sans.woff2") format("woff2");
-  font-weight: 400 600;
+  font-family: "Public Sans";
+  src: url("fonts/public-sans.woff2") format("woff2");
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
@@ -31,13 +30,12 @@
    the page does not restate them: the scale below is derived from them.
    --font-wordmark and --font-telugu are carried for reference only; the
    wordmark ships as outlined paths inside the lockup SVGs, so no second
-   family is loaded. --font-body names Noto Sans for app UI; this page sets
-   body copy in Instrument Sans and headings in Fraunces, which is a
-   deliberate, documented departure (see DESIGN.md). */
+   family is loaded. --font-body names Noto Sans for app UI; this page is set
+   in Public Sans, which is a deliberate, documented departure (see DESIGN.md). */
 
 :root {
   --ink-brand: #151b2b;
-  --cream-brand: #fbf1de;
+  --cream-brand: #fbfcfd;
   --marigold-brand: #e9a13b;
   --font-wordmark: "Quicksand", system-ui, sans-serif;
   --font-telugu: "Noto Sans Telugu", system-ui, sans-serif;
@@ -76,7 +74,7 @@
 :root {
   /* The three brand colours, from the brand sheet. Nothing else is a colour. */
   --ink: #151b2b;
-  --cream: #fbf1de;
+  --cream: #f7f9fb;
   --marigold: #e9a13b;
 
   /* The ink ramp: ink at nine lightnesses, for surfaces and text weights. */
@@ -91,11 +89,11 @@
   --ink-200: #b9bec9;
 
   /* The cream ramp: cream at five lightnesses, for paper and warm surfaces. */
-  --cream-400: #e1dacb;
-  --cream-300: #efe9dc;
-  --cream-200: #f7f3ea;
-  --cream-100: #fbf1de;
-  --cream-50: #fffdf7;
+  --cream-400: #d5dbe3;
+  --cream-300: #e3e8ee;
+  --cream-200: #eef1f5;
+  --cream-100: #f7f9fb;
+  --cream-50: #ffffff;
 
   /* Two derived accents, both the marigold hue, darkened and lifted so text
      in them passes contrast. Ratios are in DESIGN.md. */
@@ -110,26 +108,28 @@
   --fg: var(--cream-100);
   --fg-muted: #a7aebc;
   --fg-faint: #858e9f;
-  --line: rgba(251, 241, 222, 0.14);
-  --line-strong: rgba(251, 241, 222, 0.28);
+  --line: rgba(247, 249, 251, 0.14);
+  --line-strong: rgba(247, 249, 251, 0.28);
   --accent: var(--cream-300);
   --accent-text: var(--cream-300);
   --accent-display: var(--cream-100);
   --ok: #63c39d;
   --bad: #e47763;
   --on-ink: var(--ink-800);
-  --pill-bg: var(--cream-100);
-  --pill-fg: var(--ink-800);
-  --pill-line: rgba(21, 27, 43, 0.14);
-  --on-pill-accent: var(--marigold-text);
+  /* the pill keeps the product's own dark surface in both themes: repainting
+     it light would show a widget that does not exist */
+  --pill-bg: #101623;
+  --pill-fg: var(--cream-100);
+  --pill-line: rgba(247, 249, 251, 0.16);
+  --on-pill-accent: var(--marigold-text-dark);
   --code-bg: var(--ink-800);
   --code-fg: var(--cream-100);
   --shadow: 0 40px 70px -40px rgba(0, 0, 0, 0.55);
   --shadow-pill: 0 18px 34px -16px rgba(0, 0, 0, 0.7);
 
   /* Type */
-  --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Bricolage Grotesque", "Public Sans", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   --telugu: "Noto Sans Telugu", "Nirmala UI", "Gautami", sans-serif;
 
@@ -191,8 +191,8 @@
    itself lives; this block is the alternative, and it stays correct. */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: var(--cream-50);
-    --bg-sunk: var(--cream-100);
+    --bg: #fafbfc;
+    --bg-sunk: #f2f4f7;
     --bg-raised: #ffffff;
     --fg: var(--ink-800);
     --fg-muted: var(--ink-400);
@@ -206,18 +206,18 @@
     --on-ink: var(--cream-100);
     --pill-bg: var(--ink-800);
     --pill-fg: var(--cream-100);
-    --pill-line: rgba(251, 241, 222, 0.18);
+    --pill-line: rgba(247, 249, 251, 0.18);
     --on-pill-accent: var(--marigold);
     --code-bg: var(--ink-800);
     --code-fg: var(--cream-100);
     --shadow: 0 40px 70px -46px rgba(21, 27, 43, 0.55);
     --shadow-pill: 0 18px 34px -18px rgba(12, 17, 25, 0.55);
-    --sunk: #e9f0ed;
+    --sunk: #edf0f4;
     --sunk-line: rgba(21, 27, 43, 0.16);
     --status-ok: #1e5b45;
     --status-wait: #8a5a14;
     --status-no: #5a6272;
-    --state-tick: #fffdf7;
+    --state-tick: #f7f9fb;
   }
 }
 
@@ -394,8 +394,8 @@ svg {
 .nav__star {
   display: inline-flex;
   align-items: center;
-  font: 400 11.5px/1 var(--mono);
-  letter-spacing: 0.06em;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
   padding: 6px 9px;
   border: 1px solid var(--line-strong);
@@ -407,9 +407,8 @@ svg {
 }
 
 .nav__state {
-  font: 400 11.5px/1 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
   padding: 6px 9px;
   border: 1px solid var(--line-strong);
@@ -434,9 +433,8 @@ svg {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: 400 11.5px/1 var(--mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
   margin-bottom: var(--s-5);
 }
@@ -574,9 +572,8 @@ svg {
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: 2px;
-  font: 400 10px/1.4 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 500 11.5px/1.35 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
 }
 
@@ -639,9 +636,8 @@ svg {
 }
 
 .app__mode {
-  font: 400 9px/1 var(--mono);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 500 11px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
   border: 1px solid var(--line);
   border-radius: 2px;
@@ -729,7 +725,7 @@ svg {
   border-radius: 12px;
   background: var(--bg-sunk);
   border: 1px solid var(--line);
-  font: 400 10px/1 var(--mono);
+  font: 500 12px/1.2 var(--sans);
   color: var(--fg-muted);
   flex: none;
 }
@@ -802,7 +798,7 @@ svg {
   color: var(--pill-fg);
   border: 1.5px solid var(--bg-raised);
   border-radius: 3px;
-  font: 400 10px/1 var(--mono);
+  font: 500 10.5px/1 var(--sans);
   z-index: 2;
 }
 
@@ -821,7 +817,7 @@ svg {
 }
 
 .res__site {
-  font: 400 9px/1.4 var(--mono);
+  font: 500 10.5px/1.4 var(--sans);
   color: var(--fg-muted);
 }
 
@@ -920,7 +916,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 7px;
-  font: 400 10.5px/1.5 var(--mono);
+  font: 500 11.5px/1.5 var(--sans);
   color: var(--pill-fg);
   opacity: 0.92;
 }
@@ -954,8 +950,8 @@ svg {
 .pill__esc {
   flex: none;
   align-self: flex-start;
-  font: 400 9.5px/1 var(--mono);
-  letter-spacing: 0.06em;
+  font: 500 10px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--pill-fg);
   opacity: 0.65;
   border: 1px solid currentColor;
@@ -1077,9 +1073,8 @@ svg {
   display: flex;
   align-items: center;
   gap: 7px;
-  font: 400 11px/1 var(--mono);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
 }
 
@@ -1149,9 +1144,8 @@ svg {
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  font: 400 11.5px/1 var(--mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
 }
 
@@ -1238,8 +1232,8 @@ svg {
 }
 
 .card__n {
-  font: 400 11px/1 var(--mono);
-  letter-spacing: 0.08em;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--accent-text);
 }
 
@@ -1278,7 +1272,7 @@ svg {
 
 .card__art figcaption {
   margin-top: var(--s-2);
-  font: 400 11px/1.5 var(--mono);
+  font: 400 12px/1.5 var(--sans);
   color: var(--fg-muted);
 }
 
@@ -1430,9 +1424,8 @@ svg {
 .resolvers .rs {
   grid-row: 1;
   grid-column: 3;
-  font: 400 10px/1 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 500 11.5px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
   border: 1px solid var(--line-strong);
   padding: 4px 6px;
@@ -1507,9 +1500,8 @@ svg {
 }
 
 .leaves th {
-  font: 400 11px/1 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
   padding-bottom: 11px;
 }
@@ -1558,7 +1550,7 @@ svg {
 
 .steps > li::before {
   content: counter(step, decimal-leading-zero);
-  font: 400 11px/1.9 var(--mono);
+  font: 500 12px/1.9 var(--sans);
   color: var(--accent-text);
 }
 
@@ -1612,9 +1604,8 @@ svg {
   border: 1px solid currentColor;
   color: inherit;
   opacity: 0.7;
-  font: 400 10px/1 var(--mono);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font: 500 11.5px/1 var(--sans);
+  letter-spacing: 0;
   padding: 5px 7px;
   cursor: pointer;
   border-radius: 2px;
@@ -1677,7 +1668,7 @@ svg {
 .qa summary::after {
   content: "+";
   margin-left: auto;
-  font: 400 17px/1 var(--mono);
+  font: 400 18px/1 var(--sans);
   color: var(--fg-muted);
 }
 
@@ -1737,7 +1728,7 @@ svg {
 
 .foot a {
   color: var(--cream-100);
-  text-decoration-color: rgba(251, 241, 222, 0.4);
+  text-decoration-color: rgba(247, 249, 251, 0.4);
 }
 
 .foot .brand {
@@ -1757,7 +1748,7 @@ svg {
 .foot__tag {
   margin-top: var(--s-4);
   font: 400 16px/1.5 var(--telugu);
-  color: rgba(251, 241, 222, 0.75);
+  color: rgba(247, 249, 251, 0.75);
 }
 
 .foot__tag span {
@@ -1767,10 +1758,9 @@ svg {
 }
 
 .foot .foot__h {
-  font: 400 11px/1 var(--mono);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: rgba(251, 241, 222, 0.6);
+  font: 500 12.5px/1 var(--sans);
+  letter-spacing: 0;
+  color: rgba(247, 249, 251, 0.62);
   margin-bottom: var(--s-3);
 }
 
@@ -1781,19 +1771,19 @@ svg {
   display: grid;
   gap: var(--s-2);
   font-size: var(--type-small);
-  color: rgba(251, 241, 222, 0.85);
+  color: rgba(247, 249, 251, 0.85);
 }
 
 .foot__legal {
   margin-top: var(--s-6);
   padding-top: var(--s-4);
-  border-top: 1px solid rgba(251, 241, 222, 0.18);
+  border-top: 1px solid rgba(247, 249, 251, 0.18);
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2) var(--s-5);
   justify-content: space-between;
-  font: 400 12px/1.6 var(--mono);
-  color: rgba(251, 241, 222, 0.66);
+  font: 400 12.5px/1.6 var(--sans);
+  color: rgba(247, 249, 251, 0.68);
 }
 
 .foot__legal .accent {
@@ -2295,8 +2285,8 @@ html.js [data-reveal].is-in {
 
 .four__n {
   display: block;
-  font: 400 11px/1 var(--mono);
-  letter-spacing: 0.1em;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
   color: var(--fg-muted);
   margin-bottom: var(--s-3);
 }
@@ -2469,10 +2459,10 @@ html.js [data-reveal].is-in {
   --field-e: #1a3f42;
   --bloom-core: 255, 196, 120;
   --bloom: 233, 161, 59;
-  --on-field: #f7f1e3;
-  --on-field-muted: rgba(247, 241, 227, 0.76);
-  --on-field-faint: rgba(247, 241, 227, 0.87);
-  --card: #fbf7ec;
+  --on-field: #f4f6f9;
+  --on-field-muted: rgba(247, 249, 251, 0.76);
+  --on-field-faint: rgba(247, 249, 251, 0.87);
+  --card: #fbfcfd;
   --card-ink: #151b2b;
   --card-body: #3c4454;
   --card-faint: #5a6272;
@@ -2573,7 +2563,7 @@ html.js [data-reveal].is-in {
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: #efe9db;
+  background: #e9edf2;
   border-bottom: 1px solid rgba(21, 27, 43, 0.12);
 }
 
@@ -2590,7 +2580,7 @@ html.js [data-reveal].is-in {
   min-width: 0;
   padding: 6px 10px;
   text-align: center;
-  font: 400 11.5px/1 var(--mono);
+  font: 500 12px/1 var(--sans);
   color: var(--card-faint);
   background: rgba(255, 255, 255, 0.62);
   border: 1px solid rgba(21, 27, 43, 0.1);
@@ -2625,7 +2615,7 @@ html.js [data-reveal].is-in {
 .repo__slash { color: var(--card-faint); }
 
 .repo__pill {
-  font: 400 11px/1 var(--mono);
+  font: 500 12px/1 var(--sans);
   color: var(--card-faint);
   border: 1px solid rgba(21, 27, 43, 0.22);
   border-radius: 999px;
@@ -2634,7 +2624,7 @@ html.js [data-reveal].is-in {
 
 .repo__open {
   margin-left: auto;
-  font: 400 12px/1 var(--mono);
+  font: 500 13px/1 var(--sans);
   color: var(--card-ink);
   text-decoration: none;
   padding-bottom: 3px;
@@ -2662,7 +2652,7 @@ html.js [data-reveal].is-in {
 }
 
 .repo__topics li {
-  font: 400 11px/1 var(--mono);
+  font: 500 12px/1 var(--sans);
   color: #2c5a67;
   background: rgba(44, 90, 103, 0.08);
   border-radius: 999px;
@@ -2729,7 +2719,7 @@ html.js [data-reveal].is-in {
   gap: 4px 16px;
   margin: 10px 0 0;
   padding: 0;
-  font: 400 11.5px/1.7 var(--mono);
+  font: 400 12px/1.7 var(--sans);
   color: var(--card-body);
 }
 
@@ -2790,9 +2780,8 @@ html.js [data-reveal].is-in {
 
 .opencard__tag {
   margin: 0;
-  font: 400 10px/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
+  font: 500 11.5px/1 var(--sans);
+  letter-spacing: 0;
   color: #8a5a14;
 }
 
@@ -2855,7 +2844,7 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   padding: clamp(14px, 2vw, 26px);
   border-radius: 18px;
   background: #090f17;
-  border: 1px solid rgba(247, 241, 227, 0.08);
+  border: 1px solid rgba(247, 249, 251, 0.08);
 }
 
 .scene__stage {
@@ -2903,10 +2892,10 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   max-width: 56ch;
   font-size: 14.5px;
   line-height: 1.6;
-  color: rgba(247, 241, 227, 0.88);
+  color: rgba(247, 249, 251, 0.88);
 }
 
-.scene__callout b { color: #f7f1e3; font-weight: 600; }
+.scene__callout b { color: #f4f6f9; font-weight: 600; }
 
 .scene__callout::before {
   content: "";
@@ -2926,7 +2915,7 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   gap: clamp(16px, 2.6vw, 34px);
   align-items: center;
   padding: clamp(14px, 1.8vw, 20px) 0;
-  border-top: 1px solid rgba(247, 241, 227, 0.08);
+  border-top: 1px solid rgba(247, 249, 251, 0.08);
 }
 
 .scene__moment img {
@@ -2941,23 +2930,22 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   max-width: 48ch;
   font-size: 15px;
   line-height: 1.65;
-  color: rgba(247, 241, 227, 0.78);
+  color: rgba(247, 249, 251, 0.78);
 }
 
-.scene__moment b { color: #f7f1e3; font-weight: 600; }
+.scene__moment b { color: #f4f6f9; font-weight: 600; }
 
 .scene__legend {
   margin-top: clamp(18px, 2.4vw, 28px);
   padding-top: 18px;
-  border-top: 1px solid rgba(247, 241, 227, 0.08);
+  border-top: 1px solid rgba(247, 249, 251, 0.08);
 }
 
 .scene__legend__t {
   margin: 0 0 12px;
-  font: 400 10.5px/1 var(--mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(247, 241, 227, 0.6);
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0;
+  color: rgba(247, 249, 251, 0.66);
 }
 
 .scene__legend ul {
@@ -2974,21 +2962,21 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
 .scene__legend img { display: block; width: 100%; height: auto; }
 
 .scene__legend span {
-  font: 400 11px/1 var(--mono);
-  color: rgba(247, 241, 227, 0.7);
+  font: 500 12px/1 var(--sans);
+  color: rgba(247, 249, 251, 0.76);
 }
 
 .scene figcaption {
   margin-top: clamp(18px, 2.4vw, 26px);
   padding-top: 16px;
-  border-top: 1px solid rgba(247, 241, 227, 0.08);
+  border-top: 1px solid rgba(247, 249, 251, 0.08);
   max-width: 72ch;
   font-size: var(--type-caption);
   line-height: 1.6;
-  color: rgba(247, 241, 227, 0.62);
+  color: rgba(247, 249, 251, 0.62);
 }
 
-.scene figcaption b { color: rgba(247, 241, 227, 0.86); font-weight: 600; }
+.scene figcaption b { color: rgba(247, 249, 251, 0.86); font-weight: 600; }
 
 @media (max-width: 900px) {
   .scene__moment { grid-template-columns: 1fr; gap: 12px; }
@@ -3008,12 +2996,12 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
 
 @media (prefers-color-scheme: light) {
   .built {
-    --field-top: #dcebf1;
-    --field-a: #e6eff0;
-    --field-b: #f1f1ea;
-    --field-c: #f7efe2;
-    --field-d: #fae7d2;
-    --field-e: #f9dfc8;
+    --field-top: #e8eef2;
+    --field-a: #eaeff3;
+    --field-b: #e9eef2;
+    --field-c: #e6ecf1;
+    --field-d: #e3e9ef;
+    --field-e: #e0e7ee;
     --on-field: #151b2b;
     --on-field-muted: rgba(21, 27, 43, 0.76);
     --on-field-faint: rgba(21, 27, 43, 0.66);
@@ -3023,31 +3011,28 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   }
 
   .built__field {
+    /* a cool surface with one marigold glow behind the card, fading out well
+       inside the field: no warm band at the section edge */
     background:
-      radial-gradient(125% 50% at 50% 106%,
-        rgba(255, 214, 160, 0.8) 0%,
-        rgba(246, 190, 120, 0.52) 18%,
-        rgba(233, 161, 59, 0.22) 40%,
-        rgba(233, 161, 59, 0.07) 58%,
-        rgba(233, 161, 59, 0) 72%),
-      linear-gradient(180deg,
-        rgba(255, 253, 247, 0) 74%,
-        rgba(255, 253, 247, 0.3) 90%,
-        rgba(255, 253, 247, 0.5) 100%),
+      radial-gradient(115% 40% at 50% 100%,
+        rgba(233, 161, 59, 0.26) 0%,
+        rgba(233, 161, 59, 0.13) 26%,
+        rgba(233, 161, 59, 0.05) 50%,
+        rgba(233, 161, 59, 0) 70%),
       linear-gradient(180deg,
         var(--field-top) 0%,
-        var(--field-a) 28%,
+        var(--field-a) 26%,
         var(--field-b) 50%,
-        var(--field-c) 70%,
-        var(--field-d) 86%,
+        var(--field-c) 72%,
+        var(--field-d) 88%,
         var(--field-e) 100%);
   }
 
   .built__field::before {
     background: radial-gradient(120% 58% at 50% 0%,
-      rgba(255, 253, 247, 0.9) 0%,
-      rgba(255, 253, 247, 0.35) 45%,
-      rgba(255, 253, 247, 0) 75%);
+      rgba(250, 251, 252, 0.9) 0%,
+      rgba(250, 251, 252, 0.35) 45%,
+      rgba(250, 251, 252, 0) 75%);
   }
 
   .built__field::after {
@@ -3072,7 +3057,7 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
       0 44px 80px -40px rgba(21, 27, 43, 0.32);
   }
 
-  .repo__chrome { background: #f2eee4; }
+  .repo__chrome { background: #eef1f5; }
 
   .opencard {
     box-shadow:
@@ -3082,21 +3067,21 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   }
 
   .scene {
-    background: #f7f4ea;
+    background: #f2f4f7;
     border-color: rgba(21, 27, 43, 0.1);
   }
 
-  .scene__stage { background-color: #efe9dc; }
+  .scene__stage { background-color: #eef1f5; }
 
   /* in light mode the panel is a plain pale surface: the dark pill is the
      object, and a blurred white frame behind it only washed it out */
-  .scene__stage { background-color: #efe9dc; }
+  .scene__stage { background-color: #eef1f5; }
 
   .scene__scrim {
     background: radial-gradient(110% 90% at 50% 32%,
-      rgba(255, 253, 247, 0.05) 0%,
-      rgba(255, 253, 247, 0.3) 66%,
-      rgba(255, 253, 247, 0.62) 100%);
+      rgba(250, 251, 252, 0.05) 0%,
+      rgba(250, 251, 252, 0.3) 66%,
+      rgba(250, 251, 252, 0.62) 100%);
   }
 
   .scene__callout { color: rgba(21, 27, 43, 0.8); }
@@ -3118,7 +3103,7 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
   .scene figcaption b { color: rgba(21, 27, 43, 0.9); }
 }
 
-/* ---------- type: Fraunces for headings, Instrument Sans for everything else ---------- */
+/* ---------- type: Bricolage Grotesque for headings, Public Sans for everything else ---------- */
 
 h1, h2, h3,
 .hero h1,
@@ -3187,7 +3172,7 @@ h1, h2, h3,
   border-radius: 3px;
 }
 
-.credits code { background: rgba(247, 241, 227, 0.1); }
+.credits code { background: rgba(247, 249, 251, 0.1); }
 
 .repo__credits {
   margin: 12px 0 0;
@@ -3242,4 +3227,9 @@ span.repo__open {
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* dark theme: a hairline rim keeps the pill separate from the window behind it */
+@media (prefers-color-scheme: dark) {
+  .pill { box-shadow: inset 0 0 0 1px rgba(247, 249, 251, 0.13); }
 }

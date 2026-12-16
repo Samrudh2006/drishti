@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drishti — a voice and screen agent for Windows, Telugu first</title>
 <meta name="description" content="A free, MIT-licensed voice and screen agent for Windows, built Telugu first. Hold Ctrl+Alt+Space, say what you want, and it clicks and types the window in front of you.">
-<meta name="theme-color" content="#FFFDF7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#FAFBFC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0C1119" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
@@ -16,8 +16,8 @@
 <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 <!-- TODO before launch: add <link rel="canonical"> and og:url once the domain is chosen. -->
 <meta property="og:type" content="website">
@@ -269,7 +269,7 @@
       <figure class="fig fig--card">
         <img src="assets/drishti-hero.png" width="1440" height="911" loading="lazy" decoding="async"
              alt="One spoken sentence, 'make a poster about the demo, then write a report about the launch', with the pill showing Listening, Got it and Working, and two files on disk afterwards.">
-        <figcaption><b>One sentence, three states, two files.</b> The drawing the repository's README opens with, generated from the pill's own drawing code rather than captured from a screen. Its last line is the repository's honesty line, kept as it is written there.</figcaption>
+        <figcaption><b>One sentence, three states, two files.</b> The drawing the repository's README opens with, regenerated from the same code on this page's ground: the pill, the text and the marigold are untouched, only the paper is cooler than the repo copy. Its last line is the repository's honesty line, kept as it is written there.</figcaption>
       </figure>
 
       <div class="cards">
@@ -280,12 +280,12 @@
           <p>Hold <b>Ctrl+Alt+Space</b>, say what you want, and the work happens in the window in front of you. It reads the screen as a numbered list of controls, so a word the recogniser gets wrong still finds the right button. Dry run is the default: it plans, it shows every step, it clicks nothing.</p>
           <figure class="card__art">
             <svg viewBox="0 0 340 110" role="img" aria-label="Three keycaps, Control, Alt and Space, with a marigold waveform under them.">
-              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
-              <rect x="18" y="20" width="72" height="32" rx="4" fill="#FBF1DE" stroke="rgba(21,27,43,.32)"/>
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#F2F4F7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="18" y="20" width="72" height="32" rx="4" fill="#E8ECF1" stroke="rgba(21,27,43,.32)"/>
               <text x="54" y="40" font-family="monospace" font-size="11" fill="#151B2B" text-anchor="middle">Ctrl</text>
-              <rect x="98" y="20" width="60" height="32" rx="4" fill="#FBF1DE" stroke="rgba(21,27,43,.32)"/>
+              <rect x="98" y="20" width="60" height="32" rx="4" fill="#E8ECF1" stroke="rgba(21,27,43,.32)"/>
               <text x="128" y="40" font-family="monospace" font-size="11" fill="#151B2B" text-anchor="middle">Alt</text>
-              <rect x="166" y="20" width="86" height="32" rx="4" fill="#FBF1DE" stroke="rgba(21,27,43,.32)"/>
+              <rect x="166" y="20" width="86" height="32" rx="4" fill="#E8ECF1" stroke="rgba(21,27,43,.32)"/>
               <text x="209" y="40" font-family="monospace" font-size="11" fill="#151B2B" text-anchor="middle">Space</text>
               <text x="268" y="40" font-family="monospace" font-size="10" fill="#4A5163">hold</text>
               <g fill="#E9A13B">
@@ -309,9 +309,9 @@
           <p>Point it at your inbox and it decides what actually needs an answer, then writes the reply and leaves it in Drafts. Newsletters, one-time codes and receipts are skipped. There is no send path in the code, so it cannot send one even by mistake.</p>
           <figure class="card__art">
             <svg viewBox="0 0 340 110" role="img" aria-label="An inbox where one message has a draft ready and three are skipped, next to a Send button with a line through it.">
-              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#F2F4F7" stroke="rgba(21,27,43,.18)"/>
               <text x="18" y="24" font-family="monospace" font-size="9.5" fill="#4A5163">INBOX</text>
-              <rect x="18" y="32" width="212" height="20" rx="2" fill="#FBF1DE" stroke="rgba(21,27,43,.28)"/>
+              <rect x="18" y="32" width="212" height="20" rx="2" fill="#E8ECF1" stroke="rgba(21,27,43,.28)"/>
               <text x="26" y="46" font-family="monospace" font-size="10" fill="#151B2B">Re: your next session</text>
               <rect x="160" y="36" width="62" height="12" rx="6" fill="none" stroke="#E9A13B"/>
               <text x="191" y="45" font-family="monospace" font-size="8" fill="#E9A13B" text-anchor="middle">DRAFT</text>
@@ -337,7 +337,7 @@
           <p>Sixteen of the errors that stop people mid-task get their meaning and the fix: a missing package, a port already in use, permission denied. Ask about anything outside that set and it says it does not know this one, instead of inventing a fix.</p>
           <figure class="card__art">
             <svg viewBox="0 0 340 110" role="img" aria-label="An error line in red, then what it means and the command that fixes it.">
-              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#F2F4F7" stroke="rgba(21,27,43,.18)"/>
               <text x="18" y="26" font-family="monospace" font-size="10" fill="#C2402E">ModuleNotFoundError: No module named 'pandas'</text>
               <line x1="18" y1="38" x2="322" y2="38" stroke="rgba(21,27,43,.12)"/>
               <text x="18" y="58" font-family="monospace" font-size="9.5" fill="#4A5163">means</text>
@@ -358,7 +358,7 @@
           <p>Circle this. Box that. Arrow from here to there, with a label on it. The ink sits on the real rectangle of the control it is talking about, in marigold, and it is excluded from its own capture, so it never reads its own drawing back and starts looping on it.</p>
           <figure class="card__art">
 <svg viewBox="0 0 340 110" role="img" aria-label="A dialog with two buttons. The second button is circled in marigold, with an arrow and the label this one.">
-              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#F2F4F7" stroke="rgba(21,27,43,.18)"/>
               <rect x="18" y="18" width="150" height="7" rx="3.5" fill="rgba(21,27,43,.22)"/>
               <rect x="18" y="33" width="220" height="6" rx="3" fill="rgba(21,27,43,.12)"/>
               <rect x="18" y="46" width="176" height="6" rx="3" fill="rgba(21,27,43,.12)"/>
@@ -380,7 +380,7 @@
           <p>Cut, trim, join, caption, straighten to vertical, export. ffmpeg does the work, so no timeline opens and the pointer stays where you left it. The tests run ffmpeg for real and probe the file it produces, rather than mocking it.</p>
           <figure class="card__art">
             <svg viewBox="0 0 340 104" role="img" aria-label="A three-clip timeline with a marigold playhead and a caption track.">
-              <rect x="1" y="1" width="338" height="102" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="1" y="1" width="338" height="102" rx="3" fill="#F2F4F7" stroke="rgba(21,27,43,.18)"/>
               <rect x="18" y="20" width="96" height="26" rx="2" fill="rgba(21,27,43,.08)" stroke="rgba(21,27,43,.25)"/>
               <rect x="116" y="20" width="72" height="26" rx="2" fill="rgba(21,27,43,.08)" stroke="rgba(21,27,43,.25)"/>
               <rect x="190" y="20" width="128" height="26" rx="2" fill="rgba(21,27,43,.08)" stroke="rgba(21,27,43,.25)"/>
@@ -403,7 +403,7 @@
           <p>When one route fails it tries the next, checks the result and tells you which one worked. If it typed into the wrong window it deletes what it wrote and types it again in the right one. A journal keeps which route failed and which worked, so the next attempt goes straight there.</p>
           <figure class="card__art" data-scene>
             <svg viewBox="0 0 340 110" role="img" aria-label="Three attempts: the DOM route failed, UI Automation worked, and the journal remembers which one worked.">
-              <rect x="1" y="1" width="338" height="108" rx="3" fill="#FFFDF7" stroke="rgba(21,27,43,.18)"/>
+              <rect x="1" y="1" width="338" height="108" rx="3" fill="#F2F4F7" stroke="rgba(21,27,43,.18)"/>
               <text x="18" y="26" font-family="monospace" font-size="10" fill="#4A5163">route 1</text>
               <text x="84" y="26" font-family="monospace" font-size="10" fill="#151B2B">DOM over CDP</text>
               <line class="r1-strike" x1="178" y1="23" x2="230" y2="23" stroke="#C2402E" stroke-width="1.2"/>

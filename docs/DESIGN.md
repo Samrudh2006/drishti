@@ -9,10 +9,10 @@ Three brand colours and two ramps derived from them. There is no fourth hue.
 | Token | Value | Role |
 |---|---|---|
 | `--ink` | `#151B2B` | the brand's black. Text in light, ground in dark |
-| `--cream` | `#FBF1DE` | the brand's paper. Ground in light, text in dark |
+| `--cream` | `#F7F9FB` | the brand paper token, cooled. Text on ink; no longer a ground |
 | `--marigold` | `#E9A13B` | the accent. Marks, the live step, the click |
 | `--ink-950 … --ink-200` | `#0C1119` → `#B9BEC9` | nine steps of the same ink, for surfaces and quiet text |
-| `--cream-400 … --cream-50` | `#E1DACB` → `#FFFDF7` | five steps of the same cream, for paper and warm surfaces |
+| `--cream-400 … --cream-50` | `#D5DBE3` → `#FFFFFF` | the same five steps, cooled: quiet surfaces, never a warm paper tone |
 | `--marigold-text` | `#9A5C12` | marigold darkened until small text passes on paper |
 | `--marigold-display` | `#C87F1F` | marigold for large display only, where 3:1 is the threshold |
 | `--marigold-text-dark` | `#F0B45C` | marigold lifted one step, for text on ink |
@@ -23,15 +23,15 @@ The two derived marigolds exist for one reason: `#E9A13B` measures 2.14:1 on pap
 
 | Token | Light | Dark |
 |---|---|---|
-| `--bg` | `--cream-50` | `--ink-950` |
-| `--bg-sunk` | `--cream-100` | `--ink-900` |
+| `--bg` | `#FAFBFC` | `--ink-950` |
+| `--bg-sunk` | `#F2F4F7` | `--ink-900` |
 | `--bg-raised` | `#FFFFFF` | `--ink-800` |
 | `--fg` | `--ink-800` | `--cream-100` |
 | `--fg-muted` | `--ink-400` | `#A7AEBC` |
 | `--line` / `--line-strong` | ink at 14% / 26% | cream at 14% / 28% |
 | `--accent-text` | `--marigold-text` | `--marigold-text-dark` |
 | `--accent-display` | `--marigold-display` | `--marigold` |
-| `--pill-bg` / `--pill-fg` | ink / cream | cream / ink |
+| `--pill-bg` / `--pill-fg` | ink / cream | `#101623` / cream (the pill keeps its own dark surface in both themes) |
 | `--code-bg` / `--code-fg` | ink / cream | ink-800 / cream |
 | `--ok` / `--bad` | `#1E5B45` / `#B63B29` | `#63C39D` / `#E47763` |
 
@@ -43,13 +43,13 @@ Measured with `getComputedStyle` on the live DOM in both themes, against the rea
 
 | Pair | Light | Dark |
 |---|---|---|
-| Body text on ground | 16.87 | 16.88 |
-| Muted text (section ledes, limits) | 6.03 | 8.49 |
-| Mono labels (11.5px) | 6.03 | 8.49 |
-| Marigold text, small (label numbers, card indices) | 5.28 | 10.26 |
-| Marigold display (the periods in the h1, 78px) | 3.17 | 8.67 |
-| Primary button (cream on ink, and inverted) | 15.32 | 15.32 |
-| Pill text | 15.32 | 15.32 |
+| Body text on ground | 16.57 | 16.26 |
+| Muted text (section ledes, limits) | 5.92 | 7.70 |
+| Small labels (12px, weight 500) | 5.92 | 7.70 |
+| Marigold text, small | 5.18 | 9.31 |
+| Marigold display (the periods in the h1) | 3.11 | 7.87 |
+| Primary button (cream on ink, and inverted) | 16.26 | 16.26 |
+| Pill text on the pill's own ground | 16.26 | 17.14 |
 | Pill accent ("Got it.") | 7.87 | 4.79 |
 | Code block | 15.32 | 15.32 |
 | Footer text | 12.27 | 11.82 |
@@ -60,7 +60,12 @@ Every pair passes in both themes. The tightest is the pill accent in dark at 4.7
 
 ## Type
 
-One family: **Instrument Sans**, two static weights, 400 and 600, self-hosted as two `woff2` files (12.9 KB and 13.4 KB), Latin subset, `font-display: optional`, licence in `assets/fonts/OFL.txt`.
+Two families, both OFL, both self-hosted and subset with `pyftsubset` to the 139 characters this page actually uses (`--flavor=woff2`, latin, kerning and the ligature features only):
+
+- **Public Sans** for body and UI, variable `wght` 100–900, one `woff2`, **16,284 bytes**. It is a USWDS grotesque: plain, slightly narrow, generous at 13px, and not a 2024–26 default pick. Chosen over IBM Plex Sans because Plex's calligraphic terminals fight the product's plainness, and both were the only OFL faces on the shortlist that are not also the current default stack.
+- **Bricolage Grotesque** for headings, variable `wght` 200–800 with `opsz` pinned at 72 and `wdth` at 88, one `woff2`, **25,264 bytes**. A serif on near-white still reads as the cream-editorial template, so the display face is a grotesque instead. The semi-condensed width and the ink traps at the joins are what give it character at 78px; at 100 width it reads like any other bold sans.
+
+Licences in `assets/fonts/OFL.txt`.
 
 Why this face, and not the obvious one: Raycast ships Inter (variable, 100–900) and Linear ships Inter Variable. Inter is the face of this category, which is exactly why a page set in it reads as a template. Instrument Sans is the same class of neo-grotesque, drawn tighter with a narrower aperture, so it holds at 78px without a second display face, and its 400 is quiet enough for 13px labels. Two weights, not a variable font: 26 KB for the pair instead of ~300 KB, and no weight axis to misuse.
 
@@ -74,9 +79,11 @@ Scale:
 | lede | `clamp(16.5px, 1.35vw, 18px)` | 400 | 0 |
 | body | 16.5px / 1.62 | 400 | 0 |
 | small | 13–15px | 400 | 0 |
-| mono label | 11–11.5px, uppercase | 400 | +0.1em |
+| small label | 12–12.5px, sentence case | 500 | 0 |
 
-Code, the element tree and the labels use the **system monospace** (`ui-monospace, Cascadia Mono, SF Mono, Menlo, Consolas`). That keeps the shipped family at one. If he wants code set in Instrument Sans Mono, it is one more file and one more `@font-face`.
+**Monospace is only for text that is genuinely code**: the `code` element, shell commands (`.cmd`), the file tree (`.tree__*`), the repo card's file rows (`.repo__path`), and resolver names in the element list. It uses the **system monospace** (`ui-monospace, Cascadia Mono, SF Mono, Menlo, Consolas`), so no third family ships.
+
+Everything else that used to be monospace is now Public Sans at 12–12.5px, weight 500, letter-spacing 0: nav items, the pre-alpha chip, stat labels, tags, the footer strip, image captions, legend labels. Not letterspaced uppercase either: that is the same tell in a hat.
 
 ## Space
 
@@ -207,10 +214,12 @@ the element list.
 
 ## Type
 
-Two faces, both OFL and self-hosted as variable woff2, no font CDN at runtime:
-**Fraunces** for headings only, optical size on, weights 400 to 600; **Instrument
-Sans** for body and UI, 400 to 600. Geist was dropped after a sitepeel pass
-called "Geist everywhere" the biggest tell on the page. Small labels that
-survive are set in Instrument Sans, sentence case, no tracked uppercase and no
-monospace; monospace is kept for code, paths and the element list, where it
-means something.
+Two faces, both OFL and self-hosted as subset variable woff2, no font CDN at
+runtime: **Bricolage Grotesque** for headings only (`wdth` 88, `opsz` 72, weight
+600) and **Public Sans** for body and UI, 400 to 600. Geist went first, then
+Instrument Sans: a sitepeel pass scored the page 36/100, "looks like a template",
+naming Instrument Sans as this year's default and the cream ground as the named
+editorial look. The ground is now a cool near-white (`#FAFBFC`) and marigold is
+the only warmth on the page. Small labels are Public Sans, sentence case, no
+tracked uppercase; monospace is kept for code, paths and the element list, where
+it means something.

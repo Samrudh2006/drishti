@@ -1,4 +1,4 @@
-"""Draw docs/images/drishti-hero.png, the first screen of the README.
+"""Draw docs/assets/drishti-hero.png, the first screen of the README.
 
 One spoken sentence, and the three things the pill does with it. The pill is
 drawn by `drishti.pill.draw`, the same code that draws it on screen, at its real
@@ -17,10 +17,10 @@ from drishti.pill.draw import render_scaled
 from drishti.pill.model import PillModel
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "images" / "drishti-hero.png"
+OUT = ROOT / "docs" / "assets" / "drishti-hero.png"
 
 W, H = 1440, 1000
-CREAM = (251, 241, 222)
+PAPER = (250, 251, 252)  # the page ground; it was cream (251, 241, 222) before the redesign
 INK = (21, 27, 43)
 MARIGOLD = (233, 161, 59)
 MUTED = (104, 106, 118)
@@ -78,7 +78,7 @@ def pills() -> list[Image.Image]:
 
 
 def build() -> Image.Image:
-    canvas = Image.new("RGBA", (W, H), (*CREAM, 255))
+    canvas = Image.new("RGBA", (W, H), (*PAPER, 255))
     d = ImageDraw.Draw(canvas)
 
     eyebrow(d, (80, 84), "ONE SENTENCE, SPOKEN")
