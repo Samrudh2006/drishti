@@ -129,3 +129,34 @@ def test_an_instant_command_that_could_not_be_sent_is_not_done() -> None:
     assert len(brain.timings) == 1, brain.timings
     assert brain.timings[0].verdict == "deny", brain.timings[0]
     assert "the client refused the line" in brain.timings[0].extra["error"]
+
+
+class ClientInFront:
+    """A client that has told us which window is in front."""
+
+    def __init__(self, app: str) -> None:
+        self.s = SimpleNamespace(state={"frontmost_app": app})
+
+
+def test_a_title_shaped_instruction_goes_to_the_screen_when_a_window_is_in_front(tmp_path: Path) -> None:
+    """The screen is evidence the words do not have.
+
+    "type release notes, first draft" reads as a document to write, and with
+    nothing on screen that is what it should do. With a window in front, the person
+    is looking at that window and meant it, so the request goes to the screen even
+    though the words are title-shaped.
+    """
+    from drishti.engine.session import names_a_window
+
+    brain = brain_for(tmp_path, ClientInFront("Notepad"))
+    assert asyncio.run(brain.direct_artifact("type release notes, first draft")) is None
+    assert not (tmp_path / "type-release-notes-first-draft.md").exists()
+    assert names_a_window("type hello into Notepad")
+
+
+def test_the_same_instruction_with_nothing_in_front_builds_the_file(tmp_path: Path) -> None:
+    """No window, no evidence, and building the file is the right answer."""
+    brain = brain_for(tmp_path, NoClient())
+    built = asyncio.run(brain.direct_artifact("type release notes, first draft"))
+    assert built is not None and built.status == "error"  # built, but nobody was told
+    assert list(tmp_path.glob("*.md")), "the file was not built"
