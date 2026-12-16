@@ -201,3 +201,30 @@ def test_a_browser_that_is_nowhere_is_reported_as_missing(monkeypatch) -> None:
 
     monkeypatch.setattr(actor.os.path, "isfile", lambda path: False)
     assert actor.resolve_executable("msedge.exe") == "msedge.exe"
+
+
+def test_a_browser_gets_longer_to_show_its_window_than_an_editor() -> None:
+    """Three seconds fits Notepad and not a cold browser, which is what the runner saw."""
+    from drishti.actor import BROWSER_WINDOW_WAIT_S, DesktopActor, WINDOW_WAIT_S
+
+    wait = DesktopActor.window_wait
+    assert wait(None, r"C:\Program Files\Google\Chrome\Application\chrome.exe") == BROWSER_WINDOW_WAIT_S  # type: ignore[arg-type]
+    assert wait(None, r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe") == BROWSER_WINDOW_WAIT_S  # type: ignore[arg-type]
+    assert wait(None, "notepad.exe") == WINDOW_WAIT_S  # type: ignore[arg-type]
+    assert BROWSER_WINDOW_WAIT_S > WINDOW_WAIT_S
+
+
+def test_the_window_verdict_asks_again_before_it_is_given() -> None:
+    """The report must not read the title before the retry it was told about.
+
+    The launch says "no window yet; it is looked for again before the crop", so a
+    report that reads the title first and fails on it is judging the window at the
+    moment the actor already said it would look again.
+    """
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1] / "scripts/ci/windows_engine_session.py"
+    text = source.read_text(encoding="utf-8")
+    verdict = text.index('seen["window"] = getattr(actor, "title", "")')
+    refresh = text.index("refresh_window", 0)
+    assert refresh < verdict, "the window is judged before it is looked for again"
