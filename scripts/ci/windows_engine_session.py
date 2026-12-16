@@ -301,6 +301,18 @@ def main(argv: list[str] | None = None) -> int:
             if not seen.get("commands"):
                 ok = False
                 lines.append("FAIL: no command reached the client")
+            expected = "hello"
+            text = seen.get("window_text")
+            if text is None:
+                ok = False
+                lines.append("FAIL: the window could not be read back, so nothing proves the typing landed")
+            elif expected not in text:
+                ok = False
+                lines.append(f"FAIL: the window shows {text[:60]!r}, which does not contain {expected!r}")
+            crop = seen.get("window_crop")
+            if not isinstance(crop, dict) or not crop.get("cropped"):
+                ok = False
+                lines.append(f"FAIL: no crop of the window was made: {crop}")
     except Exception as exc:  # a traceback in the report beats a bare exit code
         ok = False
         lines.append(f"FAIL: {type(exc).__name__}: {exc}")
