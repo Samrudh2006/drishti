@@ -67,7 +67,7 @@ Two families, both OFL, both self-hosted and subset with `pyftsubset` to the 139
 
 Licences in `assets/fonts/OFL.txt`.
 
-Why these faces, and not the obvious ones: Raycast ships Inter and Linear ships Inter Variable, so Inter is the default look of this category. Public Sans is a USWDS grotesque, plainer and slightly narrower, quiet at 13px; Bricolage Grotesque carries the headings with its semi-condensed width and its ink traps. Both ship as one subset variable woff2 each, 41 KB for the pair, and neither is the stack a template would pick.
+Why this face, and not the obvious one: Raycast ships Inter (variable, 100–900) and Linear ships Inter Variable. Inter is the face of this category, which is exactly why a page set in it reads as a template. Instrument Sans is the same class of neo-grotesque, drawn tighter with a narrower aperture, so it holds at 78px without a second display face, and its 400 is quiet enough for 13px labels. Two weights, not a variable font: 26 KB for the pair instead of ~300 KB, and no weight axis to misuse.
 
 Scale:
 
@@ -158,12 +158,12 @@ The brand's `tokens/tokens.css` is copied verbatim into the top of `assets/site.
 
 The token sizes are app-UI sizes; used literally the page headline would be 32px, smaller than the interface in the hero. The multipliers are the whole reconciliation, and they are stated here so the next person can change one number instead of hunting literals. Two literals survive below the token block on purpose: 11.5px and 9.5px inside the drawn app frame, which depict an application's chrome, not page type.
 
-**Why the page is not set in the tokens file's font.** `tokens.css` names `Noto Sans` for `--font-body` and `Quicksand` for `--font-wordmark`. Both are the product's UI faces, chosen for Telugu and for the wordmark, and the landing page does not have to share them: the wordmark ships as outlined paths inside the lockup, so Quicksand is never loaded, and the page sets body and UI in Public Sans and headings in Bricolage Grotesque, for the reasons above. This is a deliberate difference from the brand tokens, not drift: the token block at the top of `site.css` still records the brand's font names verbatim.
+**Why the page is not set in the tokens file's font.** `tokens.css` names `Noto Sans` for `--font-body` and `Quicksand` for `--font-wordmark`. Both are the product's UI faces, chosen for Telugu and for the wordmark, and the landing page does not have to share them: the wordmark ships as outlined paths inside the lockup, so Quicksand is never loaded, and the page body stays Instrument Sans for the reasons above (it holds at 78px without a display face, and its 400 is quiet at 13px). This is a deliberate difference from the brand tokens, not drift: the token block at the top of `site.css` still records the brand's font names verbatim.
 
 
 ## Ink first
 
-Light is the default theme. The page ground is a cool near-white, `#FAFBFC`; text is the brand ink `#151B2B`; sunk surfaces step down from the ground, and the product surfaces (the app frame, the pill, the element list) stay dark in both themes because the product is dark. Dark mode is the alternative: the same tokens, inverted, in a single `@media (prefers-color-scheme: dark)` block.
+Dark is the default theme. The page ground is the brand ink itself, `#151B2B`; text is cream `#FBF1DE`; sunk surfaces step down to `#101623` and raised surfaces (the app frame, the pill) step up to `#1E2637`. Light mode is the alternative and is unchanged: the same tokens, inverted the other way, in a single `@media (prefers-color-scheme: light)` block.
 
 Marigold is a surface in exactly two places, and a text colour in one:
 

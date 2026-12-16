@@ -75,11 +75,6 @@
           "@type": "Question",
           "name": "Does it work on a Mac?",
           "acceptedAnswer": { "@type": "Answer", "text": "No. Windows only for now. The brain runs on Linux, which is how it is tested, but the application is a Windows client." }
-        },
-        {
-          "@type": "Question",
-          "name": "What happens to my screen?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Frames go only to the model you chose, and there is no other path out of the machine. With the default local model, nothing leaves it at all." }
         }
       ]
     }
@@ -215,46 +210,48 @@
     </div>
   </section>
 
-  <section class="band" aria-label="What it needs">
-    <div class="wrap band__row">
-      <p><b>Runs on your machine.</b> The default model is local, through Ollama, and speech runs there too.</p>
-      <p><b>No key, no bill.</b> OpenRouter stays off until you put a key in the config, and a rate-limited free model hands over to the local one.</p>
-      <p><b>Windows only, pre-alpha.</b> The brain is tested; the Windows client has not had its first run.</p>
-    </div>
-  </section>
-
   <svg width="0" height="0" aria-hidden="true" style="position:absolute" id="icons">
     <!-- One family: 24 grid, 1.5 stroke, round caps, currentColor, no fills. -->
     <symbol id="i-voice" viewBox="0 0 24 24">
-      <rect x="8.5" y="2.5" width="7" height="11" rx="3.5"/>
-      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/>
+      <!-- the pill's microphone: capsule, cradle, stem and base, from
+           src/drishti/pill/draw.py _draw_mic -->
+      <rect x="8.2" y="2.8" width="7.6" height="10.8" rx="3.8" fill="currentColor" stroke="none"/>
+      <path d="M18.43 13.92A6.84 5.6 0 0 1 5.57 13.92"/>
+      <path d="M12 17.6v3M8.4 21.2h7.2"/>
     </symbol>
     <symbol id="i-draft" viewBox="0 0 24 24">
-      <path d="M5.5 2.5h7l4 4v6.5M5.5 2.5v19h5"/>
-      <path d="M12.5 2.5v4h4"/>
-      <path d="M13 17.5h8M18 14.5l3 3-3 3"/>
-      <path d="M3 4.5 21 19.5"/>
+      <!-- the pill's stop control: rounded square with the inner square, from
+           _draw_stop. It is the one glyph in the product that means an action
+           ends here and does not continue. -->
+      <rect x="4" y="4" width="16" height="16" rx="4.48"/>
+      <rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1.28" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="i-answer" viewBox="0 0 24 24">
-      <rect x="2.5" y="4.5" width="14" height="10" rx="2"/>
-      <path d="M9.5 18.5h5M12 14.5v4"/>
-      <path d="M8 8v2.2M8 12.4v.1"/>
-      <path d="M15.5 9.5h6M19 7l2.5 2.5L19 12"/>
+      <!-- the living mark in its error state: lens closed to 0.86, pupil to
+           0.62 of its radius, from mark.py and the theme numbers -->
+      <ellipse cx="12" cy="12" rx="10" ry="4.39"/>
+      <circle cx="12" cy="12" r="1.41" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="i-draw" viewBox="0 0 24 24">
-      <path d="M3 20c3.5 0 3.5-5 7-5s3.5 5 7 5"/>
-      <path d="M15.5 3.5 20 8l-7.5 7.5-4.5 1 1-4.5z"/>
-      <path d="M13.5 5.5 18 10"/>
+      <!-- the living mark in its listening state: lens open to 1.12, pupil
+           1.06 and drifted off centre toward the thing it is attending to -->
+      <ellipse cx="12" cy="12" rx="10" ry="5.71"/>
+      <circle cx="14.4" cy="12.9" r="3.15" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="i-video" viewBox="0 0 24 24">
-      <rect x="2.5" y="5.5" width="19" height="13" rx="2"/>
-      <path d="M2.5 9.5h19M2.5 14.5h19M7 5.5v3M7 15.5v3M17 5.5v3M17 15.5v3"/>
-      <path d="M10.5 11l3.5 1.9-3.5 1.9z"/>
+      <!-- the pill's waveform, from _draw_wave: rounded bars carrying a real
+           level history, which is the input that drives an edit -->
+      <rect x="3.2" y="10" width="1.8" height="4" rx=".9" fill="currentColor" stroke="none"/>
+      <rect x="6.8" y="7.6" width="1.8" height="8.8" rx=".9" fill="currentColor" stroke="none"/>
+      <rect x="10.4" y="4.6" width="1.8" height="14.8" rx=".9" fill="currentColor" stroke="none"/>
+      <rect x="14" y="8.2" width="1.8" height="7.6" rx=".9" fill="currentColor" stroke="none"/>
+      <rect x="17.6" y="6" width="1.8" height="12" rx=".9" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="i-repair" viewBox="0 0 24 24">
-      <path d="M4.5 3.5 10 16l1.8-4.6 4.7-1.7z"/>
-      <path d="M13.5 14.5a6 6 0 1 0-2-9"/>
-      <path d="M11 3.5 12 6l-2.5 1"/>
+      <!-- the plan-row markers, from _draw_steps: the failed route, then the
+           one that worked -->
+      <path d="M4 8.2 9.4 13.6M9.4 8.2 4 13.6"/>
+      <path d="M12 11.6 15.1 14.7 20.6 8.4"/>
     </symbol>
   </svg>
 
@@ -266,11 +263,7 @@
         <p class="sechead__lede">The brain behind all six runs here and is tested on every push. What has not happened yet is the first run on a Windows desktop, so each card is worth reading together with the <a href="#limits">limits</a>.</p>
       </div>
 
-      <figure class="fig fig--card">
-        <img src="assets/drishti-hero.png" width="1440" height="911" loading="lazy" decoding="async"
-             alt="One spoken sentence, 'make a poster about the demo, then write a report about the launch', with the pill showing Listening, Got it and Working, and two files on disk afterwards.">
-        <figcaption><b>One sentence, three states, two files.</b> The drawing the repository's README opens with, regenerated from the same code on this page's ground: the pill, the text and the marigold are untouched, only the paper is cooler than the repo copy. Its last line is the repository's honesty line, kept as it is written there.</figcaption>
-      </figure>
+      
 
       <div class="cards">
         <article class="card" data-reveal>
@@ -515,44 +508,13 @@
 
         <div class="scene__moments">
           <div class="scene__moment">
-            <img src="assets/pill-listening.png" width="1092" height="166" loading="lazy" decoding="async"
-                 alt="The pill listening: the line Listening and a moving waveform in place of the prompt.">
-            <p><b>Listening.</b> The waveform is the real microphone level, so a dead microphone shows a still line rather than a looping animation.</p>
-          </div>
-          <div class="scene__moment">
-            <img src="assets/pill-stopped.png" width="1092" height="166" loading="lazy" decoding="async"
-                 alt="The pill stopped: the headline Stopped with the reason Stopped by you under it.">
-            <p><b>Stopped.</b> A headline and the reason under it. A stop is never a silent disappearance.</p>
-          </div>
-          <div class="scene__moment">
             <img src="assets/pill-error.png" width="1092" height="166" loading="lazy" decoding="async"
                  alt="The pill in its error state: the headline Something went wrong, with the mark drawn in kumkum.">
             <p><b>Error.</b> The mark turns kumkum and the headline carries what went wrong, so a failure is never just a mark.</p>
           </div>
         </div>
 
-        <div class="scene__legend">
-          <p class="scene__legend__t">The other three states, at the widget's own size</p>
-          <ul>
-            <li>
-              <img src="assets/pill-hold.png" width="840" height="128" loading="lazy" decoding="async"
-                   alt="The pill before you speak: a microphone and the line Hold Ctrl+Alt+Space to talk.">
-              <span>Hold</span>
-            </li>
-            <li>
-              <img src="assets/pill-heard.png" width="840" height="128" loading="lazy" decoding="async"
-                   alt="The pill showing the sentence it heard, before anything acts.">
-              <span>Heard</span>
-            </li>
-            <li>
-              <img src="assets/pill-say.png" width="840" height="128" loading="lazy" decoding="async"
-                   alt="The pill saying one line in its own words: a question or a refusal.">
-              <span>Say</span>
-            </li>
-          </ul>
-        </div>
-
-        <figcaption><b>All seven states the pill can be in, drawn by the pill's own renderer.</b> Same geometry and colour table as the widget, supersampled for a clean edge. The waveform is a level history, not a recording. In the dark theme the page&rsquo;s own frame sits behind the plan, out of focus. None of it has been seen on a Windows desktop yet.</figcaption>
+        <figcaption><b>Two states, drawn by the pill's own renderer.</b> Same geometry and colour table as the widget, supersampled for a clean edge. In the dark theme the page&rsquo;s own frame sits behind the plan, out of focus. None of it has been seen on a Windows desktop yet.</figcaption>
       </figure>
     </div>
     </section>
@@ -846,16 +808,8 @@
           <div><p>No. Windows only for now. The brain runs on Linux, which is how it is tested, but the application is a Windows client.</p></div>
         </details>
         <details>
-          <summary>Will it take over my mouse?</summary>
-          <div><p>No. It does not move your pointer. It finds the control by name and sends the action to that control, which is why your pointer and your keyboard focus stay where you left them.</p></div>
-        </details>
-        <details>
           <summary>How do I stop it?</summary>
           <div><p>Esc twice, in every mode, including while it is acting. Dry run is the default and clicks nothing at all until you let it act, so the first stop is the one you never need.</p></div>
-        </details>
-        <details>
-          <summary>What happens to my screen?</summary>
-          <div><p>Frames go only to the model you chose, and there is no other path out of the machine. With the default local model, nothing leaves it at all.</p></div>
         </details>
         <details>
           <summary>Why Telugu first?</summary>
