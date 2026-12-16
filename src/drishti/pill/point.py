@@ -26,8 +26,9 @@ MARIGOLD = (*palette.rgb(palette.MARIGOLD), 255)
 
 CLICK_BASE = 22  # the arrow's length at scale 1.0, in physical pixels
 CLICK_HALF_WIDTH = 7
-CLICK_RING = 10  # radius of the ring centred on the aim point
+CLICK_RING = 18  # ring radius: twice the arrow's head, so the tip sits inside it
 CLICK_KEYLINE = 2  # the ink outline that keeps cream legible on a light page
+CLICK_BAND = 3  # the ring's marigold band, which may scale where the keyline may not
 CLICK_HOLD_MS = 300.0  # fully opaque while the click goes in
 CLICK_FADE_MS = 450.0  # then out, long enough to follow with the eye
 
@@ -41,54 +42,48 @@ def click_geometry(scale: float = 1.0) -> dict[str, int]:
     """
     if scale <= 0:
         raise ValueError("scale must be positive")
-    keyline = max(1, round(CLICK_KEYLINE * scale))
-    ring = max(4, round(CLICK_RING * scale))
+    # The outline does not scale: a 2px ink line at 100% becomes a black band at
+    # 200% if it does, and the mark stops looking crisp. The body and the ring's
+    # band do scale, because they are shapes rather than lines.
+    keyline = min(2, max(1, round(CLICK_KEYLINE)))
+    ring = max(6, round(CLICK_RING * scale))
     return {
         "length": max(6, round(CLICK_BASE * scale)),
         "half_width": max(3, round(CLICK_HALF_WIDTH * scale)),
         "ring": ring,
+        "band": max(2, round(CLICK_BAND * scale)),
         "keyline": keyline,
-        # The ring's outer edge, ink halo included: the arrow's tip stops here.
-        "ring_outer": ring + keyline + 1,
     }
 
 
 @dataclass(frozen=True)
 class ClickMark:
-    """The arrow, the place it points at, and the offset between them.
+    """The arrow, and the pixel in it that must sit on the aim point.
 
-    `aim` is the pixel in the image that must sit on the point the click uses - the
-    ring's centre, which is the place. `tip` is where the arrow's own point ends,
-    which is the ring's outer edge, and `offset` is tip minus aim, returned so the
-    caller places the image at the aim point without doing arithmetic of its own.
+    `tip` is both: the arrow's point and the ring's centre, because the ring marks
+    the place and the arrow is standing in it. The caller places the image at the
+    point the click uses minus `tip`.
     """
 
     image: Image.Image
-    aim: tuple[int, int]
     tip: tuple[int, int]
-    offset: tuple[int, int]
     scale: float = 1.0
 
 
-# The arrow's axis, from its tip towards its tail: the pointer leans down-right,
-# so its point meets the ring at the upper-left of the ring's edge.
-_AXIS = (0.406, 0.914)
-
-
 def click_mark(scale: float = 1.0) -> ClickMark:
-    """Cream body, ink keyline, marigold ring on the aim point, arrow behind it.
+    """Cream arrow, ink keyline, marigold ring around the same pixel.
 
-    The ring marks the place and the arrow is the thing doing the clicking: the
-    arrow's point stops at the ring's outer edge instead of sitting inside it, so
-    the two shapes never overlap and the grammar reads at every scale.
+    The ring marks the place and the arrow stands in it: the tip is exactly on the
+    aim point, and the ring is twice the arrow's head, so the tip sits inside a
+    circle with empty space around it rather than filling it. A ring that hugs the
+    tip reads as a lollipop; a ring that clears it reads as a target.
 
     Drawn aliased on purpose, so every pixel is exactly a palette colour and a test
-    can say so. The returned `aim` is the pixel that must sit on the point the
-    click uses; the caller places the image at that point minus `aim`.
+    can say so. The returned `tip` is the pixel that must sit on the point the
+    click uses; the caller places the image at that point minus `tip`.
     """
     g = click_geometry(scale)
-    length, half, key, outer = g["length"], g["half_width"], g["keyline"], g["ring_outer"]
-    away = (round(_AXIS[0] * outer), round(_AXIS[1] * outer))
+    length, half, key, ring, band = g["length"], g["half_width"], g["keyline"], g["ring"], g["band"]
 
     # A classic pointer, relative to its own tip: the tip, down the left edge, a
     # notch for the tail, and back up the right edge.
@@ -102,25 +97,25 @@ def click_mark(scale: float = 1.0) -> ClickMark:
         (half, round(length * 0.52)),
     ]
 
-    # Draw on a generous canvas with the ring's centre well inside it, then crop to
-    # the ink: the aim pixel is then read back from the crop instead of being
-    # assumed, which is what keeps the ring exactly on the point at every scale.
-    margin = outer + length + key + 6
+    # Draw on a generous canvas with the aim point well inside it, then crop to the
+    # ink: the tip pixel is read back from the crop instead of being assumed, which
+    # is what keeps the ring exactly on the point at every scale.
+    margin = ring + key + length + 6
     image = Image.new("RGBA", (margin * 2, margin * 2), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     centre = (margin, margin)
-    tip_at = (centre[0] + away[0], centre[1] + away[1])
 
     # The ring: an ink disc, a marigold disc inside it, and the hole punched out, so
-    # the band's width is exact and the ink halo is one shape rather than two arcs.
-    for radius, colour in ((outer, INK), (outer - key - 1, MARIGOLD), (outer - 2 * (key + 1), (0, 0, 0, 0))):
+    # the band's width is exact and the halo is one shape rather than two arcs.
+    outer = ring + key
+    for radius, colour in ((outer, INK), (ring, MARIGOLD), (ring - band, (0, 0, 0, 0))):
         if radius > 0:
             draw.ellipse(
                 (centre[0] - radius, centre[1] - radius, centre[0] + radius, centre[1] + radius), fill=colour
             )
 
     def at(points: list[tuple[int, int]], dx: int = 0, dy: int = 0) -> list[tuple[int, int]]:
-        return [(tip_at[0] + x + dx, tip_at[1] + y + dy) for x, y in points]
+        return [(centre[0] + x + dx, centre[1] + y + dy) for x, y in points]
 
     # The keyline: the body in ink at every offset within `key`, then the body in
     # cream on top. Aliased, so the pixels stay palette colours.
@@ -133,10 +128,8 @@ def click_mark(scale: float = 1.0) -> ClickMark:
     box = image.getbbox()
     if box is None:  # pragma: no cover - a mark with no ink is a bug, not a state
         raise ValueError("the click mark drew nothing")
-    cropped = image.crop(box)
-    aim = (centre[0] - box[0], centre[1] - box[1])
-    tip = (tip_at[0] - box[0], tip_at[1] - box[1])
-    return ClickMark(image=cropped, aim=aim, tip=tip, offset=(tip[0] - aim[0], tip[1] - aim[1]), scale=scale)
+    tip = (centre[0] - box[0], centre[1] - box[1])
+    return ClickMark(image=image.crop(box), tip=tip, scale=scale)
 
 
 def fade_alpha(elapsed_ms: float, *, hold_ms: float = CLICK_HOLD_MS, fade_ms: float = CLICK_FADE_MS) -> float:
@@ -157,4 +150,4 @@ def faded(mark: ClickMark, alpha: float) -> ClickMark:
     alpha = max(0.0, min(1.0, alpha))
     image = mark.image.copy()
     image.putalpha(image.getchannel("A").point(lambda value: round(value * alpha)))
-    return ClickMark(image=image, aim=mark.aim, tip=mark.tip, offset=mark.offset, scale=mark.scale)
+    return ClickMark(image=image, tip=mark.tip, scale=mark.scale)

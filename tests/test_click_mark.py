@@ -55,34 +55,42 @@ def test_the_three_colours_are_the_ones_we_chose() -> None:
     assert MARIGOLD[:3] == palette.rgb(palette.MARIGOLD)
 
 
-def test_the_ring_marks_the_place_and_the_arrow_stops_at_its_edge() -> None:
-    """The grammar: the ring is where, the arrow is what. They never overlap.
+def test_the_tip_stands_on_the_aim_point_inside_a_ring_that_clears_it() -> None:
+    """The grammar: the ring is where, the arrow is what, and the tip is on the spot.
 
-    The aim pixel is the ring's centre, so it is empty - the hole in the band. The
-    arrow's own point lands on the ring's outer edge, one ring radius away, not
-    inside it. That is what stopped the two shapes reading as one blob at 100%.
+    The tip pixel is the ring's centre and it is cream, so the arrow's point is
+    exactly on the point the click uses. Half a radius out to the right is empty -
+    the ring clears the arrow - and a full radius out is the marigold band. A ring
+    that hugged the tip read as a lollipop; this reads as a target with a cursor in
+    it.
     """
     for scale in (1.0, 1.5, 2.0):
         mark = click_mark(scale)
-        g = click_geometry(scale)
-        assert mark.image.getpixel(mark.aim)[3] == 0, "the place itself is empty"
-        assert mark.image.getpixel(mark.tip)[:3] == CREAM_RGB, "the arrow's point is cream"
-        distance = (mark.offset[0] ** 2 + mark.offset[1] ** 2) ** 0.5
-        assert distance == pytest.approx(g["ring_outer"], abs=1.5)
+        ring = click_geometry(scale)["ring"]
+        x, y = mark.tip
+        assert mark.image.getpixel((x, y))[:3] == CREAM_RGB, "the tip is the arrow's point"
+        assert mark.image.getpixel((x + ring // 2, y))[3] == 0, "there is empty space around the tip"
+        assert mark.image.getpixel((x + ring, y))[:3] == palette.rgb(palette.MARIGOLD), "the band is out here"
 
 
-def test_the_offset_is_the_tip_minus_the_aim_point() -> None:
-    """Returned so the caller places the image at the aim point and computes nothing."""
-    for scale in (1.0, 1.5, 2.0):
-        mark = click_mark(scale)
-        assert mark.offset == (mark.tip[0] - mark.aim[0], mark.tip[1] - mark.aim[1])
-        assert mark.offset[0] > 0 and mark.offset[1] > 0, "the arrow leans down-right"
-
-
-def test_the_aim_point_has_room_around_it_for_the_whole_ring() -> None:
+def test_the_tip_is_the_ring_centre_not_its_edge() -> None:
+    """Symmetric in every direction: the same distance to the band left and right."""
     mark = click_mark(1.0)
-    outer = click_geometry(1.0)["ring_outer"]
-    assert mark.aim[0] >= outer and mark.aim[1] >= outer
+    ring = click_geometry(1.0)["ring"]
+    x, y = mark.tip
+    assert mark.image.getpixel((x - ring, y))[:3] == palette.rgb(palette.MARIGOLD)
+    assert mark.image.getpixel((x, y - ring))[:3] == palette.rgb(palette.MARIGOLD)
+
+
+def test_the_outline_does_not_thicken_with_the_monitor_scale() -> None:
+    """A 2px ink line that scales becomes a black band at 200%."""
+    assert [click_geometry(scale)["keyline"] for scale in (1.0, 1.25, 1.5, 2.0, 3.0)] == [2] * 5
+    assert click_geometry(0.5)["keyline"] >= 1
+
+
+def test_the_ring_band_does_scale_because_it_is_a_shape_not_a_line() -> None:
+    assert click_geometry(2.0)["band"] > click_geometry(1.0)["band"]
+    assert click_geometry(0.4)["band"] >= 2
 
 
 @pytest.mark.parametrize("scale", [1.0, 1.25, 1.5, 2.0])
@@ -133,7 +141,7 @@ def test_a_faded_mark_keeps_its_colours_and_only_loses_opacity() -> None:
     half = faded(mark, 0.5)
     assert colours(half.image) <= PALETTE_RGBS
     assert colours(half.image) == colours(mark.image)
-    assert (half.aim, half.tip, half.offset) == (mark.aim, mark.tip, mark.offset)
+    assert half.tip == mark.tip
     brightest = highest_alpha(half.image)
     assert brightest == pytest.approx(round(255 * 0.5), abs=1)
 
