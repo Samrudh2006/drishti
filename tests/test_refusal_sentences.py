@@ -46,3 +46,18 @@ def test_an_approval_says_so(line: str) -> None:
     result = _allowed(line)
     assert result.action == "allow", result
     assert result.reason.endswith("you confirmed it"), result.reason
+
+
+def test_a_sentence_can_be_reworded_without_changing_the_branch() -> None:
+    """The point of the code: gatewire and dispatch branch on it, not on the words."""
+    from drishti.engine.safety import FOCUS, TARGET, Verdict, target_of
+
+    reworded_focus = Verdict("confirm", "I cannot tell which field this goes into", code=FOCUS)
+    assert target_of(reworded_focus) == "I cannot tell which field this goes into"
+
+    reworded_target = Verdict("confirm", "target is button OK", code=TARGET)
+    assert target_of(reworded_target) == "button OK"
+
+    # No code means no target, whatever the sentence says, so an old sentence cannot
+    # reach this branch by accident.
+    assert target_of(Verdict("confirm", "target is button OK")) == ""

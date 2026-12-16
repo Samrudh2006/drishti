@@ -17,7 +17,7 @@ import uuid
 from typing import Any
 
 from drishti.engine.commands import describe_command
-from drishti.engine.safety import MODIFIER_KEYS, SafetyGate
+from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, target_of
 
 __all__ = ["ClientGate", "reported_keys"]
 
@@ -75,11 +75,7 @@ class ClientGate(SafetyGate):
         await s.label("Waiting for you")
         # A floor on the target names what the line lands on:
         # `press space (button "Delete selected")`, `press #2 (button "OK" in ...)`.
-        target = (
-            verdict.reason.removeprefix("target is ")
-            if verdict.reason.startswith("target is ")
-            else (verdict.reason if verdict.reason.startswith("the focused element") else "")
-        )
+        target = target_of(verdict)
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
         approved = await s.request(
             key,

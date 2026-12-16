@@ -157,6 +157,12 @@ def plain_line(text: str) -> bool:
 
 
 # ---------------------------------------------------------------- the verdict
+# The kinds of reason a caller may need to act on. They are codes, not sentences: a
+# sentence is for a person to read, and reading one to decide what to do is how a
+# wording fix turns into a behaviour change.
+FOCUS, TARGET = "focus", "target"
+
+
 @dataclass
 class Verdict:
     action: str  # allow | confirm | deny
@@ -165,6 +171,19 @@ class Verdict:
     decision_ms: float | None = None
     backend: str = ""
     fast: bool = False
+    # Which structured kind of reason this is (FOCUS, TARGET, or ""), so callers branch
+    # on the code and the sentence stays free to be rewritten. Last on purpose: the
+    # positional calls above predate it and must keep meaning what they meant.
+    code: str = ""
+
+
+def target_of(verdict: Verdict) -> str:
+    """What a confirm line lands on, read from the code, never from the sentence."""
+    if verdict.code == TARGET:
+        return verdict.reason.removeprefix("target is ")
+    if verdict.code == FOCUS:
+        return verdict.reason
+    return ""
 
 
 def normalized_score(answer: Answer, levels: int) -> float | None:
@@ -325,7 +344,7 @@ class SafetyGate:
         return element_describe(element) + (f" in dialog {quote(dialog[:200])}" if dialog else "")
 
     @staticmethod
-    def floor(cmd: Command, under: str = "", targets: Sequence[dict[str, Any]] = ()) -> str:
+    def floor(cmd: Command, under: str = "", targets: Sequence[dict[str, Any]] = ()) -> tuple[str, str]:
         """Why this asks whatever the score, or "".
 
         A target whose own names are a risky word, or a button in a dialog whose text
@@ -333,14 +352,14 @@ class SafetyGate:
         safe answer.
         """
         if under and risky(under):
-            return f"target is {under}"
+            return TARGET, f"target is {under}"
         for element in SafetyGate._elements(cmd, targets):
             if any(risky(name) for name in element_names(element)):
-                return f"target is {element_describe(element)}"
+                return TARGET, f"target is {element_describe(element)}"
             dialog = element_dialog(element)
             if dialog and risky(dialog) and not BACKS_OUT.match(element_name(element)):
-                return f"target is {element_describe(element)} in dialog {quote(dialog[:80])}"
-        return ""
+                return TARGET, f"target is {element_describe(element)} in dialog {quote(dialog[:80])}"
+        return "", ""
 
     @staticmethod
     def fast_field(element: object) -> bool:
@@ -374,7 +393,7 @@ class SafetyGate:
         element = command_element(cmd)
         if element is None and len(targets) == 1:
             element = dict(targets[0])  # the focused element, reported by the client
-        if element is None or not self.fast_field(element) or self.floor(cmd, "", [element]):
+        if element is None or not self.fast_field(element) or self.floor(cmd, "", [element])[1]:
             return None
         what = element_describe(element)
         return f"focuses {what}" if cmd.verb == "el_press" else f"one line into {what}"
@@ -455,7 +474,7 @@ class SafetyGate:
             if why is not None:
                 return Verdict("allow", f"fast path: {why}", None, 0.0, "fast path", fast=True)
             score, milliseconds, backend = await self.risk(cmd, frame, context, under, targets)
-            floor = self.floor(cmd, under, targets)
+            floor_code, floor = self.floor(cmd, under, targets)
             if (
                 not floor
                 and presses_focus(cmd)
@@ -464,17 +483,17 @@ class SafetyGate:
                 and not under
                 and not (typed_before and cmd.verb == "press")
             ):
-                floor = "the focused element is unknown"
+                floor_code, floor = FOCUS, "the focused element is unknown"
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                 # Tab moves focus mid-text, and the space or line break after it
                 # presses whatever took the focus.
-                floor = "the focused element is unknown"
+                floor_code, floor = FOCUS, "the focused element is unknown"
             if score is None:
                 verdict = Verdict("confirm", f"no usable risk score: {backend}", None, milliseconds, backend)
             elif score >= self.threshold:
                 verdict = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, milliseconds, backend)
             elif floor:
-                verdict = Verdict("confirm", floor, score, milliseconds, backend)
+                verdict = Verdict("confirm", floor, score, milliseconds, backend, code=floor_code)
             else:
                 verdict = Verdict("allow", "", score, milliseconds, backend)
         return verdict or Verdict("allow")
