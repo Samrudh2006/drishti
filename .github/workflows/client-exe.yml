@@ -87,6 +87,12 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
           try { $brain.Kill() } catch { }
+      - name: keep the exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: drishti-client-exe
+          path: dist/drishti-client.exe
+          if-no-files-found: error
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
