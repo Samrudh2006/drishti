@@ -16,6 +16,9 @@ from ctypes import wintypes
 IS_WIN = sys.platform == "win32"
 
 
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
 def _windll() -> Any:
     """ctypes.windll behind a typed shim, so this imports off Windows."""
     from ctypes import windll  # type: ignore[attr-defined]
@@ -147,3 +150,57 @@ def type_text(text: str, per_char_s: float = 0.002) -> int:
 def press_keys(codes: list[int]) -> int:
     events = [_key(vk=code) for code in codes] + [_key(vk=code, flags=KEYEVENTF_KEYUP) for code in reversed(codes)]
     return _send(events)
+
+
+# ---------------------------------------------------------------------------
+# What is in front
+# ---------------------------------------------------------------------------
+
+
+def app_name_from_path(path: str) -> str:
+    """`C:\\Program Files\\Notepad\\notepad.exe` -> `notepad`.
+
+    The name the brain compares against what it opened, so it is the process name
+    without its extension and without its directory, lowercased. Anything empty
+    stays empty: a guess here would send a request to the wrong lane.
+    """
+    name = path.replace("/", "\\").rsplit("\\", 1)[-1].strip()
+    if not name:
+        return ""
+    if name.lower().endswith(".exe"):
+        name = name[: -len(".exe")]
+    return name.lower()
+
+
+def foreground_app(dlls: Any = None) -> str:
+    """The process name of the window in front, or "" when it cannot be read.
+
+    Empty rather than a guess: the brain omits the line and falls back to refusing
+    with a reason, which is better than a confident wrong answer.
+    """
+    if sys.platform != "win32":
+        return ""
+    try:
+        loader = dlls or _windll()
+        user32 = loader.user32
+        kernel32 = loader.kernel32
+        hwnd = int(user32.GetForegroundWindow())
+        if not hwnd:
+            return ""
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+        if not handle:
+            return ""
+        try:
+            size = wintypes.DWORD(1024)
+            path = ctypes.create_unicode_buffer(1024)
+            if not kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+                return ""
+            return app_name_from_path(path.value)
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return ""
