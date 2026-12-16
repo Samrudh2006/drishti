@@ -13,7 +13,7 @@ from pathlib import Path
 from websockets.asyncio.server import serve
 
 from drishti.harness import Harness, run_utterance
-from vendored.config import Config
+from drishti.config import Config
 from vendored.server import Hub
 
 

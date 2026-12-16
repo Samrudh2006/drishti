@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 import certifi
 from websockets.asyncio.client import connect
 
-from vendored.config import ws_proxy
+from drishti.config import ws_proxy
 
 from drishti.engine.types import Frame, Message, ToolSpec
 

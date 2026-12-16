@@ -15,7 +15,7 @@ import importlib
 import inspect
 from typing import Any, cast
 
-from vendored.config import Config, split_spec
+from drishti.config import Config, split_spec
 
 from .base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
 

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import importlib
 
-from ..config import Config, split_spec
+from drishti.config import Config, split_spec
 from drishti.engine.provider import instantiate
 from .base import Answer, Decider, Question
 
