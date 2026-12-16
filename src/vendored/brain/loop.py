@@ -42,7 +42,7 @@ from ..decide.base import Decider
 from ..open_links import SCHEME
 from ..providers.base import Message, Provider
 from ..redact import error_text
-from ..safety.gate import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
+from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry

@@ -29,7 +29,7 @@ vendored_brain = pytest.importorskip("vendored.brain.loop")
 from vendored.act.events import HeldState  # noqa: E402
 from vendored.act.executor import ExecResult  # noqa: E402
 from vendored.clock import SessionClock  # noqa: E402
-from vendored.safety.gate import SafetyGate  # noqa: E402
+from drishti.engine.safety import SafetyGate  # noqa: E402
 from vendored.safety.killswitch import KillSwitch  # noqa: E402
 from vendored.tasks import TaskStore  # noqa: E402
 from drishti.engine.types import Frame as VendoredFrame  # noqa: E402

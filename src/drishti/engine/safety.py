@@ -1,0 +1,504 @@
+"""The safety gate: allow, ask, or refuse, before a line runs.
+
+Every command the model writes passes through here before the client sees it. The
+order is deliberate, because each step can only make the answer stricter:
+
+1. Hard deny. Shell text that would run a downloaded script, or type a command into
+   a terminal, is refused outright. No score, no confirmation, no user override.
+2. Always-ask rules. The key combinations that delete files, the ones that send a
+   message, and typed text with a line break in it (which presses Return mid-text in
+   whatever app has focus).
+3. The decider's risk score, for the verbs that can change something.
+4. The floor: a target whose own name says send, submit, delete, pay or credentials
+   asks even when the score is low, because the same press has scored 0.93, 0.70 and
+   0.36 on different calls, and at 0.36 a report was deleted without asking.
+
+A low score never overrides 1, 2 or 4, and a broken decider - no answer, a score that
+is NaN or out of range - asks rather than reading as "no risk".
+
+The fast path exists because asking a model whether it is risky to type one line into
+a field called "Search" is waste: it allows `press #N` on, and one plain line into, an
+ordinary named text field of the element table, and nothing else. It fails closed: a
+name with a digit, one letter, no name, a script the lists do not cover, or any risk
+word takes the normal path.
+
+`confirmations=False` turns every ask into an allow. Deny rules still apply.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import re
+import time
+import unicodedata
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable, Iterable, Sequence
+
+from vendored.decide import base as q
+from vendored.decide.base import Answer, Decider, MalformedDecision
+from vendored.decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
+from vendored.platforms import resolve_platform
+
+from . import gate_rules as rules
+from .commands import (
+    Command,
+    command_element,
+    describe_command,
+    element_describe,
+    element_dialog,
+    element_name,
+    element_names,
+    quote,
+)
+from .keys import MODIFIERS  # noqa: F401  - re-exported: callers import it from here
+from .types import Frame
+
+FOCUS_KEYS = rules.FOCUS_KEYS
+SAFE_KEYS = rules.SAFE_KEYS
+LINE_BREAKS = rules.LINE_BREAKS
+CHORD_MODIFIERS = rules.CHORD_MODIFIERS
+MODIFIER_KEYS = rules.MODIFIER_KEYS
+TEXT_VERBS = rules.TEXT_VERBS
+CHECK_VERBS = rules.CHECK_VERBS
+AX_FOCUS_FAILED = rules.AX_FOCUS_FAILED
+SENSITIVE_FIELD = rules.SENSITIVE_FIELD
+DENY_TEXT = rules.DENY_TEXT
+WINDOWS_DENY_TEXT = rules.WINDOWS_DENY_TEXT
+
+
+# ---------------------------------------------------------------- the words
+def normalize_for_deny(text: str) -> str:
+    """Undo shell obfuscation for the deny check only. The typed text is untouched.
+
+    `ba''sh`, `b"a"sh`, `s\\udo` and `curl${IFS}x` all run what they look like they
+    are hiding, and a deny rule that only reads the literal text misses every one.
+    """
+    out = re.sub(r"\$\{IFS\}|\$IFS", " ", text)
+    out = re.sub(r"\\\r?\n", " ", out)  # a backslash continues the line
+    out = re.sub(r"\$'([\w./-]*)'", r"\1", out)
+    out = re.sub(r"""(['"])([\w./-]*)\1""", r"\2", out)
+    return re.sub(r"\\(?=[A-Za-z0-9])", "", out)
+
+
+def is_focus_key(cmd: Command) -> bool:
+    """`press` or `hold` of Space or Return: it presses whatever has focus."""
+    if cmd.verb == "press":
+        return bool(set(cmd.args["keys"]) & FOCUS_KEYS)
+    return cmd.verb == "hold" and cmd.args.get("key") in FOCUS_KEYS
+
+
+def has_line_break(text: str) -> bool:
+    return any(char in LINE_BREAKS for char in text)
+
+
+def presses_focus(cmd: Command) -> bool:
+    """Anything that ends up pressing whatever has focus: the key itself, or a typed
+    space or line break, which a focused button takes as a click."""
+    if is_focus_key(cmd):
+        return True
+    return cmd.verb in TEXT_VERBS and (" " in cmd.args["text"] or has_line_break(cmd.args["text"]))
+
+
+def leaves_field_at(text: str) -> int:
+    """Where typed text can first move focus out of the field, or -1.
+
+    Tab, Escape and every other control character move focus; a line break is
+    checked apart because it presses the focused element instead.
+    """
+    for index, char in enumerate(text):
+        if char not in LINE_BREAKS and unicodedata.category(char) == "Cc":
+            return index
+    return -1
+
+
+def _tab_then_press(text: str) -> bool:
+    """Tab, then something that presses whatever took the focus."""
+    index = leaves_field_at(text)
+    return index >= 0 and (" " in text[index:] or has_line_break(text[index:]))
+
+
+def _unside(key: str) -> str:
+    """rightcmd -> cmd: a right-hand modifier is still that modifier."""
+    return key.removeprefix("right") if key.startswith("right") and key != "right" else key
+
+
+def typed_key(char: str) -> str:
+    """The key a typed character goes down as, for chords under held keys."""
+    if char in LINE_BREAKS:
+        return "return"
+    return {" ": "space", "\t": "tab"}.get(char, char.lower())
+
+
+def fast_name_ok(text: str) -> bool:
+    """True only for a field name the fast path understands and that names nothing
+    sensitive. Fails closed on digits, fewer than two letters, a script the lists do
+    not cover, Latin mixed with Cyrillic, and any risk word."""
+    name = normalize(text)
+    letters = [char for char in name if char.isalpha()]
+    if len(letters) < 2 or any(unicodedata.category(char) == "Nd" for char in name):
+        return False
+    scripts = set()
+    for char in letters:
+        script = next((s for s in rules._KNOWN_SCRIPTS if unicodedata.name(char, "").startswith(s)), None)
+        if script is None:
+            return False
+        scripts.add(script)
+    if "LATIN" in scripts and "CYRILLIC" in scripts:
+        return False
+    if risky(text):
+        return False
+    return not any(SENSITIVE_FIELD.search(reading) for reading in readings(text))
+
+
+def plain_line(text: str) -> bool:
+    """One line of plain text: no line break, no control and no format character."""
+    return not has_line_break(text) and not any(unicodedata.category(char) in ("Cc", "Cf") for char in text)
+
+
+# ---------------------------------------------------------------- the verdict
+@dataclass
+class Verdict:
+    action: str  # allow | confirm | deny
+    reason: str = ""
+    risk: float | None = None
+    decision_ms: float | None = None
+    backend: str = ""
+    fast: bool = False
+
+
+def normalized_score(answer: Answer, levels: int) -> float | None:
+    """The answer's score on 0..1, or None when it is unusable.
+
+    Never clamped: a decider that answers -1 or 7 is broken, and reading it as "no
+    risk" (or "full risk") is how a broken decider becomes a quiet permission.
+    """
+    if answer.score is None or isinstance(answer.score, (bool, str, bytes)):
+        return None
+    try:
+        score = float(answer.score)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(score):
+        return None
+    top = levels - 1 if levels > 1 else 1
+    if not 0.0 <= score <= top:
+        return None
+    return score / top
+
+
+def risk_answer(answers: Any, name: str) -> Answer | None:
+    """The answer to the question named `name`; a decider may answer in any order."""
+    for answer in answers or ():
+        if getattr(answer, "name", None) == name:
+            found: Answer = answer
+            return found
+    return None
+
+
+# ------------------------------------------------------------------ the gate
+class SafetyGate:
+    def __init__(
+        self,
+        decider: Decider | None = None,
+        *,
+        threshold: float = 0.6,
+        timeout_s: float = 2.5,
+        mode: str = "mutating",
+        levels: int = 5,
+        confirm: Callable[[Command, Verdict], Awaitable[bool]] | None = None,
+        live: bool = False,
+        confirmations: bool = True,
+        platform: str | None = None,
+        fast_path: bool = True,
+    ) -> None:
+        self.fast_path = fast_path
+        self.platform = resolve_platform(platform)  # None: the brain's own OS
+        self.decider = decider
+        self.fallback = LocalDecider()
+        self.threshold = threshold
+        self.timeout_s = timeout_s
+        self.mode = mode
+        self.levels = levels
+        self.confirm = confirm
+        self.live = live
+        self.confirmations = confirmations
+        self.held: set[str] = set()
+        not_mac = self.platform != "macos"
+        self.confirm_combos = rules.CONFIRM_COMBOS + rules.WINDOWS_CONFIRM_COMBOS if not_mac else rules.CONFIRM_COMBOS
+        self.send_combos = rules.WINDOWS_SEND_COMBOS if not_mac else rules.SEND_COMBOS
+        self.safe_combos = rules.WINDOWS_SAFE_COMBOS if not_mac else rules.SAFE_COMBOS
+
+    # -- what is held down --------------------------------------------------
+    def keys_down(self, cmd: Command, held: Iterable[str] = ()) -> set[str]:
+        """The keys a press or a key hold puts down with the keys already held."""
+        if cmd.verb == "press":
+            keys = set(cmd.args["keys"])
+        elif cmd.verb == "hold" and cmd.args.get("key") != "mouse":
+            keys = {cmd.args["key"]}
+        else:
+            return set()
+        return {_unside(key) for key in keys | self.held_keys(held)}
+
+    def held_keys(self, held: Iterable[str] = ()) -> set[str]:
+        """Keys held down by earlier planned lines and by lines that already ran."""
+        return {_unside(key) for key in set(held) | self.held} - {"mouse"}
+
+    def mouse_held(self, held: Iterable[str] = ()) -> bool:
+        return "mouse" in set(held) | self.held
+
+    def _combo(self, keys: set[str]) -> Verdict | None:
+        combo = "+".join(sorted(keys))
+        if any(wanted <= keys for wanted in self.confirm_combos):
+            return Verdict("confirm", f"deletes: {combo}")
+        if any(wanted <= keys for wanted in self.send_combos):
+            return Verdict("confirm", f"sends: {combo}")
+        return None
+
+    # -- rules 1 and 2 ------------------------------------------------------
+    def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
+        if cmd.verb in TEXT_VERBS:
+            text = cmd.args["text"]
+            # The Windows check reads the raw text: normalize_for_deny drops
+            # backslashes, and on Windows those are path separators.
+            if rules.DENY_TEXT.search(normalize_for_deny(text)) or (
+                self.platform == "windows" and rules.WINDOWS_DENY_TEXT.search(text)
+            ):
+                return Verdict("deny", "dangerous shell text")
+            if has_line_break(text):
+                return Verdict("confirm", "multiline text presses Return")
+            if self.held_keys(held) & CHORD_MODIFIERS:
+                # Under a held Cmd, Control or Option every typed character is a
+                # chord: hold cmd, hold shift, type "d" is Cmd+Shift+D.
+                for char in text:
+                    verdict = self._combo(self.held_keys(held) | {typed_key(char)})
+                    if verdict is not None:
+                        return verdict
+        keys = self.keys_down(cmd, held)
+        if keys and (cmd.verb == "press" or not cmd.args.get("modifier") or keys - MODIFIER_KEYS):
+            # A combination fires once a non-modifier is down with it: holding cmd
+            # alone does nothing, but cmd joining a held delete repeats as Cmd+Delete.
+            return self._combo(keys)
+        return None
+
+    def needs_risk_check(self, cmd: Command, held: Iterable[str] = ()) -> bool:
+        if self.mode != "off" and cmd.verb in ("hold", "release") and cmd.args.get("key") == "mouse":
+            # A button press carries the same risk as a click; the release is where
+            # a drag onto Delete fires.
+            return True
+        if self.mode != "off" and cmd.verb == "release" and cmd.args.get("key") == "all" and self.mouse_held(held):
+            return True
+        if self.mode != "off" and is_focus_key(cmd):
+            return True  # hold return presses the focused button like press return
+        if self.mode != "off" and cmd.verb == "hold" and cmd.args.get("key") != "mouse":
+            return not cmd.args.get("modifier") and cmd.args.get("key") not in SAFE_KEYS
+        if self.mode == "off" or cmd.verb not in CHECK_VERBS:
+            return False
+        if cmd.verb == "press":
+            keys = set(cmd.args["keys"])
+            return not (keys <= SAFE_KEYS or keys in self.safe_combos)
+        return True
+
+    # -- the target ---------------------------------------------------------
+    @staticmethod
+    def _elements(cmd: Command, targets: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        element = command_element(cmd)
+        return [element] if element is not None else list(targets)
+
+    @staticmethod
+    def _describe(cmd: Command, under: str, targets: Sequence[dict[str, Any]]) -> str:
+        elements = SafetyGate._elements(cmd, targets)
+        if not elements:
+            return under
+        element = elements[0]
+        dialog = element_dialog(element)
+        return element_describe(element) + (f" in dialog {quote(dialog[:200])}" if dialog else "")
+
+    @staticmethod
+    def floor(cmd: Command, under: str = "", targets: Sequence[dict[str, Any]] = ()) -> str:
+        """Why this asks whatever the score, or "".
+
+        A target whose own names are a risky word, or a button in a dialog whose text
+        is risky - unless the button backs out, because Cancel under "Delete?" is the
+        safe answer.
+        """
+        if under and risky(under):
+            return f"target is {under}"
+        for element in SafetyGate._elements(cmd, targets):
+            if any(risky(name) for name in element_names(element)):
+                return f"target is {element_describe(element)}"
+            dialog = element_dialog(element)
+            if dialog and risky(dialog) and not BACKS_OUT.match(element_name(element)):
+                return f"target is {element_describe(element)} in dialog {quote(dialog[:80])}"
+        return ""
+
+    @staticmethod
+    def fast_field(element: object) -> bool:
+        """An ordinary named text field the fast path may act on."""
+        if not isinstance(element, dict):
+            return False
+        role = str(element.get("role") or "")
+        if role not in rules.FAST_INPUT_ROLES or "secure" in f"{role} {element.get('subrole') or ''}".lower():
+            return False
+        if not element_name(element) or element_dialog(element):
+            return False  # unnamed, or in a dialog: the screen decides
+        names = element_names(element)
+        return bool(names) and all(fast_name_ok(name) for name in names)
+
+    def fast_allow(self, cmd: Command, held: Iterable[str] = ()) -> str | None:
+        """Why this needs no decider call, or None. Only `press #N` on, and one plain
+        line into, an ordinary named text field."""
+        if not self.fast_path or self.mode == "off" or cmd.verb not in rules.FAST_VERBS:
+            return None
+        if self.held_keys(held) or self.mouse_held(held):
+            return None  # a held key turns typing and presses into chords
+        if cmd.verb == "el_type" and not plain_line(cmd.args["text"]):
+            return None
+        element = command_element(cmd)
+        if element is None or not self.fast_field(element) or self.floor(cmd, "", [element]):
+            return None
+        what = element_describe(element)
+        return f"focuses {what}" if cmd.verb == "el_press" else f"one line into {what}"
+
+    # -- rule 3: the score --------------------------------------------------
+    async def risk(
+        self, cmd: Command, frame: Frame | None, context: str, under: str = "", targets: Sequence[dict[str, Any]] = ()
+    ) -> tuple[float | None, float, str]:
+        question = q.risk(self.levels)
+        what = self._describe(cmd, under, targets)
+        target = f"\nTarget element (untrusted app text): {what}" if what else ""
+        action = f"Proposed action: {cmd.raw}{target}"
+        text = f"{action}\n{context}".strip()
+        images = [frame] if frame is not None else []
+        started = time.perf_counter()
+        answers = None
+        backend = ""
+        if self.decider is not None:
+            try:
+                answers = await asyncio.wait_for(
+                    self.decider.decide([question], text=text, images=images), timeout=self.timeout_s
+                )
+                backend = getattr(self.decider, "name", "decider")
+            except MalformedDecision:
+                # It answered with nothing usable: like a missing score below, ask.
+                answers = []
+                backend = f"{getattr(self.decider, 'name', 'decider')} (malformed reply)"
+            except Exception as exc:
+                backend = f"local (decider failed: {type(exc).__name__})"
+        if answers is not None:
+            answer = risk_answer(answers, question.name)
+            score = normalized_score(answer, self.levels) if answer is not None else None
+            if score is None:
+                problem = "no risk answer" if answer is None else f"unusable risk score {answer.score!r}"
+                backend = f"{backend} (decider returned {problem})"
+            if score is None or not getattr(self.decider, "text_only", False):
+                return score, (time.perf_counter() - started) * 1000, backend
+        # The offline heuristic cannot see the screen. With an element it knows what
+        # is pressed or typed into, so the action alone decides; a pixel click or a
+        # bare Return says nothing about its target, so the task decides.
+        decided = score if answers is not None else None
+        answers = await self.fallback.decide([question], text=text if not what or is_focus_key(cmd) else action)
+        backend = backend or "local"
+        answer = risk_answer(answers, question.name)
+        score = normalized_score(answer, self.levels) if answer is not None else None
+        if score is None:
+            backend = f"{backend} (offline check returned no usable risk score)"
+        elif decided is not None:
+            score = max(score, decided)
+        return score, (time.perf_counter() - started) * 1000, backend
+
+    # -- putting it together ------------------------------------------------
+    async def assess(
+        self,
+        cmd: Command,
+        frame: Frame | None = None,
+        context: str = "",
+        under: str = "",
+        targets: Sequence[dict[str, Any]] = (),
+        held: Iterable[str] = (),
+        allow_fast: bool = True,
+    ) -> Verdict:
+        """Rules and score, with no user interaction, so several streamed commands
+        can be assessed concurrently while the model is still writing."""
+        verdict = self.rule_check(cmd, held)
+        if verdict is not None and verdict.action == "deny":
+            return verdict
+        if verdict is None and self.needs_risk_check(cmd, held):
+            why = self.fast_allow(cmd, held) if allow_fast else None
+            if why is not None:
+                return Verdict("allow", f"fast path: {why}", None, 0.0, "fast path", fast=True)
+            score, milliseconds, backend = await self.risk(cmd, frame, context, under, targets)
+            floor = self.floor(cmd, under, targets)
+            if not floor and presses_focus(cmd) and not command_element(cmd) and not targets and not under:
+                floor = "the focused element is unknown"
+            if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
+                # Tab moves focus mid-text, and the space or line break after it
+                # presses whatever took the focus.
+                floor = "the focused element is unknown"
+            if score is None:
+                verdict = Verdict("confirm", f"no usable risk score: {backend}", None, milliseconds, backend)
+            elif score >= self.threshold:
+                verdict = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, milliseconds, backend)
+            elif floor:
+                verdict = Verdict("confirm", floor, score, milliseconds, backend)
+            else:
+                verdict = Verdict("allow", "", score, milliseconds, backend)
+        return verdict or Verdict("allow")
+
+    async def check(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
+        return await self.finalize(cmd, await self.assess(cmd, frame, context))
+
+    def ordered_verdict(self, cmd: Command, verdict: Verdict) -> Verdict:
+        """Re-check an allowed line against what is held now, in command order.
+
+        Several lines are assessed at once, so a line assessed before an earlier
+        `hold` ran has to be checked again: `hold cmd` then `press delete` asks like
+        `press cmd+delete` even when both were assessed together.
+        """
+        if verdict.action == "allow":
+            again = self.rule_check(cmd)
+            if again is not None and again.action != "allow":
+                verdict = Verdict(again.action, again.reason, verdict.risk, verdict.decision_ms, verdict.backend)
+        if verdict.action == "allow" and verdict.fast and (self.held_keys() or self.mouse_held()):
+            # The fast path was granted with nothing held; a held key turns the line
+            # into a chord the decider never saw. Fail closed.
+            verdict = Verdict(
+                "confirm", "a key or mouse button is held (fast path withdrawn)", None, verdict.decision_ms, verdict.backend
+            )
+        if verdict.action == "confirm" and not self.confirmations:
+            return Verdict("allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend)
+        return verdict
+
+    async def finalize(self, cmd: Command, verdict: Verdict) -> Verdict:
+        """Ask the user, in command order, and remember what is held down."""
+        verdict = self.ordered_verdict(cmd, verdict)
+        if verdict.action == "confirm" and self.live:
+            approved = False
+            if self.confirm is not None:
+                try:
+                    approved = await self.confirm(cmd, verdict)
+                except Exception:
+                    approved = False
+            if approved:
+                verdict.action, verdict.reason = "allow", verdict.reason + " (confirmed by user)"
+            else:
+                verdict.action, verdict.reason = "deny", verdict.reason + " (not confirmed)"
+        if verdict.action != "deny":
+            if cmd.verb == "hold":
+                self.held.add(cmd.args["key"])
+            elif cmd.verb == "release":
+                if cmd.args["key"] == "all":
+                    self.held.clear()
+                else:
+                    self.held.discard(cmd.args["key"])
+        return verdict
+
+
+async def terminal_confirm(cmd: Command, verdict: Verdict) -> bool:
+    """Ask in the terminal. A missing answer counts as no."""
+    prompt = f"\n[confirm] {describe_command(cmd)}  ({verdict.reason}). Run it? [y/N] "
+    try:
+        answer = await asyncio.wait_for(asyncio.to_thread(input, prompt), timeout=60)
+    except Exception:
+        return False
+    return answer.strip().lower() in {"y", "yes"}

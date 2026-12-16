@@ -18,7 +18,7 @@ import os
 
 import pytest
 
-TARGET = os.environ.get("DRISHTI_GATE_MODULE", "vendored.safety.gate")
+TARGET = os.environ.get("DRISHTI_GATE_MODULE", "drishti.engine.safety")
 gate = importlib.import_module(TARGET)
 
 from drishti.engine.commands import Command, parse_line  # noqa: E402  - the gate reads our commands

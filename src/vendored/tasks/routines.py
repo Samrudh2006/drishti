@@ -9,7 +9,7 @@ from drishti.engine.commands import MUTATING, Command, command_element, element_
 from ..decide.local import readings
 from ..elements import ACTIONABLE, ElementTable
 from ..redact import redact
-from ..safety.gate import SENSITIVE_FIELD, SafetyGate, fast_name_ok
+from drishti.engine.safety import SENSITIVE_FIELD, SafetyGate, fast_name_ok
 
 MAX_STEPS = 40
 
