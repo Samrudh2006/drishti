@@ -167,6 +167,18 @@ def _read(path: Path) -> str:
         raise EditRefused(f"{path} is not utf-8 text: {exc}") from None
 
 
+def _write(path: Path, text: str) -> None:
+    """Write the text as the bytes it is, with no newline translation.
+
+    `write_text` opens in text mode, and on Windows text mode turns every `\n`
+    into `\r\n` - including the `\n` of a `\r\n` already in the file, so a file
+    with Windows line endings came back with blank lines in it and a diff that
+    claimed removals the file never had. The read side of this module is bytes
+    (`_read`), so the write side is bytes too, and the diff is of the file.
+    """
+    path.write_bytes(text.encode("utf-8"))
+
+
 def apply(request: EditRequest) -> Edit:
     """Make the change once, keep the file as it was, and report the real diff."""
     if not request.old:
@@ -181,9 +193,9 @@ def apply(request: EditRequest) -> Edit:
         raise EditRefused(f"{request.path.name} contains {request.old!r} {matches} times; not guessing which one")
     after = before.replace(request.old, request.new, 1)
     backup = _backup(request.path, before)
-    request.path.write_text(after, encoding="utf-8")
+    _write(request.path, after)
     # Read it back: the diff is of the file, not of the string we meant to write.
-    on_disk = request.path.read_text(encoding="utf-8")
+    on_disk = _read(request.path)
     diff = "".join(
         difflib.unified_diff(
             before.splitlines(keepends=True),
@@ -272,8 +284,8 @@ def apply_many(requests: Sequence[EditRequest]) -> Edit:
     if working == before:
         raise EditRefused("the change left the file exactly as it was")
     backup = _backup(path, before)
-    path.write_text(working, encoding="utf-8")
-    on_disk = path.read_text(encoding="utf-8")
+    _write(path, working)
+    on_disk = _read(path)
     diff = "".join(
         difflib.unified_diff(
             before.splitlines(keepends=True),
@@ -298,8 +310,8 @@ def create(path: Path, content: str) -> Edit:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not content.strip():
         raise EditRefused("nothing to write")
-    path.write_text(content, encoding="utf-8")
-    on_disk = path.read_text(encoding="utf-8")
+    _write(path, content)
+    on_disk = _read(path)
     diff = "".join(
         difflib.unified_diff([], on_disk.splitlines(keepends=True), fromfile="/dev/null", tofile=f"b/{path.name}")
     )
@@ -315,7 +327,9 @@ def _backup(path: Path, before: str) -> Path:
     while target.exists():
         n += 1
         target = folder / f"{stamp}-{n}-{path.name}"
-    target.write_text(before, encoding="utf-8")
+    # The backup is the same bytes the diff was computed from, so an undo puts
+    # back exactly what was there - line endings included.
+    target.write_bytes(before.encode("utf-8"))
     return target
 
 

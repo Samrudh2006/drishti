@@ -84,24 +84,24 @@ def test_the_desktop_keeps_the_pill_readable_against_the_hero_it_replaces() -> N
     """The pill must not come out smaller in the hero than the frame it replaces.
 
     The hero holds a 1555x1080 capture today, shown at 1440 wide: a 0.926 scale, so
-    the 420px pill is about 389px on the page. A 1366-wide capture is shown at 1440
-    with a 1.054 scale, so the same pill is about 443px - larger, and nearly a one
-    to one resample, which is the point of choosing 1366 over a smaller desktop.
+    the 420px pill is about 389px on the page. A 1440-wide capture is shown at 1440
+    with no resampling at all, so the same pill is 420px - larger, and sharp,
+    because not one pixel of the capture is stretched. The frame is 16:10, the shape
+    of the laptop panel the photo goes into.
     """
     theme = PillTheme()
-    today, proposed, shown_at = 1555, 1366, 1440
+    today, proposed, shown_at = 1555, 1440, 1440
     pill_today = shown_at * theme.px_width / today
     pill_proposed = shown_at * theme.px_width / proposed
     assert round(pill_today) == 389
-    assert round(pill_proposed) == 443
+    assert round(pill_proposed) == 420
     assert pill_proposed > pill_today
-    # A capture narrower than the 1440 the page shows it at is upscaled; keep that
-    # gentle enough that the pill's text is not softened by it.
-    assert shown_at / proposed < 1.1
-    # The plan pill is taller than the frame is used to, and still fits with the
-    # margin the placement uses: 72px above the work area's bottom edge.
+    assert shown_at / proposed == 1.0  # one to one: nothing is resampled
+    assert proposed / 900 == 1.6  # 16:10
+    # The plan pill is taller than the waiting one, and still fits above the
+    # taskbar with its margin on a 900-tall desktop.
     plan_height = theme.plan_height(plan_module.MAX_STEPS, queued=2)
-    assert plan_height + theme.margin_bottom < 768
+    assert plan_height + theme.margin_bottom < 900
 
 
 def _frame(path: Path, block: tuple[int, int, int, int] | None, colour: tuple[int, int, int]) -> bytes:

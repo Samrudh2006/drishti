@@ -89,7 +89,7 @@ jobs:
     if: github.event.inputs.page_shots == 'true'
     # Not windows-latest: that image boots in test mode and the desktop carries a
     # "Test Mode / Windows Server ... Build ..." watermark in the bottom right,
-    # which a capture for a public page cannot have. windows-2022 is clean.
+    # which a capture for a public page cannot have.
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -104,17 +104,17 @@ jobs:
           # the dump prints "UI Automation is not available here" and there is
           # nothing to photograph.
           python -m pip install -e ".[dev,uia]"
-      # 1366x768, not 1920x1080: the pill is 420px wide at 100% scale, so on a
+      # 1440x900, not 1920x1080: the pill is 420px wide at 100% scale, so on a
       # 1920 screen it is 22% of the frame and reads as a screenshot of a widget
-      # rather than a product shot. At 1366 it is 31%, and 1366 upscales by only
-      # 1.054x to the 1440 the page shows it at - nearly one to one, so the pill's
-      # text and Notepad's stay sharp, which 1280 (a 1.125x upscale) would soften.
-      # 16:9 is also the shape of the laptop screens the page is read on. The
-      # desktop is smaller; nothing in the frame is resized or redrawn.
+      # rather than a product shot. At 1440 it is 29%, and the frame is shown at
+      # the 1440 the page uses, so it is one to one - not a single pixel of the
+      # capture is resampled. 16:10 is also the shape of the laptop panel the
+      # photo goes into, so nothing on the page has to be squeezed. The desktop is
+      # smaller; nothing in the frame is resized or redrawn.
       - name: the desktop the page is photographed on
         continue-on-error: true
         run: |
-          Set-DisplayResolution -Width 1366 -Height 768 -Force
+          Set-DisplayResolution -Width 1440 -Height 900 -Force
           Get-DisplayResolution
       - name: the page's frames
         run: python scripts/ci/windows_page_shots.py --out frames-page

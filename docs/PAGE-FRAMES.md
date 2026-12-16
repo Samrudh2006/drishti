@@ -22,8 +22,8 @@ the pill state built from both - `tests/test_page_hero.py`.
 
 | | |
 |---|---|
-| desktop | 1366x768 (`Set-DisplayResolution`), down from 1920x1080 |
-| why | the pill is 420px wide at 100% scale: 22% of a 1920 frame and 31% of a 1366 one, so it reads as a product rather than a widget; the frame upscales by only 1.054x to the 1440 the page shows it at, so the pill's text stays sharp; and 16:9 is the shape of the laptop screens the page is read on |
+| desktop | 1440x900 (`Set-DisplayResolution`), down from 1920x1080 |
+| why | the pill is 420px wide at 100% scale: 22% of a 1920 frame and 29% of a 1440 one, so it reads as a product rather than a widget; the frame is shown at the 1440 the page uses, so it is one to one and nothing is resampled; and 16:10 is the shape of the laptop panel the photo goes into, so the page does not squeeze it |
 | window | one real Notepad, four lines typed by the product, one line per `type` step with a real Enter between them |
 | typed | `release notes, draft` / `the pill shows the plan` / `then the queue behind it` / `next: the hand-run` |
 | plan | the engine's own preview, shown before acting and approved by the harness: 8 steps (open, then type/Enter three times, then the fourth line) |

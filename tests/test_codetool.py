@@ -208,3 +208,33 @@ def test_the_command_is_discovered_from_the_project_never_invented(tmp_path: Pat
     assert found is not None and found.argv == ["make", "test"] and found.source == "Makefile"
     (tmp_path / "Makefile").unlink()
     assert codetool.declared_test_command(tmp_path) is None
+
+
+def test_a_file_with_windows_line_endings_is_edited_without_changing_them(tmp_path: Path) -> None:
+    """The edit is of the bytes, so a CRLF file stays a CRLF file.
+
+    On Windows this is where the nine failures came from: the file was read as
+    bytes and written back through text mode, which turns the `\\n` of every
+    `\\r\\n` into another `\\r\\n`. The read-back then had blank lines the file never
+    had, so the diff claimed removals that were still on disk and the backup was
+    not the bytes the diff was computed from. This asserts the bytes on both
+    sides, which is the only assertion that fails on the machine where it broke.
+    """
+    path = tmp_path / "app.py"
+    original = b"def total(xs):\r\n    return sum(xs)\r\n"
+    path.write_bytes(original)
+    request = codetool.EditRequest(path=path, old="def total(xs):", new="def count(xs):")
+    edit = codetool.apply(request)
+    assert path.read_bytes() == b"def count(xs):\r\n    return sum(xs)\r\n"
+    assert edit.backup is not None and edit.backup.read_bytes() == original
+    # Nothing the diff calls removed is still there, and nothing it calls added
+    # is missing - read the way the file really is, without newline translation.
+    on_disk = path.read_bytes().decode("utf-8").splitlines()
+    removed = [line[1:] for line in edit.diff.splitlines() if line.startswith("-") and not line.startswith("---")]
+    added = [line[1:] for line in edit.diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
+    for line in removed:
+        assert line not in on_disk, f"the diff claims a removed line the file still has: {line!r}"
+    for line in added:
+        assert line in on_disk, f"the diff claims a line the file does not have: {line!r}"
+    codetool.undo(edit)
+    assert path.read_bytes() == original
