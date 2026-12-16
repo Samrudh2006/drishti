@@ -1,114 +1,171 @@
-Drishti exists because the screen agents that shipped this year shipped for macOS first. A Windows machine with a Telugu speaker sitting at it was left out: the voice stack assumed English, the capture stack assumed a Mac, and the free models were never asked to read a Windows window. This is that idea, starting from the machine that got skipped.
+# Drishti
 
-![Drishti: one spoken sentence becomes two tasks, and two files land on disk](docs/design/images/drishti-hero.png)
+A local screen-and-voice agent for Windows: you talk or type, it sees the screen
+and clicks, types and navigates for you, and it builds files directly when the
+result is a file rather than an app state.
 
-<sub>One spoken sentence, the three states of the pill, and the two files that came out. The pill is Drishti's own drawing code at its real geometry and colours, not a screenshot, and no Windows machine has run the app yet.</sub>
+- Engine: freefall, vendored at `027b9aa6bb` (MIT, `LICENSE-freefall`, `NOTICE`).
+- Our layer: `src/drishti` - task splitter and queue, file builder, speech
+  backends, changed-rect algorithm, free-model list, indicator, harness, CLI.
+- Install and run: `WINDOWS.md`.
+- Own-client plan: `docs/OWN-WINDOWS-CLIENT.md`.
 
-<!-- The demo slot. When the first real Windows recording exists, swap the line above for
-     ![Drishti doing a task on Windows](docs/design/images/drishti-demo.gif) and rewrite the
-     caption under it in the same sentence shape: what was said, what it did, what came out. -->
+## Install
 
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/lockup-horizontal-dark.svg">
-    <img src="assets/brand/svg/lockup-horizontal-light.svg" alt="Drishti" width="260">
-  </picture>
-</h1>
+Run `install.bat` from `WINDOWS.md`. It verifies the client MSI's SHA-256 before
+installing it.
 
-A voice and screen agent for Windows. You talk, it looks, it does.
+The client binary is unsigned and comes from another project's release page, so Windows may show a SmartScreen warning; `install.bat` pins its SHA-256, so only that exact build installs. That sentence goes away when our own client replaces it, which is the plan in `docs/OWN-WINDOWS-CLIENT.md`.
 
-```
-winget install -e --id Python.Python.3.12
-winget install -e --id Ollama.Ollama
-```
+## How much of the engine is ours
 
-Then double-click `install.bat` in the folder. It builds the environment, downloads the Windows client, checks its SHA-256 before installing, and tells you what is still missing.
+The engine is being replaced feature by feature, so the number that matters is a
+counted ratio, not a claim. As of this commit: **11,624 lines ours, 32,791 lines
+vendored, 26.2% ours** (Python and Rust source, blank and comment lines excluded).
+`python scripts/engine_ratio.py` recounts it; `docs/ENGINE-RATIO.md` carries the same
+numbers and a test fails if the document and the tree disagree.
 
-<p>
-  <img src="assets/brand/badges/badge-pre-alpha.svg" alt="pre-alpha" height="20">
-  <img src="assets/brand/badges/badge-windows.svg" alt="Windows" height="20">
-  <img src="assets/brand/badges/badge-mit.svg" alt="MIT licence" height="20">
-  <a href="https://github.com/Samrudh2006/drishti"><img src="assets/brand/badges/badge-github.svg" alt="Drishti on GitHub" height="20"></a>
-  <sub>Python 3.11 and 3.12 &middot; 497 tests passing at this commit</sub>
-</p>
+Our code is licensed under `LICENSE-DRISHTI` (MIT, Copyright (c) 2026 Dwivedula
+Samrudh). The root `LICENSE` is freefall's and covers only the vendored tree. `NOTICE`
+records every vendored file we have patched, with what changed.
 
-## Contents
+## The rewrite
 
-[What it does](#what-it-does) &middot; [What it is not](#what-it-is-not) &middot; [What is not there yet](#what-is-not-there-yet) &middot; [How much of this is the engine](#how-much-of-this-is-the-engine) &middot; [How it fits together](#how-it-fits-together) &middot; [Credits](#credits) &middot; [Licence](#licence)
+The engine is freefall's, and it is being replaced feature by feature. The rules, the
+current status of each module and what "not live" means are in `docs/REWRITE.md`.
+Today, Drishti is a layer on freefall: three modules of our own engine are written and
+parity-checked against the vendored ones, and none of them is live yet.
 
-Drishti listens in Telugu, Tenglish, Hindi and English, decides whether you asked for something or asked about something, splits one breath into several tasks, and carries them out: clicking and typing on screen, or writing the file itself when the answer is a file. Everything runs on your machine. Nothing is sent anywhere unless you add a free cloud key, and there is no paid fallback in the code.
+## CREDITS
 
-## What it does
+The code in `src/drishti` is ours. Where an idea came from another project, it is
+credited here and nowhere else; nothing was copied or line-for-line ported.
 
-| What it does | How | What it does not do |
-| --- | --- | --- |
-| **Hears the language you actually speak** | Whisper per utterance, so Telugu, Tenglish, Hindi and English can change sentence by sentence | It does not get Telugu on its own right yet, and it does not make you pick a language first |
-| **Treats a question as a question** | An intent gate sorts instruction, question, aside and dictation before anything is queued | It does not act on a question, and it does not guess silently: when it cannot tell, it asks one short question |
-| **Takes several instructions in one breath** | A splitter turns one sentence into ordered tasks with one active at a time and a queue behind it | It does not run them in parallel, and it does not reorder them to look faster |
-| **Writes the file instead of clicking through an app** | python-docx, python-pptx, openpyxl, Pillow and ffmpeg write docx, pptx, xlsx, png, gif, mp4, csv and md directly | It does not open the app it would have used, and the mouse does not move while it writes |
-| **Acts on named things, not coordinates** | A window becomes a numbered element tree, and an action names an element; in a browser the click goes through the DOM | It does not resolve a stale index, and it does not fall back to a pixel point unless nothing else names the element |
-| **Shows what it is doing, and can be taught** | A floating pill carries the six phases, including the transcript before anything acts; a recorded job replays as fixed steps | It does not record anything until you ask it to, and it does not act on a transcript you have not seen |
+- **freefall** (MIT) - the vendored engine, and the idea of a task store with one
+  active task and a queue behind it.
+- **cua** (MIT) - the idea of excluding an overlay from capture, and of a
+  background/foreground delivery contract.
+- **Windows-Use** (MIT) - the idea of a control-type to UIA-pattern vocabulary
+  with a cached tree.
+- **wr-web/openskydive** (Apache-2.0) - the idea of a low-level mouse hook that
+  tells a real click from injected input.
+- **EschatiaLabs/localdive** (Apache-2.0) - the idea of choosing among a short
+  list of labelled actions by reading first-token logprobs instead of generating
+  a plan.
+- **UI-TARS** (Apache-2.0) - the normalised 0-1000 action schema used as a
+  reference point.
+- **microsoft/CUAWright** (MIT) - the idea that a job worth repeating leaves behind a
+  runnable script, not a transcript of clicks.
+- **microsoft/Hybrid-Computer-Use** (MIT) - the idea of ordering programmatic,
+  semantic and visual interfaces as tiers, with the programmatic one per app.
+- **pipecat** (BSD-2-Clause) - the idea of timestamped frames, so latency is
+  attributed to a stage instead of measured at the end, and of barge-in as a cancel.
+- **livekit/agents** (Apache-2.0) - the idea of preemptive generation that stops
+  short of acting, and of recovering when an interruption was only noise.
 
-![Six capabilities, each drawn with the icon the site uses](docs/design/images/drishti-capabilities.png)
-
-<sub>The same six rows as the table above, with the icons the site uses. Generated by `scripts/make_capability_strip.py`, so the image and the table cannot drift apart.</sub>
-
-## What it is not
-
-- **Not a chatbot.** There is no conversation to keep you in. It takes the sentence, does the thing, and gets out of the way.
-- **Not a decision-maker.** It does not decide what you meant. When the gate cannot tell an instruction from a question, it asks rather than guesses.
-- **Not connected.** Nothing leaves the machine unless you add a free model key yourself, and there is no paid fallback anywhere in the code.
-- **Not finished.** Windows has not run it yet. That is the first line of the next section, not a footnote.
-
-## What is not there yet
-
-Specific, not hedged:
-
-- **Windows only, and it has not run on Windows yet.** The Python side is covered by tests; `install.bat`, the MSI, the client and the brain have never run together on a real Windows machine. That first run is the next thing on the roadmap, and it is the only thing that proves the application.
-- **Offline speech is not finished.** With `whisper small`, English and Hindi come out right and Tenglish keeps the intent, but Telugu on its own fails. The streaming path is tested on synthesised audio with an injected transcriber; a real microphone and a real model behind it have not run.
-- **Native input and capture are unverified on real hardware.** SendInput, PostMessage, PrintWindow, BitBlt and DXGI are written and tested against fakes. Windows itself has not been asked to accept any of it. The Windows CI job is their first real run.
-- **The macOS side of the vendored client is not ours and not our claim.** Drishti targets Windows.
-- **Nothing is signed.** The installer is unsigned, so Windows will warn the first time.
-
-## How much of this is the engine
-
-Drishti is a layer on the **freefall** engine, which is MIT and vendored here whole at `027b9aa6bb363acadb06f3843113fe5f9ee093ae`.
-
-**73% of the code in this repository is freefall: 33,666 lines in 158 files.** That is the brain (`src/freefall`: hub, session, task store, config), the clients (`clients/`) and the wire protocol (`protocol/`). **The other 27% is ours: 12,220 lines in 105 files.** Fifty-one of those files are the Drishti layer in `src/drishti`: the intent gate, the splitter and scheduler, the two lanes, the file builder, the speech backends, the free-model list, the element vocabulary and the UIA reader, the browser resolver, the capture ladder, the pill, the recorder, the skill runner, the launcher, the camera source and the command line. The rest are the 40 test files, the scripts that draw these images and the brand generator, which are our work too and are counted on our side.
-
-The definition matters, so here it is: a line counts if it is code, with blank lines and comment-only lines removed, in `.py`, `.rs`, `.sh`, `.ps1` and `.bat` files that git tracks. Documentation, JSON, SVG and images are not code and are not counted. Recount it yourself in one command, at this commit:
-
-```
-python scripts/engine_ratio.py
-```
-
-Three engine files carry our edits, and they are named here so nobody has to guess which lines are upstream's: `src/freefall/server/session.py` (the queue split and the indicator hooks), `src/freefall/capture/backends.py` and `src/freefall/cli.py` (the capture ladder option). Everything else under `src/freefall`, all of `clients/` and all of `protocol/` is byte-identical to the pinned commit. `NOTICE` records the vendoring, `PINNED.txt` the commit, and `freefall-MIT.txt` the upstream licence, byte-identical.
-
-## How it fits together
-
-![Drishti, end to end: what comes in, what decides, what acts, what shows](docs/design/images/drishti-architecture.svg)
-
-One utterance is heard, gated, split, carried out and shown, left to right. Every row is a module in this tree, and the mark beside it says how far it has been proved: filled means a test runs it on every push, dashed means written and waiting for the first Windows run, hollow means not written.
-
-The parts that act are four, tried in order: an app's HTTP surface (not written), the DOM over CDP, UI Automation, then a pixel point from the vision model. The first three name an element; the last one guesses, and says so.
-
-## Credits
-
-The code in `src/drishti` is ours. Where an idea came from another project, it is credited here and in `NOTICE`, and no files were copied from those projects.
-
-- **freefall** (MIT): the engine, vendored whole at `027b9aa6bb`, and the idea of a task store with one active task and a queue behind it.
-- **cua** (MIT): the PrintWindow, BitBlt and DXGI capture ladder, and a background and foreground delivery contract.
-- **Windows-Use** (MIT): a control-type to UIA-pattern vocabulary with a cached tree.
-- **wr-web/openskydive** (Apache-2.0): a low-level mouse hook that tells a real click from injected input.
-- **EschatiaLabs/localdive** (Apache-2.0): choosing among a short list of labelled actions by reading first-token logprobs instead of generating a plan.
-- **UI-TARS** (Apache-2.0): the normalised 0 to 1000 action schema, used as a reference point.
+See `docs/RESEARCH-NOTES.md` for what each project does, what was taken and what was
+left, with licences checked on the project's own page.
 
 No GPL or AGPL code, tables or constants are used anywhere in this tree.
 
-## Licence
+## What is proven, and where
 
-MIT for our layer. The vendored engine keeps its own MIT licence, unchanged, in `freefall-MIT.txt`, and `NOTICE` records what came from where.
+| Piece | How it was checked | Where |
+|---|---|---|
+| Task queue: one utterance becomes several tasks, run in order | `tests/test_scheduler.py` against the engine's real TaskStore | Linux, passing |
+| Live session: both tasks run over the protocol | `tests/test_harness_protocol.py` - real brain, real WebSocket, no stubs except the model | Linux, passing |
+| File builder: pptx, docx, png, gif, mp4 | `tests/test_deliver.py`, files opened back and inspected | Linux, passing |
+| Speech backends, free-model list, indicator, changed rect | unit tests | Linux, passing |
+| Input structs and the pixel-to-absolute mapping | `tests/test_geometry.py`, `tests/test_windows_client.py` (platform-free part) | Linux, passing |
+| Element vocabulary: numbered lines, action syntax, refusals | `tests/test_structure_elements.py`, `tests/test_structure_cli.py` | Linux, passing |
+| Browser resolver: real headless Chromium, DOM read, click and type through CDP | `tests/test_browser_cdp.py` - launches Chrome, no mocks | Linux, passing |
+| A click does not move the user's keyboard focus | `tests/test_focus_x11.py` on Xvfb, measured with `xdotool getwindowfocus` | Linux, passing |
+| Recorder: a click becomes a named element, not a point; replay.json round trip | `tests/test_recorder.py`; `drishti record --events --tree` | Linux, passing |
+| Skills in `do`: match, replay fixed steps, ask the model only at a gap | `tests/test_skillrun.py`, including a replay on real headless Chrome | Linux, passing |
+| Intent gate: questions, asides and dictation are never acted on | `tests/test_intent.py` over `evals/tenglish_questions.json`, its own CI step | Linux, passing |
+| Sheets are real workbooks | `tests/test_capability_routing.py` builds an .xlsx and reads it back with openpyxl | Linux, passing |
+| Two lanes: a slow action never holds up the microphone | `tests/test_lanes.py` with a blocked action and live audio | Linux, passing |
+| Camera: never automatic, visible while on, off when the task ends | `tests/test_vision.py` with a synthetic device; `docs/CAMERA.md` | Linux, passing |
+| A camera skill asks once in the user's language instead of opening the lens | `tests/test_skillrun.py` | Linux, passing |
+| App launcher: open anything installed, by the name it matched | `tests/test_launcher.py` against a synthetic index | Linux, passing |
+| Scanning the real Start Menu and App Paths registry | `launcher.scan_windows` | **never run** - needs Windows |
+| Media commands understood in Telugu, Tenglish, Hindi and English | `tests/test_media.py`, 26 sentences from `evals/tenglish_questions.json` | Linux, passing |
+| Play/pause press arithmetic that never toggles the wrong way | `tests/test_media.py` | Linux, passing |
+| "Play <track>" confirms from the session reader, or says what is playing | `tests/test_media.py` with a scripted session | Linux, passing |
+| Reading the real now-playing state (SMTC) | `media.WindowsSession` | **never run** - needs Windows |
+| Sending real media keys with nothing focused | `media.WindowsTransport` | **never run** - needs Windows |
+| Inbox triage: what needs an answer and why, and a draft that cannot send | `tests/test_inbox.py` | Linux, passing |
+| Expert mode: 16 recognised errors, and "I do not recognise this" for the rest | `tests/test_expert.py` | Linux, passing |
+| Drawing on the overlay: shapes resolved from the tree, ink rendered and inspected | `tests/test_annotate.py`, `docs/drishti-annotation-preview.png` | Linux, passing |
+| Video editor: cut, join, captions and vertical, run on real ffmpeg and probed back | `tests/test_video.py` | Linux, passing |
+| Self-repair: another route, a verified retry, and a correction it makes unasked | `tests/test_repair.py` | Linux, passing |
+| Mistake journal: the route that worked is tried first next time | `tests/test_journal.py` | Linux, passing |
+| Importing an outside skill folder, with its scripts | `tests/test_skill_pack.py`, `docs/SKILL-FORMAT.md` | Linux, passing |
+| Barge-in cancels speech, noise resumes the sentence, preemptive plans never act early | `tests/test_turns.py` | Linux, passing |
+| A draft skill runs step by step in review, and is accepted only after a full run | `tests/test_drafts.py` | Linux, passing |
+| Drafting a skill from a real page's structure, with elements named and values as gaps | `tests/test_drafting.py`, `drishti draft` | Linux, passing |
+| A skill's replay becomes a run.py that really runs, and stops when an element is missing | `tests/test_scripts.py`, `drishti script` | Linux, passing |
+| Our engine's line parser agrees with the vendored one on a 58-line corpus, including every drawing verb the planner prompt offers | `tests/test_engine_parity.py` | Linux, passing |
+| Our change gate agrees with the vendored rule on a frame matrix | `tests/test_engine_gate.py` | Linux, passing |
+| Our core loop: budget, stop conditions, verification, and a scripted turn | `tests/test_engine_loop.py` | Linux, passing |
+| The same session through both loops, compared action by action | `tests/test_engine_vendored_parity.py` | Linux, passing |
+| Our engine behind the vendored constructor and result shape | `tests/test_engine_adapter.py` | Linux, passing |
+| The engine selection point, with the missing hooks named | `tests/test_engine_select.py` | Linux, passing |
+| The client command protocol: ids, stop checks, staleness, acknowledgements | `tests/test_engine_wire.py` | Linux, passing |
+| Our engine with a session's hooks: app in front, target app, stop, command ids | `tests/test_engine_session.py` | Linux, passing |
+| The engine choice from the environment, and a factory that builds either engine | `tests/test_engine_select.py` | Linux, passing |
+| Guide mode refuses acting lines, and drawing stops at the limit | `tests/test_engine_policy.py` | Linux, passing |
+| Per line: a stale target retries once, a refusal stops with the client's words | `tests/test_engine_recover.py`, `tests/test_engine_session.py` | Linux, passing |
+| The overlay aims at the target before a line runs, and never at a guess | `tests/test_engine_flight.py` | Linux, passing |
+| Element lines reach the client as element commands, with the element and the text | `tests/test_engine_adapter.py` | Linux, passing |
+| Overlay shapes reach the client with the arguments each shape needs | `tests/test_engine_adapter.py` | Linux, passing |
+| Our task store answers the same as the vendored one for the same calls | `tests/test_engine_tasks.py` | Linux, passing |
+| The pill's error state says its reason exactly once | `tests/test_pill.py`, looked at | Linux, passing |
+| The Windows icon carries every size, with the drawn 16, 24, 32 and 48 kept as drawn | `tests/test_make_icons.py`, `tests/test_brand_icon.py`, `docs/BRAND.md` | Linux, passing, looked at |
+| Our engine loop runs a scripted scenario from the command line and prints its trace | `tests/test_engine_cli.py`, `drishti engine` | Linux, passing |
+| Typing: route choice, focus verified, read-back mismatch retyped | `tests/test_typing.py` | Linux, passing |
+| Typing into a real page: ASCII, Telugu and an emoji exact through both routes | `tests/test_typing_cdp.py` | Linux, passing |
+| Typing speeds by route (705-596250 chars/s depending on route) | `docs/TYPING.md`, measured in headless Chrome | measured |
+| Real Windows keystrokes into a native app, and UIA value read-back | `typing` + `structure.uia_win` | **never run** - needs Windows |
+| A real camera frame (ffmpeg / opencv backends) | - | **never run** - no lens on the build box |
+| Session rollover carries the queue, driven by the action lane | `tests/test_live.py`, `tests/test_lanes.py` | Linux, passing |
+| Capability routing: a document, sheet, deck or code never touches a screen | `tests/test_capability_routing.py`, including a Docs request with zero screen calls | Linux, passing |
+| Recording from a live input hook on a desktop | - | **never run** - needs Windows |
+| Listening pill: states, live waveform, living mark, geometry | `tests/test_pill.py`; design preview in `docs/drishti-pill-design-preview.png` | Linux, passing |
+| Pill colour: every colour from the brand palette, with contrast ratios | `tests/test_pill.py` (palette and contrast tests) | Linux, passing |
+| Microphone pump: one read feeding the waveform and the transcriber | `tests/test_voice_mic.py` with scripted audio | Linux, passing |
+| The whole loop: hold, talk, transcript shown, then tasks run | `tests/test_live.py` with scripted audio and a fake runner | Linux, passing |
+| The talk chord Ctrl+Alt+Space, and ignoring our own injected keys | `tests/test_hotkey.py`; `KeyboardHook` with fake DLLs | Linux, passing |
+| Readiness: which of the six pieces this machine has | `drishti live --check`, `tests/test_live_cli.py` | Linux, passing |
+| First run: what is missing, what can be installed, what is manual | `drishti first-run [--fix]`, `tests/test_firstrun.py` | Linux, passing |
+| Assembling the real loop from its pieces | `tests/test_session_build.py` with injected pieces | Linux, passing |
+| The real loop running on a live desktop | `session_build.run_real`, unexecuted | **never run** - needs Windows and a microphone |
+| A real low-level keyboard hook on a live desktop | - | **never run** - needs Windows |
+| The pill on a real desktop: layered window, click-through, capture exclusion | `tests/test_pill.py` with fake DLLs; `SetForegroundWindow` asserted never called | **never run** - needs Windows |
+| UIA reader: walk order, caps, role mapping, value reading, JSON dump | `tests/test_structure_uia.py` with fake controls | Linux, passing |
+| Streaming speech: VAD, pre-roll, hangover, partials, finals | `tests/test_voice_stream.py` on synthesised audio | Linux, passing |
+| Speech recognition itself (whisper/sherpa/command) | measured earlier: `small` handles English, Hindi and Tenglish, not Telugu alone | Linux, measured |
+| A real UI Automation read of a live window | - | **never run** - needs a Windows desktop |
+| Capture ladder: order, fallback, dead-frame check, re-probe | `tests/test_capture_ladder.py`; cost measured at 1.48 ms per 1920x1080 frame | Linux, passing |
+| Capture rungs: the ctypes call sequence and DIB plumbing | `tests/test_win_capture.py` with fake DLLs; `drishti capture-probe` on a box with no screen | Linux, passing |
+| The real PrintWindow / BitBlt / DXGI calls on a live desktop | - | **never run** - the CI windows job runs it |
+| DPI awareness, virtual desktop, SendInput on a real desktop | `tests/test_windows_client.py`, marked `windows` | **never run** - the CI windows job runs it |
+| The Windows client end to end: MSI install, handshake, capture, clicks | - | **never run anywhere** |
+| PyInstaller build and installer signing | `packaging/drishti.spec`, `packaging/SIGNING.md` | **never run** |
+| Model latency and per-step timings | - | needs his machine: `python -m freefall bench capture` |
 
----
+Anything in the last four rows is labelled unexecuted wherever it is mentioned.
+`run.bat` starts in `--mode dry-run` for that reason, and `drishti doctor`
+reports each piece separately instead of a single pass.
 
-The suite runs on Python 3.11 and 3.12: `497 passed, 5 skipped` at this commit, with `ruff` and `mypy --strict` clean. The numbers above come from `python scripts/engine_ratio.py` and from running `pytest` in this tree; nothing here is quoted from a README.
+## Checks
+
+```
+pytest -q                                   # 971 passed, 11 skipped (windows-marked)
+ruff check src/drishti tests                # clean
+mypy --strict src/drishti                   # clean, 75 files
+pytest --cov=drishti --cov-fail-under=80    # 86.91% at the time of writing
+```
+
+CI runs all four on ubuntu (3.11 and 3.12) and the suite on windows-latest,
+where the `windows`-marked tests execute. The coverage floor only goes up.

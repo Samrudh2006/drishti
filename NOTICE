@@ -26,6 +26,45 @@ Ideas taken, no code: EschatiaLabs/localdive (Apache-2.0) - the decision path
 that scores a short list of labelled actions and reads first-token logprobs
 instead of generating a plan.
 
+Our code, licensed separately: LICENSE (MIT, Copyright (c) 2026 Dwivedula Samrudh),
+shipped a second time as LICENSE-DRISHTI because the README links to that name, covers
+src/drishti, scripts/, skills/, tests/ and docs/. The vendored tree keeps freefall's own
+licence in freefall-MIT.txt.
+
+Patched vendored files (our changes, not upstream's)
+  While any vendored code remains, every file we changed is recorded here, with the
+  commit that changed it and the pinned commit it sits on top of. Three files, all
+  under src/freefall:
+
+  1. src/freefall/server/session.py, +70 / -1, from badeba5
+     Change: adds `self.indicator` and `enable_indicator(gui)`, which imports
+     drishti.indicator and builds the floating strip; `_feed_indicator(value)` maps
+     the brain's labels to indicator states; `_enqueue` and the drain replace the
+     single `tasks.add(text, activate=True)` at the task-start site.
+  2. src/freefall/capture/backends.py, +6 / -0, from cb4ee2d
+     Change: `make_backend(prefer=...)` accepts "ladder" and returns
+     `drishti.capture.win_capture.default_ladder()`. Opt-in only: "auto" still picks
+     the backend that worked before, so the ladder can never be the reason capture
+     stops working.
+  3. src/freefall/server/session.py, +6 / -1 (Drishti engine switch)
+     Change: the brain is built through `drishti.engine.select.session_brain_class(
+     engine_from_env())` instead of the class name directly, so DRISHTI_ENGINE=ours
+     selects our engine and unsetting it restores the vendored one. The default is
+     unchanged: with no variable set, the class returned is the vendored SessionBrain.
+  4. src/freefall/cli.py, +1 / -1, from cb4ee2d
+     Change: "ladder" added to the --capture-backend choices, so the ladder can be
+     selected from the command line.
+
+  Everything else under src/freefall, all of clients/ (84 files) and all of
+  protocol/ (both files) is byte-identical to 027b9aa6bb363acadb06f3843113fe5f9ee093ae,
+  as is README-freefall.md and freefall-MIT.txt.
+
+  How this list is checked: a tree diff against upstream at the pinned commit. A
+  `git log` over the vendored tree cannot see a patch that was already in the tree
+  when the baseline commit was made, which is how an earlier version of this list
+  came to have two entries instead of three. The diff is the source of truth; the log
+  is only a convenience.
+
 Our code: everything in src/drishti - the task splitter, the file builder, the
 speech backends, the free-model list, the command line, the install and run
 scripts, the Windows notes.
