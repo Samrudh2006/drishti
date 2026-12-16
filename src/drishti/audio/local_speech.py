@@ -2,11 +2,11 @@
 ONNX Runtime on the CPU through onnx-asr.
 
 Specs: `parakeet:v3`, `canary:180m-flash`, `whisper:small`, `whisper:turbo`.
-A model is fetched once with `freefall speech-model install <spec>`, pinned to
+A model is fetched once with `drishti speech-model install <spec>`, pinned to
 one revision and checked against the hashes below. After that nothing leaves
 the machine to transcribe.
 
-Needs the `local-stt` extra (onnx-asr, onnxruntime, numpy). Freefall.dmg's
+Needs the `local-stt` extra (onnx-asr, onnxruntime, numpy). The upstream macOS app's
 brain ships with it (hashed in scripts/brain-lock.txt) and install.sh adds it
 on Python 3.12 or 3.13. Nothing installs Python packages at runtime: only
 the model files are downloaded, each checked against its SHA-256.
@@ -35,14 +35,14 @@ CHUNK = 1 << 20
 
 
 UNSUPPORTED = (
-    "On-device speech needs Python 3.12 or 3.13; Freefall runs on "
-    f"{sys.version_info[0]}.{sys.version_info[1]} here. Install Python 3.13, delete the .venv folder in the Freefall folder, then run: make app"
+    "On-device speech needs Python 3.12 or 3.13; this build runs on "
+    f"{sys.version_info[0]}.{sys.version_info[1]} here. Install Python 3.13, delete the .venv folder in the Drishti folder, then run: make app"
 )
 
 
 NO_RUNTIME = (
-    "On-device speech is not part of this brain (the local-stt extra). Freefall.dmg includes it; "
-    "for a source install with Python 3.12 or 3.13, run in the Freefall folder: make app"
+    "On-device speech is not part of this brain (the local-stt extra). The upstream app includes it; "
+    "for a source install with Python 3.12 or 3.13, run in the Drishti folder: make app"
 )
 
 
@@ -211,7 +211,7 @@ def runtime_available() -> bool:
 
 def problem(spec: str) -> str | None:
     """Why this model cannot run now and what to do about it, or None."""
-    fix = f"Download it in Settings > Voice, or run: freefall speech-model install {spec}"
+    fix = f"Download it in Settings > Voice, or run: drishti speech-model install {spec}"
     if not python_supported():
         return UNSUPPORTED
     if not runtime_available():

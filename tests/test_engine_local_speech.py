@@ -151,7 +151,7 @@ def test_what_is_wrong_says_what_to_do_about_it(monkeypatch: pytest.MonkeyPatch,
     message = mod.problem("parakeet:v3")
     assert message is not None
     assert message.startswith("The speech model parakeet:v3 is not downloaded.")
-    assert "freefall speech-model install parakeet:v3" in message
+    assert "drishti speech-model install parakeet:v3" in message
 
     folder = mod.model_dir("parakeet:v3")
     folder.mkdir(parents=True)
