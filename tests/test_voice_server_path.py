@@ -22,7 +22,7 @@ from typing import Any
 from websockets.asyncio.server import serve
 
 from drishti.harness import Harness
-from vendored.config import DEFAULT_BASE_URLS, Config
+from drishti.config import DEFAULT_BASE_URLS, Config
 from vendored.server import Hub
 
 

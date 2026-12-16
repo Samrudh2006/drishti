@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TextIO
 
 from . import __version__
-from .config import Config, ConfigError, load_config, split_spec
+from drishti.config import Config, ConfigError, load_config, split_spec
 
 DEFAULT_PING_MODELS = {
     "openai": "openai:gpt-6-luna",
@@ -1170,7 +1170,7 @@ def cmd_bench(args) -> int:
 # ---------------------------------------------------------------------- models
 def cmd_models(args) -> int:
     """Public model list of OpenRouter or Vercel AI Gateway, no key sent."""
-    from . import catalog
+    from drishti import catalog
 
     cfg = _config_from_args(args)
     try:

@@ -94,7 +94,7 @@ def remember_env(name: str) -> None:
 
 
 def _secret_env_names() -> set[str]:
-    from .config import DEFAULT_KEY_ENVS
+    from drishti.config import DEFAULT_KEY_ENVS
 
     names = {n for envs in DEFAULT_KEY_ENVS.values() for n in envs} | _extra_envs
     names |= {k for k in os.environ if k.upper().endswith(_SECRET_SUFFIXES)}

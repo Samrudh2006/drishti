@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import importlib
 
-from ..config import split_spec
+from drishti.config import split_spec
 from .agent import LIVE_PROMPT, TOOLS, LiveAgent
 from .base import PRICES, LiveBackend, LiveEvent, Usage
 from .resolve import Found, ProviderGrounder, Resolver, match_ax

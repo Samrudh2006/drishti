@@ -12,7 +12,7 @@ import os
 from typing import Any
 
 from vendored.audio.stt import make_stt
-from vendored.config import Config
+from drishti.config import Config
 
 SPEC = "openai:gpt-4o-mini-transcribe"
 

@@ -30,7 +30,7 @@ from typing import Protocol
 
 import httpx
 
-from ..config import Config, split_spec
+from drishti.config import Config, split_spec
 from drishti.engine.provider._http import _safe_error_text, client
 from .local_speech import LocalTranscription, is_local
 

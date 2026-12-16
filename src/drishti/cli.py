@@ -216,7 +216,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Run the brain the Windows client talks to, over loopback WebSocket."""
     try:
-        from vendored.config import Config
+        from .config import Config
         from vendored.server import Hub, ws_logger
         from websockets.asyncio.server import serve
     except Exception as exc:

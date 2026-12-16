@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from vendored.config import Config
+from drishti.config import Config
 from vendored.server.session import Session
 
 
