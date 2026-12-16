@@ -14,7 +14,7 @@ import pytest
 
 from drishti.engine.gatewire import ClientGate, reported_keys
 from drishti.engine.commands import Command
-from vendored.safety.gate import MODIFIER_KEYS, SafetyGate, Verdict
+from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, Verdict
 from vendored.server.dispatch import WireGate
 
 
