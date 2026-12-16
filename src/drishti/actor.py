@@ -18,6 +18,7 @@ Three rules this module keeps:
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -95,6 +96,35 @@ EXECUTABLES = {
     "edge": "msedge.exe",
 }
 
+# Where a browser lives when it is installed but not on PATH, which is the normal
+# case on a fresh Windows machine: the runner has Edge and cannot find it by name.
+BROWSER_PATHS = {
+    "msedge.exe": (
+        r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+        r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+        r"%LocalAppData%\Microsoft\Edge\Application\msedge.exe",
+    ),
+    "chrome.exe": (
+        r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+        r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+        r"%LocalAppData%\Google\Chrome\Application\chrome.exe",
+    ),
+}
+
+
+def resolve_executable(exe: str) -> str:
+    """The real path of an installed browser, or the name it was given.
+
+    A browser that is installed but not on PATH cannot be started by its bare
+    name, and a fallback that is also a bare name fails the same way. This looks
+    where Windows actually installs them.
+    """
+    for candidate in BROWSER_PATHS.get(exe.lower(), ()):
+        expanded = os.path.expandvars(candidate)
+        if os.path.isfile(expanded):
+            return expanded
+    return exe
+
 
 class DesktopActor:
     """Carries out `open`, `type`, `move` and `click` on a real desktop."""
@@ -171,7 +201,7 @@ class DesktopActor:
         """Start an app by name, or focus the window it already has."""
         name, _, argument = target.partition(" ")
         name = name.strip()
-        exe = EXECUTABLES.get(name.lower(), name)
+        exe = resolve_executable(EXECUTABLES.get(name.lower(), name))
         argv = [exe]
         if exe.lower() in ("chrome.exe", "msedge.exe"):
             # A first-run bubble or a "restore pages" prompt would sit in front of
@@ -192,9 +222,11 @@ class DesktopActor:
         except FileNotFoundError:
             # Chrome is not on PATH on a fresh runner; Edge is. A URL opens in
             # whichever browser the machine actually has.
-            fallback = "msedge.exe" if argument.strip() else ""
-            if not fallback:
-                raise WindowsRefused(f"{exe} is not on this machine") from None
+            fallback = resolve_executable("msedge.exe") if argument.strip() else ""
+            if not fallback or fallback.lower() == "msedge.exe":
+                raise WindowsRefused(
+                    f"{exe} is not on this machine, and no Edge was found where Windows installs it"
+                ) from None
             self.notes.append(f"{exe} is not on this machine, trying {fallback}")
             subprocess.Popen([fallback, argument.strip()], close_fds=True)  # noqa: S603
             exe = fallback

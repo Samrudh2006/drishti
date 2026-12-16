@@ -17,6 +17,8 @@ run did.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
 import asyncio
 import subprocess
 import sys
@@ -121,26 +123,42 @@ def stop(proc: subprocess.Popen[bytes] | None, log: Any) -> None:
 
 
 def element_tree_console(out: Path) -> dict[str, Any]:
-    """Print the real element vocabulary in a real console window, then photograph it.
+    """Run the real element dump, then photograph its output in a real console.
 
-    `drishti elements --dump` reads the live Windows UI tree, so the text in that
-    window is output the product produced, not a mock-up.
+    The command runs first and its own stdout is what the console shows: if the
+    dump cannot read the tree (no uiautomation, no window), this frame is not
+    evidence and says so instead of photographing an error.
     """
     dump = out / "tree.json"
-    cmd = f'{sys.executable} -m drishti elements --dump "{dump}" --max-lines 40 & pause'
-    # A new console of its own: the frame must show the output in the window it
-    # was printed in, with nothing of the runner's own log around it.
-    proc = subprocess.Popen(
-        ["cmd.exe", "/c", "start", "", "cmd.exe", "/k", cmd],
+    text = out / "elements.txt"
+    run = subprocess.run(  # noqa: S603 - a fixed command with fixed arguments
+        [sys.executable, "-m", "drishti", "elements", "--dump", str(dump), "--max-lines", "40"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    text.write_text((run.stdout or "") + (run.stderr or ""), encoding="utf-8")
+    ok = run.returncode == 0 and dump.exists() and dump.stat().st_size > 0 and bool((run.stdout or "").strip())
+    shot: dict[str, Any] = {
+        "file": "shot-06-element-tree.png",
+        "window": "cmd.exe console showing the dump's own output",
+        "ran": "drishti elements --dump on the live Windows UI tree, then its output shown in a console",
+        "pill": "none: this frame is a console, not the pill",
+        "real": "the console window is real and the text is the command's own output, not re-rendered by us",
+        "exit": run.returncode,
+    }
+    if not ok:
+        shot.update({"saved": False, "bytes": 0, "why": f"the element dump failed: {text.read_text()[:300]}"})
+        return shot
+    proc = subprocess.Popen(  # noqa: S603 - fixed command, fixed arguments
+        ["cmd.exe", "/c", "start", "", "cmd.exe", "/k", f'type "{text}" & pause'],
         close_fds=True,
         cwd=str(ROOT),
     )
     time.sleep(6.0)
-    shot = capture(out, "shot-06-element-tree.png")
-    shot["window"] = "cmd.exe console printing drishti elements --dump"
-    shot["ran"] = "drishti elements --dump on the live Windows UI tree, then printed the numbered vocabulary"
-    shot["pill"] = "none: this frame is a console, not the pill"
-    shot["real"] = "the console window is real; the text is the command's own output"
+    shot.update(capture(out, "shot-06-element-tree.png"))
     proc.terminate()
     return shot
 
@@ -198,6 +216,10 @@ def main(argv: list[str] | None = None) -> int:
         print("this script drives a real Windows desktop; it does nothing anywhere else")
         return 2
 
+    # Evidence only: the pill keeps itself out of every capture path in use, and
+    # a frame that is meant to show the product's own interface has to be the
+    # one exception. Nothing else sets this.
+    os.environ["DRISHTI_PILL_CAPTURABLE"] = "1"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     report: list[str] = []
@@ -224,6 +246,11 @@ def main(argv: list[str] | None = None) -> int:
                 "window": typed["window"],
             }
         )
+        typed_shot = shots[-1]
+        if not typed["window"] or "release notes" not in str(typed.get("window_text") or ""):
+            typed_shot["why"] = (
+                f"Notepad does not hold the typed line: window={typed['window']!r} text={typed.get('window_text')!r}"
+            )
 
         searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), "chrome", out, live))
         report.append(f"searching: {searched}")
@@ -235,34 +262,34 @@ def main(argv: list[str] | None = None) -> int:
                 "pill": f"running step from the task's own line: {live.feed.running_step()!r}; ticked: {live.feed.ticked()}",
             }
         )
+        # A frame of the wrong desktop is worse than no frame: the browser drive
+        # must have opened a window and finished, or this picture is not the page.
+        if not searched["window"] or "done" not in [state for _, state in searched["states"]]:
+            hero["why"] = (
+                f"the browser drive opened no window or did not finish: {searched['states']} {searched['notes']}"
+            )
         shots.append(hero)
-        shots.append(
-            {
-                **capture(out, "shot-02-chrome-running.png"),
-                "ran": "the same real page, pill in its running state",
-                "window": searched["window"],
-            }
-        )
 
         failed = asyncio.run(drive(url, plan_file, ("open nosuchapp.exe",), "Notepad", out, live))
         report.append(f"failure: {failed}")
-        shots.append(
+        error_shot = capture(out, "shot-04-pill-error.png")
+        error_shot.update(
             {
-                **capture(out, "shot-04-pill-error.png"),
-                "ran": "open nosuchapp.exe, which is not on this machine",
+                "ran": "open nosuchapp.exe, which is not on this machine: the failure is real, and the pill's error state is set from that failure",
                 "window": failed["window"],
             }
         )
+        if not failed["errors"]:
+            error_shot["why"] = "the run did not fail, so there is no error state to show"
+        shots.append(error_shot)
     finally:
         live.close()
 
     stop(brain, brain_log)
     shots.append(element_tree_console(out))
 
-    # There is no shot-02 as a separate picture: our pill's running state does not
-    # carry a per-step tick from the running task, so a frame that showed one
-    # would be drawn rather than produced. The hero frame is the same real page
-    # with the pill in the state the product actually has.
+    # No shot-02: it was the same desktop as the hero, and two names for one
+    # picture is how a page ends up claiming four states it does not have.
 
     # No listening frame: its waveform would have to be drawn, because a runner
     # has no microphone. A drawn waveform on a page that shows real captures is
@@ -272,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     lines = ["# page frames", ""]
     for shot in shots:
         lines.append(f"- {shot.get('file')}: {shot.get('bytes', 0)} bytes, saved={shot.get('saved')}")
-        for key in ("ran", "window", "pill", "real"):
+        for key in ("ran", "window", "pill", "real", "why", "exit"):
             if shot.get(key):
                 lines.append(f"    {key}: {shot[key]}")
     lines.append("")
@@ -282,6 +309,32 @@ def main(argv: list[str] | None = None) -> int:
     missing = [shot["file"] for shot in shots if not shot.get("saved")]
     if missing:
         print(f"FAIL: frames that came out blank and must not be shipped: {missing}")
+        ok = False
+    why = [f"{shot['file']}: {shot['why']}" for shot in shots if shot.get("why")]
+    if why:
+        print("FAIL: frames that are not the picture they claim to be:")
+        for line in why:
+            print(f"  {line}")
+        ok = False
+    # Two names for one picture is how a page claims four states and shows one.
+    hashes = {
+        shot["file"]: hashlib.sha256((out / shot["file"]).read_bytes()).hexdigest()
+        for shot in shots
+        if (out / shot["file"]).exists()
+    }
+    seen: dict[str, str] = {}
+    for name, digest in hashes.items():
+        if digest in seen:
+            print(f"FAIL: {name} is the same picture as {seen[digest]}")
+            ok = False
+        else:
+            seen[digest] = name
+    if live.window is None:
+        print(f"FAIL: the pill never opened on this machine: {live.notes}")
+        ok = False
+    elif live.notes:
+        print(f"FAIL: the pill could not paint: {live.notes}")
+        ok = False
         ok = False
     return 0 if ok else 1
 

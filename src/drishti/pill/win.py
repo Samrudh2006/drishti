@@ -179,9 +179,7 @@ class PillWindow:
         # convention for the fake-DLL tests that run elsewhere.
         prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
         WNDPROC = prototype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
-        self._wndproc = WNDPROC(
-            lambda hwnd, msg, wparam, lparam: int(user32.DefWindowProcW(hwnd, msg, wparam, lparam) or 0)
-        )
+        self._wndproc = WNDPROC(self._default_proc)
         wc = self._window_class(hinstance)
         user32.RegisterClassW(ctypes.pointer(wc))
         x, y = self.position(width, height)
@@ -213,6 +211,23 @@ class PillWindow:
         )
         self.calls.extend(["show", "topmost"])
         return hwnd
+
+    def _default_proc(self, hwnd: Any, msg: Any, wparam: Any, lparam: Any) -> int:
+        """Hand unhandled messages back to Windows.
+
+        The types are set explicitly: without them ctypes converts lparam as a
+        32-bit int, and a 64-bit value from Windows raises OverflowError inside
+        the window procedure. The window then opens and never paints, which looks
+        like a rendering bug rather than a calling-convention one.
+        """
+        call = self._dlls("user32").DefWindowProcW
+        try:
+            call.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+            call.restype = ctypes.c_void_p
+        except (AttributeError, TypeError):
+            # A test seam's callable has no ctypes metadata; it needs none.
+            pass
+        return int(call(hwnd, msg, wparam, lparam) or 0)
 
     def _window_class(self, hinstance: int) -> Any:
         """A minimal WNDCLASS: the pill paints itself, so it needs no custom proc."""

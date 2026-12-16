@@ -89,7 +89,10 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          # The element tree is read through uiautomation on Windows: without it
+          # the dump prints "UI Automation is not available here" and there is
+          # nothing to photograph.
+          python -m pip install -e ".[dev,uia]"
       - name: a bigger desktop to photograph
         continue-on-error: true
         run: |
