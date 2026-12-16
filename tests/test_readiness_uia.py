@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import sys
 
+import pytest
+
 from drishti import readiness
 
 
@@ -39,6 +41,10 @@ def test_on_windows_with_the_extra_it_promises_the_pointer_stays_put(monkeypatch
     assert "pointer stays put" in piece.detail
 
 
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="faking sys.platform makes shutil.which take the Windows branch, which needs a real Windows",
+)
 def test_on_windows_without_the_extra_it_names_the_install(monkeypatch) -> None:
     monkeypatch.setattr(readiness.sys, "platform", "win32")
     monkeypatch.setattr(readiness, "_has", lambda module: False)
