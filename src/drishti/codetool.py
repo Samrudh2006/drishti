@@ -167,6 +167,23 @@ def _read(path: Path) -> str:
         raise EditRefused(f"{path} is not utf-8 text: {exc}") from None
 
 
+def _found(text: str, old: str) -> tuple[str, int]:
+    """The instruction's text as it appears in this file, and how often.
+
+    A file with Windows line endings holds `\r\n` where the instruction says
+    `\n`, so a two-line search for text that is plainly on disk found nothing and
+    the tool said it was not there. The file's own form is returned, so the
+    replacement keeps the file's line endings instead of mixing two kinds.
+    """
+    if old in text:
+        return old, text.count(old)
+    if "\r\n" in text:
+        windows = old.replace("\r\n", "\n").replace("\n", "\r\n")
+        if windows in text:
+            return windows, text.count(windows)
+    return old, 0
+
+
 def _write(path: Path, text: str) -> None:
     """Write the text as the bytes it is, with no newline translation.
 
@@ -186,12 +203,16 @@ def apply(request: EditRequest) -> Edit:
     if request.old == request.new:
         raise EditRefused("the replacement is the same as the text it replaces")
     before = _read(request.path)
-    matches = before.count(request.old)
+    found, matches = _found(before, request.old)
     if matches == 0:
         raise EditRefused(f"{request.path.name} does not contain {request.old!r}")
     if matches > 1:
         raise EditRefused(f"{request.path.name} contains {request.old!r} {matches} times; not guessing which one")
-    after = before.replace(request.old, request.new, 1)
+    # The replacement takes the file's own line endings, so an edit never mixes two.
+    replacement = request.new
+    if found != request.old and "\r\n" in found:
+        replacement = request.new.replace("\r\n", "\n").replace("\n", "\r\n")
+    after = before.replace(found, replacement, 1)
     backup = _backup(request.path, before)
     _write(request.path, after)
     # Read it back: the diff is of the file, not of the string we meant to write.
@@ -276,11 +297,15 @@ def apply_many(requests: Sequence[EditRequest]) -> Edit:
     for request in requests:
         if request.path != path:
             raise EditRefused("one change, one file")
-        if request.old not in working:
+        found, count = _found(working, request.old)
+        if count == 0:
             raise EditRefused(f"{request.old.strip()[:40]!r} is not in the file any more")
-        if working.count(request.old) > 1:
-            raise EditRefused(f"{request.old.strip()[:40]!r} appears {working.count(request.old)} times")
-        working = working.replace(request.old, request.new, 1)
+        if count > 1:
+            raise EditRefused(f"{request.old.strip()[:40]!r} appears {count} times")
+        replacement = request.new
+        if found != request.old and "\r\n" in found:
+            replacement = request.new.replace("\r\n", "\n").replace("\n", "\r\n")
+        working = working.replace(found, replacement, 1)
     if working == before:
         raise EditRefused("the change left the file exactly as it was")
     backup = _backup(path, before)
