@@ -298,8 +298,8 @@ def _acl_trusted(name: str) -> bool:
 def _windows_safe_owner(path: Path) -> bool:
     try:
         return _acl_trusted(str(path))
-    except OSError:
-        return False  # a question we could not answer is a no
+    except Exception:  # noqa: BLE001 - a question we could not answer is a no
+        return False
 
 
 def _safe_owner(path: Path) -> bool:
