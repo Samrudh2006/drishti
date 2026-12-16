@@ -45,7 +45,20 @@ ALLOWED = (
     "protocol/freefall-protocol.v1.json",  # the upstream protocol document's name
 )
 
-CHECKED_SUFFIXES = (".py", ".md", ".toml", ".bat", ".yml", ".yaml", ".spec", ".json", ".html", ".css", ".js")
+CHECKED_SUFFIXES = (
+    ".py",
+    ".md",
+    ".toml",
+    ".bat",
+    ".yml",
+    ".yaml",
+    ".spec",
+    ".json",
+    ".html",
+    ".css",
+    ".js",
+    ".svg",  # a diagram is read by people too, and one carried the name
+)
 
 
 def shipped_files() -> list[Path]:

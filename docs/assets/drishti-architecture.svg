@@ -32,7 +32,7 @@
 <text x="382.0" y="330" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">audio and action never block</text>
 <rect x="360.0" y="372" width="11" height="11" rx="2.5" fill="#1f2328"/>
 <text x="382.0" y="384" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#1f2328">Brain</text>
-<text x="382.0" y="404" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">freefall hub, session, task store (MIT)</text>
+<text x="382.0" y="404" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">Drishti hub, session, task store (MIT)</text>
 <rect x="360.0" y="446" width="11" height="11" rx="2.5" fill="#1f2328"/>
 <text x="382.0" y="458" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#1f2328">Model choice</text>
 <text x="382.0" y="478" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">free models first, no paid fallback</text>
