@@ -96,3 +96,32 @@ def test_stop_ends_both_threads() -> None:
     lanes.stop()
     assert lanes._running is False
     assert all(not thread.is_alive() for thread in lanes._threads)
+
+
+def test_the_action_lane_rolls_over_and_carries_the_queue() -> None:
+    from drishti.live import RolloverPolicy
+
+    goals: list[str] = []
+
+    def runner(goal: str) -> dict[str, object]:
+        goals.append(goal)
+        return {"ok": True, "summary": goal}
+
+    session = make_session(runner)
+    session.policy = RolloverPolicy(max_utterances=1, max_seconds=3600)
+    lanes = Lanes(session)
+    lanes.start()
+    try:
+        lanes.submit("open chrome")
+        deadline = time.monotonic() + 3.0
+        while lanes.stats.actions_run < 1 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        lanes.submit("open chrome")
+        deadline = time.monotonic() + 3.0
+        while lanes.stats.actions_run < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert lanes.stats.rollovers >= 1
+        assert session.stats.rollovers >= 1
+        assert len(goals) >= 2
+    finally:
+        lanes.stop()

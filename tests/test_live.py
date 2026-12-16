@@ -232,7 +232,9 @@ def test_a_long_session_asks_to_be_replaced() -> None:
     live.policy = RolloverPolicy(max_utterances=2, max_seconds=3600)
     live._clock = lambda: now[0]
     assert live.needs_rollover() is False
-    live.stats.utterances = 2
+    live.stats.utterances = 2  # a lifetime count; the policy counts since the last rollover
+    assert live.needs_rollover() is False
+    live._utterances_since = 2
     assert live.needs_rollover() is True
 
 

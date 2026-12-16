@@ -378,8 +378,9 @@ def test_the_preview_is_written_and_is_the_widgets_own_rendering(tmp_path: Any) 
 
 def test_the_preview_shows_every_state() -> None:
     captions = [caption for caption, _, _ in preview.state_models()]
-    assert len(captions) == 6
-    assert captions[0].startswith("1") and captions[-1].startswith("6")
+    assert len(captions) == 7
+    assert captions[0].startswith("1") and captions[-1].startswith("7")
+    assert any("camera" in caption.lower() for caption in captions)
 
 
 # --- the brand palette --------------------------------------------------------

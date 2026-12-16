@@ -46,6 +46,7 @@ class Skill:
     body: str
     path: Path
     scripts: tuple[Path, ...] = ()
+    needs: tuple[str, ...] = ()
 
     def matches(self, request: str) -> int:
         """Score the request against the trigger phrases.
@@ -134,7 +135,9 @@ def load_skill(path: Path) -> Skill:
         raise SkillError(f"{doc}: needs at least one step")
     steps = tuple(str(step).strip() for step in steps_raw if str(step).strip())
     scripts = tuple(sorted(p for p in path.iterdir() if p.is_file() and p.name != "SKILL.md"))
-    return Skill(name=name, when=when, steps=steps, body=body, path=path, scripts=scripts)
+    needs_raw = data.get("needs") or ""
+    needs = tuple(part.strip() for part in str(needs_raw).split(",") if part.strip())
+    return Skill(name=name, when=when, steps=steps, body=body, path=path, scripts=scripts, needs=needs)
 
 
 def load_skills(root: Path) -> list[Skill]:

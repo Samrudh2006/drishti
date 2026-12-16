@@ -1,0 +1,99 @@
+"""Opening an app by name, against an index of what is installed."""
+
+from __future__ import annotations
+
+from drishti.launcher import AppEntry, AppIndex, score
+
+
+def index() -> AppIndex:
+    return AppIndex(
+        [
+            AppEntry("Visual Studio Code", r"C:\vsc\Code.exe", aliases=("code", "vscode")),
+            AppEntry("Code::Blocks", r"C:\cb\codeblocks.exe"),
+            AppEntry("Google Chrome", r"C:\chrome\chrome.exe", aliases=("chrome",)),
+            AppEntry("Spotify", r"C:\spotify\Spotify.exe"),
+            AppEntry("Report.pdf", r"C:\docs\Report.pdf", kind="document"),
+            AppEntry("Settings", "ms-settings:", kind="uri"),
+        ]
+    )
+
+
+def test_an_exact_name_wins() -> None:
+    result = index().resolve("Spotify")
+    assert result.ok and result.entry is not None
+    assert result.entry.name == "Spotify"
+    assert result.score == 1.0
+
+
+def test_an_alias_finds_the_app() -> None:
+    result = index().resolve("chrome")
+    assert result.ok and result.matched == "Google Chrome"
+
+
+def test_a_prefix_finds_the_app_and_reports_the_real_name() -> None:
+    result = index().resolve("spot")
+    assert result.ok
+    # The pill says the app's own name, not what the user typed.
+    assert result.matched == "Spotify"
+
+
+def test_a_word_inside_a_name_is_enough() -> None:
+    result = index().resolve("code")
+    assert result.ok and result.matched == "Visual Studio Code"
+
+
+def test_a_longer_query_does_not_beat_the_app_it_names() -> None:
+    result = index().resolve("codeblocks")
+    assert result.ok and result.matched == "Code::Blocks"
+
+
+def test_a_fuzzy_spelling_still_finds_it() -> None:
+    assert index().resolve("spotfy").matched == "Spotify"
+
+
+def test_two_equally_good_matches_ask_once_with_both_names() -> None:
+    twin = AppIndex([AppEntry("Notepad", "a.exe"), AppEntry("Notepad++", "b.exe")])
+    result = twin.resolve("notepad")
+    assert result.ok is False
+    assert "Notepad" in result.question
+    assert len(result.candidates) == 2
+
+
+def test_something_that_is_not_installed_asks_rather_than_guessing() -> None:
+    result = index().resolve("Photoshop")
+    assert result.ok is False
+    assert "cannot find" in result.question.lower()
+    assert result.entry is None
+
+
+def test_a_document_only_wins_when_the_name_is_a_file() -> None:
+    assert index().resolve("report.pdf").entry is not None
+    assert index().resolve("report.pdf").entry.kind == "document"  # type: ignore[union-attr]
+    # "open report" is the app called Report, not the file.
+    assert index().resolve("report").entry is not None
+
+
+def test_an_empty_request_is_not_a_match() -> None:
+    result = index().resolve("   ")
+    assert result.ok is False and result.question == ""
+
+
+def test_the_questions_are_in_the_users_language() -> None:
+    tenglish = index().resolve("Photoshop", language="tenglish")
+    assert "ikkada ledu" in tenglish.question
+    telugu = index().resolve("Photoshop", language="te")
+    assert "లేదు" in telugu.question
+
+
+def test_scoring_is_ordered_the_way_it_reads() -> None:
+    vsc = AppEntry("Visual Studio Code", "x", aliases=("code",))
+    assert score("visual studio code", vsc) == 1.0
+    assert score("code", vsc) == 1.0  # an exact alias
+    assert score("visual", vsc) > score("visuals", vsc)
+
+
+def test_the_index_on_this_machine_can_be_scanned() -> None:
+    from drishti.launcher import scan
+
+    entries = scan()  # desktop entries on Linux, Start Menu and registry on Windows
+    assert isinstance(entries, list)

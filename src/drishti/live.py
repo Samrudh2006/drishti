@@ -73,6 +73,7 @@ class LiveSession:
         self._transcriber_factory = transcriber_factory
         self.policy = policy or RolloverPolicy()
         self.started_at = self._clock()
+        self._utterances_since = 0
         self.stats = LiveStats()
         self.last_intent: Intent | None = None
         # Every utterance, with what the gate decided and why. When he tests in
@@ -191,6 +192,7 @@ class LiveSession:
             self.paint()
             return []
         self.stats.utterances += 1
+        self._utterances_since += 1
         self.pill.plan(goals)
         self.paint()
         results: list[dict[str, Any]] = []
@@ -218,7 +220,7 @@ class LiveSession:
 
     def needs_rollover(self) -> bool:
         """True when this session has run long enough to be worth replacing."""
-        if self.stats.utterances >= self.policy.max_utterances:
+        if self._utterances_since >= self.policy.max_utterances:
             return True
         return (self._clock() - self.started_at) >= self.policy.max_seconds
 
@@ -236,6 +238,7 @@ class LiveSession:
         if carried:
             self.pill.plan(carried)
         self.started_at = self._clock()
+        self._utterances_since = 0
         self._held = False
         self._stopped = False
         self.stats.rollovers += 1

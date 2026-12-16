@@ -162,3 +162,27 @@ What each element type does, measured on Chrome 159:
 `tests/test_focus_x11.py` asserts the first two rows of the first table: a DOM
 click leaves the focus exactly where it was, and a mouse click moves it, so the
 measurement is known to be sensitive rather than merely quiet.
+
+## Coverage: what "it can drive anything" actually means
+
+The honest answer to "can it open everything" is a table of tiers. Each tier is a
+different way of finding a target, and the tier decides how reliable the action is.
+
+| Tier | What it covers | How it finds the target | Reliability |
+|---|---|---|---|
+| Media | whatever is playing, any app | Windows media keys, SMTC for what is playing | high - no window, no focus, no pixels |
+| Direct builders | documents, decks, sheets, code, images, video | our own writers (python-docx, python-pptx, openpyxl, Pillow, ffmpeg) | high - the file is the result |
+| App launcher | anything installed | Start Menu entries, App Paths registry, install roots | high - and it says which app it matched |
+| Browser | pages in Chromium | DOM selectors, clicks through the page's own API | high - exact element, no focus change |
+| Native apps | desktop apps with a UI Automation tree | UIA role and name | good - fails on canvas-only apps |
+| Canvas and games | anything that publishes no tree | pixels, through the vision model | low - a wrong transcript becomes a wrong click |
+| Never | anything that needs elevation, or a secure desktop | - | refused, with the reason |
+
+Two consequences worth stating plainly:
+
+- "Open everything" is true in the sense that matters: every installed app can be
+  launched by name, and every document, deck, sheet and script can be produced
+  without touching a screen.
+- It is not true that everything can be *driven*. A game or a canvas app gets the
+  pixel tier, and the pixel tier is the one that can be wrong. Saying so is better
+  than letting someone expect it to play a game.

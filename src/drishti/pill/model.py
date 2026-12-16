@@ -66,6 +66,7 @@ class PillModel:
     full_scale: float = 0.25
     _last_level: float = 0.0
     cursor: tuple[float, float] = (0.0, 0.0)
+    camera: bool = False
     _phase_started: float = 0.0
     _blink_at: float | None = None
 
@@ -136,6 +137,11 @@ class PillModel:
     def failed(self, reason: str = "") -> PillModel:
         self._enter("error")
         self.reason = clean_transcript(reason, 60)
+        return self
+
+    def set_camera(self, on: bool) -> PillModel:
+        """The camera is on: the pill says so, for as long as it is true."""
+        self.camera = bool(on)
         return self
 
     def set_muted(self, muted: bool) -> PillModel:

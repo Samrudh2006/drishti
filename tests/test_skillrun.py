@@ -215,3 +215,68 @@ def test_a_skill_that_is_not_a_browser_task_runs_plainly(tmp_path: Path) -> None
     make_skill(tmp_path)
     outcome = run_skill("weather", root=tmp_path, resolve=lambda s, v: True, execute=lambda s, v: None)
     assert outcome.ok is True
+
+
+# --- skills that need the camera ---------------------------------------------
+
+
+def test_the_camera_skills_exist_and_say_they_need_the_camera() -> None:
+    from drishti.skills import load_skills
+
+    skills = {skill.name: skill for skill in load_skills(Path("skills"))}
+    assert "read-a-label" in skills and "read-a-form" in skills
+    assert "camera" in skills["read-a-label"].needs
+    assert "camera" in skills["read-a-form"].needs
+
+
+def test_a_camera_skill_asks_once_and_does_not_open_the_lens() -> None:
+    from drishti.vision import Camera
+
+    class Device:
+        opened = 0
+
+        def open(self, device: str = "") -> None:
+            Device.opened += 1
+
+        def grab(self, max_edge: int):  # pragma: no cover - not reached
+            raise AssertionError("no frame should be grabbed")
+
+        def close(self) -> None:
+            pass
+
+    camera = Camera(backend=Device())
+    outcome = run_skill("read this label", root=Path("skills"), camera=camera, language="tenglish")
+    assert outcome.matched and outcome.ok is False
+    assert outcome.reason == "the camera is off"
+    assert "Camera off" in outcome.question
+    assert camera.is_on() is False
+
+
+def test_a_camera_skill_runs_once_the_user_says_yes() -> None:
+    from drishti.vision import Camera
+
+    class Device:
+        def open(self, device: str = "") -> None:
+            pass
+
+        def grab(self, max_edge: int):  # pragma: no cover
+            raise AssertionError("not reached")
+
+        def close(self) -> None:
+            pass
+
+    camera = Camera(backend=Device())
+    outcome = run_skill(
+        "read this label", root=Path("skills"), camera=camera, language="en", camera_approved=True
+    )
+    # It opened the lens, and then found no recording to replay: both are true.
+    assert camera.is_on() is True
+    assert outcome.matched is True
+    assert outcome.recorded is False
+
+
+def test_a_camera_skill_without_a_camera_says_so_and_still_asks() -> None:
+    outcome = run_skill("read this receipt", root=Path("skills"), language="te")
+    assert outcome.ok is False
+    assert outcome.question
+    assert "కెమెరా" in outcome.question

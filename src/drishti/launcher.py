@@ -1,0 +1,261 @@
+"""Opening an app by name, against what is actually installed.
+
+"It can open everything" is only true if the agent knows what is installed. A
+hardcoded list is a list of the apps we thought of; this resolves against an index
+built from the machine itself - Start Menu entries, the App Paths registry key, and
+the per-user install roots on Windows - and returns the name it matched, so the
+pill can say "opening Visual Studio Code" instead of "opening Code" and being
+wrong.
+
+When two apps are equally good matches it asks once, with both names, rather than
+picking. A wrong launch is cheap to notice and annoying to explain.
+"""
+
+from __future__ import annotations
+
+import difflib
+import os
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+MATCH_FLOOR = 0.55
+AMBIGUITY = 0.06
+
+
+@dataclass(frozen=True)
+class AppEntry:
+    """One thing that can be opened."""
+
+    name: str
+    target: str
+    kind: str = "app"  # app | document | uri
+    source: str = ""
+    aliases: tuple[str, ...] = ()
+
+    def names(self) -> tuple[str, ...]:
+        return (self.name, *self.aliases)
+
+
+@dataclass
+class LaunchResult:
+    ok: bool
+    entry: AppEntry | None = None
+    matched: str = ""
+    score: float = 0.0
+    question: str = ""
+    candidates: tuple[AppEntry, ...] = ()
+
+    def summary(self) -> str:
+        if self.ok and self.entry is not None:
+            return f"opening {self.matched}"
+        if self.question:
+            return self.question
+        return "no app matched"
+
+
+def _clean(text: str) -> str:
+    lowered = text.strip().lower()
+    lowered = re.sub(r"\.(exe|lnk|appref-ms|url)$", "", lowered)
+    return re.sub(r"[^a-z0-9 ]+", " ", lowered).strip()
+
+
+def _words(text: str) -> list[str]:
+    return [word for word in _clean(text).split() if word]
+
+
+def score(query: str, entry: AppEntry) -> float:
+    """How well this entry answers the query, 0..1."""
+    wanted = _clean(query)
+    if not wanted:
+        return 0.0
+    best = 0.0
+    for name in entry.names():
+        candidate = _clean(name)
+        if not candidate:
+            continue
+        if candidate == wanted:
+            best = max(best, 1.0)
+            continue
+        if candidate.startswith(wanted):
+            best = max(best, 0.9)
+            continue
+        if wanted.startswith(candidate):
+            # "codeblocks" is not "code": a query longer than the name is weaker
+            # evidence than a query that is a prefix of it.
+            best = max(best, 0.65)
+            continue
+        words = candidate.split()
+        if wanted in words:
+            # "code" inside "visual studio code": the word the user means.
+            best = max(best, 0.85)
+            continue
+        if any(word.startswith(wanted) for word in words):
+            best = max(best, 0.8)
+            continue
+        if wanted in candidate:
+            best = max(best, 0.7)
+            continue
+        ratio = difflib.SequenceMatcher(None, wanted, candidate).ratio()
+        if ratio >= 0.75:
+            best = max(best, ratio * 0.8)
+    return round(best, 3)
+
+
+@dataclass
+class AppIndex:
+    """The apps this machine has, and how to find one by name."""
+
+    entries: list[AppEntry] = field(default_factory=list)
+
+    def add(self, entry: AppEntry) -> None:
+        self.entries.append(entry)
+
+    def __len__(self) -> int:
+        return len(self.entries)
+
+    def ranked(self, query: str) -> list[tuple[float, AppEntry]]:
+        scored = [(score(query, entry), entry) for entry in self.entries]
+        scored = [pair for pair in scored if pair[0] >= MATCH_FLOOR]
+        scored.sort(key=lambda pair: (-pair[0], pair[1].name))
+        return scored
+
+    def resolve(self, query: str, *, language: str = "en") -> LaunchResult:
+        """The best app for this name, or one question when two are equally good."""
+        cleaned = _clean(query)
+        if not cleaned:
+            return LaunchResult(ok=False)
+        ranked = self.ranked(query)
+        if not ranked:
+            return LaunchResult(ok=False, question=_ask_unknown(query, language))
+        # A document only wins when the query looks like a file: "open report.pdf"
+        # is the file, "open report" is the app called Report.
+        looks_like_file = bool(re.search(r"\.[a-z0-9]{1,5}$", query.strip().lower()))
+        if not looks_like_file:
+            apps = [pair for pair in ranked if pair[1].kind == "app"]
+            if apps:
+                ranked = apps
+        top_score, top = ranked[0]
+        near = [pair for pair in ranked if top_score - pair[0] <= AMBIGUITY]
+        if len(near) > 1:
+            names = ", ".join(entry.name for _, entry in near[:2])
+            return LaunchResult(
+                ok=False,
+                question=_ask_which(names, language),
+                candidates=tuple(entry for _, entry in near[:2]),
+                score=top_score,
+            )
+        return LaunchResult(ok=True, entry=top, matched=top.name, score=top_score)
+
+
+_ASK_WHICH = {
+    "en": "Which one: {names}?",
+    "tenglish": "Edu kavali: {names}?",
+    "te": "ఏది కావాలి: {names}?",
+    "hi": "कौन सा: {names}?",
+}
+_ASK_UNKNOWN = {
+    "en": "I cannot find an app called {name} on this machine. What is it called?",
+    "tenglish": "{name} ani app ikkada ledu. Daani peru enti?",
+    "te": "{name} అనే యాప్ ఇక్కడ లేదు. దాని పేరు ఏమిటి?",
+    "hi": "{name} नाम का ऐप नहीं मिला। उसका नाम क्या है?",
+}
+
+
+def _ask_which(names: str, language: str) -> str:
+    return _ASK_WHICH.get(language, _ASK_WHICH["en"]).format(names=names)
+
+
+def _ask_unknown(name: str, language: str) -> str:
+    return _ASK_UNKNOWN.get(language, _ASK_UNKNOWN["en"]).format(name=name)
+
+
+# -- the real machine --------------------------------------------------------
+
+_WINDOWS_ROOTS = (
+    r"C:\Program Files",
+    r"C:\Program Files (x86)",
+    r"%LOCALAPPDATA%\Programs",
+    r"%APPDATA%\Microsoft\Windows\Start Menu\Programs",
+    r"%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs",
+)
+
+
+def scan_windows() -> list[AppEntry]:  # pragma: no cover - needs Windows
+    """Everything installed that can be opened: shortcuts, App Paths, install roots.
+
+    Unexecuted on the build box: this is the Windows half.
+    """
+    entries: list[AppEntry] = []
+    if sys.platform != "win32":
+        return entries
+    for root in _WINDOWS_ROOTS:
+        folder = Path(os.path.expandvars(root))
+        if not folder.is_dir():
+            continue
+        for pattern in ("*.lnk", "*.exe", "*.url", "*.appref-ms"):
+            for path in folder.rglob(pattern):
+                entries.append(AppEntry(name=path.stem, target=str(path), source="start-menu"))
+    try:
+        import winreg
+
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            key_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
+            try:
+                with winreg.OpenKey(hive, key_path) as key:
+                    index = 0
+                    while True:
+                        try:
+                            sub_name = winreg.EnumKey(key, index)
+                        except OSError:
+                            break
+                        index += 1
+                        try:
+                            with winreg.OpenKey(key, sub_name) as sub:
+                                target = str(winreg.QueryValue(sub, None) or "")
+                        except OSError:
+                            continue
+                        if target:
+                            entries.append(
+                                AppEntry(
+                                    name=Path(sub_name).stem,
+                                    target=target,
+                                    source="app-paths",
+                                    aliases=(sub_name,),
+                                )
+                            )
+            except OSError:
+                continue
+    except Exception:
+        pass
+    return _dedupe(entries)
+
+
+def _dedupe(entries: list[AppEntry]) -> list[AppEntry]:
+    """One entry per name, preferring the shortest target (the launcher, not a helper)."""
+    best: dict[str, AppEntry] = {}
+    for entry in entries:
+        key = _clean(entry.name)
+        current = best.get(key)
+        if current is None or len(entry.target) < len(current.target):
+            best[key] = entry
+    return sorted(best.values(), key=lambda entry: entry.name.lower())
+
+
+def scan() -> list[AppEntry]:
+    """The apps on this machine, on whatever machine this is."""
+    if sys.platform == "win32":
+        return scan_windows()
+    entries: list[AppEntry] = []
+    for folder in ("/usr/share/applications", "/usr/local/share/applications", str(Path.home() / ".local/share/applications")):
+        base = Path(folder)
+        if not base.is_dir():
+            continue
+        for path in base.glob("*.desktop"):
+            entries.append(AppEntry(name=path.stem, target=str(path), source="desktop-entry"))
+    return _dedupe(entries)
+
+
+def index() -> AppIndex:
+    return AppIndex(scan())

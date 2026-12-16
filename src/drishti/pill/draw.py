@@ -129,6 +129,18 @@ def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, le
         )
 
 
+def _draw_camera(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float) -> None:
+    """A small camera mark: a body with a lens, drawn from shapes."""
+    size = theme.camera_size * theme.scale
+    body = (cx - size / 2, cy - size * 0.32, cx + size / 2, cy + size * 0.32)
+    draw.rounded_rectangle(body, radius=size * 0.18, outline=theme.camera_colour, width=max(1, int(2 * theme.scale)))
+    # the lens
+    radius = size * 0.20
+    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=theme.camera_colour)
+    # the little viewfinder bump
+    draw.rectangle((cx - size * 0.12, body[1] - size * 0.16, cx + size * 0.12, body[1]), fill=theme.camera_colour)
+
+
 def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float) -> None:
     size = theme.stop_size * theme.scale
     box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
@@ -261,6 +273,11 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
                 anchor="lm",
             )
 
+    if model.camera:
+        # The indicator sits at the far right in every state the camera can be on
+        # in, because a lens that is open has to be visible wherever the pill is.
+        camera_y = 22 * scale if model.phase == "plan" else mid_y
+        _draw_camera(draw, theme, width - pad - (theme.camera_size * scale) / 2, camera_y)
     if model.shows_stop():
         _draw_stop(draw, theme, width - pad - (theme.stop_size * scale) / 2, theme.px_height / 2)
     return image

@@ -37,6 +37,7 @@ class SkillOutcome:
     asked: list[str] = field(default_factory=list)
     reason: str = ""
     fallback_steps: list[str] = field(default_factory=list)
+    question: str = ""
 
     def summary(self) -> str:
         if not self.matched:
@@ -56,6 +57,9 @@ def run_skill(
     execute: Execute | None = None,
     ask: Ask | None = None,
     skills: list[Skill] | None = None,
+    camera: Any = None,
+    language: str = "en",
+    camera_approved: bool = False,
 ) -> SkillOutcome:
     """Match the request, then replay the skill's recording if it has one."""
     folder = Path(root)
@@ -63,6 +67,28 @@ def run_skill(
     found = match(request, catalogue)
     if found is None:
         return SkillOutcome(ok=False, matched=False, reason="no skill matched")
+    if "camera" in found.needs:
+        # A skill that needs the lens asks first, in the user's language. It never
+        # opens it on its own, whatever the skill says it does.
+        from .vision import Camera, use_camera
+
+        if camera is None:
+            return SkillOutcome(
+                ok=False,
+                matched=True,
+                skill=found.name,
+                reason="this skill needs the camera and no camera is available here",
+                question=use_camera(Camera(), reason=found.name, language=language).question,
+            )
+        granted = use_camera(camera, reason=found.name, language=language, approved=camera_approved)
+        if not granted.ok:
+            return SkillOutcome(
+                ok=False,
+                matched=True,
+                skill=found.name,
+                reason="the camera is off",
+                question=granted.question,
+            )
     recording = Recording.load(found.path)
     if recording is None:
         return SkillOutcome(

@@ -19,7 +19,7 @@ from .palette import CREAM, INK, MARIGOLD, SHADOW, rgba
 from .model import PillModel
 from .theme import PillTheme
 
-CANVAS = (1500, 1560)
+CANVAS = (1500, 1700)
 # The desktop behind the pills: ink over black, so the gradient is still brand.
 BACKGROUND_TOP = rgba(INK, 255)
 BACKGROUND_BOTTOM = rgba(INK, 120)
@@ -67,13 +67,15 @@ def state_models() -> list[tuple[str, PillModel, str]]:
     plan.step_done(0)
     stopped = PillModel().stopped("you stopped it")
     muted = PillModel(muted=True)
+    camera = PillModel().set_camera(True)
     return [
         ("1  On hold", hold, "the prompt, and the microphone mark"),
         ("2  Muted", muted, "the mark is crossed out, and no waveform"),
         ("3  Listening", listening, "the waveform is the real microphone level"),
         ("4  Heard", heard, "what it heard, before it acts"),
         ("5  Plan", plan, "the steps, and the stop control"),
-        ("6  Stopped", stopped, "why it stopped"),
+        ("6  Camera on", camera, "the lens is open, and the pill says so"),
+        ("7  Stopped", stopped, "why it stopped"),
     ]
 
 

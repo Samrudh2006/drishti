@@ -130,7 +130,7 @@ Check the machine and see what is loaded:
 
 ## <img src="docs/images/icons/check-circle.svg" width="20" height="20"> Status
 
-Counted in the tree at `drishti-win-20261216-990c7e76`: 442 test functions across 38 files (470 tests collected, 465 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
+Counted in the tree at `drishti-win-20261216-fc978db3`: 474 test functions across 40 files (502 tests collected, 497 passing and 5 skipped as Windows-only). The Linux CI job runs the suite on Python 3.11 and 3.12 with a coverage floor of 80, plus `ruff` and `mypy --strict` on our package. The Windows job runs the whole suite and then the tests that need a real desktop.
 
 **Proven.** Implemented, and a test that runs on every push covers it.
 
@@ -156,6 +156,8 @@ Counted in the tree at `drishti-win-20261216-990c7e76`: 442 test functions acros
 | Two lanes: audio and action on separate threads that never wait on each other | `tests/test_lanes.py` |
 | The whole loop joined with every part injected: key, listening, partials, final, confirm, split, plan, run | `tests/test_live.py` |
 | First run: every piece sorted into present, installable or manual, with the installer injected | `tests/test_firstrun.py` |
+| Camera as an explicit frame source: off unless asked for, with a reason, shown in the pill while it is on, and closed when the task ends | `tests/test_vision.py` |
+| App launcher: a name resolved against an index built from the machine, asking once when two apps match equally | `tests/test_launcher.py` |
 | Pixel to absolute mapping, key combos, UTF-16 typing units | `tests/test_geometry.py` |
 | Element vocabulary: roles, names, boxes, numbered for the model | `tests/test_structure_elements.py` |
 | UI Automation reader, against fake controls | `tests/test_structure_uia.py` |
@@ -224,7 +226,7 @@ skills/save-a-file/
   run.py        optional scripts
 ```
 
-Two ship in the tree: `daily-report` and `make-a-deck`. A step is deterministic when its selector resolves. The model is asked in exactly two places, when a value is missing and when the target cannot be found because the screen no longer matches the recording. That is what makes a skill reliable instead of a prompt.
+Four ship in the tree: `daily-report`, `make-a-deck`, `read-a-form` and `read-a-label`. A step is deterministic when its selector resolves. The model is asked in exactly two places, when a value is missing and when the target cannot be found because the screen no longer matches the recording. That is what makes a skill reliable instead of a prompt.
 
 The wire contract is `protocol/freefall-protocol.v1.json`: one WebSocket per session, one JSON envelope per text frame, media in binary frames with a 13-byte header. The brain listens on loopback only unless you opt into a remote brain.
 

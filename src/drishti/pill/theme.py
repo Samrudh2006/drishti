@@ -61,6 +61,10 @@ class PillTheme:
     sweep_seconds: float = 1.7
     blink_seconds: float = 0.18
 
+    # The camera indicator: on screen exactly while the lens is open.
+    camera_size: int = 20
+    camera_colour: tuple[int, int, int, int] = MARIGOLD_RGBA
+
     # The microphone mark, drawn as shapes so there is no image asset to ship.
     icon_size: int = 22
     icon_body: tuple[int, int, int, int] = CREAM_RGBA

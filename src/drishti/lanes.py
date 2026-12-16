@@ -32,6 +32,7 @@ class LaneStats:
     actions_run: int = 0
     audio_errors: int = 0
     action_errors: int = 0
+    rollovers: int = 0
     max_audio_wait_ms: float = 0.0
 
 
@@ -125,6 +126,13 @@ class Lanes:
             if item is STOP:
                 return
             try:
+                if self.session.needs_rollover():
+                    # A fresh session that inherits the queue: the work continues,
+                    # only the recogniser and the counters start again.
+                    carried = self.session.rollover()
+                    self.stats.rollovers += 1
+                    for goal in carried:
+                        self.submit(goal)
                 self.session.act(item)
                 self.stats.actions_run += 1
             except Exception as exc:
