@@ -7,8 +7,7 @@ Fonts shipped in this folder, and the licence each one carries.
                           https://github.com/Instrument/instrument-sans
 
 Both are licensed under the SIL Open Font License, Version 1.1. The two texts
-follow, one per family, unmodified. Geist was removed from this build, so its
-licence is no longer carried here.
+follow, one per family, unmodified.
 
 ==============================================================================
 Fraunces

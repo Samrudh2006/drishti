@@ -106,7 +106,7 @@ assets/apple-touch-icon.png 180×180
 assets/icon-192.png         192×192
 assets/icon-512.png         512×512
 assets/og.png               1200×630 social card
-assets/fonts/geist-400.woff2, geist-600.woff2, OFL.txt
+assets/fonts/fraunces.woff2, instrument-sans.woff2, OFL.txt
 ```
 
 Total page weight before the recording: about 102 KB, fonts included.

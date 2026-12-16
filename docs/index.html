@@ -223,6 +223,41 @@
     </div>
   </section>
 
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute" id="icons">
+    <!-- One family: 24 grid, 1.5 stroke, round caps, currentColor, no fills. -->
+    <symbol id="i-voice" viewBox="0 0 24 24">
+      <rect x="8.5" y="2.5" width="7" height="11" rx="3.5"/>
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/>
+    </symbol>
+    <symbol id="i-draft" viewBox="0 0 24 24">
+      <path d="M5.5 2.5h7l4 4v6.5M5.5 2.5v19h5"/>
+      <path d="M12.5 2.5v4h4"/>
+      <path d="M13 17.5h8M18 14.5l3 3-3 3"/>
+      <path d="M3 4.5 21 19.5"/>
+    </symbol>
+    <symbol id="i-answer" viewBox="0 0 24 24">
+      <rect x="2.5" y="4.5" width="14" height="10" rx="2"/>
+      <path d="M9.5 18.5h5M12 14.5v4"/>
+      <path d="M8 8v2.2M8 12.4v.1"/>
+      <path d="M15.5 9.5h6M19 7l2.5 2.5L19 12"/>
+    </symbol>
+    <symbol id="i-draw" viewBox="0 0 24 24">
+      <path d="M3 20c3.5 0 3.5-5 7-5s3.5 5 7 5"/>
+      <path d="M15.5 3.5 20 8l-7.5 7.5-4.5 1 1-4.5z"/>
+      <path d="M13.5 5.5 18 10"/>
+    </symbol>
+    <symbol id="i-video" viewBox="0 0 24 24">
+      <rect x="2.5" y="5.5" width="19" height="13" rx="2"/>
+      <path d="M2.5 9.5h19M2.5 14.5h19M7 5.5v3M7 15.5v3M17 5.5v3M17 15.5v3"/>
+      <path d="M10.5 11l3.5 1.9-3.5 1.9z"/>
+    </symbol>
+    <symbol id="i-repair" viewBox="0 0 24 24">
+      <path d="M4.5 3.5 10 16l1.8-4.6 4.7-1.7z"/>
+      <path d="M13.5 14.5a6 6 0 1 0-2-9"/>
+      <path d="M11 3.5 12 6l-2.5 1"/>
+    </symbol>
+  </svg>
+
   <!-- ============ 01 what it does ============ -->
   <section class="section" id="what">
     <div class="wrap">
@@ -239,6 +274,7 @@
 
       <div class="cards">
         <article class="card" data-reveal>
+          <svg class="card__icon" aria-hidden="true"><use href="#i-voice"/></svg>
           <h3>Hands-free control</h3>
           <p class="card__get">Your hands stay off the mouse.</p>
           <p>Hold <b>Ctrl+Alt+Space</b>, say what you want, and the work happens in the window in front of you. It reads the screen as a numbered list of controls, so a word the recogniser gets wrong still finds the right button. Dry run is the default: it plans, it shows every step, it clicks nothing.</p>
@@ -267,6 +303,7 @@
         </article>
 
         <article class="card" data-reveal>
+          <svg class="card__icon" aria-hidden="true"><use href="#i-draft"/></svg>
           <h3>Drafts that never send</h3>
           <p class="card__get">Replies waiting in Drafts, and nothing sent.</p>
           <p>Point it at your inbox and it decides what actually needs an answer, then writes the reply and leaves it in Drafts. Newsletters, one-time codes and receipts are skipped. There is no send path in the code, so it cannot send one even by mistake.</p>
@@ -294,6 +331,7 @@
         </article>
 
         <article class="card" data-reveal>
+          <svg class="card__icon" aria-hidden="true"><use href="#i-answer"/></svg>
           <h3>An answer for the error</h3>
           <p class="card__get">The fix, not the stack trace.</p>
           <p>Sixteen of the errors that stop people mid-task get their meaning and the fix: a missing package, a port already in use, permission denied. Ask about anything outside that set and it says it does not know this one, instead of inventing a fix.</p>
@@ -314,6 +352,7 @@
         </article>
 
         <article class="card" data-reveal>
+          <svg class="card__icon" aria-hidden="true"><use href="#i-draw"/></svg>
           <h3>It draws while it talks</h3>
           <p class="card__get">It points at the thing it means.</p>
           <p>Circle this. Box that. Arrow from here to there, with a label on it. The ink sits on the real rectangle of the control it is talking about, in marigold, and it is excluded from its own capture, so it never reads its own drawing back and starts looping on it.</p>
@@ -335,6 +374,7 @@
         </article>
 
         <article class="card" data-reveal>
+          <svg class="card__icon" aria-hidden="true"><use href="#i-video"/></svg>
           <h3>A video editor you talk to</h3>
           <p class="card__get">An edit in a sentence, no timeline.</p>
           <p>Cut, trim, join, caption, straighten to vertical, export. ffmpeg does the work, so no timeline opens and the pointer stays where you left it. The tests run ffmpeg for real and probe the file it produces, rather than mocking it.</p>
@@ -357,6 +397,7 @@
         </article>
 
         <article class="card" data-reveal>
+          <svg class="card__icon" aria-hidden="true"><use href="#i-repair"/></svg>
           <h3>It repairs its own misses</h3>
           <p class="card__get">A miss that fixes itself, and remembers.</p>
           <p>When one route fails it tries the next, checks the result and tells you which one worked. If it typed into the wrong window it deletes what it wrote and types it again in the right one. A journal keeps which route failed and which worked, so the next attempt goes straight there.</p>
@@ -465,14 +506,14 @@
 
       <figure class="scene">
         <div class="scene__stage">
-          <div class="scene__screen" aria-hidden="true"></div>
-          <div class="scene__scrim" aria-hidden="true"></div>
-          <div class="scene__pillwrap">
-            <img class="scene__pill" src="assets/pill-plan.png" width="1260" height="366" loading="lazy" decoding="async"
-                 alt="The pill mid-plan: the line Running your plan, the first step ticked, the second marked as running, and a stop control on the right.">
-          </div>
-          <p class="scene__callout"><b>Mid-plan.</b> The step that is running is marked, and the stop control sits inside the pill, so stopping is never a menu away.</p>
-        </div>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/scene-stage-dark.png">
+            <img class="scene__stageart" src="assets/scene-stage-light.png" width="1086" height="427" loading="lazy" decoding="async"
+                 alt="The pill mid-plan over a blurred screen: the line Running your plan, the first step ticked, the second marked as running, and a stop control on the right.">
+          </picture>
+
+
+        <p class="scene__callout"><b>Mid-plan.</b> The step that is running is marked, and the stop control sits inside the pill, so stopping is never a menu away.</p>        </div>
 
         <div class="scene__moments">
           <div class="scene__moment">
@@ -557,7 +598,7 @@
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Our own client is not the default</dt>
-          <dd>Today the vendored freefall client is what installs. Ours is being built beside it, piece by piece, and takes over when it has run the same three tasks on the same machine.</dd>
+          <dd>Today the vendored client is what installs. Ours is being built beside it, piece by piece, and takes over when it has run the same three tasks on the same machine.</dd>
         </div>
       </dl>
 
@@ -574,7 +615,12 @@
     <div class="wrap built__in">
       <div class="sechead sechead--onfield">
         <h2 id="built-h">All of it is readable, and all of it is MIT.</h2>
-        <p class="sechead__lede">Drishti is a layer on the freefall engine, and both live in one repository: the engine vendored whole at a single pinned commit, the layer that reads the screen and drives the pill in <code>src/drishti</code>. There is no closed half.</p>
+        <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both live in one repository: the engine vendored whole at a single pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. There is no closed half.</p>
+      </div>
+
+      <div class="credits">
+        <p><b>What we built.</b> Everything in <code>src/drishti</code>: reading the screen and naming its controls, the pill, the plan, the speech backends, the Windows reader.</p>
+        <p><b>What we did not build.</b> The engine underneath, vendored unmodified under its own MIT licence at one pinned commit. Both licences are MIT, and <code>NOTICE</code> records what came from where.</p>
       </div>
 
       <div class="repo">
@@ -592,7 +638,7 @@
               <span class="when-public">Public</span>
             </span>
             <a class="repo__open when-public" href="https://github.com/Samrudh2006/drishti">Open the repository <span aria-hidden="true">&#8599;</span></a>
-            <a class="repo__open when-private" href="https://github.com/walidboulanouar/freefall/releases/tag/v0.2.0">Get the Windows client <span aria-hidden="true">&#8599;</span></a>
+            <span class="repo__open when-private">What it runs on</span>
           </div>
 
           <p class="repo__desc">A voice and screen agent for Windows, Telugu first. You talk, it looks, it does.</p>
@@ -600,6 +646,8 @@
           <ul class="repo__topics">
             <li>voice</li><li>screen-agent</li><li>windows</li><li>telugu</li><li>ui-automation</li><li>python</li><li>mit</li>
           </ul>
+
+          <p class="repo__credits"><b>Engine</b> vendored unmodified, MIT, at <code>027b9aa6bb</code>. <b>Ours</b> <code>src/drishti</code>.</p>
 
           <svg width="0" height="0" aria-hidden="true" style="position:absolute">
             <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.9 3.2h4.1l1.4 1.9h6.7v7.7H1.9z" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
@@ -610,7 +658,7 @@
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
               <span class="repo__path">src/</span>
-              <span class="repo__what">Ours in <code>src/drishti</code>, the engine in <code>src/freefall</code></span>
+              <span class="repo__what">Ours in <code>src/drishti</code>, the vendored engine beside it in <code>src/freefall</code></span>
             </li>
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
@@ -664,7 +712,7 @@
             <p class="repo__langnote">File bytes, the way GitHub counts them: 2,481,644 bytes of code. Prose, JSON, images and this site's own assets are not counted.</p>
           </div>
 
-          <p class="repo__note"><b>The client has not had its first run on Windows.</b> Every line above is true on Linux, where the tests run. That first run is the next thing on the roadmap, and it is the only thing that proves the application.</p>
+          <p class="repo__note"><b>There is no public download of Drishti yet.</b> The repository is private until the client has had its first run on Windows, so this card has nothing to hand you and no link off it. Every line above is true on Linux, where the tests run; that first Windows run is the next thing on the roadmap, and it is the only thing that proves the application.</p>
         </div>
       </div>
 
@@ -672,7 +720,7 @@
         <li class="opencard">
           <p class="opencard__tag">Licence</p>
           <a class="opencard__title when-public" href="https://github.com/Samrudh2006/drishti">Read the code <span aria-hidden="true">&#8599;</span></a>
-          <a class="opencard__title when-private" href="https://github.com/walidboulanouar/freefall/releases/tag/v0.2.0">Get the Windows client <span aria-hidden="true">&#8599;</span></a>
+          <span class="opencard__title when-private">Both licences, MIT</span>
           <p class="opencard__d">MIT for our layer, MIT for the engine. Both licences are in the repository, unchanged.</p>
         </li>
         <li class="opencard">
@@ -720,7 +768,7 @@
         <div class="cta__text">
           <h2>Two prerequisites, then one file.</h2>
           <p class="cta__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
-          <p class="creditline creditline--on-cta">Drishti is a layer on the <b>freefall</b> engine. freefall is MIT, vendored at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> credits the projects whose ideas are in it.</p>
+          <p class="creditline creditline--on-cta">Drishti is our layer on an engine we did not write. The engine is vendored unmodified under its own MIT licence at a pinned commit; everything in <code>src/drishti</code> is ours. Both licences are in the repository, and <code>NOTICE</code> records what came from where.</p>
         </div>
         <a class="btn btn--on-cta" href="#install-steps">Install on Windows</a>
       </div>
@@ -853,7 +901,7 @@
       <div>
         <h3 class="foot__h">Built on</h3>
         <ul>
-          <li>The engine is freefall (MIT), vendored at a pinned commit.</li>
+          <li>The engine is vendored unmodified, MIT, at a pinned commit.</li>
           <li>The layer in <code>src/drishti</code> is ours.</li>
           <li>Ideas credited: cua, Windows-Use, wr-web, localdive, UI-TARS.</li>
         </ul>

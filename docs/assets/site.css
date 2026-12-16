@@ -3,10 +3,9 @@
    Tokens first. Components use tokens only: no literal colours below the
    token block except inside the brand mark's own SVG.
 
-   Type: Fraunces for display, Instrument Sans for body and UI, both OFL and
-   both self-hosted here as one variable woff2 each. Code and the element
-   tree use the system monospace, so no third family is shipped and no font
-   request ever leaves this origin.
+   Type: two families, both OFL and self-hosted as one woff2 each, latin
+   subset: Fraunces for headings and Instrument Sans for body and UI. Code
+   and the element tree use the system monospace.
    ========================================================================== */
 
 @font-face {
@@ -32,9 +31,9 @@
    the page does not restate them: the scale below is derived from them.
    --font-wordmark and --font-telugu are carried for reference only; the
    wordmark ships as outlined paths inside the lockup SVGs, so no second
-   family is loaded. --font-body names Noto Sans for app UI; this page is set
-   in Instrument Sans and Fraunces, a deliberate, documented departure (see
-   DESIGN.md). */
+   family is loaded. --font-body names Noto Sans for app UI; this page sets
+   body copy in Instrument Sans and headings in Fraunces, which is a
+   deliberate, documented departure (see DESIGN.md). */
 
 :root {
   --ink-brand: #151b2b;
@@ -2861,26 +2860,19 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
 
 .scene__stage {
   position: relative;
-  overflow: hidden;
+  /* not clipped: a clipped, rounded stage with a background layer dropped the
+     pill render entirely at 2x. The background and the scrim carry the radius
+     instead, and the pill is a plain child. */
+  overflow: visible;
   border-radius: 12px;
-  background: #060b12;
-}
-
-.scene__screen {
-  position: absolute;
-  z-index: 0;
-  inset: -10%;
-  background-image: url("screen-frame.png");
-  background-size: cover;
-  background-position: center;
-  filter: blur(8px) brightness(0.62) saturate(0.9);
-  opacity: 0.95;
+  background: #0a0f17;
 }
 
 .scene__scrim {
   position: absolute;
   z-index: 1;
   inset: 0;
+  border-radius: inherit;
   background: radial-gradient(110% 90% at 50% 32%,
     rgba(7, 11, 17, 0.08) 0%,
     rgba(7, 11, 17, 0.7) 66%,
@@ -2904,12 +2896,10 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
 }
 
 .scene__callout {
-  position: absolute;
-  z-index: 3;
-  left: clamp(16px, 3vw, 30px);
-  right: clamp(16px, 3vw, 30px);
-  bottom: clamp(16px, 2.6vw, 24px);
-  margin: 0;
+  /* under the stage, on the panel, so it is never read against the picture */
+  position: relative;
+  margin: 22px 2px 0;
+  max-width: 62ch;
   max-width: 56ch;
   font-size: 14.5px;
   line-height: 1.6;
@@ -3096,18 +3086,17 @@ a.opencard__title:hover { border-bottom-color: var(--card-ink); }
     border-color: rgba(21, 27, 43, 0.1);
   }
 
-  .scene__stage { background: #efe9dc; }
+  .scene__stage { background-color: #efe9dc; }
 
   /* in light mode the panel is a plain pale surface: the dark pill is the
      object, and a blurred white frame behind it only washed it out */
-  .scene__screen { display: none; }
-  .scene__stage { overflow: visible; border-radius: 10px; }
+  .scene__stage { background-color: #efe9dc; }
 
   .scene__scrim {
     background: radial-gradient(110% 90% at 50% 32%,
-      rgba(255, 253, 247, 0.12) 0%,
-      rgba(255, 253, 247, 0.52) 66%,
-      rgba(255, 253, 247, 0.8) 100%);
+      rgba(255, 253, 247, 0.05) 0%,
+      rgba(255, 253, 247, 0.3) 66%,
+      rgba(255, 253, 247, 0.62) 100%);
   }
 
   .scene__callout { color: rgba(21, 27, 43, 0.8); }
@@ -3163,4 +3152,94 @@ h1, h2, h3,
 
 .repo__topics li {
   font: 500 11.5px/1 var(--sans);
+}
+
+/* ---------- credit: whose work is whose ---------- */
+
+.credits {
+  margin: clamp(26px, 3vw, 38px) 0 0;
+  display: grid;
+  gap: 6px;
+  max-width: 78ch;
+}
+
+.credits p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--on-field-muted);
+}
+
+.credits b { color: var(--on-field); font-weight: 600; }
+
+.credits a {
+  color: var(--on-field);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(233, 161, 59, 0.6);
+}
+
+.credits a:hover { border-bottom-color: var(--marigold-brand); }
+
+.credits code,
+.repo__credits code {
+  font: 400 0.9em/1 var(--mono);
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+
+.credits code { background: rgba(247, 241, 227, 0.1); }
+
+.repo__credits {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--card-body);
+}
+
+.repo__credits b { color: var(--card-ink); font-weight: 600; }
+.repo__credits a { color: var(--card-ink); text-decoration: none; border-bottom: 1px solid rgba(21, 27, 43, 0.35); }
+.repo__credits code { background: rgba(21, 27, 43, 0.07); color: var(--card-ink); }
+
+.scene__stageart { display: block; width: 100%; height: auto; }
+
+@media (prefers-color-scheme: light) {
+  .credits code { background: rgba(21, 27, 43, 0.07); }
+}
+
+/* the private-state CTA is text, not a link: nothing off this card while the
+   repository is private */
+span.repo__open {
+  border-bottom: 0;
+  color: var(--card-faint);
+  cursor: default;
+}
+
+/* ---------- the icon family ----------
+   24 grid, 1.5 stroke, round caps and joins, currentColor, no fills, no
+   containers. One geometry for every icon on the page. */
+
+.card__icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 0 0 12px;
+  color: var(--fg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.card__icon use { fill: none; }
+
+/* the proof strip's state marks, same family and weight */
+.state {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
