@@ -701,3 +701,633 @@ def test_exit_with_the_app_starts_a_watcher_thread(monkeypatch: pytest.MonkeyPat
     assert started, "the watcher is started"
     assert started[0].daemon is True
     assert started[0].name == "exit-with-app"
+
+
+# ------------------------------------------------------------ what to ping
+
+
+def test_the_ping_list_is_one_spec_per_vendor_that_has_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    import drishti.engine.provider as provider_pkg
+
+    cfg = Config()
+    monkeypatch.setattr(cfg, "api_key", lambda vendor: "k" if vendor in {"openai", "anthropic"} else None)
+    monkeypatch.setitem(provider_pkg.VENDORS, "openai", "openai")
+    specs = cli._ping_specs(cfg)
+    assert specs, "a vendor with a key contributes a spec"
+    assert all(":" in spec for spec in specs)
+    assert len(specs) == 2, "one per vendor that has a key, not one per model"
+
+
+# --------------------------------------------------------------- notes as JSON
+
+
+def notes_args(**overrides: Any) -> argparse.Namespace:
+    fields = {"config": None, "json": True, "notes_cmd": "list", "app": "", "text": ""}
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def test_notes_json_says_what_happened_and_what_is_stored(
+    cfg: Config, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from drishti.app_notes import AppNotes
+
+    store = AppNotes.in_data_dir(tmp_path)
+    assert cli._notes_json(notes_args(notes_cmd="add", app="Mail", text="hello"), cfg, store) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["error"] is None
+    assert out["app"] == "Mail"
+    assert out["apps"] == {"Mail": ["hello"]}
+    assert out["enabled"] is True
+
+
+def test_notes_json_that_removed_nothing_is_a_failure_with_a_reason(
+    cfg: Config, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from drishti.app_notes import AppNotes
+
+    store = AppNotes.in_data_dir(tmp_path)
+    assert cli._notes_json(notes_args(notes_cmd="remove", app="Mail"), cfg, store) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False
+    assert "no notes for Mail" in out["error"]
+
+
+def test_notes_json_clear_is_ok_and_still_reports_the_store(
+    cfg: Config, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from drishti.app_notes import AppNotes
+
+    store = AppNotes.in_data_dir(tmp_path)
+    store.add("Mail", "hello")
+    assert cli._notes_json(notes_args(notes_cmd="clear"), cfg, store) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["apps"] == {}
+
+
+def test_notes_json_is_ascii_whatever_the_note_says(
+    cfg: Config, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from drishti.app_notes import AppNotes
+
+    store = AppNotes.in_data_dir(tmp_path)
+    cli._notes_json(notes_args(notes_cmd="add", app="Mail", text="Grüße"), cfg, store)
+    raw = capsys.readouterr().out
+    assert "\\u" in raw and "Grüße" not in raw, "the Swift side decodes escapes; the bytes stay ASCII"
+
+
+# ------------------------------------------------------------------ several do
+
+
+class FakeScheduler:
+    def __init__(self, results: list[dict[str, Any]], *, starts: bool = True) -> None:
+        self.results = results
+        self.starts = starts
+
+    def __init_subclass__(cls) -> None:  # pragma: no cover - not used
+        super().__init_subclass__()
+
+    def run(self, instruction: str, run_one: Any, on_start: Any = None) -> list[dict[str, Any]]:
+        if self.starts and on_start is not None:
+            on_start(type("S", (), {"index": 1, "total": 1, "task": type("T", (), {"title": instruction})()})())
+        if self.results:
+            self.results[0]["task"] = instruction
+        return self.results
+
+
+def do_args(**overrides: Any) -> argparse.Namespace:
+    fields = {"instruction": "open the downloads folder", "skills": "skills", "out": "", "no_split": True}
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def test_do_runs_one_instruction_and_says_what_happened(
+    cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import drishti.scheduler as scheduler
+
+    monkeypatch.setattr(scheduler, "Scheduler", lambda store, split: FakeScheduler([{"ok": True, "summary": "done", "steps": 1, "reason": ""}]))
+    code = cli._cmd_do(do_args())
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "[1/1] open the downloads folder" in out
+    assert "  ok: open the downloads folder - done" in out
+
+
+def test_do_with_nothing_to_do_says_so_and_fails(
+    cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import drishti.scheduler as scheduler
+
+    monkeypatch.setattr(scheduler, "Scheduler", lambda store, split: FakeScheduler([]))
+    assert cli._cmd_do(do_args()) == 1
+    assert "nothing to do" in capsys.readouterr().out
+
+
+def test_do_reports_a_failed_instruction_as_a_failure(
+    cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import drishti.scheduler as scheduler
+
+    failed = [{"ok": False, "summary": "the window never opened", "steps": 0, "reason": "no window"}]
+    monkeypatch.setattr(scheduler, "Scheduler", lambda store, split: FakeScheduler(failed))
+    assert cli._cmd_do(do_args()) == 1
+    assert "failed: open the downloads folder" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ the browser
+
+
+class FakePage:
+    def __init__(self) -> None:
+        self.navigated: list[str] = []
+        self.closed = False
+
+    def navigate(self, url: str) -> None:
+        self.navigated.append(url)
+
+    def elements(self) -> list[Any]:
+        return []
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeChrome:
+    def __init__(self) -> None:
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def browser_args(**overrides: Any) -> argparse.Namespace:
+    fields = {"url": "", "headed": False, "max_lines": 40, "action": "", "keep_open": False}
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def test_the_browser_command_needs_a_url(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli._cmd_browser(browser_args()) == 2
+    assert "give --url" in capsys.readouterr().out
+
+
+def test_a_machine_with_no_browser_says_so(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    import drishti.browser.cdp as cdp
+
+    def refuse(*a: Any, **k: Any) -> Any:
+        raise cdp.BrowserUnavailable("no Chromium found")
+
+    monkeypatch.setattr(cdp, "open_page", refuse)
+    assert cli._cmd_browser(browser_args(url="https://example.com")) == 1
+    assert "no browser to drive: no Chromium found" in capsys.readouterr().out
+
+
+def test_a_page_is_rendered_and_an_action_says_what_it_did(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import drishti.browser.act as act
+    import drishti.browser.cdp as cdp
+    import drishti.structure.elements as elements
+
+    page, chrome = FakePage(), FakeChrome()
+    monkeypatch.setattr(cdp, "open_page", lambda url, headless=True: (chrome, page))
+
+    class Snapshot:
+        def __init__(self, els: Any, source: str = "") -> None:
+            self.token = "tok"
+
+        def render(self, max_lines: int = 0) -> str:
+            return "the page as elements"
+
+    monkeypatch.setattr(elements, "Snapshot", Snapshot)
+    monkeypatch.setattr(elements, "parse_action", lambda text: {"verb": "click"})
+    monkeypatch.setattr(
+        act, "execute", lambda page, snapshot, action, token=None: {"did": "click", "selector": "#go", "name": "Go", "mode": "cdp"}
+    )
+    assert cli._cmd_browser(browser_args(url="https://example.com", action="click Go")) == 0
+    out = capsys.readouterr().out
+    assert "the page as elements" in out
+    assert "did click on #go (Go) via cdp" in out
+    assert page.navigated == ["https://example.com"]
+    assert page.closed and chrome.closed, "the page and the browser are always closed"
+
+
+def test_a_page_that_cannot_be_read_is_a_line_and_still_closes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import drishti.browser.cdp as cdp
+    import drishti.structure.elements as elements
+
+    page, chrome = FakePage(), FakeChrome()
+    monkeypatch.setattr(cdp, "open_page", lambda url, headless=True: (chrome, page))
+
+    class Snapshot:
+        def __init__(self, els: Any, source: str = "") -> None:
+            raise cdp.CdpError("the page went away")
+
+    monkeypatch.setattr(elements, "Snapshot", Snapshot)
+    assert cli._cmd_browser(browser_args(url="https://example.com")) == 1
+    assert "could not carry that out: the page went away" in capsys.readouterr().out
+    assert page.closed and chrome.closed
+
+
+# ------------------------------------------------------------- script and draft
+
+
+def script_args(**overrides: Any) -> argparse.Namespace:
+    fields = {"skill": ""}
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def test_script_needs_a_skill_folder(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli._cmd_script(script_args()) == 2
+    assert "give --skill" in capsys.readouterr().out
+
+
+def test_script_says_why_it_could_not_load_or_script(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    import drishti.scripts as scripts
+    import drishti.skills as skills
+
+    def refuse(path: Any) -> Any:
+        raise skills.SkillError("no SKILL.md")
+
+    monkeypatch.setattr(skills, "load_skill", refuse)
+    assert cli._cmd_script(script_args(skill=str(tmp_path))) == 1
+    assert "could not load that skill: no SKILL.md" in capsys.readouterr().out
+
+    skill = FakeSkill("draft", tmp_path / "draft", ["click 1 2"], ["draft"])
+    monkeypatch.setattr(skills, "load_skill", lambda path: skill)
+    monkeypatch.setattr(scripts, "load_replay", lambda skill: None)
+    assert cli._cmd_script(script_args(skill=str(tmp_path))) == 1
+    assert "has no replay.json" in capsys.readouterr().out
+
+    monkeypatch.setattr(scripts, "load_replay", lambda skill: {"steps": []})
+    monkeypatch.setattr(scripts, "write_script", lambda skill, replay: (_ for _ in ()).throw(ValueError("a gap has no value")))
+    assert cli._cmd_script(script_args(skill=str(tmp_path))) == 1
+    assert "not scripted: a gap has no value" in capsys.readouterr().out
+
+
+def test_script_writes_the_file_and_says_how_to_run_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    import drishti.scripts as scripts
+    import drishti.skills as skills
+
+    skill = FakeSkill("draft", tmp_path / "draft", ["click 1 2"], ["draft"])
+    monkeypatch.setattr(skills, "load_skill", lambda path: skill)
+    monkeypatch.setattr(scripts, "load_replay", lambda skill: {"steps": []})
+    monkeypatch.setattr(scripts, "write_script", lambda skill, replay: tmp_path / "draft" / "run.py")
+    assert cli._cmd_script(script_args(skill=str(tmp_path))) == 0
+    out = capsys.readouterr().out
+    assert f"wrote {tmp_path / 'draft' / 'run.py'}" in out
+    assert "run it with: python" in out
+
+
+def draft_args(**overrides: Any) -> argparse.Namespace:
+    fields = {"url": "", "name": "", "app": "", "root": "", "when": "", "headed": False}
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def test_draft_needs_a_url_and_a_name(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli._cmd_draft(draft_args()) == 2
+    assert "give --url and --name" in capsys.readouterr().out
+
+
+def test_draft_with_no_browser_says_so(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    import drishti.browser.cdp as cdp
+
+    monkeypatch.setattr(cdp, "open_page", lambda url, headless=True: (_ for _ in ()).throw(cdp.BrowserUnavailable("none")))
+    assert cli._cmd_draft(draft_args(url="https://x.test", name="draft")) == 1
+    assert "no browser to read: none" in capsys.readouterr().out
+
+
+def test_a_drafted_skill_is_written_as_a_draft(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    import drishti.browser.cdp as cdp
+    import drishti.drafting as drafting
+
+    page, chrome = FakePage(), FakeChrome()
+    monkeypatch.setattr(cdp, "open_page", lambda url, headless=True: (chrome, page))
+
+    class Found:
+        def render(self) -> str:
+            return "what the page offers"
+
+    monkeypatch.setattr(drafting, "inspect", lambda els, app="", source="": Found())
+    written: list[Any] = []
+    monkeypatch.setattr(
+        drafting,
+        "draft_skill",
+        lambda found, path, name="", when=(): written.append((path, name, when)) or FakeSkill(name, path, ["click 1 2"], when),
+    )
+    code = cli._cmd_draft(draft_args(url="https://x.test", name="draft", root=str(tmp_path), when="draft, write"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "what the page offers" in out
+    assert "drafted draft at" in out and "a draft: it runs in review" in out
+    assert written[0][1] == "draft" and written[0][2] == ["draft", "write"]
+    assert page.closed and chrome.closed
+
+
+# ------------------------------------------------------------------- the media
+
+
+class FakeState:
+    def line(self) -> str:
+        return "nothing playing"
+
+    def playing(self) -> bool:
+        return False
+
+
+def media_args(**overrides: Any) -> argparse.Namespace:
+    fields = {"text": "", "keys": False}
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def media_module(monkeypatch: pytest.MonkeyPatch, *, command: Any = None, count: int = 1) -> Any:
+    import drishti.media as media
+
+    monkeypatch.setattr(media, "WindowsSession", lambda: type("S", (), {"now_playing": lambda self: FakeState()})())
+    monkeypatch.setattr(media, "parse", lambda text, language="": command)
+    monkeypatch.setattr(media, "press_count", lambda action, state: count)
+    return media
+
+
+def test_media_with_no_instruction_says_what_is_playing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    media_module(monkeypatch)
+    assert cli._cmd_media(media_args()) == 0
+    assert "nothing playing" in capsys.readouterr().out
+
+
+def test_an_instruction_that_is_not_about_media_is_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    media_module(monkeypatch, command=None)
+    assert cli._cmd_media(media_args(text="open Spotify")) == 2
+    assert "not a media instruction" in capsys.readouterr().out
+
+
+def test_a_media_command_without_keys_says_what_it_would_press(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command = type("C", (), {"action": "pause", "app": "", "query": ""})()
+    media_module(monkeypatch, command=command, count=1)
+    assert cli._cmd_media(media_args(text="pause")) == 0
+    out = capsys.readouterr().out
+    assert "would press pause 1 time(s)" in out
+    assert "nothing pressed: pass --keys to send it" in out
+
+
+def test_asking_what_is_playing_is_the_same_as_no_instruction(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command = type("C", (), {"action": "now", "app": "", "query": ""})()
+    media_module(monkeypatch, command=command)
+    assert cli._cmd_media(media_args(text="what is playing")) == 0
+    assert "nothing playing" in capsys.readouterr().out
+
+
+def test_asking_for_a_track_says_what_it_would_search_for(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command = type("C", (), {"action": "play_track", "app": "Spotify", "query": "Kesariya"})()
+    media_module(monkeypatch, command=command)
+    assert cli._cmd_media(media_args(text="play Kesariya on Spotify")) == 0
+    out = capsys.readouterr().out
+    assert "would search in Spotify for 'Kesariya'" in out
+
+
+def test_with_keys_the_router_runs_and_its_answer_is_printed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    media = media_module(monkeypatch, command=type("C", (), {"action": "pause", "app": "", "query": ""})())
+    monkeypatch.setattr(media, "WindowsTransport", lambda: object())
+    monkeypatch.setattr(
+        media, "MediaRouter", lambda transport, session: type("R", (), {"run": lambda self, c: type("X", (), {"said": "paused it", "ok": True})()})()
+    )
+    assert cli._cmd_media(media_args(text="pause", keys=True)) == 0
+    assert "paused it" in capsys.readouterr().out
+
+
+def test_a_media_command_that_failed_returns_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    media = media_module(monkeypatch, command=type("C", (), {"action": "pause", "app": "", "query": ""})())
+    monkeypatch.setattr(media, "WindowsTransport", lambda: object())
+    monkeypatch.setattr(
+        media, "MediaRouter", lambda transport, session: type("R", (), {"run": lambda self, c: type("X", (), {"said": "nothing is playing", "ok": False})()})()
+    )
+    assert cli._cmd_media(media_args(text="pause", keys=True)) == 1
+    assert "nothing is playing" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ the client
+
+
+class FakeReport:
+    def __init__(self, **kw: Any) -> None:
+        self.url = kw.get("url", "ws://127.0.0.1:8765/v1/session")
+        self.session = kw.get("session", {"id": "s1"})
+        self.commands = kw.get("commands", [])
+        self.said = kw.get("said", [])
+        self.tasks = kw.get("tasks", [])
+        self.errors = kw.get("errors", [])
+        self.closed = kw.get("closed", "cleanly")
+
+    @property
+    def refused(self) -> list[Any]:
+        return [c for c in self.commands if not c.get("ok")]
+
+
+def client_args(**overrides: Any) -> argparse.Namespace:
+    fields = {
+        "url": "ws://127.0.0.1:8765/v1/session",
+        "mode": "dry-run",
+        "utterance": "",
+        "seconds": 1.0,
+        "exit_when_done": False,
+        "desktop": False,
+        "ask": False,
+        "frames": None,
+        "json": False,
+    }
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def client_module(monkeypatch: pytest.MonkeyPatch, report: Any = None, *, run_error: Exception | None = None) -> list[Any]:
+    import drishti.client.app as app
+    import drishti.client.dispatch as dispatch
+
+    made: list[Any] = []
+    monkeypatch.setattr(dispatch, "Dispatcher", lambda actor=None, mode="dry-run": object())
+
+    class Client:
+        def __init__(self, url: str, **kw: Any) -> None:
+            made.append((url, kw))
+            self.url = url
+
+        def modes(self) -> list[str]:
+            return ["dry-run", "drive"]
+
+        def capabilities(self) -> dict[str, Any]:
+            return {"frames": True}
+
+        async def run(self) -> Any:
+            if run_error is not None:
+                raise run_error
+            return report
+
+    monkeypatch.setattr(app, "Client", Client)
+    return made
+
+
+def test_the_client_prints_what_the_session_did(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = FakeReport(
+        commands=[{"ok": True, "line": "click 1 2", "did": "clicked", "error": ""}],
+        tasks=[{"state": "done", "title": "open notes"}],
+        errors=["one model call timed out"],
+    )
+    made = client_module(monkeypatch, report)
+    assert cli._cmd_client(client_args()) == 0
+    out = capsys.readouterr().out
+    assert "connected to ws://127.0.0.1:8765/v1/session" in out
+    assert "offering modes: dry-run, drive" in out
+    assert "lines carried out: 1" in out
+    assert "  ok: click 1 2 -> clicked" in out
+    assert "  done: open notes" in out
+    assert "the brain reported: one model call timed out" in out
+    assert "session closed: cleanly" in out
+    assert made[0][1]["approve"] is True, "--ask is off, so confirmations are answered yes"
+
+
+def test_a_refused_command_makes_the_client_exit_nonzero(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = FakeReport(commands=[{"ok": False, "line": "open x", "did": "", "error": "not allowed"}])
+    client_module(monkeypatch, report)
+    assert cli._cmd_client(client_args(ask=True)) == 1
+    assert "  refused: open x -> not allowed" in capsys.readouterr().out
+
+
+def test_the_client_json_is_one_object(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client_module(monkeypatch, FakeReport())
+    assert cli._cmd_client(client_args(json=True)) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["url"] == "ws://127.0.0.1:8765/v1/session"
+    assert payload["modes"] == ["dry-run", "drive"]
+    assert payload["closed"] == "cleanly"
+
+
+def test_a_client_session_that_ends_early_is_a_line_not_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client_module(monkeypatch, None, run_error=RuntimeError("the brain went away"))
+    assert cli._cmd_client(client_args()) == 1
+    assert "the session ended early: RuntimeError: the brain went away" in capsys.readouterr().out
+
+
+def test_a_desktop_that_cannot_be_driven_is_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import drishti.actor as actor
+
+    client_module(monkeypatch, FakeReport())
+    monkeypatch.setattr(actor, "DesktopActor", lambda: (_ for _ in ()).throw(RuntimeError("no display")))
+    assert cli._cmd_client(client_args(desktop=True)) == 1
+    assert "cannot drive this desktop: no display" in capsys.readouterr().out
+
+
+def test_a_report_with_nothing_in_it_still_says_the_session_closed(capsys: pytest.CaptureFixture[str]) -> None:
+    cli._print_client_report(FakeReport(closed=""), type("C", (), {"modes": lambda self: []})())
+    out = capsys.readouterr().out
+    assert "offering modes: none" in out
+    assert "session closed: still open" in out
+    assert "lines carried out" not in out
+
+
+# ------------------------------------------------------------------ the record
+
+
+def record_args(**overrides: Any) -> argparse.Namespace:
+    fields = {"events": "", "folder": "", "tree": "", "name": "", "when": "", "app": ""}
+    fields.update(overrides)
+    return argparse.Namespace(**fields)
+
+
+def test_record_needs_both_an_event_log_and_a_folder(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli._cmd_record(record_args()) == 2
+    assert "give --events" in capsys.readouterr().out
+    assert cli._cmd_record(record_args(events="e.json")) == 2
+    assert "give --folder" in capsys.readouterr().out
+
+
+def test_a_tree_that_cannot_be_read_is_a_line(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    tree = tmp_path / "tree.json"
+    tree.write_text("{not json", encoding="utf-8")
+    assert cli._cmd_record(record_args(events="e.json", folder=str(tmp_path), tree=str(tree))) == 1
+    assert f"could not read {tree}" in capsys.readouterr().out
+
+
+def test_a_recorded_log_becomes_a_replay_with_its_notes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    import drishti.recorder as recorder
+
+    events = tmp_path / "events.json"
+    events.write_text(json.dumps({"events": [{"kind": "click"}]}), encoding="utf-8")
+
+    class Recorder:
+        def __init__(self) -> None:
+            self.notes = ["a step was dropped: its target moved"]
+            self.recording = type("R", (), {"steps": [1, 2]})()
+
+        def save(self, folder: str) -> Path:
+            return Path(folder) / "replay.json"
+
+    captured: dict[str, Any] = {}
+
+    def record_events(evts: Any, **kw: Any) -> Recorder:
+        captured["events"] = evts
+        captured["kw"] = kw
+        return Recorder()
+
+    monkeypatch.setattr(recorder, "record_events", record_events)
+    code = cli._cmd_record(record_args(events=str(events), folder=str(tmp_path), when="draft, write", app="Mail"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert f"wrote {tmp_path / 'replay.json'} with 2 step(s)" in out
+    assert "  note: a step was dropped: its target moved" in out
+    assert captured["events"] == [{"kind": "click"}]
+    assert captured["kw"]["when"] == ("draft", "write")
+    assert captured["kw"]["app"] == "Mail"
+
+
+def test_a_log_that_cannot_be_recorded_is_a_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    import drishti.recorder as recorder
+
+    events = tmp_path / "events.json"
+    events.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(
+        recorder, "record_events", lambda *a, **k: (_ for _ in ()).throw(recorder.RecordError("nothing to record"))
+    )
+    assert cli._cmd_record(record_args(events=str(events), folder=str(tmp_path))) == 1
+    assert "could not record: nothing to record" in capsys.readouterr().out
