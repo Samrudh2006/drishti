@@ -66,7 +66,8 @@
 <header class="masthead">
   <div class="wrap masthead__row">
     <a class="brand" href="#top">
-      <img class="brand__eye" src="assets/mark-chip.png" alt="" width="26" height="26" decoding="async">
+      <img class="brand__eye brand__eye--on-light" src="assets/brand/orb-flat.svg" alt="" width="26" height="26" decoding="async">
+      <img class="brand__eye brand__eye--on-dark" src="assets/brand/orb-flat-dark.svg" alt="" width="26" height="26" decoding="async">
       <img class="brand__word brand__word--on-light" src="assets/lockup-word-light.svg" alt="Drishti" width="99" height="44">
       <img class="brand__word brand__word--on-dark" src="assets/lockup-word-dark.svg" alt="Drishti" width="99" height="44">
     </a>
@@ -145,13 +146,21 @@
   <section class="statrow" aria-label="Where the code stands">
     <div class="wrap">
       <div class="statrow__row">
-        <div class="stat"><b>502</b><span>tests collected</span></div>
-        <div class="stat"><b>497</b><span>passing</span></div>
-        <div class="stat"><b>5</b><span>skipped, Windows only</span></div>
+        <div class="stat"><b>1,336</b><span>tests passing</span></div>
+        <div class="stat"><b>12</b><span>skipped, Windows only</span></div>
         <div class="stat"><b>MIT</b><span>ours, and the engine&rsquo;s</span></div>
         <div class="stat"><b>Windows</b><span>the client it drives</span></div>
       </div>
-      <p class="statrow__note">Counted from the repository&rsquo;s own test run. The Telugu speech model is not written yet, and the client has not run on a Windows desktop, which is what <a href="#limits">the limits</a> are about.</p>
+      
+      <figure class="fig fig--tests" aria-labelledby="fig-tests-cap">
+        <div class="fig__bar" role="img" aria-label="1336 passed, 12 skipped">
+          <span class="fig__seg fig__seg--ours" style="flex:0 0 99.1%"></span>
+          <span class="fig__seg fig__seg--skip" style="flex:1 1 auto"></span>
+        </div>
+        <div class="fig__row fig__row--sub"><span class="fig__lab">1,336 passed</span><span class="fig__val">12 skipped</span></div>
+        <figcaption id="fig-tests-cap">pytest on the client suite, commit <code>4c944ab</code>. The twelve skipped tests need a Windows desktop; the rest run anywhere.</figcaption>
+      </figure>
+      <p class="statrow__note">The Telugu speech model is not written yet, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
   </section>
 
@@ -409,8 +418,8 @@
       <h3 class="limits__h">What it is not yet</h3>
       <dl class="limits">
         <div>
-          <dt><span class="dot dot--wait"></span> It has not run on Windows yet</dt>
-          <dd>Every line of the Windows half is written and its tests are skipped off Windows. The first real run on a Windows desktop is still to come, which is why dry run is the default and why <code>drishti doctor</code> exists.</dd>
+          <dt><span class="dot dot--wait"></span> It has run on Windows only inside CI</dt>
+          <dd>The Windows half runs on the CI runner, and the captures on this page come from there. Nobody has driven it by hand on a real machine yet, which is why dry run is the default and why <code>drishti doctor</code> exists.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Native keystrokes</dt>
@@ -434,6 +443,31 @@
   </section>
 
   <!-- ============ 05 built in the open ============ -->
+
+  <!-- ============ comparison ============ -->
+  <section class="section" id="compare" aria-labelledby="compare-h">
+    <div class="wrap">
+      <div class="sechead">
+        <h2 id="compare-h">Two ways to click the same button.</h2>
+        <p class="sechead__lede">Each row is a claim you can check against the repository. The right column describes the approach that works from pixel coordinates, which is what a screenshot-only agent has to do.</p>
+      </div>
+      <div class="cmp">
+        <table>
+          <thead>
+            <tr><th scope="col">Question</th><th scope="col">Drishti</th><th scope="col">Coordinate-based agent</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">How it finds a control</th><td>By name, from the numbered element list the window exposes (<code>src/drishti</code> reads it through the client).</td><td>By guessing a position from the pixels.</td></tr>
+            <tr><th scope="row">What it does when the control is missing</th><td>Names the one it could not find and stops the plan there.</td><td>Has no name to report, so the click lands somewhere or nowhere.</td></tr>
+            <tr><th scope="row">When it checks the click</th><td>The action is checked against the control before anything is clicked.</td><td>Only after the fact, by comparing two screenshots.</td></tr>
+            <tr><th scope="row">Can it send email</th><td>No. There is no send function; <code>refuse_to_send</code> exists so the refusal is a code path.</td><td>Depends on what it was told to click.</td></tr>
+            <tr><th scope="row">Licence and cost</th><td>MIT, both the layer and the vendored engine. No account, no subscription.</td><td>Varies by product.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section class="section built" id="built" aria-labelledby="built-h" data-repo-visibility="private">
     <!-- WHEN THE REPOSITORY GOES PUBLIC: delete the one .built__gate line below
          (the only place in this section that says it is private) and put a link
@@ -444,6 +478,16 @@
     <div class="wrap built__in">
       <div class="sechead sechead--onfield">
         <h2 id="built-h">All of it is MIT. The source is in one repository.</h2>
+        <figure class="fig" aria-labelledby="fig-ratio-cap">
+          <div class="fig__row"><span class="fig__lab">Ours</span><span class="fig__val">13,214</span></div>
+          <div class="fig__bar" role="img" aria-label="28.7 percent ours, 71.3 percent vendored">
+            <span class="fig__seg fig__seg--ours" style="flex:0 0 28.7%"></span>
+            <span class="fig__seg fig__seg--theirs" style="flex:1 1 auto"></span>
+          </div>
+          <div class="fig__row fig__row--sub"><span class="fig__lab">Vendored</span><span class="fig__val">32,799</span></div>
+          <figcaption id="fig-ratio-cap"><b>28.7% ours.</b> <code>python scripts/engine_ratio.py</code>, commit <code>4c944ab</code>. Python and Rust source, blank and comment lines excluded, and a test fails if this document and the tree disagree.</figcaption>
+        </figure>
+
         <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both are MIT, and both live in one repository: the engine vendored whole at a single pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. This section shows what that code does and what it is made of.</p>
       </div>
 
@@ -543,7 +587,7 @@
             <p class="repo__langnote">File bytes, the way GitHub counts them: 2,481,644 bytes of code. Prose, JSON, images and this site's own assets are not counted.</p>
           </div>
 
-          <p class="repo__note"><b>There is no public download of Drishti yet,</b> so this card has nothing to hand you and no link off it. Every line above is true on Linux, where the tests run; the first Windows run is the next thing on the roadmap, and it is the only thing that proves the application.</p>
+          <p class="repo__note"><b>There is no public download of Drishti yet,</b> so this card has nothing to hand you and no link off it. Every line above is true on Linux, where the tests run; the Windows half has run inside CI and not yet by hand, and that hand run is the only thing that proves the application.</p>
         </div>
       </div>
 
@@ -649,7 +693,7 @@
     <div class="foot__grid">
       <div>
         <a class="brand" href="#top">
-          <img class="brand__eye brand__eye--foot" src="assets/mark-chip.png" alt="" width="24" height="24" decoding="async">
+          <img class="brand__eye brand__eye--foot" src="assets/brand/orb-flat-dark.svg" alt="" width="24" height="24" decoding="async">
           <img class="brand__word brand__word--foot" src="assets/lockup-word-dark.svg" alt="Drishti" width="104" height="46">
         </a>
         <p class="foot__tag" lang="te">చూస్తుంది. చేస్తుంది.<span>it sees. it does.</span></p>
