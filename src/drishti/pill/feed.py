@@ -13,6 +13,8 @@ ticks a step the desktop refused is lying to the person watching it.
 
 from __future__ import annotations
 
+import time
+
 from typing import Sequence
 
 from .model import PillModel, Step
@@ -57,6 +59,27 @@ class PillFeed:
         self.model.queue = [str(title) for title in titles if str(title).strip()]
         return self.model
 
+    def titled(self, title: str) -> PillModel:
+        """The task's own name, in the user's words, for the header."""
+        self.model.title = " ".join(str(title).split())
+        return self.model
+
+    def expect(self, seconds: float) -> PillModel:
+        """The running step will act in this many seconds: the countdown on its row."""
+        if 0 <= self._running < len(self.model.steps):
+            self.model.steps[self._running].due_at = time.monotonic() + max(0.0, seconds)
+        return self.model
+
+    def _begin(self, step: Step) -> None:
+        step.started = time.monotonic()
+        if self.model.task_started is None:
+            self.model.task_started = step.started
+
+    def _end(self, step: Step) -> None:
+        if step.started is not None and step.took is None:
+            step.took = time.monotonic() - step.started
+        step.due_at = None
+
     def command(self, line: str) -> PillModel:
         """A line the engine sent to the client: it is the step running now."""
         text = str(line).strip()
@@ -65,6 +88,7 @@ class PillFeed:
         if self.model.phase != "plan" or not self.model.steps:
             self.model.plan([text])
             self._running = 0
+            self._begin(self.model.steps[0])
             return self.model
         # A step the plan already names is the step that is running now: the plan
         # is what the engine said it would do, and this line is it being done.
@@ -72,18 +96,22 @@ class PillFeed:
             if step.state == "pending" and _same(step.text, text):
                 step.state = "running"
                 self._running = index
+                self._begin(step)
                 return self.model
         if 0 <= self._running < len(self.model.steps):
             # The previous line is finished, because the engine moved on to this one.
             self.model.steps[self._running].state = "done"
+            self._end(self.model.steps[self._running])
         self.model.steps.append(Step(text=text, state="running"))
         self._running = len(self.model.steps) - 1
+        self._begin(self.model.steps[-1])
         return self.model
 
     def result(self, ok: bool) -> PillModel:
         """The client's answer: the running step is done, or it failed."""
         if 0 <= self._running < len(self.model.steps):
             self.model.steps[self._running].state = "done" if ok else "failed"
+            self._end(self.model.steps[self._running])
         # Answered: nothing is running until the engine sends the next line. A
         # refused line also ends the plan there, so nothing after it is shown.
         self._running = -1
@@ -94,6 +122,7 @@ class PillFeed:
         for step in self.model.steps:
             if step.state == "running":
                 step.state = "done" if ok else "failed"
+                self._end(step)
             elif ok and step.state == "pending" and step.text.strip().lower().startswith("done"):
                 # The plan's own closing `done` step is never sent as a line, so it
                 # would stay unticked on a task that has finished.
@@ -113,11 +142,32 @@ class PillFeed:
         return self.model.say(text)
 
     def failed(self, reason: str) -> PillModel:
-        self._running = -1
         for step in self.model.steps:
             if step.state == "running":
                 step.state = "failed"
+                step.reason = reason
+                self._end(step)
+        self._running = -1
         self.model.reason = reason
+        if self.model.phase == "plan" and self.model.steps:
+            # A task with a list stays a list: the failed row carries the reason and
+            # the header says it stopped, so the person sees which step and why
+            # instead of the list collapsing into one line. A step that was never
+            # running (nothing was sent) takes the reason on the first one left.
+            # The reason goes on the failed row itself: a stopped row with no
+            # reason is the pill saying something went wrong and nothing more.
+            if not any(step.state == "failed" and step.reason for step in self.model.steps):
+                for step in self.model.steps:
+                    if step.state == "failed":
+                        step.reason = reason
+                        break
+                else:
+                    for step in self.model.steps:
+                        if step.state == "pending":
+                            step.state = "failed"
+                            step.reason = reason
+                            break
+            return self.model
         self.model._enter("error")  # noqa: SLF001 - the model owns the phase change
         return self.model
 

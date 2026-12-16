@@ -146,7 +146,8 @@ class PillTheme:
         # One more row when something is waiting behind this plan: the pill has to
         # have room for the sentence that says so.
         extra = 22 if queued else 0
-        return self.height + 14 + rows * 22 + extra
+        # Header row, the "Now" label, then one 24px row per step.
+        return 76 + rows * 24 + 14 + extra
 
     def font(self, size: int | None = None) -> tuple[str, int]:
         return (self.font_family, int(round((size or self.font_size) * self.scale)))

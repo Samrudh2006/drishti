@@ -118,6 +118,8 @@ where = ["src"]
 # tested_models.json: the providers catalog. update_keys.json: public keys that
 # sign the update manifest (design: src/vendored/update.py).
 vendored = ["tested_models.json", "update_keys.json"]
+# The pill's row marks: the brand orbs, rasterised at the two sizes it draws.
+drishti.pill = ["marks/*.png"]
 
 [tool.pytest.ini_options]
 markers = ["windows: needs a Windows machine"]

@@ -67,7 +67,11 @@ def test_a_failed_task_does_not_leave_a_tick_on_a_running_step() -> None:
     feed.command('open "Notepad"')
     feed.failed("the app is not on this machine")
     assert [step.state for step in feed.model.steps] == ["failed"]
-    assert feed.model.phase == "error"
+    # A task with a list stays a list: the failed row carries the reason and the
+    # header follows the worst outcome, instead of collapsing to a single line.
+    assert feed.model.phase == "plan"
+    assert feed.model.worst() == "failed"
+    assert feed.model.steps[0].reason == "the app is not on this machine"
 
 
 def test_a_shown_plan_is_on_screen_before_anything_runs() -> None:
