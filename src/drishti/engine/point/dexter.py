@@ -26,6 +26,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from io import BytesIO
+from typing import Any
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageDraw
@@ -103,7 +104,9 @@ def is_loopback(host: str | None) -> bool:
         return False  # any other name may resolve off this Mac
 
 
-async def probe(url: str, key: str | None = None, timeout: float = 3.0, connect: Callable | None = None) -> str:
+async def probe(
+    url: str, key: str | None = None, timeout: float = 3.0, connect: Callable[..., Any] | None = None
+) -> str:
     """One config handshake, no frames. Returns a plain status line."""
     pointer = DexterPointer(url, key=key, connect=connect)
     t0 = time.perf_counter()
@@ -148,7 +151,7 @@ class _Steps:
     awaiting: bool = False
     request_after: int = 0
     steps_end: int = 0
-    rows: deque = field(default_factory=deque)  # (frame_id, row) to report as state
+    rows: deque[tuple[int, tuple[float, ...]]] = field(default_factory=deque)  # (frame_id, row) to report as state
 
     def due(self, frame: int) -> bool:
         if self.last_request is None:
@@ -181,7 +184,7 @@ class DexterPointer:
         guard: Callable[[bytes], None] | None = None,
         draw_cursor: bool = True,
         package_version: str = "freefall",
-        connect: Callable | None = None,
+        connect: Callable[..., Any] | None = None,
         max_presses: int = 2,
         max_scrolls: int = 10,
     ):
@@ -196,7 +199,7 @@ class DexterPointer:
         self._connect = connect
 
     # ------------------------------------------------------------ frames
-    def _source(self, frame) -> Image.Image:
+    def _source(self, frame: Any) -> Image.Image:
         """Decode one ring frame after the guard passed it."""
         if self.guard is not None:
             self.guard(frame.jpeg)
@@ -215,7 +218,7 @@ class DexterPointer:
         return buf.getvalue()
 
     # ------------------------------------------------------------ socket
-    async def _open(self):
+    async def _open(self) -> Any:
         if self._connect is not None:
             return await self._connect(self.url)
         from websockets.asyncio.client import connect
@@ -231,7 +234,7 @@ class DexterPointer:
         )
 
     @staticmethod
-    async def _expect(ws, kinds: set[str], timeout: float):
+    async def _expect(ws: Any, kinds: set[str], timeout: float) -> tuple[str, Any]:
         deadline = time.monotonic() + timeout
         while True:
             left = deadline - time.monotonic()
@@ -248,7 +251,7 @@ class DexterPointer:
         self,
         instruction: str,
         *,
-        frames,
+        frames: Any,
         dispatch: Callable[[str], Awaitable[bool]],
         should_stop: Callable[[], bool] = lambda: False,
         stop_after_press: bool = False,
@@ -288,7 +291,17 @@ class DexterPointer:
             except Exception:
                 pass
 
-    async def _session(self, ws, instruction, frames, frame, img, dispatch, should_stop, t_start) -> PointResult:
+    async def _session(
+        self,
+        ws: Any,
+        instruction: str,
+        frames: Any,
+        frame: Any,
+        img: Any,
+        dispatch: Any,
+        should_stop: Any,
+        t_start: float,
+    ) -> PointResult:
         await ws.send(wire.config(self.package_version))
         _, cfg = await self._expect(ws, {"server_config"}, OPEN_TIMEOUT_S)
         if not cfg.image_on_every_capture or cfg.combine != "play_steps":
@@ -326,10 +339,23 @@ class DexterPointer:
                 pass
         return result
 
-    async def _play(self, ws, sid, cfg, instruction, frames, frame, img, lane, dispatch, should_stop, result):
+    async def _play(
+        self,
+        ws: Any,
+        sid: str,
+        cfg: Any,
+        instruction: str,
+        frames: Any,
+        frame: Any,
+        img: Any,
+        lane: Any,
+        dispatch: Any,
+        should_stop: Any,
+        result: PointResult,
+    ) -> Any:
         hz = cfg.control_hz
         steps = _Steps(cfg.request_stride)
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue[str | None] = asyncio.Queue()
         failed: list[str] = []
         requested_at: dict[int, float] = {}
         state = [0.5, 0.5, 0.0, 0.0, 0.0]
@@ -404,7 +430,7 @@ class DexterPointer:
         send_task = asyncio.create_task(sender())
         recv_task = asyncio.create_task(receiver())
         seq = frame.seq
-        cached: tuple = (None, b"")
+        cached: tuple[Any, bytes] = (None, b"")
         last_frame_id = -1
         try:
             while True:
@@ -475,5 +501,5 @@ class DexterPointer:
                 result.status, result.detail = "stopped", f"command not run: {failed[0]}"
 
 
-def _cursor_px(state, capture: Rect) -> tuple[int, int]:
+def _cursor_px(state: Any, capture: Rect) -> tuple[int, int]:
     return to_px(state[0], state[1], capture)

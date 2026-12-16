@@ -16,7 +16,7 @@ scroll). Each line goes through the safety gate and the client like any other.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Protocol
+from typing import Any, Protocol
 
 from drishti.config import Config, split_spec
 from .dexter import DexterPointer, PointerError, PointResult, check_url, cleartext_remote
@@ -31,7 +31,7 @@ class Pointer(Protocol):
         self,
         instruction: str,
         *,
-        frames,
+        frames: Any,
         dispatch: Callable[[str], Awaitable[bool]],
         should_stop: Callable[[], bool] = ...,
     ) -> PointResult: ...
@@ -61,7 +61,8 @@ def guard_for(cfg: Config) -> Callable[[bytes], None] | None:
         x0, y0, x1, y1 = (int(v) for v in cfg.pointer_guard_box.split(","))
     except ValueError as exc:
         raise PointerError("pointer_guard_box must be x0,y0,x1,y1") from exc
-    from ..privacy import check
+    # privacy.py has not been ported yet; this line moves with it.
+    from vendored.privacy import check
 
     return lambda jpeg: check(jpeg, (x0, y0, x1, y1))
 
@@ -69,7 +70,7 @@ def guard_for(cfg: Config) -> Callable[[bytes], None] | None:
 def get_pointer(spec: str, cfg: Config) -> Pointer | None:
     if not spec or spec.strip().lower() in ("off", "none"):
         return None
-    from .. import __version__
+    from drishti import __version__
 
     return DexterPointer(
         pointer_url(spec, cfg),

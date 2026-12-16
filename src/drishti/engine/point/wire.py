@@ -12,9 +12,9 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
-import msgpack
+import msgpack  # type: ignore[import-untyped]
 
 PROTOCOL_VERSION = 106
 STATE_WIDTH = ROW_WIDTH = 5  # x, y (0..1 of the capture), left, right, scroll
@@ -34,7 +34,7 @@ class Rect:
     w: int
     h: int
 
-    def to_map(self) -> dict:
+    def to_map(self) -> dict[str, int]:
         return {"x": self.x, "y": self.y, "w": self.w, "h": self.h}
 
 
@@ -65,7 +65,7 @@ class Actions:
 
 # ------------------------------------------------------------------- encode
 def pack(kind: str, **fields: Any) -> bytes:
-    return msgpack.packb({"type": kind, **fields}, use_bin_type=True)
+    return cast(bytes, msgpack.packb({"type": kind, **fields}, use_bin_type=True))
 
 
 def config(package_version: str) -> bytes:
@@ -113,7 +113,7 @@ def keepalive() -> bytes:
 
 
 # ------------------------------------------------------------------- decode
-def _field(raw: Any, name: str, kind: type | tuple) -> Any:
+def _field(raw: Any, name: str, kind: type | tuple[type, ...]) -> Any:
     if not isinstance(raw, dict) or name not in raw:
         raise WireError(f"missing field {name!r}")
     value = raw[name]
@@ -126,7 +126,7 @@ def _int(raw: Any, name: str, low: int = -(2**53), high: int = 2**53) -> int:
     value = _field(raw, name, int)
     if not low <= value <= high:
         raise WireError(f"field {name!r} out of range")
-    return value
+    return cast(int, value)
 
 
 def _num(raw: Any, name: str) -> float:
@@ -147,7 +147,7 @@ def _session_id(raw: Any) -> str:
     sid = _field(raw, "session_id", str)
     if not SESSION_ID.match(sid):
         raise WireError("bad session id")
-    return sid
+    return cast(str, sid)
 
 
 def decode(data: Any) -> tuple[str, Any]:
@@ -191,11 +191,12 @@ def decode(data: Any) -> tuple[str, Any]:
         rows = _field(raw, "rows", list)
         if not 1 <= len(rows) <= MAX_ROWS:
             raise WireError("actions need 1 to 64 rows")
-        parsed = []
+        parsed: list[tuple[float, float, float, float, float]] = []
         for row in rows:
             if not isinstance(row, list) or len(row) != ROW_WIDTH:
                 raise WireError("an action row needs 5 values")
-            parsed.append(tuple(_num({"v": v}, "v") for v in row))
+            x, y, left, right, scroll = (_num({"v": v}, "v") for v in row)
+            parsed.append((x, y, left, right, scroll))
         status = raw.get("step_status")
         # A non-string status (list, map, ...) is unhashable and would raise
         # TypeError; check the type so every malformed message stays a WireError.
