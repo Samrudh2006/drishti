@@ -398,18 +398,17 @@ def test_a_working_directory_config_may_not_pick_the_provider_or_weaken_safety(
     assert c.max_tokens == 90, "the harmless setting still applies"
 
 
-def test_a_working_directory_config_can_turn_off_dry_run_and_it_should_not_be_able_to(
+def test_a_working_directory_config_may_not_turn_off_dry_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A wart, and the worst of the ones found here: dry_run is not in
-    CWD_CONFIG_UNTRUSTED, so a vendored.toml inside a cloned repo makes a run act
-    on the machine instead of describing what it would do. The list guards
-    confirmations and the risk checks but not the master switch."""
+    """A cloned repository could switch off the master switch, which is the one
+    setting that decides whether a run acts on the machine at all. It may not."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("vendored.toml"))
     monkeypatch.setattr(cfg_mod(), "CONFIG_PATHS", [Path("vendored.toml")])
     (tmp_path / "vendored.toml").write_text("dry_run = false\n", encoding="utf-8")
-    assert cfg_mod().load_config(None, {}).dry_run is False
+    assert cfg_mod().load_config(None, {}).dry_run is True
+    assert "dry_run" in cfg_mod().CWD_CONFIG_UNTRUSTED
 
 
 def test_the_warning_names_the_file_it_ignored(
