@@ -19,7 +19,15 @@ a = Analysis(
     ["entry.py"],
     pathex=["src"],
     binaries=[],
-    datas=[(path, "drishti/pill/marks") for path in _MARKS],
+    # The update checker's trust anchor. A frozen build has no source tree to read it
+    # from (update.py opens it next to itself), and a missing file answers no_key
+    # forever without failing loudly. Paths here are relative to this spec's folder.
+    # The pill's marks are package data too: a mark that exists only in the source
+    # tree is a mark the shipped product does not have.
+    datas=[
+        ("../src/drishti/update_keys.json", "drishti"),
+        *[(path, "drishti/pill/marks") for path in _MARKS],
+    ],
     hiddenimports=[
         "vendored",
         "vendored.server",

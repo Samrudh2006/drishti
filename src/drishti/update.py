@@ -1,25 +1,36 @@
-"""Built-in updates: find, fetch and prove a newer Freefall release.
+"""Updates: find a newer release, and prove it before anything is installed.
 
-Nothing here runs on its own. The app (or `freefall update ...`) calls it only
-after the user asked: "Check for Updates..." or the opt-in daily check.
+Nothing here runs on its own. `drishti update check|download` (or the app) calls it
+only after the person asked, or on the daily check they opted into.
 
-What a check sends: one GET to the GitHub releases API with two headers,
-`Accept` and `User-Agent: Freefall-update-check`. No cookies, no auth, no
-body, no machine or user id. A download adds GETs for the signed manifest,
-its signature and the installer, all from the same public release.
+A check sends one GET to the releases API with two headers, `Accept` and a
+`User-Agent`, and no cookies, no auth, no body and no machine or user id. A download
+adds three GETs, for the signed manifest, its signature and the installer, all from
+the same public release.
 
 What makes an update trusted:
-1. The release's `freefall-update.json` is signed with Ed25519 by a key
-   that is NOT stored on GitHub, and verifies against a public key shipped
-   in this build (`update_keys.json`). A hijacked release account alone
-   cannot ship an update. No key in this build: no verified updates.
-2. The manifest's version is strictly newer than the running one (never a
-   downgrade) and its tag matches the release.
-3. The installer's size is a hard cap while streaming, and its SHA-256 must
-   match the manifest before the file is kept.
-4. Every request and every redirect goes over HTTPS to a GitHub host only.
 
-Shared by the Mac app and later the Windows and Linux clients.
+1. The release's manifest is signed with Ed25519 by a key that is not kept in the
+   repository the release comes from, and it has to verify against a public key
+   shipped in this build. A hijacked release account on its own cannot ship an
+   update, and a build with no key verifies nothing at all.
+2. The manifest's version is strictly newer than the running one, so an update is
+   never a downgrade, and its tag is the tag of the release it came from.
+3. The installer's size is a hard cap while it streams, and its SHA-256 has to match
+   the manifest before the file is kept.
+4. Every request, and every redirect, stays on HTTPS to a GitHub host.
+
+The behaviour is pinned in `tests/test_update_characterization.py`, message by
+message, because every refusal here is a sentence a person reads.
+
+Known defects, ported as they were and pinned by those tests rather than quietly
+changed. Each one is a decision for its own commit:
+
+TODO: the "older than the running version" refusal is unreachable, so rule 2 above
+      holds only through the manifest check, not through that message.
+TODO: the timeout sentence always says "10 seconds", whatever TIMEOUT is set to.
+TODO: `platform_id()` answers `system-machine` for anything it does not recognise,
+      which matches no release asset instead of saying the platform is unsupported.
 """
 
 from __future__ import annotations
@@ -37,14 +48,14 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit
 
-# The public repo the releases come from. scripts/export_public.py rewrites
-# it to the repo named by --repo-url.
+# The repository the releases come from. scripts/export_public.py rewrites it to
+# whatever repo the public build is published under.
 FEED_REPO = "walidboulanouar/freefall"
 USER_AGENT = "Freefall-update-check"
-TIMEOUT = 10.0  # seconds per connect and per read
+TIMEOUT = 10.0  # seconds, per connect and per read
 MANIFEST_NAME = "freefall-update.json"
 SIGNATURE_NAME = MANIFEST_NAME + ".sig"
 MAX_API_BYTES = 4 * 1024 * 1024
@@ -58,9 +69,9 @@ GITHUB_HOSTS = frozenset(
 PLATFORMS = ("macos-arm64", "windows-x64", "linux-x86_64")
 KEYS_FILE = Path(__file__).with_name("update_keys.json")
 
-# End to end tests only (app/scripts/e2e_update.sh): a fake GitHub on this
-# machine. Honoured only for a loopback address, and only then is a test key
-# file read; the real feed always uses the keys shipped in this build.
+# For the end-to-end tests only: a fake GitHub on this machine. Honoured only for a
+# loopback address, and only then is a test key file read; the real feed always uses
+# the keys shipped in this build.
 TEST_FEED_ENV = "DRISHTI_UPDATE_TEST_FEED"
 TEST_KEYS_ENV = "DRISHTI_UPDATE_TEST_KEYS"
 
@@ -75,12 +86,16 @@ ASSET_KEYS = {
     "linux-x86_64": {"name", "sha256", "size"},
 }
 
+Version = tuple[int, int, int]
+
 
 class UpdateError(Exception):
-    """A refusal or failure, in plain words for the user."""
+    """A refusal or a failure, in words a person can read."""
 
 
-# ------------------------------------------------------------------ the feed
+# -- where releases live ----------------------------------------------------
+
+
 @dataclass(frozen=True)
 class Feed:
     """Where releases are listed and downloaded, and which hosts may answer."""
@@ -88,9 +103,9 @@ class Feed:
     repo: str = FEED_REPO
     api_base: str = "https://api.github.com"
     download_base: str = "https://github.com"
-    allowed: frozenset = GITHUB_HOSTS
+    allowed: frozenset[str] = GITHUB_HOSTS
     scheme: str = "https"
-    keys_file: Path | None = None  # None = the keys shipped in this build
+    keys_file: Path | None = None  # None: the keys shipped in this build
 
     @property
     def releases_api(self) -> str:
@@ -104,6 +119,7 @@ class Feed:
         return f"{self.download_base}/{self.repo}/releases/download/{tag}/{name}"
 
     def check_url(self, url: str) -> None:
+        """Refuse anything that is not this feed's scheme, host and port."""
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
         netloc = host if parts.port is None else f"{host}:{parts.port}"
@@ -113,8 +129,8 @@ class Feed:
             )
 
     @classmethod
-    def loopback(cls, base: str, keys_file: Path | None = None, repo: str = FEED_REPO) -> "Feed":
-        """A fake GitHub on this machine (tests). Refuses any other address."""
+    def loopback(cls, base: str, keys_file: Path | None = None, repo: str = FEED_REPO) -> Feed:
+        """The fake GitHub the end-to-end tests run against. Any other address is refused."""
         parts = urlsplit(base.rstrip("/"))
         host = (parts.hostname or "").lower()
         try:
@@ -135,7 +151,8 @@ class Feed:
         )
 
 
-def default_feed(environ: dict | None = None) -> Feed:
+def default_feed(environ: dict[str, str] | None = None) -> Feed:
+    """The real feed, or the local test one when the environment names it."""
     env = os.environ if environ is None else environ
     test = env.get(TEST_FEED_ENV)
     if not test:
@@ -145,7 +162,9 @@ def default_feed(environ: dict | None = None) -> Feed:
     return Feed.loopback(test, keys_file=Path(keys) if keys else None)
 
 
-# --------------------------------------------------------------------- HTTP
+# -- the wire ---------------------------------------------------------------
+
+
 def _tls_context() -> ssl.SSLContext:
     try:
         import certifi
@@ -155,15 +174,17 @@ def _tls_context() -> ssl.SSLContext:
         return ssl.create_default_context()
 
 
-def _open(feed: Feed, url: str, accept: str, timeout: float):
-    """GET `url`, following redirects only to allowed hosts. Returns (conn, response)."""
+def _open(feed: Feed, url: str, accept: str, timeout: float) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+    """GET `url`, following redirects only to allowed hosts. Returns (connection, response)."""
     for _ in range(MAX_REDIRECTS + 1):
         feed.check_url(url)
         parts = urlsplit(url)
+        host = parts.hostname or ""
+        conn: http.client.HTTPConnection
         if parts.scheme == "https":
-            conn = http.client.HTTPSConnection(parts.hostname, parts.port, timeout=timeout, context=_tls_context())
+            conn = http.client.HTTPSConnection(host, parts.port, timeout=timeout, context=_tls_context())
         else:
-            conn = http.client.HTTPConnection(parts.hostname, parts.port, timeout=timeout)
+            conn = http.client.HTTPConnection(host, parts.port, timeout=timeout)
         path = parts.path or "/"
         if parts.query:
             path += "?" + parts.query
@@ -186,13 +207,17 @@ def _open(feed: Feed, url: str, accept: str, timeout: float):
             continue
         if resp.status != 200:
             conn.close()
-            if resp.status == 404:
-                raise UpdateError("The release or one of its files was not found on GitHub.")
-            if resp.status in (403, 429):
-                raise UpdateError("GitHub is limiting requests right now. Try again in an hour.")
-            raise UpdateError(f"GitHub answered {resp.status}. Try again later.")
+            raise UpdateError(_status_words(resp.status))
         return conn, resp
     raise UpdateError("Too many redirects from GitHub.")
+
+
+def _status_words(status: int) -> str:
+    if status == 404:
+        return "The release or one of its files was not found on GitHub."
+    if status in (403, 429):
+        return "GitHub is limiting requests right now. Try again in an hour."
+    return f"GitHub answered {status}. Try again later."
 
 
 def _network_words(exc: BaseException) -> str:
@@ -204,6 +229,7 @@ def _network_words(exc: BaseException) -> str:
 
 
 def fetch(feed: Feed, url: str, cap: int, accept: str = "application/octet-stream", timeout: float = TIMEOUT) -> bytes:
+    """One body, read with a cap. More than `cap` bytes is a refusal, not a truncation."""
     conn, resp = _open(feed, url, accept, timeout)
     try:
         out = bytearray()
@@ -221,20 +247,25 @@ def fetch(feed: Feed, url: str, cap: int, accept: str = "application/octet-strea
         conn.close()
 
 
-# ---------------------------------------------------------------- versions
-def parse_version(text: str) -> tuple[int, int, int]:
-    m = SEMVER.fullmatch(text.strip())
-    if not m:
+# -- versions ---------------------------------------------------------------
+
+
+def parse_version(text: str) -> Version:
+    """`1.2.3` as numbers. Anything else is refused, with the text that was given."""
+    match = SEMVER.fullmatch(text.strip())
+    if not match:
         raise UpdateError(f"{text!r} is not a version like 1.2.3.")
-    return tuple(int(g) for g in m.groups())  # type: ignore[return-value]
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
 
 
-def tag_version(tag: str) -> tuple[int, int, int] | None:
-    m = TAG.fullmatch(tag or "")
-    return tuple(int(g) for g in m.groups()) if m else None  # type: ignore[return-value]
+def tag_version(tag: str | None) -> Version | None:
+    """`v1.2.3` as numbers, or None for a tag that is not one."""
+    match = TAG.fullmatch(tag or "")
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3))) if match else None
 
 
 def platform_id(system: str | None = None, machine: str | None = None) -> str:
+    """The name a release uses for this build, or `system-machine` when it has none."""
     import platform
 
     system = (system or platform.system()).lower()
@@ -248,11 +279,16 @@ def platform_id(system: str | None = None, machine: str | None = None) -> str:
     return f"{system}-{machine}"
 
 
-# -------------------------------------------------------------------- keys
-def load_keys(path: Path | None = None) -> list[bytes]:
-    """Raw 32-byte Ed25519 public keys. Missing file or empty list: none.
+# -- the keys a build trusts ------------------------------------------------
 
-    Format: {"schema": 1, "keys": [{"id": "2026-12", "ed25519": "<base64>"}]}"""
+
+def load_keys(path: Path | None = None) -> list[bytes]:
+    """The raw 32-byte Ed25519 public keys this build ships.
+
+    Format: {"schema": 1, "keys": [{"id": "2026-12", "ed25519": "<base64>"}]}. A
+    missing file means no keys, which means nothing can be verified; a damaged one
+    is a refusal rather than a silent empty list.
+    """
     path = path or KEYS_FILE
     try:
         data = json.loads(path.read_text())
@@ -263,11 +299,11 @@ def load_keys(path: Path | None = None) -> list[bytes]:
     entries = data.get("keys") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         raise UpdateError("This build's update key file is damaged, so no update can be verified.")
-    keys = []
-    for e in entries:
-        raw = e.get("ed25519") if isinstance(e, dict) else None
+    keys: list[bytes] = []
+    for entry in entries:
+        encoded = entry.get("ed25519") if isinstance(entry, dict) else None
         try:
-            key = base64.b64decode(raw or "", validate=True)
+            key = base64.b64decode(encoded or "", validate=True)
         except (binascii.Error, ValueError):
             key = b""
         if len(key) != 32:
@@ -277,29 +313,34 @@ def load_keys(path: Path | None = None) -> list[bytes]:
 
 
 def verify_signature(manifest: bytes, signature_b64: bytes, keys: list[bytes]) -> None:
+    """Raise unless one of `keys` signed `manifest`. Returns nothing, and trusts nothing else."""
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     if not keys:
         raise UpdateError("This build has no update key, so no update can be verified.")
     try:
-        sig = base64.b64decode(b"".join(signature_b64.split()), validate=True)
+        signature = base64.b64decode(b"".join(signature_b64.split()), validate=True)
     except (binascii.Error, ValueError):
         raise UpdateError("The update's signature is not readable, so the update was refused.") from None
-    if len(sig) != 64:
+    if len(signature) != 64:
         raise UpdateError("The update's signature is not readable, so the update was refused.")
     for key in keys:
         try:
-            Ed25519PublicKey.from_public_bytes(key).verify(sig, manifest)
+            Ed25519PublicKey.from_public_bytes(key).verify(signature, manifest)
             return
         except InvalidSignature:
             continue
     raise UpdateError("The update is not signed by Freefall's update key, so it was refused.")
 
 
-# ---------------------------------------------------------------- manifest
+# -- the manifest -----------------------------------------------------------
+
+
 @dataclass
 class Asset:
+    """One platform's installer, as the signed manifest describes it."""
+
     platform: str
     name: str
     sha256: str
@@ -318,7 +359,7 @@ class Manifest:
 
 
 def parse_manifest(raw: bytes) -> Manifest:
-    """Schema 1 exactly (shared with the release workflow). Anything else is refused."""
+    """Schema 1 exactly, shared with the release workflow. Anything else is refused."""
     bad = "The update's manifest is not valid, so the update was refused"
     try:
         data = json.loads(raw.decode("utf-8"))
@@ -331,90 +372,97 @@ def parse_manifest(raw: bytes) -> Manifest:
     version, tag = data["version"], data["tag"]
     if not isinstance(version, str) or not SEMVER.fullmatch(version) or tag != f"v{version}":
         raise UpdateError(f"{bad} (version {version!r}, tag {tag!r}).")
-    for k in ("published", "notes_url"):
-        if not isinstance(data[k], str):
-            raise UpdateError(f"{bad} ({k}).")
+    for key in ("published", "notes_url"):
+        if not isinstance(data[key], str):
+            raise UpdateError(f"{bad} ({key}).")
     if not isinstance(data["assets"], dict):
         raise UpdateError(f"{bad} (assets).")
-    assets = {}
-    for plat, a in data["assets"].items():
-        if plat not in ASSET_KEYS or not isinstance(a, dict) or set(a) != ASSET_KEYS[plat]:
-            raise UpdateError(f"{bad} (asset {plat!r}).")
-        name, digest, size = a["name"], a["sha256"], a["size"]
+    assets: dict[str, Asset] = {}
+    for platform, asset in data["assets"].items():
+        if platform not in ASSET_KEYS or not isinstance(asset, dict) or set(asset) != ASSET_KEYS[platform]:
+            raise UpdateError(f"{bad} (asset {platform!r}).")
+        name, digest, size = asset["name"], asset["sha256"], asset["size"]
         if not isinstance(name, str) or not ASSET_NAME.fullmatch(name) or ".." in name:
             raise UpdateError(f"{bad} (asset name {name!r}).")
         if not isinstance(digest, str) or not SHA256_HEX.fullmatch(digest):
             raise UpdateError(f"{bad} (sha256 of {name}).")
         if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= MAX_ASSET_BYTES:
             raise UpdateError(f"{bad} (size of {name}).")
-        extra = {k: a[k] for k in ("team_id", "publisher") if k in a}
-        for k, v in extra.items():
-            if v is not None and not (isinstance(v, str) and 0 < len(v) <= 200):
-                raise UpdateError(f"{bad} ({k} of {name}).")
+        extra = {key: asset[key] for key in ("team_id", "publisher") if key in asset}
+        for key, value in extra.items():
+            if value is not None and not (isinstance(value, str) and 0 < len(value) <= 200):
+                raise UpdateError(f"{bad} ({key} of {name}).")
         if extra.get("team_id") is not None and not re.fullmatch(r"[A-Z0-9]{10}", extra["team_id"]):
             raise UpdateError(f"{bad} (team_id of {name}).")
-        assets[plat] = Asset(plat, name, digest, size, **extra)
+        assets[platform] = Asset(platform, name, digest, size, **extra)
     return Manifest(version, tag, data["published"], data["notes_url"], assets)
 
 
-# ------------------------------------------------------------------- check
+# -- the check --------------------------------------------------------------
+
+
 @dataclass
 class Found:
-    """A verified, newer release for this platform."""
+    """A verified, newer release with a build for this platform."""
 
     manifest: Manifest
     asset: Asset
     release_url: str
 
-    def as_json(self, current: str, feed: Feed) -> dict:
-        m, a = self.manifest, self.asset
+    def as_json(self, current: str, feed: Feed) -> dict[str, Any]:
+        manifest, asset = self.manifest, self.asset
         return {
             "status": "available",
             "current": current,
-            "version": m.version,
-            "tag": m.tag,
-            "published": m.published,
+            "version": manifest.version,
+            "tag": manifest.tag,
+            "published": manifest.published,
             "notes_url": self.release_url,
             "releases_url": feed.releases_page,
-            "platform": a.platform,
+            "platform": asset.platform,
             "asset": {
-                "name": a.name,
-                "size": a.size,
-                "sha256": a.sha256,
-                "team_id": a.team_id,
-                "publisher": a.publisher,
+                "name": asset.name,
+                "size": asset.size,
+                "sha256": asset.sha256,
+                "team_id": asset.team_id,
+                "publisher": asset.publisher,
             },
         }
 
 
-def pick_release(releases: list, current: tuple[int, int, int]) -> dict | None:
-    """The newest published (not draft, not prerelease) release whose tag is
-    vX.Y.Z strictly newer than `current` and that carries the manifest and its
-    signature. Never an older or equal one."""
-    best, best_v = None, current
-    for r in releases if isinstance(releases, list) else []:
-        if not isinstance(r, dict) or r.get("draft") is not False or r.get("prerelease") is not False:
+def pick_release(releases: object, current: Version) -> dict[str, Any] | None:
+    """The newest published release, newer than `current`, carrying a manifest and its signature.
+
+    Never a draft, never a prerelease, never a tag that is not vX.Y.Z, and never an
+    older or equal version.
+    """
+    best: dict[str, Any] | None = None
+    best_version = current
+    for release in releases if isinstance(releases, list) else []:
+        if not isinstance(release, dict) or release.get("draft") is not False or release.get("prerelease") is not False:
             continue
-        v = tag_version(r.get("tag_name") if isinstance(r.get("tag_name"), str) else "")
-        if v is None or v <= best_v:
+        tag_name = release.get("tag_name")
+        version = tag_version(tag_name if isinstance(tag_name, str) else "")
+        if version is None or version <= best_version:
             continue
-        names = {a.get("name") for a in r.get("assets") or [] if isinstance(a, dict)}
+        names = {asset.get("name") for asset in release.get("assets") or [] if isinstance(asset, dict)}
         if MANIFEST_NAME in names and SIGNATURE_NAME in names:
-            best, best_v = r, v
+            best, best_version = release, version
     return best
 
 
 def check(
     current_version: str, platform: str | None = None, feed: Feed | None = None, timeout: float = TIMEOUT
-) -> dict:
-    """Ask GitHub once and say whether a verified newer release exists.
+) -> dict[str, Any]:
+    """Ask GitHub once whether a verified newer release exists.
 
-    Returns a JSON-able dict with `status`: available | up_to_date | no_key |
-    no_build. Raises UpdateError for anything refused or failed."""
+    Answers a JSON-able dict whose `status` is available, up_to_date, no_key or
+    no_build. Raises UpdateError for anything refused or failed.
+    """
     feed = feed or default_feed()
     current = parse_version(current_version)
     platform = platform or platform_id()
-    base = {"current": current_version, "platform": platform, "releases_url": feed.releases_page}
+    base: dict[str, Any] = {"current": current_version, "platform": platform, "releases_url": feed.releases_page}
     keys = load_keys(feed.keys_file)
     if not keys:
         # Nothing could be verified, so nothing is asked.
@@ -430,35 +478,37 @@ def check(
     return found.as_json(current_version, feed)
 
 
-def _find(feed: Feed, current: tuple[int, int, int], platform: str, keys: list[bytes], timeout: float):
+def _find(feed: Feed, current: Version, platform: str, keys: list[bytes], timeout: float) -> Found | dict[str, Any]:
     raw = fetch(feed, feed.releases_api, MAX_API_BYTES, accept="application/vnd.github+json", timeout=timeout)
     try:
         releases = json.loads(raw)
     except ValueError:
         raise UpdateError("GitHub's answer was not readable. Try again later.") from None
-    rel = pick_release(releases, current)
-    if rel is None:
+    release = pick_release(releases, current)
+    if release is None:
         return {"status": "up_to_date", "message": "Freefall is up to date."}
-    tag = rel["tag_name"]
+    tag = release["tag_name"]
     manifest_raw = fetch(feed, feed.asset_url(tag, MANIFEST_NAME), MAX_MANIFEST_BYTES, timeout=timeout)
-    sig = fetch(feed, feed.asset_url(tag, SIGNATURE_NAME), MAX_SIGNATURE_BYTES, timeout=timeout)
-    verify_signature(manifest_raw, sig, keys)  # before anything in it is trusted
-    m = parse_manifest(manifest_raw)
-    if m.tag != tag:
-        raise UpdateError(f"The signed manifest is for {m.tag}, not {tag}, so the update was refused.")
-    if parse_version(m.version) <= current:
+    signature = fetch(feed, feed.asset_url(tag, SIGNATURE_NAME), MAX_SIGNATURE_BYTES, timeout=timeout)
+    verify_signature(manifest_raw, signature, keys)  # before anything in it is trusted
+    manifest = parse_manifest(manifest_raw)
+    if manifest.tag != tag:
+        raise UpdateError(f"The signed manifest is for {manifest.tag}, not {tag}, so the update was refused.")
+    if parse_version(manifest.version) <= current:
         raise UpdateError("The update would go back to an older version, so it was refused.")
-    asset = m.assets.get(platform)
+    asset = manifest.assets.get(platform)
     if asset is None:
         return {
             "status": "no_build",
-            "version": m.version,
-            "message": f"Freefall {m.version} has no build for this computer ({platform}).",
+            "version": manifest.version,
+            "message": f"Freefall {manifest.version} has no build for this computer ({platform}).",
         }
-    return Found(m, asset, feed.download_base + f"/{feed.repo}/releases/tag/{tag}")
+    return Found(manifest, asset, feed.download_base + f"/{feed.repo}/releases/tag/{tag}")
 
 
-# ---------------------------------------------------------------- download
+# -- the download -----------------------------------------------------------
+
+
 def download(
     current_version: str,
     to_dir: str | Path,
@@ -466,10 +516,13 @@ def download(
     feed: Feed | None = None,
     timeout: float = TIMEOUT,
     progress: Callable[[int, int], None] | None = None,
-) -> dict:
-    """Check again, then stream the installer into `to_dir` with the
-    manifest's size as a hard cap and keep it only when its SHA-256 matches.
-    Writes nothing outside `to_dir`; a failed download leaves no file."""
+) -> dict[str, Any]:
+    """Check again, then stream the installer into `to_dir`.
+
+    The manifest's size is a hard cap while it streams, the file is kept only when
+    its SHA-256 matches, and nothing is written outside `to_dir`: a download that
+    fails leaves no file behind.
+    """
     feed = feed or default_feed()
     current = parse_version(current_version)
     platform = platform or platform_id()
@@ -478,20 +531,20 @@ def download(
         raise UpdateError("This build has no update key, so it cannot verify updates.")
     found = _find(feed, current, platform, keys, timeout)
     if isinstance(found, dict):
-        raise UpdateError(found["message"])
-    a = found.asset
+        raise UpdateError(str(found["message"]))
+    asset = found.asset
     out_dir = Path(to_dir)
     out_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    final = out_dir / a.name
-    fd, part = tempfile.mkstemp(prefix=".download-", suffix=".part", dir=out_dir)
-    ok = False
+    final = out_dir / asset.name
+    handle, part = tempfile.mkstemp(prefix=".download-", suffix=".part", dir=out_dir)
+    kept = False
     try:
         digest = hashlib.sha256()
         got = 0
-        conn, resp = _open(feed, feed.asset_url(found.manifest.tag, a.name), "application/octet-stream", timeout)
+        conn, resp = _open(feed, feed.asset_url(found.manifest.tag, asset.name), "application/octet-stream", timeout)
         try:
-            with os.fdopen(fd, "wb") as fh:
-                fd = -1
+            with os.fdopen(handle, "wb") as fh:
+                handle = -1
                 while True:
                     try:
                         chunk = resp.read(1 << 20)
@@ -500,28 +553,28 @@ def download(
                     if not chunk:
                         break
                     got += len(chunk)
-                    if got > a.size:
+                    if got > asset.size:
                         raise UpdateError(
                             "The download was larger than the signed manifest says, so it was refused and deleted."
                         )
                     digest.update(chunk)
                     fh.write(chunk)
                     if progress:
-                        progress(got, a.size)
+                        progress(got, asset.size)
         finally:
             conn.close()
-        if got != a.size:
+        if got != asset.size:
             raise UpdateError("The download stopped early. Try again.")
-        if digest.hexdigest() != a.sha256:
+        if digest.hexdigest() != asset.sha256:
             raise UpdateError(
                 "The download does not match the signed manifest (SHA-256), so it was refused and deleted."
             )
         os.replace(part, final)
-        ok = True
+        kept = True
     finally:
-        if fd >= 0:
-            os.close(fd)
-        if not ok:
+        if handle >= 0:
+            os.close(handle)
+        if not kept:
             try:
                 os.unlink(part)
             except FileNotFoundError:
@@ -529,29 +582,25 @@ def download(
     return {**found.as_json(current_version, feed), "status": "downloaded", "path": str(final)}
 
 
-# --------------------------------------------------------------------- CLI
-def cmd_update(args) -> int:
-    """`freefall update check|download --json`: one JSON object on stdout. Exit 0
-    for an answer (any status), 1 for a refusal or failure (status error)."""
+# -- the command line -------------------------------------------------------
+
+
+def cmd_update(args: Any) -> int:
+    """`update check|download`: one JSON object on stdout, or a sentence.
+
+    Exit 0 for an answer of any kind, 1 for a refusal or a failure, which carries
+    status error.
+    """
     as_json = getattr(args, "json", False)
     current = args.current or _own_version()
     try:
         if args.update_cmd == "check":
             out = check(current, args.platform)
         else:
-            report = None
-            if getattr(args, "progress", False):
-                step = {"last": -1}
-
-                def report(got: int, total: int) -> None:
-                    pct = got * 100 // max(total, 1)
-                    if pct != step["last"]:
-                        step["last"] = pct
-                        print(json.dumps({"progress": got, "total": total}), file=sys.stderr, flush=True)
-
+            report = _progress_printer() if getattr(args, "progress", False) else None
             out = download(current, args.to, args.platform, progress=report)
     except UpdateError as exc:
-        # The releases page, so the app can offer "View releases".
+        # The releases page travels with the error so the app can offer "View releases".
         out = {"status": "error", "current": current, "error": str(exc), "releases_url": Feed().releases_page}
     if as_json:
         print(json.dumps(out, sort_keys=True))
@@ -560,36 +609,51 @@ def cmd_update(args) -> int:
         try:
             print(message)
         except UnicodeEncodeError:
-            # A Windows pipe may not represent every character in the download path.
+            # A Windows pipe may not be able to represent every character in a download path.
             encoding = sys.stdout.encoding
             print(message.encode(encoding, errors="backslashreplace").decode(encoding))
     return 1 if out["status"] == "error" else 0
 
 
-def _sentence(out: dict) -> str:
+def _progress_printer() -> Callable[[int, int], None]:
+    """JSON progress lines on stderr, one per whole percent."""
+    last = [-1]
+
+    def report(got: int, total: int) -> None:
+        percent = got * 100 // max(total, 1)
+        if percent != last[0]:
+            last[0] = percent
+            print(json.dumps({"progress": got, "total": total}), file=sys.stderr, flush=True)
+
+    return report
+
+
+def _sentence(out: dict[str, Any]) -> str:
     if out["status"] == "downloaded":
         return f"Freefall {out['version']} downloaded and verified: {out['path']}"
     return f"Freefall {out['version']} is available (you have {out['current']}). Notes: {out['notes_url']}"
 
 
 def _own_version() -> str:
+    """The version of the build this module ships in."""
     from . import __version__
 
     return __version__
 
 
-def add_parser(sub) -> None:
-    u = sub.add_parser("update", help="check GitHub for a signed newer release, or download and verify it")
-    usub = u.add_subparsers(dest="update_cmd", required=True)
+def add_parser(sub: Any) -> None:
+    """Add `update check|download` to a parser's subcommands."""
+    update = sub.add_parser("update", help="check GitHub for a signed newer release, or download and verify it")
+    commands = update.add_subparsers(dest="update_cmd", required=True)
     for name, text in (
         ("check", "say whether a verified newer release exists (one GET)"),
         ("download", "download the installer and verify it; prints its path"),
     ):
-        sp = usub.add_parser(name, help=text)
-        sp.add_argument("--json", action="store_true", help="print one JSON object")
-        sp.add_argument("--current", help="the installed version (default: this brain's)")
-        sp.add_argument("--platform", choices=PLATFORMS, help="default: this computer")
+        parser = commands.add_parser(name, help=text)
+        parser.add_argument("--json", action="store_true", help="print one JSON object")
+        parser.add_argument("--current", help="the installed version (default: this brain's)")
+        parser.add_argument("--platform", choices=PLATFORMS, help="default: this computer")
         if name == "download":
-            sp.add_argument("--to", required=True, metavar="DIR", help="folder for the verified file (created 0700)")
-            sp.add_argument("--progress", action="store_true", help="JSON progress lines on stderr")
-        sp.set_defaults(func=cmd_update)
+            parser.add_argument("--to", required=True, metavar="DIR", help="folder for the verified file (created 0700)")
+            parser.add_argument("--progress", action="store_true", help="JSON progress lines on stderr")
+        parser.set_defaults(func=cmd_update)
