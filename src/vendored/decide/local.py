@@ -11,7 +11,7 @@ import unicodedata
 import time
 from typing import Sequence
 
-from ..types import Frame
+from drishti.engine.types import Frame
 from .base import Answer, Question
 
 # Irreversible, high-risk actions only: sending (a form submit sends what was

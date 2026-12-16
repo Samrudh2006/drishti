@@ -33,7 +33,7 @@ from ..providers import get_provider
 from ..redact import error_text, redact
 from ..tasks.routines import Recording
 from ..elements import ElementStore
-from ..types import Frame
+from drishti.engine.types import Frame
 from .dispatch import DryRunOnly, MissingKey, scripted
 from . import routines
 

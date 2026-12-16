@@ -13,7 +13,7 @@ import re
 from ctypes import wintypes
 
 from .._win32 import ensure_dpi_aware
-from ..types import DisplayGeometry
+from drishti.engine.types import DisplayGeometry
 
 MONITORINFOF_PRIMARY = 1
 

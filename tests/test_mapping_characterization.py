@@ -15,7 +15,7 @@ TARGET = os.environ.get("DRISHTI_MAPPING_MODULE", "drishti.engine.mapping")
 mapping = importlib.import_module(TARGET)
 Mapping = mapping.Mapping
 
-from vendored.types import DisplayGeometry, Frame  # noqa: E402  - the shapes the mapping is built from
+from drishti.engine.types import DisplayGeometry, Frame  # noqa: E402  - the shapes the mapping is built from
 
 
 def frame(width: int = 1000, height: int = 500, display: DisplayGeometry | None = None) -> Frame:

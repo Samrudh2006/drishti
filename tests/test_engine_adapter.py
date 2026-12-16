@@ -193,7 +193,7 @@ def test_the_args_match_the_shape() -> None:
 
 def test_the_provider_is_given_message_objects_not_dicts() -> None:
     """A dict here failed the first real run: "dict object has no attribute role"."""
-    from vendored.types import Message
+    from drishti.engine.types import Message
 
     seen: list[object] = []
 

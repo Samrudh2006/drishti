@@ -23,7 +23,7 @@ from vendored.providers import _http as vendored_http
 from vendored.providers.anthropic import AnthropicProvider as VendoredAnthropic
 from vendored.providers.gemini import GeminiProvider as VendoredGemini
 from vendored.providers.openai_compatible import OpenAICompatibleProvider as VendoredChat
-from vendored.types import Frame, Message
+from drishti.engine.types import Frame, Message
 
 
 def frames() -> list[Frame]:

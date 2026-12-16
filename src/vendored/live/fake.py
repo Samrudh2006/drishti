@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 from typing import AsyncIterator, Sequence
 
-from ..types import Frame, ToolSpec
+from drishti.engine.types import Frame, ToolSpec
 from .agent import voiced
 from .base import LiveEvent, Usage
 

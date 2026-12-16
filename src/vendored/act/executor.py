@@ -10,7 +10,7 @@ from typing import Callable
 from ..clock import SessionClock
 from drishti.engine.commands import ELEMENT_VERBS, Command
 from ..safety.killswitch import KillSwitch
-from ..types import Frame
+from drishti.engine.types import Frame
 from .events import HeldState, OSEvent, plan_events, release_all
 from drishti.engine.mapping import Mapping
 
