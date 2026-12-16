@@ -31,7 +31,6 @@ from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
 from ..redact import error_text, redact
-from ..tasks import TaskStore
 from ..tasks.routines import Recording
 from ..elements import ElementStore
 from ..types import Frame
@@ -210,7 +209,10 @@ class Session:
         self.clock = SessionClock()
         self.ring = FrameRing(cfg.ring_size)
         self._validated_jpeg: tuple[bytes, int, int] | None = None
-        self.tasks = TaskStore()
+        # Drishti: our task store when DRISHTI_ENGINE=ours, the vendored one otherwise.
+        from drishti.engine.select import engine_from_env as _engine, task_store_class as _task_store
+
+        self.tasks = _task_store(_engine())()
         self.mode = "dry-run"
         self.modes = {"dry-run"}
         self.consent = False

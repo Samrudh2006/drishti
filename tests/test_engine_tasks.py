@@ -143,7 +143,8 @@ def test_the_same_calls_leave_the_same_statuses() -> None:
     run_script(ours)
     run_script(theirs)
     assert [(task.title, task.status) for task in ours.list()] == [
-        (task.title, task.status) for task in theirs.list()  # type: ignore[attr-defined]
+        (task.title, task.status)
+        for task in theirs.list()  # type: ignore[attr-defined]
     ]
 
 
@@ -183,3 +184,14 @@ def test_the_store_is_capped_and_keeps_the_active_task(tmp_path: Path) -> None:
         ours.add(f"queued {index}")
     assert len(ours.list()) <= MAX_TASKS
     assert ours.active() is not None
+
+
+def test_the_session_builds_our_store_only_when_the_engine_is_ours(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from drishti.engine.select import task_store_class
+    from drishti.engine.tasks import TaskStore as OurStore
+    from freefall.tasks import TaskStore as VendoredStore
+
+    monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
+    assert task_store_class() is VendoredStore
+    assert task_store_class("ours") is OurStore
+    assert task_store_class("nonsense") is VendoredStore

@@ -69,6 +69,25 @@ def engine_from_env(environ: Any = None) -> str:
 _NOT_OURS = ("pointer", "app_notes", "telemetry", "cursor", "ax_chain", "user_idle")
 
 
+def task_store_class(choice: str = "") -> Any:
+    """The task store a live session should build, from the same engine choice.
+
+    Ours keeps the same API and the same behaviour, held by parity tests. It is
+    chosen only when the engine is ours, and any failure to resolve the choice
+    falls back to the vendored store rather than leaving a session without one.
+    """
+    try:
+        if resolve(choice) == OURS:
+            from .tasks import TaskStore
+
+            return TaskStore
+    except Exception:  # pragma: no cover - a broken install must still start
+        pass
+    from freefall.tasks import TaskStore as VendoredTaskStore
+
+    return VendoredTaskStore
+
+
 def gate_class(choice: str = "") -> Any:
     """The safety gate a live session should build, from the same engine choice.
 
