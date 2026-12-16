@@ -17,7 +17,7 @@ import json
 import ssl
 import time
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Callable, Mapping, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence, cast
 from urllib.parse import urlparse
 
 import certifi
@@ -256,7 +256,7 @@ class GeminiLiveSession:
             url,
             ssl=ssl_ctx,
             additional_headers={"x-goog-api-key": self._key},
-            proxy=ws_proxy(url),
+            proxy=cast(Any, ws_proxy(url)),
         )
         self._ws = await self._ws_cm.__aenter__()
         if timing is not None:

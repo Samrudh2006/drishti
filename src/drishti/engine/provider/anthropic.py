@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import AsyncIterator, Sequence
+from typing import Any, AsyncIterator, Sequence
 
 from vendored.types import Frame, Message, ToolSpec
 
@@ -12,10 +12,10 @@ from .base import ProviderError, StreamTiming
 API_VERSION = "2023-06-01"
 
 
-def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
+def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict[str, Any]:
     """System turns become `system`; frames ride in front of the last user turn."""
     system = "\n\n".join(m.content for m in messages if m.role == "system")
-    convo: list[dict] = []
+    convo: list[dict[str, Any]] = []
     for m in messages:
         if m.role == "system":
             continue
@@ -27,7 +27,7 @@ def build_payload(model: str, messages: list[Message], images: Sequence[Frame], 
             {"type": "image", "source": {"type": "base64", "media_type": f.mime, "data": f.b64()}} for f in images
         ]
         convo[-1]["content"] = blocks + convo[-1]["content"]
-    payload: dict = {"model": model, "max_tokens": max_tokens, "messages": convo, "stream": True}
+    payload: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "messages": convo, "stream": True}
     if system:
         payload["system"] = system
     return payload
@@ -86,5 +86,5 @@ class AnthropicProvider:
         raise ProviderError("Anthropic stream ended before message_stop")
 
 
-def create(model: str, config) -> AnthropicProvider:
+def create(model: str, config: Any) -> AnthropicProvider:
     return AnthropicProvider(model, config.api_key("anthropic"), config.base_url("anthropic"))

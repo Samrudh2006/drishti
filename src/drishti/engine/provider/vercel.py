@@ -49,7 +49,7 @@ def tool_call_line(name: str, arguments: str, tools: Sequence[ToolSpec] = ()) ->
         args = {}
     for key in _LINE_ARGS:
         if isinstance(args.get(key), str) and len(args) == 1:
-            return args[key].strip()
+            return str(args[key]).strip()
     spec = next((t for t in tools if t.name == name), None)
     order = list((spec.parameters.get("properties") or {}) if spec else ())
     order += [k for k in args if k not in order]
@@ -67,7 +67,7 @@ class VercelProvider(OpenAICompatibleProvider):
 
     def request(
         self, messages: list[Message], images: Sequence[Frame], tools: Sequence[ToolSpec], max_tokens: int
-    ) -> dict:
+    ) -> dict[str, Any]:
         p = self.payload(messages, images, max_tokens)
         if tools:
             p["tools"] = [
@@ -129,5 +129,5 @@ class VercelProvider(OpenAICompatibleProvider):
         self.timing.mark_done()
 
 
-def create(model: str, config) -> VercelProvider:
+def create(model: str, config: Any) -> VercelProvider:
     return VercelProvider(model, config.api_key("vercel"), config.base_url("vercel") or BASE_URL)
