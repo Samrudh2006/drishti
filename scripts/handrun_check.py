@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -155,6 +156,18 @@ def run(env: dict[str, str] | None = None) -> tuple[list[Check], str]:
     return checks, verdict
 
 
+def exit_code(checks: Sequence[Check], *, ci: bool) -> int:
+    """1 when something is missing that this machine cannot hand-run without.
+
+    CI is not the machine the hand-run happens on: a key nobody set on a runner is
+    not a failure of the product, so `--ci` forgives a missing key. It forgives
+    nothing else - a runner with no client binary installed is a runner that
+    cannot hand-run, and saying so is the point of the check.
+    """
+    fatal = [check for check in checks if check.state == MISSING and not (ci and "key" in check.name)]
+    return 1 if fatal else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Print the checks. `--ci` makes a missing key informational, not fatal.
 
@@ -172,8 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         print(check.line())
     print()
     print(verdict)
-    fatal = [check for check in checks if check.state == MISSING and not (args.ci and "key" in check.name)]
-    return 1 if fatal else 0
+    return exit_code(checks, ci=args.ci)
 
 
 if __name__ == "__main__":

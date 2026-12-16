@@ -48,6 +48,36 @@ WINDOWS_CANDIDATES = (
 )
 
 
+def _version_text(path: str, timeout: float = 5.0) -> str:
+    """What `--version` says, or why it would not say anything."""
+    try:
+        done = subprocess.run(  # noqa: S603 - the resolved browser, fixed argument
+            [path, "--version"], capture_output=True, text=True, timeout=timeout, check=False
+        )
+    except Exception as exc:
+        return f"--version could not run ({type(exc).__name__}: {exc})"
+    text = (done.stdout or "").strip() or (done.stderr or "").strip()
+    return text or f"--version printed nothing (exit {done.returncode})"
+
+
+def _explain(path: str, says: str, stderr: Any, lines: int = 8) -> str:
+    """The executable, what it says it is, and the first thing it complained about.
+
+    A launch that fails with "the port never opened" tells nobody anything. These
+    three facts are what turn the next failure into a diagnosis: which browser was
+    found, which version it claims, and its own words about why it stopped.
+    """
+    try:
+        stderr.seek(0)
+        said = stderr.read().decode("utf-8", errors="replace").strip().splitlines()[:lines]
+    except Exception:
+        said = []
+    return (
+        f"executable {path}; {says}; "
+        + ("stderr: " + " | ".join(line.strip() for line in said if line.strip()) if said else "stderr: nothing")
+    )
+
+
 class BrowserUnavailable(RuntimeError):
     """No Chromium to drive, or it would not start."""
 
@@ -112,12 +142,19 @@ class Chrome:
             *extra_args,
             "about:blank",
         ]
-        process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # What the browser says when it will not start is the only thing that
+        # explains a port that never opened, so it is kept rather than discarded.
+        says = _version_text(path)
+        stderr = tempfile.TemporaryFile()  # noqa: SIM115 - closed with the process
+        process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=stderr)
         deadline = time.monotonic() + timeout
         version: dict[str, Any] = {}
         while time.monotonic() < deadline:
             if process.poll() is not None:
-                raise BrowserUnavailable("the browser exited while starting")
+                raise BrowserUnavailable(
+                    f"the browser exited while starting (exit {process.returncode}): "
+                    f"{_explain(path, says, stderr)}"
+                )
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1) as response:
                     version = json.loads(response.read().decode("utf-8"))
@@ -126,7 +163,7 @@ class Chrome:
                 time.sleep(0.1)
         if not version:
             process.kill()
-            raise BrowserUnavailable("the browser never opened its debugging port")
+            raise BrowserUnavailable(f"the browser never opened its debugging port: {_explain(path, says, stderr)}")
         return cls(port=port, process=process, profile=profile, ws_url=str(version["webSocketDebuggerUrl"]), version=version)
 
     def page_ws_url(self, url: str = "about:blank") -> str:

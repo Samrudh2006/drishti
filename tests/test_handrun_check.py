@@ -47,19 +47,46 @@ def test_missing_keys_are_missing_and_the_verdict_names_them() -> None:
 
 
 def test_with_keys_set_the_verdict_says_what_is_only_assumed() -> None:
+    """With keys set, nothing about the configuration is missing.
+
+    What else can be missing depends on the machine, and that is not a defect: a
+    Windows runner has no client binary until install.bat has run, and reporting
+    it as missing is the check doing its job. So this asserts the configuration,
+    and only off Windows asserts the "assumed" wording - on Windows those pieces
+    are answered rather than assumed, or answered as missing.
+    """
     module = load()
     checks, verdict = module.run({"OPENROUTER_API_KEY": "k", "OPENAI_API_KEY": "k"})
-    missing = [check.name for check in checks if check.state == module.MISSING]
-    assert missing == [], missing
+    missing_keys = [check.name for check in checks if check.state == module.MISSING and "key" in check.name]
+    assert missing_keys == [], missing_keys
     if sys.platform != "win32":
         assert "assumed until a Windows machine runs this" in verdict, verdict
 
 
 def test_ci_mode_does_not_fail_on_a_key_nobody_set_here(monkeypatch: Any) -> None:
+    """`--ci` forgives a missing key and nothing else.
+
+    Asserted on the rule with made-up checks rather than on whatever this machine
+    happens to have, because on a Windows runner with no client binary installed
+    a run is legitimately red for a reason that has nothing to do with keys - and
+    that is not the thing this test is about.
+    """
     module = load()
+    missing_key = [module.Check("model key", module.MISSING, "OPENROUTER_API_KEY is not set")]
+    missing_piece = [module.Check("client binary", module.MISSING, "freefall-windows is not on PATH")]
+    assert module.exit_code(missing_key, ci=True) == 0
+    assert module.exit_code(missing_key, ci=False) == 1
+    assert module.exit_code(missing_piece, ci=True) == 1
+    assert module.exit_code(missing_piece, ci=False) == 1
+    assert module.exit_code([], ci=False) == 0
+
+    # And the same rule as the machine really stands: in CI, a run is red only
+    # for something that is not a key.
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    assert module.main(["--ci"]) == 0
+    checks, _ = module.run()
+    not_keys = [c for c in checks if c.state == module.MISSING and "key" not in c.name]
+    assert module.main(["--ci"]) == (1 if not_keys else 0)
     assert module.main([]) == 1
 
 
