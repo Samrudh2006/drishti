@@ -94,3 +94,53 @@ def test_an_unknown_word_is_refused_with_words_a_person_can_read() -> None:
     assert "teleport" in caught.value.words
     with pytest.raises(BadLine):
         parse("")
+
+
+def test_the_client_reports_what_is_in_front_with_every_frame() -> None:
+    """The brain cannot choose the screen lane without this, so it goes with the frame."""
+    import asyncio
+    from typing import Any
+
+    from drishti.client import app as client_app
+
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    class FakeWS:
+        async def send(self, payload: Any) -> None:
+            sent.append(("raw", {"bytes": len(payload)}))
+
+    client = client_app.Client("ws://127.0.0.1:1", mode="dry-run")
+    client._ws = FakeWS()
+    client.send = lambda kind, data: _record(sent, kind, data)  # type: ignore[method-assign]
+    asyncio.run(client.frame(b"\xff\xd8\xff\xd9", width=100, height=60))
+    kinds = [kind for kind, _ in sent]
+    assert "media.frame.meta" in kinds
+    assert "client.state" in kinds
+    state = dict(sent[kinds.index("client.state")][1])
+    assert "frontmost_app" in state
+
+
+def _record(sent: list, kind: str, data: dict) -> object:
+    async def go() -> None:
+        sent.append((kind, data))
+
+    return go()
+
+
+def test_the_frontmost_field_is_empty_rather_than_guessed_when_it_cannot_be_read(monkeypatch) -> None:
+    import asyncio
+
+    from drishti.client import app as client_app, win_input
+
+    monkeypatch.setattr(win_input, "foreground_app", lambda dlls=None: "")
+    sent: list[tuple[str, dict]] = []
+
+    class FakeWS:
+        async def send(self, payload: object) -> None:
+            pass
+
+    client = client_app.Client("ws://127.0.0.1:1", mode="dry-run")
+    client._ws = FakeWS()
+    client.send = lambda kind, data: _record(sent, kind, data)  # type: ignore[method-assign]
+    asyncio.run(client.state())
+    assert sent == [("client.state", {"frontmost_app": None})]  # None, not "": unknown looks unknown

@@ -91,6 +91,7 @@ class Client:
         self._ws: Any = None
         self._seq = 0
         self._cmds = 0
+        self._reported_app: str | None = None
 
     # ------------------------------------------------------------- what we offer
     def modes(self) -> list[str]:
@@ -163,7 +164,29 @@ class Client:
             "media.frame.meta",
             {"seq": self._seq, "width": width, "height": height, "display": 1, "captured": stamp, "windows": 1},
         )
+        # What is in front, which the brain needs to choose between typing into the
+        # screen and building a file from it. Reported when it changes, not with
+        # every frame: the brain treats a client.state as a fresh focus report, and
+        # one per frame would keep telling it the focus had just moved.
+        await self.state()
         self.report.frames += 1
+
+    async def state(self, *, force: bool = False) -> None:
+        """Report what is in front, when it has changed.
+
+        Empty when the query fails - the brain omits the line and refuses with a
+        reason, which is better than a confident wrong answer.
+        """
+        from .win_input import foreground_app
+
+        name = foreground_app()
+        if not force and name == self._reported_app:
+            return
+        self._reported_app = name
+        # None, not "": the brain reads a string as the app in front, and an empty
+        # string is a string. Unknown has to look unknown, or the instant lane
+        # treats "" as a target app and refuses what it could have done.
+        await self.send("client.state", {"frontmost_app": name or None})
 
     async def run(self) -> ClientReport:
         """Open, say the thing if there is one, and answer until the time is up."""
