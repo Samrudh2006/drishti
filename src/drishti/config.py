@@ -116,6 +116,10 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "risk_timeout_s",
         "risk_fast_path",
         "confirmations",
+        # The master switch: a run that is not a dry run acts on the machine.
+        # Everything else here narrows what an action may do; this one decides
+        # whether there is an action at all.
+        "dry_run",
         "pointer",
         "dexter_url",
         "dexter_allow_cleartext",
