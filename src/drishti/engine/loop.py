@@ -19,7 +19,7 @@ verified it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Protocol, Sequence
+from typing import Any, Callable, Protocol, Sequence
 
 from .decide import Decision, Refusal
 from .gate import Frame, needs_decision
@@ -60,6 +60,9 @@ class Outcome:
     verified: bool = False
     detail: str = ""
     shown: str | None = None  # what the field held afterwards, when it could be read
+    # The safety gate refused this line, rather than the screen or the wire failing it.
+    # A refusal like that is never treated as "already done", however often it repeats.
+    safety: bool = False
 
     @property
     def counts(self) -> bool:
@@ -81,6 +84,9 @@ class Step:
     # literal the person asked for.
     typed: str | None = None
     shown: str | None = None
+    # The line as the model wrote it, so a repeat of a step that already worked can be
+    # told apart from a first attempt that failed.
+    raw: str = ""
 
     def line(self) -> str:
         mark = "ok" if self.counts else ("unverified" if self.ok else "failed")
@@ -107,6 +113,8 @@ class Run:
     detail: str = ""
     # How many times a done was refused because the effect did not match the ask.
     unverified_dones: int = 0
+    # How many times a repeat of a step that already worked was ignored.
+    repeats: int = 0
 
     @property
     def finished(self) -> bool:
@@ -125,6 +133,14 @@ class Run:
 
 
 TYPING_VERBS = frozenset({"type", "el_type"})
+
+
+def _repeats_a_step_that_worked(run: Run, decision: Any) -> bool:
+    """Whether this line is a repeat of one that already counted in this task."""
+    raw = getattr(decision, "raw", "") or ""
+    if not raw:
+        return False
+    return any(step.raw == raw and step.counts for step in run.steps[:-1])
 
 
 def unverified_typing(task: str, steps: list[Step]) -> str | None:
@@ -170,6 +186,9 @@ class EngineLoop:
         # A model that says done twice without doing the work is not going to do it
         # on the third try, and a loop that keeps asking is a hang with extra steps.
         self.max_unverified_dones = max(1, max_unverified_dones)
+        # Repeats of a step that already worked are forgiven, but not forever: a model
+        # that keeps repeating itself is stuck, and stuck has to look like stuck.
+        self.max_repeats = 2
         self._interrupted: str = ""
 
     def interrupt(self, reason: str = "user input") -> None:
@@ -247,9 +266,26 @@ class EngineLoop:
                         outcome.detail,
                         typed=(decision.text or None) if decision.verb in TYPING_VERBS else None,
                         shown=outcome.shown,
+                        raw=decision.raw or "",
                     )
                 )
                 if not outcome.counts:
+                    # A model that does the work and then does it again is the ordinary
+                    # way a person repeats themselves. When the repeat is of a line that
+                    # already worked, and the refusal is the screen saying "already in
+                    # that state" rather than the gate saying "not this", ending the task
+                    # as failed tells the person their work did not happen when it did.
+                    if not outcome.safety and _repeats_a_step_that_worked(run, decision):
+                        run.repeats += 1
+                        run.said.append(
+                            f"That line was already done earlier in this task; the repeat was "
+                            f"ignored ({outcome.detail}). If the work is finished, say done."
+                        )
+                        if run.repeats >= self.max_repeats:
+                            run.stopped = "step failed"
+                            run.detail = outcome.detail
+                            return run
+                        continue
                     # A step that did not work ends the turn: the retry ladder is the
                     # repair module's job, and inventing a second one here would mean
                     # two places that decide what "another route" means.

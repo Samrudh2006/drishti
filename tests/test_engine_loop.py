@@ -331,3 +331,84 @@ def test_a_model_that_keeps_claiming_done_is_stopped_not_looped() -> None:
     assert run.stopped == "done with unverified text"
     assert run.unverified_dones == 2
     assert "first draft" in run.detail
+
+
+def loop_where(script, *, fail: dict[str, tuple[str, bool, int]], **kwargs):  # type: ignore[no-untyped-def]
+    """A loop whose executor fails chosen lines.
+
+    `fail` maps a line to (detail, is_a_safety_refusal, after): the line works the
+    first `after` times and fails from the next one, which is how a real screen
+    behaves when a rename already happened.
+    """
+    turns = list(script)
+    executed: list[str] = []
+    seen: dict[str, int] = {}
+
+    def decide(frame: Frame, task: str, said, turn: Any = None) -> list:  # type: ignore[no-untyped-def]
+        return turns.pop(0) if turns else [decision('done "finished"')]
+
+    def execute(item) -> Outcome:  # type: ignore[no-untyped-def]
+        raw = item.raw or item.summary()
+        executed.append(raw)
+        seen[raw] = seen.get(raw, 0) + 1
+        hit = fail.get(raw)
+        if hit is None:
+            return Outcome(True, verified=True)
+        detail, safety, after = hit
+        if seen[raw] <= after:
+            return Outcome(True, verified=True)
+        return Outcome(False, detail=detail, safety=safety)
+
+    engine = EngineLoop(
+        capture=Frames([changed()] * 40),
+        decide=decide,
+        execute=execute,
+        **kwargs,
+    )
+    return engine, executed
+
+
+def test_a_repeat_of_a_step_that_worked_does_not_end_the_task() -> None:
+    """The rename landed, the model said the same three lines again, the repeat refused."""
+    lines = ['press F2', 'type "final.txt"', "press return"]
+    engine, _ = loop_where(
+        [list(map(decision, lines)), list(map(decision, lines)), [decision('done "renamed it"')]],
+        fail={"press return": ("invalid fixture rename destination", False, 1)},
+    )
+    run = engine.run("rename the document to final.txt")
+    assert run.stopped == "done", run.stopped
+    assert run.repeats == 1
+    assert any("already done earlier in this task" in line for line in run.said)
+
+
+def test_a_safety_refusal_on_a_repeat_still_ends_the_task() -> None:
+    """A gate refusal is never forgiven, however many times the model asks again."""
+    lines = ["press shift+forwarddelete"]
+    engine, _ = loop_where(
+        [list(map(decision, lines)), list(map(decision, lines)), [decision('done "deleted"')]],
+        fail={"press shift+forwarddelete": ("this deletes something that cannot be brought back", True, 1)},
+    )
+    run = engine.run("delete that file")
+    assert run.stopped == "step failed", run.stopped
+    assert run.repeats == 0
+
+
+def test_a_failure_on_a_line_that_never_worked_is_still_a_failure() -> None:
+    engine, _ = loop_where(
+        [[decision("press return")], [decision('done "sent"')]],
+        fail={"press return": ("the client refused the line", False, 0)},
+    )
+    run = engine.run("send the message")
+    assert run.stopped == "step failed", run.stopped
+    assert run.repeats == 0
+
+
+def test_a_model_that_keeps_repeating_is_stopped_not_looped() -> None:
+    lines = ['press F2', 'type "final.txt"', "press return"]
+    engine, _ = loop_where(
+        [list(map(decision, lines))] * 4,
+        fail={"press return": ("invalid fixture rename destination", False, 1)},
+    )
+    run = engine.run("rename the document to final.txt")
+    assert run.stopped == "step failed", run.stopped
+    assert run.repeats == 2

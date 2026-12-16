@@ -502,10 +502,10 @@ class SessionOurBrain(OurBrain):
 
         refusal = guide_refusal(decision, mode=self.mode())
         if refusal:
-            return Outcome(False, detail=refusal)
+            return Outcome(False, detail=refusal, safety=True)
         over_limit = self.strokes.check(decision)
         if over_limit:
-            return Outcome(False, detail=over_limit)
+            return Outcome(False, detail=over_limit, safety=True)
         # Point at the target before acting on it, so a line is never a click out of
         # nowhere. Nothing is aimed at when there is nothing to find.
         self.flight.show(decision, self.elements)

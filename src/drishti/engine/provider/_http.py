@@ -54,11 +54,10 @@ def wait_seconds(resp: httpx.Response | None, attempt: int) -> float:
         except ValueError:
             seconds = None
         if seconds is not None and seconds >= 0:
-            return min(seconds, MAX_WAIT)
-    # Spelled out rather than left to inference: the mypy pinned in pyproject
-    # (2.4.1) reads the nested min() expression as Any and rejects the return.
-    backoff: float = FIRST_WAIT * float(2**attempt)
-    return min(MAX_WAIT, backoff)
+            return float(min(seconds, MAX_WAIT))
+    # float() around the whole expression, not an annotated local: the mypy pinned
+    # in pyproject (2.4.1) reads the nested min() as Any and rejects a bare return.
+    return float(min(MAX_WAIT, FIRST_WAIT * (2**attempt)))
 
 
 def gave_up(status: int, attempts: int) -> ProviderError:

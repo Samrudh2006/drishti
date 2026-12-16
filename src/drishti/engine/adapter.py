@@ -409,7 +409,7 @@ class OurBrain:
         command = _command_for(decision, verb)
         refused = self._refused(command, self.ring.newest())
         if refused:
-            return Outcome(False, detail=refused)
+            return Outcome(False, detail=refused, safety=True)
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
@@ -426,7 +426,7 @@ class OurBrain:
         command = _ink_command(decision, shape)
         refused = self._refused(command, self.ring.newest())
         if refused:
-            return Outcome(False, detail=refused)
+            return Outcome(False, detail=refused, safety=True)
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
@@ -440,7 +440,7 @@ class OurBrain:
         command = _element_command(decision, self._element_payload(decision.element))
         refused = self._refused(command, self.ring.newest())
         if refused:
-            return Outcome(False, detail=refused)
+            return Outcome(False, detail=refused, safety=True)
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
