@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Any, TextIO
 from drishti.config import Config
 from drishti.decide import get_decider
 from drishti.engine.provider import get_provider
-from vendored.audio.sources import resample
+from drishti.audio.sources import resample
 
 if TYPE_CHECKING:
     from websockets.asyncio.server import Server

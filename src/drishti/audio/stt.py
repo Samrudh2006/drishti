@@ -290,7 +290,7 @@ class LocalWhisper(OpenAITranscription):
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
         # sources.py has not been ported yet; this line moves with it.
-        from vendored.audio.sources import resample
+        from .sources import resample
 
         t0 = time.perf_counter()
         data = self.form()

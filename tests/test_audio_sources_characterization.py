@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-MODULE = "vendored.audio.sources"
+MODULE = "drishti.audio.sources"
 
 sources = importlib.import_module(MODULE)
 

@@ -8,7 +8,7 @@ import asyncio
 import os
 import wave
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 CHUNK_MS = 30
 
@@ -96,15 +96,15 @@ async def wav_chunks(
 
 
 async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterator[tuple[bytes, int]]:
-    """Live microphone via sounddevice (pip install 'freefall[voice]')."""
+    """Live microphone via sounddevice (pip install 'drishti[voice]')."""
     try:
-        import sounddevice as sd
+        import sounddevice as sd  # type: ignore[import-not-found]  # the optional voice extra
     except ImportError as exc:  # pragma: no cover - optional
-        raise RuntimeError("live mic needs the voice extra: pip install 'freefall[voice]'") from exc
+        raise RuntimeError("live mic needs the voice extra: pip install 'drishti[voice]'") from exc
     loop = asyncio.get_running_loop()
     q: asyncio.Queue[bytes] = asyncio.Queue()
 
-    def cb(indata, frames, t, status):  # pragma: no cover - needs hardware
+    def cb(indata: Any, frames: int, t: Any, status: Any) -> None:  # pragma: no cover - needs hardware
         loop.call_soon_threadsafe(q.put_nowait, bytes(indata))
 
     blocksize = rate * chunk_ms // 1000

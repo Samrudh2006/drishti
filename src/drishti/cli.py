@@ -964,7 +964,7 @@ async def _voice_start(args: argparse.Namespace, cfg: Config, decider: Any, brai
     (possibly a partial, before the user finished speaking)."""
     from drishti.audio.stt import make_stt
     from drishti.audio.voice import VoicePipeline
-    from vendored.audio.sources import mic_chunks, wav_chunks
+    from drishti.audio.sources import mic_chunks, wav_chunks
     from drishti.audio.stt import missing_key
     from drishti.audio.voice import TranscriptionFailed, VoiceDecisionFailed
 
