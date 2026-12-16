@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-BENCH = os.environ.get("DRISHTI_BENCH_LIVE_MODULE", "vendored.bench_live")
+BENCH = os.environ.get("DRISHTI_BENCH_LIVE_MODULE", "drishti.bench_live")
 
 
 def mod() -> Any:

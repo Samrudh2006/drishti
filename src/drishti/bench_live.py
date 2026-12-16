@@ -1,11 +1,11 @@
-"""`freefall bench live`: Live mode vs the planner loop on FixtureApp.
+"""`drishti bench live`: Live mode vs the planner loop on FixtureApp.
 
 Each run: fresh FixtureApp (opened in the background, never activated), the
-headless `freefall` client in background mode limited to FixtureApp, an
+headless `drishti` client in background mode limited to FixtureApp, an
 in-process brain, and a scripted spoken request from a WAV generated with
 macOS `say` (no microphone). The WAV goes through the same binary audio path a
 client mic uses. Completion is verified independently by reading FixtureApp's
-labels over AX with `freefall read`.
+labels over AX with `drishti read`.
 
 Clocks (all on the brain's session clock):
   speech start / end   first and last voiced 20 ms frame of the WAV as sent
@@ -24,6 +24,7 @@ companion overlay on (the overlay the app shows) and without it.
 
 from __future__ import annotations
 
+import argparse
 import array
 import asyncio
 import json
@@ -35,12 +36,23 @@ import subprocess
 import tempfile
 import time
 import wave
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import AsyncExitStack, suppress
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, TextIO
 
-from .audio.sources import resample
 from drishti.config import Config
+from drishti.decide import get_decider
+from drishti.engine.provider import get_provider
+from vendored.audio.sources import resample
+
+if TYPE_CHECKING:
+    from websockets.asyncio.server import Server
+
+    from drishti.privacy import FrameGuard
+    from drishti.server import Hub
+    from drishti.server.session import Session
 
 # A person pauses between the two instructions; `say` needs the pause spelled out.
 REQUEST = "Search for Jev, J E V. [[slnc 800]] Then open the second result."
@@ -113,7 +125,8 @@ def voiced_span(pcm: bytes, rate: int, threshold_db: float = -40.0) -> tuple[flo
     a = array.array("h")
     a.frombytes(pcm)
     step = max(1, rate // 50)
-    first, end = None, 0
+    first: int | None = None
+    end = 0
     for i in range(0, len(a), step):
         seg = a[i : i + step]
         rms = math.sqrt(sum(x * x for x in seg) / len(seg)) / 32768
@@ -134,18 +147,30 @@ class GuardTripped(RuntimeError):
 class CountingDecider:
     """Wraps a decider to count calls and images (for the cost estimate)."""
 
-    def __init__(self, inner, counter: dict):
+    def __init__(self, inner: Any, counter: dict[str, int]) -> None:
         self.inner = inner
-        self.name = getattr(inner, "name", "decider")
+        self.name: str = getattr(inner, "name", "decider")
         self.counter = counter
 
-    async def decide(self, questions, **kw):
+    async def decide(self, questions: list[Any], **kw: Any) -> list[str]:
         self.counter["calls"] += 1
         self.counter["images"] += len(kw.get("images") or ())
-        return await self.inner.decide(questions, **kw)
+        out: list[str] = await self.inner.decide(questions, **kw)
+        return out
 
 
-def decision_cost(counter: dict) -> float:
+def patch(module: object, name: str, value: object) -> None:
+    """Swap a name a module calls through, for the length of one run.
+
+    The session builds its decider and provider by name, so a counting wrapper
+    has to go in where the session looks. Assigning the attribute directly does
+    not typecheck (the session re-exports both from their own packages), and
+    this is the one place that trades that for a runtime swap.
+    """
+    setattr(module, name, value)
+
+
+def decision_cost(counter: dict[str, int]) -> float:
     # Decisions API: $0.10 per 1M input tokens, output free. ~300 text tokens
     # per call plus ~1,600 per 1280 px screenshot (OpenAI image tiling).
     return (counter["calls"] * 300 + counter["images"] * 1600) * 0.10 / 1e6
@@ -153,19 +178,28 @@ def decision_cost(counter: dict) -> float:
 
 # ------------------------------------------------------------------ bench
 class Bench:
-    def __init__(self, cfg: Config, *, freefall: Path, fixture: Path, out_dir: Path, log=print):
+    def __init__(
+        self,
+        cfg: Config,
+        *,
+        client_bin: Path,
+        fixture: Path,
+        out_dir: Path,
+        log: Callable[[str], object] = print,
+    ) -> None:
         self.cfg = cfg
-        self.freefall = freefall
+        self.client_bin = client_bin
         self.fixture = fixture
         self.out_dir = out_dir
         self.log = log
-        self.hub = None
+        self.hub: Hub | None = None
         self.port = 0
-        self.server = None
+        self.server: Server | None = None
+        self.planner_scripts: list[str] = []
 
     async def read_label(self, ident: str) -> str:
         p = await asyncio.create_subprocess_exec(
-            str(self.freefall),
+            str(self.client_bin),
             "read",
             "--app",
             "FixtureApp",
@@ -180,10 +214,10 @@ class Bench:
     async def calibrate(self) -> list[str]:
         """Scripts for the offline planner (`fake:fixture`): the fake model
         cannot see, so its two turns use FixtureApp's real AX positions,
-        measured once by searching locally (freefall act, background mode)."""
+        measured once by searching locally (drishti act, background mode)."""
 
         async def locate(ident: str, *, in_app_frame: bool = False) -> str:
-            args = [str(self.freefall), "locate", "--app", "FixtureApp", "--id", ident]
+            args = [str(self.client_bin), "locate", "--app", "FixtureApp", "--id", ident]
             if in_app_frame:
                 args.append("--in-app-frame")
             p = await asyncio.create_subprocess_exec(
@@ -201,7 +235,7 @@ class Bench:
         # Local act uses display pixels. The brain receives a crop of FixtureApp.
         display_field = await locate("search-field")
         p = await asyncio.create_subprocess_exec(
-            str(self.freefall),
+            str(self.client_bin),
             "act",
             "--mode",
             "background",
@@ -226,11 +260,13 @@ class Bench:
     async def start_brain(self) -> None:
         from websockets.asyncio.server import serve
 
-        from .server import Hub
+        from drishti.server import Hub
 
-        self.hub = Hub(self.cfg)
-        self.server = await serve(self.hub.websocket, "127.0.0.1", 0, max_size=8 << 20, origins=[None])
-        self.port = self.server.sockets[0].getsockname()[1]
+        hub = Hub(self.cfg)
+        self.hub = hub
+        server = await serve(hub.websocket, "127.0.0.1", 0, max_size=8 << 20, origins=[None])
+        self.server = server
+        self.port = int(next(iter(server.sockets)).getsockname()[1])
 
     async def fixture_up(self) -> None:
         subprocess.run(["pkill", "-x", "FixtureApp"], check=False)
@@ -244,7 +280,7 @@ class Bench:
 
     def client_args(self, client: str = "headless") -> list[str]:
         args = [
-            str(self.freefall),
+            str(self.client_bin),
             "connect",
             "--brain",
             f"ws://127.0.0.1:{self.port}",
@@ -265,8 +301,13 @@ class Bench:
             raise ValueError(f"unknown client {client!r} ({', '.join(CLIENTS)})")
         return args
 
-    async def client_up(self, log_path: Path, client: str = "headless"):
-        before = set(self.hub.sessions)
+    async def client_up(
+        self, log_path: Path, client: str = "headless"
+    ) -> tuple[asyncio.subprocess.Process, Session, TextIO]:
+        hub = self.hub
+        if hub is None:
+            raise RuntimeError("the brain is not running")
+        before = set(hub.sessions)
         async with AsyncExitStack() as startup:
             fh = startup.enter_context(log_path.open("w", encoding="utf-8"))
             proc = await asyncio.create_subprocess_exec(
@@ -275,7 +316,7 @@ class Bench:
                 stderr=subprocess.STDOUT,
             )
 
-            async def reap():
+            async def reap() -> None:
                 with suppress(ProcessLookupError):
                     proc.kill()
                 await proc.wait()
@@ -283,7 +324,7 @@ class Bench:
             startup.push_async_callback(reap)
             for _ in range(100):
                 await asyncio.sleep(0.1)
-                new = set(self.hub.sessions) - before
+                new = set(hub.sessions) - before
                 if new:
                     s = new.pop()
                     if await s.ring.wait_first(8):
@@ -294,9 +335,9 @@ class Bench:
             raise RuntimeError(
                 "FixtureApp is not on screen (another Space?): the client captures nothing, so the bench cannot run"
             )
-        raise RuntimeError(f"freefall did not connect or send frames (see {log_path})")
+        raise RuntimeError(f"drishti did not connect or send frames (see {log_path})")
 
-    async def stream_audio(self, s, pcm: bytes, rate: int, *, tail_s: float, stop: asyncio.Event) -> None:
+    async def stream_audio(self, s: Session, pcm: bytes, rate: int, *, tail_s: float, stop: asyncio.Event) -> None:
         """Send the WAV in 40 ms chunks at real-time pace, then silence."""
         step = int(rate * CHUNK_S) * 2
         seq = 0
@@ -328,28 +369,38 @@ class Bench:
     ) -> RunResult:
         import drishti.server.session as session_mod
 
-        from .telemetry import Telemetry, read_run
+        from vendored.telemetry import Telemetry, read_run
 
         r = RunResult(mode, i, client)
-        counter = {"calls": 0, "images": 0}
-        orig = session_mod.get_decider
-        session_mod.get_decider = lambda spec, cfg: CountingDecider(orig(spec, cfg), counter)
-        orig_provider = session_mod.get_provider
+        counter: dict[str, int] = {"calls": 0, "images": 0}
+        orig_decider = get_decider
+
+        def counting_decider(spec: str, config: Config | None = None) -> Any:
+            return CountingDecider(orig_decider(spec, config), counter)
+
+        patch(session_mod, "get_decider", counting_decider)
+        orig_provider = get_provider
         if planner.startswith("fake:fixture"):
             from drishti.engine.provider.fake import FakeProvider
 
-            session_mod.get_provider = lambda spec, cfg: FakeProvider("fixture", script=self.planner_scripts)
+            def fake_provider(spec: str, config: Config | None = None) -> Any:
+                return FakeProvider("fixture", script=self.planner_scripts)
+
+            patch(session_mod, "get_provider", fake_provider)
         self.cfg.provider = planner
         await self.fixture_up()
         tag = mode if client == "headless" else f"{mode}-{client}"
-        proc, s, fh = await self.client_up(self.out_dir / f"freefall-{tag}-{i}.log", client)
-        tele = None
-        guard = None
-        watchdog = None
+        proc, s, fh = await self.client_up(self.out_dir / f"drishti-{tag}-{i}.log", client)
+        tele: Any = None
+        guard: Any = None
+        watchdog: asyncio.Task[None] | None = None
         try:
             guard = await assert_private(s)
             watchdog = asyncio.create_task(guard_watchdog(s, guard))
-            (self.out_dir / f"frame-{tag}-{i}.jpg").write_bytes(s.ring.newest().jpeg)  # what the model will see
+            newest = s.ring.newest()  # what the model will see
+            if newest is None:
+                raise RuntimeError("no frame in the ring to show the model")
+            (self.out_dir / f"frame-{tag}-{i}.jpg").write_bytes(newest.jpeg)
             if mode == "planner":
                 tele = s.telemetry = Telemetry(self.out_dir / "runs", s.clock)
             else:
@@ -394,7 +445,7 @@ class Bench:
                 r.grounder_calls = g.calls if g else 0
                 r.cost_usd = summ["cost_usd"]
                 if g and g.calls:
-                    from .live.base import PRICES
+                    from drishti.engine.live.base import PRICES
 
                     gm = PRICES.get(g.spec.split(":", 1)[-1], PRICES["gemini-3.5-flash-lite"])
                     r.cost_usd += (g.input_tokens * gm["in_image"] + g.output_tokens * gm["out_text"]) / 1e6
@@ -409,8 +460,10 @@ class Bench:
             else:
                 if s.job:
                     await asyncio.wait({s.job}, timeout=1)
+                if tele is None:
+                    raise RuntimeError("the planner run has no telemetry")
                 tele.close()
-                from .live.base import PRICES, STT_PER_MIN
+                from drishti.engine.live.base import PRICES, STT_PER_MIN
 
                 pm = PRICES.get(planner.split(":", 1)[-1], PRICES["gemini-3.5-flash-lite"])
                 ev = read_run(tele.path)
@@ -445,8 +498,8 @@ class Bench:
             if watchdog is not None:
                 watchdog.cancel()
                 await asyncio.gather(watchdog, return_exceptions=True)
-            session_mod.get_decider = orig
-            session_mod.get_provider = orig_provider
+            patch(session_mod, "get_decider", orig_decider)
+            patch(session_mod, "get_provider", orig_provider)
             if s.live is not None:
                 await s.live_stop()
             if guard is not None:
@@ -458,7 +511,7 @@ class Bench:
                 (self.out_dir / f"guard-{tag}-{i}.json").write_text(json.dumps(guard.log), encoding="utf-8")
             await s.stop(False)
             if proc.returncode is not None:
-                r.notes.append(f"freefall exited early with code {proc.returncode}")
+                r.notes.append(f"drishti exited early with code {proc.returncode}")
             try:
                 proc.terminate()
                 await asyncio.wait_for(proc.wait(), 5)
@@ -470,7 +523,7 @@ class Bench:
         return r
 
 
-def first_marks(r: RunResult, times: list[dict]) -> None:
+def first_marks(r: RunResult, times: list[dict[str, Any]]) -> None:
     """Fill where the first action's time went from the session's marks."""
     if not times:
         return
@@ -482,7 +535,7 @@ def first_marks(r: RunResult, times: list[dict]) -> None:
         a.get("acked_t"),
     )
 
-    def gap(x, y):
+    def gap(x: float | None, y: float | None) -> int | None:
         return round((y - x) * 1000) if x is not None and y is not None else None
 
     r.frame_to_decided_ms = gap(r.first_frame, r.first_decided)
@@ -490,11 +543,11 @@ def first_marks(r: RunResult, times: list[dict]) -> None:
     r.posted_to_acked_ms = gap(r.first_posted, r.first_acked)
 
 
-async def assert_private(s):
+async def assert_private(s: Session) -> FrameGuard:
     """Install the per-frame guard before any model sees a frame: from now on
     every frame showing anything outside FixtureApp's window rects is dropped
     at ingest, and the frames already in the ring must pass too. Returns the
-    guard (its counts go in the run result). See freefall/privacy.py."""
+    guard (its counts go in the run result). See drishti/privacy.py."""
     from drishti.privacy import FrameGuard
 
     els = await s.ax_query() or []
@@ -508,7 +561,7 @@ async def assert_private(s):
     return guard
 
 
-async def guard_watchdog(s, guard, poll: float = 0.05) -> None:
+async def guard_watchdog(s: Session, guard: FrameGuard, poll: float = 0.05) -> None:
     """Trip the guard when held frames last too long even if no new frame
     arrives, and end Live and tasks at once when it trips."""
     while not guard.held_too_long():
@@ -518,30 +571,30 @@ async def guard_watchdog(s, guard, poll: float = 0.05) -> None:
         await s.stop_for_guard()
 
 
-def median(xs):
-    xs = [x for x in xs if x is not None]
-    return statistics.median(xs) if xs else None
+def median(xs: Iterable[float | None]) -> float | None:
+    vs = [x for x in xs if x is not None]
+    return statistics.median(vs) if vs else None
 
 
-def p95(xs):
+def p95(xs: Iterable[float | None]) -> float | None:
     """Nearest-rank 95th percentile (with under 20 runs: the slowest)."""
-    xs = sorted(x for x in xs if x is not None)
-    return xs[max(0, math.ceil(0.95 * len(xs)) - 1)] if xs else None
+    vs = sorted(x for x in xs if x is not None)
+    return vs[max(0, math.ceil(0.95 * len(vs)) - 1)] if vs else None
 
 
-def spread(values) -> str:
+def spread(values: Iterable[float | None]) -> str:
     """'median / p95 (n)' over the runs that have the value."""
     vs = [v for v in values if v is not None]
     return f"{_fmt(median(vs))} / {_fmt(p95(vs))} ({len(vs)})" if vs else "-"
 
 
-def success_rate(rs) -> str:
+def success_rate(rs: Sequence[RunResult]) -> str:
     return f"{sum(r.ok for r in rs)}/{len(rs)} ({100 * sum(r.ok for r in rs) / len(rs):.0f}%)" if rs else "-"
 
 
-def summary(results: list[RunResult]) -> list[dict]:
+def summary(results: list[RunResult]) -> list[dict[str, Any]]:
     """Per mode and client: runs, success rate, median and p95 of each latency."""
-    out = []
+    out: list[dict[str, Any]] = []
     keys = (
         "end_to_first_ms",
         "start_to_first_ms",
@@ -578,7 +631,7 @@ def _columns(results: list[RunResult]) -> list[str]:
 
 
 def table(results: list[RunResult]) -> str:
-    rows = [
+    rows: list[tuple[str, Callable[[list[RunResult]], str]]] = [
         ("Runs verified (success rate)", success_rate),
         ("Speech end -> first action (ms), median / p95 (n)", lambda rs: spread(r.end_to_first_ms for r in rs)),
         ("Speech start -> first action (ms), median / p95 (n)", lambda rs: spread(r.start_to_first_ms for r in rs)),
@@ -608,17 +661,17 @@ def table(results: list[RunResult]) -> str:
     return "\n".join(lines)
 
 
-def _fmt(v, nd=0):
+def _fmt(v: float | None, nd: int = 0) -> str:
     if v is None:
         return "-"
     return f"{v:.{nd}f}" if nd else f"{v:.0f}"
 
 
-async def bench_live(args, cfg: Config) -> int:
+async def bench_live(args: argparse.Namespace, cfg: Config) -> int:
     root = Path(__file__).resolve().parents[2]
-    freefall = Path(args.freefall or root / "app/build/freefall-client")
+    client_bin = Path(args.drishti or root / "app/build/drishti-client")
     fixture = Path(args.fixture or root / "app/build/FixtureApp.app")
-    for p in (freefall, fixture):
+    for p in (client_bin, fixture):
         if not p.exists():
             print(f"missing {p}: build with `DRISHTI_CONFIG=debug app/scripts/bundle.sh`")
             return 2
@@ -626,26 +679,26 @@ async def bench_live(args, cfg: Config) -> int:
     if unknown := [c for c in clients if c not in CLIENTS]:
         print(f"unknown client {unknown[0]!r} for --clients ({', '.join(CLIENTS)})")
         return 2
-    out_dir = Path(args.out_dir or tempfile.mkdtemp(prefix="freefall-bench-"))
+    out_dir = Path(args.out_dir or tempfile.mkdtemp(prefix="drishti-bench-"))
     out_dir.mkdir(parents=True, exist_ok=True)
     wav = Path(args.wav) if args.wav else make_wav(REQUEST, out_dir / "request.wav")
     pcm, rate = read_wav(wav)
     span = voiced_span(pcm, rate)
     print(f"request: {wav} ({len(pcm) / 2 / rate:.2f} s, voiced {span[0]:.2f}-{span[1]:.2f} s)")
     # Offline: fake models, fake STT, local decider, no grounder. Nothing
-    # leaves the machine; this measures Freefall's own pipeline.
+    # leaves the machine; this measures Drishti's own pipeline.
     if args.live_provider.startswith("fake"):
         cfg.grounder = ""
     if args.planner.startswith("fake"):
         cfg.stt = "fake:" + REQUEST_TEXT
     if args.live_provider.startswith("fake") and args.planner.startswith("fake") and not args.decider:
         cfg.decider = "local"
-    bench = Bench(cfg, freefall=freefall, fixture=fixture, out_dir=out_dir)
+    bench = Bench(cfg, client_bin=client_bin, fixture=fixture, out_dir=out_dir)
     bench.planner_scripts = await bench.calibrate() if args.planner.startswith("fake:fixture") else []
     await bench.start_brain()
     results: list[RunResult] = []
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
-    tripped = None
+    tripped: str | None = None
     try:
         for i in range(1, args.runs + 1):
             if tripped:
@@ -685,7 +738,8 @@ async def bench_live(args, cfg: Config) -> int:
                 await asyncio.sleep(args.pause)
     finally:
         subprocess.run(["pkill", "-x", "FixtureApp"], check=False)
-        bench.server.close()
+        if bench.server is not None:
+            bench.server.close()
     print()
     print(table(results))
     out = out_dir / "results.json"

@@ -1163,7 +1163,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
         print("bench live requires the macOS app", file=sys.stderr)
         return 2
     if args.target == "live":
-        from vendored.bench_live import bench_live
+        from drishti.bench_live import bench_live
 
         cfg = _config_from_args(args)
         try:
