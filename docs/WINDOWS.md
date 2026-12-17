@@ -76,9 +76,11 @@ backend = "command"  # your own program: text on stdin, audio out
 command = ["C:\\tools\\mytts.exe"]
 ```
 
-Measured with `small`: English exact, Hindi correct in Devanagari, Tenglish
-keeps the English words and the intent, and Telugu alone fails - it answers in
-Arabic and Devanagari script. So Telugu does not go to `small`: the Swanada tier
+On `small`, measured: English 0.0678 word error rate over 30 FLEURS sentences,
+and Telugu fails outright - it answers in Arabic and Devanagari script. Seen by
+hand, not measured: Tenglish keeps the English words and the intent; there is no
+open Tenglish corpus with transcripts here, so that stays an observation and is
+not quoted as a number. So Telugu does not go to `small`: the Swanada tier
 (`src/drishti/voice/`, MIT, its weights fetched on first use) takes it, and it is
 on by default, and so does Hindi. Measured on one CPU core: 30 FLEURS Telugu
 sentences gave word error rate 0.102 in Telugu script at RTF 0.08, against 0.87
@@ -86,7 +88,7 @@ and 0.96 at RTF 7-8 for whisper-small on the two it finished; 30 Hindi
 sentences gave 0.0693 for the Indic model against 0.3755 for whisper-small on
 the same 30, which answered some of them in Korean and Tamil script.
 `evals/stt/RESULTS.md` has the per-clip table. English stays on whisper, where it
-measured 0.08 over five sentences. `DRISHTI_STT_CHAIN=0` turns the routing off
+measured 0.0678 over 30 sentences, the best of the three at the same sample size. `DRISHTI_STT_CHAIN=0` turns the routing off
 and builds one backend, which is what a machine without the extra wants. The
 weights are 186 MB per language and are fetched separately, on the first
 utterance in that language. Romanised Telugu has no measurement yet: no open

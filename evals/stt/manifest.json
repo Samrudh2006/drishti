@@ -342,7 +342,7 @@
   },
   "en_us": {
    "name": "English",
-   "used": 10,
+   "used": 30,
    "items": [
     {
      "id": 1662,
@@ -423,6 +423,166 @@
      "transcription": "for example each year students from bennet school in north carolina design a website about their trip to the state capital each year the website gets remodeled but old versions are kept online to serve as a scrapbook",
      "raw_transcription": "For example, each year students from Bennet School in North Carolina design a website about their trip to the State Capital, each year the website gets remodeled, but old versions are kept online to serve as a scrapbook.",
      "wav_sha256": "76e349546fc73bf40326c0ac33d62b87ffe7b5455afd825f431494e2f7690a8c"
+    },
+    {
+     "id": 1729,
+     "file": "audio/en_us-1729-aa4cd22d.wav",
+     "seconds": 11.4,
+     "transcription": "for example each year students from bennet school in north carolina design a website about their trip to the state capital each year the website gets remodeled but old versions are kept online to serve as a scrapbook",
+     "raw_transcription": "For example, each year students from Bennet School in North Carolina design a website about their trip to the State Capital, each year the website gets remodeled, but old versions are kept online to serve as a scrapbook.",
+     "wav_sha256": "aa4cd22d9233bf4c94a28c9eaa76fe7e0f20cfb60cfd0ce7690522f5ac7b0643"
+    },
+    {
+     "id": 1740,
+     "file": "audio/en_us-1740-6450b762.wav",
+     "seconds": 8.34,
+     "transcription": "the pyramid sound and light show is one of the most interesting things in the area for kids",
+     "raw_transcription": "The pyramid sound and light show is one of the most interesting things in the area for kids.",
+     "wav_sha256": "6450b7622ccab79fd14d3d317c9d88e6e54bbad391004e12e0aa981bd77fb764"
+    },
+    {
+     "id": 1749,
+     "file": "audio/en_us-1749-62a8881c.wav",
+     "seconds": 9.6,
+     "transcription": "it was ruled by the vichy french these were french people who had made peace with the germans in 1940 and worked with the invaders instead of fighting them",
+     "raw_transcription": "It was ruled by the \"Vichy\" French. These were French people who had made peace with the Germans in 1940 and worked with the invaders instead of fighting them.",
+     "wav_sha256": "62a8881cf2a0aaec9fa70155b452ce23e5a46738490fe764011b927b24842ef1"
+    },
+    {
+     "id": 1752,
+     "file": "audio/en_us-1752-efd479bb.wav",
+     "seconds": 11.44,
+     "transcription": "as a result two fish species have become extinct and two others have become endangered including the humpback chub",
+     "raw_transcription": "As a result, two fish species have become extinct, and two others have become endangered, including the humpback chub.",
+     "wav_sha256": "efd479bbb60aebde59283b7cbb6ba748113d16799427a052c43fa02da5e68f8a"
+    },
+    {
+     "id": 1752,
+     "file": "audio/en_us-1752-dd8c3487.wav",
+     "seconds": 7.56,
+     "transcription": "as a result two fish species have become extinct and two others have become endangered including the humpback chub",
+     "raw_transcription": "As a result, two fish species have become extinct, and two others have become endangered, including the humpback chub.",
+     "wav_sha256": "dd8c3487228312b2728a28872c02006f76df42ab0600b6957c0a46af31d274bd"
+    },
+    {
+     "id": 1776,
+     "file": "audio/en_us-1776-0471eb4c.wav",
+     "seconds": 4.8,
+     "transcription": "through the night between 150 and 200 copies were made now known as dunlap broadsides",
+     "raw_transcription": "Through the night between 150 and 200 copies were made, now known as \"Dunlap broadsides\".",
+     "wav_sha256": "0471eb4c8306e143524c09a45c2b4137204ac2a19fc7ed896ed8391ac864347c"
+    },
+    {
+     "id": 1789,
+     "file": "audio/en_us-1789-72f82727.wav",
+     "seconds": 14.6,
+     "transcription": "the other nominations include best picture director cinematography costume design film-editing original score production design sound editing sound mixing and original screenplay",
+     "raw_transcription": "The other nominations include Best Picture, Director, Cinematography, Costume Design, Film-editing, Original Score, Production Design, Sound Editing, Sound Mixing and Original Screenplay.",
+     "wav_sha256": "72f827270ff9808e65b0ea15f47313207d360a0d5b49ad4c647b9c93fecb9f47"
+    },
+    {
+     "id": 1790,
+     "file": "audio/en_us-1790-bf0d559b.wav",
+     "seconds": 14.66,
+     "transcription": "his work is of such recognized quality and detail that he is one of the very few household names among philatelists some specialize in collecting his work alone",
+     "raw_transcription": "His work is of such recognized quality and detail that he is one of the very few \"household names\" among philatelists. Some specialize in collecting his work alone.",
+     "wav_sha256": "bf0d559b48ed4a6e241f81db66fe7224d615b63eea0cb04bde55f4b18ea95b33"
+    },
+    {
+     "id": 1802,
+     "file": "audio/en_us-1802-80c74220.wav",
+     "seconds": 5.72,
+     "transcription": "the internet combines elements of both mass and interpersonal communication",
+     "raw_transcription": "The Internet combines elements of both mass and interpersonal communication.",
+     "wav_sha256": "80c74220cd80f918367c517e5ddff1ea9b2d366b7711b83a276a828564cfcc49"
+    },
+    {
+     "id": 1806,
+     "file": "audio/en_us-1806-9514bffb.wav",
+     "seconds": 9.9,
+     "transcription": "as light pollution in their heyday was not the kind of problem it is today they are usually located in cities or at campuses easier to reach than those built in modern times",
+     "raw_transcription": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses, easier to reach than those built in modern times.",
+     "wav_sha256": "9514bffb9e0bd3397f2cf90041eff51b87e68293335f7ff904515a19f8d416e3"
+    },
+    {
+     "id": 1846,
+     "file": "audio/en_us-1846-8152d901.wav",
+     "seconds": 11.04,
+     "transcription": "the aspect ratio of this format dividing by twelve to obtain the simplest whole-number ratio is therefore said to be 3:2",
+     "raw_transcription": "The aspect ratio of this format (dividing by twelve to obtain the simplest whole-number ratio) is therefore said to be 3:2.",
+     "wav_sha256": "8152d901627ad1bb88fee68b1f3adb706e33d2292bca02ef4d92465e2db4c84f"
+    },
+    {
+     "id": 1855,
+     "file": "audio/en_us-1855-cd878b52.wav",
+     "seconds": 10.92,
+     "transcription": "lion prides act much like packs of wolves or dogs animals surprisingly similar to lions but not other big cats in behavior and also very deadly to their prey",
+     "raw_transcription": "Lion prides act much like packs of wolves or dogs, animals surprisingly similar to lions (but not other big cats) in behavior, and also very deadly to their prey.",
+     "wav_sha256": "cd878b528dca67fdf3754d07a5d43c64dc3577e2105966ba529267d35dc5968b"
+    },
+    {
+     "id": 1858,
+     "file": "audio/en_us-1858-07cce1e9.wav",
+     "seconds": 6.3,
+     "transcription": "danielle lantagne a un expert on the disease stated the outbreak was likely caused by the peacekeepers",
+     "raw_transcription": "Danielle Lantagne, a UN expert on the disease, stated the outbreak was likely caused by the peacekeepers.",
+     "wav_sha256": "07cce1e9fe871d0d584490855fcb02a029eb6a0cc6e37b316e39990c4164a1a2"
+    },
+    {
+     "id": 1876,
+     "file": "audio/en_us-1876-6b3081a2.wav",
+     "seconds": 10.8,
+     "transcription": "the northern marianas emergency management office said that there were no damages reported in the nation",
+     "raw_transcription": "The Northern Marianas emergency management office said that there were no damages reported in the nation.",
+     "wav_sha256": "6b3081a29a5bb6fc6434e8525690edc26b23844841e119c916183f4ba1863372"
+    },
+    {
+     "id": 1897,
+     "file": "audio/en_us-1897-6684928f.wav",
+     "seconds": 9.58,
+     "transcription": "in the north the region is bounded by the sahel and in the south and west by the atlantic ocean",
+     "raw_transcription": "In the north the region is bounded by the Sahel, and in the south and west by the Atlantic Ocean.",
+     "wav_sha256": "6684928f432514e69a5fb8157b817981e63f2c2697ce09c4dbe8a946e1a30062"
+    },
+    {
+     "id": 1904,
+     "file": "audio/en_us-1904-33aca501.wav",
+     "seconds": 10.56,
+     "transcription": "however due to the slow communication channels styles in the west could lag behind by 25 to 30 year",
+     "raw_transcription": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+     "wav_sha256": "33aca50159ec2e3cbcc894eb26faa916d6badb1b49fb75994973561540a7f012"
+    },
+    {
+     "id": 1908,
+     "file": "audio/en_us-1908-087fbfdb.wav",
+     "seconds": 4.5,
+     "transcription": "this is an important way to distinguish between some verbs and objects",
+     "raw_transcription": "This is an important way to distinguish between some verbs and objects.",
+     "wav_sha256": "087fbfdba69858b9397d67a2c80f34d827ce09a46e895ac1c7df97fc8c44d635"
+    },
+    {
+     "id": 1909,
+     "file": "audio/en_us-1909-48040b24.wav",
+     "seconds": 5.64,
+     "transcription": "virtual teams are held to the same standards of excellence as conventional teams but there are subtle differences",
+     "raw_transcription": "Virtual teams are held to the same standards of excellence as conventional teams, but there are subtle differences.",
+     "wav_sha256": "48040b2408179454e0299ee86e69c7f1e59c66003a8967aa3ae0b06e53eb654e"
+    },
+    {
+     "id": 1914,
+     "file": "audio/en_us-1914-14c9f40d.wav",
+     "seconds": 6.96,
+     "transcription": "twentieth century research has shown that there are two pools of genetic variation hidden and expressed",
+     "raw_transcription": "Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.",
+     "wav_sha256": "14c9f40d7087ed487823917a9bc1838a037d78d315a694f7ace632651c612a61"
+    },
+    {
+     "id": 1919,
+     "file": "audio/en_us-1919-f93693f0.wav",
+     "seconds": 11.28,
+     "transcription": "the city is also the base to climb the nyiragongo volcano along with some of the cheapest mountain gorilla tracking in africa",
+     "raw_transcription": "The city is also the base to climb the Nyiragongo volcano along with some of the cheapest Mountain Gorilla tracking in Africa.",
+     "wav_sha256": "f93693f080704373d85c2761a4fe12c2a2a4a6ea721576c5c3bf4226dfefa44c"
     }
    ]
   }

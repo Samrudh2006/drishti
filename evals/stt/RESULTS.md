@@ -44,10 +44,25 @@ and the language was adopted from detection rather than forced.
 
 ## What is not measured here
 
-- **English, on the tier it ships with.** Measured the same way, on the same
-  clips, because the site claims "exact" and a claim like that should be checked:
-  whisper-small on 5 English clips gave WER 0.000, 0.000, 0.091, 0.095 and 0.125
-  (0.08 over the set) at RTF 0.4, and English stays where it is.
+## English, 30 clips
+
+Same harness, same box, 286.1 s of audio, the model English ships on:
+
+| Engine | Clips | Audio | WER | CER | RTF | Per utterance |
+| --- | --- | --- | --- | --- | --- | --- |
+| whisper-small, `language="en"` | 30 | 286.1 s | 0.0678 | 0.0336 | 0.41 | 3.6 s |
+
+Its worst clips were 0.33 and 0.20; most were clean. This is why the docs no
+longer say English is "exact": 6.8% on read sentences is a good recogniser, and a
+stranger will hold the word "exact" to something no recogniser is.
+
+## The three languages, same harness
+
+| Language | Model that takes it | Clips | WER |
+| --- | --- | --- | --- |
+| English | whisper-small | 30 | 0.0678 |
+| Hindi | swanada `hi` | 30 | 0.0693 |
+| Telugu | swanada `te` | 30 | 0.1023 |
 
 ## Hindi, 30 clips
 
