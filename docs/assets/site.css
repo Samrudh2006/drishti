@@ -1483,37 +1483,12 @@ h1, h2, h3 { text-wrap: balance; }
   line-height: 1.5;
 }
 
-.resolvers .rs {
-  grid-row: 1;
-  grid-column: 3;
-  font: 500 11.5px/1 var(--sans);
-  letter-spacing: 0;
-  color: var(--fg-muted);
-  border: 1px solid var(--line-strong);
-  padding: 4px 6px;
-  white-space: nowrap;
-}
 
-/* the badge carries the state in two ways: its border says how it was
-   checked, its colour says whether the thing works. Teal for proof, amber for
-   a check that is not the real one, grey for the part that is not written. */
-.rs--solid {
-  border-style: solid;
-  color: var(--status-ok);
-  border-color: currentColor;
-}
 
-.rs--dashed {
-  border-style: dashed;
-  color: var(--status-wait);
-  border-color: currentColor;
-}
 
-.rs--dotted {
-  border-style: dotted;
-  color: var(--status-no);
-  border-color: currentColor;
-}
+
+
+
 
 /* ---------- limits ---------- */
 
@@ -1866,13 +1841,6 @@ h1, h2, h3 { text-wrap: balance; }
 
   .resolvers li {
     grid-template-columns: 20px 1fr;
-  }
-
-  .resolvers .rs {
-    grid-row: 3;
-    grid-column: 2;
-    justify-self: start;
-    margin-top: var(--s-2);
   }
 
   .leaves td:first-child {
@@ -3376,6 +3344,22 @@ span.repo__open {
 }
 
 /* ---------- the mechanism table ---------- */
+/* The mechanism section: the comparison table, then the three ways to land
+   the click, then the note about replies. */
+.mech__h {
+  margin: clamp(30px, 3.6vw, 46px) 0 8px;
+  font: 600 clamp(17px, 1.5vw, 19px)/1.3 var(--sans);
+  letter-spacing: -0.01em;
+}
+.mech__lede {
+  margin: 0 0 clamp(10px, 1.4vw, 16px);
+  max-width: 62ch;
+  font: 400 15px/1.6 var(--sans);
+  color: var(--fg-muted);
+}
+.section--mech .resolvers { max-width: 78ch; }
+.section--mech .darkmove { margin-top: clamp(26px, 3vw, 36px); }
+
 .mech { margin: clamp(26px, 3.4vw, 44px) 0 clamp(26px, 3.4vw, 44px); overflow-x: auto; }
 
 .mech table {
@@ -3987,7 +3971,11 @@ span.repo__open {
 /* GitHub sits in the bar on wide screens and inside the open menu on a phone. */
 .nav__gh-in { display: none; }
 
-@media (max-width: 760px) {
+/* The pill becomes the menu at 850, not at the phone breakpoint: five links, the
+   star and the download do not share one row below that without one of them
+   wrapping, and a link that wraps to two lines inside a pill is not a bar any
+   more. The download button stays in the bar the whole way down. */
+@media (max-width: 850px) {
   .nav__gh { display: none; }
   .nav.is-open .nav__gh-in {
     display: block;
@@ -4451,6 +4439,12 @@ a.skip {
   border-color: var(--ink-800);
   background: rgba(var(--ink-rgb), 0.05);
 }
+
+/* A pill is a control, not a sentence: the underline a plain link carries read
+   as a text link sitting inside a button. */
+.star,
+.star:hover,
+.star:focus { text-decoration: none; }
 
 .star .mark { width: 16px; height: 16px; }
 
@@ -5170,3 +5164,326 @@ a.skip {
 .dl__steps { margin: 22px 0 0; padding-left: 22px; font: 400 15px/1.7 var(--sans, system-ui, sans-serif); max-width: 92ch; }
 .dl__steps li { margin-bottom: 8px; }
 .dl__hash { overflow-wrap: anywhere; word-break: break-all; }
+
+/* ---------- the bar: five links, a star, one download ---------- */
+/* The pill carries the page's five sections, and the one button on the right is
+   the download itself: the same single zip the hero offers, so a person who has
+   scrolled to the middle of the page does not have to hunt for it. GitHub is not
+   a section, so it is not a link in the pill on a wide screen - the star badge
+   beside the button is the way to the repository there, and the menu carries it
+   by name on a phone, where the badge has room only for its mark. */
+.nav__gh-in { display: none; }
+
+/* Five links are wider than four, so the padding gives way before anything is
+   dropped: the same five sections, the star and the download are on every
+   screen, at every width. */
+@media (max-width: 1180px) {
+  .masthead__row { gap: var(--s-4); }
+  .nav a[data-nav] { padding: 7px 11px; font-size: 13.5px; }
+}
+
+@media (max-width: 1040px) {
+  .nav a[data-nav] { padding: 7px 9px; font-size: 13px; }
+  .btn--nav { padding: 10px 14px; font-size: 13px; }
+  .star { padding: 0 12px; }
+}
+
+@media (max-width: 420px) {
+  .masthead__row { gap: var(--s-3); }
+  .star { padding: 0 10px; }
+  .btn--nav { padding: 10px 12px; }
+}
+
+/* The button says what it did: the two bars cross into an X while the menu is
+   open, so the same control closes it instead of looking untouched. */
+.nav__toggle[aria-expanded="true"] span { background: transparent; }
+.nav__toggle[aria-expanded="true"] span::before { top: 0; transform: rotate(45deg); }
+.nav__toggle[aria-expanded="true"] span::after { top: 0; transform: rotate(-45deg); }
+.nav__toggle span::before,
+.nav__toggle span::after { transition: transform var(--dur-fast) var(--ease), top var(--dur-fast) var(--ease); }
+
+@media (max-width: 760px) {
+  .nav.is-open .nav__gh-in {
+    display: block;
+    padding: 14px 0;
+    font-size: 16px;
+    color: var(--fg-muted);
+    border-top: 1px solid var(--line);
+  }
+}
+/* ---------- the provider row: what the resolver reaches today ---------- */
+.providers {
+  border-bottom: 1px solid var(--line);
+  padding-block: clamp(24px, 3vw, 36px) clamp(20px, 2.6vw, 30px);
+}
+
+.providers__label {
+  margin: 0 0 8px;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.providers__note {
+  margin: 0;
+  max-width: 76ch;
+  font: 400 14px/1.55 var(--sans);
+  color: var(--fg-muted);
+}
+
+/* The row drifts because it is longer than the column; the mask fades both ends
+   so a name is never cut off at the edge of the screen. */
+.providers__viewport {
+  margin-top: clamp(18px, 2.4vw, 26px);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+.providers__track {
+  display: flex;
+  width: max-content;
+  animation: prov-drift 48s linear infinite;
+}
+
+.providers__viewport:hover .providers__track,
+.providers__viewport:focus-within .providers__track {
+  animation-play-state: paused;
+}
+
+/* Two identical lists side by side. Each one carries the same gap as its own
+   trailing padding, so the distance from the last name of the first list to the
+   first name of the second is the same as every gap inside a list. Moving the
+   track by exactly one list (-50%) therefore lands the copy where the original
+   started, and the loop has no seam to see. */
+.providers__list {
+  display: flex;
+  align-items: center;
+  gap: clamp(28px, 3.4vw, 48px);
+  margin: 0;
+  padding: 0 clamp(28px, 3.4vw, 48px) 0 0;
+  list-style: none;
+}
+
+.providers__list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  font: 600 15px/1 var(--sans);
+  color: var(--fg);
+}
+
+.providers__list img {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+@keyframes prov-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+
+/* A person who asked for less motion gets the same names, standing still and
+   wrapped, with the duplicate list gone. */
+@media (prefers-reduced-motion: reduce) {
+  .providers__track { animation: none; width: auto; }
+  .providers__viewport {
+    overflow: visible;
+    -webkit-mask-image: none;
+            mask-image: none;
+  }
+  .providers__list { flex-wrap: wrap; row-gap: 16px; padding-right: 0; }
+  .providers__list[aria-hidden="true"] { display: none; }
+}
+
+/* ---------- how it works: a horizontal accordion ---------- */
+.section--loop { border-bottom: 1px solid var(--line-strong); }
+
+/* The four columns read as edges, not as a hairline grid: one step darker than
+   the page's own line, which is 0.13 alpha of the ink. */
+.section--loop .loop {
+  --loop-edge: rgba(var(--ink-rgb), 0.30);
+}
+
+/* Closed, the four columns are equal and the section is four headlines. Open,
+   the chosen one takes the width and the other three keep their number and
+   title in a strip, so there is never a tall empty box where a column was. */
+.loop {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  margin-top: clamp(22px, 3vw, 32px);
+  border-top: 1px solid var(--loop-edge, var(--line-strong));
+  border-bottom: 1px solid var(--loop-edge, var(--line-strong));
+}
+
+.loop__col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--loop-edge, var(--line-strong));
+}
+
+.loop__col:last-child { border-right: 0; }
+
+.loop__tab {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 20px 18px 20px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.loop__num {
+  flex: none;
+  font: 500 12px/1 var(--sans);
+  letter-spacing: 0.06em;
+  color: var(--fg-faint);
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.loop__h {
+  font: 600 19px/1.25 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  text-wrap: balance;
+}
+
+.loop__tab::after {
+  content: "+";
+  margin-left: auto;
+  font: 400 18px/1 var(--sans);
+  color: var(--fg-faint);
+}
+
+.loop__tab[aria-expanded="true"]::after { content: "\2212"; }
+.loop__tab[aria-expanded="true"] .loop__num { color: var(--accent-text, var(--marigold)); }
+.loop__tab:hover .loop__h,
+.loop__tab[aria-expanded="true"] .loop__h { color: var(--accent-text, var(--marigold)); }
+
+.loop__panel {
+  padding: 0 clamp(20px, 2.4vw, 34px) clamp(24px, 3vw, 34px) 0;
+}
+.loop__panel[hidden] { display: none; }
+
+.loop__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(22px, 2.6vw, 40px);
+  align-items: start;
+}
+
+.loop__grid--solo { grid-template-columns: minmax(0, 1fr); }
+.loop__grid--solo .loop__text p { max-width: 68ch; }
+
+.loop__text p {
+  margin: 0;
+  max-width: 54ch;
+  font: 400 15.5px/1.65 var(--sans);
+  color: var(--fg-muted);
+}
+
+.loop__fig { margin: 0; }
+
+.loop__fig img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-raised, #fff);
+}
+
+.loop__fig figcaption {
+  margin-top: 9px;
+  font: 400 12.5px/1.5 var(--sans);
+  color: var(--fg-faint);
+}
+
+.loop__extra { margin-top: clamp(24px, 3vw, 36px); }
+.loop__extra .mech { margin-top: 0; }
+.loop__extra .darkmove { margin-top: clamp(22px, 3vw, 32px); }
+
+/* The four columns keep their width whatever is open: opening a step adds
+   content inside its own column and nothing crosses into the next one. */
+/* A closed column is filled, not blank: the step's own picture where we have a
+   real one, and a tinted panel with the step number where we do not yet. */
+.loop__fill {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 120px;
+  margin: 0 clamp(20px, 2.4vw, 34px) 14px 0;
+}
+
+.loop__thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  align-self: flex-start;
+  border-radius: 8px;
+  border: 1px solid var(--loop-edge, var(--line-strong));
+  background: var(--bg-raised);
+}
+
+.loop__fill--blank {
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  border: 1px solid var(--loop-edge, var(--line-strong));
+  border-radius: 8px;
+  background: rgba(var(--ink-rgb), 0.045);
+}
+
+.loop__fill-num {
+  font: 500 32px/1 var(--sans);
+  letter-spacing: -0.02em;
+  color: rgba(var(--ink-rgb), 0.26);
+}
+
+.loop__col:not([data-open-col]) { background: rgba(var(--ink-rgb), 0.035); }
+.loop__col[data-open-col] .loop__fill { display: none; }
+
+.loop__tease {
+  margin: 0;
+  padding: 0 clamp(20px, 2.4vw, 34px) 22px 0;
+  font: 400 13.5px/1.5 var(--sans);
+  color: var(--fg-faint);
+  text-wrap: pretty;
+}
+.loop__col[data-open-col] .loop__tease { display: none; }
+
+.loop__panel > * + * { margin-top: clamp(14px, 1.6vw, 20px); }
+
+@media (max-width: 900px) {
+  .loop__grid { grid-template-columns: 1fr; }
+}
+
+/* On a phone the accordion is a stack: the headline and its panel sit in the
+   same column, and opening one pushes the next headline down. */
+@media (max-width: 760px) {
+  .loop,
+  .loop[data-open="1"],
+  .loop[data-open="2"],
+  .loop[data-open="3"],
+  .loop[data-open="4"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .loop__col { border-right: 0; border-bottom: 1px solid var(--line); }
+  .loop__col:last-child { border-bottom: 0; }
+  .loop__tab { padding: 18px 0; }
+  .loop__panel { padding: 0 0 24px; }
+  .loop__tease { padding: 0 0 18px; }
+  /* On a phone a numbered placeholder panel is a grey block that only makes the
+     stack longer, and it has no picture to show yet: the numbered headline
+     already says which step it is. */
+  .loop__fill--blank { display: none; }
+}

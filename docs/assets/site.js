@@ -25,9 +25,10 @@ document.documentElement.classList.add("js");
 
   /* The star count.
      Read once from the public API and rendered only if it is a real number.
-     Samrudh2006/drishti is private today, so the API answers 404 and the badge
-     stays hidden: no placeholder, no zero, no floor. The day the repo is public
-     the same code starts showing the count with nothing to change. */
+     The badge itself is always there, as the invitation it is; the number is
+     added only when the API answers with one above zero. A failed request, a
+     rate limit or a zero leaves the word "Star" alone, so the bar never shows a
+     count it did not just read, and never shows a zero dressed as a crowd. */
   var star = document.querySelector("[data-stars]");
   if (star && window.fetch) {
     fetch("https://api.github.com/repos/Samrudh2006/drishti", {
@@ -39,8 +40,8 @@ document.documentElement.classList.add("js");
       .then(function (repo) {
         if (!repo || typeof repo.stargazers_count !== "number") return;
         if (!isFinite(repo.stargazers_count)) return;
+        if (repo.stargazers_count < 1) return;
         star.textContent = "Star " + repo.stargazers_count.toLocaleString();
-        star.parentNode.hidden = false;
       })
       .catch(function () {});
   }
@@ -126,4 +127,65 @@ document.documentElement.classList.add("js");
   setTimeout(function () {
     items.forEach(function (el) { el.classList.add("is-in"); io.unobserve(el); });
   }, 1600);
+})();
+
+/* How it works, as a horizontal accordion: one column open across the page, the
+   other three keeping their number and title in a strip. Closed, it is four
+   equal headlines. The panels are not hidden in the markup, so a reader without
+   this script sees all four stacked rather than an empty section. */
+(function () {
+  var loop = document.querySelector("[data-loop]");
+  if (!loop) return;
+  var cols = [].slice.call(loop.querySelectorAll(".loop__col"));
+  var tabs = cols.map(function (c) { return c.querySelector(".loop__tab"); });
+  var panels = cols.map(function (c) { return c.querySelector(".loop__panel"); });
+  var phone = window.matchMedia("(max-width: 760px)");
+
+  function shutAll() {
+    loop.removeAttribute("data-open");
+    cols.forEach(function (c) { c.removeAttribute("data-open-col"); });
+    tabs.forEach(function (t) { t.setAttribute("aria-expanded", "false"); });
+    panels.forEach(function (p) { p.hidden = true; });
+  }
+
+  function open(i) {
+    shutAll();
+    loop.setAttribute("data-open", String(i + 1));
+    cols[i].setAttribute("data-open-col", "");
+    tabs[i].setAttribute("aria-expanded", "true");
+    panels[i].hidden = false;
+  }
+
+  shutAll();
+
+  /* The section takes the height of its tallest step once, rather than letting
+     each open state set its own: switching columns must not move the page. */
+  function lockHeight() {
+    if (phone.matches) {
+      loop.style.minHeight = "";
+      return;
+    }
+    var tallest = 0;
+    for (var i = 0; i < cols.length; i++) {
+      open(i);
+      tallest = Math.max(tallest, loop.getBoundingClientRect().height);
+    }
+    /* The closed state carries a picture or a filled panel, so it can be the
+       tallest of the five: measure it too, or closing a step moves the page. */
+    shutAll();
+    tallest = Math.max(tallest, loop.getBoundingClientRect().height);
+    loop.style.minHeight = tallest ? Math.ceil(tallest) + "px" : "";
+  }
+
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () {
+      if (tab.getAttribute("aria-expanded") === "true") shutAll();
+      else open(i);
+    });
+  });
+
+  lockHeight();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(lockHeight);
+  window.addEventListener("load", lockHeight);
+  window.addEventListener("resize", lockHeight, { passive: true });
 })();

@@ -18,7 +18,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="assets/fonts/public-sans.woff2?v=4967b22a" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/bricolage.woff2?v=caed2b5c" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=4b925aba">
+<link rel="stylesheet" href="assets/site.css?v=1c630a98">
 <link rel="canonical" href="https://drishti-windows.pages.dev/">
 <meta property="og:url" content="https://drishti-windows.pages.dev/">
 <meta property="og:type" content="website">
@@ -73,14 +73,16 @@
       <img class="brand__word brand__word--on-dark" src="assets/lockup-word-dark.svg?v=7d5425ba" alt="Drishti" width="99" height="44">
     </a>
     <nav class="nav" id="nav" aria-label="Sections">
+      <a href="#what" data-nav>What it does</a>
+      <a href="#loop" data-nav>How it works</a>
       <a href="#compare" data-nav>Compare</a>
       <a href="#limits" data-nav>Limits</a>
-      <a href="#install-steps" data-nav>Install from source</a>
-      <a class="nav__gh" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
+      <a href="#install" data-nav>Install</a>
+      <a class="nav__gh nav__gh-in" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
     </nav>
     <div class="masthead__end">
-      <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-ink.svg?v=8542dc67" alt="" width="16" height="16" decoding="async"><span class="star__t">Star</span></a>
-      <a class="btn btn--nav" href="#install-steps"><span class="btn__lbl">Install<span class="btn__long"> from source</span></span></a>
+      <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-ink.svg?v=8542dc67" alt="" width="16" height="16" decoding="async"><span class="star__t" data-stars>Star</span></a>
+      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip" download="drishti-windows-x64.zip"><span class="btn__lbl">Download<span class="btn__long"> for Windows</span></span></a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
         <span aria-hidden="true"></span>
       </button>
@@ -188,7 +190,7 @@
       <p class="dl__or">It cannot answer a request until a model key is set. The brain says so itself, in these words:</p>
       <p class="dl__say"><code>note: model openrouter:google/gemini-3.1-flash-lite needs OPENROUTER_API_KEY, which is not set: tasks will fail until you export OPENROUTER_API_KEY=... before starting this brain, or pick another model. Keys saved in Drishti.app reach only the brain the app starts</code></p>
 
-      <p class="dl__or">Two limits belong to this download. The client and its brain run on one machine, because they talk over loopback at <code>127.0.0.1</code>: there is no remote brain, and no account carries a key from one machine to another. And every Windows picture on this page is 1024x768 at 100% scaling on a CI runner, so nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling. Both are written in full under <a href="#limits">the limits</a>.</p>
+      <p class="dl__or">Two limits belong to this download. The client and its brain run on one machine, because they talk over loopback at <code>127.0.0.1</code>: there is no remote brain, and no account carries a key from one machine to another. And every Windows picture on this page is a 1440x900 capture from a CI runner's desktop at 100% scaling, the hero and the film still being the same picture, so nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling. Both are written in full under <a href="#limits">the limits</a>.</p>
     </div>
   </section>
 
@@ -196,8 +198,8 @@
     <div class="wrap">
       <figure class="film__figure">
         <img class="film__still" src="assets/hero-run.png?v=123b2234"
-             alt="A real Drishti run on Windows: the panel at the top of the screen with its plan, and Notepad opened by name."
-             width="1600" height="900" decoding="async">
+             alt="A real Drishti run on Windows: Notepad holding the lines the product typed, and the panel at the bottom of the screen showing the plan it is running and the two tasks queued behind it. The panel sits at the top of the screen in the product now; this run was taken while it still sat at the bottom."
+             width="1440" height="900" decoding="async">
         <figcaption class="film__caption">A real run on Windows: the pill, the plan, and Notepad opened by name. No film until there is a real recording of one.</figcaption>
       </figure>
     </div>
@@ -330,87 +332,134 @@
   </section>
 
   <!-- ============ 02 who it is for ============ -->
-  <section class="section section--dark" id="how">
+  <!-- ============ how it works, one step at a time ============ -->
+  <section class="section section--loop" id="loop" aria-labelledby="loop-h">
     <div class="wrap">
       <div class="sechead">
-        <h2>It clicks a name, not a pixel.</h2>
-        <p class="sechead__lede">The model answers with a number from a list of the controls actually on screen, and the action is checked against that control before anything is clicked.</p>
+        <h2 id="loop-h">Four steps, and the last one is yours.</h2>
+        <p class="sechead__lede">Each step opens where it stands. Open one and the others keep their headline; open it again and all four close.</p>
       </div>
+      <div class="loop" data-loop>
+        <div class="loop__col" data-step="1">
+          <button class="loop__tab" type="button" id="loop-tab-1" aria-controls="loop-panel-1" aria-expanded="false">
+            <span class="loop__num">01</span><span class="loop__h">Talk</span>
+          </button>
+          <div class="loop__fill" aria-hidden="true"><img class="loop__thumb" src="assets/comp-pill-listen.png?v=22647134" alt="" decoding="async"></div>
+          <p class="loop__tease">Hold a key, say it, and the pill starts listening.</p>
+          <div class="loop__panel" id="loop-panel-1" aria-labelledby="loop-tab-1">
+            <div class="loop__text">
+            <p>Hold Ctrl+Alt+Space and say it, or type it. The pill says Listening while it records, with the waveform drawn from the microphone, and Thinking the moment the words are sent.</p>
+          </div>
+<figure class="loop__fig"><img src="assets/comp-pill-listen.png?v=22647134" alt="The pill in Listening, with the live waveform under the words." decoding="async"><figcaption>The pill in Listening, with the live waveform under the words.</figcaption></figure>
+          </div>
+        </div>
+        <div class="loop__col" data-step="2">
+          <button class="loop__tab" type="button" id="loop-tab-2" aria-controls="loop-panel-2" aria-expanded="false">
+            <span class="loop__num">02</span><span class="loop__h">It sees</span>
+          </button>
+          <div class="loop__fill loop__fill--blank" aria-hidden="true"><span class="loop__fill-num">02</span></div>
+          <p class="loop__tease">The window in front becomes a list of named controls.</p>
+          <div class="loop__panel" id="loop-panel-2" aria-labelledby="loop-tab-2">
+            <div class="loop__text">
+            <p>The window in front is read as a table of named controls, each with its role, its value and whether it is enabled. The model answers with a number from that list, and the action is checked against the control before anything is clicked: it clicks a name, not a pixel. That table is the Windows path; a browser window is read over CDP instead.</p>
+          </div>
 
+          </div>
+          </div>
+                <div class="loop__col" data-step="3">
+        <button class="loop__tab" type="button" id="loop-tab-3" aria-controls="loop-panel-3" aria-expanded="false">
+            <span class="loop__num">03</span><span class="loop__h">It acts</span>
+          </button>
+          <div class="loop__fill loop__fill--blank" aria-hidden="true"><span class="loop__fill-num">03</span></div>
+          <p class="loop__tease">One line at a time, each step timed on its own.</p>
+          <div class="loop__panel" id="loop-panel-3" aria-labelledby="loop-tab-3">
+            <div class="loop__text">
+            <p>Every line the brain posts runs as its own step and is timed on its own, so the plan shows each step finishing rather than one long wait. The Now card says which one is running, and the stop control sits in its head.</p>
+          </div>
+          </div>
+        </div>
+<div class="loop__col" data-step="4">
+        <button class="loop__tab" type="button" id="loop-tab-4" aria-controls="loop-panel-4" aria-expanded="false">
+            <span class="loop__num">04</span><span class="loop__h">You stay in charge</span>
+          </button>
+          <div class="loop__fill loop__fill--blank" aria-hidden="true"><span class="loop__fill-num">04</span></div>
+          <p class="loop__tease">A line it cannot undo waits for you.</p>
+          <div class="loop__panel" id="loop-panel-4" aria-labelledby="loop-tab-4">
+            <div class="loop__text">
+            <p>A line it cannot undo waits for you: a countdown with Cancel and Now. Esc twice stops everything, and in Drive mode your own input stops it.</p>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--mech" id="mechanism" aria-labelledby="mech-h">
+    <div class="wrap">
+      <div class="sechead">
+        <h2 id="mech-h">It clicks a name, not a pixel.</h2>
+        <p class="sechead__lede">Two ways to land a click, side by side. The left column is what this code does; the right is the approach it exists to avoid.</p>
+      </div>
       <div class="mech">
-        <table>
-          <caption>Two ways to land a click, mechanism against mechanism. The left column is what this code does; the right is the approach it exists to avoid.</caption>
-          <thead>
-            <tr>
-              <th scope="col">The question</th>
-              <th scope="col">A number from the control list</th>
-              <th scope="col">A coordinate from a vision model</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">What the model chooses</th>
-              <td>A number from the controls read out of the window this turn</td>
-              <td>An x and a y on the image</td>
-            </tr>
-            <tr>
-              <th scope="row">What is checked before it runs</th>
-              <td>The control&rsquo;s role, its value, and whether it is enabled</td>
-              <td>Nothing beyond the pixel</td>
-            </tr>
-            <tr>
-              <th scope="row">A word heard wrong</th>
-              <td>Lands on the wrong name, or on nothing, and the action is refused</td>
-              <td>Lands wherever the pixel is</td>
-            </tr>
-            <tr>
-              <th scope="row">The window moved since it looked</th>
-              <td>The snapshot token is stale, so the action is refused instead of resolved against a new tree</td>
-              <td>The click lands on whatever is there now</td>
-            </tr>
-            <tr>
-              <th scope="row">The control is not in the window</th>
-              <td>It names the control it could not find and stops</td>
-              <td>It clicks the nearest thing and hopes</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">The question</th>
+        <th scope="col">A number from the control list</th>
+        <th scope="col">A coordinate from a vision model</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">What the model chooses</th>
+        <td>A number from the controls read out of the window this turn</td>
+        <td>An x and a y on the image</td>
+      </tr>
+      <tr>
+        <th scope="row">What is checked before it runs</th>
+        <td>The control&rsquo;s role, its value, and whether it is enabled</td>
+        <td>Nothing beyond the pixel</td>
+      </tr>
+      <tr>
+        <th scope="row">A word heard wrong</th>
+        <td>Lands on the wrong name, or on nothing, and the action is refused</td>
+        <td>Lands wherever the pixel is</td>
+      </tr>
+      <tr>
+        <th scope="row">The window moved since it looked</th>
+        <td>The snapshot token is stale, so the action is refused instead of resolved against a new tree</td>
+        <td>The click lands on whatever is there now</td>
+      </tr>
+    </tbody>
+  </table>
 
+      <h3 class="mech__h">How the click is carried out</h3>
+      <p class="mech__lede">Three ways to land the same click, tried in this order.</p>
       <ol class="resolvers">
-            <li>
-              <span class="rn">1</span>
-              <span class="rt">App HTTP surface</span>
-              <span class="rs rs--dotted">not written</span>
-              <span class="rd">The exact object, with no screen involved at all. Opt in per app, because it needs an adapter.</span>
-            </li>
-            <li>
-              <span class="rn">2</span>
-              <span class="rt">DOM over CDP</span>
-              <span class="rs rs--solid">tested in real Chrome</span>
-              <span class="rd">For Chromium and Electron windows. Clicking through the DOM leaves the pointer and the keyboard focus exactly where they were.</span>
-            </li>
-            <li>
-              <span class="rn">3</span>
-              <span class="rt">UI Automation</span>
-              <span class="rs rs--dashed">tested against fakes</span>
-              <span class="rd">For native windows: name, role, patterns and rectangle. The walk is tested; the real Windows call is not.</span>
-            </li>
-            <li>
-              <span class="rn">4</span>
-              <span class="rt">A pixel from the vision model</span>
-              <span class="rs rs--solid">proven</span>
-              <span class="rd">What the engine already does well. The weakest path there is, and the one everything above exists to avoid.</span>
-            </li>
-          </ol>
+      <li>
+        <span class="rn">1</span>
+        <span class="rt">DOM over CDP</span>
+        <span class="rd">For Chromium and Electron windows. The click goes through the page&rsquo;s own DOM, so the pointer and the keyboard focus stay exactly where they were.</span>
+      </li>
+      <li>
+        <span class="rn">2</span>
+        <span class="rt">UI Automation</span>
+        <span class="rd">For native windows: name, role, patterns and rectangle, so the click is aimed at a control rather than at a point on the glass.</span>
+      </li>
+      <li>
+        <span class="rn">3</span>
+        <span class="rt">A pixel from the vision model</span>
+        <span class="rd">The fallback for a window that has no control list to read. This is the path the other two exist to avoid.</span>
+      </li>
+    </ol>
 
       <div class="darkmove">
-        <h3>And when the work is a reply, it drafts and stops</h3>
-        <p class="darkmove__lede">The inbox module sorts what needs an answer from what does not, counts the time-bound ones, and writes the reply. There is no send function in it: <code>refuse_to_send</code> exists so the refusal is a code path rather than a promise.</p>
-      </div>
-
+  <h3>And when the work is a reply, it drafts and stops</h3>
+  <p class="darkmove__lede">The inbox module sorts what needs an answer from what does not, counts the time-bound ones, and writes the reply. There is no send function in it: <code>refuse_to_send</code> exists so the refusal is a code path rather than a promise.</p>
+</div>
+</div>
     </div>
-    </section>
+  </section>
 
   <!-- ============ 03b comparison ============ -->
   <section class="section" id="compare" aria-labelledby="compare-h">
@@ -484,7 +533,7 @@
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> A runner's desktop is not a laptop</dt>
-          <dd>Every Windows picture on this page is 1024x768 at 100% scaling, on a CI runner, and the panel has been rendered by the widget's own code but no Windows machine has put it on a screen yet. Nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling.</dd>
+          <dd>Every Windows picture on this page is a 1440x900 capture at 100% scaling, on a CI runner, and the panel in it is the widget's own window, painted by the widget's own code on that runner's desktop. The capture is from 16 December 2026. Nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> The installer is unsigned</dt>
@@ -632,15 +681,36 @@
   </section>
 
   <!-- ============ 07 install ============ -->
-  <section class="ctaband" aria-label="Install">
-    <div class="cta">
-      <div class="wrap cta__in">
-        <div class="cta__text">
-          <h2>Two prerequisites, then one file.</h2>
-          <p class="cta__lede">The zip is published: the Download button takes it, and it needs a model key before it can answer. The steps below are the same program built from the repository, for anyone who would rather read it first.</p>
-          <p class="creditline creditline--on-cta">Drishti began as a layer on an engine we did not write, and the modules the product imports are ours now. The upstream Rust clients are kept as reference only and are never built. The licence is in the repository, and <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
-        </div>
-        <a class="btn btn--on-cta" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip" download="drishti-windows-x64.zip">Download for Windows</a>
+  <!-- ============ the models it can drive ============ -->
+  <section class="providers" aria-labelledby="providers-h">
+    <div class="wrap">
+      <h2 class="providers__label" id="providers-h">Works with the model you pick</h2>
+      <p class="providers__note">Every vendor the resolver serves today, as <code>vendor:model</code>. The last three run on this machine, with no account and no key.</p>
+    </div>
+    <div class="providers__viewport">
+      <div class="providers__track">
+        <ul class="providers__list">
+            <li><img src="assets/brand/providers/openai.svg?v=ed615b8f" alt="" width="22" height="22" decoding="async">OpenAI</li>
+            <li><img src="assets/brand/providers/anthropic.svg?v=2d7c1e11" alt="" width="22" height="22" decoding="async">Anthropic</li>
+            <li><img src="assets/brand/providers/gemini.png?v=5e7cfeca" alt="" width="22" height="22" decoding="async">Gemini</li>
+            <li><img src="assets/brand/providers/openrouter.svg?v=6b45c70b" alt="" width="22" height="22" decoding="async">OpenRouter</li>
+            <li><img src="assets/brand/providers/deepseek.png?v=9d9e4901" alt="" width="22" height="22" decoding="async">DeepSeek</li>
+            <li><img src="assets/brand/providers/vercel.svg?v=1c1507a4" alt="" width="20" height="20" decoding="async">Vercel AI Gateway</li>
+            <li><img src="assets/brand/providers/ollama.png?v=d7218971" alt="" width="22" height="22" decoding="async">Ollama</li>
+            <li><img src="assets/brand/providers/lmstudio.png?v=e79ff2ac" alt="" width="22" height="22" decoding="async">LM Studio</li>
+            <li><img src="assets/brand/providers/vllm.svg?v=12a0812e" alt="" width="22" height="22" decoding="async">vLLM</li>
+        </ul>
+        <ul class="providers__list" aria-hidden="true">
+            <li><img src="assets/brand/providers/openai.svg?v=ed615b8f" alt="" width="22" height="22" decoding="async">OpenAI</li>
+            <li><img src="assets/brand/providers/anthropic.svg?v=2d7c1e11" alt="" width="22" height="22" decoding="async">Anthropic</li>
+            <li><img src="assets/brand/providers/gemini.png?v=5e7cfeca" alt="" width="22" height="22" decoding="async">Gemini</li>
+            <li><img src="assets/brand/providers/openrouter.svg?v=6b45c70b" alt="" width="22" height="22" decoding="async">OpenRouter</li>
+            <li><img src="assets/brand/providers/deepseek.png?v=9d9e4901" alt="" width="22" height="22" decoding="async">DeepSeek</li>
+            <li><img src="assets/brand/providers/vercel.svg?v=1c1507a4" alt="" width="20" height="20" decoding="async">Vercel AI Gateway</li>
+            <li><img src="assets/brand/providers/ollama.png?v=d7218971" alt="" width="22" height="22" decoding="async">Ollama</li>
+            <li><img src="assets/brand/providers/lmstudio.png?v=e79ff2ac" alt="" width="22" height="22" decoding="async">LM Studio</li>
+            <li><img src="assets/brand/providers/vllm.svg?v=12a0812e" alt="" width="22" height="22" decoding="async">vLLM</li>
+        </ul>
       </div>
     </div>
   </section>
@@ -714,7 +784,7 @@
         <h3 class="foot__h">Product</h3>
         <ul>
           <li><a href="#what">What it does</a></li>
-          <li><a href="#how">How it decides where to click</a></li>
+          <li><a href="#mechanism">How it decides where to click</a></li>
           <li><a href="#compare">Compare</a></li>
           <li><a href="#install">Install</a></li>
         </ul>
@@ -743,7 +813,7 @@
   </div>
 </footer>
 
-<script src="assets/site.js?v=fbefa362" defer></script>
+<script src="assets/site.js?v=e0204bf0" defer></script>
 <script>
   (function () {
     // Bands are muted loops; if the visitor asked for less motion, hold the poster.
