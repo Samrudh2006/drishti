@@ -13,6 +13,7 @@ import sys
 import time
 from ctypes import wintypes
 
+from drishti import readback
 from drishti._win32 import OUR_TAG
 
 IS_WIN = sys.platform == "win32"
@@ -179,11 +180,9 @@ def pointer() -> tuple[int, int] | None:
         return None
 
 
-# How long a read-back waits for the pointer to arrive, and how often it looks. A cursor
-# move is applied by the OS after the click is sent, so the read straight afterwards can
-# still see the old position.
-POINTER_DEADLINE_S = 1.0
-POINTER_STEP_S = 0.02
+# The window every read-back in the client waits inside, named here so a caller that does
+# not pass one still gets the one place's answer.
+POINTER_DEADLINE_DEFAULT = readback.DEADLINE_S
 
 
 def pointer_within(
@@ -192,8 +191,8 @@ def pointer_within(
     tolerance: int = 8,
     *,
     reader: Any = None,
-    deadline_s: float = POINTER_DEADLINE_S,
-    step_s: float = POINTER_STEP_S,
+    deadline_s: float = readback.DEADLINE_S,
+    step_s: float = readback.STEP_S,
 ) -> tuple[int, int] | None:
     """Where the pointer is once it has arrived at (x, y), or its last answer.
 

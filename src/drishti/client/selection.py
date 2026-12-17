@@ -21,15 +21,10 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from drishti import readback
 from drishti.engine import selectionwire
 
 MAX_SELECTION = 20_000
-
-# How long a replacement waits for the control to show it, and how often it looks. The
-# paste lands on the app's own thread, so the first read can be early; the deadline keeps
-# a replacement that never happens from turning into a hang.
-REPLACE_READ_DEADLINE_S = 1.5
-REPLACE_READ_STEP_S = 0.05
 
 NO_SELECTION = "no_selection"
 SELECTION_CHANGED = "selection_changed"
@@ -230,9 +225,9 @@ class WindowsSelection:
         same `replacement_landed` decides every time, and only the reading is repeated
         inside a deadline: a replacement that never happens still answers False.
         """
-        deadline = time.monotonic() + REPLACE_READ_DEADLINE_S
+        deadline = time.monotonic() + readback.DEADLINE_S
         after = self._document_text(auto)
         while time.monotonic() < deadline and not replacement_landed(before, text, after):
-            time.sleep(REPLACE_READ_STEP_S)
+            time.sleep(readback.STEP_S)
             after = self._document_text(auto)
         return after

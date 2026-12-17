@@ -67,3 +67,12 @@ def test_the_tolerance_is_the_eight_pixels_the_check_always_used() -> None:
 
 def test_a_pointer_that_cannot_be_read_at_all_still_answers_none() -> None:
     assert win_input.pointer_within(*AIM, reader=reader([None]), deadline_s=0.05, step_s=0.01) is None
+
+
+def test_the_window_is_one_number_in_one_place() -> None:
+    """Three call sites, one window: 1.5s, in `drishti.readback`, and nowhere else."""
+    from drishti import readback
+
+    assert readback.DEADLINE_S == 1.5, readback.DEADLINE_S
+    assert 0 < readback.STEP_S <= 0.1, readback.STEP_S
+    assert win_input.POINTER_DEADLINE_DEFAULT == readback.DEADLINE_S

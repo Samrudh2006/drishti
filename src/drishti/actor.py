@@ -25,6 +25,7 @@ import time
 from ctypes import wintypes
 from typing import Any
 
+from drishti import readback
 from drishti._win32 import OUR_TAG
 
 __all__ = ["DesktopActor", "INPUT", "Unsupported"]
@@ -170,14 +171,6 @@ def resolve_executable(exe: str) -> str:
     return exe
 
 
-# How long a typed line waits for the window to hold what was sent, and how often it
-# looks. Windows applies the keys on the edit control's own thread, so the read that
-# proves the line landed can arrive before the last characters do; a second and a bit of
-# short looks covers that without turning a stuck window into a hang.
-READ_BACK_DEADLINE_S = 1.5
-READ_BACK_STEP_S = 0.05
-
-
 class DesktopActor:
     """Carries out `open`, `type`, `press`, `move` and `click` on a real desktop."""
 
@@ -219,7 +212,7 @@ class DesktopActor:
             if shown is not None and text not in shown:
                 raise WindowsRefused(
                     f"typed {typed} chars but the window shows {len(shown)} "
-                    f"({shown[:60]!r}) after waiting {READ_BACK_DEADLINE_S:.1f}s for the rest"
+                    f"({shown[:60]!r}) after waiting {readback.DEADLINE_S:.1f}s for the rest"
                 )
             return {
                 "via": "harness-actor",
@@ -517,12 +510,12 @@ class DesktopActor:
         because a check that waits for ever is a hang and one that accepts a prefix is
         the truncation it exists to catch.
         """
-        deadline = time.monotonic() + READ_BACK_DEADLINE_S
+        deadline = time.monotonic() + readback.DEADLINE_S
         shown = self.read_text()
         while time.monotonic() < deadline:
             if shown is not None and text in shown:
                 return shown
-            time.sleep(READ_BACK_STEP_S)
+            time.sleep(readback.STEP_S)
             shown = self.read_text()
         return shown
 

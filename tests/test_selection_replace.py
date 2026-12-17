@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from drishti import readback
 from drishti.client import selection
 
 
@@ -137,8 +138,8 @@ class LateAuto(FakeAuto):
 @pytest.fixture(autouse=True)
 def short_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     """The same shape, in milliseconds, so a replacement that never lands is quick."""
-    monkeypatch.setattr(selection, "REPLACE_READ_DEADLINE_S", 0.2)
-    monkeypatch.setattr(selection, "REPLACE_READ_STEP_S", 0.01)
+    monkeypatch.setattr(readback, "DEADLINE_S", 0.2)
+    monkeypatch.setattr(readback, "STEP_S", 0.01)
 
 
 def test_a_replacement_that_arrives_a_read_late_is_still_reported_as_done() -> None:

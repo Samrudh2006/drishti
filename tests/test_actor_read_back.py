@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from drishti import actor as actor_module
+from drishti import readback
 from drishti.actor import DesktopActor, WindowsRefused
 
 LONG = "Notes for the release: the engine is ours, the gate is ours, the sink is ours."
@@ -52,8 +52,8 @@ class FakeWindow(DesktopActor):
 @pytest.fixture(autouse=True)
 def short_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     """The same shape, in milliseconds, so a refused read does not cost a second."""
-    monkeypatch.setattr(actor_module, "READ_BACK_DEADLINE_S", 0.2)
-    monkeypatch.setattr(actor_module, "READ_BACK_STEP_S", 0.01)
+    monkeypatch.setattr(readback, "DEADLINE_S", 0.2)
+    monkeypatch.setattr(readback, "STEP_S", 0.01)
 
 
 def typed(answers: list[str | None]) -> dict[str, Any]:
