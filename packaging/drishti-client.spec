@@ -24,6 +24,7 @@ a = Analysis(
     # shows them from inside the bundle; the release carries both files as assets.
     datas=[
         (str(ROOT / "src" / "drishti" / "pill" / "assets" / "*.png"), "drishti/pill/assets"),
+        (str(ROOT / "src" / "drishti" / "pill" / "assets" / "sky.jpg"), "drishti/pill/assets"),
         (str(ROOT / "LICENSE"), "drishti"),
         (str(ROOT / "NOTICE"), "drishti"),
     ],

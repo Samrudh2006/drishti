@@ -18,6 +18,7 @@ a = Analysis(
     # forever without failing loudly. Paths here are relative to this spec's folder.
     datas=[
         ("../src/drishti/pill/assets/*.png", "drishti/pill/assets"),
+        ("../src/drishti/pill/assets/sky.jpg", "drishti/pill/assets"),
         ("../src/drishti/update_keys.json", "drishti"),
     ],
     hiddenimports=[

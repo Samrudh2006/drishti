@@ -27,6 +27,7 @@ a = Analysis(
     binaries=[],
     datas=[
         (str(ROOT / "src" / "drishti" / "pill" / "assets" / "*.png"), "drishti/pill/assets"),
+        (str(ROOT / "src" / "drishti" / "pill" / "assets" / "sky.jpg"), "drishti/pill/assets"),
         # The update checker's trust anchor. A frozen build has no source tree to
         # read it from (update.py opens it next to itself), and a missing file
         # answers no_key forever without failing loudly.
