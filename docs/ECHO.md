@@ -93,3 +93,24 @@ quiet unless the assistant is speaking, and tells `BargeIn` the user started
 speaking only when `PersonVoice` says `other`. A test drives the real `BargeIn`
 through it twice: our own echo leaves `turn.interrupted` false, and a person over
 us sets it true.
+
+## The real audio stack, and why this is not yet a claim about a laptop
+
+The before/after above is a **simulated** echo path. On 17 Dec I ran the same gate
+against a real loopback: the utterance played through a 44.1 kHz PulseAudio sink
+and captured at 16 kHz mono, which is what a sound card does. The result was not
+the simulation's: our own voice read as a person in 5 of 5 clips (2-4 blocks out
+of about ten each), while a person over it was still heard in 5 of 5.
+
+That run is **inconclusive, not a pass and not a fail**. The harness advances the
+reference in step with the recording by wall clock, and it does not prove that
+the reference is aligned with the captured audio to within the 400 ms the gate
+searches; a misaligned reference makes our own echo look like somebody else by
+construction. What it does establish is the thing worth knowing before anyone
+trusts the numbers: the real path resamples twice, so the microphone is not a
+scaled copy of the reference, and the gate's waveform correlation is the part
+most likely to weaken there.
+
+Until a harness that proves its own alignment says otherwise, the honest claim is
+narrow: the gate separates our echo from a person on a path where the echo is a
+delayed, attenuated copy, and it is unproven on a path that also filters.
