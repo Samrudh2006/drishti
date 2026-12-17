@@ -281,7 +281,15 @@ Patched upstream files (our changes, not upstream's)
        byte count and SHA-256 - the bytes are the behaviour here - and two decodes, one
        with a guard that has to see the frame. _encode now says the three things it does
        (crop, cursor, JPEG) and the arrow is one function; _source says why the guard runs
-       before the decode. The socket and the step loop are untouched and are the next pass.
+       before the decode. The session followed: tests/corpus/dexter_session.json, recorded
+       by scripts/record_dexter_session.py against a scripted socket (the same fake the
+       handshake tests use, only the socket faked), holds five sessions - complete,
+       impossible, actions for another session, an unexpected message mid-session, and a
+       client that refuses the line - with each status, detail, step count, line list,
+       message count and capture rect. The handshake moved into _handshake(), which is now
+       the whole of config, view, warmup and session begin with every refusal that ends a
+       session before a click; a server row is turned into observation state by one
+       function. The step loop's own pacing is untouched and is the last piece.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
@@ -292,7 +300,7 @@ Patched upstream files (our changes, not upstream's)
       percent or more, and 18 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 52, engine/point/dexter.py was at 93 and is at 84.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 52, engine/point/dexter.py was at 93 and is at 78.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.

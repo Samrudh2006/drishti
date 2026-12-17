@@ -316,17 +316,15 @@ class DexterPointer:
             except Exception:
                 pass
 
-    async def _session(
-        self,
-        ws: Any,
-        instruction: str,
-        frames: Any,
-        frame: Any,
-        img: Any,
-        dispatch: Any,
-        should_stop: Any,
-        t_start: float,
-    ) -> PointResult:
+    async def _handshake(self, ws: Any, frame: Any, img: Any) -> tuple[Any, Any, str]:
+        """Config, view, warmup and session begin: everything that has to happen before a
+        single observation, and every refusal that ends the session here rather than
+        halfway through a click.
+
+        The view is the lit region of the frame when there is one - that is the part
+        Dexter watches - and the whole frame when there is not. A server that refuses the
+        small view gets one more try with the whole frame, and a second refusal is the
+        server saying it will not serve this screen."""
         await ws.send(wire.config(self.package_version))
         _, cfg = await self._expect(ws, {"server_config"}, OPEN_TIMEOUT_S)
         if not cfg.image_on_every_capture or cfg.combine != "play_steps":
@@ -351,7 +349,23 @@ class DexterPointer:
         sid = "ff_" + uuid.uuid4().hex[:20]
         await ws.send(wire.session("session_begin", sid))
         await self._expect(ws, {"session_ready"}, OPEN_TIMEOUT_S)
-        result = PointResult("timeout", capture=capture)
+        return cfg, lane, sid
+
+    async def _session(
+        self,
+        ws: Any,
+        instruction: str,
+        frames: Any,
+        frame: Any,
+        img: Any,
+        dispatch: Any,
+        should_stop: Any,
+        t_start: float,
+    ) -> PointResult:
+        """One instruction over an open socket: the handshake, then the step loop, then the
+        session end whether the loop ended or raised."""
+        cfg, lane, sid = await self._handshake(ws, frame, img)
+        result = PointResult("timeout", capture=lane.capture)
         result.setup_ms = (time.perf_counter() - t_start) * 1000
         try:
             await self._play(ws, sid, cfg, instruction, frames, frame, img, lane, dispatch, should_stop, result)
@@ -496,13 +510,7 @@ class DexterPointer:
                     seq = newest.seq
                 while steps.rows and steps.rows[0][0] <= fid:
                     _, row = steps.rows.popleft()
-                    state = [
-                        row[0],
-                        row[1],
-                        float(row[2] > cfg.button_threshold),
-                        float(row[3] > cfg.button_threshold),
-                        row[4] if abs(row[4]) >= cfg.scroll_threshold else 0.0,
-                    ]
+                    state = _row_state(row, cfg)
                 request = steps.due(fid)
                 if request:
                     steps.requested(fid)
@@ -524,6 +532,19 @@ class DexterPointer:
                 send_task.cancel()
             if failed and result.status not in ("stopped", "error"):
                 result.status, result.detail = "stopped", f"command not run: {failed[0]}"
+
+
+def _row_state(row: tuple[float, ...], cfg: Any) -> list[float]:
+    """One row of a server answer as the state an observation carries: where the pointer
+    is, each button as 0 or 1 past the threshold, and a scroll only when it is big enough
+    to be a scroll rather than a wobble."""
+    return [
+        row[0],
+        row[1],
+        float(row[2] > cfg.button_threshold),
+        float(row[3] > cfg.button_threshold),
+        row[4] if abs(row[4]) >= cfg.scroll_threshold else 0.0,
+    ]
 
 
 def _draw_cursor(crop: Image.Image, x: int, y: int) -> None:
