@@ -113,3 +113,39 @@ def test_a_label_carries_the_words_and_nothing_else_does() -> None:
 def test_ink_is_transparent_where_nothing_was_drawn() -> None:
     image = pixels("circle 200 150 40")
     assert image.getpixel((5, 5))[3] == 0
+
+
+def test_a_draw_line_is_no_longer_refused_by_the_dispatcher() -> None:
+    """The refusal that made Guide invisible: Dispatcher had no drawing layer.
+
+    This asserts the wiring, not the pixels: the dispatcher carries a draw line to the
+    ink layer instead of answering DRAW_PAUSED, and the layer says what it drew.
+    """
+    from drishti.client.dispatch import Dispatcher
+    from drishti.client.paint import Ink
+
+    class FakeWindow:
+        _hwnd = 1
+
+        def desktop(self) -> tuple[int, int, int, int]:
+            return (0, 0, 400, 300)
+
+        def show(self, image: Any) -> None:
+            self.shown = image
+
+        def clear(self) -> None:
+            self.cleared = True
+
+    window = FakeWindow()
+    dispatcher = Dispatcher(mode="background", drawings=Ink(window))  # type: ignore[arg-type]
+
+    outcome = asyncio_run(dispatcher.run({"line": 'box 10 10 50 40 "here"'}))
+    assert outcome.ok, outcome
+    assert outcome.observed.get("drawn") == "box", outcome.observed
+    assert window.shown.size == (400, 300)
+
+
+def asyncio_run(coro: Any) -> Any:
+    import asyncio
+
+    return asyncio.run(coro)

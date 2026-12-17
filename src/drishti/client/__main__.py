@@ -85,8 +85,12 @@ def build_dispatcher(mode: str) -> Any:
     did on every run it ever made: it built Dispatcher(mode=...) with no actor.
     """
     from drishti.client.dispatch import Dispatcher, desktop_actor
+    from drishti.client.paint import Ink
 
-    return Dispatcher(actor=desktop_actor(), mode=mode)
+    # The drawing layer is not part of "can this client drive?": Guide has to paint on a
+    # screen whether or not the machine can be clicked. It refuses by itself, in a
+    # sentence, when the window cannot be opened.
+    return Dispatcher(actor=desktop_actor(), mode=mode, drawings=Ink())
 
 
 def self_test(args: argparse.Namespace) -> int:

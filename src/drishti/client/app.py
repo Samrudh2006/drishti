@@ -176,7 +176,9 @@ class Client:
             # shipped offering dry-run only.
             from .dispatch import desktop_actor
 
-            self.dispatcher = Dispatcher(actor=desktop_actor(sys.platform), mode=mode)
+            from drishti.client.paint import Ink
+
+            self.dispatcher = Dispatcher(actor=desktop_actor(sys.platform), mode=mode, drawings=Ink())
         self.client_name = client_name
         self.seconds = seconds
         self.utterance = utterance
