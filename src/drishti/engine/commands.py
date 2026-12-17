@@ -154,6 +154,7 @@ class Command:
     # converted to pixels). This is what that model is shown back.
     source: str | None = None
     origin: Source | None = None  # set by the caller, never accepted from model text
+    cleanup_input: bool = False  # trusted move-back before releasing held input
 
     def summary(self) -> str:
         return self.raw

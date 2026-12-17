@@ -15,6 +15,7 @@ from drishti.act.backend import DryRunBackend
 from drishti.act.executor import Executor, ExecResult
 from drishti.brain.loop import STOPPED_BEFORE_SEND, Brain
 from drishti.clock import ActionTiming
+from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import (
     COORD_VERBS,
     ELEMENT_REF_VERBS,
@@ -231,6 +232,7 @@ class WireSink(Executor):
     def __init__(self, session: Any, scripted: bool = False) -> None:
         super().__init__(DryRunBackend(), session.clock)
         self.s = session
+        self.rate = session_action_rate(session)
         # Set when a scripted planner drives this sink: its lines never leave dry-run.
         self.scripted = scripted
         self.clipboard_said = False
@@ -250,6 +252,8 @@ class WireSink(Executor):
         if cmd.verb == "task":
             await s.publish_tasks()
         if s.local:
+            if s.mode != "dry-run" and not self.rate.take(cmd, s.clock.now()):
+                return ExecResult(cmd, error=ACTION_LIMIT_ERROR)
             s.sent_cmd_id = s.cmd_id  # runs here, in the brain: not withdrawn
             res = await super().execute(cmd, frame)
             if cmd.verb == "scroll" and res.error is None:
@@ -290,6 +294,8 @@ class WireSink(Executor):
         if self.stopping():
             # A stop or interrupt landed while the label went out: post nothing.
             return ExecResult(cmd, error=STOPPED_BEFORE_SEND)
+        if s.mode != "dry-run" and not self.rate.take(cmd, s.clock.now()):
+            return ExecResult(cmd, error=ACTION_LIMIT_ERROR)
         s.sent_cmd_id = s.cmd_id
         reply = await s.request(s.cmd_id, "computer.commands", 30, cmds=[item])
         if not reply or reply.get("ok") is not True:

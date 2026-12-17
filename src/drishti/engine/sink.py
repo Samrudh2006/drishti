@@ -18,6 +18,7 @@ from typing import Any
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
 from drishti.brain.loop import STOPPED_BEFORE_SEND
+from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
 from . import bridge, controlguard
@@ -46,6 +47,7 @@ class ClientSink(Executor):
     def __init__(self, session: Any, scripted: bool = False, marker: Any = None) -> None:
         super().__init__(DryRunBackend(), session.clock)
         self.s = session
+        self.rate = session_action_rate(session)
         # Where the mark is shown, when there is one. Injected so the sink keeps
         # knowing nothing about windows, and so a test can watch what it drew.
         self.marker = marker
@@ -127,6 +129,8 @@ class ClientSink(Executor):
         if cmd.verb == "task":
             await s.publish_tasks()
         if s.local:
+            if s.mode != "dry-run" and not self.rate.take(cmd, s.clock.now()):
+                return ExecResult(cmd, error=ACTION_LIMIT_ERROR)
             # Input runs here, in the brain: nothing to withdraw from a client.
             s.sent_cmd_id = s.cmd_id
             local: ExecResult = await super().execute(cmd, frame)
@@ -177,6 +181,8 @@ class ClientSink(Executor):
         await s.label("Working")
         if self.stopping():
             return ExecResult(cmd, error=STOPPED_BEFORE_SEND)
+        if s.mode != "dry-run" and not self.rate.take(cmd, s.clock.now()):
+            return ExecResult(cmd, error=ACTION_LIMIT_ERROR)
         s.sent_cmd_id = s.cmd_id
         reply = await s.request(s.cmd_id, "computer.commands", ACK_TIMEOUT_S, cmds=[item])
         if not reply or reply.get("ok") is not True:

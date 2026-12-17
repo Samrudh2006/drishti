@@ -781,6 +781,7 @@ class Brain:
             return
         self._pointer_at = at
         for c in (back, release):
+            c.cleanup_input = True
             done = asyncio.get_running_loop().create_future()
             done.set_result(Verdict("allow", "release where pressed (the release was refused)"))
             now = self.clock.now()

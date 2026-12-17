@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from drishti.engine.limits import ACTION_LIMIT_ERROR, ActionRate
 from drishti.engine.commands import ELEMENT_VERBS, Command
 from drishti.engine.mapping import Mapping
 from drishti.engine.types import Frame
@@ -54,6 +55,7 @@ class Executor:
         self.clock = clock
         self.killswitch = killswitch or KillSwitch()
         self.live = live
+        self.action_rate = ActionRate()
         self.user_event_count: Callable[[], int] | None = None
         self.held = HeldState()
         # Where the last posted pointer event went, and where the held mouse
@@ -76,6 +78,9 @@ class Executor:
             return res
         if cmd.verb not in INPUT_VERBS:
             res.posted_t = self.clock.now()
+            return res
+        if self.live and not self.action_rate.take(cmd, self.clock.now()):
+            res.error = ACTION_LIMIT_ERROR
             return res
         try:
             mapping = Mapping.for_frame(frame) if frame is not None else None
