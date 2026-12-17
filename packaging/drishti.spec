@@ -34,7 +34,13 @@ a = Analysis(
     ],
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter.test", "test"],
+    # Two things in the payload that nothing in this tree uses, measured in the
+    # installer: Pillow's AVIF binding is 7.9 MB and lxml is 4.1 MB, and `grep` finds
+    # no import of either in src/ (Pillow is used, AVIF is not; lxml is pulled in by
+    # nothing here). Excluding them by name is how PyInstaller is told not to collect
+    # them; a hidden import that needs one would fail loudly at build or first use
+    # rather than silently shipping 12 MB nobody asked for.
+    excludes=["tkinter.test", "test", "lxml", "_lxml", "PIL._avif", "PIL.AvifImagePlugin"],
     cipher=block_cipher,
 )
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
