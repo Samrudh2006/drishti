@@ -294,7 +294,15 @@ def check_instruction(args: argparse.Namespace) -> int:
                 flush=True,
             )
             return trouble.EXIT_NO_ACTION
-    print("check: pass", flush=True)
+    # What a pass here rests on: a transcript came back, the brain reported elements for
+    # the turn, every click's pointer reached the point it aimed at, and any verb the
+    # caller required was carried out. Whether the screen changed is the brain's change
+    # check, not this one, and a bare pass line reads as though the run was verified.
+    print(
+        "check: pass, a transcript came back, elements were reported and every click's "
+        "pointer reached its aim; whether the screen changed is not measured here",
+        flush=True,
+    )
     return trouble.EXIT_OK
 
 

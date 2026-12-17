@@ -166,3 +166,20 @@ def test_a_carried_type_line_satisfies_the_requirement(
     )
     assert code == trouble.EXIT_OK, out
     assert "check: pass" in out
+
+
+def test_the_pass_line_says_what_was_measured() -> None:
+    """`check: pass` alone reads as "the run was verified", and it is not what was checked.
+
+    The pass rests on a transcript, an element count, the pointer reaching each aim and
+    any required verb being carried - not on the screen having changed.
+    """
+    import inspect
+
+    from drishti.client import __main__ as entry
+
+    source = inspect.getsource(entry.check_instruction)
+    assert "whether the screen changed is not measured here" in source, (
+        "the pass line still claims more than the check measured"
+    )
+    assert '"check: pass"' not in source, "the bare pass line is still there"
