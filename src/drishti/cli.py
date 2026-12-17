@@ -1954,6 +1954,15 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_disclosure(args: argparse.Namespace) -> int:
+    """Every service that receives a screen, a word or a voice, from the config."""
+    from .config import load_config
+    from .disclosure import text
+
+    print(text(load_config(getattr(args, "config", None))))
+    return 0
+
+
 def _cmd_skills(args: argparse.Namespace) -> int:
     from .record import Recording
     from .skills import SkillError, import_skill, load_skills, match, warnings_for
@@ -2661,6 +2670,8 @@ def build_parser() -> argparse.ArgumentParser:
     status = sub.add_parser("status", help="which layer serves each piece: ours or the vendored one")
     status.add_argument("--engine", default="")
     status.set_defaults(func=_cmd_status)
+    disclosure = sub.add_parser("disclosure", help="every service that receives a screen, a word or a voice")
+    disclosure.set_defaults(func=_cmd_disclosure)
 
     skills = sub.add_parser("skills", help="list skills, match one to a request, or import one")
     skills.add_argument("--import-from", dest="import_from", default="", help="a skill folder to import")

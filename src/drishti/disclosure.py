@@ -1,0 +1,146 @@
+"""Every service that receives a screen, a word or a voice from this machine.
+
+A consent screen that lists the planner and forgets the safety check is not a
+consent screen: it is a lookup table that drifted from the list it was meant to
+mirror, and it lies by omission while looking correct.
+
+So this module does not keep its own list of services. It walks the config fields
+that a cloned repository is not allowed to set (`config.CWD_CONFIG_UNTRUSTED`) and
+requires a role for every one of them: a service that receives data, or an explicit
+"not a destination". A new field added there without a disclosure line fails a
+test, which is the only way a disclosure stays true.
+
+`services()` answers what actually leaves this machine, given this config: the
+planner, the safety check, the duplex model, the pointer, speech to text, and the
+voice that reads a sentence out. A loopback or on-device endpoint is named as this
+machine, not as a company.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterable
+from urllib.parse import urlsplit
+
+# Every field in `config.CWD_CONFIG_UNTRUSTED`, with what it is for. `receives` is
+# empty for a field that is not a destination: those are listed too, so that the
+# set of roles and the set of protected fields are the same set.
+ROLES: dict[str, tuple[str, str]] = {
+    "provider": ("planner", "the screen it is shown, and the words you said"),
+    "decider": ("safety check", "the screen and the line it is about to run"),
+    "risk_check": ("safety check", "the screen and the line it is about to run"),
+    "risk_threshold": ("safety check", ""),
+    "risk_timeout_s": ("safety check", ""),
+    "risk_fast_path": ("safety check", ""),
+    "live_provider": ("duplex model", "the screen and your microphone while Live mode is on"),
+    "grounder": ("pointer", "the part of the screen it is looking for a target in"),
+    "stt": ("speech to text", "your microphone audio, until you stop talking"),
+    "status_tts": ("voice", "the sentence it says out loud"),
+    "base_urls": ("the services above", "the same data, at the address you chose"),
+    "keys": ("the services above", "the key that identifies your account to them"),
+    "key_envs": ("the services above", ""),
+    "confirmations": ("you", ""),
+    "dry_run": ("you", ""),
+    "pointer": ("pointer", "where to look for a target on the screen"),
+    "dexter_url": ("pointer", "the same data, at the address you chose"),
+    "dexter_allow_cleartext": ("pointer", ""),
+    "codex_bin": ("this machine", ""),
+    "data_dir": ("this machine", ""),
+    "runs_dir": ("this machine", ""),
+    "log_sessions": ("this machine", ""),
+    "display": ("this machine", ""),
+    "app_notes": ("planner", "the notes you wrote for that app, in the prompt"),
+    "reasoning_effort": ("planner", ""),
+    "pointer_guard_box": ("this machine", ""),
+}
+
+# The fields whose value is an address, so the only ones that can be a destination.
+# The rest of `ROLES` are settings about those services, listed so that every
+# protected field has a role, and they never become a line of their own.
+ADDRESS_FIELDS = ("provider", "decider", "live_provider", "grounder", "stt", "status_tts", "dexter_url")
+
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "0.0.0.0")
+
+
+@dataclass(frozen=True)
+class Service:
+    """One role, where it sends to, and what it receives."""
+
+    role: str
+    destination: str
+    receives: str
+    on_this_machine: bool
+
+    def line(self) -> str:
+        where = "this machine" if self.on_this_machine else (self.destination or "no address configured")
+        what = self.receives or "nothing"
+        return f"{self.role} -> {where}: {what}"
+
+
+def _host(spec: str) -> str:
+    """The address a spec names, for the ones that name one."""
+    for part in str(spec or "").split(","):
+        text = part.strip()
+        if not text:
+            continue
+        if "://" in text:
+            return urlsplit(text).hostname or text
+        if text.count(":") == 1 and "/" not in text:
+            host = text.split(":", 1)[0]
+            if "." in host or host in LOCAL_HOSTS:
+                return host
+    return ""
+
+
+def on_this_machine(spec: str) -> bool:
+    """Whether a spec stays on this machine: an on-device model, or a loopback URL."""
+    text = str(spec or "").strip().lower()
+    if not text:
+        return True
+    if text.startswith("whisper-local") or text.startswith("local"):
+        return True
+    host = _host(text)
+    if host:
+        return host in LOCAL_HOSTS
+    # A bare vendor name ("openai:...") is a company's endpoint, not this machine.
+    return ":" not in text and "://" not in text
+
+
+def services(config: Any) -> list[Service]:
+    """What leaves this machine, in the order a person should read it."""
+    out: list[Service] = []
+    for field in ADDRESS_FIELDS:
+        role, receives = ROLES[field]
+        spec = str(getattr(config, field, "") or "")
+        if not spec:
+            continue
+        local = on_this_machine(spec)
+        destination = "this machine" if local else (_host(spec) or spec)
+        # Two fields can name the same service (a decider that is the planner). The
+        # list is of services, so the same role and address is said once.
+        entry = Service(role=role, destination=destination, receives=receives, on_this_machine=local)
+        if all((other.role, other.destination) != (entry.role, entry.destination) for other in out):
+            out.append(entry)
+    return out
+
+
+def text(config: Any) -> str:
+    """The disclosure, as a person reads it."""
+    found = services(config)
+    lines = ["What leaves this machine while Drishti works:"]
+    for service in found:
+        lines.append("  " + service.line())
+    if not found:
+        lines.append("  nothing: no model, no speech service and no pointer is configured")
+    lines.append("")
+    lines.append("Your microphone is recorded only while you hold the key or while Live mode is on.")
+    lines.append("The screen is sent as pictures; a frame is masked to the app you are sharing, and")
+    lines.append("no frame is sent while a password field in that app may have focus.")
+    return "\n".join(lines)
+
+
+def uncovered(config: Any = None) -> Iterable[str]:
+    """Fields the protected list names but this disclosure has no role for."""
+    from drishti.config import CWD_CONFIG_UNTRUSTED
+
+    return sorted(set(CWD_CONFIG_UNTRUSTED) - set(ROLES))
