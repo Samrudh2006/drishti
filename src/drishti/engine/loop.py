@@ -176,10 +176,18 @@ class EngineLoop:
         max_steps: int = MAX_STEPS,
         max_refusals: int = MAX_REFUSALS,
         max_unverified_dones: int = 2,
+        changed: Callable[[], bool | None] | None = None,
     ) -> None:
         self.capture = capture
         self.decide = decide
         self.execute = execute
+        # Whether the screen has changed since the last action, as the caller can
+        # see it: True, False, or None when it cannot tell (no newer frame arrived).
+        # None is not a pass and not a change - a done on an unreadable screen ends
+        # unverified, which is what the shipped loop does with no verdict too. When
+        # the caller supplies nothing the check does not run, which is the old
+        # behaviour and is why every loop test that predates this still passes.
+        self.changed = changed
         self.min_area = min_area
         self.max_steps = max(1, max_steps)
         self.max_refusals = max(1, max_refusals)
@@ -248,6 +256,32 @@ class EngineLoop:
                     if not any(step.counts for step in run.steps) and not run.said:
                         run.stopped = "done with nothing sent"
                         return run
+                    if self.changed is not None:
+                        moved = self.changed()
+                        if moved is None:
+                            # The screen could not be read: no newer frame reached
+                            # the engine, so there is no evidence either way. That is
+                            # unverified, not a pass.
+                            run.stopped = "done with an unreadable screen"
+                            run.detail = "the model said done and nothing could tell whether the screen changed"
+                            return run
+                        if moved is False:
+                            # Nothing on screen changed since the last action, so the
+                            # claimed effect is not there. Refused with the reason,
+                            # and after two refusals the run ends unverified rather
+                            # than asking a model that is not going to do it.
+                            run.unverified_dones += 1
+                            if run.unverified_dones >= self.max_unverified_dones:
+                                run.stopped = "done with an unchanged screen"
+                                run.detail = (
+                                    "the model said done but nothing on screen changed since its last action"
+                                )
+                                return run
+                            run.said.append(
+                                "Not done: the screen has not changed since your last action. "
+                                "Do the work, then say done."
+                            )
+                            continue
                     run.done_summary = decision.text
                     run.stopped = "done"
                     return run
