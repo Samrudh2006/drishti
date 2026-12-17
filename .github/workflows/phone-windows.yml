@@ -17,16 +17,26 @@ on:
   push:
     branches: [phone-bridge]
 
+# One run per push: five pushes in ten minutes used to be five full runs.
+concurrency:
+  group: phone-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   phone:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
       - name: install
         run: |
@@ -84,9 +94,10 @@ jobs:
 
       - name: keep the proof
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: phone-windows-proof
+          retention-days: 7
           path: |
             shots/*.png
             brain.log
