@@ -135,8 +135,23 @@ def run_client(client: Path, base: Path, seconds: float, problems: list[str]) ->
         return {"port": port}
     log = base / "check.log"
     address = f"ws://127.0.0.1:{port}/v1/session"
+    # --mode dry-run, named: a bare client now refuses ("Background mode acts on one app
+    # and none was named"), which is the product being right and not a broken download.
+    # What this check is for is the path that matters - the client starts its own brain,
+    # says the run is planned, exits 0, and leaves nothing behind - so it asks for the
+    # mode that carries that out instead of depending on what the default happens to be.
     process = subprocess.Popen(
-        [str(client), "--url", address, "--seconds", str(int(seconds)), "--log", str(log)],
+        [
+            str(client),
+            "--url",
+            address,
+            "--mode",
+            "dry-run",
+            "--seconds",
+            str(int(seconds)),
+            "--log",
+            str(log),
+        ],
         cwd=str(base),
     )
     deadline = time.monotonic() + 60
