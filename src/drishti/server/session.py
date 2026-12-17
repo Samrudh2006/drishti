@@ -287,7 +287,7 @@ class Session:
         self.consent = False
         self._bad_audio_chunk = False
         self._publish_lock = asyncio.Lock()
-        self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
+        self._published_tasks: dict[int, tuple[str, bool, bool, bool]] = {}
         self._last_note_id = 0
         self.serial = 0
         self.sent_cmd_id = None  # the last cmd_id sent in computer.commands (dispatch.py)
@@ -941,15 +941,21 @@ class Session:
         if self.ws is None:
             return
         # One connection per session: send each task once, then only when its
-        # state, stopped flag, origin or notes change. Titles never change, and
-        # a new note invalidates its task even when nothing else did.
+        # state, stopped flag, planned flag, origin or notes change. Titles never
+        # change, and a new note invalidates its task even when nothing else did.
         async with self._publish_lock:
             for note_id, key in self.tasks.note_targets_since(self._last_note_id):
                 if key is not None:
                     self._published_tasks.pop(key, None)
                 self._last_note_id = note_id
             for t in self.tasks.list():
-                version = (t.status, t.id in self.stopped, t.id in self.user_tasks)
+                # Every field `describe` turns into the state the client reads: a key
+                # that leaves one out treats a changed task as already published and
+                # never sends it. `planned` was the one missing, so a task that became
+                # planned while its status stayed the same was skipped - it only ever
+                # reached the client because the planned branch also writes a note, and
+                # that note invalidates the entry above.
+                version = (t.status, t.id in self.stopped, t.id in self.planned, t.id in self.user_tasks)
                 routine = t.id == completed and candidate is not None
                 if not force and not routine and self._published_tasks.get(t.id) == version:
                     continue
