@@ -72,7 +72,7 @@ def expected_screen(frame: tuple[int, int], screen: tuple[int, int]) -> tuple[in
 def element_dump() -> str:
     out = subprocess.run(
         [sys.executable, "-m", "drishti", "elements", "--dump"],
-        cwd=str(ROOT), capture_output=True, text=True, timeout=120,
+        cwd=str(ROOT), capture_output=True, text=True, timeout=60,
         env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
     )
     return (out.stdout or "") + (out.stderr or "")
@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     screen = desktop_size()
     frame = frame_size(*screen)
     want = expected_screen(frame, screen)
-    print(f"desktop {screen[0]}x{screen[1]}, frame {frame[0]}x{frame[1]}, expected pointer {want}")
+    print(f"desktop {screen[0]}x{screen[1]}, frame {frame[0]}x{frame[1]}, expected pointer {want}", flush=True)
 
     brain, handle = wes.start_brain(args.port, folder / "brain.log", plan, provider=wes.PROVIDER)
     problems: list[str] = []
@@ -101,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         if address is None:
             print((folder / "brain.log").read_text(encoding="utf-8", errors="replace")[-2000:])
             return 1
+        print(f"brain listening at {address}", flush=True)
         before = cursor()
         client = subprocess.run(
             [str(ROOT / args.exe), "--url", address, "--mode", "drive", "--utterance", "open Notepad, type the check line, then click the middle of the screen", "--seconds", "25"],
@@ -113,13 +114,13 @@ def main(argv: list[str] | None = None) -> int:
         dump = element_dump()
         (folder / "elements.txt").write_text(dump, encoding="utf-8")
         typed = TYPED in dump or TYPED.replace(" ", "") in dump.replace(" ", "")
-        print(("PASS" if typed else "FAIL") + f": the typed line is in the live UI tree ({TYPED!r})")
+        print(("PASS" if typed else "FAIL") + f": the typed line is in the live UI tree ({TYPED!r})", flush=True)
         if not typed:
             problems.append("the typed line never reached the window")
 
         landed = cursor()
         ok = landed == want
-        print(("PASS" if ok else "FAIL") + f": the click landed at {landed}, expected {want} (pointer was {before} before)")
+        print(("PASS" if ok else "FAIL") + f": the click landed at {landed}, expected {want} (pointer was {before} before)", flush=True)
         if not ok:
             problems.append(f"the click landed at {landed} instead of {want}")
     finally:
