@@ -78,7 +78,6 @@ def test_the_plan_panels_row_marks_are_drawn_from_palette_colours_only() -> None
     from PIL import Image, ImageDraw
 
     from drishti.pill import draw as pill_draw
-    from drishti.pill import palette
     from drishti.pill.mark import STEP_MARKS, MarkState
 
     theme = PillTheme()
