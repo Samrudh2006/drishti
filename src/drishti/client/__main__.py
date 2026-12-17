@@ -206,7 +206,15 @@ def click_by_name(args: argparse.Namespace) -> int:
     if at is None or abs(at[0] - x) > 8 or abs(at[1] - y) > 8:
         print(f"check: fail, aimed at ({x},{y}) for {element.label()!r} and the pointer was at {at}", flush=True)
         return trouble.EXIT_CLICK_MISSED
-    print(f"check: pass, the click landed on {element.label()!r} ({element.role})", flush=True)
+    # What was measured is where the pointer ended up, not what the control did. Saying
+    # "the click landed on" claims the effect from the acknowledgement, which is the one
+    # thing this check exists not to do: a click that hit the control's centre and a
+    # control that acted are two different facts, and only the first is observed here.
+    print(
+        f"check: pass, the pointer was at ({x},{y}) within 8 px of {element.label()!r} "
+        f"({element.role}); whether the control acted is not measured here",
+        flush=True,
+    )
     return trouble.EXIT_OK
 
 

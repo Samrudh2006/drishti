@@ -112,3 +112,32 @@ def test_a_single_match_still_counts_one() -> None:
     """The guard: the ordinary case is unchanged."""
     found = byname.find([el("Save as"), el("Save")], "Save")
     assert found.matches == 1, found.matches
+def test_the_pass_sentence_claims_what_was_measured_and_no_more(monkeypatch: Any) -> None:
+    """The pointer's position is the observation; the control acting is not.
+
+    A click that landed on the control's centre and a control that acted are two
+    different facts, and the check only sees the first one.
+    """
+    import io
+    from contextlib import redirect_stdout
+    from types import SimpleNamespace
+
+    from drishti.client import win_input
+
+    monkeypatch.setattr("drishti.structure.uia_win.read_elements", lambda: [el("Save")], raising=False)
+    monkeypatch.setattr(win_input, "pointer", lambda: (30, 20), raising=False)
+    monkeypatch.setattr(win_input, "click", lambda *a, **k: 3, raising=False)
+    monkeypatch.setattr(
+        "drishti.client.dpi.desktop",
+        lambda: SimpleNamespace(x=0, y=0, width=1920, height=1080),
+        raising=False,
+    )
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        code = entry.click_by_name(SimpleNamespace(click_name="Save"))
+    out = buffer.getvalue()
+    from drishti.client import trouble
+
+    assert code == trouble.EXIT_OK, out
+    assert "the click landed on" not in out, f"the pass sentence claims an effect nothing measured: {out!r}"
+    assert "not measured here" in out, out
