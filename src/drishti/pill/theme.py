@@ -83,6 +83,12 @@ class PillTheme:
     sweep: float = 0.34
     sweep_seconds: float = 1.7
     blink_seconds: float = 0.18
+    # One catchlight pulse: how long it lasts and how far the light lifts. It is a
+    # press, not a glow - a quick rise and a slower settle - so it is short enough
+    # to read as one action and long enough to be seen at 30 frames a second.
+    pulse_seconds: float = 0.22
+    pulse_lift: float = 0.55
+    pulse_rise: float = 0.28  # the share of the pulse spent rising
 
     # A step row's icon. The row is 24 px tall, so 18 is as large as the mark can
     # be without one row's icon touching the next.

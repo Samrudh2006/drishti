@@ -86,6 +86,8 @@ class PillModel:
     now_playing: str = ""
     _phase_started: float = 0.0
     _blink_at: float | None = None
+    # The times of actions that have not finished pulsing. Bounded by pulse().
+    pulses: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.levels:
@@ -195,6 +197,17 @@ class PillModel:
         self._blink_at = time.monotonic() if at is None else float(at)
         return self
 
+    def pulse(self, at: float | None = None) -> PillModel:
+        """One action happened, now: the catchlight lifts and settles once.
+
+        Bounded to four, so a burst of steps cannot leave the mark pulsing long
+        after the work stopped, and kept in order so two actions inside one frame
+        give two pulses rather than one.
+        """
+        when = time.monotonic() if at is None else float(at)
+        self.pulses = tuple([*self.pulses, when][-4:])
+        return self
+
     def mark(self, t: float | None = None) -> MarkState:
         """The mark for this state, at this moment. Pure in (phase, t, cursor)."""
         now = time.monotonic() if t is None else float(t)
@@ -203,6 +216,8 @@ class PillModel:
             t=max(0.0, now - self._phase_started),
             cursor=self.cursor,
             blink_at=self._blink_at,
+            pulses=self.pulses,
+            now=now,
         )
 
     def mark_animates(self) -> bool:

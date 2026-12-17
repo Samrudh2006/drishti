@@ -1,0 +1,169 @@
+"""The mark moves while the agent works, and is still when it does not.
+
+Two rules, and both are tested here rather than intended: motion follows the
+state (the frame clock stops the moment the model says the mark does not animate),
+and an action is visible as an action (the catchlight lifts and settles once per
+action, and two actions inside one frame give two pulses rather than one).
+"""
+
+from __future__ import annotations
+
+import random
+import threading
+import time
+from typing import Any
+
+from drishti.pill.mark import MarkState, pulse_lift, pulse_progress
+from drishti.pill.model import PillModel
+from drishti.pill.theme import PillTheme
+
+
+def test_idle_does_not_animate() -> None:
+    model = PillModel()
+    model.hold()
+    assert model.mark().animates() is False
+    assert pulse_progress(model.mark(), PillTheme()) is None
+
+
+def test_thinking_animates_and_its_pupil_moves() -> None:
+    from drishti.pill.draw import render
+
+    model = PillModel()
+    model.heard("open Notepad")
+    now = time.monotonic()
+    first = render(model, PillTheme(), at=now)
+    later = render(model, PillTheme(), at=now + 0.4)
+    assert model.mark(now).animates() is True
+    assert first.tobytes() != later.tobytes(), "the thinking mark drew the same frame twice"
+
+
+def test_two_actions_inside_one_frame_both_pulse() -> None:
+    """The second action is not swallowed by the first."""
+    theme = PillTheme()
+    model = PillModel()
+    model.plan(["open Notepad"])
+    model.pulse(at=100.0)
+    model.pulse(at=100.01)
+    first = pulse_progress(model.mark(t=100.05), theme)
+    second = pulse_progress(model.mark(t=100.30), theme)
+    assert first is not None and 0.0 < first < 0.3, first
+    assert second is not None and 0.3 < second < 0.5, second
+
+
+def test_a_burst_is_bounded_to_four_pulses() -> None:
+    model = PillModel()
+    model.plan(["a", "b", "c"])
+    for index in range(20):
+        model.pulse(at=200.0 + index * 0.01)
+    assert len(model.pulses) == 4
+
+
+def test_the_pulse_is_a_press_and_not_a_glow() -> None:
+    """Quick up, slower settle: the lift peaks early and comes down over longer."""
+    theme = PillTheme()
+    assert pulse_lift(None, theme) == 0.0
+    peak = pulse_lift(theme.pulse_rise, theme)
+    assert peak > 0.99
+    early = pulse_lift(theme.pulse_rise / 2, theme)
+    late = pulse_lift(theme.pulse_rise + (1 - theme.pulse_rise) / 2, theme)
+    assert early > late, (early, late)
+    assert pulse_lift(0.999, theme) < 0.05
+
+
+def test_the_catchlight_changes_size_with_the_pulse() -> None:
+    from drishti.pill.mark import eye
+
+    theme = PillTheme()
+    box = (0.0, 0.0, 96.0, 96.0)
+    calm = eye(box, MarkState(phase="acting"), theme)
+    lit = eye(box, MarkState(phase="acting", pulses=(100.0,), now=100.0 + theme.pulse_rise * theme.pulse_seconds), theme)
+    assert lit.glint[2] > calm.glint[2], (calm.glint, lit.glint)
+
+
+class Recorder:
+    """A window that counts paints instead of painting."""
+
+    def __init__(self) -> None:
+        self.paints = 0
+        self.lock = threading.Lock()
+
+    def show(self, image: Any) -> None:
+        with self.lock:
+            self.paints += 1
+
+    def count(self) -> int:
+        with self.lock:
+            return self.paints
+
+
+def test_the_clock_paints_while_thinking_and_stops_when_idle() -> None:
+    from drishti.indicator import PillIndicator
+
+    pill = PillIndicator()
+    pill._window = Recorder()
+    pill._theme = PillTheme()
+    model = PillModel()
+    model.heard("open Notepad")
+    pill._model = model
+    pill._start_clock()
+    time.sleep(0.15)
+    painting = pill._window.count()
+    assert painting > 2, f"the clock painted {painting} frames in 150 ms"
+
+    pill._model = PillModel().hold()
+    time.sleep(0.15)
+    stopped = pill._window.count()
+    time.sleep(0.1)
+    assert pill._window.count() == stopped, "the clock kept painting on an idle mark"
+    pill._stop_clock()
+
+
+def test_an_action_starts_a_pulse_on_the_indicator() -> None:
+    from drishti.indicator import IndicatorState, PillIndicator
+
+    pill = PillIndicator()
+    pill._window = Recorder()
+    pill._theme = PillTheme()
+    pill.show(IndicatorState(state="acting", detail="click #3"))
+    assert len(pill._pulses) == 1
+    pill.show(IndicatorState(state="acting", detail="click #3"))
+    assert len(pill._pulses) == 2, "a second action was deduplicated away"
+    pill.show(IndicatorState(state="idle"))
+    assert pill._model.mark().animates() is False
+    pill._stop_clock()
+
+
+def test_the_premultiplied_buffer_is_premultiplied_and_matches_the_loop() -> None:
+    """The C path replaced a Python loop; it has to agree with it."""
+    from PIL import Image
+
+    from drishti.pill.win import to_premultiplied_bgra
+
+    def reference(image: Any) -> bytes:
+        rgba = image.convert("RGBA")
+        source = rgba.tobytes()
+        out = bytearray(len(source))
+        for i in range(0, len(source), 4):
+            r, g, b, a = source[i], source[i + 1], source[i + 2], source[i + 3]
+            factor = a / 255.0
+            out[i] = int(b * factor)
+            out[i + 1] = int(g * factor)
+            out[i + 2] = int(r * factor)
+            out[i + 3] = a
+        return bytes(out)
+
+    random.seed(7)
+    image = Image.new("RGBA", (32, 32))
+    image.putdata(
+        [
+            (random.randrange(256), random.randrange(256), random.randrange(256), random.randrange(256))
+            for _ in range(32 * 32)
+        ]
+    )
+    got = to_premultiplied_bgra(image)
+    want = reference(image)
+    worst = max(abs(got[i] - want[i]) for i in range(len(want)) if i % 4 != 3)
+    assert worst <= 1, worst
+    for i in range(0, len(got), 4):
+        b, g, r, a = got[i], got[i + 1], got[i + 2], got[i + 3]
+        assert max(b, g, r) <= a, (b, g, r, a)

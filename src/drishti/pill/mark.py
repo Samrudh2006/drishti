@@ -33,10 +33,45 @@ class MarkState:
     t: float = 0.0
     cursor: tuple[float, float] = (0.0, 0.0)
     blink_at: float | None = None
+    # The actions that have not finished pulsing yet, as times, and the moment this
+    # state was built. Two actions inside one frame therefore both get a pulse: the
+    # second starts when the first ends, rather than replacing it.
+    pulses: tuple[float, ...] = ()
+    now: float = 0.0
 
     def animates(self) -> bool:
         """Whether anything about this mark changes over time."""
-        return self.phase != "idle"
+        return self.phase != "idle" or bool(self.pulses)
+
+
+def pulse_progress(state: MarkState, theme: PillTheme) -> float | None:
+    """0..1 through the catchlight pulse that is running, or None.
+
+    Pulses run back to back, in the order the actions happened, so an action that
+    lands inside the same frame as the one before it is not swallowed: it starts
+    when the previous pulse finishes. The caller bounds the list, which is what
+    stops a burst of twenty steps pulsing for four seconds after the work stopped.
+    """
+    if not state.pulses:
+        return None
+    end = 0.0
+    for at in sorted(state.pulses):
+        begin = max(float(at), end)
+        if begin <= state.now < begin + theme.pulse_seconds:
+            return (state.now - begin) / theme.pulse_seconds
+        end = begin + theme.pulse_seconds
+    return None
+
+
+def pulse_lift(progress: float | None, theme: PillTheme) -> float:
+    """How far the catchlight is lifted, 0..1: a quick rise and a slower settle."""
+    if progress is None:
+        return 0.0
+    rise = max(0.01, min(0.9, theme.pulse_rise))
+    if progress < rise:
+        return progress / rise
+    settle = (progress - rise) / (1.0 - rise)
+    return max(0.0, 1.0 - settle) ** 1.6
 
 
 def blink_progress(state: MarkState, theme: PillTheme) -> float | None:
@@ -147,7 +182,11 @@ def eye(box: tuple[float, float, float, float], state: MarkState, theme: PillThe
     # The catchlight sits on the lens, up and to the left, and its radius has a
     # floor of one pixel: at 30 px it has to be a cluster that says "lens" rather
     # than a dot that antialiases away.
-    glint_radius = max(1.0, rx * theme.mark_glint)
+    # The catchlight is the light, so it is what an action moves: it lifts and
+    # settles once per action, which is what makes a press visible as a press.
+    glint_radius = max(1.0, rx * theme.mark_glint) * (
+        1.0 + theme.pulse_lift * pulse_lift(pulse_progress(state, theme), theme)
+    )
     glint = (cx - rx * theme.mark_glint_x, cy - ry * theme.mark_glint_y, glint_radius)
     rim = max(1, int(round(width * theme.mark_rim)))
     return Eye(

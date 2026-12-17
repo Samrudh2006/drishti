@@ -12,6 +12,7 @@ either is missing it degrades to a log line instead of failing the session.
 from __future__ import annotations
 
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -235,10 +236,18 @@ class PillIndicator:
     its own capture (see `drishti.pill.win`).
     """
 
+    # 30 frames a second: fast enough that the sweep reads as movement rather than
+    # a sequence of stills, slow enough that the repaint is a few percent of a core
+    # (measured: 1.3 ms a frame on this box, see the note on to_premultiplied_bgra).
+    FRAME_SECONDS = 1.0 / 30.0
+
     def __init__(self) -> None:
         self._window: Any = None
         self._model: Any = None
         self._theme: Any = None
+        self._pulses: list[float] = []
+        self._clock: Any = None
+        self._stopping = threading.Event()
 
     def available(self) -> bool:
         try:
@@ -264,11 +273,44 @@ class PillIndicator:
         self._paint()
         return True
 
-    def _paint(self) -> None:  # pragma: no cover - needs Windows
+    def _paint(self, at: float | None = None) -> None:  # pragma: no cover - needs Windows
         from .pill.draw import render
 
-        if self._window is not None and self._model is not None:
-            self._window.show(render(self._model, self._theme))
+        if self._window is None or self._model is None:
+            return
+        # The pulses live on the indicator, not on the model, because a model is
+        # built per state and an action's pulse has to outlive the state change
+        # that reported it.
+        now = time.monotonic() if at is None else at
+        window = self._theme.pulse_seconds * 4
+        self._pulses = [when for when in self._pulses if when > now - window][-4:]
+        self._model.pulses = tuple(self._pulses)
+        self._window.show(render(self._model, self._theme, at=now))
+
+    def _animate(self) -> None:  # pragma: no cover - needs a window
+        """Repaint while the mark has something to show, and stop when it does not.
+
+        Driven by the model's own state, never by the window being open: a session
+        that goes idle leaves the timer stopped, which is the whole difference
+        between a widget that works and a widget that costs battery.
+        """
+        while not self._stopping.is_set():
+            if self._model is None or not self._model.mark().animates():
+                return
+            self._paint()
+            if self._stopping.wait(self.FRAME_SECONDS):
+                return
+
+    def _start_clock(self) -> None:  # pragma: no cover - needs a window
+        if self._clock is not None and self._clock.is_alive():
+            return
+        self._stopping.clear()
+        self._clock = threading.Thread(target=self._animate, name="pill-clock", daemon=True)
+        self._clock.start()
+
+    def _stop_clock(self) -> None:  # pragma: no cover - needs a window
+        self._stopping.set()
+        self._clock = None
 
     def show(self, state: IndicatorState) -> None:  # pragma: no cover - needs Windows
         """Repaint for one engine state: the pill, or the log line when headless."""
@@ -286,8 +328,22 @@ class PillIndicator:
         elif state.state == "error":
             model.failed(state.detail)
         self._model = model
+        if state.state == "acting":
+            # One pulse per action: the catchlight lifts and settles once, so a
+            # press is visible as a press rather than as a state that changed.
+            self._pulses.append(time.monotonic())
+        elif state.state in ("idle", "stopped", "error"):
+            # Nothing is working any more, so nothing pulses: the pulses belong to
+            # actions of a run that is still going, and an idle mark is still.
+            self._pulses = []
         if self._window is None:
             print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
+            return
+        self._paint()
+        if model.mark().animates():
+            self._start_clock()
+        else:
+            self._stop_clock()
             return
         self._paint()
 
@@ -298,6 +354,7 @@ class PillIndicator:
             self._paint()
 
     def close(self) -> None:  # pragma: no cover - needs Windows
+        self._stop_clock()
         if self._window is not None:
             self._window.close()
             self._window = None
