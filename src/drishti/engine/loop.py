@@ -25,6 +25,7 @@ from typing import Any, Callable, Iterable, Protocol, Sequence
 
 from .decide import Decision, Refusal
 from .gate import ChangeCheck, Frame, needs_decision
+from .repair import Repairs
 from .settle import FLOOR_MS, INTERVAL_MS, SETTLE_CAP_MS, Settled, settle, settled_after
 
 MAX_STEPS = 40
@@ -181,6 +182,10 @@ class Run:
     unverified_dones: int = 0
     # How many turns wrote the same actions as the turn before them.
     repeats: int = 0
+    # How many times a failed step bought the run another look at the screen instead
+    # of ending it (engine.repair). A run that ends having taken none ended with the
+    # plan it started with, whatever went wrong.
+    repairs: int = 0
     # How many turns the model was actually asked. Not the number of steps: a turn
     # can send four lines, and "stopped after 4 turns" when it was one turn is a
     # number a person cannot check and should not have to.
@@ -206,6 +211,8 @@ class Run:
 
     def render(self) -> str:
         head = f"{self.task or 'task'}: {self.stopped}"
+        if self.repairs:
+            head += f", after {self.repairs} repair{'s' if self.repairs != 1 else ''}"
         lines = [head, *[step.line() for step in self.steps]]
         if self.done_summary:
             lines.append(f"done: {self.done_summary}")
@@ -382,6 +389,7 @@ class EngineLoop:
         done_threshold: float = 0.5,
         still_wait: float = 0.0,
         max_still: int = 1,
+        max_repairs: int = 2,
     ) -> None:
         self.capture = capture
         self.decide = decide
@@ -422,6 +430,11 @@ class EngineLoop:
         # again. One: a second telling is a model pressing the same dead button, and
         # the run ends with the ending it printed before this existed.
         self.max_still_turns = max(0, int(max_still))
+        # How many failed steps may buy the run another look at the screen instead of
+        # ending it. The book answers for itself which failures are worth a look: a
+        # refusal from our own rules and a wire failure never are, and neither is a
+        # failure nobody has named.
+        self.repairs = Repairs(budget=max(0, int(max_repairs)))
         # The settle that produced the frame the model is about to see, when the loop
         # had to wait for one. Kept so the difference can be handed back as feedback.
         self.last_settle: Settled | None = None
@@ -527,6 +540,10 @@ class EngineLoop:
         # The last line that went out, so the sentence about a screen that did not
         # react can name it. Withheld of its text when it was a typing line.
         last_line = ""
+        # Whether that line actually reached the client. A line the screen refused was
+        # never sent, so the screen cannot be blamed for not reacting to it, and the
+        # sentence about a still screen would be about an input that never left.
+        last_sent = False
         turns = 0
         still_turn = False
         acted_last_turn = False
@@ -547,7 +564,14 @@ class EngineLoop:
                 # that genuinely never changes still ends with the sentence below.
                 changed_frame = self._wait_for_change(base, frame)
                 if changed_frame is None:
-                    if told_still < self.max_still_turns:
+                    if not last_sent:
+                        # Nothing went out, so nothing on the screen could have reacted
+                        # to it: "nothing visibly changed" would blame the screen for a
+                        # line that never left. What failed is already in words, and
+                        # this turn is spent on the route that replaces it.
+                        still += 1
+                        still_turn = True
+                    elif told_still < self.max_still_turns:
                         # The cheapest verification there is: say what was measured, in
                         # words, and let the model choose another route. The line it
                         # sent may have landed somewhere the screen does not show, or
@@ -768,6 +792,7 @@ class EngineLoop:
                     outcome = self.execute(decision)
                     run.confirmed.append(decision.raw or decision.summary())
                     last_line = decision.raw or decision.summary()
+                    last_sent = bool(outcome.sent)
                     acted_last_turn = True
                     steps += 1
                     run.steps.append(
@@ -824,10 +849,26 @@ class EngineLoop:
                                 f"this time ({outcome.detail}). If the work is finished, say done."
                             )
                             continue
-                        # A step that did not work ends the turn: the retry ladder is the
-                        # repair module's job, and inventing a second one here would mean
-                        # two places that decide what "another route" means. The reason
-                        # travels with the ending, not only on the step.
+                        # A step that did not work ends the turn. The one retry belongs
+                        # to `recover`, which has already spent it by now; what is left
+                        # to decide is whether the *task* gets another look at the
+                        # screen. `repair` owns that question and answers None for the
+                        # failures that have to keep ending the run: a refusal from our
+                        # own rules, a wire failure, and anything it cannot name. When
+                        # it does answer, the rest of this plan is dropped rather than
+                        # run - those lines were written on this one having worked -
+                        # and the sentence it returns says so in the model's own turn.
+                        repair = self.repairs.consider(
+                            _named([last_line]) if last_line else "",
+                            outcome.detail,
+                            refused=outcome.refused,
+                            safety=outcome.safety,
+                        )
+                        if repair is not None:
+                            run.repairs += 1
+                            run.said.append(repair)
+                            break
+                        # The reason travels with the ending, not only on the step.
                         run.stopped = "step failed"
                         run.detail = outcome.detail
                         return run
