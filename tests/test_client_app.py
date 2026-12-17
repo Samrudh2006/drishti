@@ -10,6 +10,7 @@ would be a lie.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -17,6 +18,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -219,3 +222,31 @@ def test_a_bare_run_acts_and_planning_has_to_be_asked_for() -> None:
 
     assert parse([]).mode == "background"
     assert parse(["--mode", "dry-run"]).mode == "dry-run"
+
+
+class _CanDrive:
+    """A dispatcher that can act on the screen but has no app to act in."""
+
+    actor = object()
+    drawings = None
+
+
+def test_background_without_an_app_asks_for_the_app_and_not_for_a_machine() -> None:
+    """A bare run on a machine that can drive: the missing thing is the app, and the
+    sentence has to say so. It used to say the machine could not do it, which is false
+    about a machine that offers drive, and that is what a runner read."""
+    from drishti.client import trouble
+    from drishti.client.app import Client
+
+    client = Client(
+        "ws://127.0.0.1:1/v1/session",
+        mode="background",
+        dispatcher=_CanDrive(),  # type: ignore[arg-type]
+        platform="windows",
+    )
+    with pytest.raises(trouble.Refused) as refused:
+        asyncio.run(client.open())
+    said = refused.value.sentence
+    assert "--target-app" in said, said
+    assert "cannot do that on this machine" not in said, said
+    assert "cannot be controlled" not in said, said

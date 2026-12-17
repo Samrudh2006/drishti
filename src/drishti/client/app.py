@@ -268,6 +268,15 @@ class Client:
 
         # The brain refuses a session whose mode the client did not offer, and it
         # is right to. Say which mode is missing here, before the socket opens.
+        if self.mode == "background" and not self.target_app:
+            # Background is acting on one declared app without taking the screen, so it
+            # cannot mean anything until an app is named. Saying "this machine cannot do
+            # that" here was false: the machine can drive, and the thing missing is the
+            # app. The person reading this ran the exe; they need the one thing to add.
+            raise trouble.Refused(
+                "Background mode acts on one app and none was named. Add --target-app <app>, "
+                "or run with --mode drive to act on the screen while you watch."
+            )
         if self.mode not in self.modes():
             # The person reading this downloaded a zip and ran it. "background",
             # "dry-run" and "drive" are our names for modes, not facts they can act on;
