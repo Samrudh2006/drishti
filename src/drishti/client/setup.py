@@ -1,0 +1,533 @@
+"""The first run: from an installed app to one finished task.
+
+A person who installs Drishti has three questions and no page that answers them:
+which keys to hold, whether it has a model to think with, and how to get it onto
+their phone. This is the page that answers all three, once, on the machine it
+runs on, and then never opens again.
+
+Three rules it keeps, because each one is a way a first run usually lies:
+
+* **It shows readings, not intentions.** A model is ready because a key is in the
+  environment or a local server answered with its model list, not because a
+  folder exists. The first task is done when the session says a task is done.
+* **It does not spend and it does not store a key.** Both ways it offers are
+  free. A key is only ever named by the environment variable that holds it; the
+  one thing this module writes is `local_llm`, which is a model name, not a
+  secret.
+* **It is not reachable from anywhere else.** The server binds loopback, the
+  path carries a token made for this run, and a request whose Host is not this
+  PC is refused. A page on another site cannot drive it.
+
+The server is started by `drishti.client.__main__` on the first launch and
+stopped when the client exits, so the page and the session it reports on share
+one lifetime.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import secrets
+import threading
+import tomllib
+from dataclasses import dataclass
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import urlsplit
+
+from .. import config as config_module
+from . import firstrun
+from .setup_page import PAGE
+
+HOTKEY_KEYS = ("Ctrl", "Alt", "Space")
+
+# The vendors a person can have a key for, in the order the page offers them. The
+# middle name is the environment variable, which is the only place this product
+# keeps a key: nothing here reads, prints or writes its value.
+KEY_VENDORS: tuple[tuple[str, str, str], ...] = (
+    ("openrouter", "OPENROUTER_API_KEY", "OpenRouter"),
+    ("groq", "GROQ_API_KEY", "Groq"),
+    ("openai", "OPENAI_API_KEY", "OpenAI"),
+    ("anthropic", "ANTHROPIC_API_KEY", "Anthropic"),
+    ("gemini", "GEMINI_API_KEY", "Gemini"),
+)
+
+# The local model the page offers to pull: the same one `free_models` names as the
+# fallback, so a machine set up from this page and a machine set up from the
+# config block end up with the same spec.
+LOCAL_MODEL = "ollama:qwen3-vl:8b"
+LOCAL_PULL = "ollama pull qwen3-vl:8b"
+
+Probe = Callable[[str, Any], Any]
+StartBridge = Callable[..., Any]
+OpenBrowser = Callable[[str], bool]
+
+MAX_BODY = 8 << 10
+
+
+# --------------------------------------------------------------- what is here
+
+
+@dataclass(frozen=True)
+class Model:
+    """The answer to "can this thing think", with the sentence that says why."""
+
+    kind: str  # "key" | "local" | "none"
+    label: str
+    detail: str
+    source: str = ""
+    # A local spec the page can save for the person, when one is running and this
+    # build is not set to use it yet.
+    offer: str = ""
+
+    @property
+    def ready(self) -> bool:
+        return self.kind in ("key", "local")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "ready": self.ready,
+            "label": self.label,
+            "detail": self.detail,
+            "source": self.source,
+            "offer": self.offer,
+        }
+
+
+def _probe_local(spec: str, cfg: Any) -> Any:
+    from ..engine import local_llm
+
+    return local_llm.probe(spec, cfg)
+
+
+def local_server(cfg: config_module.Config, probe: Probe | None = None) -> tuple[str, tuple[str, ...]] | None:
+    """(vendor, models) when a local server answers with at least one model.
+
+    A read, the same one `drishti doctor` makes: nothing is started and nothing is
+    pulled. A server that answers with no models is not a model, so it is skipped.
+    """
+    ask = probe or _probe_local
+    for vendor in ("ollama", "llamacpp"):
+        try:
+            found = ask(f"{vendor}:local", cfg)
+        except Exception:  # a misconfigured base url is a no, not a crash on a first run
+            continue
+        models = tuple(str(model) for model in (getattr(found, "models", ()) or ()))
+        if models:
+            return vendor, models
+    return None
+
+
+def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = None) -> Model:
+    """What this machine can think with, in the order the brain will try it.
+
+    A configured local model comes first because that is what the brain uses
+    first; then a key in the environment; then a local server that is running but
+    is not configured, which the page can save in one press.
+    """
+    cfg = cfg or config_module.load_config()
+    configured = str(getattr(cfg, "local_llm", "") or "").strip()
+    if configured:
+        vendor, _, model = configured.partition(":")
+        try:
+            found = (probe or _probe_local)(configured, cfg)
+        except Exception:
+            found = None
+        models = tuple(str(name) for name in (getattr(found, "models", ()) or ()))
+        if model and (model in models or f"{model}:latest" in models):
+            return Model(
+                "local",
+                f"your local model: {model}",
+                f"{vendor} on this machine answered with it, and your config names it",
+                configured,
+            )
+    for vendor, env, label in KEY_VENDORS:
+        if cfg.api_key(vendor):
+            source = cfg.api_key_source(vendor) or env
+            return Model("key", f"{label} free tier", f"a key is set in {source}", source)
+    running = local_server(cfg, probe)
+    if running is not None:
+        vendor, models = running
+        return Model(
+            "none",
+            f"{vendor} is running: {models[0]}",
+            "it is on this machine, but Drishti is not set to use it yet. Use this model, then reopen Drishti.",
+            "",
+            f"{vendor}:{models[0]}",
+        )
+    return Model("none", "no model yet", "no key in the environment, and no local server answered")
+
+
+# ------------------------------------------------------- saving a local choice
+
+
+def save_local_model(spec: str, path: Path | None = None) -> Path:
+    """Put `local_llm = "<spec>"` in the person's config file, and nothing else.
+
+    The line goes above the first table header, because a bare key after a `[...]`
+    header belongs to that table and would silently set the wrong thing. An
+    existing top-level `local_llm` is replaced instead of duplicated, and the file
+    is read back after the write: a config that does not parse, or that does not
+    carry the value, is an error rather than a saved line nobody will notice.
+    """
+    target = Path(path) if path is not None else config_module.config_dir() / "config.toml"
+    try:
+        current = target.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        current = ""
+    except OSError as exc:
+        raise ValueError(f"{target} cannot be read ({exc})") from exc
+    if current.strip():
+        try:
+            tomllib.loads(current)
+        except tomllib.TOMLDecodeError as exc:
+            raise ValueError(f"{target} is not valid TOML, so it was left alone ({exc})") from exc
+
+    line = f'local_llm = "{spec}"'
+    lines = current.splitlines()
+    replaced = False
+    for index, existing in enumerate(lines):
+        stripped = existing.strip()
+        if stripped.startswith("[") or stripped.startswith("#"):
+            continue
+        if stripped.split("=", 1)[0].strip() == "local_llm":
+            lines[index] = line
+            replaced = True
+            break
+    if not replaced:
+        lines.insert(0, line)
+    body = "\n".join(lines).rstrip("\n") + "\n"
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".new")
+    temporary.write_text(body, encoding="utf-8")
+    os.replace(temporary, target)
+    saved = tomllib.loads(target.read_text(encoding="utf-8"))
+    if saved.get("local_llm") != spec:
+        raise ValueError(f"{target} did not keep the model line")
+    return target
+
+
+# ----------------------------------------------------------------- the phone
+
+
+class Phones:
+    """The pairing the page offers, started by a press and never at launch.
+
+    The bridge is the phone feature the product already has: a page on the local
+    network, six digits on the phone, and a consent page on this PC that is the
+    only thing able to answer them. Nothing new is invented here; this only holds
+    the server it returns so the page can say whether it is up and who is in.
+    """
+
+    def __init__(self, brain_port: int, start_bridge: StartBridge | None = None) -> None:
+        self.brain_port = brain_port
+        self._start = start_bridge
+        self._server: Any = None
+        self._pairing: Any = None
+        self.error = ""
+        self._lock = threading.Lock()
+
+    def begin(self) -> None:
+        with self._lock:
+            if self._server is not None:
+                return
+            try:
+                if self._start is None:
+                    from ..phone import bridge
+
+                    server, pairing = bridge.start(brain_port=self.brain_port, host="0.0.0.0", port=8787)
+                    lan = bridge.lan_address()
+                else:
+                    server, pairing = self._start(brain_port=self.brain_port)
+                    lan = "127.0.0.1"
+            except Exception as exc:  # a busy port is a sentence, not a first run that dies
+                self.error = f"the phone server did not start ({type(exc).__name__}: {exc})"
+                return
+            self._server = server
+            self._pairing = pairing
+            self._lan = lan
+
+    @property
+    def started(self) -> bool:
+        return self._server is not None
+
+    def state(self) -> dict[str, Any]:
+        paired = bool(getattr(self._pairing, "paired", False))
+        return {
+            "started": self.started,
+            "url": f"http://{getattr(self, '_lan', '127.0.0.1')}:8787" if self.started else "",
+            "consent": "http://127.0.0.1:8787/consent" if self.started else "",
+            "paired": paired,
+            "label": str(getattr(self._pairing, "admitted", "") or ""),
+            "error": self.error,
+        }
+
+    def stop(self) -> None:
+        server = self._server
+        self._server = None
+        if server is not None:
+            try:
+                server.shutdown()
+                server.server_close()
+            except Exception:  # stopping is best effort; the process is going anyway
+                pass
+
+
+# ----------------------------------------------------------------- the page
+
+
+def task_state(report: Any) -> dict[str, Any]:
+    """What the session has actually done, for the page's last card."""
+    tasks = []
+    for task in getattr(report, "tasks", []) or []:
+        if not isinstance(task, dict):
+            continue
+        tasks.append({"title": str(task.get("title", "")), "state": str(task.get("state", ""))})
+    said = [str(line) for line in (getattr(report, "said", []) or [])]
+    errors = [str(error.get("message") or error) for error in (getattr(report, "errors", []) or [])]
+    return {"tasks": tasks[-8:], "said": said[-4:], "errors": errors[-2:]}
+
+
+def marker() -> Path:
+    return firstrun.state_dir() / "setup-seen"
+
+
+def seen() -> bool:
+    return marker().exists()
+
+
+def mark_seen() -> None:
+    try:
+        path = marker()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("seen\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+class SetupServer:
+    """The page, its JSON, and the loopback door it is served behind."""
+
+    def __init__(
+        self,
+        *,
+        cfg: config_module.Config | None = None,
+        probe: Probe | None = None,
+        phones: Phones | None = None,
+        say: Callable[[str], tuple[bool, str]] | None = None,
+        task: Callable[[], dict[str, Any]] | None = None,
+        token: str | None = None,
+        port: int = 0,
+        host: str = "127.0.0.1",
+    ) -> None:
+        self.cfg = cfg
+        self.probe = probe
+        self.phones = phones
+        self._say = say
+        self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
+        self.token = token or secrets.token_urlsafe(16)
+        self.host = host
+        self.port = port
+        self._httpd: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self._model: Model | None = None
+        self.done = False
+
+    # -- the reading the page shows
+    def model(self, *, again: bool = False) -> Model:
+        if self._model is None or again:
+            try:
+                self._model = detect(self.cfg, probe=self.probe)
+            except Exception as exc:  # a broken config is a sentence on the page
+                self._model = Model("none", "the model check failed", f"{type(exc).__name__}: {exc}")
+        return self._model
+
+    def state(self) -> dict[str, Any]:
+        return {
+            "hotkey": list(HOTKEY_KEYS),
+            "model": self.model().as_dict(),
+            "phone": self.phones.state() if self.phones is not None else {"started": False},
+            "task": self._task(),
+            "done": self.done,
+            "pull": LOCAL_PULL,
+        }
+
+    # -- lifetime
+    def start(self) -> str:
+        handler = self._handler()
+        self._httpd = ThreadingHTTPServer((self.host, self.port), handler)
+        self._httpd.daemon_threads = True
+        self.port = int(self._httpd.server_address[1])
+        self._thread = threading.Thread(target=self._httpd.serve_forever, name="drishti-setup", daemon=True)
+        self._thread.start()
+        return self.url()
+
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/s/{self.token}/"
+
+    def stop(self) -> None:
+        httpd = self._httpd
+        self._httpd = None
+        if httpd is not None:
+            try:
+                httpd.shutdown()
+                httpd.server_close()
+            except Exception:
+                pass
+        if self.phones is not None:
+            self.phones.stop()
+
+    # -- the door
+    def _base(self) -> str:
+        return f"/s/{self.token}"
+
+    def _handler(self) -> type[BaseHTTPRequestHandler]:
+        setup = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "drishti-setup/1"
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            # ------------------------------------------------------- plumbing
+            def _send(self, code: int, body: bytes, ctype: str) -> None:
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _json(self, code: int, payload: dict[str, Any]) -> None:
+                self._send(code, json.dumps(payload).encode(), "application/json")
+
+            def _text(self, code: int, words: str) -> None:
+                self._send(code, words.encode(), "text/plain; charset=utf-8")
+
+            def _port(self) -> int:
+                address = self.server.server_address
+                if not isinstance(address, tuple):
+                    raise RuntimeError(f"the server's address is not a socket address: {address!r}")
+                return int(address[1])
+
+            def _is_this_pc(self) -> bool:
+                host = (self.headers.get("Host") or "").strip()
+                port = self._port()
+                return host in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}")
+
+            def _token_ok(self, path: str) -> bool:
+                wanted = setup.token
+                if not path.startswith("/s/"):
+                    return False
+                found = path[len("/s/") :].split("/", 1)[0]
+                return hmac.compare_digest(found, wanted)
+
+            def _rest(self, path: str) -> str:
+                rest = path[len("/s/") :]
+                return rest.split("/", 1)[1] if "/" in rest else ""
+
+            def _body(self) -> dict[str, Any]:
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    return {}
+                if length <= 0 or length > MAX_BODY:
+                    return {}
+                ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if ctype != "application/json":
+                    return {}
+                try:
+                    parsed = json.loads(self.rfile.read(length))
+                except ValueError:
+                    return {}
+                return parsed if isinstance(parsed, dict) else {}
+
+            def _gate(self) -> bool:
+                """Every request: this PC, and this run's token. Nothing else gets in."""
+                if not self._is_this_pc():
+                    self._text(HTTPStatus.FORBIDDEN, "this page is served to the PC it runs on, not to another machine")
+                    return False
+                if not self._token_ok(urlsplit(self.path).path):
+                    self._text(HTTPStatus.NOT_FOUND, "no such page")
+                    return False
+                return True
+
+            # --------------------------------------------------------- routes
+            def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+                if not self._gate():
+                    return
+                rest = self._rest(urlsplit(self.path).path)
+                if rest in ("", "/"):
+                    self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8")
+                    return
+                if rest == "api/state":
+                    self._json(HTTPStatus.OK, setup.state())
+                    return
+                self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
+
+            def do_POST(self) -> None:  # noqa: N802
+                if not self._gate():
+                    return
+                rest = self._rest(urlsplit(self.path).path)
+                body = self._body()
+                if rest == "api/check":
+                    setup.model(again=True)
+                    self._json(HTTPStatus.OK, {"state": setup.state()})
+                    return
+                if rest == "api/use-local":
+                    spec = str(body.get("spec", "")).strip()
+                    try:
+                        saved = save_local_model(spec) if spec else None
+                    except ValueError as exc:
+                        self._json(HTTPStatus.OK, {"saved": False, "error": str(exc), "state": setup.state()})
+                        return
+                    self._json(
+                        HTTPStatus.OK,
+                        {"saved": saved is not None, "path": str(saved or ""), "state": setup.state()},
+                    )
+                    return
+                if rest == "api/phone":
+                    if setup.phones is not None:
+                        setup.phones.begin()
+                    self._json(HTTPStatus.OK, {"state": setup.state()})
+                    return
+                if rest == "api/say":
+                    text = str(body.get("text", "")).strip()
+                    if not text:
+                        self._json(HTTPStatus.BAD_REQUEST, {"accepted": False, "error": "say what it should do first"})
+                        return
+                    if setup._say is None:
+                        self._json(HTTPStatus.OK, {"accepted": False, "error": "the session is not open yet"})
+                        return
+                    accepted, why = setup._say(text[:1000])
+                    self._json(HTTPStatus.OK, {"accepted": accepted, "error": why, "state": setup.state()})
+                    return
+                if rest == "api/done":
+                    mark_seen()
+                    setup.done = True
+                    self._json(HTTPStatus.OK, {"done": True, "state": setup.state()})
+                    return
+                self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
+
+        return Handler
+
+
+def open_page(url: str) -> bool:
+    """Open the page in whatever browser this machine has. A no-op that says so if none."""
+    try:
+        import webbrowser
+
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False

@@ -1,0 +1,300 @@
+"""The first-run page: one screen, three answers, no reading required.
+
+Served by the client on this PC only, at a random path, and opened once. It is
+written the same way the phone page is: no framework, no build step and no
+external asset, because the machine it loads on may have no internet at all and
+a CDN link would be a page that never finishes loading.
+
+Every state on it is read back from the server. The model line is a reading, the
+phone line is a reading, and the first task is the session's own record of what
+it did, so nothing on this page says something happened that did not.
+"""
+
+from __future__ import annotations
+
+PAGE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e1116">
+<title>Drishti: first run</title>
+<style>
+  :root { color-scheme: dark; --ink:#0e1116; --card:#171c24; --line:#242c38; --text:#e8edf4;
+          --dim:#8b97a8; --accent:#5ee0c8; --warn:#ffb454; --bad:#ff6b6b; --code:#0f141b; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; background:var(--ink); color:var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: 40px 20px 56px; max-width: 780px; margin: 0 auto; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom: 26px; }
+  .eye { width:30px; height:30px; border-radius:50%; border:2px solid var(--accent); position:relative; flex:0 0 auto; }
+  .eye::after { content:""; position:absolute; inset:8px; border-radius:50%; background:var(--accent); }
+  h1 { font-size:19px; font-weight:600; margin:0; letter-spacing:.2px; }
+  #chip { margin-left:auto; font-size:13px; color:var(--dim); border:1px solid var(--line);
+    border-radius:999px; padding:4px 12px; }
+  #chip.on { color:var(--accent); border-color:#2a4a45; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 22px 20px; margin-bottom:14px; }
+  .card h2 { font-size:15px; font-weight:600; margin:0 0 4px; letter-spacing:.2px; }
+  .card .sub { color:var(--dim); font-size:14px; margin:0 0 14px; }
+  .keys { display:flex; gap:8px; align-items:center; margin: 2px 0 16px; flex-wrap:wrap; }
+  kbd { font: 600 15px/1 ui-monospace, SFMono-Regular, Menlo, monospace; background:#0f141b; color:var(--text);
+    border:1px solid #2c3543; border-bottom-width:3px; border-radius:9px; padding:11px 14px; }
+  .keys .plus { color:var(--dim); font-size:13px; }
+  .lead { font-size:26px; line-height:1.25; font-weight:600; letter-spacing:-.2px; margin:0 0 10px; }
+  .example { color:var(--dim); font-size:15px; margin:0; }
+  .example b { color:var(--text); font-weight:500; }
+  .status { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-radius:12px;
+    background:var(--code); border:1px solid var(--line); margin-bottom:14px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--warn); margin-top:7px; flex:0 0 auto; }
+  .dot.ok { background:var(--accent); }
+  .status .label { font-weight:600; font-size:15px; }
+  .status .detail { color:var(--dim); font-size:13.5px; }
+  ol.steps { list-style:none; margin:0 0 6px; padding:0; counter-reset:s; }
+  ol.steps li { position:relative; padding:0 0 12px 34px; font-size:14.5px; color:var(--text); }
+  ol.steps li::before { counter-increment:s; content:counter(s); position:absolute; left:0; top:1px;
+    width:22px; height:22px; border-radius:50%; background:#202834; color:var(--dim);
+    font: 600 12px/22px ui-monospace, Menlo, monospace; text-align:center; }
+  ol.steps li .note { display:block; color:var(--dim); font-size:13px; margin-top:2px; }
+  .row { display:flex; gap:8px; align-items:stretch; margin: 2px 0 12px; }
+  code { font: 13.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background:var(--code); color:#d9e6f2;
+    border:1px solid var(--line); border-radius:9px; padding:10px 12px; flex:1; overflow-x:auto; white-space:nowrap; }
+  a { color:var(--accent); text-decoration:none; border-bottom:1px solid #2a4a45; }
+  button { font:inherit; font-weight:600; border:0; border-radius:11px; padding:11px 16px; background:var(--accent);
+    color:#06221d; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  button.small { padding:9px 13px; font-size:13.5px; }
+  textarea { width:100%; min-height:64px; resize:vertical; background:var(--code); color:var(--text);
+    border:1px solid var(--line); border-radius:11px; padding:13px; font:inherit; }
+  textarea:focus, button:focus-visible { outline:2px solid #2f6f66; outline-offset:1px; }
+  .muted { color:var(--dim); font-size:13px; }
+  .hidden { display:none !important; }
+  #said { margin-top:12px; font-size:14px; }
+  #said li { display:flex; gap:10px; padding:6px 0; border-top:1px solid var(--line); list-style:none; }
+  #said ul { margin:0; padding:0; }
+  #said .st { margin-left:auto; color:var(--dim); font-size:12.5px; white-space:nowrap; }
+  #said .st.done { color:var(--accent); }
+  #note { color:var(--warn); font-size:13.5px; margin-top:10px; white-space:pre-wrap; }
+  #note.bad { color:var(--bad); }
+  #saved { color:var(--accent); font-size:13.5px; margin-top:10px; }
+  footer { margin-top:22px; color:var(--dim); font-size:12.5px; display:flex; gap:14px; align-items:center; }
+  footer .grow { flex:1; }
+</style>
+
+<header>
+  <div class="eye"></div>
+  <h1>Drishti</h1>
+  <div id="chip">first run</div>
+</header>
+
+<div class="card">
+  <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
+  <p class="lead">Hold those three keys, say what you want, then let go.</p>
+  <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
+     Hold the keys again while it works to stop it.</p>
+</div>
+
+<div class="card">
+  <h2>What it thinks with</h2>
+  <p class="sub">Drishti never spends money. Both ways below are free.</p>
+  <div class="status">
+    <div class="dot" id="modeldot"></div>
+    <div>
+      <div class="label" id="modellabel">checking&hellip;</div>
+      <div class="detail" id="modeldetail"></div>
+    </div>
+  </div>
+
+  <div id="offer" class="hidden">
+    <div class="row">
+      <button class="small" id="uselocal">Use this model</button>
+      <span class="muted" style="align-self:center">it is already on this machine</span>
+    </div>
+    <div id="saved" class="hidden"></div>
+  </div>
+
+  <div id="ways">
+    <ol class="steps">
+      <li><b>On this machine, nothing leaves it.</b>
+        <span id="localhave" class="hidden">It is already running here. Press <b>Use this model</b> above,
+          then close Drishti and open it again.</span>
+        <span id="localinstall">Install <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a> (free), then run:
+          <span class="row" style="margin:8px 0 0"><code id="pull">ollama pull qwen3-vl:8b</code>
+          <button class="ghost small" data-copy="pull">Copy</button></span>
+          <span class="note">Then press Check again below.</span>
+        </span>
+      </li>
+      <li><b>A free key.</b>
+        Make one at <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>, then run:
+        <span class="row" style="margin:8px 0 0"><code id="setx">setx OPENROUTER_API_KEY "sk-or-..."</code>
+        <button class="ghost small" data-copy="setx">Copy</button></span>
+        <span class="note">Then close Drishti and open it again. Drishti asks only for <code style="border:0;padding:0;background:none">:free</code> models; there is no paid fallback.</span>
+      </li>
+    </ol>
+    <div class="row" style="margin-top:4px">
+      <button class="ghost small" id="check">Check again</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Your phone</h2>
+  <p class="sub">Same Wi-Fi, nothing else. Your phone shows the screen and says what to do; this PC does the work.</p>
+  <div class="row"><button class="small" id="pair">Show the pairing code</button></div>
+  <div id="phonebox" class="hidden">
+    <ol class="steps">
+      <li>On your phone, open <a id="phoneurl" href="#" target="_blank" rel="noreferrer">this address</a>.</li>
+      <li>It shows six digits. Open <a id="consenturl" href="#" target="_blank" rel="noreferrer">the pairing page on this PC</a> and type them.</li>
+    </ol>
+    <div class="muted" id="phonestate"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Your first task</h2>
+  <p class="sub">Or type it here, if talking is not convenient yet.</p>
+  <textarea id="ask" placeholder="open Notepad and type the shopping list"></textarea>
+  <div class="row" style="margin-top:10px">
+    <button id="run">Run it</button>
+    <span class="muted" style="align-self:center" id="runwhy"></span>
+  </div>
+  <div id="note"></div>
+  <div id="said"></div>
+</div>
+
+<footer>
+  <span class="grow">This page is served on this PC only, at 127.0.0.1, and it will not open again.</span>
+  <button class="ghost small" id="done">Done</button>
+</footer>
+
+<script>
+const BASE = location.pathname.replace(/\\/+$/, "");
+const $ = (id) => document.getElementById(id);
+let state = null;
+
+function text(id, value) { const el = $(id); if (el) el.textContent = value; }
+
+function renderKeys(keys) {
+  const box = $("keys");
+  box.innerHTML = "";
+  keys.forEach((key, i) => {
+    if (i) { const plus = document.createElement("span"); plus.className = "plus"; plus.textContent = "+"; box.appendChild(plus); }
+    const k = document.createElement("kbd"); k.textContent = key; box.appendChild(k);
+  });
+}
+
+function renderModel(m) {
+  $("modeldot").className = "dot" + (m.ready ? " ok" : "");
+  text("modellabel", m.label);
+  text("modeldetail", m.detail);
+  $("ways").classList.toggle("hidden", m.ready);
+  const offer = m.offer && m.kind !== "local";
+  $("offer").classList.toggle("hidden", !offer);
+  $("localhave").classList.toggle("hidden", !offer);
+  $("localinstall").classList.toggle("hidden", !!offer);
+  if (offer) $("uselocal").dataset.spec = m.offer;
+  $("run").disabled = !m.ready;
+  text("runwhy", m.ready ? "" : "a model is needed first, above");
+}
+
+function renderPhone(p) {
+  const box = $("phonebox");
+  if (!p.started) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  $("pair").textContent = "Pairing is on";
+  $("pair").disabled = true;
+  if (p.url) { $("phoneurl").textContent = p.url; $("phoneurl").href = p.url; }
+  if (p.consent) { $("consenturl").textContent = "the pairing page on this PC"; $("consenturl").href = p.consent; }
+  text("phonestate", p.paired ? ("Paired: " + (p.label || "your phone")) : (p.error || "waiting for your phone"));
+}
+
+function renderTask(t) {
+  const box = $("said");
+  box.innerHTML = "";
+  if (!t || !t.tasks || !t.tasks.length) return;
+  const ul = document.createElement("ul");
+  t.tasks.slice(-4).forEach((task) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span"); name.textContent = task.title || "(no title)";
+    const st = document.createElement("span"); st.className = "st " + (task.state || ""); st.textContent = task.state || "";
+    li.appendChild(name); li.appendChild(st); ul.appendChild(li);
+  });
+  box.appendChild(ul);
+  if (t.said && t.said.length) {
+    const said = document.createElement("div");
+    said.className = "muted";
+    said.style.marginTop = "8px";
+    said.textContent = t.said.slice(-2).join(" ");
+    box.appendChild(said);
+  }
+}
+
+function render(s) {
+  state = s;
+  renderKeys(s.hotkey || []);
+  renderModel(s.model);
+  renderPhone(s.phone);
+  renderTask(s.task);
+  $("chip").className = s.model.ready ? "on" : "";
+  text("chip", s.model.ready ? "ready" : "first run");
+}
+
+async function load() {
+  try {
+    const r = await fetch(BASE + "/api/state", {cache: "no-store"});
+    if (r.ok) render(await r.json());
+  } catch (e) { /* the page outlives nothing; the next poll tries again */ }
+}
+
+async function post(path, body) {
+  const r = await fetch(BASE + path, {
+    method: "POST", cache: "no-store",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body || {})
+  });
+  const data = await r.json().catch(() => ({}));
+  if (data.state) render(data.state);
+  return data;
+}
+
+$("check").onclick = async () => { $("check").disabled = true; await post("/api/check"); $("check").disabled = false; };
+
+$("uselocal").onclick = async () => {
+  const spec = $("uselocal").dataset.spec || "";
+  const data = await post("/api/use-local", {spec});
+  const saved = $("saved");
+  saved.classList.remove("hidden");
+  saved.textContent = data.saved
+    ? ("Saved to " + data.path + ". Close Drishti and open it again, and this line turns green.")
+    : ("Could not save it: " + (data.error || "no reason given"));
+};
+
+$("pair").onclick = async () => { $("pair").disabled = true; await post("/api/phone"); };
+
+$("run").onclick = async () => {
+  const ask = $("ask").value.trim();
+  const note = $("note");
+  note.className = "";
+  if (!ask) { note.textContent = "Say what you want it to do first."; return; }
+  $("run").disabled = true;
+  const data = await post("/api/say", {text: ask});
+  if (!data.accepted) { note.className = "bad"; note.textContent = data.error || "it was not accepted"; }
+  else { note.textContent = "Sent. What it does shows up below as it happens."; $("ask").value = ""; }
+  $("run").disabled = false;
+};
+
+document.querySelectorAll("[data-copy]").forEach((button) => {
+  button.onclick = async () => {
+    const source = $(button.dataset.copy);
+    try { await navigator.clipboard.writeText(source.textContent); button.textContent = "Copied"; }
+    catch (e) { button.textContent = "Select it"; }
+    setTimeout(() => { button.textContent = "Copy"; }, 1600);
+  };
+});
+
+$("done").onclick = async () => { await post("/api/done"); $("done").textContent = "Closed"; $("done").disabled = true; };
+
+load();
+setInterval(load, 1500);
+</script>
+</html>
+"""

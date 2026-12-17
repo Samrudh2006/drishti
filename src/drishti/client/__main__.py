@@ -17,9 +17,18 @@ import argparse
 import asyncio
 import sys
 from pathlib import Path
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence, cast
+
+if TYPE_CHECKING:
+    from drishti.client.app import ClientReport
 
 DEFAULT_URL = "ws://127.0.0.1:8765/v1/session"
+# How long a plain run stays open, and how long a first run does. The first-run
+# page is where a person reads the hotkey, picks a model and runs one task, and
+# thirty seconds is not enough time to do any of it: a page that dies mid-setup is
+# worse than no page, because the person was in the middle of following it.
+DEFAULT_SECONDS = 30.0
+SETUP_SECONDS = 1800.0
 
 
 def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -36,6 +45,10 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=None, help="how long to stay open")
     parser.add_argument("--unattended", action="store_true", help="do not show prompts; refuse actions that still require an answer")
+    # The first run shows a page, and the page is the reason to stay open. Recorded
+    # separately so an explicit --seconds is never stretched by the setup.
+    parser.add_argument("--setup", action="store_true", help="show the first-run page even if it has been seen")
+    parser.add_argument("--no-setup", action="store_true", help="never show the first-run page")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
     parser.add_argument(
         "--licence",
@@ -82,7 +95,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default="",
         help="limit capture and input to this app, the way background mode requires",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.seconds_default = args.seconds is None
+    if args.seconds is None:
+        args.seconds = DEFAULT_SECONDS
+    return args
 
 
 def build_dispatcher(mode: str) -> Any:
@@ -96,6 +113,59 @@ def build_dispatcher(mode: str) -> Any:
     from drishti.client.dispatch import Dispatcher, desktop_actor
 
     return Dispatcher(actor=desktop_actor(), mode=mode)
+
+
+def _say_through(box: dict[str, Any], text: str) -> tuple[bool, str]:
+    """Send one instruction over the session the page belongs to.
+
+    The page is served from a thread and the session lives on the event loop, so
+    this is the one crossing between them. A session that is not open yet answers
+    with a sentence instead of dropping the words, because the person who typed
+    them is watching the page and silence reads as a button that does nothing.
+    """
+    client = box.get("client")
+    loop = box.get("loop")
+    if client is None or loop is None:
+        return (False, "the session is not open yet; try again in a moment")
+    try:
+        asyncio.run_coroutine_threadsafe(client.say(text), loop).result(timeout=10.0)
+    except Exception as exc:
+        return (False, f"the session did not take it ({type(exc).__name__}: {exc})")
+    return (True, "")
+
+
+async def _run_with_setup(client: Any, box: dict[str, Any]) -> "ClientReport":
+    """Hand the page the loop the session runs on, then run the session."""
+    if box:
+        box["loop"] = asyncio.get_running_loop()
+    return cast("ClientReport", await client.run())
+
+
+def _is_installed() -> bool:
+    """Whether this is the program a person installed, rather than a checkout."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
+    """Start the first-run page and open it, or say where it is when no browser opened."""
+    from drishti.client import brainhost, setup as first_page, trouble
+
+    port = brainhost.address(args.url)
+    phones = first_page.Phones(port[1] if port is not None else 8765)
+    page = first_page.SetupServer(
+        phones=phones,
+        say=lambda text: _say_through(box, text),
+        task=lambda: first_page.task_state(box.get("client")),
+    )
+    url = page.start()
+    if first_page.open_page(url):
+        if sys.stdout is not None:
+            print(f"first-run page: {url}", flush=True)
+    else:
+        # A machine with no browser, or one where the default browser refused. The
+        # address is the only thing that can still get the person to the page.
+        trouble.say(f"the first-run page is at {url}")
+    return page
 
 
 def self_test(args: argparse.Namespace) -> int:
@@ -332,8 +402,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         return click_by_name(args)
     if args.check_instruction:
         return check_instruction(args)
-    from drishti.client import brainhost, firstrun, trouble
+    from drishti.client import brainhost, firstrun, setup as setupmod, trouble
     from drishti.client.app import Client
+
+    # The first-run page is started before the brain and stops with the client: it
+    # reports on the session this client is about to open, so the two share one
+    # lifetime. A page opened later would say "not open yet" to the person who
+    # followed it in the first ten seconds.
+    #
+    # It is shown by the program a person installed, and by nothing else. A source
+    # run, a test and a check are the same command, and a check that opened a
+    # browser and wrote a marker into somebody's profile would be a check with a
+    # side effect. This is the rule `brainhost.beside_client` already follows for
+    # the brain: frozen means the product, anything else means the tree. `--setup`
+    # shows it from a checkout on purpose.
+    setup_page: Any = None
+    setup_box: dict[str, Any] = {}
+    if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
+        setup_page = _open_setup(args, setup_box)
+        if setup_page is not None and args.seconds_default:
+            # Not an extension of somebody's deadline: no deadline was given, and
+            # the page is the reason this run stays open.
+            args.seconds = SETUP_SECONDS
 
     hosted: brainhost.HostedBrain | None = None
     if not args.no_spawn:
@@ -346,6 +436,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         except (OSError, RuntimeError, TimeoutError) as exc:
             trouble.say(trouble.failed_to_start(args.url, str(exc), args.log).sentence)
+            if setup_page is not None:
+                # The page reports on a session that will never open. Leaving it
+                # listening would be a page whose every press says "not yet".
+                setup_page.stop()
             return trouble.EXIT_NO_BRAIN
 
     client = Client(
@@ -360,12 +454,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         frames=args.frames or None,
         target_app=args.target_app,
     )
+    setup_box["client"] = client
     # Armed before run() and before anything else that can raise: a windowed build
     # that dies on an exception shows a dialog and waits for a person, and the
     # process then outlives a deadline that was only ever armed inside run().
     client.arm_deadline()
     try:
-        report = asyncio.run(client.run())
+        report = asyncio.run(_run_with_setup(client, setup_box))
     except trouble.BrainTrouble as exc:
         # One sentence a person can act on, and a status a script can read. No type
         # name and no traceback: the person who double-clicked the exe is not reading
@@ -396,6 +491,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         # listening is not ours to kill.
         if hosted is not None:
             hosted.stop()
+        if setup_page is not None:
+            setup_page.stop()
+    if setup_page is not None and report.done_titles:
+        # A first task that finished is the first run succeeding, which is what the
+        # page exists to get to. Nothing else is inferred from it: a session that
+        # ended with no task done leaves the marker alone and the page comes back.
+        setupmod.mark_seen()
     if args.mode == "dry-run" and report.session:
         # The first run that actually opens a session says what it is, in the product's
         # own word for the state, and says it once. It is said after the session rather

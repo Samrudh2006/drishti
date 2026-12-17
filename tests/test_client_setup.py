@@ -1,0 +1,349 @@
+"""The first run: what it reads, what it offers, and the door it is served behind.
+
+Three kinds of claim are held down here, and each is one a first run gets wrong in
+a way nobody notices until a stranger is staring at it:
+
+* the model line is a reading. A key in the environment makes it ready and its
+  value never appears; no key and no local server makes it say so and name both
+  free ways; a local server that is running but not configured is offered, not
+  claimed.
+* the one thing written to disk is `local_llm`, which is a model name. It goes
+  above the first table header, it replaces rather than duplicates, and a config
+  that does not parse is left alone with a sentence instead of being clobbered.
+* the page is this PC's. A wrong token gets nothing, a Host that is not loopback
+  gets nothing, and the only way words reach the session is the one endpoint that
+  was given a session to reach.
+"""
+
+from __future__ import annotations
+
+import json
+import tomllib
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from drishti import config as config_module
+from drishti.client import setup
+
+
+class Found:
+    """What `local_llm.probe` answers, without a server anywhere."""
+
+    def __init__(self, server: str, models: tuple[str, ...] = ()) -> None:
+        self.server = server
+        self.models = models
+
+
+@pytest.fixture(autouse=True)
+def state_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Every test writes its marker and config into its own folder, never a profile."""
+    monkeypatch.setenv("DRISHTI_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("DRISHTI_HOME", str(tmp_path / "config"))
+    return tmp_path
+
+
+def cfg_with_key(vendor: str = "openrouter", env: str = "DRISHTI_TEST_KEY") -> config_module.Config:
+    cfg = config_module.Config()
+    cfg.key_envs = {vendor: [env]}
+    return cfg
+
+
+def no_local(spec: str, cfg: Any) -> Found:
+    return Found("not installed")
+
+
+# ------------------------------------------------------------------ the model
+
+
+def test_a_key_makes_the_model_ready_and_the_key_is_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DRISHTI_TEST_KEY", "sk-or-this-value-must-not-travel")
+    found = setup.detect(cfg_with_key(), probe=no_local)
+    assert found.ready and found.kind == "key"
+    assert "DRISHTI_TEST_KEY" in found.detail
+    shown = json.dumps(found.as_dict())
+    assert "sk-or-this-value-must-not-travel" not in shown
+
+
+def test_nothing_at_all_says_so_and_the_page_names_both_free_ways() -> None:
+    found = setup.detect(config_module.Config(), probe=no_local)
+    assert not found.ready and found.kind == "none"
+    assert "no key" in found.detail
+    # The page carries the two ways, with the commands a person can copy, and it
+    # says out loud that there is no paid fallback.
+    assert setup.LOCAL_PULL in setup.PAGE
+    assert "setx OPENROUTER_API_KEY" in setup.PAGE
+    assert "no paid fallback" in setup.PAGE
+
+
+def test_a_local_server_that_is_running_is_offered_not_claimed() -> None:
+    def running(spec: str, cfg: Any) -> Found:
+        return Found("ready", ("qwen3-vl:8b",)) if spec.startswith("ollama:") else Found("not installed")
+
+    found = setup.detect(config_module.Config(), probe=running)
+    assert not found.ready, "a server Drishti is not set to use is not a model it can think with"
+    assert found.offer == "ollama:qwen3-vl:8b"
+    assert "reopen" in found.detail
+
+
+def test_a_configured_local_model_that_answers_is_ready() -> None:
+    cfg = config_module.Config()
+    cfg.local_llm = "ollama:qwen3-vl:8b"
+
+    def running(spec: str, cfg: Any) -> Found:
+        return Found("ready", ("qwen3-vl:8b", "other:latest"))
+
+    found = setup.detect(cfg, probe=running)
+    assert found.ready and found.kind == "local"
+    assert "qwen3-vl:8b" in found.label
+
+
+def test_a_configured_local_model_that_is_not_running_falls_through_to_the_truth() -> None:
+    cfg = config_module.Config()
+    cfg.local_llm = "ollama:qwen3-vl:8b"
+    found = setup.detect(cfg, probe=no_local)
+    assert not found.ready
+    assert found.kind == "none"
+
+
+def test_a_probe_that_raises_is_a_no_not_a_crash() -> None:
+    def broken(spec: str, cfg: Any) -> Found:
+        raise RuntimeError("connection refused")
+
+    found = setup.detect(config_module.Config(), probe=broken)
+    assert not found.ready
+
+
+# ------------------------------------------------------- saving a local choice
+
+
+def test_save_puts_the_line_above_the_first_table() -> None:
+    path = Path(setup.config_module.config_dir()) / "config.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('[provider]\nbrain = "openrouter:google/gemma-4-31b-it:free"\n', encoding="utf-8")
+    setup.save_local_model("ollama:qwen3-vl:8b", path)
+    parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert parsed["local_llm"] == "ollama:qwen3-vl:8b"
+    assert parsed["provider"]["brain"] == "openrouter:google/gemma-4-31b-it:free"
+
+
+def test_save_replaces_an_existing_line_instead_of_duplicating_it() -> None:
+    path = Path(setup.config_module.config_dir()) / "config.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('local_llm = "ollama:old:1b"\n\n[provider]\nbrain = "fake:demo"\n', encoding="utf-8")
+    setup.save_local_model("ollama:qwen3-vl:8b", path)
+    text = path.read_text(encoding="utf-8")
+    assert text.count("local_llm") == 1
+    assert tomllib.loads(text)["local_llm"] == "ollama:qwen3-vl:8b"
+
+
+def test_save_creates_the_file_when_there_is_none() -> None:
+    path = Path(setup.config_module.config_dir()) / "config.toml"
+    setup.save_local_model("ollama:qwen3-vl:8b", path)
+    assert tomllib.loads(path.read_text(encoding="utf-8"))["local_llm"] == "ollama:qwen3-vl:8b"
+
+
+def test_save_refuses_a_file_it_cannot_parse_and_leaves_it_alone() -> None:
+    path = Path(setup.config_module.config_dir()) / "config.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    broken = 'local_llm = "unterminated\n[provider\n'
+    path.write_text(broken, encoding="utf-8")
+    with pytest.raises(ValueError) as raised:
+        setup.save_local_model("ollama:qwen3-vl:8b", path)
+    assert "left alone" in str(raised.value)
+    assert path.read_text(encoding="utf-8") == broken
+
+
+# ------------------------------------------------------------------ the door
+
+
+class FakePhones:
+    def __init__(self) -> None:
+        self.begins = 0
+
+    def begin(self) -> None:
+        self.begins += 1
+
+    def state(self) -> dict[str, Any]:
+        return {"started": self.begins > 0, "url": "http://192.0.2.5:8787", "paired": False}
+
+    def stop(self) -> None:
+        return
+
+
+@pytest.fixture()
+def server(monkeypatch: pytest.MonkeyPatch) -> Any:
+    said: list[str] = []
+    phones = FakePhones()
+    probes: list[str] = []
+
+    def probe(spec: str, cfg: Any) -> Found:
+        probes.append(spec)
+        if len(probes) > 2:  # the second reading finds a local server
+            return Found("ready", ("qwen3-vl:8b",))
+        return Found("not installed")
+
+    page = setup.SetupServer(
+        cfg=config_module.Config(),
+        probe=probe,
+        phones=phones,  # type: ignore[arg-type]
+        say=lambda text: said.append(text) or (True, ""),
+        task=lambda: {"tasks": [{"title": "open Notepad", "state": "done"}], "said": ["done"], "errors": []},
+        token="a-token-for-this-run",
+    )
+    url = page.start()
+    try:
+        yield page, url, said, phones
+    finally:
+        page.stop()
+
+
+def get(url: str, *, headers: dict[str, str] | None = None) -> tuple[int, str]:
+    request = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as answer:
+            return answer.status, answer.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8", "replace")
+
+
+def post(
+    url: str, body: dict[str, Any] | None = None, *, headers: dict[str, str] | None = None
+) -> tuple[int, dict[str, Any]]:
+    data = json.dumps(body or {}).encode()
+    request = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json", **(headers or {})}, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as answer:
+            return answer.status, json.loads(answer.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read() or b"{}")
+
+
+def test_the_page_is_served_under_this_run_s_token(server: Any) -> None:
+    page, url, _, _ = server
+    code, body = get(url)
+    assert code == 200 and "Ctrl" in body and "first task" in body
+    wrong = url.replace(page.token, "another-token")
+    assert get(wrong)[0] == 404
+
+
+def test_a_request_from_another_host_is_refused(server: Any) -> None:
+    _, url, _, _ = server
+    code, body = get(url, headers={"Host": "evil.example"})
+    assert code == 403
+    assert "not to another machine" in body
+
+
+def test_state_reports_the_session_and_the_model(server: Any) -> None:
+    page, url, _, _ = server
+    code, payload = get(url + "api/state")
+    assert code == 200
+    state = json.loads(payload)
+    assert state["hotkey"] == ["Ctrl", "Alt", "Space"]
+    assert state["model"]["ready"] is False
+    assert state["task"]["tasks"][0]["state"] == "done"
+
+
+def test_check_again_reads_the_machine_a_second_time(server: Any) -> None:
+    _, url, _, _ = server
+    first = json.loads(get(url + "api/state")[1])["model"]
+    assert first["ready"] is False and first["offer"] == ""
+    code, payload = post(url + "api/check")
+    assert code == 200
+    second = payload["state"]["model"]
+    assert second["offer"] == "ollama:qwen3-vl:8b", "the second reading found the local server"
+    assert second["ready"] is False, "and still does not claim it, because nothing is set to use it"
+
+
+def test_the_page_can_save_a_local_model(server: Any, state_dir: Path) -> None:
+    _, url, _, _ = server
+    code, payload = post(url + "api/use-local", {"spec": "ollama:qwen3-vl:8b"})
+    assert code == 200 and payload["saved"] is True
+    saved = tomllib.loads(Path(payload["path"]).read_text(encoding="utf-8"))
+    assert saved["local_llm"] == "ollama:qwen3-vl:8b"
+
+
+def test_words_reach_the_session_and_an_empty_box_does_not(server: Any) -> None:
+    _, url, said, _ = server
+    code, payload = post(url + "api/say", {"text": "open Notepad and type hello"})
+    assert code == 200 and payload["accepted"] is True
+    assert said == ["open Notepad and type hello"]
+    code, payload = post(url + "api/say", {"text": "   "})
+    assert code == 400 and payload["accepted"] is False
+    assert said == ["open Notepad and type hello"]
+
+
+def test_the_phone_server_starts_on_the_press_and_not_before(server: Any) -> None:
+    page, url, _, phones = server
+    assert json.loads(get(url + "api/state")[1])["phone"]["started"] is False
+    post(url + "api/phone")
+    assert phones.begins == 1
+    assert json.loads(get(url + "api/state")[1])["phone"]["started"] is True
+
+
+def test_done_writes_the_marker_so_the_page_comes_back_only_once(server: Any) -> None:
+    page, url, _, _ = server
+    assert setup.seen() is False
+    code, payload = post(url + "api/done")
+    assert code == 200 and payload["done"] is True
+    assert setup.seen() is True
+    assert page.state()["done"] is True
+
+
+def test_a_body_that_is_not_json_is_ignored_rather_than_guessed(server: Any) -> None:
+    _, url, said, _ = server
+    request = urllib.request.Request(
+        url + "api/say", data=b"text=open+Notepad", headers={"Content-Type": "text/plain"}, method="POST"
+    )
+    with pytest.raises(urllib.error.HTTPError) as raised:
+        urllib.request.urlopen(request, timeout=5)
+    assert raised.value.code == 400
+    assert said == []
+
+
+# ----------------------------------------------------------- the first task
+
+
+def test_task_state_is_the_sessions_own_record() -> None:
+    class Report:
+        tasks = [{"title": "open Notepad", "state": "done"}, {"title": "type", "state": "active"}, "not a task"]
+        said = ["opened Notepad"]
+        errors: list[Any] = [{"message": "nothing"}]
+
+    snapshot = setup.task_state(Report())
+    assert [task["state"] for task in snapshot["tasks"]] == ["done", "active"]
+    assert snapshot["said"] == ["opened Notepad"]
+    assert snapshot["errors"] == ["nothing"]
+
+
+def test_a_report_with_nothing_in_it_is_empty_not_a_crash() -> None:
+    snapshot = setup.task_state(None)
+    assert snapshot == {"tasks": [], "said": [], "errors": []}
+
+
+# ------------------------------------------------------------ the entry point
+
+
+def test_the_first_run_gets_a_longer_life_than_a_plain_run() -> None:
+    from drishti.client import __main__ as entry
+
+    plain = entry.parse([])
+    assert plain.seconds == entry.DEFAULT_SECONDS and plain.seconds_default is True
+    given = entry.parse(["--seconds", "5"])
+    assert given.seconds == 5.0 and given.seconds_default is False
+    assert entry.SETUP_SECONDS > entry.DEFAULT_SECONDS
+
+
+def test_the_page_and_the_client_are_served_from_one_lifetime() -> None:
+    """A stopped page stops listening: the port it had refuses connections afterwards."""
+    page = setup.SetupServer(token="t", probe=no_local, cfg=config_module.Config())
+    url = page.start()
+    assert get(url)[0] == 200
+    page.stop()
+    with pytest.raises(urllib.error.URLError):
+        get(url)

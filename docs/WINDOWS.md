@@ -23,6 +23,19 @@ and runs `drishti doctor` at the end. No Rust toolchain is needed.
 
 The client binary is unsigned, so Windows may show a SmartScreen warning; `install.bat` pins its SHA-256, so only that exact build is kept.
 
+## The first run
+
+The first launch of the installed client opens one page, once. It shows the
+hotkey, says whether a model is reachable and names both free ways when none is,
+offers the phone pairing, and carries a box for a first task, so the first thing
+the product does is something the person asked for. The page is served on this PC
+only, at a random loopback address, and the marker that stops it coming back is
+written when its Done is pressed or when a first task finishes.
+
+It appears in the program a person installed. A source checkout, a test and a
+check are the same command, and none of them opens a browser or writes into a
+profile: `--setup` shows the page from a checkout on purpose.
+
 ## Run
 
 - **run.bat** starts the brain on `ws://127.0.0.1:8765/v1/session` and then the
