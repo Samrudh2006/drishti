@@ -172,8 +172,17 @@ class ClientSink(Executor):
                 # Recorded as a refusal with its reason: the run must not end as done
                 # with the line never sent, and the person must be able to read why.
                 return refused
-            # The client resolves #N in this table and re-reads the element.
-            item["element"] = dict(table=cmd.args["table"], n=cmd.args["el"])
+            # The client resolves #N in this table and re-reads the element. The box
+            # travels with it: a client that can act on a control does it at the centre
+            # of the box the brain just re-read, so the coordinates it clicks are the
+            # ones this line was checked against rather than a second, later reading of
+            # the same tree that could have moved.
+            element = cmd.args.get("element")
+            item["element"] = dict(
+                element if isinstance(element, dict) else {},
+                table=cmd.args["table"],
+                n=cmd.args["el"],
+            )
             if cmd.args.get("ax_only"):
                 # The line took the gate's fast path: no click or keys at the
                 # element's centre if accessibility focus fails.

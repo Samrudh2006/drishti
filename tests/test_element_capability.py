@@ -168,3 +168,87 @@ def test_a_dry_run_still_says_what_it_would_do() -> None:
     outcome = asyncio.run(dispatcher(mode="dry-run").run({"line": "click 640 400"}))
     assert outcome.ok is True, outcome.error
     assert outcome.did == "would run click 640 400"
+
+
+# -- element action: pressing the control the line names -------------------------
+# The client presses the control at the centre of the box the brain re-read, which is
+# the point the line was checked against. What it cannot do here is prove the control
+# acted: that is the brain's change check, and these tests only assert what the client
+# was told to do and what it reported.
+
+
+class Recorder:
+    """An actor that writes down each line it was handed."""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        self.lines.append(str(cmd.get("line")))
+        return {"via": "actor", "did": str(cmd.get("line"))}
+
+
+def control(**over: Any) -> dict[str, Any]:
+    row = {"table": "t1", "n": 3, "role": "button", "title": "Save", "x": 10, "y": 20, "w": 80, "h": 30}
+    row.update(over)
+    return row
+
+
+def test_an_element_press_is_a_click_at_the_centre_of_its_box() -> None:
+    actor = Recorder()
+    d = Dispatcher(actor=actor, mode="drive", beat_ms=0, supports_elements=True)
+    outcome = asyncio.run(d.run({"line": "press #3", "element": control(), "mode": "drive"}))
+    assert outcome.ok is True, outcome.error
+    assert actor.lines == ["click 50 35"], actor.lines
+    assert outcome.did == "pressed #3 'Save' at (50,35)", outcome.did
+
+
+def test_typing_into_an_element_focuses_it_first_and_then_types() -> None:
+    actor = Recorder()
+    d = Dispatcher(actor=actor, mode="drive", beat_ms=0, supports_elements=True)
+    outcome = asyncio.run(d.run({"line": 'type #3 "hello"', "element": control(), "mode": "drive"}))
+    assert outcome.ok is True, outcome.error
+    assert actor.lines == ["click 50 35", 'type "hello"'], actor.lines
+    assert outcome.did.startswith("typed into #3"), outcome.did
+
+
+def test_focusing_an_element_is_the_click_and_nothing_else() -> None:
+    actor = Recorder()
+    d = Dispatcher(actor=actor, mode="drive", beat_ms=0, supports_elements=True)
+    outcome = asyncio.run(d.run({"line": "focus #3", "element": control(), "mode": "drive"}))
+    assert outcome.ok is True, outcome.error
+    assert actor.lines == ["click 50 35"], actor.lines
+
+
+def test_an_element_with_no_box_is_refused_rather_than_guessed_at() -> None:
+    actor = Recorder()
+    d = Dispatcher(actor=actor, mode="drive", beat_ms=0, supports_elements=True)
+    outcome = asyncio.run(
+        d.run({"line": "press #3", "element": control(w=0, h=0), "mode": "drive"})
+    )
+    assert outcome.ok is False, "a control with no box was pressed anyway"
+    assert "without its box" in outcome.error, outcome.error
+    assert actor.lines == [], actor.lines
+
+
+def test_the_centre_is_the_middle_of_the_box_and_nothing_else() -> None:
+    from drishti.client.dispatch import element_centre
+
+    assert element_centre({"x": 10, "y": 20, "w": 80, "h": 30}) == (50, 35)
+    assert element_centre({"x": 0, "y": 0, "w": 1, "h": 1}) == (0, 0)
+    assert element_centre({"x": 10, "y": 20}) is None
+    assert element_centre({"x": 10, "y": 20, "w": 0, "h": 30}) is None
+    assert element_centre({"x": "a", "y": 20, "w": 80, "h": 30}) is None
+
+
+def test_a_client_with_no_actor_advertises_nothing_it_cannot_do() -> None:
+    """The rule is what this client can do here: no actor, no element lane.
+
+    The packaged client builds its dispatcher with `supports_elements=True` on every
+    platform, because the flag is about what the dispatcher would do with a line, not
+    what the box has. The actor is the other half: without one nothing can be pressed,
+    so a client on a machine that cannot drive advertises nothing and the brain keeps
+    teaching coordinates.
+    """
+    said = client(Dispatcher(actor=None, mode="dry-run", supports_elements=True)).capabilities()
+    assert "elements" not in said, said

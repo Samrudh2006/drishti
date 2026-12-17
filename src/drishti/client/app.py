@@ -189,7 +189,16 @@ class Client:
         if dispatcher is None:
             from .dispatch import desktop_actor
 
-            dispatcher = Dispatcher(actor=desktop_actor(sys.platform), mode=mode, beat_ms=drive.BEAT_MS)
+            dispatcher = Dispatcher(
+                actor=desktop_actor(sys.platform),
+                mode=mode,
+                beat_ms=drive.BEAT_MS,
+                # The client carries element lines out itself: it presses the control at
+                # the centre of the box the brain re-read, so the lane the prompt teaches
+                # is one this client can actually run. `capabilities()` still says nothing
+                # when there is no actor to press with.
+                supports_elements=True,
+            )
         self.dispatcher = dispatcher
         # The border that says the agent is driving, and the beat before each action.
         # Both belong to a client that will post input: a dry-run or inspection client

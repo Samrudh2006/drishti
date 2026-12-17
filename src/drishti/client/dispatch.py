@@ -93,6 +93,24 @@ def desktop_actor(platform: str | None = None) -> Any:
         return None
 
 
+def element_centre(element: dict[str, Any]) -> tuple[int, int] | None:
+    """The point a person would press: the centre of the control's box.
+
+    The box is in screen pixels, as the reader listed it. A box with no size is not a
+    control on screen, and half a box is not a place, so both answer None.
+    """
+    numbers: list[int] = []
+    for key in ("x", "y", "w", "h"):
+        value = element.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        numbers.append(int(value))
+    x, y, w, h = numbers
+    if w <= 0 or h <= 0:
+        return None
+    return x + w // 2, y + h // 2
+
+
 class Dispatcher:
     """Reads the brain's lines and hands each to whoever can carry it out."""
 
@@ -195,8 +213,17 @@ class Dispatcher:
                 OFF_TARGET_ELEMENT,
                 f"this client cannot act on element #{element['n']} yet, so {line.text!r} was not run",
             )
+        centre = element_centre(element)
+        if centre is None:
+            # A name without a box is not a control anybody can press. Refused rather
+            # than guessed at: a click in the wrong place is worse than a line that did
+            # not run, and this line would otherwise be counted as carried out.
+            return _refused(
+                OFF_TARGET_ELEMENT,
+                f"element #{element['n']} arrived without its box, so {line.text!r} was not run",
+            )
         await self._beat(line)
-        return await self._run_actor(cmd, line)
+        return await self._act_on(centre, line, element)
 
     async def _input(self, cmd: dict[str, Any], line: Line) -> Outcome:
         if self.actor is None:
@@ -205,6 +232,35 @@ class Dispatcher:
         # that is going to be refused shows nothing, because nothing will happen.
         await self._beat(line)
         return await self._run_actor(cmd, line)
+
+    async def _act_on(self, centre: tuple[int, int], line: Line, element: dict[str, Any]) -> Outcome:
+        """Carry out an element line at the centre of the control it names.
+
+        The control is pressed by its box, not through the accessibility interface: the
+        box travelled with the line, and the brain re-read it from a fresh table
+        immediately before sending. The acknowledgement names the control and the point,
+        because "a click happened" is the same sentence whether it landed on Save or on
+        Close. Whether the control acted is the brain's change check, not this line's.
+        """
+        x, y = centre
+        name = str(element.get("title") or element.get("name") or element.get("role") or "")
+        what = f"#{element['n']} {name!r} at ({x},{y})"
+        click = Line(verb="click", lane="input", text=f"click {x} {y}")
+        pressed = await self._run_actor({"line": click.text}, click)
+        if not pressed.ok:
+            return pressed
+        observed = dict(pressed.observed)
+        observed["did"] = f"pressed {what}" if line.verb == "press #" else f"focused {what}"
+        if line.verb != "type #":
+            return Outcome(True, observed)
+        text = str(line.args.get("text", ""))
+        typed_line = Line(verb="type", lane="input", args={"text": text}, text=f'type "{text}"')
+        typed = await self._run_actor({"line": typed_line.text}, typed_line)
+        if not typed.ok:
+            return typed
+        observed = dict(typed.observed)
+        observed["did"] = f"typed into {what}"
+        return Outcome(True, observed)
 
     async def _run_actor(self, cmd: dict[str, Any], line: Line) -> Outcome:
         assert self.actor is not None

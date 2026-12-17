@@ -153,7 +153,9 @@ def build_dispatcher(mode: str) -> Any:
     """
     from drishti.client.dispatch import Dispatcher, desktop_actor
 
-    return Dispatcher(actor=desktop_actor(), mode=mode)
+    # The client carries element lines out itself: it presses the control at the centre
+    # of the box the brain re-read, so the prompt's preferred lane is one it can run.
+    return Dispatcher(actor=desktop_actor(), mode=mode, supports_elements=True)
 
 
 def _say_through(box: dict[str, Any], text: str) -> tuple[bool, str]:
