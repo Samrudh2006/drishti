@@ -129,7 +129,12 @@ def test_the_entry_point_reports_a_failed_session_instead_of_dying(
     code = entry.main(["--url", "127.0.0.1", "--mode", "drive", "--seconds", "1"])
     assert code == 1
     out = capsys.readouterr().out
-    assert "the session ended early: RuntimeError: 127.0.0.1 isn't a valid URI" in out
+    # What the sentence must say, not the wording it used to have. It pinned
+    # "RuntimeError: " until the class name was deliberately removed from every
+    # sentence a person reads: a stale assertion, the same fault as the bare-run guard.
+    assert "the session ended early" in out, out
+    assert "127.0.0.1 isn't a valid URI" in out, out
+    assert "RuntimeError" not in out and "Traceback" not in out, out
 
 
 def _sent_session_create(monkeypatch: pytest.MonkeyPatch, mode: str, target_app: str = "") -> dict[str, Any]:
