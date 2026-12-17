@@ -1,0 +1,51 @@
+# Dependabot, configured for alerts and not for pull requests.
+#
+# Why this file turns updates off: this repository's Contributors page has to show
+# one name, and every merged Dependabot pull request puts "dependabot[bot]" in that
+# graph as a contributor. `open-pull-requests-limit: 0` is the switch GitHub
+# documents for turning version updates off for an ecosystem, and the entry stays so
+# that the decision is written down where the next person looks, instead of being an
+# absence someone helpfully fills in again.
+#
+# What each part needs, and where it is switched on. Three of the four are settings on
+# the repository's Advanced Security page and cannot be landed by a patch, so they are
+# named here for whoever has to check them:
+#
+#   Dependency graph      Settings, Code security: "Dependency graph" ON. It reads
+#                         pyproject.toml and clients/Cargo.lock directly, so it needs
+#                         no manifest added to the tree. It was off in this repository,
+#                         which is why the Insights Dependency graph page was empty
+#                         while pyproject.toml pinned 49 packages.
+#   Dependabot alerts     Settings, Code security: "Dependabot alerts" ON. It reads the
+#                         graph and reports a vulnerable dependency in the Security
+#                         tab. It commits nothing and appears nowhere.
+#   Security-update PRs   Settings, Code security: "Dependabot security updates" OFF.
+#                         This is the one to watch: while it is on, Dependabot opens a
+#                         pull request of its own the first time an advisory matches,
+#                         and that pull request, once merged, is a bot commit.
+#                         `open-pull-requests-limit` does not cover it; security
+#                         updates have their own fixed limit that cannot be configured.
+#   Version-update PRs    This file, and only this file. Off for every ecosystem below.
+#
+# The three ecosystems are named because a limit of zero only means something per
+# package manager: pip at the root, cargo in clients/ (where Cargo.lock is
+# committed), and github-actions for the six workflows.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "cargo"
+    directory: "/clients"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
