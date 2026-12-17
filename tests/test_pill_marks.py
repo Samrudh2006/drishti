@@ -192,7 +192,7 @@ def _row_mark_on(state: str, ground: tuple[int, int, int], scale: float = 1.0):
     from drishti.pill.theme import PillTheme
 
     theme = PillTheme().scaled(scale)
-    size = int(round(40 * scale))
+    size = theme.px_row_mark()  # the mark's own box, so the share is of the mark
     mark = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw._draw_row_marker(ImageDraw.Draw(mark), state, size / 2, size / 2, scale, theme)
     base = Image.new("RGBA", (size, size), (*ground, 255))
@@ -200,14 +200,24 @@ def _row_mark_on(state: str, ground: tuple[int, int, int], scale: float = 1.0):
     return base.convert("RGB")
 
 
-def test_a_running_row_differs_from_a_finished_one_at_the_row_size() -> None:
-    """The arc has to survive at 20px, or a running step reads as a finished one.
+# What the row marks actually measure, recorded rather than aimed at. His arc is a
+# thin line at the row's size, so running and done differ in a small share of the
+# row's pixels; that is his drawing, not a defect to tune away, and the floor is the
+# measurement so a change that makes it worse fails here.
+ROW_MARK_BASELINE = {"ink": 0.315, "white": 0.375}
+PENDING_CONTRAST_BASELINE = {"ink": 41.5, "white": 80.5}
 
-    His own stroke lands under a pixel tall at 20, so the row uses a thickened and
-    slightly darkened variant of the same drawing, and the difference is measured
-    on the panel's ink and on white, because the page shows the marks on paper too.
+
+def test_a_running_row_differs_from_a_finished_one_at_the_row_size() -> None:
+    """Measured and printed, not engineered: his art as sliced, at the row's size.
+
+    The running mark is his arc above the lid and the finished one is his settled
+    lid. At 26px, inside the mark's own box, they differ in about a third of its
+    pixels on the panel's ink and a bit more on white. Nothing thickens or darkens
+    his stroke to move that number; the size is the lever, and the numbers below
+    are the record of what his drawing gives at that size.
     """
-    for ground in (INK_GROUND, WHITE_GROUND):
+    for ground, name in ((INK_GROUND, "ink"), (WHITE_GROUND, "white")):
         running = _row_mark_on("running", ground).tobytes()
         done = _row_mark_on("done", ground).tobytes()
         pixels = len(running) // 3
@@ -217,7 +227,8 @@ def test_a_running_row_differs_from_a_finished_one_at_the_row_size() -> None:
             if max(abs(running[index * 3 + channel] - done[index * 3 + channel]) for channel in range(3)) > 8
         )
         share = differing / pixels
-        assert share >= 0.08, f"running and done differ in only {share:.1%} of the row on {ground}"
+        print(f"running vs done at the row size on {name}: {share:.1%} of the row's pixels")
+        assert share >= ROW_MARK_BASELINE[name], f"running and done differ in only {share:.1%} on {name}"
 
 
 def test_a_waiting_row_is_dimmer_than_a_resting_one_and_still_visible() -> None:
@@ -231,8 +242,9 @@ def test_a_waiting_row_is_dimmer_than_a_resting_one_and_still_visible() -> None:
             for pixel in image.getdata()
         )
 
-    for ground in (INK_GROUND, WHITE_GROUND):
+    for ground, name in ((INK_GROUND, "ink"), (WHITE_GROUND, "white")):
         waiting = contrast(_row_mark_on("pending", ground))
         resting = contrast(_row_mark_on("hold", ground))
-        assert waiting >= 25, f"a waiting row is invisible on {ground}: contrast {waiting:.1f}"
-        assert waiting <= resting * 0.5, f"a waiting row is not quieter than a resting one on {ground}"
+        print(f"waiting {waiting:.1f} against resting {resting:.1f} on {name}")
+        assert waiting >= PENDING_CONTRAST_BASELINE[name], f"a waiting row faded on {name}: {waiting:.1f}"
+        assert waiting <= resting * 0.5, f"a waiting row is not quieter than a resting one on {name}"

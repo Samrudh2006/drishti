@@ -174,14 +174,13 @@ STATE_MARKS: dict[str, str] = {
     "confirm": "state-confirm.png",
     "say": "state-say.png",
     "plan": "state-plan.png",
-    "plan-row": "state-plan-row.png",
     "stopped": "state-stopped.png",
     "error": "state-error.png",
 }
 # Which of his drawings a step row shows. A step that has not run is his eye at
 # rest, dimmed; one that is running is the arc above the lid; one that finished
 # is the settled lid; one that failed is the red-rust rim.
-STEP_ART: dict[str, str] = {"pending": "hold", "running": "plan-row", "done": "confirm", "failed": "error"}
+STEP_ART: dict[str, str] = {"pending": "hold", "running": "plan", "done": "confirm", "failed": "error"}
 
 
 @lru_cache(maxsize=16)

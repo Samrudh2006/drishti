@@ -66,7 +66,7 @@ class PillTheme:
     now_label_h: int = 16
     now_card_pad: int = 10
     now_head_h: int = 30
-    step_h: int = 24
+    step_h: int = 26
     queue_h: int = 22
     # The mode row's segments: three, one per mode the run can be in.
     modes: tuple[str, ...] = ("dry-run", "background", "drive")
@@ -154,7 +154,7 @@ class PillTheme:
 
     # A step row's icon. The row is 24 px tall, so 18 is as large as the mark can
     # be without one row's icon touching the next.
-    row_mark_size: int = 20
+    row_mark_size: int = 26
     # The camera indicator: on screen exactly while the lens is open.
     camera_size: int = 20
     camera_colour: tuple[int, int, int, int] = MARIGOLD_RGBA
