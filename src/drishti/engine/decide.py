@@ -298,6 +298,18 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
         combo = rest.strip()
         if not combo:
             return None
+        if combo.startswith("#"):
+            # `press #N` presses the element, which is how the grammar documents it
+            # (engine/commands.py reads the same line as el_press, and the prompt
+            # teaches it). Read here as a keystroke it became a literal "#5" key:
+            # the client acknowledged it, the loop counted a verified step, and the
+            # button it named was never pressed.
+            element, tail = _element_id(combo)
+            if element <= 0 or tail:
+                return Refusal(text, "press #N takes no options; use coordinates for right or multiple clicks")
+            if known is not None and element not in known:
+                return Refusal(text, f"element {element} is not in the table this turn was shown")
+            return Decision(verb=verb, element=element, raw=text)
         keys = tuple(part.strip() for part in combo.split("+") if part.strip())
         return Decision(verb=verb, key=combo.lower(), keys=keys, raw=text)
 

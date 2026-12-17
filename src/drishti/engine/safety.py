@@ -472,7 +472,12 @@ class SafetyGate:
         # Remember what this line did to the focus for the next one, then answer this
         # line with what the previous one did.
         typed_before = self.typed_into_focus
-        typed_now = bool(cmd.verb in TEXT_VERBS and not command_element(cmd))
+        # Typing into an element leaves the focus in that element, so a Return that
+        # follows commits known text in a known field. Excluding element types here
+        # refused the submit line of every "type the query, then press return"
+        # request with "the focused element is unknown": the second half of a
+        # compound ask was typed and then never sent.
+        typed_now = bool(cmd.verb in TEXT_VERBS)
         # A press leaves the memory alone, so a line assessed twice (the loop asks
         # again when a score needs a second look) is answered the same way both times.
         if cmd.verb != "press":

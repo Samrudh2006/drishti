@@ -366,6 +366,27 @@ class OurBrain:
             table = inner
         return table
 
+    def _table_id(self) -> str | None:
+        """The client's own id for the table this turn was shown.
+
+        `_rows` unwraps the store and then the table down to its elements, which is
+        what the prompt and the known-check need; the id lives on the table itself,
+        and an element line is only resolvable by the client if it carries that id
+        back. Without it every element line reached the sink as "no element table".
+        """
+        table = self.elements
+        for _ in range(3):
+            if table is None:
+                return None
+            name = getattr(table, "table", None)
+            if isinstance(name, str) and name:
+                return name
+            inner = getattr(table, "latest", None)
+            if inner is None:
+                inner = getattr(table, "elements", None)
+            table = inner
+        return None
+
     def _element_known(self, element: int) -> bool:
         """Is this element number in the table the turn was shown?"""
         table = self._rows()
@@ -463,7 +484,7 @@ class OurBrain:
         """An element line: the client acts on the element itself, not on pixels."""
         if not self._element_known(decision.element):
             return Outcome(False, detail=f"element {decision.element} is not in the table this turn was shown")
-        command = _element_command(decision, self._element_payload(decision.element))
+        command = _element_command(decision, self._element_payload(decision.element), table=self._table_id())
         refused = self._refused(command, self.ring.newest())
         if refused:
             return Outcome(False, detail=refused, safety=True)
@@ -666,8 +687,12 @@ def _ink_command(decision: Decision, shape: str, frame: Any = None) -> Any:
     return Command(verb=shape, args=args, raw=decision.raw)
 
 
-def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
-    """Our element decision as the vendored element command the client expects."""
+def _element_command(decision: Decision, element: dict[str, Any], table: str | None = None) -> Any:
+    """Our element decision as the vendored element command the client expects.
+
+    `table` is the id of the table the turn was shown: the client resolves `#N`
+    in that table, so a command without it cannot be carried out.
+    """
     from drishti.engine.commands import Command
 
     verb = {
@@ -677,7 +702,7 @@ def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
         "focus": "el_focus",
         "point": "el_point",
     }.get(decision.verb, "el_press")
-    args: dict[str, Any] = {"el": decision.element, "element": element, "table": None}
+    args: dict[str, Any] = {"el": decision.element, "element": element, "table": table}
     if decision.verb == "type":
         args["text"] = decision.text
     return Command(verb=verb, args=args, raw=decision.raw)

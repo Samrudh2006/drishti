@@ -4,6 +4,7 @@ import asyncio
 
 from drishti.engine.safety import SafetyGate
 from drishti.engine.commands import parse_line
+from drishti.elements import parse_table
 
 
 class Stub:
@@ -39,6 +40,26 @@ def test_a_return_with_nothing_typed_first_still_asks() -> None:
     result = asyncio.run(built.check(_cmd("press return")))
     assert result.action == "confirm", result
     assert result.reason == "the focused element is unknown", result
+
+
+def test_a_return_after_typing_into_an_element_is_not_refused_for_unknown_focus() -> None:
+    """"type #1 \"query\", press return" is one job: the focus is element #1."""
+    built = _gate()
+    table = parse_table(
+        {
+            "table": "chrome-7",
+            "frame_seq": 7,
+            "frame": [320, 200],
+            "elements": [
+                {"n": 1, "role": "AXComboBox", "title": "Search or ask a question", "x": 10, "y": 10, "w": 200, "h": 24}
+            ],
+        }
+    )
+    typed = parse_line('type #1 "telugu melody songs"', width=320, height=200, elements=table)
+    assert not isinstance(typed, str), typed
+    asyncio.run(built.check(typed))
+    result = asyncio.run(built.check(_cmd("press return")))
+    assert result.reason != "the focused element is unknown", result
 
 
 def test_a_click_in_between_does_not_count_as_typing() -> None:
