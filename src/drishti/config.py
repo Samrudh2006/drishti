@@ -591,6 +591,15 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
         raise ConfigError("data_dir cannot be blank (check DRISHTI_DATA_DIR or the config file)")
     if not cfg.runs_dir.strip():
         raise ConfigError("runs_dir cannot be blank (check --runs-dir, DRISHTI_RUNS_DIR or the config file)")
+    # A relative run-log folder belongs to Drishti's own data folder, not to whatever
+    # directory the program happened to start in. The default used to be the bare
+    # "runs", which meant the current directory: harmless from a terminal, and wrong
+    # for an installed client started from a shortcut, where the working directory is
+    # either Program Files, which it may not write, or somewhere the uninstaller has
+    # never heard of. An absolute path is left exactly as the person gave it.
+    runs_dir = Path(cfg.runs_dir).expanduser()
+    if not runs_dir.is_absolute():
+        cfg.runs_dir = str(Path(cfg.data_dir).expanduser() / runs_dir)
     # A zero-length deque silently drops every frame. A turn needs at least one.
     if not 1 <= cfg.ring_size <= sys.maxsize:
         raise ConfigError(f"ring_size must be between 1 and {sys.maxsize} (check DRISHTI_RING_SIZE or the config file)")
