@@ -107,25 +107,58 @@ Patched upstream files (our changes, not upstream's)
   (session.py appears twice because it carries two independent changes: the
   indicator/queue work and the engine switch.)
 
-  Where the upstream code still is, measured at 8d923bf
-    The list above is what we changed. It is not the whole of what we took: the
-    rename out of the vendored tree moved the upstream brain into src/drishti
-    rather than out of the product, so at 8d923bf the tree carries upstream code
-    in three forms.
+  Ported from the tests: the rewrite, module by module
+    Upstream modules are being replaced by ours one at a time, with the existing
+    tests as the specification and no change in behaviour. Each port is its own
+    commit, and a module whose behaviour no test pinned gets the test that pins it
+    in the same commit, written from what the module did before it was touched.
 
-    * 78 of the 169 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 36 of those at 90 percent or more. Measured as ten-token
+    1. src/drishti/audio/vad.py - the energy gate. Already pinned by
+       tests/test_engine_utterance.py; tests/test_vad_characterization.py was added
+       with the port for the numbers that file leaves open: the room level moving a
+       twentieth of the way per quiet chunk, ninety milliseconds of speech to open,
+       ten chunks of pre-roll, five hundred of silence to close, the steady-noise
+       escape at seven hundred and fifty, the ceiling, and a flush keeping the
+       voiced count.
+    2. src/drishti/capture/gate.py - the capture gate. Already pinned by
+       tests/test_engine_capture.py; tests/test_capture_gate_characterization.py was
+       added with the port for the edges: the 96 by 60 thumbnail, the 1.5 point
+       threshold, the two second heartbeat, a score equal to the threshold counting
+       as a change, and a dropped frame leaving the comparison where it was.
+    3. src/drishti/act/__init__.py - upstream's is an empty file, so there was
+       nothing in it to rewrite. It carries a docstring for the package now.
+    4. src/drishti/update_keys.json - upstream's is a two-field default with no
+       keys in it. It is written in our own layout now; the loader reads the same
+       two fields, so the bytes changed and nothing else did.
+
+  Where the upstream code still is, measured on this tree
+    The list above is what we changed and what we have rewritten. It is not the
+    whole of what we took: the rename out of the vendored tree moved the upstream
+    brain into src/drishti rather than out of the product, so the tree still
+    carries upstream code in three forms.
+
+    * 76 of the 172 Python modules under src/drishti carry upstream code at 50
+      percent or more, and 32 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
-      __init__.py files not counted.
-    * Four files under src/drishti are byte-identical to the pinned commit:
-      audio/vad.py, capture/gate.py, act/__init__.py and update_keys.json.
+      __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
+      capture/gate.py was at 100 and is at 48.
+    * No Python file under src/drishti is byte-identical to the pinned commit. The
+      four that were (audio/vad.py, capture/gate.py, act/__init__.py and
+      update_keys.json) are the first four of the port.
     * All 84 files under clients/ are byte-identical to the pinned commit, and
       protocol/drishti-protocol.v1.json is the pinned protocol document byte for
       byte.
 
-    Those counts are a record of 8d923bf, not a claim about the commit you are
-    reading: they fall as each module is rewritten, and this section is rewritten
-    with them. The file-by-file truth is a tree diff against the pinned commit.
+    Those counts are a record of the tree that ported the first four, not a claim
+    about the commit you are reading: they fall as each module is rewritten, and
+    this section is rewritten with them. The file-by-file truth is a tree diff
+    against the pinned commit, and the number above is produced, not asserted:
+
+      python scripts/engine_containment.py --upstream <checkout of the pinned commit>
+
+    It prints the count at 50 and at 90 percent, the files still byte-identical, and
+    with --list every module with its share, so two runs are comparable and anyone
+    can check the sentence above.
 
   How this list is checked: a tree diff against upstream at the pinned commit. A
   `git log` over the derived tree cannot see a patch that was already in the tree
