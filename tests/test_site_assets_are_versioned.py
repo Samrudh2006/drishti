@@ -100,6 +100,34 @@ def test_stamping_twice_changes_nothing() -> None:
     assert module.stamp_html(html) == html
 
 
+def test_every_page_at_the_top_of_docs_is_stamped() -> None:
+    """A page added later is stamped without editing the tool.
+
+    compare.html was added on 17 Dec and the tool knew only index.html, so its
+    link to the stylesheet was right only until the next edit of site.css: the
+    host would then serve the old stylesheet from its week-long cache and the
+    new page would render with whatever was there when it was written. The tool
+    walks every page at the top of docs/ now, and this is the check that says so.
+    """
+    module = stamper()
+    pages = sorted(DOCS.glob("*.html"))
+    assert "index.html" in {page.name for page in pages}, "the page the tool was written for is missing"
+    assert {page.name for page in module.pages()} == {page.name for page in pages}, (
+        "the tool must walk every page at the top of docs/, not one named file"
+    )
+
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        for match in HTML_REF.finditer(text):
+            raw, stamp = match.group(1), match.group(2)
+            target = DOCS / "assets" / raw.split("assets/", 1)[1]
+            assert target.is_file(), f"{page.name} references a file that is not there: {raw}"
+            assert stamp == digest(target), (
+                f"{page.name}: {raw} is stamped {stamp}, its file hashes to {digest(target)}"
+            )
+        assert module.stamp_html(text) == text, f"a second run would rewrite {page.name}"
+
+
 def test_the_stamp_moves_when_the_bytes_move() -> None:
     """A stamp is the file's hash, so different bytes cannot share one."""
     first = hashlib.sha256(b"one stylesheet").hexdigest()[:8]

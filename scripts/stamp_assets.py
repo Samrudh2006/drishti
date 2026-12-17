@@ -15,7 +15,9 @@ changes when the bytes change and only then, so:
 * the week-long cache stays, and it is now safe, because a new URL is a new
   entry and an unchanged file keeps its entry warm.
 
-Run it after any change to a file under ``docs/assets/``, before committing:
+It walks every page at the top of ``docs/``, not one named file, so a page added
+later is stamped without editing this tool. Run it after any change to a file
+under ``docs/assets/``, before committing:
 
     python scripts/stamp_assets.py          # rewrite the URLs
     python scripts/stamp_assets.py --check  # exit 1 if anything is unstamped
@@ -33,7 +35,7 @@ import sys
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-HTML = DOCS / "index.html"
+HTML = DOCS / "index.html"  # the page this tool was first written for
 CSS = DOCS / "assets" / "site.css"
 
 # `assets/foo.png`, `assets/foo.png?v=abc12345`, `.../assets/foo.png?v=abc12345`
@@ -88,6 +90,16 @@ def stamp_html(text: str) -> str:
     return HTML_REF.sub(one, text)
 
 
+def pages() -> tuple[Path, ...]:
+    """Every page the host serves from the top of docs/.
+
+    The brand sheets under ``_brand/`` are references for a designer rather than
+    pages the host publishes, and they reach the assets through a ``../`` path
+    that this stamp does not read, so they are left alone on purpose.
+    """
+    return tuple(sorted(DOCS.glob("*.html")))
+
+
 def main(argv: list[str]) -> int:
     check = "--check" in argv
 
@@ -100,13 +112,17 @@ def main(argv: list[str]) -> int:
         if not check:
             CSS.write_text(css_after, encoding="utf-8")
 
-    # The page is stamped after the stylesheet is written, because the page's
-    # own link to the stylesheet hashes the stylesheet as it now is. In --check
-    # nothing is written, so the hash it compares against is the one on disk.
-    html_before = HTML.read_text(encoding="utf-8")
-    html_after = stamp_html(html_before)
-    if html_after != html_before:
-        changed.append(HTML.relative_to(DOCS.parent))
+    # Every page is stamped after the stylesheet is written, because a page's own
+    # link to the stylesheet hashes the stylesheet as it now is. In --check nothing
+    # is written, so the hash it compares against is the one on disk.
+    rewritten = []
+    for page in pages():
+        before = page.read_text(encoding="utf-8")
+        after = stamp_html(before)
+        if after == before:
+            continue
+        changed.append(page.relative_to(DOCS.parent))
+        rewritten.append((page, after))
 
     if check:
         if changed:
@@ -116,8 +132,8 @@ def main(argv: list[str]) -> int:
         print("every asset URL carries the hash of the file it points at")
         return 0
 
-    if html_after != html_before:
-        HTML.write_text(html_after, encoding="utf-8")
+    for page, after in rewritten:
+        page.write_text(after, encoding="utf-8")
     print("stamped: " + (", ".join(str(p) for p in changed) if changed else "nothing to change"))
     return 0
 
