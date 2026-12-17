@@ -16,7 +16,7 @@ Status: pre-alpha. The brain runs and is tested; the Windows application has not
 ## Limits
 
 - Windows only. The brain runs on Linux; there is no macOS or Linux application.
-- Telugu speech recognition is not written. English is exact, Hindi is correct, Telugu alone fails on the shipped model.
+- Telugu speech recognition is written but off by default, because it has not been measured on real Telugu audio yet. The shipped model is exact for English, correct for Hindi, and fails on Telugu alone.
 - Native Windows keystrokes, capture and the pill have run on the CI runner only. Nobody has driven them by hand on a real machine yet.
 - Nothing is downloadable yet: the Windows client is being rebuilt in-house. The vendored client in the repository is another project's release, pinned by SHA-256.
 - Windows that publish no accessibility tree and are not browsers fall back to pixel coordinates.

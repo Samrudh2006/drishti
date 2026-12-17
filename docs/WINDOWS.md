@@ -77,8 +77,11 @@ command = ["C:\\tools\\mytts.exe"]
 ```
 
 Measured with `small`: English exact, Hindi correct in Devanagari, Tenglish
-keeps the English words and the intent, Telugu alone fails. Your own models are
-the answer for Telugu; that is what the `command` backend is for.
+keeps the English words and the intent, Telugu alone fails. A recogniser for
+Telugu is written (`src/drishti/voice/`, the Swanada tier, its weights fetched on
+first use) but it is off by default, because it has not been measured on real
+Telugu audio yet: `DRISHTI_STT_CHAIN=1` turns it on. Until it has been measured,
+your own model through the `command` backend is still the route to use.
 
 ## The floating indicator
 
