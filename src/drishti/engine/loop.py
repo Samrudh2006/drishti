@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, Sequence
 
 from .decide import Decision, Refusal
-from .gate import Frame, needs_decision
+from .gate import ChangeCheck, Frame, needs_decision
 
 MAX_STEPS = 40
 MAX_REFUSALS = 3
@@ -141,6 +141,23 @@ def _repeats_a_step_that_worked(run: Run, decision: Any) -> bool:
     if not raw:
         return False
     return any(step.raw == raw and step.counts for step in run.steps[:-1])
+
+
+def _as_change(value: Any) -> ChangeCheck:
+    """A change check's answer, whichever shape the caller hands over.
+
+    The engine's own check answers a ChangeCheck, which carries the reason. A caller
+    that answers a bare True, False or None keeps the meaning it always had: None is
+    "nothing could tell", and it is named as an unreadable screen because a caller
+    that says nothing about the state has told us nothing about the screen either.
+    """
+    if isinstance(value, ChangeCheck):
+        return value
+    if value is None:
+        return ChangeCheck(None, "unreadable", "I could not read the screen, so I did not mark it done")
+    if value:
+        return ChangeCheck(True, "changed", "the screen changed")
+    return ChangeCheck(False, "unchanged", "the screen did not change")
 
 
 def unverified_typing(task: str, steps: list[Step]) -> str | None:
@@ -280,15 +297,21 @@ class EngineLoop:
                         run.detail = "planned and did not act: nothing was sent, so the screen could not change"
                         return run
                     if self.changed is not None:
-                        moved = self.changed()
-                        if moved is None:
-                            # The screen could not be read: no newer frame reached
-                            # the engine, so there is no evidence either way. That is
+                        moved = _as_change(self.changed())
+                        if moved.verdict is None:
+                            # Nothing could tell whether the screen changed, and the
+                            # sentence says which of the situations it was: no frame
+                            # captured after the task arrived within the wait, or one
+                            # that arrived and could not be read. Either way it is
                             # unverified, not a pass.
-                            run.stopped = "done with an unreadable screen"
-                            run.detail = "I could not read the screen, so I did not mark it done"
+                            run.stopped = (
+                                "done with no newer frame"
+                                if moved.state == "no-newer-frame"
+                                else "done with an unreadable screen"
+                            )
+                            run.detail = moved.detail
                             return run
-                        if moved is False:
+                        if moved.verdict is False:
                             if not any(step.counts for step in run.steps):
                                 # Nothing this run sent could have changed the screen:
                                 # a dry run's lines are planned, not posted. The check
@@ -309,7 +332,7 @@ class EngineLoop:
                             run.unverified_dones += 1
                             if run.unverified_dones >= self.max_unverified_dones:
                                 run.stopped = "done with an unchanged screen"
-                                run.detail = "the screen did not change after the last action, so I did not mark it done"
+                                run.detail = f"{moved.detail}, so I did not mark it done"
                                 return run
                             run.said.append(
                                 "Not done: the screen has not changed since your last action. "

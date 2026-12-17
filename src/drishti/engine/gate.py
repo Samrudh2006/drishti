@@ -52,6 +52,23 @@ class Frame:
         return rect if isinstance(rect, list) else None
 
 
+@dataclass
+class ChangeCheck:
+    """What the change check measured, in the words a person is shown.
+
+    `verdict` is the answer the loop acts on: True changed, False did not change,
+    None nothing could be told. `state` says which situation produced it, because
+    those are different facts and the pill used to show one sentence for all of
+    them - "I could not read the screen" - when the usual truth was that no frame
+    captured after the task arrived within the wait. `detail` is the sentence, with
+    the window it waited named.
+    """
+
+    verdict: bool | None
+    state: str
+    detail: str
+
+
 def same_shape(a: Frame, b: Frame) -> bool:
     return (a.width, a.height) == (b.width, b.height)
 

@@ -32,7 +32,7 @@ from drishti.brain.loop import BrainConfig
 from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety
-from .gate import Frame as OurFrame
+from .gate import ChangeCheck, Frame as OurFrame
 from .loop import EngineLoop, Outcome
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
@@ -267,11 +267,12 @@ class OurBrain:
     def _changed_since(self, start: Any) -> Any:
         """Whether the screen changed since the frame this run started from.
 
-        Three answers, and the third is the one that matters: True when a newer
-        frame arrived and something that matters moved, False when a newer frame
-        arrived and nothing did, and None when no newer frame arrived at all - the
-        engine cannot tell, and a done on that evidence is unverified rather than a
-        pass. `needs_decision` is the same change rule the loop uses to decide
+        Three answers, and the third is the one that matters: True when a frame
+        captured after the task's own arrived and something that matters moved, False
+        when such a frame arrived and nothing did, and None when no such frame arrived
+        at all - the engine cannot tell, and a done on that evidence is unverified
+        rather than a pass. The answer is a ChangeCheck, so the reason travels with it
+        and the pill says what was measured instead of diagnosing the screen. `needs_decision` is the same change rule the loop uses to decide
         whether a frame is worth a decision, so the two cannot drift.
         """
         from .gate import needs_decision
@@ -295,26 +296,39 @@ class OurBrain:
         # done nothing on screen supports.
         action_t = getattr(start, "t", None)
 
-        def changed() -> bool | None:
+        def changed() -> ChangeCheck:
             # Every answer is written to the trace with the numbers it was made
-            # from. Without this, a run that ends "done with an unreadable screen"
-            # says only that it could not read the screen, and the next question -
-            # whether no frame arrived or a frame arrived and nothing moved - has to
-            # be guessed at from the outside.
-            def answer(value: bool | None, newest_seq: Any, newer: bool) -> bool | None:
+            # from, and carries which situation produced it. The states are separate
+            # facts - no frame newer than the task's own arrived, a frame arrived and
+            # could not be read, a frame arrived and the screen did not change - and
+            # the sentence the pill shows says which one, with the window it waited.
+            window = f"{timeout:.1f}s"
+
+            def answer(
+                value: bool | None,
+                state: str,
+                detail: str,
+                newest_seq: Any = None,
+                newer: bool = False,
+            ) -> ChangeCheck:
                 _trace(
                     f"change check: start_seq={action_seq!r} newest_seq={newest_seq!r} "
-                    f"newer={newer} moved={value!r}"
+                    f"newer={newer} moved={value!r} state={state} window={window}"
                 )
-                return value
+                return ChangeCheck(value, state, detail)
 
             try:
                 end = time.monotonic() + max(0.0, timeout)
                 saw_newer = False
+                stale: set[Any] = set()
                 while True:
                     raw = self.ring.newest()
                     if raw is None:
-                        return answer(None, None, False)
+                        return answer(
+                            None,
+                            "no-newer-frame",
+                            f"no frame arrived at all within {window}, so nothing on screen could be checked",
+                        )
                     seq = getattr(raw, "seq", None)
                     captured = getattr(raw, "t", None)
                     if (
@@ -333,17 +347,58 @@ class OurBrain:
                         saw_newer = True
                         newest = _our_frame(raw)
                         if newest is None:
-                            return answer(None, seq, newer)
+                            return answer(
+                                None,
+                                "unreadable",
+                                f"a frame captured after this task started arrived within {window} and could not be read",
+                                seq,
+                                newer,
+                            )
                         if needs_decision(newest, start, min_area=self._min_area()):
-                            return answer(True, seq, newer)
+                            return answer(
+                                True,
+                                "changed",
+                                f"a frame captured after this task started arrived within {window} and the screen changed",
+                                seq,
+                                newer,
+                            )
+                    elif seq is not None:
+                        stale.add(seq)
                     if time.monotonic() >= end:
-                        # A newer frame that never changed is a screen that did not
-                        # react; no newer frame at all is a screen we cannot read.
-                        return answer(False if saw_newer else None, getattr(raw, "seq", None), saw_newer)
+                        # A frame captured after the task that never changed is a
+                        # screen that did not react. No such frame at all is a
+                        # different fact, and says so - including when the only
+                        # frames that arrived were captured before the task started.
+                        if saw_newer:
+                            return answer(
+                                False,
+                                "unchanged",
+                                f"a frame captured after this task started arrived within {window} and the screen did not change",
+                                getattr(raw, "seq", None),
+                                True,
+                            )
+                        if stale:
+                            return answer(
+                                None,
+                                "no-newer-frame",
+                                f"{len(stale)} frame(s) captured before this task started arrived within {window} "
+                                "and nothing captured after it did, so nothing on screen could be checked",
+                                getattr(raw, "seq", None),
+                            )
+                        return answer(
+                            None,
+                            "no-newer-frame",
+                            f"no frame was captured after this task started within {window}, so nothing on screen could be checked",
+                            getattr(raw, "seq", None),
+                        )
                     time.sleep(0.05)
             except Exception as exc:
                 _trace(f"change check: could not read the ring ({type(exc).__name__}: {exc})")
-                return None
+                return ChangeCheck(
+                    None,
+                    "unreadable",
+                    f"the change check could not read the ring within {window} ({type(exc).__name__})",
+                )
 
         return changed
 

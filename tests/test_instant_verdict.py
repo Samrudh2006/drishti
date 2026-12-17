@@ -47,8 +47,12 @@ class Store:
 class Brain:
     """The instant lane's brain: raw() runs the batch and keeps the verdict."""
 
-    def __init__(self, verdict: Any) -> None:
+    def __init__(self, verdict: Any, reason: str = "") -> None:
         self.change_verdict = verdict
+        # The sentence the change check measured, when it left one. The real brain
+        # has it; a stub without it would be less capable than the real thing and
+        # would hide a reason the pill is supposed to show.
+        self.change_reason = reason
         self.timings: list[Any] = []
         self.confirmed = ['open "Notepad" (ok)']
         self.cfg = type("Cfg", (), {"guide": False})()
@@ -76,7 +80,7 @@ class Ring:
 class Session(Session):
     """A session with the client, the ring and the store replaced."""
 
-    def __init__(self, verdict: Any) -> None:
+    def __init__(self, verdict: Any, reason: str = "") -> None:
         self.cfg = type("Cfg", (), {"max_seconds": 5, "guide": False})()
         self.ring = Ring()
         self.request_pointer = None
@@ -86,6 +90,7 @@ class Session(Session):
         self.current: Any = None
         self.emitted: list[tuple[str, dict[str, Any]]] = []
         self.verdict = verdict
+        self.reason = reason
 
     async def fresh(self) -> None:
         return None
@@ -94,7 +99,7 @@ class Session(Session):
         return None
 
     def brain(self, **_kwargs: Any) -> Any:
-        return Brain(self.verdict)
+        return Brain(self.verdict, self.reason)
 
     async def publish_tasks(self, *_args: Any, **_kwargs: Any) -> None:
         return None
@@ -109,8 +114,8 @@ class Session(Session):
         return None
 
 
-def run(verdict: Any, *, lines: list[str] | None = None) -> Session:
-    brain_session = Session(verdict)
+def run(verdict: Any, *, lines: list[str] | None = None, reason: str = "") -> Session:
+    brain_session = Session(verdict, reason)
     lines = lines or ['open "Notepad"']
 
     def plan(_intent: Any, *_args: Any) -> list[str]:
@@ -150,3 +155,11 @@ def test_a_say_only_instruction_ends_unverified() -> None:
 def test_the_unverified_note_says_why_in_words_a_person_can_read() -> None:
     notes = " ".join(run(None).tasks.notes)
     assert "unverified" in notes.lower() or "screen" in notes.lower(), notes
+
+
+def test_the_note_shows_the_sentence_the_check_measured() -> None:
+    """The pill gets the measured fact, not a guess about the screen."""
+    measured = "no frame was captured after this task started within 1.5s, so nothing on screen could be checked"
+    notes = " ".join(run(None, reason=measured).tasks.notes)
+    assert measured in notes, notes
+    assert "could not be read" not in notes, notes

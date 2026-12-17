@@ -460,7 +460,10 @@ def test_the_change_check_writes_the_numbers_it_answered_from(capsys) -> None:
 
     changed = brain._changed_since(brain._next_frame())
     capsys.readouterr()
-    assert changed() is None
+    answer = changed()
+    assert answer.verdict is None
+    assert answer.state == "no-newer-frame", answer.state
     traced = capsys.readouterr().out
     assert "change check:" in traced, f"the check said nothing about its own answer: {traced!r}"
     assert "start_seq=1" in traced and "newer=False" in traced and "moved=None" in traced, traced
+    assert "state=no-newer-frame" in traced, traced

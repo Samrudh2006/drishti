@@ -20,7 +20,6 @@ from typing import Any
 from drishti.brain.loop import BrainConfig
 from drishti.clock import SessionClock
 from drishti.engine.adapter import OurBrain, _our_frame
-from drishti.engine.gate import Frame
 from drishti.engine.safety import SafetyGate
 from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
@@ -105,7 +104,7 @@ def test_a_frame_that_arrived_after_the_tasks_frame_is_evidence() -> None:
         f"the change check read the ring {ring.calls - 1} more time(s) after the task's own frame; "
         "that second read moves the boundary past frames that arrived after the task started"
     )
-    assert check() is True, "a frame that arrived after the task's frame was not counted as evidence"
+    assert check().verdict is True, "a frame that arrived after the task's frame was not counted as evidence"
 
 
 def test_a_newer_frame_that_shows_no_change_is_not_a_change() -> None:
@@ -115,7 +114,7 @@ def test_a_newer_frame_that_shows_no_change_is_not_a_change() -> None:
     start = _our_frame(ring.newest())
     assert start is not None
     check = brain._changed_since(start)
-    assert check() is False, "a newer frame with no change in it was not reported as no change"
+    assert check().verdict is False, "a newer frame with no change in it was not reported as no change"
 
 
 def test_no_newer_frame_at_all_is_unreadable_not_a_pass() -> None:
@@ -125,7 +124,7 @@ def test_no_newer_frame_at_all_is_unreadable_not_a_pass() -> None:
     start = _our_frame(ring.newest())
     assert start is not None
     check = brain._changed_since(start)
-    assert check() is None, "a screen with no newer frame was reported as a change"
+    assert check().verdict is None, "a screen with no newer frame was reported as a change"
 
 
 def test_a_stale_frame_delivered_late_is_not_evidence() -> None:
@@ -140,7 +139,7 @@ def test_a_stale_frame_delivered_late_is_not_evidence() -> None:
     start = _our_frame(ring.newest())
     assert start is not None
     check = brain._changed_since(start)
-    assert check() is None, "a frame captured before the task's own frame was counted as its evidence"
+    assert check().verdict is None, "a frame captured before the task's own frame was counted as its evidence"
 
 
 def test_a_frame_captured_after_the_tasks_frame_is_evidence() -> None:
@@ -150,4 +149,4 @@ def test_a_frame_captured_after_the_tasks_frame_is_evidence() -> None:
     start = _our_frame(ring.newest())
     assert start is not None
     check = brain._changed_since(start)
-    assert check() is True, "a frame captured after the task's own frame was not counted as evidence"
+    assert check().verdict is True, "a frame captured after the task's own frame was not counted as evidence"

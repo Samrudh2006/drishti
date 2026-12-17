@@ -1447,7 +1447,11 @@ class Session:
         if verdict is True:
             self.tasks.done(t.id)
         else:
-            why = "the screen did not change" if verdict is False else "the change could not be read"
+            # The sentence the check measured, when it left one: it names which
+            # situation it was and over what window, instead of diagnosing the screen.
+            why = str(getattr(b, "change_reason", "") or "")
+            if not why:
+                why = "the screen did not change" if verdict is False else "the change could not be read"
             self.tasks.note(f"unverified: {why}", t.id)
             self.tasks.unverified(t.id)
             await self.emit("task.unverified", task=t.id, reason=why)
