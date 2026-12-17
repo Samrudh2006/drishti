@@ -68,7 +68,7 @@ jobs:
           $err = "client.err"
           Remove-Item $out, $err -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
-                 -ArgumentList "--self-test", "--url", "ws://127.0.0.1:$port/v1/session" `
+                 -ArgumentList "--self-test", "--mode", "dry-run", "--url", "ws://127.0.0.1:$port/v1/session" `
                  -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
           $finished = $p.WaitForExit(90000)
           if (-not $finished) {
