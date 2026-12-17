@@ -107,8 +107,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-      - name: the ratio document the build ships
-        run: python scripts/engine_ratio.py --write docs/ENGINE-RATIO.md
+      - name: the ratio the build ships, printed rather than committed
+        # A generated document committed to the repo went stale on every code change and
+        # turned ci red until someone regenerated it. The script prints the numbers; the
+        # build keeps printing them, and nothing has to be kept in step.
+        run: python scripts/engine_ratio.py
       - name: build the brain
         run: pyinstaller packaging/drishti.spec
       - name: the frozen build carries the update keys
