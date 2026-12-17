@@ -6,7 +6,7 @@ lines and whole-line comments excluded, from `scripts/engine_ratio.py`; the
 per-package numbers below are raw `wc -l` and include comments, so they read
 slightly higher than the ratio's total.
 
-Ours today: 47,269 lines in `src/drishti` across 218 files. Vendored code the
+Ours today: 48,056 lines in `src/drishti` across 219 files. Vendored code the
 product imports: none - `src/vendored` was replaced module by module and is gone.
 The 13,273 lines of Rust in `clients/` are kept as reference: not built, not
 imported, not shipped.
