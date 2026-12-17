@@ -10,6 +10,8 @@ stopped while the task ran.
 
 from __future__ import annotations
 
+import pytest
+
 from drishti.pill.draw import render
 from drishti.pill.model import PillModel
 from drishti.pill.theme import PillTheme
@@ -35,11 +37,26 @@ def test_the_picture_a_second_later_is_not_the_same_picture() -> None:
     assert first.tobytes() != later.tobytes(), "the clock did not change the panel in a second"
 
 
-def test_a_second_task_starts_its_own_clock() -> None:
+def test_a_second_task_starts_its_own_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The clock restarts, measured on a clock the test owns.
+
+    This read `time.monotonic()` twice in a row and asserted the second reading was
+    greater. On Windows the monotonic clock ticks about every 15.6 ms, so two plans in
+    the same tick produced the same number and the test failed on the runner while
+    passing on Linux - a test of the clock's resolution rather than of the model. The
+    clock is now the test's to move, so the assertion is about what the model does with
+    it: a task that starts thirty seconds after the first has a start time thirty
+    seconds later, not the first task's.
+    """
+    from drishti.pill import model as model_module
+
+    now = [100.0]
+    monkeypatch.setattr(model_module.time, "monotonic", lambda: now[0])
     model = PillModel()
     model.plan(["open Notepad"])
     first = model.task_started
+    assert first == 100.0, first
     model.stopped("stopped")
+    now[0] = 130.0
     model.plan(["type the notes"])
-    assert model.task_started is not None and first is not None
-    assert model.task_started > first, "the second task kept the first task's clock"
+    assert model.task_started == 130.0, "the second task kept the first task's clock"
