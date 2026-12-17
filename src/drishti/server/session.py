@@ -1827,10 +1827,19 @@ class Session:
             frame_seq=getattr(frame, "seq", 0),
             table_id=f"uia-{getattr(frame, 'seq', 0)}",
         )
+        # What the table carries after the frame's bounds and the wire limit have had
+        # their say, said out loud. `the reader found 35` next to a client that counts 0
+        # is the same disagreement as before in a new place: every element can be
+        # dropped here and the read still looks like a success.
+        log(f"elements: the table carries {len(payload.get('elements') or [])} of {len(found)}")
         try:
             self.elements.receive(payload)
-        except ValueError:
+        except ValueError as exc:
+            # A table the brain refuses is not an empty screen, and a silent return made
+            # the two indistinguishable from outside.
+            log(f"elements: the table was refused ({exc})")
             return
+        log(f"elements: the store now holds {self.elements.count}")
 
     def start_capture(self, op: str) -> None:
         """Start this session's capture loop, if this op needs the brain to capture.

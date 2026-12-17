@@ -50,11 +50,19 @@ class Element:
 
 
 class Store:
+    """The element store, keeping the payload it was given and counting like the real
+    one: the brain logs the count after a read, and a fake without it would only prove
+    the fake is smaller than the store."""
+
     def __init__(self) -> None:
         self.payload: dict[str, Any] | None = None
 
     def receive(self, payload: dict[str, Any]) -> None:
         self.payload = payload
+
+    @property
+    def count(self) -> int:
+        return len((self.payload or {}).get("elements") or [])
 
 
 def session_with(client: Any) -> Any:
