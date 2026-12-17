@@ -1,17 +1,22 @@
-"""Live model catalogs (OpenRouter, Vercel AI Gateway) filtered to models that
-can drive Drishti: they take images and call tools.
+"""The model list, kept honest: what a vendor offers that Drishti can actually use.
 
-The catalog request is a plain GET of the public model list: no key, no
-cookie, no prompt, no screen. It goes to the same host as the provider
-(`config.base_url(vendor) + "/models"`), with a client of its own so no
-default header of the model clients can ride along. The result is cached in
-the profile folder (`data_dir/catalog/<vendor>.json`) with its fetch date for
-24 hours; when the network fails, the cache is used whatever its age and its
-date is shown.
+Drishti drives a model by looking at the screen and calling tools, so a model
+without both is not a candidate however good it is elsewhere. Each vendor publishes
+its whole list; this module reads it, keeps the models that can see and act, and
+says which of them have been run against Drishti's own benchmark.
 
-`tested_models.json` (committed next to this file) lists the models that
-passed the Drishti benchmark (item 395); they are marked "tested with
-Drishti".
+Three rules the code keeps, and each one is here for a reason:
+
+* the request is a plain GET of a public list - no key, no cookie, a client of its
+  own so no default header from a model client can ride along - and it never
+  follows a redirect, because a redirect is a different host and the list was
+  never a secret to begin with;
+* the answer is cached for a day under the profile folder, and when the network
+  fails the cache is used whatever its age, with the failure named in `source` so
+  the screen can say the list may be old;
+* a cached row is checked field by field before it is believed, because a row that
+  says "vision": "false" would pass a truthiness test and put a blind model in
+  front of a screen.
 """
 
 from __future__ import annotations
@@ -29,16 +34,28 @@ import httpx
 
 from .config import Config
 
+# The vendors whose model list is public enough to read without a key.
 CATALOG_VENDORS = ("openrouter", "vercel")
+
+# How long a fetched list is trusted before it is fetched again.
 TTL_S = 24 * 3600
 TIMEOUT = httpx.Timeout(15.0)
 USER_AGENT = "drishti-catalog/1"
+
+# The benchmark results, committed next to this module.
 TESTED_FILE = Path(__file__).with_name("tested_models.json")
-MAX_BYTES = 16 * 1024 * 1024  # a model list, not a download
+
+# A model list, not a download. Refused before it is parsed, not after.
+MAX_BYTES = 16 * 1024 * 1024
+
+# How many times the cache rename is retried, and how long between tries: on
+# Windows another refresh can hold the destination open for a few milliseconds.
+_RENAME_DELAYS = (0.001, 0.004, 0.016, 0.032)
+_WINDOWS_BUSY = (5, 32)
 
 
 class CatalogError(RuntimeError):
-    pass
+    """A refusal or a failure, in words a person can read."""
 
 
 @dataclass
@@ -51,6 +68,8 @@ class Model:
     tested: bool = False
 
     def drives_drishti(self) -> bool:
+        """Both halves, always: a model that cannot see cannot check its own work,
+        and a model that cannot call a tool cannot do anything about it."""
         return self.vision and self.tools
 
 
@@ -59,57 +78,72 @@ class Catalog:
     vendor: str
     models: list[Model]
     fetched_at: float  # epoch seconds
-    source: str  # network, cache or stale cache, plus any fetch or write failure
+    source: str  # network, cache, or stale cache plus the failure that sent us there
 
     @property
     def date(self) -> str:
         return datetime.fromtimestamp(self.fetched_at, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     def filtered(self, *, vision: bool = False, tools: bool = False) -> list[Model]:
+        """The models that meet what the caller needs; asking for nothing gives
+        everything, which is what `drishti models` shows."""
         return [m for m in self.models if (m.vision or not vision) and (m.tools or not tools)]
 
 
-# ------------------------------------------------------------------ parsing
-def _openrouter(entry: dict[str, Any]) -> Model | None:
-    arch = entry.get("architecture") or {}
-    inputs = arch.get("input_modalities") or []
-    outputs = arch.get("output_modalities") or ["text"]
+# -- reading one vendor's entry ---------------------------------------------
+
+
+def _read_openrouter(entry: dict[str, Any]) -> Model | None:
+    """OpenRouter: modalities say what it sees, supported_parameters what it can call."""
+    architecture = entry.get("architecture") or {}
+    inputs = architecture.get("input_modalities") or []
+    outputs = architecture.get("output_modalities") or ["text"]
     if "text" not in outputs:
         return None
-    params = entry.get("supported_parameters") or []
+    parameters = entry.get("supported_parameters") or []
     return Model(
         id=str(entry["id"]),
         name=str(entry.get("name") or entry["id"]),
         vision="image" in inputs,
-        tools="tools" in params,
+        tools="tools" in parameters,
         context=int(entry.get("context_length") or 0),
     )
 
 
-def _vercel(entry: dict[str, Any]) -> Model | None:
+def _read_vercel(entry: dict[str, Any]) -> Model | None:
+    """Vercel's gateway: a type, tags and the same two questions."""
     if entry.get("type", "language") != "language":
         return None
     tags = entry.get("tags") or []
-    mods = entry.get("modalities") or {}
-    if "text" not in (mods.get("output") or ["text"]):
+    modalities = entry.get("modalities") or {}
+    if "text" not in (modalities.get("output") or ["text"]):
         return None
     return Model(
         id=str(entry["id"]),
         name=str(entry.get("name") or entry["id"]),
-        vision="vision" in tags or "image" in (mods.get("input") or []),
+        vision="vision" in tags or "image" in (modalities.get("input") or []),
         tools="tool-use" in tags or "tools" in (entry.get("supported_parameters") or []),
         context=int(entry.get("context_window") or 0),
     )
 
 
-PARSERS: dict[str, Callable[[dict[str, Any]], Model | None]] = {"openrouter": _openrouter, "vercel": _vercel}
+# Which reader answers for which vendor.
+PARSERS: dict[str, Callable[[dict[str, Any]], Model | None]] = {
+    "openrouter": _read_openrouter,
+    "vercel": _read_vercel,
+}
 
 
 def parse(vendor: str, body: Any) -> list[Model]:
+    """Every usable model in a vendor's answer, sorted by id.
+
+    One unreadable entry is skipped rather than failing the list: a vendor adding a
+    field shape we do not know should cost one model, not the catalog.
+    """
     data = body.get("data") if isinstance(body, dict) else None
     if not isinstance(data, list):
         raise CatalogError(f"{vendor} catalog: no model list in the answer")
-    out = []
+    models: list[Model] = []
     for entry in data:
         if not isinstance(entry, dict) or not entry.get("id"):
             continue
@@ -118,12 +152,16 @@ def parse(vendor: str, body: Any) -> list[Model]:
         except (TypeError, ValueError):
             continue
         if model:
-            out.append(model)
-    return sorted(out, key=lambda m: m.id)
+            models.append(model)
+    return sorted(models, key=lambda model: model.id)
 
 
-# ------------------------------------------------------------------- tested
+# -- the benchmark list ------------------------------------------------------
+
+
 def tested_ids(vendor: str, path: Path | None = None) -> set[str]:
+    """The ids that passed Drishti's benchmark for `vendor`; an unreadable file
+    means nothing is marked rather than everything."""
     try:
         data = json.loads((path or TESTED_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -133,33 +171,44 @@ def tested_ids(vendor: str, path: Path | None = None) -> set[str]:
     return {i for i in ids if isinstance(i, str)} if isinstance(ids, list) else set()
 
 
-# -------------------------------------------------------------------- fetch
+# -- the request -------------------------------------------------------------
+
+
 def catalog_url(vendor: str, cfg: Config) -> str:
+    """The list's address, next to the provider it belongs to."""
     if vendor not in CATALOG_VENDORS:
         raise CatalogError(f"no public catalog for {vendor!r}; pick one of: {', '.join(CATALOG_VENDORS)}")
     return f"{cfg.base_url(vendor)}/models"
 
 
 def fetch(url: str, transport: httpx.BaseTransport | None = None) -> Any:
-    """GET the public model list. Only user-agent and accept headers are sent:
-    no key, no cookie (a fresh client with no cookie jar shared with anything)."""
-    # trust_env=False: no ~/.netrc credentials and no proxy auth from the environment.
+    """GET the public model list and return the parsed body.
+
+    Only two headers go out: the user agent and an accept. `trust_env=False` keeps
+    ~/.netrc credentials and proxy auth from the environment out of a request that
+    has no business carrying them, and redirects are refused because the next host
+    was never asked for.
+    """
     with httpx.Client(
         timeout=TIMEOUT,
         transport=transport,
         follow_redirects=False,
         trust_env=False,
         headers={"user-agent": USER_AGENT, "accept": "application/json"},
-    ) as c:
-        resp = c.get(url)
-        if resp.status_code >= 400:
-            raise CatalogError(f"HTTP {resp.status_code} from {httpx.URL(url).host}")
-        if len(resp.content) > MAX_BYTES:
-            raise CatalogError(f"catalog from {httpx.URL(url).host} is larger than {MAX_BYTES // 2**20} MB")
+    ) as client:
+        response = client.get(url)
+        host = httpx.URL(url).host
+        if response.status_code >= 400:
+            raise CatalogError(f"HTTP {response.status_code} from {host}")
+        if len(response.content) > MAX_BYTES:
+            raise CatalogError(f"catalog from {host} is larger than {MAX_BYTES // 2**20} MB")
         try:
-            return resp.json()
+            return response.json()
         except ValueError:
-            raise CatalogError(f"catalog from {httpx.URL(url).host} is not JSON") from None
+            raise CatalogError(f"catalog from {host} is not JSON") from None
+
+
+# -- the cache ---------------------------------------------------------------
 
 
 def cache_path(cfg: Config, vendor: str) -> Path:
@@ -167,7 +216,12 @@ def cache_path(cfg: Config, vendor: str) -> Path:
 
 
 def _valid_cached_model(row: Any) -> bool:
-    # A string such as "false" would pass the capability filters by truthiness.
+    """A row is believed only when every field is the type it claims to be.
+
+    The booleans are the point: a JSON string "false" is truthy, so a cache written
+    by an older or a broken version would otherwise hand the engine a model that
+    cannot see the screen. `type(...) is int` is deliberate too: `True` is an int.
+    """
     return (
         isinstance(row, dict)
         and isinstance(row.get("id"), str)
@@ -181,6 +235,7 @@ def _valid_cached_model(row: Any) -> bool:
 
 
 def _read_cache(path: Path) -> tuple[float, list[Model]] | None:
+    """The cached list and when it was fetched, or None when it cannot be trusted."""
     try:
         data = json.loads(path.read_text())
         if not isinstance(data["models"], list) or not all(_valid_cached_model(row) for row in data["models"]):
@@ -192,31 +247,46 @@ def _read_cache(path: Path) -> tuple[float, list[Model]] | None:
 
 
 def _replace_cache(src: str, path: Path) -> None:
-    # On Windows another refresh can briefly hold the destination open.
-    # Retry only the rename, never the download.
-    for delay in (0.001, 0.004, 0.016, 0.032):
+    """Put the finished file in place, retrying only the rename.
+
+    Windows refuses the rename while another refresh holds the destination open;
+    that is worth four quick retries. The download is never retried, because the
+    file is already on disk.
+    """
+    for delay in _RENAME_DELAYS:
         try:
             os.replace(src, path)
             return
         except PermissionError as exc:
-            if getattr(exc, "winerror", None) not in (5, 32):
+            if getattr(exc, "winerror", None) not in _WINDOWS_BUSY:
                 raise
             time.sleep(delay)
     os.replace(src, path)
 
 
 def _write_cache(path: Path, fetched_at: float, models: list[Model]) -> None:
+    """Write the list for the next run. `tested` is left out: it is decided at load
+    from the committed benchmark file, so a stale cache cannot mark a model."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    rows = [{k: v for k, v in asdict(m).items() if k != "tested"} for m in models]
-    # Concurrent refreshes need separate files. Close before replacing on Windows.
-    tmp = tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False)
+    rows = [{k: v for k, v in asdict(model).items() if k != "tested"} for model in models]
+    # Concurrent refreshes need separate files, and Windows wants the file closed
+    # before it is renamed over the old one.
+    handle = tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False)
     try:
-        with tmp:
-            json.dump({"fetched_at": fetched_at, "models": rows}, tmp)
-        _replace_cache(tmp.name, path)
+        with handle:
+            json.dump({"fetched_at": fetched_at, "models": rows}, handle)
+        _replace_cache(handle.name, path)
     except OSError:
-        Path(tmp.name).unlink(missing_ok=True)
+        Path(handle.name).unlink(missing_ok=True)
         raise
+
+
+# -- what the caller asks for ------------------------------------------------
+
+
+def _is_fresh(cached: tuple[float, list[Model]] | None, now: float) -> bool:
+    """A cache is fresh while it is under a day old and not from the future."""
+    return bool(cached) and 0 <= now - cached[0] < TTL_S
 
 
 def load(
@@ -234,7 +304,7 @@ def load(
     path = cache_path(cfg, vendor)
     cached = _read_cache(path)
     t = now()
-    if cached and not refresh and 0 <= t - cached[0] < TTL_S:
+    if _is_fresh(cached, t) and not refresh:
         cat = Catalog(vendor, cached[1], cached[0], "cache")
     else:
         try:
@@ -253,16 +323,16 @@ def load(
             except OSError:
                 cat.source = "network (cache write failed)"
     tested = tested_ids(vendor, tested_path)
-    for m in cat.models:
-        m.tested = m.id in tested
+    for model in cat.models:
+        model.tested = model.id in tested
     return cat
 
 
 def to_json(cat: Catalog, models: list[Model]) -> dict[str, Any]:
-    """Shape the app reads (`drishti models --json`)."""
+    """The shape the app reads from `drishti models --json`."""
     return {
         "vendor": cat.vendor,
         "fetched_at": cat.date,
         "source": cat.source,
-        "models": [asdict(m) for m in models],
+        "models": [asdict(model) for model in models],
     }

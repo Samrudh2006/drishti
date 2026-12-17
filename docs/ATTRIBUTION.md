@@ -139,6 +139,12 @@ Patched upstream files (our changes, not upstream's)
        gateway might echo is scrubbed. The patterns are the behaviour here, so the
        rewrite restructured the module around them and kept them word for word;
        the number below says so rather than pretending otherwise.
+    6. src/drishti/catalog.py - the model list. It had no test of its own: the one
+       place that touched it stubbed `load` to fail. tests/test_catalog_characterization.py
+       was written first, 42 tests against the module as it stood - both vendors'
+       parsing and what each drops, the tested list, the address, the two headers and
+       the refusals the request makes, the cache's field-by-field trust, the day-long
+       freshness rule, the stale fallback and the cache-write failure.
 
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
@@ -147,10 +153,10 @@ Patched upstream files (our changes, not upstream's)
     carries upstream code in three forms.
 
     * 75 of the 172 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 31 of those at 90 percent or more. Measured as ten-token
+      percent or more, and 30 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
