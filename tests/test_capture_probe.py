@@ -28,3 +28,36 @@ def test_probe_grab_fails_loudly_when_no_rung_can_see_a_screen(capsys: pytest.Ca
     assert out.startswith("no usable frame:")
     for rung in ("wgc", "printwindow", "bitblt", "dxgi", "mss"):
         assert f"{rung}:" in out
+
+
+def test_a_grab_can_leave_the_frame_behind(tmp_path, monkeypatch) -> None:
+    """The frame a probe prints numbers for is the frame it can write down.
+
+    On a runner the numbers are a claim and the picture is the evidence, so `--out`
+    has to write the frame the same call just measured - not grab a second one, which
+    could be a different picture.
+    """
+    from PIL import Image
+
+    from drishti import cli as cli_module
+    from drishti.capture import win_capture
+
+    grabbed: list[int] = []
+
+    class OneFrame:
+        current = "printwindow"
+
+        def grab(self, display: object, max_edge: int) -> Image.Image:
+            grabbed.append(1)
+            return Image.new("RGB", (40, 30), (10, 20, 30))
+
+        def describe(self) -> dict[str, object]:
+            return {"current": self.current, "rungs": []}
+
+    monkeypatch.setattr(win_capture, "default_ladder", lambda: OneFrame())
+    out = tmp_path / "frames" / "frame.png"
+    assert cli_module.main(["capture-probe", "--grab", "--out", str(out)]) == 0
+    assert out.is_file(), "the probe printed a frame it did not write"
+    with Image.open(out) as written:
+        assert written.size == (40, 30)
+    assert len(grabbed) == 1, "the probe grabbed a second frame instead of writing the one it measured"

@@ -2095,6 +2095,14 @@ def _cmd_capture_probe(args: argparse.Namespace) -> int:
         print(json.dumps(ladder.describe(), indent=2))
         return 1
     stats = frame_stats(img)
+    if args.out:
+        # The frame is already in hand, so a probe that can print its numbers can
+        # leave the picture behind too - which is what makes a CI artifact evidence
+        # rather than a claim about one.
+        written = Path(args.out).expanduser()
+        written.parent.mkdir(parents=True, exist_ok=True)
+        img.save(written)
+        print(f"frame written: {written} ({written.stat().st_size} bytes)")
     print(
         f"rung={ladder.current} size={img.width}x{img.height} "
         f"mean_luma={stats.mean_luma:.1f} black={stats.black_fraction:.3f}"
@@ -2845,6 +2853,7 @@ def build_parser() -> argparse.ArgumentParser:
     probe = sub.add_parser("capture-probe", help="report the screen capture ladder, optionally grabbing one frame")
     probe.add_argument("--grab", action="store_true")
     probe.add_argument("--max-edge", type=int, default=1280)
+    probe.add_argument("--out", default="", metavar="PATH", help="write the grabbed frame here as a PNG")
     probe.set_defaults(func=_cmd_capture_probe)
 
     return p
