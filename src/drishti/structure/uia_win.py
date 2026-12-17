@@ -13,6 +13,8 @@ vtable index crashes the user's machine, and this is not the place to be clever.
 from __future__ import annotations
 
 import json
+import threading
+import time
 from typing import Any, Iterable
 
 from .elements import Element, Rect, ROLE_ACTIONS, dump
@@ -46,6 +48,15 @@ class UiaUnavailable(RuntimeError):
     """UI Automation cannot be reached on this machine."""
 
 
+class UiaTimeout(RuntimeError):
+    """The window stopped answering inside the budget.
+
+    Raised instead of returning the part of the tree that did arrive: a partial
+    list is still a list of elements, and acting on it would be acting on a
+    window whose shape we only half know.
+    """
+
+
 def role_for(control_type_name: str) -> str:
     """`ButtonControl` -> `button`; anything unknown stays a pane."""
     name = (control_type_name or "").strip()
@@ -55,15 +66,62 @@ def role_for(control_type_name: str) -> str:
     return _ROLE_FIXUPS.get(key, key or "pane")
 
 
-class UiaReader:
-    """One read of the tree, capped in depth and size so it stays fast."""
+CACHED_PROPERTIES = (
+    "CachedName",
+    "CachedControlTypeName",
+    "CachedAutomationId",
+    "CachedIsEnabled",
+    "CachedIsOffscreen",
+    "CachedBoundingRectangle",
+)
 
-    def __init__(self, auto: Any = None, *, max_depth: int = MAX_DEPTH, max_elements: int = MAX_ELEMENTS) -> None:
+
+def _prop(control: Any, live: str, cached: str, default: Any = None, *, use_cache: bool) -> Any:
+    """One property, from the cache when it was read in bulk, else live.
+
+    Reading a property live is a cross-process call per property per element,
+    which is what makes a naive walk slow on a big window; a cache request
+    fetches them for the whole subtree in one go. A control that has no cached
+    property of that name falls back to the live one, so a client that does not
+    support caching still reads.
+    """
+    if use_cache:
+        value = getattr(control, cached, None)
+        if value is not None:
+            return value
+    return getattr(control, live, default)
+
+
+class UiaReader:
+    """One read of the tree, capped in depth and size so it stays fast.
+
+    `cache=True` asks the client for a cache request and reads the whole subtree
+    from it when the client supports one: one bulk fetch instead of a property
+    call per element. `timeout_s` runs the walk on its own thread and gives up on
+    a window that stops answering, which is the other way a read of a real app
+    hangs - a modal dialog, a debugger break, an app mid-crash. Both default to
+    the behaviour this reader had before: live properties, no timeout.
+    """
+
+    def __init__(
+        self,
+        auto: Any = None,
+        *,
+        max_depth: int = MAX_DEPTH,
+        max_elements: int = MAX_ELEMENTS,
+        cache: bool = True,
+        timeout_s: float | None = None,
+    ) -> None:
         self._auto = auto
         self.max_depth = max(1, int(max_depth))
         self.max_elements = max(1, int(max_elements))
         self.skipped = 0
         self.errors = 0
+        self.cache = cache
+        self.timeout_s = timeout_s
+        self.cached_read = False
+        self.timed_out = False
+        self._deadline: float | None = None
 
     # -- the client --------------------------------------------------------
 
@@ -94,18 +152,95 @@ class UiaReader:
     def read(self, root: Any = None) -> list[Element]:
         self.skipped = 0
         self.errors = 0
-        start = root if root is not None else self.window()
+        self.timed_out = False
+        self.cached_read = False
+        if self.timeout_s is None:
+            return self._read(root)
+        return self._read_with_deadline(root)
+
+    def _read(self, root: Any) -> list[Element]:
+        self._deadline = None if self.timeout_s is None else time.monotonic() + self.timeout_s
+        start = self._start(root)
         found: list[Element] = []
         self._walk(start, depth=0, out=found)
         return found
+
+    def _read_with_deadline(self, root: Any) -> list[Element]:
+        """Run the walk on its own thread so a window that stops answering cannot
+        hold the caller. The thread is a daemon: a provider stuck in a call cannot
+        be cancelled from outside, so it is left to die with the process rather
+        than pretending it was stopped."""
+        box: dict[str, Any] = {}
+
+        def work() -> None:
+            try:
+                box["elements"] = self._read(root)
+            except BaseException as exc:  # reported on the calling thread
+                box["error"] = exc
+
+        thread = threading.Thread(target=work, name="uia-read", daemon=True)
+        thread.start()
+        thread.join(self.timeout_s)
+        if thread.is_alive():
+            self.timed_out = True
+            raise UiaTimeout(f"the window did not answer within {self.timeout_s:.2f}s")
+        if "error" in box:
+            error = box["error"]
+            if isinstance(error, BaseException):
+                raise error
+        elements = box.get("elements")
+        return list(elements) if isinstance(elements, list) else []
+
+    def _start(self, root: Any) -> Any:
+        window = self.window() if root is None else root
+        if not self.cache or window is None:
+            return window
+        # Only a window has a handle to build a cache from: a control handed in
+        # from the middle of a tree is read live, which is what its caller wanted.
+        cached = self._cached_root(window)
+        return window if cached is None else cached
+
+    def _cached_root(self, window: Any) -> Any:
+        """The same window, read through one cache request for the whole subtree.
+
+        A cache request is one cross-process fetch instead of a property call per
+        element. It needs the window's handle and a client that supports it; when
+        either is missing the live walk happens as it always did, so this can only
+        make a read cheaper, never break one.
+        """
+        auto = self._auto
+        if auto is None:
+            return None
+        hwnd = getattr(window, "NativeWindowHandle", None)
+        make = getattr(auto, "CreateCacheRequest", None)
+        from_handle = getattr(auto, "ElementFromHandleBuildCache", None)
+        if not hwnd or make is None or from_handle is None:
+            return None
+        try:
+            request = make()
+            for cached in CACHED_PROPERTIES:
+                add = getattr(request, "Add" + cached[len("Cached") :], None)
+                if add is not None:
+                    add()
+            root = from_handle(hwnd, request)
+        except Exception:
+            self.errors += 1
+            return None
+        if root is None:
+            return None
+        self.cached_read = True
+        return root
 
     def _walk(self, control: Any, *, depth: int, out: list[Element]) -> None:
         if len(out) >= self.max_elements or depth > self.max_depth:
             self.skipped += 1
             return
+        if self._deadline is not None and time.monotonic() > self._deadline:
+            self.timed_out = True
+            raise UiaTimeout(f"the walk passed its {self.timeout_s:.2f}s budget at {len(out)} elements")
         try:
             element = self._element(control, depth)
-            children = list(control.GetChildren() or [])
+            children = self._children(control)
         except Exception:
             # One unreadable control must not end the read: Windows throws on
             # elements that vanish mid-walk all the time.
@@ -119,14 +254,24 @@ class UiaReader:
                 return
             self._walk(child, depth=depth + 1, out=out)
 
+    def _children(self, control: Any) -> list[Any]:
+        """Children from the cache when the subtree was read in bulk."""
+        if self.cached_read:
+            cached = getattr(control, "GetCachedChildren", None)
+            if cached is not None:
+                return list(cached() or [])
+        return list(control.GetChildren() or [])
+
     def _element(self, control: Any, depth: int) -> Element | None:
         try:
-            role = role_for(str(control.ControlTypeName))
-            name = str(control.Name or "")
-            eid = str(getattr(control, "AutomationId", "") or "")
-            enabled = bool(getattr(control, "IsEnabled", True))
-            offscreen = bool(getattr(control, "IsOffscreen", False))
-            rect = _rect_of(control)
+            role = role_for(
+                str(_prop(control, "ControlTypeName", "CachedControlTypeName", "", use_cache=self.cached_read) or "")
+            )
+            name = str(_prop(control, "Name", "CachedName", "", use_cache=self.cached_read) or "")
+            eid = str(_prop(control, "AutomationId", "CachedAutomationId", "", use_cache=self.cached_read) or "")
+            enabled = bool(_prop(control, "IsEnabled", "CachedIsEnabled", True, use_cache=self.cached_read))
+            offscreen = bool(_prop(control, "IsOffscreen", "CachedIsOffscreen", False, use_cache=self.cached_read))
+            rect = _rect_of(control, use_cache=self.cached_read)
         except Exception:
             self.errors += 1
             return None
@@ -175,8 +320,8 @@ class UiaReader:
         return {"elements": len(elements), "skipped": self.skipped, "errors": self.errors, "path": path}
 
 
-def _rect_of(control: Any) -> Rect | None:
-    raw = getattr(control, "BoundingRectangle", None)
+def _rect_of(control: Any, *, use_cache: bool = False) -> Rect | None:
+    raw = _prop(control, "BoundingRectangle", "CachedBoundingRectangle", use_cache=use_cache)
     if raw is None:
         return None
     try:
