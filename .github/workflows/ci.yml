@@ -79,14 +79,21 @@ jobs:
       # out of the model's own view of the screen. The cached 3.12.10 on the image
       # has Tk without its icons.tcl, so Tk fails to start; check-latest takes the
       # newest 3.12 build instead of the cached one.
+      # Pinned to an exact patch release on purpose. "3.12" with check-latest let
+      # setup-python resolve to the image's cached 3.12.10, whose Tcl ships without
+      # init.tcl: Tk() still starts, ttk does not, and a Windows-marked overlay test
+      # then skips - which the skip guard correctly turns into a red six steps later.
+      # A pin makes setup-python fetch a real installer instead of the toolcache build.
+      # If you modernise this, run the Tk step below and the overlay test first.
       - uses: actions/setup-python@v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
-          python-version: "3.12"
-          check-latest: true
-      - name: Tk starts (the overlay test needs a real window)
-        run: python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
+          python-version: "3.12.7"
+      - name: Tk starts, and ttk loads (the overlay test needs both)
+        run: |
+          python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
+          python -c "import tkinter, tkinter.ttk; r = tkinter.Tk(); tkinter.ttk.Style(r); r.destroy(); print('tk ok')"
       - name: install
         run: |
           python -m pip install --upgrade pip
