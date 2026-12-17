@@ -13,7 +13,7 @@ The packaged client on a Windows runner. Notepad, opened by name, holds the line
 
 What this run did: `drishti-client.exe` opened a session against Notepad, the brain captured its own desktop, the engine planned three steps and the client carried all three out, the click landed at the point the frame maps to, and the client exited 0. What it is not: a laptop (it is a CI runner desktop, taskbar and `Test Mode` watermark included, and nothing here is cropped out), and a demonstration of the confirmation path, because there is nobody on a runner to answer a confirmation, so that path is not shown.
 
-**Download the preview.** [drishti-client.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe), 17,456,498 bytes. The link starts the download. From a terminal, the same file:
+**Download the preview.** [drishti-client.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe), 17,471,594 bytes. The link starts the download. From a terminal, the same file:
 
 ```
 curl.exe -L -o drishti-client.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe
@@ -21,7 +21,7 @@ curl.exe -L -o drishti-client.exe https://github.com/Samrudh2006/drishti/release
 
 `curl.exe`, not `curl`: PowerShell aliases `curl` to `Invoke-WebRequest`, which does not take those flags. Then check what you downloaded before you run it:
 
-SHA-256 `a00c1ceb9a2b71189d930f2c82151670141c918b300bbd777ace127725ea70b5`
+SHA-256 `5a14ee18684c6a4f3148de0907ec0473e567db446bbe9b68222822d4383dfc72`
 
 It is unsigned, so Windows will warn you the first time you run it. It is a preview build, not a finished release.
 
