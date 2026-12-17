@@ -20,8 +20,9 @@ from drishti.engine.commands import Command, LineParser, Rejected
 
 from .brain_budget import OLLAMA, SMALL
 from .local_llm import LOCAL_VENDORS, handover
-from .provider._http import _events, client
+from .provider._http import _events, _safe_error_text, client
 from .provider.base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .provider.errors import CONFIG, NO_REPLY, SERVER, own_failure, status_failure, transport_failure
 from .provider.openai_compatible import build_payload
 
 Event = Callable[..., None]
@@ -59,6 +60,11 @@ class Exhausted(ProviderError):
 
 class Quota(ProviderError):
     pass
+
+
+def _refused(rung: Rung, kind: str, detail: str) -> ProviderError:
+    """A rung's own failure, named for the rung so the ending can say which model."""
+    return ProviderError(detail, failure=own_failure(kind, detail, provider=rung.vendor, model=rung.model))
 
 
 def duration(value: str) -> float:
@@ -123,20 +129,23 @@ async def transport(
                 async for line in response.aiter_lines():
                     item = json.loads(line)
                     if item.get("error"):
-                        raise ProviderError("Ollama stream error")
+                        raise _refused(rung, SERVER, "Ollama stream error")
                     if text := item.get("message", {}).get("content"):
                         yield text
                     if item.get("done"):
                         return
-                raise ProviderError("Ollama stream ended without done")
-        except httpx.RequestError:
-            raise ProviderError("Ollama unavailable") from None
+                raise _refused(rung, NO_REPLY, "Ollama stream ended without done")
+        except httpx.RequestError as exc:
+            # A server that is not running, or a socket that dropped: the same fact
+            # every other adapter reports, with this rung's own name on it.
+            failure = transport_failure(exc, host=httpx.URL(OLLAMA).host, provider=rung.vendor, model=rung.model)
+            raise ProviderError(failure.detail, failure=failure) from None
         return
     # Deliberately no arbitrary endpoint from repo config in this path.
     if rung.vendor not in {"groq", "openrouter"} or not rung.key:
-        raise ProviderError("cloud rung unconfigured")
+        raise _refused(rung, CONFIG, "cloud rung unconfigured")
     if rung.vendor == "openrouter" and not rung.model.endswith(":free"):
-        raise ProviderError("paid model refused")
+        raise _refused(rung, CONFIG, "paid model refused")
     base = _GROQ if rung.vendor == "groq" else _OPENROUTER
     p = build_payload(rung.model, messages, frames[:1], limit)
     if rung.vendor == "groq":
@@ -163,12 +172,20 @@ async def transport(
                 else 0
             )
             raise Quota(max(tokens, retry, daily, 1.0) if tokens or retry or daily else 60, response.status_code)
-        response.raise_for_status()
+        if response.status_code >= 400:
+            # `raise_for_status()` here used to hand the caller an httpx exception:
+            # a 401 on a free key reached the person as "HTTPStatusError" with no
+            # model named and nothing saying whether a retry could help.
+            host = httpx.URL(base).host
+            body = await response.aread()
+            detail = f"HTTP {response.status_code} from {host}: {_safe_error_text(body)}"
+            failure = status_failure(response.status_code, detail, host=host, provider=rung.vendor, model=rung.model)
+            raise ProviderError(detail, failure=failure)
         async for item in _events(response):
             if isinstance(error := item.get("error"), dict):
                 if error.get("code") in (429, "429", 402, "402"):
                     raise Quota(60)
-                raise ProviderError("stream error")
+                raise _refused(rung, SERVER, "stream error")
             for choice in item.get("choices", []):
                 finish = choice.get("finish_reason") or finish
                 if text := choice.get("delta", {}).get("content"):
