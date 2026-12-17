@@ -4983,7 +4983,9 @@ a.skip {
 .dl__meta { margin: 0; font: 400 13px/1.5 var(--sans, system-ui, sans-serif); color: var(--fg-muted, #3f4048); }
 .dl__or { margin: 26px 0 10px; font: 400 14px/1.5 var(--sans, system-ui, sans-serif); }
 .cmd--dl { display: flex; align-items: flex-start; gap: 10px; }
-.cmd--dl code { overflow-wrap: anywhere; word-break: break-all; }
+.cmd--dl { overflow-x: auto; }
+.cmd--dl code { white-space: pre; overflow-wrap: normal; word-break: normal; }
+.cmd--dl .copy { flex: 0 0 auto; }
 .dl__steps { margin: 22px 0 0; padding-left: 22px; font: 400 15px/1.7 var(--sans, system-ui, sans-serif); }
 .dl__steps li { margin-bottom: 8px; }
 .dl__hash { overflow-wrap: anywhere; word-break: break-all; }
