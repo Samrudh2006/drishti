@@ -35,6 +35,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .mark import MarkState
 from .model import KEY_CAPS, MODES, PillModel, step_time
+from .palette import CREAM, rgba
 from .theme import PillTheme
 
 _FONT_CANDIDATES = (
@@ -376,9 +377,20 @@ def title_width(model: PillModel, theme: PillTheme) -> float:
 
 
 def title_lines(model: PillModel, theme: PillTheme) -> list[str]:
-    """The task's name, wrapped on words to two lines and cut with an ellipsis past that."""
+    """The task's name, wrapped on words to two lines and cut with an ellipsis past that.
+
+    The column is a theme-unit length and the font is a device-pixel size, so the
+    column is scaled before it is measured against: measuring a 36 px font against
+    a 246 unit column wraps the name into half the card and cuts it while the
+    right third of the header sits empty. The unit mistake only shows above 125%,
+    which is why it survived the scale sweep the panel tests already ran.
+    """
     return wrap_text(
-        model.task_line(), theme.size("title"), title_width(model, theme), max_lines=theme.title_lines_max, bold=True
+        model.task_line(),
+        theme.size("title"),
+        title_width(model, theme) * theme.scale,
+        max_lines=theme.title_lines_max,
+        bold=True,
     )
 
 
@@ -413,7 +425,7 @@ def reason_lines(text: str, theme: PillTheme) -> list[str]:
     Three lines is a ceiling, not a cut: the reasons the client sends are one
     sentence, and the row grows with every line it takes.
     """
-    return wrap_text(text, theme.size("note"), reason_width(theme), max_lines=3)
+    return wrap_text(text, theme.size("note"), reason_width(theme) * theme.scale, max_lines=3)
 
 
 def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
@@ -822,6 +834,7 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
     rows = geo["step_rows"]
     assert isinstance(rows, list)
     step_font = font(theme.size("step"))
+    step_bold = font(theme.size("step"), bold=True)
     time_font = font(theme.size("time"))
     marker_x = x0 + pad + theme.px_row_mark() / 2
     text_x = marker_x + theme.px_row_mark() / 2 + 8 * scale
@@ -841,9 +854,26 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
     # limit instead printed "+0 more" under a card that had drawn every row it
     # could.
     shown = model.steps[: len(rows)]
+
+    # The running row wears a band of its own, under everything else on it, so the
+    # step that is happening now is the one the eye lands on before it reads a word.
+    # The band is the only ground the card gives a row: a list where every row has a
+    # tint is a table, and a table is what this state must not look like.
+    for step, row in zip(shown, rows):
+        if step.state != "running":
+            continue
+        band_top = row["y"] * scale + 1 * scale
+        band_bottom = band_top + theme.step_h * scale - 2 * scale
+        draw.rounded_rectangle(
+            (x0 + pad * 0.45, band_top, x1 - pad * 0.45, band_bottom),
+            radius=theme.inner_radius * scale * 0.6,
+            fill=rgba(CREAM, 16),
+        )
+
     for step, row in zip(shown, rows):
         cy = row["y"] * scale + theme.step_h * scale / 2
-        dim = step.state == "pending"
+        running = step.state == "running"
+        row_font = step_bold if running else step_font
         _draw_row_marker(draw, step.state, marker_x, cy, scale, theme)
         # The time column: how long a finished step took, the time left on the one
         # about to act, and nothing on a step that has not run. A step whose effect
@@ -853,11 +883,25 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
         # take. A time is short and keeps the row's old reserve; the word is longer
         # and takes the room it needs rather than running under the row's words.
         reserve = max(52 * scale, draw.textlength(when, font=time_font) + 10 * scale) if when else 52 * scale
+        # A bold row is wider than the regular one, so the cut has to be measured in
+        # the font the row is actually drawn in or a bold row runs under its time.
+        # The row's words carry the state, because his drawing cannot: at 15 px the
+        # arc and the lid are the same few pixels. The step that is running is the
+        # only one in full ink and the only one set bold; a finished step steps back
+        # to the dim ink, and a step nobody has reached is quieter still.
+        if running:
+            words_fill = theme.text
+        elif step.state == "done":
+            words_fill = theme.text_dim
+        elif step.state == "pending":
+            words_fill = theme.step_pending
+        else:
+            words_fill = theme.text
         draw.text(
             (text_x, cy),
-            fit_text(draw, step.text, step_font, time_right - text_x - reserve),
-            font=step_font,
-            fill=theme.text_dim if dim else theme.text,
+            fit_text(draw, step.text, row_font, time_right - text_x - reserve),
+            font=row_font,
+            fill=words_fill,
             anchor="lm",
         )
         if when:

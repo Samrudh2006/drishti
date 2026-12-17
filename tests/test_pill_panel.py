@@ -681,7 +681,7 @@ def test_the_tasks_name_wraps_to_two_lines_and_shows_whole() -> None:
     Two lines is the ceiling: the head grows to hold them and a third line is cut
     rather than grown, so a long instruction cannot push the panel past its height.
     """
-    from drishti.pill.draw import head_height, panel_geometry, title_lines, title_width
+    from drishti.pill.draw import head_height, title_lines, title_width
     from drishti.pill.theme import PillTheme
 
     instruction = "open Notepad, then type the release notes"
@@ -704,6 +704,37 @@ def test_the_tasks_name_wraps_to_two_lines_and_shows_whole() -> None:
         print(f"{scale}: a {len(long_instruction)}-character name: {long_lines}")
         assert len(long_lines) == 2, "a long name grew a third line"
         assert long_lines[-1].endswith("\u2026"), "a name that cannot fit must be cut on its second line"
+
+def test_the_title_column_is_measured_in_the_font_it_is_drawn_in() -> None:
+    """The name gets the column the card actually has, at every scale it is drawn at.
+
+    The column is a theme-unit length and the font is a device-pixel size, so a
+    scale above 125% measured a 26 px font against a 243 unit column and wrapped
+    the name into a third of the card while the rest of the header sat empty. The
+    panel is drawn at 2x for the preview and at 2x on a high-DPI display, which is
+    exactly where the mistake showed, so the sweep starts at 2x.
+    """
+    from drishti.pill.draw import head_height, text_width, title_lines, title_width
+    from drishti.pill.theme import PillTheme
+
+    instruction = "open Notepad, paste the release notes, save the file"
+
+    for scale in (1.0, 1.25, 2.0, 2.666, 3.466):
+        theme = dataclasses.replace(PillTheme().scaled(scale), background_image="")
+        model = PillModel()
+        model.plan(["open Notepad", "type the release notes", "save the file"])
+        model.title = instruction
+
+        lines = title_lines(model, theme)
+        column = title_width(model, theme) * theme.scale
+        widest = max(text_width(line, theme.size("title"), True) for line in lines)
+        print(
+            f"{scale}: column {column / theme.scale:.1f} css, {len(lines)} lines, "
+            f"widest {widest / theme.scale:.1f} css, head {head_height(model, theme):.0f}: {lines}"
+        )
+        assert " ".join(lines) == instruction, f"at {scale} the name was cut: {lines!r}"
+        assert len(lines) == 2, f"at {scale} a 52-character name took {len(lines)} lines"
+        assert widest <= column, f"at {scale} a line is {widest:.1f} wide in a {column:.1f} column"
 
     # The resting panel draws no title, so it cannot move.
     resting = PillModel()
