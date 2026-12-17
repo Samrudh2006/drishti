@@ -1,0 +1,108 @@
+"""The element reader runs when the screen is on the same machine as the brain.
+
+`self.local` is `ws is None`, so it means "the brain has no client attached" - an
+embedded brain. The reader needs a different fact: is the screen it would read on this
+machine? A packaged client that connects to its own brain over loopback is exactly the
+deployment the product ships, and on that path `local` is False, so the reader refused
+with `elements: not read (local=False, platform='windows')` in the client-exe run of
+2026-12-17. The promise that Drishti clicks a control by its name rests on this.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+from drishti.server.session import Session, _is_loopback
+
+
+def ws(host: str) -> Any:
+    return SimpleNamespace(remote_address=(host, 51234))
+
+
+def test_a_client_on_this_machine_is_on_this_machine() -> None:
+    assert _is_loopback(ws("127.0.0.1")) is True
+    assert _is_loopback(ws("::1")) is True
+
+
+def test_a_client_elsewhere_is_not() -> None:
+    assert _is_loopback(ws("10.1.2.3")) is False
+
+
+def test_no_client_means_an_embedded_brain_which_is_local_too() -> None:
+    assert _is_loopback(None) is True
+
+
+class Element:
+    """The smallest thing the reader hands back that the payload builder uses.
+
+    The builder reads role, title and a box as x/y/w/h in screen pixels; a fake with a
+    `rect` tuple would be dropped for having no usable box, and the test would then be
+    measuring its own fake rather than the wiring.
+    """
+
+    role = "button"
+    title = "Save"
+    x = 10
+    y = 10
+    w = 40
+    h = 20
+
+
+class Store:
+    def __init__(self) -> None:
+        self.payload: dict[str, Any] | None = None
+
+    def receive(self, payload: dict[str, Any]) -> None:
+        self.payload = payload
+
+
+def session_with(client: Any) -> Any:
+    s = object.__new__(Session)
+    s.ws = client
+    s.local = client is None
+    s.same_machine = _is_loopback(client)
+    s.platform = "windows"
+    s.displays = {0: SimpleNamespace(display_id=0, width_pt=1000.0, height_pt=800.0, scale=1.0, origin=[0, 0])}
+    s.elements = Store()
+    frame = SimpleNamespace(
+        width=1000,
+        height=800,
+        jpeg=b"",
+        t=1.0,
+        seq=7,
+        display=0,
+        meta={"windows": 1},
+    )
+    s.ring = SimpleNamespace(newest=lambda: frame)
+    return s
+
+
+def test_a_loopback_client_gets_a_real_element_read(monkeypatch: Any) -> None:
+    import drishti.structure.uia_win as uia
+
+    monkeypatch.setattr(uia, "UiaReader", lambda: SimpleNamespace(read=lambda: [Element()]))
+    s = session_with(ws("127.0.0.1"))
+    Session.refresh_elements(s)
+    assert s.elements.payload is not None, "a loopback client on Windows got no element table"
+    assert s.elements.payload["elements"], s.elements.payload
+
+
+def test_a_client_elsewhere_gets_none(monkeypatch: Any) -> None:
+    import drishti.structure.uia_win as uia
+
+    monkeypatch.setattr(uia, "UiaReader", lambda: SimpleNamespace(read=lambda: [Element()]))
+    s = session_with(ws("10.1.2.3"))
+    Session.refresh_elements(s)
+    assert s.elements.payload is None, "a remote client's brain read a screen that is not its own"
+
+
+def test_a_loopback_client_on_a_non_windows_host_still_gets_none(monkeypatch: Any) -> None:
+    """Same machine is necessary, not sufficient: the reader is Windows-only."""
+    import drishti.structure.uia_win as uia
+
+    monkeypatch.setattr(uia, "UiaReader", lambda: SimpleNamespace(read=lambda: [Element()]))
+    s = session_with(ws("127.0.0.1"))
+    s.platform = "linux"
+    Session.refresh_elements(s)
+    assert s.elements.payload is None, "a Linux brain read a Windows tree"

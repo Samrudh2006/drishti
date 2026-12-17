@@ -221,10 +221,32 @@ class _PlanWaiting:
     error: str | None = None
 
 
+def _is_loopback(ws: Any) -> bool:
+    """Is the client that connected on this machine?
+
+    The reader for the accessibility tree needs a different fact from `Session.local`
+    (`ws is None`, meaning an embedded brain with no client). It needs to know whether
+    the screen it would read is on the same machine as the brain - and the deployment
+    the product ships is a packaged client talking to its own brain over loopback, where
+    `local` is False. No client at all is also this machine. An unknown address is not:
+    claiming a screen we cannot see is worse than reading none.
+    """
+    if ws is None:
+        return True
+    peer = getattr(ws, "remote_address", None)
+    if not isinstance(peer, (tuple, list)) or not peer:
+        return False
+    host = str(peer[0])
+    return host in ("127.0.0.1", "::1", "localhost", "0.0.0.0", "::")
+
+
 class Session:
     def __init__(self, cfg: Any, ws: Any = None) -> None:
         self.ws = ws
         self.local = ws is None
+        # For the element reader only: is the screen on this machine? Deliberately not
+        # the same question as `local`, and deliberately not used anywhere else.
+        self.same_machine = _is_loopback(ws)
         self.cfg = cfg
         self.id = "s_" + uuid.uuid4().hex
         self.clock = SessionClock()
@@ -1761,8 +1783,11 @@ class Session:
         # could act reported `elements: 0` and there was no way to tell from outside
         # whether the reader was missing, refused, or simply found nothing: the three
         # cases all returned in silence.
-        if not self.local or self.platform != "windows":
-            log(f"elements: not read (local={self.local}, platform={self.platform!r})")
+        if not self.same_machine or self.platform != "windows":
+            log(
+                f"elements: not read (same_machine={self.same_machine}, "
+                f"platform={self.platform!r})"
+            )
             return
         frame = self.ring.newest()
         if frame is None:
