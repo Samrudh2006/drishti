@@ -6,6 +6,7 @@ Run on an unlocked desktop with no other work open. One case per invocation:
     python scripts/ci/windows_confirmation_session.py late --out late-proof
     python scripts/ci/windows_confirmation_session.py escape --out escape-proof
     python scripts/ci/windows_confirmation_session.py moved --out moved-proof
+    python scripts/ci/windows_confirmation_session.py yes --uia --out uia-proof
 
 Use the physical mouse for Yes or No; injected button input is deliberately refused.
 For late, let the prompt close on its own, then click where Yes was. For moved, wait
@@ -36,12 +37,13 @@ from drishti.server import Hub
 
 SCRATCH = "Xscratch text for confirmation"
 TITLE = "Drishti confirmation scratch pad"
+CHECK_NAME = "Delete scratch item"
 
 
 class ScratchPad:
-    """A real Win32 edit control. Only this disposable text may change."""
+    """Real Win32 controls carrying only disposable text and checkbox state."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, uia: bool = False) -> None:
         dll = ctypes.WinDLL
         self.user = user = dll("user32", use_last_error=True)
         kernel = dll("kernel32", use_last_error=True)
@@ -70,6 +72,15 @@ class ScratchPad:
         )
         if not self.window or not self.edit:
             raise RuntimeError("could not open the scratch edit")
+        self.checkbox = None
+        if uia:
+            # BS_AUTOCHECKBOX toggles itself on a real click; no mocked actor,
+            # model output, or test button callback decides the outcome.
+            self.checkbox = user.CreateWindowExW(
+                0, "BUTTON", CHECK_NAME, 0x50010003, 24, 120, 220, 26, self.window, None, hmodule, None
+            )
+            if not self.checkbox:
+                raise RuntimeError("could not open the scratch checkbox")
         user.SetForegroundWindow(self.window)
         user.SetFocus(self.edit)
         user.SendMessageW(self.edit, 0x00B1, 0, 0)  # EM_SETSEL, put the caret before X
@@ -87,6 +98,18 @@ class ScratchPad:
 
     def move_edit(self) -> None:
         self.user.MoveWindow(self.edit, 38, 46, 565, 66, True)
+
+    def checked(self) -> bool:
+        return bool(self.checkbox and self.user.SendMessageW(self.checkbox, 0x00F0, 0, 0) == 1)
+
+    def action(self) -> str:
+        if not self.checkbox:
+            return "press delete"
+        rect = wintypes.RECT()
+        if not self.user.GetWindowRect(self.checkbox, ctypes.byref(rect)):
+            raise RuntimeError("could not locate the scratch checkbox")
+        x, y = (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
+        return f'click {x} {y} "{CHECK_NAME}"'
 
 
 async def wait_until(predicate: Any, seconds: float) -> Any:
@@ -107,7 +130,7 @@ async def run(args: argparse.Namespace) -> None:
     cfg.risk_threshold = 0.0  # the offline gate always asks for this ordinary live command
     cfg.risk_fast_path = False
     cfg.confirmations = True
-    pad = ScratchPad()
+    pad = ScratchPad(uia=args.uia)
 
     async def pump() -> None:
         while True:
@@ -146,14 +169,19 @@ async def run(args: argparse.Namespace) -> None:
                 original_resolve(key, value)
 
             session.resolve = observe_reply
-            job = asyncio.create_task(session.call("act", lines=["press delete"]))
+            job = asyncio.create_task(session.call("act", lines=[pad.action()]))
             await wait_until(lambda: session.pending_asks() or job.done(), 12)
             if not session.pending_asks():
                 raise RuntimeError(f"no real confirmation reached the wire: {job.result()!r}")
             opened = time.monotonic()
-            print(session.pending_asks(), flush=True)
+            asks = session.pending_asks()
+            if args.uia:
+                binding = session.pending_detail[asks[0]["confirm_id"]]["data"]["binding"]
+                assert binding["point"] is not None and not binding["window"].startswith("win32:"), binding
+                assert binding["role"] == "checkbox" and binding["name"] == CHECK_NAME, binding
+            print(asks, flush=True)
             await asyncio.sleep(0.7)
-            assert not replies and pad.text() == SCRATCH, "answer arrived before the proof capture"
+            assert not replies and pad.text() == SCRATCH and not pad.checked(), "answer arrived before proof capture"
             ImageGrab.grab().save(args.out / "question.png")
             print("Question captured; respond according to this case.", flush=True)
             if args.case == "moved":
@@ -175,7 +203,7 @@ async def run(args: argparse.Namespace) -> None:
                 await asyncio.sleep(5)
             else:
                 await asyncio.sleep(0.3)
-            expected = SCRATCH[1:] if args.case == "yes" else SCRATCH
+            expected = SCRATCH[1:] if args.case == "yes" and not args.uia else SCRATCH
             result = {
                 "case": args.case,
                 "result": outcome,
@@ -184,11 +212,14 @@ async def run(args: argparse.Namespace) -> None:
                 "elapsed_s": round(elapsed, 2),
                 "replies": replies,
                 "posted": session.posted_lines,
+                "uia": args.uia,
+                "checkbox_checked": pad.checked(),
             }
             (args.out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
             ImageGrab.grab().save(args.out / "after.png")
             assert pad.text() == expected, result
             assert bool(session.posted_lines) == (args.case == "yes"), result
+            assert pad.checked() == args.uia, result
             if args.case == "escape":
                 assert not replies and outcome == ["interrupted"], result
             elif args.case == "late":
@@ -206,7 +237,10 @@ def main() -> None:
     parser.add_argument("case", choices=("yes", "no", "late", "escape", "moved"))
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--exe", type=Path)
+    parser.add_argument("--uia", action="store_true", help="force a named UI Automation coordinate target")
     args = parser.parse_args()
+    if args.uia and args.case != "yes":
+        parser.error("the UI Automation fixture is used with the yes case")
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     if sys.platform != "win32":
