@@ -109,6 +109,7 @@ class Bridge:
             "seq": int(seen.get("seq") or 0),
             "tasks": _tasks(seen.get("tasks")),
             "asks": _asks(seen.get("confirms")),
+            "paused": bool(seen.get("paused")),
         }
 
     def screen(self) -> bytes:
@@ -281,12 +282,41 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
                 self._json(HTTPStatus.OK, {"answered": True, "answer": answer})
                 return
             if path == "/api/stop":
+                # Stop is the run in flight. It is not Pause, and it is not Revoke.
                 try:
                     bridge.call("stop")
                 except control.ControlError as exc:
                     self._json(HTTPStatus.OK, {"stopped": False, "error": str(exc)})
                     return
                 self._json(HTTPStatus.OK, {"stopped": True})
+                return
+            if path == "/api/pause":
+                try:
+                    answer = bridge.call("pause", reason="paused from the phone")
+                except control.ControlError as exc:
+                    self._json(HTTPStatus.OK, {"paused": False, "error": str(exc)})
+                    return
+                self._json(HTTPStatus.OK, {"paused": True, "answer": answer})
+                return
+            if path == "/api/resume":
+                try:
+                    answer = bridge.call("resume")
+                except control.ControlError as exc:
+                    self._json(HTTPStatus.OK, {"paused": True, "error": str(exc)})
+                    return
+                self._json(HTTPStatus.OK, {"paused": False, "answer": answer})
+                return
+            if path == "/api/revoke":
+                # Un-pair for real: the brain drops the drive consent, and this
+                # server rotates the cookie, so the phone in your hand stops being
+                # a way in on its very next request.
+                answer, error = None, ""
+                try:
+                    answer = bridge.call("revoke_all")
+                except control.ControlError as exc:
+                    error = str(exc)
+                pairing.revoke()
+                self._json(HTTPStatus.OK, {"revoked": True, "brain": answer, "error": error})
                 return
             self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
 

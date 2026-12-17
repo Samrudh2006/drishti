@@ -78,7 +78,14 @@ PAGE = """<!doctype html>
       <button id="send">Send</button>
     </div>
     <div class="row" style="margin-top:8px">
-      <button id="stop" class="ghost" style="flex:1">Stop</button>
+      <button id="stop" class="ghost" style="flex:1">Stop this run</button>
+      <button id="pause" class="ghost" style="flex:1">Pause</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="revoke" class="ghost" style="flex:1;color:var(--bad);border-color:#4a2a2a">Revoke all phones</button>
+    </div>
+    <div id="pausednote" class="hidden" style="color:var(--warn);font-size:13px;margin-top:8px">
+      Paused at the PC. Nothing new starts until you press Resume.
     </div>
     <div id="senderr" class="hidden"></div>
     <div id="note" class="hidden"></div>
@@ -136,6 +143,10 @@ function paint(state) {
   const asks = state.asks || [];
   $("askcard").classList.toggle("hidden", !asks.length);
   if (asks.length) { $("asktext").textContent = asks[0].summary; $("allow").dataset.id = asks[0].confirm_id; $("deny").dataset.id = asks[0].confirm_id; }
+  const paused = !!state.paused;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  $("pausednote").classList.toggle("hidden", !paused);
+  $("send").disabled = paused;
   const note = state.note || "";
   $("note").textContent = note;
   $("note").classList.toggle("hidden", !note);
@@ -189,6 +200,17 @@ $("send").onclick = send;
 $("screen").onclick = () => $("screen").classList.toggle("full");
 $("say").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
 $("stop").onclick = async () => { try { await api("/api/stop", {}); } catch (e) {} tick(); };
+$("pause").onclick = async () => {
+  const paused = $("pause").textContent === "Resume";
+  try { await api(paused ? "/api/resume" : "/api/pause", {}); }
+  catch (e) { $("senderr").textContent = e.message; $("senderr").classList.remove("hidden"); }
+  tick();
+};
+$("revoke").onclick = async () => {
+  if (!confirm("Revoke every phone? This one stops being a way in, and the PC has to let it in again.")) return;
+  try { await api("/api/revoke", {}); } catch (e) { $("senderr").textContent = e.message; $("senderr").classList.remove("hidden"); }
+  show(false); askForCode(); tick();
+};
 async function answer(approved) {
   const id = $("allow").dataset.id;
   if (!id) return;

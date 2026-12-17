@@ -262,8 +262,13 @@ def _is_loopback(ws: Any) -> bool:
 
 
 class Session:
-    def __init__(self, cfg: Any, ws: Any = None) -> None:
+    def __init__(self, cfg: Any, ws: Any = None, controls: Any = None) -> None:
         self.ws = ws
+        # Pause and Revoke All are standing answers that outlive this session, so
+        # they live in a file rather than in this object.
+        from drishti.controls import ControlFile
+
+        self.controls = controls if controls is not None else ControlFile()
         self.local = ws is None
         # For the element reader only: is the screen on this machine? Deliberately not
         # the same question as `local`, and deliberately not used anywhere else.
@@ -1138,6 +1143,12 @@ class Session:
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
         remember them. Live delegation, MCP clients and model-added tasks are not."""
+        # A pause is a standing answer, and a spoken or typed task is still a
+        # request: the gate is here as well as in `call`, because the voice, the
+        # typed box and a re-activated task all arrive without going through it.
+        why = self.controls.refuse("run_task")
+        if why:
+            raise ValueError(why)
         # A second instruction while one is running is queued behind it, not
         # refused: the user gives several asks in one breath and expects all of
         # them to happen, in order. The queue drain starts it when the running
@@ -1528,6 +1539,9 @@ class Session:
 
     def start_instant(self, text: Any, intent: Any, mode: Any = None, decider: Any = None, user: Any = False) -> Any:
         """Run an instant command as a task of its own (src/drishti/instant.py)."""
+        why = self.controls.refuse("run_task")
+        if why:
+            raise ValueError(why)
         self.mode = mode or self.mode
         t = self.tasks.add(text, activate=True)
         if user:
@@ -1971,6 +1985,12 @@ class Session:
         ).start()
 
     async def call(self, op: Any, **args: Any) -> Any:
+        # A paused PC refuses work wherever the request came from: the pill, the
+        # phone, an MCP client. Read here, so it is read for every request rather
+        # than once at startup, which is what "survives a restart" has to mean.
+        why = self.controls.refuse(str(op))
+        if why:
+            raise ValueError(why)
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         self.start_capture(op)
@@ -1992,6 +2012,7 @@ class Session:
                     mode=self.mode,
                     tasks=await self.call("tasks"),
                     confirms=self.pending_asks(),
+                    paused=self.controls.read().paused,
                 )
             case "confirm":
                 return self.pending_asks()
@@ -2025,6 +2046,29 @@ class Session:
             case "stop":
                 await self.stop()
                 return dict(stopped=True)
+            case "pause":
+                # The standing answer: stop what is running now, and refuse what
+                # comes next, including after a restart.
+                state = self.controls.pause(str(args.get("reason") or ""))
+                await self.stop()
+                await self.label("Paused")
+                return dict(paused=state.paused, reason=state.reason)
+            case "resume":
+                state = self.controls.resume()
+                await self.label("Listening")
+                return dict(paused=state.paused)
+            case "controls":
+                state = self.controls.read()
+                return dict(paused=state.paused, reason=state.reason, generation=state.generation)
+            case "revoke_all":
+                # Every phone out, and the client's drive consent dropped: the next
+                # session has to be approved again at the PC. Stop is not this, and
+                # this is not Stop.
+                state = self.controls.revoke()
+                self.consent = False
+                self.mode = "dry-run"
+                await self.label("Revoked")
+                return dict(revoked=True, generation=state.generation, consent=False, mode=self.mode)
             case "run_task":
                 args.pop("user", None)
                 return await self.start(**args, user=False)  # an MCP client, not the user
