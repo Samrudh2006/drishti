@@ -267,7 +267,7 @@
         <div class="fig__row fig__row--sub"><span class="fig__lab">4,650 passed</span><span class="fig__val">25 skipped</span></div>
         <figcaption id="fig-tests-cap">pytest on Linux at <code>6c76536</code>: 4,650 passed, 25 skipped, 0 failed, 0 errors, with <code>src/vendored</code> absent from the tree, so nothing can import it. Coverage is 81.89% (statement and branch over <code>src/drishti</code>), measured on the same run. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
       </figure>
-      <p class="statrow__note">The Telugu speech model is not written yet, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
+      <p class="statrow__note">The Telugu recogniser is written but has not been measured on real Telugu audio, so it is off by default, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
   </section>
 
@@ -530,11 +530,11 @@
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Telugu speech</dt>
-          <dd>English comes out exact and Hindi comes out correct. Telugu on its own fails on the model we ship. This is a Telugu-first assistant that cannot hear Telugu yet, and the page will not call it finished. It is Telugu first because English already works everywhere and a Telugu sentence does not, and that is the gap worth closing.</dd>
+          <dd>English comes out exact and Hindi comes out correct. Telugu on its own fails on the model we ship. This is a Telugu-first assistant that does not hear Telugu yet, and the page will not call it finished: the recogniser for it is written and sits behind <code>DRISHTI_STT_CHAIN=1</code> until it has been measured on real Telugu audio. It is Telugu first because English already works everywhere and a Telugu sentence does not, and that is the gap worth closing.</dd>
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Offline speech</dt>
-          <dd>Speech runs on your machine once the model is downloaded, but the recogniser that handles Telugu is not written. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
+          <dd>Speech runs on your machine once the model is downloaded, but the recogniser that handles Telugu is off by default until it has been measured on real Telugu audio. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Some windows cannot be read</dt>
