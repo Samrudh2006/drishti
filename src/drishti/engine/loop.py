@@ -177,6 +177,8 @@ class EngineLoop:
         max_refusals: int = MAX_REFUSALS,
         max_unverified_dones: int = 2,
         changed: Callable[[], bool | None] | None = None,
+        verify: Callable[[str], float | None] | None = None,
+        done_threshold: float = 0.5,
     ) -> None:
         self.capture = capture
         self.decide = decide
@@ -188,6 +190,12 @@ class EngineLoop:
         # the caller supplies nothing the check does not run, which is the old
         # behaviour and is why every loop test that predates this still passes.
         self.changed = changed
+        # The done verdict: a probability that the screen supports the claim, or None
+        # when nothing could judge it. None is unverified, never a pass - a missing
+        # verdict is not evidence that the work happened. The threshold is the shipped
+        # loop's own (0.5): below it the done goes back to the model.
+        self.verify = verify
+        self.done_threshold = float(done_threshold)
         self.min_area = min_area
         self.max_steps = max(1, max_steps)
         self.max_refusals = max(1, max_refusals)
@@ -235,6 +243,10 @@ class EngineLoop:
                         return run
                     continue
                 if decision.verb == "done":
+                    # Kept even when the claim is refused: the person is shown
+                    # "Not verified: <what it claimed>", which is only possible if the
+                    # claim is on the run.
+                    run.done_summary = decision.text
                     mismatch = unverified_typing(task, run.steps)
                     if mismatch is not None:
                         # The work is not what was asked for. Refusing the done is
@@ -274,7 +286,7 @@ class EngineLoop:
                             # the engine, so there is no evidence either way. That is
                             # unverified, not a pass.
                             run.stopped = "done with an unreadable screen"
-                            run.detail = "the model said done and nothing could tell whether the screen changed"
+                            run.detail = "I could not read the screen, so I did not mark it done"
                             return run
                         if moved is False:
                             if not any(step.counts for step in run.steps):
@@ -297,12 +309,30 @@ class EngineLoop:
                             run.unverified_dones += 1
                             if run.unverified_dones >= self.max_unverified_dones:
                                 run.stopped = "done with an unchanged screen"
-                                run.detail = (
-                                    "the model said done but nothing on screen changed since its last action"
-                                )
+                                run.detail = "the screen did not change after the last action, so I did not mark it done"
                                 return run
                             run.said.append(
                                 "Not done: the screen has not changed since your last action. "
+                                "Do the work, then say done."
+                            )
+                            continue
+                    if self.verify is not None:
+                        verdict = self.verify(decision.text)
+                        if verdict is None:
+                            # No verdict: nothing could judge the claim. The work may
+                            # have happened, but nothing says so, and "nothing says so"
+                            # is unverified rather than done.
+                            run.stopped = "done with no verdict"
+                            run.detail = "I could not check whether the screen shows it, so I did not mark it done"
+                            return run
+                        if verdict < self.done_threshold:
+                            run.unverified_dones += 1
+                            if run.unverified_dones >= self.max_unverified_dones:
+                                run.stopped = "done below the verifier's threshold"
+                                run.detail = "the screen does not show it yet, so I did not mark it done"
+                                return run
+                            run.said.append(
+                                f"Not done: the screen scored {verdict:.2f}, so the effect is not there yet. "
                                 "Do the work, then say done."
                             )
                             continue

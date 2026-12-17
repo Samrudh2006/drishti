@@ -35,6 +35,10 @@ from .decide import Decision, Refusal, parse, safety
 from .gate import Frame as OurFrame
 from .loop import EngineLoop, Outcome
 
+# The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
+# a decider that does not answer becomes "no verdict", which is unverified.
+VERDICT_TIMEOUT_S = 8.0
+
 # Our stop reason -> the vendored result status, so the two results compare.
 STATUS = {
     "done with nothing sent": "error",
@@ -47,6 +51,13 @@ STATUS = {
     "nothing to do": "stuck",
     "no frame": "error",
     "too many refusals": "stopped",
+    # A done the screen does not support, or one nothing could check. Unverified is
+    # the product's own word for it, and it reads to the person as "Task ended
+    # without verification: <reason>", not as a failure and not as a success.
+    "done with an unchanged screen": "unverified",
+    "done with an unreadable screen": "unverified",
+    "done with no verdict": "unverified",
+    "done below the verifier's threshold": "unverified",
 }
 
 # Our verbs -> the vendored verb for the sink. Element actions are not here on
@@ -198,6 +209,56 @@ class OurBrain:
             return plan_module.steps("\n".join(self._stream(messages)))
         except plan_module.PlanRefused:
             return []
+
+    def _done_verdict(self, task: str) -> Any:
+        """The done verdict: the element table first, a model only if asked.
+
+        The table tier costs nothing and settles the common claims: a control that
+        renamed itself into the other half of a known pair, an element that appeared,
+        the text the person asked for sitting in a field, or a claim with a table that
+        did not change at all. It answers 1.0, 0.0 or None, and None is unverified.
+
+        The model tier is behind its own flag and off: a vision call per task is not
+        affordable on a free tier, where a run gets about two turns a minute, and it
+        is only worth paying for claims the table cannot settle.
+        """
+        before = self._rows()
+        # The field is on both Config and BrainConfig; a test's stub config may not
+        # carry it, and for a stub the model tier being off is the safe answer. The
+        # guard test in test_done_needs_a_change still holds this to a field that
+        # exists on the dataclass, which it does.
+        model_tier = bool(getattr(self.config, "done_model_verdict", False))
+        decider = getattr(self, "decider", None)
+
+        def verdict(summary: str) -> float | None:
+            decided = deterministic_verdict(before, self._rows(), task, summary)
+            if decided is not None:
+                return 1.0 if decided else 0.0
+            if not model_tier or decider is None:
+                return None
+            said = {"summary": summary}
+
+            async def ask() -> float | None:
+                from drishti.decide import base as dq
+
+                answers = await asyncio.wait_for(
+                    decider.decide(
+                        [dq.step_done()],
+                        text=f"Task: {task}\nExpected effect: {said['summary']}",
+                        images=[],
+                    ),
+                    VERDICT_TIMEOUT_S,
+                )
+                if not answers or getattr(answers[0], "probability", None) is None:
+                    return None
+                return float(answers[0].probability)
+
+            try:
+                return _run(ask())
+            except Exception:
+                return None
+
+        return verdict
 
     def _changed_since(self, start: Any) -> Any:
         """Whether the screen changed since the frame this run started from.
@@ -613,6 +674,12 @@ class OurBrain:
             min_area=self._min_area(),
             max_steps=int(getattr(self.config, "max_turns", 6) or 6),
             changed=self._changed_since(frame) if live else None,
+            # The table tier needs a table: with none, the frame check is the
+            # evidence and the verdict is not installed at all, rather than installed
+            # and always answering None, which would make every table-less client
+            # unable to finish anything.
+            verify=self._done_verdict(task) if (live and self._rows()) else None,
+            done_threshold=float(getattr(self.config, "done_threshold", 0.5) or 0.5),
         )
         # The engine loop is synchronous and the session's loop must keep
         # reading the client while it runs: a line is only posted once the
@@ -652,11 +719,17 @@ class OurBrain:
             status = "unverified"
         if run.stopped.startswith("interrupted"):
             status = "stopped"
+        # An unverified run keeps the claim as its summary and says in plain words why
+        # it was not marked done: the client shows that sentence and the History note
+        # keeps it as "Not verified: <claim>". A refusal nobody is shown is the same
+        # silent drop as a drawing line that vanishes.
+        error = run.detail if status == "unverified" else None
         return Result(
             status=status,
             summary=run.done_summary,
             turns=len({step.index for step in run.steps}) or 0,
             commands=len(run.steps),
+            error=error,
         )
 
 
@@ -889,3 +962,108 @@ def _command_for(decision: Decision, verb: str, frame: Any = None) -> Any:
     elif verb == "wait":
         args = {"ms": decision.ms}
     return Command(verb=verb, args=args, raw=decision.raw)
+
+
+# -- the deterministic done verdict -----------------------------------------
+#
+# Most claims a task makes can be checked without asking a model anything: the client
+# already sends the element table with every frame, and the table holds the controls'
+# names and the fields' values. It fails closed: a table that cannot be compared gives
+# None, and None is unverified, never a quiet False, because False is a refusal and a
+# refusal must not be invented out of missing evidence.
+
+# A state change a person can see: the same control, same role, renamed from one side
+# of a known pair to the other. Anything else is not evidence.
+STATE_PAIRS = (
+    ("play", "pause"),
+    ("mute", "unmute"),
+    ("start", "stop"),
+    ("show", "hide"),
+    ("expand", "collapse"),
+    ("enable", "disable"),
+    ("on", "off"),
+)
+
+
+def _table_rows(table: Any) -> dict[int, tuple[str, str]]:
+    """Element number -> (role, name), lowercased, for the table we can read."""
+    if table is None:
+        return {}
+    items = getattr(table, "elements", table)
+    if not isinstance(items, Mapping):
+        return {}
+    out: dict[int, tuple[str, str]] = {}
+    for number, element in items.items():
+        if not isinstance(element, Mapping):
+            continue
+        role = str(element.get("role") or "").strip().lower()
+        name = ""
+        for key in ("title", "label", "placeholder", "value", "name"):
+            value = element.get(key)
+            if isinstance(value, str) and value.strip():
+                name = value.strip().lower()
+                break
+        if name or role:
+            out[int(number)] = (role, name)
+    return out
+
+
+def _state_word(name: str) -> str:
+    """The first known state word in a control's name, or "" when it has none."""
+    words = "".join(ch if ch.isalnum() or ch.isspace() else " " for ch in name.lower()).split()
+    for word in words:
+        for pair in STATE_PAIRS:
+            if word in pair:
+                return word
+    return ""
+
+
+def _table_values(table: Any) -> list[str]:
+    if table is None:
+        return []
+    items = getattr(table, "elements", table)
+    if not isinstance(items, Mapping):
+        return []
+    return [
+        str(element.get("value")).strip().lower()
+        for element in items.values()
+        if isinstance(element, Mapping) and isinstance(element.get("value"), str) and element.get("value").strip()
+    ]
+
+
+def deterministic_verdict(before: Any, after: Any, task: str, summary: str) -> bool | None:
+    """Whether the screen supports the claim, without asking a model. None: cannot tell."""
+    first, second = _table_rows(before), _table_rows(after)
+    if not first or not second:
+        return None
+    # An appearance is a number that was not in the table before; a rename at the
+    # same number is not an appearance, whatever the name.
+    appeared = {second[number] for number in second if number not in first}
+    vanished = {first[number] for number in first if number not in second}
+    for number, (role, name) in first.items():
+        if number not in second:
+            continue
+        new_role, new_name = second[number]
+        if role != new_role or new_name == name:
+            continue
+        old_word, new_word = _state_word(name), _state_word(new_name)
+        if old_word and new_word and old_word != new_word:
+            for left, right in STATE_PAIRS:
+                if {old_word, new_word} == {left, right}:
+                    return True
+    if appeared:
+        return True
+    if vanished or set(first) != set(second):
+        return None
+    if any(first[number] != second[number] for number in first):
+        return None
+    from .textcheck import requested_text
+
+    wanted = requested_text(task)
+    if wanted:
+        needle = wanted.strip().lower()
+        if any(needle in value for value in _table_values(after)):
+            return True
+    if summary and any(word in summary.lower() for word in ("opened", "saved", "played", "paused", "typed")):
+        return False
+    return None

@@ -112,6 +112,13 @@ class BrainConfig:
     direct_tools: bool = True
     artifact_dir: str = ""
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
+    # The model tier of our engine's done verdict. Off: a vision call per task is not
+    # affordable on a free tier, where a run gets about two turns a minute, so the
+    # element table answers first and the model is only asked when a table cannot
+    # settle the claim. A missing field here would have been read off this object as
+    # a silent default, which is what the guard test in test_done_needs_a_change
+    # exists to stop.
+    done_model_verdict: bool = False
     # After a turn that acted but did not say done, ask step_done about the
     # whole task while the next planner turn starts; at or above this the task
     # ends verified and that turn's commands never run. None disables it.

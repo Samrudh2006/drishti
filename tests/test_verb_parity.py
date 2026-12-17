@@ -255,3 +255,124 @@ def test_a_bare_answer_is_refused_here_and_prose_upstream() -> None:
 
     assert parse_line("answer", width=W, height=H, elements=TABLE) is None
     assert isinstance(parse("answer", elements=ELS), Refusal)
+
+
+# -- the done verdict, re-cut on this tree -----------------------------------
+
+
+def test_a_claim_the_table_does_not_support_is_refused_end_to_end() -> None:
+    """The wiring test: the tier must be reachable from a real run, not just importable.
+
+    A model that presses Save to playlist and then claims the dialog opened, with the
+    element table unchanged, must not come back done. This fails on a tree where the
+    verdict is only a function and nothing calls it.
+    """
+    import asyncio
+
+    from drishti.clock import SessionClock
+    from drishti.elements import parse_table
+    from drishti.engine.adapter import OurBrain
+    from drishti.engine.safety import SafetyGate
+    from drishti.engine.tasks import TaskStore
+    from drishti.killswitch import KillSwitch
+
+    from tests.test_engine_vendored_parity import BrainConfig, Provider, Sink
+
+    class Advancing:
+        """A ring whose newest frame really is new, and really says it changed.
+
+        The parity double hands back one frame forever, so the change check answers
+        "unreadable" and the run would fail before the verdict was asked. This test is
+        about the verdict, so the screen has to be readable and moving.
+        """
+
+        def __init__(self) -> None:
+            self.seq = 0
+
+        def newest(self):  # noqa: ANN201
+            from drishti.engine.types import Frame as VendoredFrame
+
+            self.seq += 1
+            return VendoredFrame(
+                jpeg=b"", width=320, height=200, t=float(self.seq), seq=self.seq, changed=True,
+                meta={"windows": 1, "changed_rect": [0, 0, 320, 200]},
+            )
+
+        def latest(self, n: int = 1):  # noqa: ANN201
+            return [self.newest()]
+
+        async def wait_first(self, timeout: float = 5.0):  # noqa: ANN201
+            return self.newest()
+
+    table = parse_table(
+        {
+            "table": "chrome-7",
+            "frame_seq": 7,
+            "frame": [320, 200],
+            "elements": [
+                {"n": 1, "role": "AXButton", "title": "Play (k)", "x": 10, "y": 10, "w": 40, "h": 20},
+                {"n": 5, "role": "AXButton", "title": "Save to playlist", "x": 10, "y": 60, "w": 80, "h": 24},
+            ],
+        }
+    )
+    brain = OurBrain(
+        provider=Provider([["press #5", 'done "Opened the Save to playlist dialog."']]),
+        decider=None,
+        ring=Advancing(),
+        executor=Sink(),
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        printer=lambda message: None,
+    )
+    brain.elements = table
+    result = asyncio.run(brain.run("save this song to a playlist"))
+    assert result.status != "done", f"an unsupported claim was accepted: {result}"
+    assert result.status == "unverified", result
+    # The refusal has to be visible where a person reads it, not only in the loop's
+    # trace: this is the sentence the client shows and the History note keeps.
+    from drishti.server.session import failure_message, failure_note
+
+    shown = failure_message(result)
+    assert "without verification" in shown, shown
+    assert "did not mark it done" in shown, shown
+    assert failure_note(result, shown).startswith("Not verified:"), failure_note(result, shown)
+
+
+def _vt(rows: list[tuple[int, str, str | None]]) -> object:
+    from drishti.elements import parse_table
+
+    elements = []
+    for number, name, value in rows:
+        element = {"n": number, "role": "AXButton", "title": name, "x": 10, "y": 10, "w": 40, "h": 20}
+        if value is not None:
+            element["value"] = value
+        elements.append(element)
+    return parse_table({"table": "t1", "frame_seq": 1, "frame": [320, 200], "elements": elements})
+
+
+def test_the_table_tier_answers_the_four_common_claims() -> None:
+    from drishti.engine.adapter import deterministic_verdict
+
+    assert deterministic_verdict(_vt([(1, "Play (k)", None)]), _vt([(1, "Pause keyboard shortcut k", None)]),
+                                 "play the song", "Started playing.") is True
+    assert deterministic_verdict(_vt([(1, "Save to playlist", None)]),
+                                 _vt([(1, "Save to playlist", None), (2, "New playlist", None)]),
+                                 "save this song", "Opened the dialog.") is True
+    assert deterministic_verdict(_vt([(1, "Search", "")]), _vt([(1, "Search", "telugu melody songs")]),
+                                 'search for "telugu melody songs"', "Searched.") is True
+    same = [(1, "Save to playlist", None), (2, "Play (k)", None)]
+    assert deterministic_verdict(_vt(same), _vt(same), "save this song",
+                                 "Opened the Save to playlist dialog.") is False
+
+
+def test_the_table_tier_answers_none_when_it_cannot_tell() -> None:
+    from drishti.engine.adapter import deterministic_verdict
+
+    assert deterministic_verdict(None, None, "do it", "done") is None
+    assert deterministic_verdict(_vt([(1, "Play (k)", None)]), _vt([(1, "Subscribe", None)]), "play it",
+                                 "Played.") is None
+    assert deterministic_verdict(_vt([(1, "Save to playlist", None), (2, "New playlist", None)]),
+                                 _vt([(1, "Save to playlist", None)]), "save it", "Saved it.") is None

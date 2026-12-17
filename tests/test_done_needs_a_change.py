@@ -68,7 +68,7 @@ def test_a_done_with_no_change_on_screen_is_refused() -> None:
     run = engine.run("open it")
     assert not run.finished, "a done with an unchanged screen was accepted"
     assert run.stopped == "done with an unchanged screen"
-    assert "nothing on screen changed" in run.detail
+    assert "did not change" in run.detail
     assert any("screen has not changed" in line for line in run.said), "the refusal was not fed back to the model"
 
 
@@ -385,3 +385,46 @@ def test_no_read_falls_back_past_a_field_the_object_does_not_have() -> None:
     )
     stale = set(KNOWN_SILENT_READS) - found
     assert not stale, f"these reads are gone from the source, so drop them from the list: {sorted(stale)}"
+
+
+def test_every_brain_config_site_passes_the_verdict_switch() -> None:
+    """A field on the object the loop reads and not on the object the caller builds.
+
+    That is exactly how the frame check was off in every live session while the config
+    said it was on, and how the model tier's field first landed: the loop could read it
+    and no caller could set it. So: wherever a BrainConfig is built with the done
+    switch, it must carry the verdict switch too, and a missing passthrough fails here
+    instead of defaulting quietly at runtime.
+    """
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "drishti"
+    sites: list[tuple[str, set[str]]] = []
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", "") or getattr(node.func, "attr", "")
+            if name != "BrainConfig":
+                continue
+            keywords = {keyword.arg for keyword in node.keywords if keyword.arg}
+            sites.append((path.relative_to(root).as_posix(), keywords))
+    assert sites, "no BrainConfig construction found: this test would pass for nothing"
+    missing = [
+        (where, sorted(keywords))
+        for where, keywords in sites
+        if "done_needs_change" in keywords and "done_model_verdict" not in keywords
+    ]
+    assert not missing, f"a BrainConfig site does not carry the verdict switch: {missing}"
+
+
+def test_the_config_a_caller_builds_carries_the_verdict_switch() -> None:
+    from drishti.config import Config
+    from drishti.brain.loop import BrainConfig
+
+    config = Config()
+    assert hasattr(config, "done_model_verdict"), "Config has no verdict switch to set"
+    assert config.done_model_verdict is False, "the model tier is on: it is not affordable"
+    assert hasattr(BrainConfig(), "done_model_verdict")

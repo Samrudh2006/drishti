@@ -53,7 +53,13 @@ def test_a_dry_run_line_never_reads_as_a_finished_task() -> None:
     result = asyncio.run(brain(["click 10 20", 'done "clicked it"'], sink).run("click the button"))
     assert sink.seen == ["click 10 20"], "the line was still sent"
     assert result.status != "done", f"a planned line made the task read as done: {result}"
-    assert result.summary != "clicked it"
+    # The claim is kept, marked as unverified: that is how the History note reads
+    # "Not verified: <claim>" and how the person sees it was not marked done. It is
+    # never the summary of a finished task.
+    assert result.status == "unverified", result
+    from drishti.server.session import failure_note
+
+    assert failure_note(result, "") == "Not verified: clicked it", failure_note(result, "")
 
 
 def test_a_planned_step_is_not_counted_and_says_so() -> None:

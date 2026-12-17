@@ -245,6 +245,12 @@ class Config:
     # Off is still available for a run that wants the old behaviour, and saying so
     # out loud is the difference between a setting and an accident.
     done_needs_change: bool = True
+    # The model tier of the done verdict: when the element table cannot settle a
+    # claim, ask the decider whether the screen shows it. Off, because a vision call
+    # per task is not affordable on a free tier where a run gets about two turns a
+    # minute. Off means the table tier answers and an unanswerable claim is
+    # unverified, never a pass.
+    done_model_verdict: bool = False
     # The artifact lane: write the file the instruction asks for instead of driving
     # the screen to make it. It was read by the engine as a setting that existed
     # nowhere, so turning it off was impossible; DRISHTI_DIRECT_TOOLS sets it.

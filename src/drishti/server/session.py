@@ -955,6 +955,7 @@ class Session:
                 # reads, so the frame-change check was off in every live session
                 # while the config said it was on.
                 done_needs_change=cfg.done_needs_change,
+                done_model_verdict=cfg.done_model_verdict,
                 direct_tools=cfg.direct_tools,
                 artifact_dir=cfg.artifact_dir,
                 guide=guide,
