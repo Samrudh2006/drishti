@@ -26,7 +26,12 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """The product's arguments, and nothing an installer would have to explain."""
     parser = argparse.ArgumentParser(prog="drishti-client", description="the Drishti client")
     parser.add_argument("--url", default=DEFAULT_URL, help="the brain to talk to")
-    parser.add_argument("--mode", default="dry-run", choices=("dry-run", "background", "drive", "guide"))
+    # A plain run does the real thing. The default was dry-run, so a person who
+    # downloaded the zip, unzipped it and ran the exe got a program that planned every
+    # instruction, sent nothing, and said nothing about pretending - the same shape as
+    # a stop reason that claimed the screen was unreadable. Planning is now something
+    # you ask for by name: --mode dry-run.
+    parser.add_argument("--mode", default="background", choices=("dry-run", "background", "drive", "guide"))
     parser.add_argument("--utterance", default="", help="say this instead of waiting for the microphone")
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=30.0, help="how long to stay open")

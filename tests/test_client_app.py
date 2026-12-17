@@ -202,3 +202,17 @@ def test_a_blocked_command_cannot_keep_the_client_alive(tmp_path: Path) -> None:
     assert done.returncode == 3, (done.returncode, done.stdout, done.stderr)
     assert elapsed < 10, elapsed
     assert "still in flight" in done.stdout
+
+
+def test_a_bare_run_acts_and_planning_has_to_be_asked_for() -> None:
+    """A plain run does the real thing: dry-run is a mode you name, not the default.
+
+    The default was dry-run, so a person who unzipped the download and ran the exe got
+    a program that planned every instruction and sent nothing, with no sign it was
+    pretending. That is the same failure as a stop reason that claims more than it
+    measured, and it is now pinned here.
+    """
+    from drishti.client.__main__ import parse
+
+    assert parse([]).mode == "background"
+    assert parse(["--mode", "dry-run"]).mode == "dry-run"
