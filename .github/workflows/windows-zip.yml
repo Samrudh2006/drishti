@@ -21,6 +21,12 @@ on:
 permissions:
   contents: read
 
+# One run per ref, cancelling in progress. This one is dispatch-only, so the group is
+# about a second click while the first is still building, not about pushes.
+concurrency:
+  group: windows-zip-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   ASSET_NAME: drishti-windows-x64.zip
   FOLDER: drishti-windows-x64
@@ -33,10 +39,12 @@ jobs:
       sha256: ${{ steps.pack.outputs.sha256 }}
       bytes: ${{ steps.pack.outputs.bytes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
 
       - name: install
@@ -127,8 +135,9 @@ jobs:
           "bytes=$bytes" >> $env:GITHUB_OUTPUT
 
       - name: keep the archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: one-download-asset
           path: |
             drishti-windows-x64.zip
@@ -144,13 +153,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: one-download-asset
           path: asset
@@ -222,7 +233,8 @@ jobs:
           if ($text -notmatch "planned: this run plans and does not act") { throw "the first-run line never appeared: $text" }
           Write-Host "the first-run line says the run is planned"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: release-check-report
           path: release-check/report.json

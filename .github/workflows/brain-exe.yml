@@ -26,15 +26,30 @@ on:
       - "packaging/**"
       - ".github/workflows/brain-exe.yml"
 
+# Least privilege: the token these jobs get is read-only. Nothing here pushes,
+# comments or writes to the repository, so nothing here needs more than contents.
+permissions:
+  contents: read
+
+# One run per ref. A new push cancels the run it replaced, because the run for the
+# commit that was pushed over cannot change what anyone does next.
+# Measured over the same window: 32 of 80 runs on main were superseded before they
+# finished, 63 of 143 run-minutes.
+concurrency:
+  group: brain-exe-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-serve:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
 
       - name: install
@@ -52,6 +67,22 @@ jobs:
           $size = (Get-Item dist/drishti/drishti.exe).Length
           Write-Host "drishti.exe is $size bytes"
           if ($size -lt 1MB) { throw "the exe is too small to be a packaged brain" }
+
+      - name: the frozen brain can answer doctor
+        # Moved here from ci.yml's `package` job, which built this same spec on the
+        # same runner to run this same command. One build, one place: this job has
+        # already paid for the PyInstaller run, so ci no longer pays for a second one
+        # on every push. `doctor` exits 0 on a runner with no keys configured, which
+        # is what made it safe to move: it reports what it cannot check, it does not
+        # fail for it.
+        run: '& .\dist\drishti\drishti.exe doctor'
+
+      - name: the ratio the build ships, printed rather than committed
+        # Moved here with the doctor step, from ci.yml's `package` job, which built this
+        # same spec to run it. f7e2a4f stopped this from writing docs/ENGINE-RATIO.md and
+        # made it print the numbers instead; the numbers still get printed, in the job
+        # that builds the thing they describe, and nothing has to be kept in step.
+        run: python scripts/engine_ratio.py
 
       - name: the frozen brain can find the update trust anchor beside itself
         # The failure this job exists to catch. `update check` reports `no_key` when
@@ -204,8 +235,9 @@ jobs:
 
       - name: keep the logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: brain-exe-logs
           path: |
             brain.log

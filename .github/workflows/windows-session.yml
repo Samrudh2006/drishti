@@ -27,14 +27,29 @@ on:
       - "src/drishti/pill/win.py"
       - ".github/workflows/windows-session.yml"
 
+# Least privilege: the token these jobs get is read-only. Nothing here pushes,
+# comments or writes to the repository, so nothing here needs more than contents.
+permissions:
+  contents: read
+
+# One run per ref. A new push cancels the run it replaced, because the run for the
+# commit that was pushed over cannot change what anyone does next.
+# Measured over the same window: 30 of 48 runs on main were superseded before they
+# finished, 263 of 418 run-minutes.
+concurrency:
+  group: windows-session-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   coverage:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
       - name: install
         run: |
@@ -85,8 +100,9 @@ jobs:
           }
       - name: keep the coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: windows-coverage
           path: |
             windows-coverage.txt
@@ -97,9 +113,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
       - name: install
         run: |
@@ -133,8 +151,9 @@ jobs:
         run: Get-Content ours-session.txt -ErrorAction SilentlyContinue
       - name: keep the report and the frames
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: ours-session
           path: |
             ours-session.txt
@@ -154,8 +173,9 @@ jobs:
           python scripts/ci/windows_video_shot.py --out frames-video --press-play
       - name: the hero's screen, its report and its proof frames
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: hero-video
           path: |
             frames-video/hero-video.png
@@ -169,8 +189,9 @@ jobs:
       # can fetch without the video are uploaded as their own artifact too.
       - name: the six frames, on their own
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: ours-session-frames
           path: |
             frames/frame-01.png
@@ -195,9 +216,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
       - name: install
         run: |
@@ -210,8 +233,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the pill's clock did not tick in a real window" }
       - name: keep the captures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: pill-clock
           path: |
             pill-clock.log
@@ -222,9 +246,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
       - name: install
         run: |
@@ -240,8 +266,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "our engine through the packaged client did not type and click where the frame said" }
       - name: keep the log and the screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          retention-days: 7
           name: ours-through-the-client
           path: |
             client-ours.log
