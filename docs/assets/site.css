@@ -5323,6 +5323,7 @@ a.skip {
 .loop__col {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   min-width: 0;
   border-right: 1px solid var(--loop-edge, var(--line-strong));
 }
@@ -5417,27 +5418,31 @@ a.skip {
    content inside its own column and nothing crosses into the next one. */
 /* A closed column is filled, not blank: the step's own picture where we have a
    real one, and a tinted panel with the step number where we do not yet. */
+/* Every fill panel has the aspect ratio of the real capture, so the picture in
+   step 01 fills its panel edge to edge and the three placeholders are the same
+   shape. That keeps the four columns ending on one line. */
 .loop__fill {
   display: flex;
-  flex: 1 1 auto;
-  min-height: 120px;
+  flex: 0 0 auto;
+  aspect-ratio: 1300 / 872;
   margin: 0 clamp(20px, 2.4vw, 34px) 14px 0;
+  border: 1px solid var(--loop-edge, var(--line-strong));
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(var(--ink-rgb), 0.045);
 }
 
 .loop__thumb {
   display: block;
   width: 100%;
-  height: auto;
-  align-self: flex-start;
-  border-radius: 8px;
-  border: 1px solid var(--loop-edge, var(--line-strong));
+  height: 100%;
+  object-fit: cover;
   background: var(--bg-raised);
 }
 
 .loop__fill--blank {
   display: grid;
   place-items: center;
-  flex: 1 1 auto;
   border: 1px solid var(--loop-edge, var(--line-strong));
   border-radius: 8px;
   background: rgba(var(--ink-rgb), 0.045);
@@ -5449,7 +5454,6 @@ a.skip {
   color: rgba(var(--ink-rgb), 0.26);
 }
 
-.loop__col:not([data-open-col]) { background: rgba(var(--ink-rgb), 0.035); }
 .loop__col[data-open-col] .loop__fill { display: none; }
 
 .loop__tease {

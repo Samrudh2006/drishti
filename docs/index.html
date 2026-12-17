@@ -18,7 +18,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="assets/fonts/public-sans.woff2?v=4967b22a" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/bricolage.woff2?v=caed2b5c" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=1c630a98">
+<link rel="stylesheet" href="assets/site.css?v=48c3c125">
 <link rel="canonical" href="https://drishti-windows.pages.dev/">
 <meta property="og:url" content="https://drishti-windows.pages.dev/">
 <meta property="og:type" content="website">
@@ -190,7 +190,7 @@
       <p class="dl__or">It cannot answer a request until a model key is set. The brain says so itself, in these words:</p>
       <p class="dl__say"><code>note: model openrouter:google/gemini-3.1-flash-lite needs OPENROUTER_API_KEY, which is not set: tasks will fail until you export OPENROUTER_API_KEY=... before starting this brain, or pick another model. Keys saved in Drishti.app reach only the brain the app starts</code></p>
 
-      <p class="dl__or">Two limits belong to this download. The client and its brain run on one machine, because they talk over loopback at <code>127.0.0.1</code>: there is no remote brain, and no account carries a key from one machine to another. And every Windows picture on this page is a 1440x900 capture from a CI runner's desktop at 100% scaling, the hero and the film still being the same picture, so nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling. Both are written in full under <a href="#limits">the limits</a>.</p>
+      <p class="dl__or">Two limits belong to this download. The client and its brain run on one machine, because they talk over loopback at <code>127.0.0.1</code>: there is no remote brain, and no account carries a key from one machine to another. And every Windows picture on this page is 1024x768 at 100% scaling on a CI runner, so nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling. Both are written in full under <a href="#limits">the limits</a>.</p>
     </div>
   </section>
 
@@ -198,8 +198,8 @@
     <div class="wrap">
       <figure class="film__figure">
         <img class="film__still" src="assets/hero-run.png?v=123b2234"
-             alt="A real Drishti run on Windows: Notepad holding the lines the product typed, and the panel at the bottom of the screen showing the plan it is running and the two tasks queued behind it. The panel sits at the top of the screen in the product now; this run was taken while it still sat at the bottom."
-             width="1440" height="900" decoding="async">
+             alt="A real Drishti run on Windows: the panel at the top of the screen with its plan, and Notepad opened by name."
+             width="1600" height="900" decoding="async">
         <figcaption class="film__caption">A real run on Windows: the pill, the plan, and Notepad opened by name. No film until there is a real recording of one.</figcaption>
       </figure>
     </div>
@@ -533,7 +533,7 @@
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> A runner's desktop is not a laptop</dt>
-          <dd>Every Windows picture on this page is a 1440x900 capture at 100% scaling, on a CI runner, and the panel in it is the widget's own window, painted by the widget's own code on that runner's desktop. The capture is from 16 December 2026. Nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling.</dd>
+          <dd>Every Windows picture on this page is 1024x768 at 100% scaling, on a CI runner, and the panel has been rendered by the widget's own code but no Windows machine has put it on a screen yet. Nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> The installer is unsigned</dt>
