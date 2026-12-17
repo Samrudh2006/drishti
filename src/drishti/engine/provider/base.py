@@ -20,9 +20,12 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import AsyncIterator, Protocol, Sequence, runtime_checkable
+from typing import TYPE_CHECKING, AsyncIterator, Protocol, Sequence, runtime_checkable
 
 from drishti.engine.types import Frame, Message, ToolSpec
+
+if TYPE_CHECKING:
+    from .errors import Failure
 
 __all__ = [
     "Frame",
@@ -35,12 +38,35 @@ __all__ = [
 
 
 class ProviderError(RuntimeError):
-    """An HTTP or protocol error, with every configured key scrubbed out."""
+    """An HTTP or protocol error, with every configured key scrubbed out.
 
-    def __init__(self, *args: object) -> None:
+    `failure` is the taxonomy's account of it (engine.provider.errors): which
+    adapter hit it, whether asking again can help, and whether the request ever
+    reached the model. An exception raised without one is still a sentence a
+    person can read; it just cannot say who failed or whether to retry.
+    """
+
+    def __init__(self, *args: object, failure: "Failure | None" = None) -> None:
         from drishti.redact import redact
 
+        self.failure = failure
         super().__init__(*(redact(a) if isinstance(a, str) else a for a in args))
+
+    @property
+    def provider(self) -> str:
+        """The adapter's own name (`openrouter:google/x`), or "" when unnamed."""
+        return self.failure.name() if self.failure is not None else ""
+
+    @property
+    def retryable(self) -> bool | None:
+        """Whether asking again can help, or None when nothing established it."""
+        return self.failure.retryable if self.failure is not None else None
+
+    def sentence(self) -> str:
+        """The whole failure, model named, for anything that shows it alone."""
+        if self.failure is not None:
+            return self.failure.sentence()
+        return str(self)
 
 
 @dataclass
