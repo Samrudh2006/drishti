@@ -326,6 +326,8 @@ def _soft_disc(draw: ImageDraw.ImageDraw, cx: float, cy: float, radius: float, f
     size = max(1, span * 2 + 1)
     tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     pixels = tile.load()
+    if pixels is None:  # pragma: no cover - a fresh image always has its pixels
+        raise ValueError("the catchlight's tile has no pixels")
     alpha = fill[3] if len(fill) > 3 else 255
     for y in range(size):
         dy = top + y + 0.5 - cy
@@ -432,6 +434,56 @@ def reason_width(theme: PillTheme) -> float:
     return theme.width - theme.padding_x * 4 - theme.row_mark_w - 8
 
 
+def title_width(model: PillModel, theme: PillTheme) -> float:
+    """The width the task's name gets: the card, less its padding, the clock, Stop, and the gaps.
+
+    The clock's widest form is reserved rather than the one showing, so the name
+    wraps the same way in the layout and in the drawing, and a clock that ticks
+    over does not rewrap the line under the reader. Stop is reserved only while it
+    is drawn: a stopped run offers no way out of a run that already ended.
+    """
+    pad = theme.padding_x
+    clock_right = theme.width - pad - pad
+    if model.phase == "plan" and not model.is_stopped():
+        clock_right -= theme.stop_w + 10
+    # The clock is measured at the size it is drawn, then put back into theme units:
+    # the width and the padding are theme units and do not move with the scale.
+    clock_w = text_width("00:00", theme.size("clock")) / theme.scale
+    return clock_right - (pad + pad) - 8 - clock_w
+
+
+def title_lines(model: PillModel, theme: PillTheme) -> list[str]:
+    """The task's name, wrapped on words to two lines and cut with an ellipsis past that."""
+    return wrap_text(
+        model.task_line(), theme.size("title"), title_width(model, theme), max_lines=theme.title_lines_max, bold=True
+    )
+
+
+def head_height(model: PillModel, theme: PillTheme) -> float:
+    """The Now card's head: tall enough for the name's lines, never shorter than one.
+
+    The head already has room for one line, so a second line costs only the part of
+    it that did not exist: two lines need 36 and the head is 30, which is six pixels
+    at 100%, not a whole second line's worth of padding.
+    """
+    lines = title_lines(model, theme)
+    if not lines:
+        return float(theme.now_head_h)
+    return max(float(theme.now_head_h), len(lines) * float(theme.title_line_h))
+
+
+def first_title_cy(model: PillModel, theme: PillTheme) -> float:
+    """The first title line's centre, in theme units below the card's own padding.
+
+    The block of lines is centred in the head, so one line sits where it always did
+    and two lines sit one line's height apart around it.
+    """
+    lines = title_lines(model, theme) or [""]
+    block = len(lines) * theme.title_line_h
+    top = (head_height(model, theme) - block) / 2
+    return top + theme.title_line_h / 2
+
+
 def reason_lines(text: str, theme: PillTheme) -> list[str]:
     """A failed row's reason, wrapped to the width its own words get.
 
@@ -493,6 +545,25 @@ def voice_row_height(model: PillModel, theme: PillTheme) -> int:
     return theme.voice_h + (16 if len(voice_lines(model, theme)) > 1 else 0)
 
 
+def geometry_float(geo: dict[str, object], key: str) -> float:
+    """A number out of the panel's geometry.
+
+    `panel_geometry` returns a dict because its rows are not all the same shape, so
+    the numbers arrive as `object`. They are narrowed here, once, at the boundary:
+    a wrong one is a programming error inside this module, never a value from
+    outside it.
+    """
+    value = geo[key]
+    if not isinstance(value, (int, float)):
+        raise TypeError(f"geometry {key} is {type(value).__name__}, not a number")
+    return float(value)
+
+
+def panel_height(model: PillModel, theme: PillTheme) -> float:
+    """The panel's height in theme units, which is what the theme asks for when it sizes itself."""
+    return geometry_float(panel_geometry(model, theme), "height")
+
+
 def panel_geometry(model: PillModel, theme: PillTheme) -> dict[str, object]:
     """The panel's rows for this state: their y positions and the panel's height."""
     pad = theme.padding_x
@@ -518,6 +589,7 @@ def panel_geometry(model: PillModel, theme: PillTheme) -> dict[str, object]:
         "step_rows": [],
         "queue_y": None,
         "more_y": None,
+        "head_h": float(theme.now_head_h),
         "height": 0.0,
     }
     if not model.has_task():
@@ -531,12 +603,14 @@ def panel_geometry(model: PillModel, theme: PillTheme) -> dict[str, object]:
     y += theme.now_label_h + 4
     card_y = y
     card_x0, card_x1 = pad, theme.width - pad
+    head_h = head_height(model, theme)
+    geometry["head_h"] = head_h
 
     def card(shown_count: int) -> tuple[list[dict[str, float]], float | None, float | None, float]:
         """The card for this many step rows: the rows, the two foot lines, its height."""
         shown = model.steps[:shown_count]
         rows: list[dict[str, float]] = []
-        row_y = card_y + theme.now_card_pad + theme.now_head_h
+        row_y = card_y + theme.now_card_pad + head_h
         for step in shown:
             height = theme.step_h
             reason_y = None
@@ -591,7 +665,7 @@ def _draw_header(
 ) -> None:
     """The mark, the name, the state in one word, and the settings affordance."""
     scale = theme.scale
-    top = float(geo["header_y"]) * scale
+    top = geometry_float(geo, "header_y") * scale
     height = theme.header_h * scale
     cy = top + height / 2
     pad = theme.padding_x * scale
@@ -659,7 +733,7 @@ def _key_caps(draw: ImageDraw.ImageDraw, theme: PillTheme, right: float, cy: flo
 def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object]) -> None:
     """The microphone, the line, and the hotkey: the row you speak through."""
     scale = theme.scale
-    row = _row_box(theme, float(geo["voice_y"]) * scale, float(geo["voice_h"]) * scale)
+    row = _row_box(theme, geometry_float(geo, "voice_y") * scale, geometry_float(geo, "voice_h") * scale)
     draw.rounded_rectangle(
         row,
         radius=theme.inner_radius * scale,
@@ -717,7 +791,7 @@ def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, g
 def _draw_modes(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object]) -> None:
     """Three modes, one track, the active one filled."""
     scale = theme.scale
-    row = _row_box(theme, float(geo["mode_y"]) * scale, theme.mode_h * scale)
+    row = _row_box(theme, geometry_float(geo, "mode_y") * scale, theme.mode_h * scale)
     radius = theme.inner_radius * scale
     draw.rounded_rectangle(row, radius=radius, fill=theme.track_fill, outline=theme.track_border, width=max(1, int(round(theme.scale))))
     inner = 3 * scale
@@ -747,7 +821,7 @@ def _draw_note(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, ge
     """What the active mode means for the person, in one line."""
     scale = theme.scale
     use_font = font(theme.size("note"))
-    y = (float(geo["note_y"]) + theme.note_h / 2) * scale
+    y = (geometry_float(geo, "note_y") + theme.note_h / 2) * scale
     text = fit_text(draw, model.mode_note(), use_font, (theme.width - theme.padding_x * 2) * scale)
     draw.text((theme.padding_x * scale, y), text, font=use_font, fill=theme.text_dim, anchor="lm")
 
@@ -768,14 +842,16 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
     pad = theme.padding_x * scale
     label_font = font(theme.size("label"))
     draw.text(
-        (theme.padding_x * scale, (float(geo["now_y"]) + theme.now_label_h / 2) * scale),
+        (theme.padding_x * scale, (geometry_float(geo, "now_y") + theme.now_label_h / 2) * scale),
         "Now",
         font=label_font,
         fill=theme.text_dim,
         anchor="lm",
     )
 
-    head_cy = y0 + (theme.now_card_pad + theme.now_head_h / 2) * scale
+    # The clock and Stop sit on the name's first line, so they stay level with the
+    # words whether the name is one line or two.
+    head_cy = y0 + (theme.now_card_pad + first_title_cy(model, theme)) * scale
     small = font(theme.size("clock"))
     title_font = font(theme.size("title"), bold=True)
 
@@ -786,7 +862,7 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
     # saying two things at once. Resume and Restart are not drawn either, because
     # the window has no message pump and nothing in it can be clicked.
     stopped = model.is_stopped()
-    stop_w, stop_h = 60 * scale, 22 * scale
+    stop_w, stop_h = theme.stop_w * scale, theme.stop_h * scale
     stop_x1 = x1 - pad
     stop_x0 = stop_x1 - stop_w
     if model.phase == "plan" and not stopped:
@@ -808,15 +884,17 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
     clock_right = (stop_x0 - 10 * scale) if model.phase == "plan" and not stopped else stop_x1
     draw.text((clock_right, head_cy), elapsed, font=small, fill=theme.text_dim, anchor="rm")
 
-    # The task's name, or what went wrong with it.
-    title = model.task_line()
-    draw.text(
-        (x0 + pad, head_cy),
-        fit_text(draw, title, title_font, clock_right - (x0 + pad) - 8 * scale - draw.textlength(elapsed, font=small)),
-        font=title_font,
-        fill=theme.text,
-        anchor="lm",
-    )
+    # The task's name, or what went wrong with it, on one line or two. Two lines
+    # because the name is the task, and a name cut at 36 of 41 characters tells the
+    # person less than the sentence they typed.
+    for index, title_line in enumerate(title_lines(model, theme)):
+        draw.text(
+            (x0 + pad, head_cy + index * theme.title_line_h * scale),
+            title_line,
+            font=title_font,
+            fill=theme.text,
+            anchor="lm",
+        )
 
     rows = geo["step_rows"]
     assert isinstance(rows, list)
@@ -844,16 +922,21 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
         cy = row["y"] * scale + theme.step_h * scale / 2
         dim = step.state == "pending"
         _draw_row_marker(draw, step.state, marker_x, cy, scale, theme)
+        # The time column: how long a finished step took, the time left on the one
+        # about to act, and nothing on a step that has not run. A step whose effect
+        # nothing could vouch for says the word here instead of a number.
+        when = step_time(step, now)
+        # What is left for the row's words is what its own right-hand text does not
+        # take. A time is short and keeps the row's old reserve; the word is longer
+        # and takes the room it needs rather than running under the row's words.
+        reserve = max(52 * scale, draw.textlength(when, font=time_font) + 10 * scale) if when else 52 * scale
         draw.text(
             (text_x, cy),
-            fit_text(draw, step.text, step_font, time_right - text_x - 52 * scale),
+            fit_text(draw, step.text, step_font, time_right - text_x - reserve),
             font=step_font,
             fill=theme.text_dim if dim else theme.text,
             anchor="lm",
         )
-        # The time column: how long a finished step took, the time left on the one
-        # about to act, and nothing on a step that has not run.
-        when = step_time(step, now)
         if when:
             draw.text(
                 (time_right, cy),
@@ -876,7 +959,7 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
     line = more_line(model, rows)
     if geo["more_y"] is not None and line is not None:
         draw.text(
-            (text_x, float(geo["more_y"]) * scale),
+            (text_x, geometry_float(geo, "more_y") * scale),
             line,
             font=font(theme.size("note")),
             fill=theme.text_dim,
@@ -889,7 +972,7 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
             first = first[:27].rstrip() + "\u2026"
         line = f"next: {first}" + (f" \u00b7 {count - 1} more queued" if count > 1 else "")
         draw.text(
-            (text_x, float(geo["queue_y"]) * scale),
+            (text_x, geometry_float(geo, "queue_y") * scale),
             fit_text(draw, line, font(theme.size("note")), time_right - text_x),
             font=font(theme.size("note")),
             fill=theme.text_dim,
@@ -929,7 +1012,7 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
     now = _time.monotonic() if at is None else at
     geo = panel_geometry(model, theme)
     width = theme.px_width
-    height = int(round(float(geo["height"]) * theme.scale))
+    height = int(round(geometry_float(geo, "height") * theme.scale))
     scale = theme.scale
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
@@ -979,7 +1062,7 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
     _draw_modes(draw, model, theme, geo)
     _draw_note(draw, model, theme, geo)
     if geo["divider_y"] is not None:
-        divider_y = float(geo["divider_y"]) * scale
+        divider_y = geometry_float(geo, "divider_y") * scale
         draw.line(
             (theme.padding_x * scale, divider_y, width - theme.padding_x * scale, divider_y),
             fill=theme.divider,

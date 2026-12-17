@@ -74,6 +74,11 @@ KEY_CAPS = ("Ctrl", "Alt", "Space")
 VOICE_PROMPT = "Tell Drishti what to do"
 
 
+# The row's word for a line whose effect nothing could vouch for. One word, and the
+# same small type the measured times use.
+UNVERIFIED_WORD = "unverified"
+
+
 def step_time(step: "Step", now: float) -> str:
     """The time on a step row: how long it took, or how long until it acts.
 
@@ -83,6 +88,10 @@ def step_time(step: "Step", now: float) -> str:
     long it has been running when it does not: both are measured, neither is a
     spinner.
     """
+    if step.state == "done" and step.unverified:
+        # A word where a measured number would be: the time is known, the effect is
+        # not, and the row says the true one.
+        return UNVERIFIED_WORD
     if step.state == "done" and step.took is not None:
         return f"{step.took:.1f} s"
     if step.state == "running":
@@ -112,6 +121,11 @@ class Step:
     took: float | None = None
     due_at: float | None = None
     reason: str = ""
+    # The line ran and its mark says so, but nothing proves it did what it said:
+    # the engine's own change check saw no change, or could not run. It is not a
+    # failure, so it does not take the failed mark; the row says the word where a
+    # measured time would go, which is the whole distinction.
+    unverified: bool = False
 
 
 @dataclass

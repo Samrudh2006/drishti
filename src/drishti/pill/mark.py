@@ -78,7 +78,7 @@ def pulse_lift(progress: float | None, theme: PillTheme) -> float:
     if progress < rise:
         return progress / rise
     settle = (progress - rise) / (1.0 - rise)
-    return max(0.0, 1.0 - settle) ** 1.6
+    return math.pow(max(0.0, 1.0 - settle), 1.6)
 
 
 def blink_progress(state: MarkState, theme: PillTheme) -> float | None:

@@ -673,3 +673,113 @@ def test_the_more_line_counts_the_folded_rows_and_never_says_zero() -> None:
     count = len(five.steps) - len(folded["step_rows"])
     assert line == (f"+{count} step" if count == 1 else f"+{count} steps")
     assert line is not None and not line.startswith("+0 ")
+
+
+def test_the_tasks_name_wraps_to_two_lines_and_shows_whole() -> None:
+    """A name cut at 36 of 41 characters is not a name, so the name wraps.
+
+    Two lines is the ceiling: the head grows to hold them and a third line is cut
+    rather than grown, so a long instruction cannot push the panel past its height.
+    """
+    from drishti.pill.draw import head_height, panel_geometry, title_lines, title_width
+    from drishti.pill.theme import PillTheme
+
+    instruction = "open Notepad, then type the release notes"
+    long_instruction = "open Notepad, then type the release notes and save the file to the desktop before you close it"
+
+    for scale in (1.0, 1.25):
+        theme = dataclasses.replace(PillTheme().scaled(scale), background_image="")
+        model = PillModel()
+        model.plan(["open Notepad", "type the release notes"])
+        model.title = instruction
+
+        lines = title_lines(model, theme)
+        joined = " ".join(lines)
+        print(f"{scale}: column {title_width(model, theme):.1f}, {len(lines)} lines, head {head_height(model, theme)}: {lines}")
+        assert len(lines) == 2, f"at {scale} a {len(instruction)}-character name took {len(lines)} lines"
+        assert "\u2026" not in joined, f"at {scale} the name is still cut: {joined!r}"
+        assert joined == instruction, f"at {scale} the wrap lost words: {joined!r}"
+
+        long_lines = title_lines(dataclasses.replace(model, title=long_instruction), theme)
+        print(f"{scale}: a {len(long_instruction)}-character name: {long_lines}")
+        assert len(long_lines) == 2, "a long name grew a third line"
+        assert long_lines[-1].endswith("\u2026"), "a name that cannot fit must be cut on its second line"
+
+    # The resting panel draws no title, so it cannot move.
+    resting = PillModel()
+    print(f"resting {PillTheme().height_for(resting)}, one line {PillTheme().now_head_h}, two lines {PillTheme().now_head_h + PillTheme().title_line_h}")
+    assert PillTheme().height_for(resting) == PillTheme().height
+
+    one = PillModel()
+    one.plan(["open Notepad"])
+    one.title = "open Notepad"
+    two = PillModel()
+    two.plan(["open Notepad"])
+    two.title = instruction
+    base = PillTheme()
+    one_h = panel_geometry(one, base)["head_h"]
+    two_h = panel_geometry(two, base)["head_h"]
+    # The head already holds one line, so the second one costs only what it adds:
+    # two lines need 36 where the head is 30, which is six pixels and not eighteen.
+    growth = two_h - one_h
+    print(f"head: one line {one_h}, two lines {two_h}, growth {growth}")
+    assert two_h == max(base.now_head_h, base.title_lines_max * base.title_line_h)
+    assert growth == base.title_lines_max * base.title_line_h - base.now_head_h
+    assert 0 < growth < base.title_line_h, "the head grew by more than the second line needs"
+
+
+def test_an_unverified_row_keeps_its_mark_and_says_the_word() -> None:
+    """A third answer, drawn as itself: the mark for what the line did, the word where the time goes."""
+    from drishti.pill.draw import render
+    from drishti.pill.theme import PillTheme
+
+    theme = FLAT
+
+    def model(unverified: bool) -> PillModel:
+        plan = PillModel()
+        plan.plan(["open Notepad", "type the release notes", "save the file"])
+        plan.title = "open Notepad, then type the release notes"
+        plan.steps[0].state, plan.steps[0].took = "done", 0.4
+        plan.steps[1].state, plan.steps[1].took = "done", 1.4
+        plan.steps[1].unverified = unverified
+        return plan
+
+    plain, marked = model(False), model(True)
+    assert step_time(plain.steps[1], 0.0) == "1.4 s"
+    assert step_time(marked.steps[1], 0.0) == "unverified", "the word must take the time's place"
+    # The mark for what the line did: it ran, so it is the done drawing, and the row
+    # is not red - this is not a failure.
+    assert marked.steps[1].state == "done"
+    assert step_time(marked.steps[1], 0.0) != step_time(marked.steps[0], 0.0)
+
+    done_pixels = render(plain, theme, at=0.0).convert("RGB")
+    word_pixels = render(marked, theme, at=0.0).convert("RGB")
+    print(f"done and unverified differ in {sum(1 for a, b in zip(done_pixels.tobytes(), word_pixels.tobytes()) if a != b)} bytes")
+    assert done_pixels.tobytes() != word_pixels.tobytes(), "unverified draws the same picture as done"
+
+    geometry = draw.panel_geometry(marked, theme)
+    row = geometry["step_rows"][1]
+    card = geometry["card"]
+    cy = int((row["y"] + theme.step_h / 2) * theme.scale)
+    def time_column(picture: Image.Image) -> tuple[Image.Image, int, int]:
+        """The time column of that row, and how wide its ink actually runs."""
+        band = picture.crop((int(card[2]) - 110, cy - 8, int(card[2]) - 2, cy + 8))
+        back = theme.background[:3]
+        spans = [
+            x
+            for x in range(band.width)
+            for y in range(band.height)
+            if max(abs(a - b) for a, b in zip(band.getpixel((x, y)), back)) > 40
+        ]
+        return band, min(spans) if spans else 0, max(spans) if spans else 0
+
+    word_band, word_left, word_right = time_column(word_pixels)
+    done_band, done_left, done_right = time_column(done_pixels)
+    word_width = word_right - word_left
+    done_width = done_right - done_left
+    kumkum = palette.rgb(palette.KUMKUM)
+    reds = [pixel for pixel in word_band.getdata() if max(abs(a - b) for a, b in zip(pixel, kumkum)) <= 40]
+    print(f"the time column's ink runs {done_width}px for '1.4 s' and {word_width}px for the word; {len(reds)} error-red pixels")
+    assert word_width > 50, "the word is not painted across the time column"
+    assert done_width < 40, "a measured time no longer fits where it used to"
+    assert len(reds) == 0, "unverified is painted in the failure colour, and it is not a failure"

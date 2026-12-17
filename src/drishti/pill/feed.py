@@ -130,6 +130,20 @@ class PillFeed:
         self._running = -1
         return self.model
 
+    def unverified(self, reason: str = "") -> PillModel:
+        """The task ended with nothing to vouch for its effect.
+
+        The row keeps the mark for what the line actually did - it ran, so it is the
+        settled mark - and says the word where a measured time would be. Nothing is
+        turned red: this is not a failure, it is the honest third answer.
+        """
+        for step in reversed(self.model.steps):
+            if step.state == "done":
+                step.unverified = True
+                break
+        self._running = -1
+        return self.model
+
     # -- the states around it ----------------------------------------------
     def listening(self) -> PillModel:
         self._running = -1

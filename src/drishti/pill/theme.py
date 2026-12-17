@@ -76,6 +76,12 @@ class PillTheme:
     now_label_h: int = 16
     now_card_pad: int = 10
     now_head_h: int = 30
+    # The task's name wraps: a name cut at 36 of 41 characters is not a name,
+    # and the prefix that made it longer is not the cause. Two lines is the
+    # ceiling - the head grows to hold them, and a third line is cut, not grown,
+    # so a long instruction cannot push the panel past its own height.
+    title_line_h: int = 18
+    title_lines_max: int = 2
     # A failed row's reason wraps under the row and the row grows with it: the
     # sentence that says why is the one thing in the panel that may not be cut.
     reason_line_h: int = 16
@@ -232,6 +238,10 @@ class PillTheme:
     stop_size: int = 22
     stop_colour: tuple[int, int, int, int] = CREAM_RGBA
     stop_hover: tuple[int, int, int, int] = KUMKUM_RGBA
+    # The Stop control in the Now card's head. The task's name wraps against the
+    # same edge this button leaves, so the two numbers live together.
+    stop_w: int = 60
+    stop_h: int = 22
 
     # Placement: top centre, this far below the top of the work area.
     margin_top: int = 24
@@ -293,18 +303,21 @@ class PillTheme:
 
     def height_for(self, model: "PillModel | None" = None) -> int:
         """The panel's height for this state: the resting panel, or the panel with its task."""
-        from .draw import panel_geometry
+        from .draw import panel_height
         from .model import PillModel as Model
 
         if isinstance(model, Model):
-            return int(round(panel_geometry(model, self)["height"]))
+            return int(round(panel_height(model, self)))
         return self.height
 
     def plan_height(self, step_count: int, queued: int = 0) -> int:
         """The panel with a task of this many steps, and this many waiting behind it."""
-        from .model import PillModel, Step
+        from .model import PillModel
 
-        steps = [Step(f"step {index + 1}") for index in range(max(1, step_count))]
+        # The step's name, not a Step: `plan` takes the words and builds the steps,
+        # and it str()s whatever it is given, so a Step here made every sample step
+        # carry the dataclass's own repr as its text.
+        steps = [f"step {index + 1}" for index in range(max(1, step_count))]
         model = PillModel().plan(steps, queue=[f"queued {index + 1}" for index in range(queued)] if queued else None)
         return self.height_for(model)
 

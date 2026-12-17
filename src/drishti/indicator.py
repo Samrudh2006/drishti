@@ -107,7 +107,7 @@ class Indicator:
     # ---------------------------------------------------------- engine events
     def feed(self, kind: str, **fields: object) -> IndicatorState:
         """Map one brain event to a state. Unknown events change nothing."""
-        text = str(fields.get("text") or fields.get("summary") or "")
+        text = str(fields.get("text") or fields.get("summary") or fields.get("reason") or "")
         if kind in ("live.start", "session.created"):
             return self._set("idle")
         if kind in ("live.state", "client.state"):
@@ -136,6 +136,11 @@ class Indicator:
             if status == "queued":
                 return self._set("thinking", "queued")
             return self.state
+        if kind == "task.unverified":
+            # A third answer, not a failure: the line ran and nothing proves the
+            # effect. The pill draws it as its own state, and the log line says it
+            # in the same words the panel uses.
+            return self._set("unverified", text[:60])
         if kind == "error":
             return self._set("error", text[:80])
         if kind in ("live.stop", "session.closed"):
@@ -372,6 +377,10 @@ class PillIndicator:
             model.plan([state.detail] if state.detail else ["working"])
         elif state.state == "downloading":
             model.downloading(state.detail or "the speech model")
+        elif state.state == "unverified":
+            model.plan([state.detail or "the line"])
+            model.steps[-1].state = "done"
+            model.steps[-1].unverified = True
         elif state.state == "stopped":
             model.stopped(state.detail)
         elif state.state == "error":
