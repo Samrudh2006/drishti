@@ -39,6 +39,22 @@ ROOT = Path(__file__).resolve().parents[2]
 DIALOG_CLASS = "#32770"  # the class Windows gives a message box
 
 
+def carries_class_name(text: str) -> bool:
+    """Whether the sentence reads like a stack trace rather than a message.
+
+    Any exception class name counts, not only the two we have seen: the narrow check
+    let "ConnectionRefusedError" through on run 50036665589. The OS's own code words are
+    not class names - "WinError 1225" is the diagnostic a person quotes to whoever helps
+    them, and run 50037279200 failed because this check called it a class name.
+    """
+    if "Traceback" in text:
+        return True
+    for found in re.finditer(r"\b[A-Z][A-Za-z]*(?:Error|Exception)\b", text):
+        if found.group(0) not in {"WinError"}:
+            return True
+    return False
+
+
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -204,10 +220,7 @@ def main(argv: list[str] | None = None) -> int:
             problems.append("the sentence did not name the address")
         if "drishti serve" not in text:
             problems.append("the sentence did not say what to try")
-        # Any exception class name, not only the two we have seen: a box that reads
-        # like a stack trace is not a sentence, and "RuntimeError or Traceback" let
-        # "ConnectionRefusedError" through on run 50036665589.
-        if re.search(r"\b[A-Z][A-Za-z]*(Error|Exception)\b", text) or "Traceback" in text:
+        if carries_class_name(text):
             problems.append("the sentence carried an exception class name or a traceback")
 
     for hwnd, _ in seen:
