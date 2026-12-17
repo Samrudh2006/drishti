@@ -26,6 +26,40 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 
+CONSOLE_CLASSES = ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow")
+
+
+def clear_the_desktop() -> int:
+    """Minimise the runner's own console windows so the frame reads as a person's screen.
+
+    A CI machine's desktop is a wall of job logs; a hero picture of it is a picture of a CI
+    machine. The windows are minimised, not hidden and not touched otherwise: the desktop
+    behind them is the same desktop, and the capture is still the screen as it was.
+    """
+    import ctypes
+
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    seen = 0
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[misc]
+    def visit(hwnd: int, _param: int) -> bool:
+        nonlocal seen
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, name, 256)
+        if name.value in CONSOLE_CLASSES:
+            user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
+            seen += 1
+        return True
+
+    user32.EnumWindows(visit, 0)
+    print(f"hero: minimised {seen} console window(s) so the frame is not a wall of job logs", flush=True)
+    return seen
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="a real desktop capture with the pill on it")
     parser.add_argument("--out", default="hero-desktop.png")
@@ -96,7 +130,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
-    time.sleep(args.settle)
+    time.sleep(max(0.0, args.settle - 2.0))
+    clear_the_desktop()
+    time.sleep(2.0)
 
     image = ImageGrab.grab()
     image.save(out, format="PNG")
