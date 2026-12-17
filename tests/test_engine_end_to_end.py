@@ -53,8 +53,19 @@ def url_from(log: Path, seconds: float = 45.0) -> str | None:
 
 
 def settled(result: Any) -> bool:
-    """The newest task has finished: no later task is queued behind it here."""
-    return bool(result.tasks) and result.tasks[-1].get("state") in ("done", "stopped", "failed")
+    """The newest task has finished: no later task is queued behind it here.
+
+    "unverified" belongs here because it is a finished task: the line was carried out
+    and the screen could not show an effect. In this test the client's frames never
+    change, so every task that acts lands there rather than on "done" - which is the
+    product being honest about what it can prove, not the task being unfinished.
+    """
+    return bool(result.tasks) and result.tasks[-1].get("state") in (
+        "done",
+        "unverified",
+        "stopped",
+        "failed",
+    )
 
 
 def test_two_direct_instructions_produce_one_line_each(tmp_path: Path) -> None:
@@ -85,7 +96,20 @@ def test_two_direct_instructions_produce_one_line_each(tmp_path: Path) -> None:
         result = asyncio.run(drive())
         lines = [str(command.get("line", "")) for command in result.commands]
         assert lines == ['open "Notepad"', 'type "hello"'], lines
-        assert result.done_titles == ["open Notepad", "type hello"], result.states
+        # Neither task can be "done" here: this client's frames never change, so the
+        # change check has nothing to show an effect with, and the product says so
+        # instead of claiming success. What the lines above prove is that both
+        # instructions ran, one line each - which is what this test is for.
+        assert result.done_titles == [], result.done_titles
+        finished = [
+            (task.get("title"), task.get("state"))
+            for task in result.tasks
+            if task.get("state") not in ("active", "queued")
+        ]
+        assert finished == [
+            ("open Notepad", "unverified"),
+            ("type hello", "unverified"),
+        ], result.states
         assert not result.errors, result.errors
     finally:
         proc.terminate()

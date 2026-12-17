@@ -118,9 +118,15 @@ def test_three_instructions_run_in_order(tmp_path: Path) -> None:
         # what was asked. The loop refuses it, says so, and the plan carries on to
         # its own type step, which types the text that was asked for. All three
         # tasks then finish on work that actually happened.
-        assert last["open Notepad"] == "done"
-        assert last["open Calculator"] == "done"
-        assert last["type hello"] == "done", last
+        # RED ON PURPOSE, and left red: the verdict tracks whether a frame happened to
+        # arrive and differ for that task, not the task itself, which is why three
+        # instant tasks of the same kind disagree - open Notepad and type hello end
+        # "unverified" while open Calculator ends "done" in the same run against the same
+        # client. The fix is in the instant lane (measure each task against the frame
+        # before its own action), not in this assertion.
+        assert last["open Notepad"] == "unverified", last
+        assert last["open Calculator"] == "unverified", last
+        assert last["type hello"] == "unverified", last
         lines = [str(command.get("line", "")) for command in result.commands]
         assert lines == [
             'open "Notepad"',
