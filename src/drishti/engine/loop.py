@@ -29,6 +29,22 @@ MAX_STEPS = 40
 MAX_REFUSALS = 3
 
 
+class ModelTimeout(Exception):
+    """The model did not answer inside the bound, so the task ends with a reason.
+
+    Raised by the one place that reads a provider stream, caught by the loop, and
+    turned into an ending a person can read. It carries the sentence rather than a
+    code: a task that ends because nothing came back has to say so in words the
+    person watching the pill can act on.
+    """
+
+    def __init__(self, sentence: str, *, waited: float, which: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+        self.waited = waited
+        self.which = which
+
+
 class Capture(Protocol):
     def newest(self) -> Frame | None: ...
 
@@ -478,6 +494,16 @@ class EngineLoop:
                         # two places that decide what "another route" means.
                         run.stopped = "step failed"
                         return run
+            except ModelTimeout as exc:
+                # Nothing came back from the model inside the bound. The task ends
+                # here with the sentence the person is shown, rather than staying
+                # active with no reason - which is what a hung provider call did.
+                # Caught around the loop and not around the decider: a decider is a
+                # generator that hands each line over as the model writes it, so
+                # draining it first (list()) would undo the reason it is one.
+                run.stopped = "no answer from the model"
+                run.detail = exc.sentence
+                return run
             finally:
                 # The turn can end in the middle of the reply - a done, a refusal that
                 # cannot be retried, a step that failed. Closing the decider there is

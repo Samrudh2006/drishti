@@ -119,6 +119,10 @@ class BrainConfig:
     # a silent default, which is what the guard test in test_done_needs_a_change
     # exists to stop.
     done_model_verdict: bool = False
+    # The two bounds on a model call, in seconds. Declared here so the loop's own
+    # object carries them and the adapter never reads a field that might not exist.
+    model_call_timeout_s: float = 30.0
+    model_first_token_s: float = 20.0
     # After a turn that acted but did not say done, ask step_done about the
     # whole task while the next planner turn starts; at or above this the task
     # ends verified and that turn's commands never run. None disables it.

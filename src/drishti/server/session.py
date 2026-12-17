@@ -182,9 +182,15 @@ def failure_message(result: Any) -> str:
     elif result.status == "timeout":
         text = "Task exceeded its time limit"
     elif result.status == "stuck":
-        # The repeat guard's reason quotes the repeated lines, which can hold
-        # text the model typed: never echoed to the overlay, History or log.
-        text = "Stopped: the same actions kept repeating without progress"
+        # Two different runs end here. The repeat guard skipped the same actions a
+        # third time, and its reason quotes the lines the model wrote, which can hold
+        # text the user typed: that one keeps the fixed sentence, never echoed to the
+        # overlay, History or log. Every other stuck run has a reason written for the
+        # person - the model-call bound's, for instance - and showing the repeat
+        # sentence there names a cause the code never established: a provider that
+        # answered nothing would be reported as repeated actions.
+        guard = reason.startswith("skipped a third attempt at the same actions")
+        text = "Stopped: the same actions kept repeating without progress" if guard or not reason else reason
     elif result.status == "stopped":
         text = "Task stopped" + (f": {result.summary}" if result.summary and result.summary != "stopped" else "")
     else:
@@ -999,6 +1005,8 @@ class Session:
                 # while the config said it was on.
                 done_needs_change=cfg.done_needs_change,
                 done_model_verdict=cfg.done_model_verdict,
+                model_call_timeout_s=cfg.model_call_timeout_s,
+                model_first_token_s=cfg.model_first_token_s,
                 direct_tools=cfg.direct_tools,
                 artifact_dir=cfg.artifact_dir,
                 guide=guide,

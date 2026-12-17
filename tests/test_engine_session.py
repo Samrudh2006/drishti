@@ -51,7 +51,18 @@ def brain(turns: list[list[str]], session: FakeSession | None = None) -> tuple[S
         clock=SessionClock(),
         tasks=TaskStore(),
         killswitch=KillSwitch(),
-        config=type("Config", (), {"max_turns": 3, "replan_min_area": 0.004, "dry_run": False})(),
+        config=type(
+            "Config",
+            (),
+            {
+                "max_turns": 3,
+                "replan_min_area": 0.004,
+                "dry_run": False,
+                # the two model-call bounds, as the real Config declares them
+                "model_call_timeout_s": 30.0,
+                "model_first_token_s": 20.0,
+            },
+        )(),
         printer=lambda message: None,
     )
     return built, sink

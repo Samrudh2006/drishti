@@ -285,6 +285,12 @@ def test_a_point_from_the_client_is_a_pair_of_finite_numbers() -> None:
     assert session._point({"x": 1}) is None
 
 
+NO_ANSWER = (
+    "The model did not answer in time (the model did not start answering within 20 seconds), "
+    "so this task stopped instead of waiting forever. Try again, or pick another model."
+)
+
+
 @pytest.mark.parametrize(
     "result, said",
     [
@@ -293,7 +299,16 @@ def test_a_point_from_the_client_is_a_pair_of_finite_numbers() -> None:
         (Result("max_turns", turns=1), "Stopped after 1 turn without finishing"),
         (Result("max_turns", turns=3), "Stopped after 3 turns without finishing"),
         (Result("timeout"), "Task exceeded its time limit"),
-        (Result("stuck", error="repeated click(3)"), "Stopped: the same actions kept repeating without progress"),
+        (
+            # The shape the repeat guard actually produces: its reason quotes the lines it
+            # skipped, so the person gets the fixed sentence instead of their own text back.
+            Result("stuck", error="skipped a third attempt at the same actions: click 10 20"),
+            "Stopped: the same actions kept repeating without progress",
+        ),
+        # A stuck run that is not a repeat keeps its own sentence. The model-call bound
+        # writes one, and it says what happened; the repeat sentence would name a cause
+        # the code never established.
+        (Result("stuck", error=NO_ANSWER), NO_ANSWER),
         (Result("stopped"), "Task stopped"),
         (Result("stopped", summary="user asked"), "Task stopped: user asked"),
         (Result("unverified"), "Task ended without verification"),

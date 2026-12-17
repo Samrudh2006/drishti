@@ -77,6 +77,7 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     "anthropic": "https://api.anthropic.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openrouter": "https://openrouter.ai/api/v1",
+    "groq": "https://api.groq.com/openai/v1",
     "deepseek": "https://api.deepseek.com",
     "vercel": "https://ai-gateway.vercel.sh/v1",
     "ollama": "http://localhost:11434/v1",
@@ -251,6 +252,11 @@ class Config:
     # minute. Off means the table tier answers and an unanswerable claim is
     # unverified, never a pass.
     done_model_verdict: bool = False
+    # How long a model call may take before the task ends with a reason. The first
+    # token is bounded separately because a person watching the pill cannot tell a
+    # slow model from a dead one. Read by the one place a provider reply is read.
+    model_call_timeout_s: float = 30.0
+    model_first_token_s: float = 20.0
     # The artifact lane: write the file the instruction asks for instead of driving
     # the screen to make it. It was read by the engine as a setting that existed
     # nowhere, so turning it off was impossible; DRISHTI_DIRECT_TOOLS sets it.

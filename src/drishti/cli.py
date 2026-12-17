@@ -908,6 +908,8 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             language=cfg.stt_language,
             done_needs_change=cfg.done_needs_change,
             done_model_verdict=cfg.done_model_verdict,
+            model_call_timeout_s=cfg.model_call_timeout_s,
+            model_first_token_s=cfg.model_first_token_s,
             direct_tools=cfg.direct_tools,
             artifact_dir=cfg.artifact_dir,
             dry_run=not live,

@@ -60,7 +60,14 @@ def brain_for(tmp: Path, executor: Any) -> SessionOurBrain:
         gate=None,
         clock=Clock(),
         executor=executor,
-        config=SimpleNamespace(direct_tools=True, artifact_dir=str(tmp), max_turns=3),
+        config=SimpleNamespace(
+            direct_tools=True,
+            artifact_dir=str(tmp),
+            max_turns=3,
+            # the two model-call bounds, as the real Config declares them
+            model_call_timeout_s=30.0,
+            model_first_token_s=20.0,
+        ),
     )
 
 
@@ -310,7 +317,14 @@ def prompt_the_model_got(tmp_path: Path, hints: list[str], private: list[str] | 
         gate=None,
         clock=Clock(),
         executor=NoClient(),
-        config=SimpleNamespace(direct_tools=True, artifact_dir=str(tmp_path), max_turns=3),
+        config=SimpleNamespace(
+            direct_tools=True,
+            artifact_dir=str(tmp_path),
+            max_turns=3,
+            # the two model-call bounds, as the real Config declares them
+            model_call_timeout_s=30.0,
+            model_first_token_s=20.0,
+        ),
     )
     brain.hints.extend(hints)
     brain.private_hints.extend(private or [])
@@ -344,7 +358,14 @@ def test_the_client_reported_app_in_front_reaches_the_prompt_by_name(tmp_path: P
         gate=None,
         clock=Clock(),
         executor=ClientInFront("Notepad"),
-        config=SimpleNamespace(direct_tools=True, artifact_dir=str(tmp_path), max_turns=3),
+        config=SimpleNamespace(
+            direct_tools=True,
+            artifact_dir=str(tmp_path),
+            max_turns=3,
+            # the two model-call bounds, as the real Config declares them
+            model_call_timeout_s=30.0,
+            model_first_token_s=20.0,
+        ),
     )
     from drishti.engine.gate import Frame
 

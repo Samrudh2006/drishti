@@ -85,18 +85,24 @@ def test_the_key_env_names_and_base_urls_a_vendor_gets() -> None:
 
 
 def test_a_key_is_read_from_the_environment_and_never_stored(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "first")
-    monkeypatch.setenv("CLAUDE_API_KEY", "second")
+    # The value is shaped like a key and unlike a field name: the check at the end is
+    # a substring search over the dumped config, so a value such as "first" would
+    # collide with a setting named `model_first_token_s` and pass or fail for the
+    # wrong reason.
+    first, second = "sk-ant-first-VALUE-not-a-field", "sk-ant-second-VALUE-not-a-field"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", first)
+    monkeypatch.setenv("CLAUDE_API_KEY", second)
     c = cfg_mod().Config()
-    assert c.api_key("anthropic") == "first"
+    assert c.api_key("anthropic") == first
     assert c.api_key_source("anthropic") == "ANTHROPIC_API_KEY"
     monkeypatch.delenv("ANTHROPIC_API_KEY")
-    assert c.api_key("anthropic") == "second"
+    assert c.api_key("anthropic") == second
     monkeypatch.delenv("CLAUDE_API_KEY")
     assert c.api_key("anthropic") is None
     assert c.api_key_source("anthropic") is None
     assert c.api_key("nobody") is None
-    assert "first" not in json.dumps(c.public_dict())
+    dumped = json.dumps(c.public_dict())
+    assert first not in dumped and second not in dumped, "a key value reached the logged config"
 
 
 def test_a_base_url_comes_from_the_environment_first_and_loses_its_trailing_slash(

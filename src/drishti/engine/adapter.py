@@ -35,11 +35,17 @@ from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
-from .loop import EngineLoop, Outcome
+from .loop import EngineLoop, ModelTimeout, Outcome
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
 VERDICT_TIMEOUT_S = 8.0
+
+# How long a model call may take before the task ends with a reason. The first-token
+# bound is shorter on purpose: a person watching the pill cannot tell a slow model
+# from a dead one, so the wait has to say something before the whole reply is due.
+MODEL_CALL_S = 30.0
+FIRST_TOKEN_S = 20.0
 
 # What the pill says, in the product's voice, one line per change-check state. The
 # user picked these words himself: "I", and every one keeps the trailing clause.
@@ -66,6 +72,9 @@ STATUS = {
     "nothing to do": "stuck",
     "no frame": "error",
     "too many refusals": "stopped",
+    # The model never answered inside the bound: the task ends, and the sentence in
+    # the result's error is what the person is shown.
+    "no answer from the model": "stuck",
     # A done the screen does not support, or one nothing could check. Unverified is
     # the product's own word for it, and it reads to the person as "Task ended
     # without verification: <reason>", not as a failure and not as a success.
@@ -478,9 +487,33 @@ class OurBrain:
         return parsed
 
     def _lines_as_they_arrive(self, messages: Sequence[Message]) -> Iterator[str]:
-        """The provider's reply, one whole line at a time, as the model writes it."""
-        stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
-        return _LineFeed(stream).lines()
+        """The provider's reply, one whole line at a time, as the model writes it.
+
+        Bounded by the same two limits as `_stream`, and retried once when the model
+        said nothing at all: a call that produced no line has executed nothing, so
+        asking again cannot repeat an action. A reply that stalls after its first
+        line is not retried, because those lines have already been acted on.
+        """
+        first, total = self._model_bounds()
+        attempts = 2
+        for attempt in range(1, attempts + 1):
+            heartbeat = getattr(self, "heartbeat", None)
+            if callable(heartbeat):
+                heartbeat("waiting on the model")
+            stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+            feed = _LineFeed(stream, first_s=first, total_s=total)
+            produced = 0
+            try:
+                for line in feed.lines():
+                    produced += 1
+                    yield line
+                return
+            except ModelTimeout as exc:
+                _trace(
+                    f"model call {attempt}/{attempts} gave no answer: {exc.which} after {exc.waited:.1f}s"
+                )
+                if produced or attempt == attempts:
+                    raise
 
     def _space(self) -> str:
         """The coordinate space the model writes, as the config names it."""
@@ -693,11 +726,43 @@ class OurBrain:
         return payload
 
     def _stream(self, messages: Sequence[Message]) -> list[str]:
-        """Read the provider's stream to the end, collecting whole lines."""
+        """Read the provider's stream to the end, collecting whole lines.
+
+        This is the only place a model call is read, so this is where it is bounded:
+        a provider that never yields a token cannot leave a task active with no
+        reason. Two bounds, both from config: a first-token bound, because a person
+        watching the pill cannot tell a slow model from a dead one, and a bound on
+        the whole reply. One retry, then the task ends with a sentence.
+        """
+        attempts = 2
+        for attempt in range(1, attempts + 1):
+            try:
+                return self._stream_once(messages)
+            except ModelTimeout as exc:
+                _trace(f"model call {attempt}/{attempts} gave no answer: {exc.which} after {exc.waited:.1f}s")
+                if attempt == attempts:
+                    raise
+        return []
+
+    def _model_bounds(self) -> tuple[float, float]:
+        """The two bounds on one model call, in seconds, read from config.
+
+        Declared on both config objects a caller can build, so a build that forgets
+        them is a missing field that raises, not a silent default that answers.
+        """
+        first = float(self.config.model_first_token_s or FIRST_TOKEN_S)
+        total = float(self.config.model_call_timeout_s or MODEL_CALL_S)
+        return first, total
+
+    def _stream_once(self, messages: Sequence[Message]) -> list[str]:
+        first, total = self._model_bounds()
+        heartbeat = getattr(self, "heartbeat", None)
+        if callable(heartbeat):
+            heartbeat("waiting on the model")
         stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
         lines: list[str] = []
         buffer = ""
-        for chunk in _drain(stream):
+        for chunk in _bounded(stream, first_s=first, total_s=total):
             buffer += chunk
             while "\n" in buffer:
                 line, buffer = buffer.split("\n", 1)
@@ -854,6 +919,10 @@ class OurBrain:
             f"loop ended: stopped={run.stopped!r} detail={run.detail!r} "
             f"steps={[st.line() for st in run.steps]} said={run.said!r}"
         )
+        if run.stopped == "no answer from the model":
+            # Before the "nothing happened" check below: nothing happened because
+            # nothing came back, and that is what the person has to read.
+            return Result("stuck", error=run.detail or "the model did not answer")
         if not run.steps and not run.said:
             # A task that did nothing at all is not a finished task: no line to the
             # client and nothing said to the user. That is the shape of the typing
@@ -889,6 +958,68 @@ class OurBrain:
 def _trace(text: str) -> None:
     """One line of the plan runner's own account, on the brain's log."""
     print(f"engine: {text}", file=sys.stdout, flush=True)
+
+
+def _bounded(stream: Any, *, first_s: float, total_s: float) -> Any:
+    """The provider's chunks, with a first-token bound and an overall bound.
+
+    The stream is consumed on its own thread so the caller can stop waiting: a
+    provider that never yields cannot hold the loop. Both bounds raise ModelTimeout
+    with a sentence for the person, and the chunk stream itself is unchanged.
+    """
+    import queue
+    import threading
+
+    items: "queue.Queue[object]" = queue.Queue()
+    finished = object()
+
+    def pump() -> None:
+        async def consume() -> None:
+            source = stream
+            if isinstance(source, str):
+                items.put(source)
+                return
+            if hasattr(source, "__await__"):
+                source = await source
+            if hasattr(source, "__aiter__"):
+                async for chunk in source:
+                    items.put(str(chunk))
+            else:
+                for chunk in source:
+                    items.put(str(chunk))
+
+        try:
+            asyncio.run(consume())
+        except BaseException as exc:  # a provider failure is the caller's to see
+            items.put(exc)
+        finally:
+            items.put(finished)
+
+    threading.Thread(target=pump, name="model-call", daemon=True).start()
+    started = time.monotonic()
+    saw_first = False
+    while True:
+        waited = time.monotonic() - started
+        limit = total_s if saw_first else min(first_s, total_s)
+        left = limit - waited
+        if left <= 0:
+            which = "the reply did not finish" if saw_first else "the model did not start answering"
+            raise ModelTimeout(
+                f"The model did not answer in time ({which} within {limit:.0f} seconds), "
+                "so this task stopped instead of waiting forever. Try again, or pick another model.",
+                waited=waited,
+                which=which,
+            )
+        try:
+            item = items.get(timeout=min(left, 0.25))
+        except queue.Empty:
+            continue
+        if item is finished:
+            return
+        if isinstance(item, BaseException):
+            raise item
+        saw_first = True
+        yield item
 
 
 def _our_frame(raw: Any) -> OurFrame | None:
@@ -996,18 +1127,42 @@ class _LineFeed:
     and closes the stream, so a model is not left writing a plan nobody will read.
     """
 
-    def __init__(self, stream: Any) -> None:
+    def __init__(self, stream: Any, *, first_s: float = FIRST_TOKEN_S, total_s: float = MODEL_CALL_S) -> None:
         self._stream = stream
         self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
         self._cancel = threading.Event()
         self._future: Any = None
+        # The two bounds live here because this is the only place a model reply is
+        # read. A provider that never yields used to block this queue forever: the
+        # task stayed active, no error was raised, and the person watching saw a pill
+        # that looked alive. A first-token bound because a slow model and a dead one
+        # look identical, and an overall bound because a reply can stall halfway.
+        self._first_s = max(0.0, float(first_s))
+        self._total_s = max(self._first_s, float(total_s))
 
     def lines(self) -> Iterator[str]:
         """Yield each complete line as it arrives; raise what the stream raised."""
         self._start()
+        started = time.monotonic()
+        saw_first = False
         try:
             while True:
-                kind, payload = self._queue.get()
+                waited = time.monotonic() - started
+                limit = self._total_s if saw_first else min(self._first_s, self._total_s)
+                left = limit - waited
+                if left <= 0:
+                    which = "the reply did not finish" if saw_first else "the model did not start answering"
+                    raise ModelTimeout(
+                        f"The model did not answer in time ({which} within {limit:g} seconds), "
+                        "so this task stopped instead of waiting forever. Try again, or pick another model.",
+                        waited=waited,
+                        which=which,
+                    )
+                try:
+                    kind, payload = self._queue.get(timeout=min(left, 0.25))
+                except queue.Empty:
+                    continue
+                saw_first = True
                 if kind == "line":
                     yield cast(str, payload)
                 elif kind == "error":
