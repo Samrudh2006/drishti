@@ -132,6 +132,31 @@ jobs:
         run: |
           python -m drishti capture-probe --grab
           "capture-probe exit=$LASTEXITCODE"
+      # The frame is the evidence: a real Chrome window on a real page, captured by the
+      # product and written to disk. Reports, never gates.
+      - name: a frame from a real browser window, written down
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          New-Item -ItemType Directory -Force -Path frames-chrome | Out-Null
+          $page = Join-Path $PWD "frames-chrome/page.html"
+          '<!doctype html><html><body style="margin:0;background:#1D1B19"><h1 style="color:#F4EBDD;font:48px sans-serif;padding:40px">Drishti capture check</h1><p style="color:#C9A227;font:24px sans-serif;padding:0 40px">a real Chrome window on a real Windows runner</p></body></html>' | Set-Content -Encoding UTF8 $page
+          $url = "file:///" + ($page -replace '\\','/')
+          Start-Process chrome.exe -ArgumentList "--window-size=1200,800","--window-position=0,0","--no-first-run","--no-default-browser-check","--disable-features=Translate",$url
+          Start-Sleep -Seconds 8
+          python -m drishti capture-probe --grab --out frames-chrome/frame.png
+          "capture-probe exit=$LASTEXITCODE"
+      - name: the captured frame
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: capture-frame
+          path: |
+            frames-chrome/frame.png
+          if-no-files-found: warn
       - name: a bigger desktop to photograph
         continue-on-error: true
         run: |
