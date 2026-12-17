@@ -217,6 +217,12 @@ class LivePill:
         if self.window is None:
             self.notes.append("the pill window could not be opened on this machine")
 
+    def pill_width(self) -> int:
+        """The pill's width, for anything that has to keep out of its way."""
+        from drishti.pill.theme import PillTheme
+
+        return PillTheme().px_width
+
     def reset(self) -> None:
         """Start a scenario clean: no step, no tick and no queue from the last one.
 
@@ -636,23 +642,29 @@ def open_explorer(folder: Path) -> tuple[int, str]:
     return hwnd, "opened"
 
 
-def explorer_rect(box: tuple[int, int, int, int], screen: tuple[int, int], work_bottom: int) -> tuple[int, int, int, int]:
+def explorer_rect(
+    box: tuple[int, int, int, int], screen: tuple[int, int], work_bottom: int, pill_width: int = 420
+) -> tuple[int, int, int, int]:
     """Where the Explorer window sits: the bottom right corner, over the block.
 
     It reaches the right and bottom edges - the corner the runner's watermark
     occupies - and starts above and left of the block, so the whole block is behind
     it and the rest of the desktop is still desktop. Its top is high enough that it
     is a window with a shape rather than a strip along the bottom edge.
+
+    Its left edge is also kept clear of the pill. The pill is the product's own
+    panel, centred with its own margin, and the window that hides the watermark
+    must not be the thing that clips it: on a 1600 desktop the pill ends at 1010,
+    and a window anchored to the block alone started at 992 and cut the "+4 more"
+    line off its right end.
     """
     width, height = screen
-    # A window that covers the block and is still a window: wide enough to hold a
-    # folder view, tall enough to have a title bar and a list in it. Anchoring its
-    # left edge to the block alone made a 210px sliver, because the watermark sits
-    # in the far corner, and a sliver is not what a file window looks like.
-    want_w = max(int(width * 0.38), (box[2] - box[0]) + 120)
     want_h = max(int(height * 0.42), (box[3] - box[1]) + 120)
-    left = min(box[0] - 24, width - want_w)
     top = min(box[1] - 60, height - want_h)
+    pill_right = (width + pill_width) // 2
+    # as far left as the block allows, but never into the pill
+    left = min(box[0] - 24, width - max(int(width * 0.3), (box[2] - box[0]) + 80))
+    left = max(left, pill_right + 30)
     return (max(0, left), max(0, top), width, max(work_bottom, height))
 
 
@@ -826,6 +838,27 @@ def icons_hidden(frame: bytes, screen: tuple[int, int]) -> str:
     return f"left column: {share:.1f}% of it is not wallpaper, so the icons are {verdict}"
 
 
+def restart_shell() -> str:
+    """Start the shell again, so the HideIcons it reads at start takes effect.
+
+    The toggle is a flip, and on the windows-2022 image it did not take: the
+    registry said hidden and the frame still showed the runner's launchers. The
+    stored value is what the shell applies when it starts, so it is started again.
+    Done before any window of this run exists, so nothing the product owns is
+    closed by it, and the frame is read afterwards either way.
+    """
+    try:
+        subprocess.run(
+            ["taskkill", "/F", "/IM", "explorer.exe"], capture_output=True, text=True, timeout=30
+        )
+        time.sleep(2.0)
+        subprocess.Popen(["explorer.exe"])
+    except Exception as exc:
+        return f"the shell could not be restarted ({type(exc).__name__}: {exc})"
+    time.sleep(4.0)
+    return "the shell was restarted so the stored HideIcons takes effect"
+
+
 def close_notepad() -> str:
     """Close a Notepad an earlier scenario left open, so the hero starts clean.
 
@@ -989,6 +1022,41 @@ async def pump_with_go(harness: Any, seconds: float, stop_when: Any = None) -> A
     return harness.result
 
 
+def hero_problems(hero_run: dict[str, Any], feed: Any) -> list[str]:
+    """Everything wrong with the hero frame, in sentences.
+
+    A function rather than an if-chain in main() so that a key the frame did not
+    produce is one more sentence instead of a KeyError after the frames have
+    already been taken: a run that crashes on its own summary loses the report it
+    was about to write, which is what happened on run 124.
+    """
+    try:
+        stray = ticks_from_another_task(hero_run, feed)
+        if stray:
+            return [f"the pill is showing another task's ticks: {stray}"]
+        if not hero_run["typed"]:
+            return [f"the four typed lines are not all in Notepad: {hero_run['window_text']!r}"]
+        if not hero_run["plans"]:
+            return ["the engine showed no plan, so the pill has none to show"]
+        if len(hero_run["queue"]) < 2:
+            return [f"nothing was queued behind the task: {hero_run['states']}"]
+        problems: list[str] = []
+        watermark = hero_run["watermark"]
+        if not watermark.get("clean"):
+            problems.append(str(watermark.get("verdict") or "the watermark check produced no verdict"))
+        icons = str(hero_run.get("icons", ""))
+        if "hidden" not in icons:
+            problems.append(f"the runner's own desktop icons are in the frame: {icons}")
+        window = hero_run.get("explorer_window") or {}
+        if not window.get("ok"):
+            problems.append(
+                f"the window that was meant to cover the watermark block: {window.get('note', 'no answer')}"
+            )
+        return problems
+    except Exception as exc:
+        return [f"the hero frame could not be judged ({type(exc).__name__}: {exc})"]
+
+
 async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any]:
     """The frame on the page: four real typed lines, the real plan, the real queue.
 
@@ -1033,12 +1101,20 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
         icons_note = hide_desktop_icons()
         time.sleep(1.2)  # the shell repaints the desktop without them
         icons_state = icons_hidden(base.capture_desktop(size=None), screen)
+        if "hidden" not in icons_state:
+            # The toggle is a flip and it did not take on the windows-2022 image.
+            # HideIcons is what the shell applies when it starts, so it is started
+            # again - here, before any window of the run exists, so nothing the
+            # product owns is closed by it - and the frame is read once more.
+            restart = restart_shell()
+            icons_note += f"; {restart}"
+            icons_state = icons_hidden(base.capture_desktop(size=None), screen)
         # The desktop's composition is settled before anything of the product is on
         # screen: the Explorer window goes down first, so that the Notepad the
         # product opens afterwards is the window Windows gives focus to, which is
         # where the typing has to land.
         work_bottom = _work_bottom(screen[1])
-        corner = explorer_rect(box, screen, work_bottom) if box is not None else None
+        corner = explorer_rect(box, screen, work_bottom, live.pill_width()) if box is not None else None
         explorer_note = "no watermark block was found, so no Explorer window was opened"
         explorer_hwnd = 0
         explorer_title = ""
@@ -1095,9 +1171,7 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
             "explorer_window": window_covers(explorer_hwnd, box) if box is not None else {"ok": True, "note": "no block to cover"},
             "watermark": {
                 "box": box,
-                "check": watermark_check(
-                    baseline, box, out / "shot-05-hero.png", desktop_rgb, explorer_title
-                ),
+                **watermark_check(baseline, box, out / "shot-05-hero.png", desktop_rgb, explorer_title),
             },
             "stale": stale,
             "notes": list(getattr(actor, "notes", []) or []),
@@ -1273,21 +1347,9 @@ def main(argv: list[str] | None = None) -> int:
                 ),
             }
         )
-        stray = ticks_from_another_task(hero_run, live.feed)
-        if stray:
-            hero_shot["why"] = f"the pill is showing another task's ticks: {stray}"
-        elif not hero_run["typed"]:
-            hero_shot["why"] = f"the four typed lines are not all in Notepad: {hero_run['window_text']!r}"
-        elif not hero_run["plans"]:
-            hero_shot["why"] = "the engine showed no plan, so the pill has none to show"
-        elif len(hero_run["queue"]) < 2:
-            hero_shot["why"] = f"nothing was queued behind the task: {hero_run['states']}"
-        elif not hero_run["watermark"]["clean"]:
-            hero_shot["why"] = hero_run["watermark"]["verdict"]
-        elif "hidden" not in hero_run["icons"]:
-            hero_shot["why"] = f"the runner's own desktop icons are in the frame: {hero_run['icons']}"
-        elif not hero_run["explorer_window"]["ok"]:
-            hero_shot["why"] = f"the window that was meant to cover the watermark block: {hero_run['explorer_window']['note']}"
+        problems = hero_problems(hero_run, live.feed)
+        if problems:
+            hero_shot["why"] = "; ".join(problems)
         shots.append(hero_shot)
 
         searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), (SEARCH_PLAN,), "chrome", out, live))

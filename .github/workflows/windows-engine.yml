@@ -87,9 +87,13 @@ jobs:
   # task or was forced (frames-page/report.md).
   page-shots:
     if: github.event.inputs.page_shots == 'true'
-    # Not windows-latest: that image boots in test mode and the desktop carries a
-    # "Test Mode / Windows Server ... Build ..." watermark in the bottom right,
-    # which a capture for a public page cannot have.
+    # Every hosted Windows image boots in test mode, and the shell paints a
+    # "Test Mode / Windows Server ... Build ..." block in the bottom-right corner
+    # of the desktop. windows-2022 does it too: the dispatch of 2026-12-17 12:41 on
+    # this job had the block legible in the frame. So the image is not the fix. The
+    # script finds the block in a baseline frame, covers it with a real Explorer
+    # window, and then reads the watermark's own letters back out of the saved
+    # frame; a frame where they are still legible fails the run.
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -117,11 +121,24 @@ jobs:
         continue-on-error: true
         run: |
           Set-DisplayResolution -Width 1600 -Height 900 -Force
-          $reached = Get-DisplayResolution
-          if ("$reached" -notmatch '1600') {
-            Write-Host "1600x900 was not taken; falling back to 1440x800"
+          # The mode change is not synchronous: reading it straight back returned
+          # the old desktop, the fallback fired on a resolution that had in fact
+          # been taken, and the log then contradicted itself and the PNG. So the
+          # read is a poll, and the fallback only runs if 1600 never arrives.
+          $reached = ""
+          for ($i = 0; $i -lt 12; $i++) {
+            $reached = (Get-DisplayResolution | Out-String).Trim()
+            if ($reached -match '1600') { break }
+            Start-Sleep -Milliseconds 500
+          }
+          if ($reached -notmatch '1600') {
+            Write-Host "1600x900 was not taken in 6s; falling back to 1440x800"
             Set-DisplayResolution -Width 1440 -Height 800 -Force
-            $reached = Get-DisplayResolution
+            for ($i = 0; $i -lt 12; $i++) {
+              $reached = (Get-DisplayResolution | Out-String).Trim()
+              if ($reached -match '1440') { break }
+              Start-Sleep -Milliseconds 500
+            }
           }
           Write-Host "desktop for the frames: $reached"
       - name: the page's frames

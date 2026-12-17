@@ -160,6 +160,45 @@ def test_the_composition_leaves_notepad_the_upper_left_and_the_corner_to_explore
     assert rect[1] > 40 + 240  # there is room for a real Notepad above it
 
 
+def test_the_explorer_rect_keeps_clear_of_the_pill() -> None:
+    """The window that hides the watermark must not clip the product's own panel.
+
+    On run 124's frame the pill ran from 590 to 1010 on a 1600 desktop and the
+    Explorer window started at 992, so the picture cut the "+4 more" line off the
+    pill's right end.
+    """
+    shots = load()
+    box = (1414, 813, 1593, 892)
+    screen = (1600, 900)
+    rect = shots.explorer_rect(box, screen, 860, pill_width=420)
+    pill_right = (screen[0] + 420) // 2
+    assert rect[0] > pill_right, rect
+    assert rect[0] < box[0] and rect[1] < box[1]
+    assert rect[2] >= box[2] and rect[3] >= box[3]
+
+
+def test_the_hero_summary_cannot_crash_on_a_frame_that_did_not_produce_a_key() -> None:
+    """A missing key is a sentence, not a KeyError after the frames are taken.
+
+    Run 124 died at the summary line on hero_run["watermark"]["clean"], after every
+    frame had been captured and before report.md was written, so the run was red and
+    the report that would have explained it did not exist.
+    """
+    shots = load()
+
+    class Feed:
+        def running_step(self) -> str:
+            return ""
+
+        def ticked(self) -> list[str]:
+            return []
+
+    run = {"typed": True, "plans": [["open Notepad"]], "queue": ["a", "b"], "states": [], "window_text": "x"}
+    problems = shots.hero_problems(run, Feed())
+    assert problems, "a frame with no watermark entry has to be reported, not crash"
+    assert any("could not be judged" in line for line in problems), problems
+
+
 def _desktop_with_watermark(path: Path, desktop: tuple[int, int, int], text: bool) -> bytes:
     """A desktop of one colour, with the runner's watermark as thin bright lines."""
     from io import BytesIO
