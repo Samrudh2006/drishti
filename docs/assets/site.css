@@ -5343,7 +5343,8 @@ a.skip {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-right: 1px solid var(--loop-edge, var(--line-strong));
+  /* Keep the original content width without drawing a column divider. */
+  border-right: 1px solid transparent;
 }
 
 .loop__col:last-child { border-right: 0; }
@@ -5450,7 +5451,7 @@ a.skip {
 }
 
 @media (min-width: 761px) {
-  /* The last column has no 1px divider, but its frame shares the other widths. */
+  /* Match the frame width of columns that reserve a 1px edge. */
   .loop__col:last-child .loop__fill {
     margin-right: calc(clamp(20px, 2.4vw, 34px) + 1px);
   }
