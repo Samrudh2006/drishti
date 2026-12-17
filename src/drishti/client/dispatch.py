@@ -20,6 +20,7 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from .. import driving as drive
 from .lines import BadLine, Line, parse
 
 # The protocol's client error codes, so a refusal reads the same here as in any
@@ -102,12 +103,19 @@ class Dispatcher:
         say: Any = None,
         mode: str = "dry-run",
         supports_elements: bool = False,
+        driving: Any = None,
+        beat_ms: int = drive.BEAT_MS,
     ) -> None:
         self.actor = actor
         self.drawings = drawings
         self.say = say
         self.mode = mode
         self.supports_elements = supports_elements
+        # The border that says the agent is driving, and the beat before an input
+        # line. Both are optional so a client with no screen still drives: it just
+        # does it without the person being told.
+        self.driving = driving
+        self.beat_ms = int(beat_ms)
 
     async def run(self, cmd: dict[str, Any]) -> Outcome:
         """Carry out one command from `computer.commands`."""
@@ -133,8 +141,21 @@ class Dispatcher:
             await asyncio.sleep(int(line.args["ms"]) / 1000)
             return Outcome(True, {"via": "noop", "did": f"waited {line.args['ms']} ms"})
         if line.lane == "element":
-            return self._element(cmd, line)
-        return self._input(cmd, line)
+            return await self._element(cmd, line)
+        return await self._input(cmd, line)
+
+    async def _beat(self, line: Line) -> None:
+        """The deliberate pause before an input line, with the border already up.
+
+        The click mark is placed by the sink before this is reached, so the eye has
+        something to follow for the whole of the wait. Nothing is posted here.
+        """
+        beat = drive.beat_for(line.verb, line.lane, ms=self.beat_ms)
+        if beat is None:
+            return
+        if self.driving is not None:
+            self.driving.act(beat.words)
+        await asyncio.sleep(beat.seconds)
 
     # -- the lanes ----------------------------------------------------------
 
@@ -147,7 +168,7 @@ class Dispatcher:
             return _refused(DRAW_PAUSED, f"the drawing layer refused {line.verb}: {exc}")
         return Outcome(True, {"via": "overlay", **dict(done)})
 
-    def _element(self, cmd: dict[str, Any], line: Line) -> Outcome:
+    async def _element(self, cmd: dict[str, Any], line: Line) -> Outcome:
         element = cmd.get("element")
         if not isinstance(element, dict) or "table" not in element or "n" not in element:
             return _refused(BAD_COMMAND, f"{line.text!r} arrived without the element it names")
@@ -160,11 +181,15 @@ class Dispatcher:
                 OFF_TARGET_ELEMENT,
                 f"this client cannot act on element #{element['n']} yet, so {line.text!r} was not run",
             )
+        await self._beat(line)
         return self._run_actor(cmd, line)
 
-    def _input(self, cmd: dict[str, Any], line: Line) -> Outcome:
+    async def _input(self, cmd: dict[str, Any], line: Line) -> Outcome:
         if self.actor is None:
             return _refused(NO_TARGET_APP, f"this client has no desktop to act on, so {line.text!r} was not run")
+        # The beat belongs to an action that is really about to be posted: a line
+        # that is going to be refused shows nothing, because nothing will happen.
+        await self._beat(line)
         return self._run_actor(cmd, line)
 
     def _run_actor(self, cmd: dict[str, Any], line: Line) -> Outcome:

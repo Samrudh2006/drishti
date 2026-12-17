@@ -1,0 +1,139 @@
+"""The border that says the agent is driving, and the beat before it acts.
+
+What these hold down: the border is up before the first input line and down after
+the last one, the wait happens before the input rather than after it, a line that
+posts nothing never shows the border, and a timer left over from an earlier
+action cannot switch off a later one's border.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+from typing import Any, Callable
+
+import pytest
+
+from drishti import driving
+from drishti.client.dispatch import Dispatcher
+
+
+class Recorder:
+    def __init__(self, log: list[str]) -> None:
+        self.log = log
+
+    def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        self.log.append(f"acted:{cmd['line']}")
+        return {"via": "recorder", "did": f"ran {cmd['line']}"}
+
+
+class FakeTimer:
+    """A scheduler a test drives by hand: nothing fires until it is told to."""
+
+    def __init__(self) -> None:
+        self.pending: list[tuple[float, Callable[[], None]]] = []
+
+    def __call__(self, seconds: float, done: Callable[[], None]) -> None:
+        self.pending.append((seconds, done))
+
+    def fire(self, index: int = -1) -> None:
+        _seconds, done = self.pending[index]
+        done()
+
+
+def lamp(hold_s: float = 1.5) -> tuple[driving.DrivingLamp, list[str], FakeTimer]:
+    log: list[str] = []
+    timer = FakeTimer()
+    made = driving.DrivingLamp(
+        lambda words: log.append(f"show:{words}"), lambda: log.append("hide"), hold_s=hold_s, schedule=timer
+    )
+    return made, log, timer
+
+
+def test_the_border_comes_up_on_the_first_action_and_goes_after_the_hold():
+    made, log, timer = lamp()
+    assert made.on is False
+    made.act("Drishti is driving: about to click")
+    assert made.on is True
+    assert log == ["show:Drishti is driving: about to click"]
+    assert timer.pending[0][0] == 1.5, "the border has to stay long enough to be seen leaving"
+
+    timer.fire()
+    assert made.on is False
+    assert log[-1] == "hide"
+
+
+def test_a_second_action_keeps_the_border_up_and_resets_the_hold():
+    made, log, timer = lamp()
+    made.act("first")
+    made.act("second")
+    assert made.on is True and made.shown == 1, "the border is shown once, not once per action"
+    assert log == ["show:first", "show:second"], "the words follow the action"
+
+    timer.fire(0)  # the first action's timer
+    assert made.on is True, "an earlier action's timer must not switch off a later action's border"
+    timer.fire(1)
+    assert made.on is False
+
+
+def test_a_line_that_posts_nothing_has_no_beat():
+    assert driving.beat_for("say", "silent") is None
+    assert driving.beat_for("inspect", "draw") is None
+    assert driving.beat_for("wait", "wait") is None
+    beat = driving.beat_for("click", "input")
+    assert beat is not None and beat.seconds == pytest.approx(0.35)
+    assert "click" in beat.words and driving.DRIVING_WORDS in beat.words
+    assert driving.beat_for("click", "input", ms=0) is None, "a box that asks for no beat gets none"
+
+
+def test_the_frame_is_four_edges_and_the_middle_is_left_alone():
+    rects = driving.border_rects(1920, 1080, 10)
+    assert len(rects) == 4
+    for x1, y1, x2, y2 in rects:
+        assert 0 <= x1 < x2 <= 1920 and 0 <= y1 < y2 <= 1080
+    middle = (1920 // 2, 1080 // 2)
+    assert not any(x1 <= middle[0] <= x2 and y1 <= middle[1] <= y2 for x1, y1, x2, y2 in rects)
+    assert driving.border_rects(1920, 1080, 0) == []
+    assert driving.border_rects(8, 8, 10) == [(0, 0, 8, 8)], "a screen thinner than two borders is one band"
+
+
+def test_the_wait_happens_before_the_input_not_after_it():
+    log: list[str] = []
+    made, lamp_log, _timer = lamp()
+    dispatcher = Dispatcher(actor=Recorder(log), mode="drive", driving=made, beat_ms=60)
+    started = time.monotonic()
+    outcome = asyncio.run(dispatcher.run({"cmd_id": "1", "line": "click 10 20", "mode": "drive"}))
+    elapsed = time.monotonic() - started
+
+    assert outcome.ok
+    assert lamp_log and lamp_log[0].startswith("show:"), "the border is up for the whole wait"
+    assert log == ["acted:click 10 20"]
+    assert elapsed >= 0.055, "the input waited for the beat"
+
+
+def test_a_silent_line_never_shows_the_border():
+    log: list[str] = []
+    made, lamp_log, _timer = lamp()
+    dispatcher = Dispatcher(actor=Recorder(log), mode="drive", driving=made, beat_ms=60)
+    asyncio.run(dispatcher.run({"cmd_id": "1", "line": 'say "hello"', "mode": "drive"}))
+    assert lamp_log == []
+    assert made.on is False
+
+
+def test_no_beat_is_posted_when_the_box_asks_for_none():
+    log: list[str] = []
+    made, lamp_log, _timer = lamp()
+    dispatcher = Dispatcher(actor=Recorder(log), mode="drive", driving=made, beat_ms=0)
+    started = time.monotonic()
+    asyncio.run(dispatcher.run({"cmd_id": "1", "line": "click 10 20", "mode": "drive"}))
+    assert time.monotonic() - started < 0.2
+    assert lamp_log == [], "no beat means no border either: there is nothing to look at"
+
+
+def test_the_border_is_not_offered_without_a_display():
+    border = driving.DriveBorder()
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        pytest.skip("this box has a display; the no-display path is what is under test")
+    assert border.available() is False
+    assert driving.open_border() is None

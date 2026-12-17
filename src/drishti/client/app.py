@@ -175,6 +175,13 @@ class Client:
         self.url = url
         self.mode = mode
         self.platform = platform
+        # The border that says the agent is driving, and the beat before each
+        # action. Off Windows, or with no display, both are absent and the client
+        # still drives: the person just is not told by a border.
+        from .. import driving as drive
+
+        self.border = drive.open_border()
+        self.lamp = drive.lamp_for(self.border)
         if dispatcher is not None:
             self.dispatcher = dispatcher
         else:
@@ -184,7 +191,9 @@ class Client:
             # shipped offering dry-run only.
             from .dispatch import desktop_actor
 
-            self.dispatcher = Dispatcher(actor=desktop_actor(sys.platform), mode=mode)
+            self.dispatcher = Dispatcher(
+                actor=desktop_actor(sys.platform), mode=mode, driving=self.lamp, beat_ms=drive.BEAT_MS
+            )
         self.client_name = client_name
         self.seconds = seconds
         self.utterance = utterance
@@ -350,6 +359,12 @@ class Client:
         return self.report.session
 
     async def close(self) -> None:
+        # The border is the last thing to go: a person who looks up as the session
+        # ends should see it leave rather than have it vanish mid-run.
+        if getattr(self, "lamp", None) is not None:
+            self.lamp.off()
+        if getattr(self, "border", None) is not None:
+            self.border.close()
         if self._ws is not None:
             await self._ws.close()
             self._ws = None
