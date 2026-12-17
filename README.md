@@ -121,26 +121,31 @@ There is no accuracy score for this, and this file will not invent one. What the
 
 ## Install
 
-To try it without a checkout, take `drishti-client.exe` from the release above and run it. To build and run the whole thing from source, you need Windows and Python 3.11 or newer. If you do not have it, `install.bat` prints the command:
+`drishti-client.exe` is the client: it is the window, and it needs a brain to talk to. Started on its own it exits 1 with `the brain did not answer ... Start it with drishti serve and check the address`, because nothing is listening. So the download saves you the client half of the setup, not the setup.
 
-```
-winget install -e --id Python.Python.3.12
-```
+The first run from a checkout is five steps, in this order:
 
-Then:
+1. Windows and Python 3.11 or newer. If you do not have it:
 
-```
-install.bat
-run.bat
-```
+   ```
+   winget install -e --id Python.Python.3.12
+   ```
 
-`install.bat` creates a virtual environment, installs the package, installs the speech library, and fetches our own Windows client, `drishti-client.exe`, from the v0.1.0 release. It checks the download against the SHA-256 in `packaging/client.sha256`, which is in the tree and holds the hash above, and deletes the file and prints both hashes if they differ, so the binary the installer keeps is the one the Windows check verified. `run.bat` starts the brain on port 8765 and launches the client in dry run, which plans and shows you what it would do without doing it.
+2. `install.bat`. It creates `.venv`, installs the package and the speech library, and fetches our own `drishti-client.exe` from the v0.1.0 release, checking it against the SHA-256 in `packaging/client.sha256`. If the two hashes differ it deletes the file and prints both, so the binary it keeps is the one the Windows check verified.
+
+3. A model: `OPENROUTER_API_KEY` in the environment, or Ollama if nothing should leave the machine. With neither, typing and the file tools still work and a task that needs a model fails with a sentence naming what is missing.
+
+4. `run.bat`. It starts the brain on port 8765 and launches the client in dry run.
+
+5. To let it click instead of only pointing, start the client with `--mode background` rather than the default dry run.
+
+Steps 1 to 4 are what makes a run happen; step 5 changes what the run does. The page's install section lists the same steps, with one more for asking for a document instead of a click.
 
 The client is ours. It is built by `.github/workflows/client-exe.yml` and published on this repository's releases page.
 
 ### Windows will warn you first
 
-The installer is not code-signed, so Windows shows a warning before it runs. This is what those screens say and what to press:
+The client is not code-signed, so Windows shows a warning the first time you run it. This is what those screens say and what to press:
 
 1. A dialog headed **Windows protected your PC** appears. Press **More info**, then **Run anyway**.
 2. If Explorer blocks the downloaded file instead, right-click it, choose **Properties**, tick **Unblock** at the bottom of the General tab, then **OK**, and run it again.
