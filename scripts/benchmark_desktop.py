@@ -27,7 +27,7 @@ import time
 from typing import Any
 from xml.etree import ElementTree
 
-from drishti.harness import Harness
+from drishti.harness import Harness, jpeg_bytes
 from engine_ratio import measure as measure_ratio
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -230,6 +230,18 @@ class DesktopHarness(Harness):
             followup, self.followup = self.followup, None
             await self.say(followup)
         await super()._answer(cmd)
+        # A screen reacts to a line that was carried out, so the fixture sends one
+        # more frame after the ack: different bytes and a new seq, inside the brain's
+        # response window. Without it the substitute is a screen that never changes,
+        # and a done that the product refuses to call verified without an effect can
+        # never be verified here - the scorecard then measures the fixture, not the
+        # product. A line that was refused, or that never reached the client at all,
+        # sends nothing, so an action the fixture swallows still ends unverified:
+        # both directions stay testable.
+        carried_out = bool(self.result.steps) and bool(self.result.steps[-1].get("ok"))
+        if carried_out:
+            self._shade = min(250, getattr(self, "_shade", 200) + 10)
+            await self.frame(jpeg_bytes(shade=self._shade))
 
 
 async def drive(url: str, case: dict[str, Any], fixture: DesktopFixture, text: str) -> tuple[Any, float, float]:
