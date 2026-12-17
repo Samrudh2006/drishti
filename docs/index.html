@@ -510,14 +510,14 @@
           <figcaption id="fig-ratio-cap">The split moves with every commit, so the ratio is not printed here. <code>python scripts/engine_ratio.py</code> recounts it, and a test fails if the document and the tree disagree.</figcaption>
         </figure>
 
-        <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both are MIT, and both live in one repository: the engine vendored whole at a single pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. This section shows what that code does and what it is made of.</p>
+        <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both are MIT, and both live in one repository: the engine it began as, taken at one pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. This section shows what that code does and what it is made of.</p>
       </div>
 
       <p class="built__gate">The repository is public: <a href="https://github.com/Samrudh2006/drishti" rel="noopener">github.com/Samrudh2006/drishti</a>. One <code>LICENSE</code> holds both notices, and <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
 
       <div class="credits">
         <p><b>What we built.</b> Everything in <code>src/drishti</code>: reading the screen and naming its controls, the pill, the plan, the speech backends, the Windows reader.</p>
-        <p><b>What we did not build.</b> The engine underneath, vendored from the project this began as under its own MIT licence at one pinned commit, and ported module by module since: the pieces we have replaced are ours now, and the ratio below is the count. Both notices are MIT and live in one <code>LICENSE</code>; <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
+        <p><b>What we did not build.</b> The engine this began as: we did not write it, and it came in at one pinned commit under its own MIT licence. Every module the product imports is ours now, ported module by module since, and <code>docs/ENGINE-RATIO.md</code> is the count. The upstream Rust clients are kept as reference and never built. Both notices are MIT and live in one <code>LICENSE</code>; <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
       </div>
 
       <div class="repo">
