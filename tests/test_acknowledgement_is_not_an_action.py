@@ -1,0 +1,108 @@
+"""An acknowledgement is not an effect, so it cannot make a task look finished.
+
+A dry-run client answers every line with `ok` and the words "would run ...", and
+posts no input. `inspect` draws a rectangle on the overlay and `task` writes to
+the task list; neither touches the app. Counted as verified actions, any of them
+can carry a task to `done` having changed nothing, which is the same false
+success as a keystroke that pressed no button.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from drishti.act.executor import ExecResult  # noqa: E402
+from drishti.clock import SessionClock  # noqa: E402
+from drishti.engine.adapter import OurBrain  # noqa: E402
+from drishti.engine.safety import SafetyGate  # noqa: E402
+from drishti.engine.sink import ClientSink  # noqa: E402
+from drishti.engine.tasks import TaskStore  # noqa: E402
+from drishti.killswitch import KillSwitch  # noqa: E402
+
+from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring, Sink  # noqa: E402
+
+
+class PlannedSink(Sink):
+    """A sink answering the way a dry-run client does: accepted, nothing carried out."""
+
+    async def execute(self, cmd: Any, frame: Any = None) -> Any:
+        self.seen.append(cmd.summary())
+        return ExecResult(command=cmd, planned=True)
+
+
+def brain(lines: list[str], sink: Any) -> OurBrain:
+    return OurBrain(
+        provider=Provider([lines]),
+        decider=None,
+        ring=Ring(),
+        executor=sink,
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        printer=lambda message: None,
+    )
+
+
+def test_a_dry_run_line_never_reads_as_a_finished_task() -> None:
+    sink = PlannedSink()
+    result = asyncio.run(brain(["click 10 20", 'done "clicked it"'], sink).run("click the button"))
+    assert sink.seen == ["click 10 20"], "the line was still sent"
+    assert result.status != "done", f"a planned line made the task read as done: {result}"
+    assert result.summary != "clicked it"
+
+
+def test_a_planned_step_is_not_counted_and_says_so() -> None:
+    from drishti.engine.loop import EngineLoop, Outcome, Step
+
+    step = Step(1, "click 10 20", True, False, "planned, not sent (sent click)")
+    assert not step.counts
+    assert "unverified" in step.line()
+
+
+def test_inspect_is_sent_but_is_not_an_action() -> None:
+    sink = Sink()
+    result = asyncio.run(brain(["inspect 300 400 700 400", 'done "looked"'], sink).run("look at that"))
+    assert sink.seen == ["inspect 300 400 700 400"], "the rectangle is still drawn"
+    assert result.status != "done", f"an inspect rectangle finished a task: {result}"
+
+
+def test_the_sink_marks_a_dry_run_answer_as_planned() -> None:
+    """The client's ok for a line it only planned is not an effect."""
+    from drishti.engine.commands import parse_line
+
+    async def emit(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    async def request(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"ok": True, "at": None}
+
+    session = SimpleNamespace(
+        mode="dry-run",
+        local=False,
+        pending_plan=None,
+        scripted_ok=lambda mode: True,
+        clock=SessionClock(),
+        ring=Ring(),
+        cmd_id=1,
+        sent_cmd_id=None,
+        acted=[],
+        action_times=[],
+        posted_lines=[],
+        last_scroll=None,
+        emit=emit,
+        label=emit,
+        request=request,
+        validate_mode=lambda mode: None,
+    )
+    sink = ClientSink(session)
+    cmd = parse_line("click 10 20")
+    assert not isinstance(cmd, str), cmd
+    result = asyncio.run(sink.execute(cmd, Ring().newest()))
+    assert result.error is None, result.error
+    assert result.planned is True, "a dry-run acknowledgement was reported as an effect"
