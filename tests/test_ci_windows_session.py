@@ -398,3 +398,37 @@ def test_a_refusal_in_another_frame_is_still_red() -> None:
     steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine"}]
     problems = module.check_frame("typing-into", {"steps": steps})
     assert any("had a line refused" in p for p in problems)
+
+
+def test_the_page_assertion_fails_on_a_window_that_never_showed_the_page() -> None:
+    """The assertion this replaces passed on "a Chrome window appeared".
+
+    Run 131 reported searching as done on exactly that: a window titled
+    "Untitled - Google Chrome" and no page. These cases pin that the new
+    assertion can fail, which is the only thing that makes it worth having.
+    """
+    ci = load()
+    wanted = "Example Domain"
+    # What a browser shows before the page has answered: the tab has no title.
+    assert ci.page_title_ok("Untitled - Google Chrome", wanted) is False
+    assert ci.page_title_ok("", wanted) is False
+    # A page that answered carries its own title in the window's title bar.
+    assert ci.page_title_ok("Example Domain", wanted) is True
+    assert ci.page_title_ok("Example Domain - Google Chrome", wanted) is True
+    # Case does not decide it, and a title that merely contains the words does not
+    # count: whole words only.
+    assert ci.page_title_ok("example domain - Google Chrome", wanted) is True
+    assert ci.page_title_ok("Example Domains - Google Chrome", wanted) is False
+    assert ci.page_title_ok("Example - Google Chrome", wanted) is False
+    # No page asked for means nothing to prove, not a pass by accident.
+    assert ci.page_title_ok("anything", "") is False
+
+
+def test_the_searching_scenario_is_asserted_on_the_page_and_not_the_window() -> None:
+    ci = load()
+    assert ci.SCENARIOS["searching"]["page"] == "Example Domain"
+    assert ci.SCENARIOS["searching"]["window"] is True
+    # The scenarios that assert on a window's text keep doing that, and they do
+    # not acquire a page check they cannot satisfy.
+    assert "page" not in ci.SCENARIOS["typing"]
+    assert "page" not in ci.SCENARIOS["drafting"]

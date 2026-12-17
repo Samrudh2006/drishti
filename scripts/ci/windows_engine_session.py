@@ -71,6 +71,10 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "target": "chrome",
         "window": True,
         "text": None,
+        # What the page itself says. A Chrome window appearing proves a browser
+        # started, not that the page was fetched: the title bar carries the page's
+        # own title, so that is what this scenario is asserted on.
+        "page": "Example Domain",
     },
     "drafting": {
         "utterances": ("open Notepad", 'type "' + DRAFT + '"'),
@@ -238,6 +242,22 @@ def frame_report(scenario: str) -> str:
 def _plain(line: str) -> str:
     """A line without its quoting, for comparing a tick with the line it came from."""
     return " ".join(line.replace('"', "").replace("'", "").split()).lower()
+
+
+def page_title_ok(title: str, wanted: str) -> bool:
+    """Whether the window's own title carries the page's title.
+
+    "A Chrome window appeared" is the assertion this replaces: it passes when the
+    browser starts and the page never loads, which is the same false green as a
+    done with nothing behind it. The window title is the page's own word for
+    itself, and it is empty ("Untitled") until the page has answered.
+    """
+    if not wanted.strip():
+        return False
+    # Whole words, so "Example Domains" is not "Example Domain": a title that
+    # merely contains the words is not the page that was asked for.
+    pattern = r"(?<![\w])" + re.escape(wanted.strip()) + r"(?![\w])"
+    return re.search(pattern, (title or "").strip(), re.IGNORECASE) is not None
 
 
 def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
@@ -529,6 +549,18 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
         if refresh is not None:
             refresh()
     seen["window"] = getattr(actor, "title", "")
+    wanted_page = str(SCENARIOS.get(scenario, {}).get("page") or "")
+    if wanted_page and actor is not None:
+        # The page has to answer before the title says what it is: poll rather
+        # than read once, and record what was actually seen either way.
+        deadline = time.time() + 8.0
+        refresh = getattr(actor, "refresh_window", None)
+        while time.time() < deadline and not page_title_ok(getattr(actor, "title", ""), wanted_page):
+            time.sleep(0.5)
+            if refresh is not None:
+                refresh()
+        seen["page_title"] = getattr(actor, "title", "")
+        seen["page_proved"] = page_title_ok(seen["page_title"], wanted_page)
     seen["notes"] = list(getattr(actor, "notes", []) or [])
     if actor is not None:
         # What the window holds after the run: the run proves itself here rather
@@ -636,6 +668,13 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(f"window: {seen.get('window', '')} crop: {seen.get('window_crop', {})}")
             lines.append(f"actor notes: {seen.get('notes', [])}")
             lines.append(f"window text after the task: {seen.get('window_text')!r}")
+            wanted_page = str(SCENARIOS.get(args.scenario, {}).get("page") or "")
+            if wanted_page:
+                lines.append(
+                    f"window title after the task: {seen.get('page_title')!r};"
+                    f" the page's own title {wanted_page!r}:"
+                    f" {'present' if seen.get('page_proved') else 'absent'}"
+                )
             lines.append(f"task errors: {seen.get('errors', [])}")
             if seen.get("blank_frames"):
                 lines.append(f"frames that came out blank (not shipped as evidence): {seen['blank_frames']}")
@@ -669,6 +708,14 @@ def main(argv: list[str] | None = None) -> int:
             if expects_window and not title:
                 ok = False
                 lines.append("FAIL: no window was opened, so there is nothing to photograph")
+            if wanted_page and not seen.get("page_proved"):
+                # The window is there and the page is not: the task's own claim is
+                # unproved, so the frame does not ship as evidence that it opened.
+                ok = False
+                lines.append(
+                    "FAIL: the window never showed the page it was asked for:"
+                    f" title {seen.get('page_title')!r} does not carry {wanted_page!r}"
+                )
             crop = seen.get("window_crop")
             if expects_window and (not isinstance(crop, dict) or not crop.get("cropped")):
                 ok = False

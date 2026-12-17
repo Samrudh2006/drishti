@@ -587,12 +587,15 @@ class Session:
             seq=seq,
         )
         self.client_frames += 1
-        # The client's sent count is not the accepted count: a frame whose seq is
-        # not newer than the ring's is dropped above, and a frame the guard refuses
-        # never reaches here. Without this line the two numbers are indistinguishable
-        # from outside, which is exactly the question a run cannot answer. Every
-        # frame while the count is small, then every tenth, so a live session at
-        # several frames a second does not fill its log with this.
+        # The client's sent count is not the accepted count. A frame whose seq is
+        # not newer than the ring's is not dropped quietly: it raises ValueError
+        # above, the websocket loop turns that into an error event with code
+        # bad_event, and the client sees it in its own errors. A frame the guard
+        # refuses returns before this line and is counted nowhere. Without this
+        # line the two numbers are indistinguishable from outside, which is exactly
+        # the question a run cannot answer. Every frame while the count is small,
+        # then every tenth, so a live session at several frames a second does not
+        # fill its log with this.
         if self.client_frames <= 10 or self.client_frames % 10 == 0:
             print(
                 f"frames: the session accepted {self.client_frames} client frame(s);"
