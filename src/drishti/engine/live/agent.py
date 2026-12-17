@@ -652,6 +652,11 @@ class LiveAgent:
 
     async def _on_audio_out(self, ev: LiveEvent) -> None:
         if self.speak:
+            # This is what the room is about to hear, so it is what the gate
+            # compares the microphone against. Fed before the emit, because the
+            # echo can start arriving before this coroutine resumes.
+            if self.voice is not None:
+                self.voice.played(ev.audio, now=self.s.clock.now())
             await self.s.emit_media(3, ev.audio)
 
     async def _on_activity(self, ev: LiveEvent) -> None:

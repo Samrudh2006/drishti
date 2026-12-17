@@ -402,6 +402,16 @@ class PersonVoice:
         elif verdict == "self":
             self.heard_self += 1
         return verdict
+    def played(self, pcm: bytes, *, now: float = 0.0) -> None:
+        """What we are about to play. The gate compares the microphone against this.
+
+        A caller that forgets to feed it is not left with a broken gate: with no
+        reference nothing is ever explained, so every block is somebody else and
+        the caller falls back to its own rule. That is the safe direction, and it
+        is why this is a separate call rather than something the gate guesses.
+        """
+        self.gate.reference.play(pcm, now=now, duration_s=len(pcm) / 2 / SAMPLE_RATE)
+
 
 
 class BargeInGate:

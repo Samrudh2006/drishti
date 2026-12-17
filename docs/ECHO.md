@@ -241,3 +241,23 @@ What this does not cover: the loopback is a null sink on one laptop, not a room
 with a speaker and a microphone in it, and the two false blocks are still there
 underneath the rule - they are quiet moments where our echo arrives at about half
 the level we played. Removing them at the source is a separate, smaller build.
+
+### Where it is on
+
+The gate is on for the barge-in path and nowhere else. `server/session.py` builds
+`PersonVoice(SelfVoiceGate(Reference(), comparison="mel", consecutive_other_ms=480))`
+and hands it to the live agent, which feeds it every audio chunk it plays and asks
+it about every chunk of microphone audio. Every other caller passes nothing, gets
+`voice=None`, and keeps the energy rule it had before; a test asserts both halves.
+
+Two things this does not yet prove, stated so nobody reads more into the numbers
+than they carry:
+
+- The loopback is a null sink on one laptop, not a room with a speaker and a
+  microphone in it, so a real room is unproven. On the live client path the echo
+  also includes the client's own playback latency, which the null sink does not
+  have; the delay search covers up to 400 ms and nothing has measured where the
+  client's echo actually lands.
+- The two false blocks underneath the rule are still there, at quiet moments where
+  our echo arrives at about half the level we played. Removing them at the source
+  is a separate, smaller build and it is not started.

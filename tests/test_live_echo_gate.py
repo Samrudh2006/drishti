@@ -140,3 +140,44 @@ def test_a_person_speaking_over_us_still_stops_the_action() -> None:
     assert live.metrics.echo_dropped == 0
     assert [s["why"] for s in live.metrics.barge_stops] == ["speech"], "a person must still stop it"
     assert live.barge_hold is True
+
+
+def test_the_live_path_feeds_the_gate_what_it_plays() -> None:
+    """The gate can only compare against what it was told we played.
+
+    A caller that never feeds the reference is not left with a broken gate - with
+    nothing to compare against every block is somebody else, so the caller falls
+    back to its own rule - but it is a gate that cannot do its job. This is the
+    wire that makes it able to.
+    """
+    from drishti.voice.echo import PersonVoice, Reference, SelfVoiceGate
+
+    async def go() -> tuple[int, str]:
+        session = Session()
+        backend = FakeLiveBackend(script=[])
+        voice = PersonVoice(SelfVoiceGate(Reference(), comparison="mel", consecutive_other_ms=480))
+        live = LiveAgent(session, backend, Finder(), None, speak=True, voice=voice)  # type: ignore[arg-type]
+        session.live = live
+        await live.start()
+        await live._on_audio_out(LiveEvent("audio_out", audio=b"\x10\x00" * 1600))
+        played = voice.gate.reference.played_samples
+        await live.close()
+        return played, voice.gate.comparison
+
+    played, comparison = asyncio.run(go())
+    assert played == 1600, f"the gate was told about {played} samples of our own audio"
+    assert comparison == "mel"
+
+
+def test_a_caller_that_passes_nothing_keeps_todays_behaviour() -> None:
+    """The gate is on for the barge-in path only; everyone else is untouched."""
+    async def go() -> Any:
+        session = Session()
+        live = LiveAgent(session, FakeLiveBackend(script=[]), Finder(), None)  # type: ignore[arg-type]
+        session.live = live
+        await live.start()
+        voice = live.voice
+        await live.close()
+        return voice
+
+    assert asyncio.run(go()) is None

@@ -1602,7 +1602,17 @@ class Session:
             decider = get_decider(cfg.decider, cfg)
             elements = self.elements
             resolver = Resolver(ax, grounder, self.ring.newest, chooser=decider, elements=elements)
-            agent = LiveAgent(self, backend, resolver, decider, speak=speak)
+            # The barge-in path answers "is this a person?" with our own gate, on
+            # for this path only: the band comparison, and the rule that holds the
+            # verdict back for 480 ms so our own echo cannot cancel an action. It
+            # costs a real interruption 320 ms, measured on the real loopback.
+            # Every other caller passes nothing and keeps the energy rule.
+            from drishti.voice.echo import PersonVoice, Reference, SelfVoiceGate
+
+            voice = PersonVoice(
+                SelfVoiceGate(Reference(), comparison="mel", consecutive_other_ms=480)
+            )
+            agent = LiveAgent(self, backend, resolver, decider, speak=speak, voice=voice)
             await agent.start()
         except Exception as exc:
             # Say why (no key, a dead proxy) instead of a bare "cannot start".
