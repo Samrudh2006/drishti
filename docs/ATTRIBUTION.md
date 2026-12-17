@@ -222,17 +222,29 @@ Patched upstream files (our changes, not upstream's)
        stored name into one helper the three callers share, so the lock, the temp file and
        the atomic replace read as one thing each. The constants, the caps and every
        refusal's wording are unchanged.
+   17. src/drishti/engine/live/agent.py, second pass - the session class. Part one took
+       the module's five pure functions (voiced, diff_box, the trailing group, the escaped
+       check and act_failed) with 211 recorded answers; this takes the class around them.
+       tests/corpus/live_agent_class.json was recorded first, by
+       scripts/record_live_agent_class.py, and is replayed by
+       tests/test_live_agent_class_corpus.py: ten frame-gap situations (speaking, a tool
+       running, a call still going, idle, a slow backend, the 0.05 frame rate floor, a long
+       idle gap, no gap at all), two summaries field by field, the audio queue's 500 chunk
+       limit, and the ref keys in order. The rewrite hands each event kind to its own named
+       handler through one table instead of a chain of elif branches, names the two
+       constants the class was reading as literals (the queue size and the frame rate
+       floor), and says the pacing rule once.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 71 of the 172 Python modules under src/drishti carry upstream code at 50
+    * 71 of the 175 Python modules under src/drishti carry upstream code at 50
       percent or more, and 20 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 73.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
