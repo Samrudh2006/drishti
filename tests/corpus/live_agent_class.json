@@ -1,0 +1,189 @@
+{
+"frame_gap": [
+{
+"name": "idle",
+"fps": 10.0,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": -1000000000.0,
+"tasks": 0,
+"gap": 3.0
+},
+{
+"name": "speaking",
+"fps": 10.0,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": 99.5,
+"last_tool_t": -1000000000.0,
+"tasks": 0,
+"gap": 0.1
+},
+{
+"name": "voice_edge",
+"fps": 10.0,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": 99.0,
+"last_tool_t": -1000000000.0,
+"tasks": 0,
+"gap": 3.0
+},
+{
+"name": "tool_busy",
+"fps": 10.0,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": 97.0,
+"tasks": 0,
+"gap": 0.1
+},
+{
+"name": "tool_edge",
+"fps": 10.0,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": 96.0,
+"tasks": 0,
+"gap": 3.0
+},
+{
+"name": "task_running",
+"fps": 10.0,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": -1000000000.0,
+"tasks": 1,
+"gap": 0.1
+},
+{
+"name": "slow_backend",
+"fps": 2.0,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": -1000000000.0,
+"tasks": 0,
+"gap": 3.0
+},
+{
+"name": "very_slow_backend",
+"fps": 0.01,
+"idle_gap": 3.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": -1000000000.0,
+"tasks": 0,
+"gap": 20.0
+},
+{
+"name": "long_idle_gap",
+"fps": 10.0,
+"idle_gap": 30.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": -1000000000.0,
+"tasks": 0,
+"gap": 30.0
+},
+{
+"name": "zero_gap",
+"fps": 10.0,
+"idle_gap": 0.0,
+"now": 100.0,
+"last_voice_t": -1000000000.0,
+"last_tool_t": -1000000000.0,
+"tasks": 0,
+"gap": 0.1
+}
+],
+"summary": [
+{
+"name": "fresh",
+"started_t": 100.0,
+"now": 160.0,
+"summary": {
+"provider": "gemini",
+"frames_sent": 0,
+"frames_per_min": 0.0,
+"crops_sent": 0,
+"audio_s": 0.0,
+"tool_calls": 0,
+"usage": {
+"in_text": 0,
+"in_audio": 0,
+"in_image": 0,
+"out_text": 0,
+"out_audio": 0
+},
+"cost_usd": 0.0,
+"resolver": {
+"finds": 3,
+"misses": 1
+},
+"decisions": 0,
+"interrupts": 0,
+"errors": []
+}
+},
+{
+"name": "used",
+"started_t": 100.0,
+"now": 160.0,
+"summary": {
+"provider": "gemini",
+"frames_sent": 12,
+"frames_per_min": 12.0,
+"crops_sent": 3,
+"audio_s": 4.5,
+"tool_calls": 2,
+"usage": {
+"in_text": 0,
+"in_audio": 0,
+"in_image": 0,
+"out_text": 0,
+"out_audio": 0
+},
+"cost_usd": 0.0,
+"resolver": {
+"finds": 3,
+"misses": 1
+},
+"decisions": 2,
+"interrupts": 1,
+"errors": [
+"e3",
+"e4",
+"e5",
+"e6",
+"e7"
+]
+}
+}
+],
+"feed_audio": [
+{
+"puts": 505,
+"queued": 500,
+"maxsize": 500
+}
+],
+"ref": [
+{
+"label": "f0",
+"key": "t1"
+},
+{
+"label": "f1",
+"key": "t2"
+},
+{
+"label": "f2",
+"key": "t3"
+}
+]
+}
