@@ -12,10 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import os
-import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +22,6 @@ from drishti.engine.commands import parse_line
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
 
 
 def start(tmp_path: Path, plan_text: str) -> tuple[subprocess.Popen[bytes], Path, Any]:
@@ -50,14 +47,18 @@ def start(tmp_path: Path, plan_text: str) -> tuple[subprocess.Popen[bytes], Path
 
 
 def url_from(log: Path, seconds: float = 45.0) -> str | None:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-        found = LISTENING.search(text)
-        if found:
-            return f"ws://127.0.0.1:{found.group(1)}/v1/session"
-        time.sleep(0.1)
-    return None
+    """The brain's address, once its port really accepts a connection.
+
+    This used to read the "listening" line and connect to the port it named,
+    which says the brain meant to listen, not that the socket accepts. In a full
+    parallel run the client's connect lost that race and this test failed with
+    ConnectionRefusedError on a port that was about to open - the same race
+    tests/brainport.py was written for. It goes through that helper now, so a
+    failure here means the address is wrong rather than early.
+    """
+    from tests.brainport import ready_url
+
+    return ready_url(log, seconds)
 
 
 def drive(url: str, utterance: str, seconds: float = 30.0, size: tuple[int, int] = (640, 360)) -> Any:
