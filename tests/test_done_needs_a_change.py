@@ -98,3 +98,80 @@ def test_without_a_change_check_the_old_behaviour_stands() -> None:
     )
     run = engine.run("open it")
     assert run.finished
+
+
+# -- through the brain, with a ring that really hands out new frames ----------
+
+
+class Advancing:
+    """A ring whose newest frame really is new each time it is asked.
+
+    The parity test double hands back the same frame for the whole run, which is why
+    it could never exercise a check about change. This one advances its sequence and
+    says, in the frame's own meta, whether anything moved.
+    """
+
+    def __init__(self, moves: bool) -> None:
+        self.moves = moves
+        self.seq = 0
+
+    def newest(self):  # noqa: ANN201
+        from drishti.engine.types import Frame as VendoredFrame
+
+        self.seq += 1
+        return VendoredFrame(
+            jpeg=b"",
+            width=320,
+            height=200,
+            t=float(self.seq),
+            seq=self.seq,
+            changed=self.moves,
+            meta={"windows": 1, "changed_rect": [0, 0, 320, 200] if self.moves else []},
+        )
+
+    def latest(self, n: int = 1):  # noqa: ANN201
+        return [self.newest()]
+
+    async def wait_first(self, timeout: float = 5.0):  # noqa: ANN201
+        return self.newest()
+
+
+def _brain(moves: bool, lines: list[list[str]]):  # noqa: ANN202
+    from drishti.clock import SessionClock
+    from drishti.engine.adapter import OurBrain
+    from drishti.engine.safety import SafetyGate
+    from drishti.engine.tasks import TaskStore
+    from drishti.killswitch import KillSwitch
+
+    from tests.test_engine_vendored_parity import BrainConfig, Provider, Sink
+
+    brain = OurBrain(
+        provider=Provider(lines),
+        decider=None,
+        ring=Advancing(moves),
+        executor=Sink(),
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        printer=lambda message: None,
+    )
+    brain.config.done_needs_change = True
+    return brain
+
+
+def test_a_done_on_a_still_screen_never_reports_done() -> None:
+    import asyncio
+
+    brain = _brain(False, [["click 10 20"], ['done "opened it"']])
+    result = asyncio.run(brain.run("open it"))
+    assert result.status != "done", f"a still screen finished a task: {result}"
+
+
+def test_a_done_after_a_change_reports_done() -> None:
+    import asyncio
+
+    brain = _brain(True, [["click 10 20"], ['done "opened it"']])
+    result = asyncio.run(brain.run("open it"))
+    assert result.status == "done", result

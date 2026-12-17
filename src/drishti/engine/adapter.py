@@ -165,6 +165,7 @@ class OurBrain:
         newest = self.ring.newest()
         if newest is None:
             return None
+        return _our_frame(newest)
         return OurFrame(
             width=newest.width,
             height=newest.height,
@@ -193,6 +194,40 @@ class OurBrain:
             return plan_module.steps("\n".join(self._stream(messages)))
         except plan_module.PlanRefused:
             return []
+
+    def _changed_since(self, start: Any) -> Any:
+        """Whether the screen changed since the frame this run started from.
+
+        Three answers, and the third is the one that matters: True when a newer
+        frame arrived and something that matters moved, False when a newer frame
+        arrived and nothing did, and None when no newer frame arrived at all - the
+        engine cannot tell, and a done on that evidence is unverified rather than a
+        pass. `needs_decision` is the same change rule the loop uses to decide
+        whether a frame is worth a decision, so the two cannot drift.
+        """
+        from .gate import needs_decision
+
+        start_raw = self.ring.newest()
+
+        def changed() -> bool | None:
+            try:
+                raw = self.ring.newest()
+                if raw is None:
+                    return None
+                newest = _our_frame(raw)
+                if newest is None:
+                    return None
+                raw_seq = getattr(raw, "seq", None)
+                start_seq = getattr(start_raw, "seq", None)
+                if raw_seq is not None and start_seq is not None and raw_seq <= start_seq:
+                    # No frame arrived since the run started: nothing can say whether
+                    # the screen changed, and that is not a change.
+                    return None
+                return bool(needs_decision(newest, start, min_area=self._min_area()))
+            except Exception:
+                return None
+
+        return changed
 
     def _decide(self, frame: OurFrame, task: str, said: Sequence[str], turn: Any = None) -> list[Decision | Refusal]:
         """One provider stream -> our typed decisions, with the safety gate applied."""
@@ -532,12 +567,18 @@ class OurBrain:
                     frame = self._next_frame()
         if frame is None:
             return Result("error", error="no frames captured")
+        # A run that can see the screen only if the ring keeps handing it frames:
+        # `_LiveFrames` reads the newest frame each turn instead of the one this run
+        # started from, which is what makes a change check possible at all.
+        live = bool(getattr(self.config, "done_needs_change", False))
+        capture: Any = _LiveFrames(self) if live else _OneFrame(frame)
         loop = EngineLoop(
-            capture=_OneFrame(frame),
+            capture=capture,
             decide=self._decide,
             execute=self._execute,
             min_area=self._min_area(),
             max_steps=int(getattr(self.config, "max_turns", 6) or 6),
+            changed=self._changed_since(frame) if live else None,
         )
         # The engine loop is synchronous and the session's loop must keep
         # reading the client while it runs: a line is only posted once the
@@ -590,9 +631,50 @@ def _trace(text: str) -> None:
     print(f"engine: {text}", file=sys.stdout, flush=True)
 
 
+def _our_frame(raw: Any) -> OurFrame | None:
+    """One of the ring's frames in the shape our loop reads."""
+    if raw is None:
+        return None
+    width = getattr(raw, "width", None)
+    height = getattr(raw, "height", None)
+    if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
+        return None
+    return OurFrame(
+        width=width,
+        height=height,
+        jpeg=getattr(raw, "jpeg", b"") or b"",
+        t=float(getattr(raw, "t", 0.0) or 0.0),
+        display=getattr(raw, "display", None),
+        meta=dict(getattr(raw, "meta", {}) or {}),
+    )
+
+
+class _LiveFrames:
+    """A capture that hands back the newest frame the client sent, turn by turn.
+
+    A screen agent that sees one picture per run cannot verify anything visual: the
+    frame at done time would be the frame at action time, and a change check would
+    always answer "nothing moved". This reads the ring instead, so each turn sees the
+    screen as it is now. When the ring has nothing newer than the last frame handed
+    out, the previous one is returned and `_changed_since` answers None rather than
+    inventing a change.
+    """
+
+    def __init__(self, brain: Any) -> None:
+        self.brain = brain
+        self.last: OurFrame | None = None
+
+    def newest(self) -> OurFrame | None:
+        frame = self.brain._next_frame()
+        if frame is None:
+            return self.last
+        self.last = frame
+        return frame
+
+
 @dataclass
 class _OneFrame:
-    """A capture that always hands back the same frame, which is what the adapter has."""
+    """A capture that always hands back the same frame: one picture, no change."""
 
     frame: OurFrame
 
