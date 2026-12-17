@@ -158,6 +158,10 @@ class Run:
     # can send four lines, and "stopped after 4 turns" when it was one turn is a
     # number a person cannot check and should not have to.
     turns: int = 0
+    # How many times the model was told, in words, that the screen did not change
+    # after its input. A run that ends having told it zero times ended without the
+    # one piece of feedback that could have changed its route.
+    told_nothing_changed: int = 0
     # Lines the gate or the frame check refused before they reached the client, with
     # the reason. A refusal that is not on the run is a refusal nobody can see: the
     # history would show a task that failed for no stated cause.
@@ -230,6 +234,22 @@ def _named(keys: Iterable[str]) -> str:
     return "; ".join(named[:4]) + (" ..." if len(named) > 4 else "")
 
 
+def nothing_changed(line: str) -> str:
+    """What the model is told when the screen did not react to its last input.
+
+    Three things, and each one is there because its absence cost a run: what was
+    measured, that the same input must not be sent again, and that this is not a
+    success. A typed line is named without its text, because this sentence is kept in
+    the trace and the text can be a password.
+    """
+    named = _named([line]) if line else "your last action"
+    return (
+        f"Nothing visibly changed after {named}. Do not send the same input again, and do not "
+        "treat it as done: either it did not land, or what it did is not on screen yet. "
+        "Try a different route, or say done only if the screen already shows the result."
+    )
+
+
 def _as_change(value: Any) -> ChangeCheck:
     """A change check's answer, whichever shape the caller hands over.
 
@@ -294,6 +314,7 @@ class EngineLoop:
         verify: Callable[[str], float | None] | None = None,
         done_threshold: float = 0.5,
         still_wait: float = 0.0,
+        max_still: int = 1,
     ) -> None:
         self.capture = capture
         self.decide = decide
@@ -330,6 +351,10 @@ class EngineLoop:
         # predates this still passes; the adapter passes the session's own response
         # window, so a real run waits rather than concluding.
         self.still_wait = max(0.0, float(still_wait))
+        # How many times a run may tell the model "nothing visibly changed" and ask
+        # again. One: a second telling is a model pressing the same dead button, and
+        # the run ends with the ending it printed before this existed.
+        self.max_still_turns = max(0, int(max_still))
         self._interrupted: str = ""
 
     def _wait_for_change(self, base: Frame | None, current: Frame) -> Frame | None:
@@ -374,8 +399,18 @@ class EngineLoop:
         # and the budget is not what ended it. The screen did not change, and that is
         # what the ending has to say.
         still = 0
+        # How many times the model was told, in words, that the screen had not
+        # changed since its last input. Once is enough to change its route; a model
+        # that needs telling twice is a model that will keep pressing the same dead
+        # button, and the run ends with the sentence it printed before this existed.
+        told_still = 0
+        # The last line that went out, so the sentence about a screen that did not
+        # react can name it. Withheld of its text when it was a typing line.
+        last_line = ""
         turns = 0
+        still_turn = False
         while turns < self.max_steps:
+            still_turn = False
             if self._interrupted:
                 run.stopped = f"interrupted ({self._interrupted})"
                 return run
@@ -391,14 +426,29 @@ class EngineLoop:
                 # that genuinely never changes still ends with the sentence below.
                 changed_frame = self._wait_for_change(base, frame)
                 if changed_frame is None:
-                    run.stopped = "no change in the turn budget"
-                    run.detail = (
-                        "the screen did not change after the last action, so the model was not asked "
-                        f"again in {self.max_steps} turns"
-                    )
-                    return run
-                frame = changed_frame
-                still += 1
+                    if told_still < self.max_still_turns:
+                        # The cheapest verification there is: say what was measured, in
+                        # words, and let the model choose another route. The line it
+                        # sent may have landed somewhere the screen does not show, or
+                        # not at all; either way the model must not repeat it and must
+                        # not take it as done. This turn is asked on the same frame it
+                        # just failed to move, and a repeat inside it is skipped.
+                        told_still += 1
+                        run.said.append(nothing_changed(last_line))
+                        run.told_nothing_changed += 1
+                        still += 1
+                        still_turn = True
+                    else:
+                        run.stopped = "no change in the turn budget"
+                        run.detail = (
+                            "the screen did not change after the last action, so the model was not asked "
+                            f"again in {self.max_steps} turns"
+                        )
+                        return run
+                else:
+                    frame = changed_frame
+                    still += 1
+                    still_turn = False
             turns += 1
             run.turns = turns
             # The repeat guard decides at the top of the turn, before the model is
@@ -411,7 +461,7 @@ class EngineLoop:
             # A frame that arrived after those actions is the only evidence of
             # progress the loop holds: the same click on a wizard's Next that changed
             # the screen is progress, and the same click that changed nothing is not.
-            closed = streak >= self.max_repeats and frame is base
+            closed = (streak >= self.max_repeats and frame is base) or (still_turn and bool(prev_actions))
             turn_actions: list[str] = []
             turn = Turn(turn=turns, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
             decisions = self.decide(frame, task, run.said[-3:], turn)
@@ -444,7 +494,10 @@ class EngineLoop:
                             run.repeats += 1
                             run.stopped = "stuck"
                             run.detail = (
-                                "skipped a third attempt at the same actions: " + _named(turn_actions)
+                                "the screen did not change after this action, and the model asked for it "
+                                "again: " + _named(turn_actions)
+                                if still_turn
+                                else "skipped a third attempt at the same actions: " + _named(turn_actions)
                             )
                             return run
                     if decision.verb == "done":
@@ -484,6 +537,24 @@ class EngineLoop:
                             run.stopped = "planned"
                             run.detail = "planned and did not act: nothing was sent, so the screen could not change"
                             return run
+                        if still_turn and any(step.counts for step in run.steps):
+                            # The screen did not change after the last action, and this is
+                            # the turn the model was told so. A done written now is not
+                            # supported by anything on screen, whatever the model says:
+                            # the gate measured it, and that measurement does not need a
+                            # second opinion from a change check or a verifier.
+                            run.unverified_dones += 1
+                            if run.unverified_dones >= self.max_unverified_dones:
+                                run.stopped = "done with an unchanged screen"
+                                run.detail = (
+                                    "the screen did not change after the last action, so I did not mark it done"
+                                )
+                                return run
+                            run.said.append(
+                                "Not done: the screen has not changed since your last action. "
+                                "Do the work, then say done."
+                            )
+                            continue
                         if self.changed is not None:
                             moved = _as_change(self.changed())
                             if moved.verdict is None:
@@ -511,7 +582,9 @@ class EngineLoop:
                                     # answer is simply not evidence against a claim that
                                     # nothing was allowed to make true.
                                     run.stopped = "planned"
-                                    run.detail = "planned and did not act: nothing was sent, so the screen could not change"
+                                    run.detail = (
+                                        "planned and did not act: nothing was sent, so the screen could not change"
+                                    )
                                     return run
                                 # Nothing on screen changed since the last action, so the
                                 # claimed effect is not there. Refused with the reason,
@@ -555,6 +628,7 @@ class EngineLoop:
                         continue
                     outcome = self.execute(decision)
                     run.confirmed.append(decision.raw or decision.summary())
+                    last_line = decision.raw or decision.summary()
                     steps += 1
                     run.steps.append(
                         Step(
@@ -596,7 +670,11 @@ class EngineLoop:
                         # as failed tells the person their work did not happen when it did.
                         # The third identical turn is what ends the run, and it is decided at
                         # the top of the turn, before anything else in it is read.
-                        if not outcome.safety and turn_actions and tuple(turn_actions) == prev_actions[: len(turn_actions)]:
+                        if (
+                            not outcome.safety
+                            and turn_actions
+                            and tuple(turn_actions) == prev_actions[: len(turn_actions)]
+                        ):
                             run.said.append(
                                 f"That line was already done earlier in this task and it did not work "
                                 f"this time ({outcome.detail}). If the work is finished, say done."
