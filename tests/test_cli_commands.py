@@ -262,6 +262,23 @@ def test_a_display_that_cannot_be_read_is_a_line_not_a_crash(
     assert "Displays: error no screen recording permission" in capsys.readouterr().out
 
 
+def test_a_host_with_no_display_api_says_so_and_does_not_print_an_import_error(
+    cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """On Linux the doctor printed the interpreter's Quartz import error as a permission line."""
+    doctor_pieces(monkeypatch)
+
+    def missing() -> Any:
+        raise ModuleNotFoundError("No module named 'Quartz'", name="Quartz")
+
+    monkeypatch.setattr("drishti.capture.displays.list_displays", missing)
+    assert cli.cmd_doctor(args_for(["doctor"])) == 0
+    out = capsys.readouterr().out
+    assert "not listed on this host" in out, out
+    assert "capture needs Windows or macOS" in out, out
+    assert "Displays: error" not in out, out
+
+
 def test_a_failed_ping_is_listed_as_something_to_fix(
     cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

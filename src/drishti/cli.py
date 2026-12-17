@@ -677,6 +677,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         cx, cy = cursor_position()
         print(f"  cursor at ({cx:.0f},{cy:.0f})")
+    except ModuleNotFoundError as exc:
+        # The display list comes from Quartz on macOS and Win32 on Windows. On any
+        # other host the doctor printed the interpreter's import error as though it
+        # were a permission problem, which reads as "Drishti is broken here" rather
+        # than "this host has no screen to capture".
+        print(f"\nDisplays: not listed on this host (capture needs Windows or macOS; missing {exc.name})")
     except Exception as exc:
         print(f"\nDisplays: error {exc}")
     print("\nProvider keys (env var names only, values never printed):")
