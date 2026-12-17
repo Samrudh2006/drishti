@@ -41,7 +41,7 @@ from drishti.decide import base as dq
 from drishti.decide.base import Decider
 from drishti.open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
-from drishti.redact import error_text
+from drishti.engine.provider.errors import ending
 from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
 from drishti.killswitch import KillSwitch
 from drishti.engine.tasks import TaskStore
@@ -1413,7 +1413,11 @@ class Brain:
                 # stream's are the model's.
                 failed = disp_task.done() and not disp_task.cancelled() and disp_task.exception() is exc
                 self._model_failed = not failed
-                detail = error_text(exc, limit=500)
+                # The log names the adapter and says whether asking again can
+                # help, the same sentence the person is shown, so a stall is not
+                # recorded as an anonymous failure.
+                detail, _ = ending(exc, provider=str(getattr(self.provider, "name", "") or ""))
+                detail = detail[:500]
                 self.print(f"provider error: {detail[:300]}")
                 self._log("provider_error", error=detail)
             children = [disp_task, *assessments, *watchers]
@@ -1767,8 +1771,14 @@ class Brain:
             try:
                 n, stopped = await turn_task
             except Exception as exc:
-                result.status, result.error = "error", error_text(exc)
-                if self._model_failed:
+                # A model call that could not be made is its own fact: the ending
+                # names the adapter and says whether a retry can help, and a raw
+                # transport exception never reaches the person in place of it.
+                sentence, model = ending(exc, provider=str(getattr(self.provider, "name", "") or ""))
+                result.status, result.error = "error", sentence
+                if model:
+                    result.failed_model = model[:80]
+                elif self._model_failed:
                     result.failed_model = str(getattr(self.provider, "name", "") or "the model")[:80]
                 break
             result.commands += n

@@ -265,7 +265,8 @@ class SessionOurBrain(OurBrain):
         asked for.
         """
         from .. import codetool
-        from .adapter import Result
+        from .adapter import Result, _provider_name
+        from .provider.errors import ending
         from drishti.engine.types import Message
 
         wanted = codetool.parse_create(task)
@@ -285,9 +286,10 @@ class SessionOurBrain(OurBrain):
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
         except Exception as exc:
-            said = f"could not write the file: {exc}"
+            reason, model = ending(exc, provider=_provider_name(self.provider))
+            said = f"could not write the file: {reason}"
             await self._say_line(said)
-            return Result("error", error=str(exc), summary=said)
+            return Result("error", error=reason, summary=said, failed_model=model)
         told = await self._say_line(f"created {edit.path.name}")
         told = await self._say_line(edit.diff.rstrip()) or told
         checked, line = await self._report_tests(edit)
@@ -320,7 +322,8 @@ class SessionOurBrain(OurBrain):
         exactly once, and the diff and the backup are made the same way.
         """
         from .. import codetool
-        from .adapter import Result
+        from .adapter import Result, _provider_name
+        from .provider.errors import ending
         from drishti.engine.types import Message
 
         goal = codetool.parse_goal(task)
@@ -340,9 +343,12 @@ class SessionOurBrain(OurBrain):
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
         except Exception as exc:  # a model that will not answer is a failed task
-            said = f"could not write the change: {exc}"
+            # A provider failure names its adapter and says whether a retry can
+            # help; anything else keeps its own sentence.
+            reason, model = ending(exc, provider=_provider_name(self.provider))
+            said = f"could not write the change: {reason}"
             await self._say_line(said)
-            return Result("error", error=str(exc), summary=said)
+            return Result("error", error=reason, summary=said, failed_model=model)
         told = await self._say_line(edit.summary)
         told = await self._say_line(edit.diff.rstrip()) or told
         checked, line = await self._report_tests(edit)

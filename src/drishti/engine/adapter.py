@@ -27,6 +27,8 @@ import sys
 import threading
 import time
 
+import httpx
+
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence, TypeVar, cast
 
@@ -37,6 +39,8 @@ from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
 from .frameage import staleness
 from .loop import EngineLoop, ModelFailed, ModelTimeout, Outcome
+from .provider.base import ProviderError
+from .provider.errors import ending
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
@@ -753,13 +757,26 @@ class OurBrain:
         return payload
 
     def _model_failed(self, exc: BaseException) -> ModelFailed:
-        """The model call could not be made, said in a sentence a person can act on."""
+        """The model call could not be made, said in a sentence a person can act on.
+
+        The adapter's own account of the failure wins when it has one: it says
+        whether the request ever reached the model, and whether asking again can
+        help. Without it (a provider that is not ours, a bug in our own code) the
+        exception's words are all there is, and they are still better than the
+        class name alone.
+        """
         name = self._model_name()
-        self._failed_model = name
-        reason = " ".join(str(exc).split())[:200]
-        sentence = f"the model call to {name or 'the provider'} failed" + (f": {reason}" if reason else "")
+        sentence, named = ending(exc, provider=name)
+        if not named:
+            # Nothing classified it: the exception's words are all there is, and the
+            # model still has to be in the sentence, because that is the one fact a
+            # person needs to fix it.
+            reason = " ".join(str(exc).split())[:200]
+            sentence = f"the model call to {name or 'the provider'} failed" + (f": {reason}" if reason else "")
+            named = name
+        self._failed_model = named
         _trace(sentence)
-        return ModelFailed(sentence, model=name)
+        return ModelFailed(sentence, model=named)
 
     def _stream(self, messages: Sequence[Message]) -> list[str]:
         """Read the provider's stream to the end, collecting whole lines.
@@ -810,11 +827,18 @@ class OurBrain:
             raise self._model_failed(exc) from exc
         lines: list[str] = []
         buffer = ""
-        for chunk in _bounded(stream, first_s=first, total_s=total):
-            buffer += chunk
-            while "\n" in buffer:
-                line, buffer = buffer.split("\n", 1)
-                lines.append(line)
+        try:
+            for chunk in _bounded(stream, first_s=first, total_s=total):
+                buffer += chunk
+                while "\n" in buffer:
+                    line, buffer = buffer.split("\n", 1)
+                    lines.append(line)
+        except (ProviderError, httpx.HTTPError) as exc:
+            # The call was made and the reply broke: the same ending as a call that
+            # could not be made, with the adapter's own account of which it was. A
+            # raw httpx exception here used to leave the run as "Task failed:
+            # ConnectError(...)", with no model named.
+            raise self._model_failed(exc) from exc
         if buffer.strip():
             lines.append(buffer)
         return lines
@@ -974,6 +998,12 @@ class OurBrain:
         self._trace_start(task, lane="planner", start=frame)
         try:
             run = await running.run_in_executor(None, loop.run, task)
+        except (ProviderError, httpx.HTTPError) as exc:
+            # A provider failure the loop did not turn into its own ending: the last
+            # boundary before it reaches a person as a class name.
+            sentence, model = ending(exc, provider=_provider_name(self.provider))
+            _trace(f"model call failed: {sentence}")
+            return Result("error", error=sentence, failed_model=model)
         except BaseException as exc:
             import traceback
 
@@ -1041,6 +1071,11 @@ class OurBrain:
             failed_model=run.model or self._failed_model,
             refusals=list(run.refusals),
         )
+
+
+def _provider_name(provider: Any) -> str:
+    """The adapter's own name (`openrouter:google/x`), for a failure nobody named."""
+    return str(getattr(provider, "name", "") or "")
 
 
 def _trace(text: str) -> None:
