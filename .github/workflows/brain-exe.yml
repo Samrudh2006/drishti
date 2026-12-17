@@ -160,7 +160,7 @@ jobs:
           $log = "spawn-client.log"
           Remove-Item $log -ErrorAction SilentlyContinue
           $client = Start-Process -FilePath "$release/drishti-client.exe" `
-                      -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "20", "--log", $log `
+                      -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "20", "--log", $log, "--mode", "dry-run" `
                       -PassThru
 
           $deadline = (Get-Date).AddSeconds(45)
