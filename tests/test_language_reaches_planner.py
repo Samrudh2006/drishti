@@ -10,12 +10,14 @@ The language here is the recogniser's own answer for this utterance, not the
 configured `--language`: the config says what was asked for, the transcript says
 what was heard.
 
-The three non-English cases below do not reach the runner for a second reason,
-which this file records rather than works around: `intent._words` tokenises with
-`[a-z']+`, so a Telugu or Devanagari sentence yields no words at all and the gate
-refuses it as "uncertain" before any language can be carried. They are marked
-strict xfail: when the tokeniser that reads those scripts lands, these fail and
-whoever merges it deletes the mark.
+Two of the three non-English cases reach the runner now. They did not until the
+tokeniser that reads Telugu and Devanagari landed: `intent._words` split on `[a-z']+`,
+so a sentence in either script yielded no words and the gate refused it as
+"uncertain" before any language could be carried. The Telugu cases pass and are not
+marked. The Hindi case still does not reach the runner, and its strict xfail says
+what it needs rather than which patch was supposed to supply it: recognition needs
+the Hindi imperative stems. When they land, that mark fails and whoever merges them
+deletes it.
 """
 
 from __future__ import annotations
@@ -37,7 +39,10 @@ UTTERANCES = [
     ("te-en", "file open చేయండి please"),
 ]
 
-GATE_BLOCKS_SCRIPT = "the intent gate has no tokeniser for Telugu or Devanagari script yet"
+# What the remaining case needs, not which commit was meant to supply it: a reason
+# that names a commit goes stale the moment the commit lands, and a skip that names
+# the wrong reason tells the next person where not to look.
+NEEDS_HINDI_STEMS = "recognition needs the Hindi imperative stems"
 
 
 def _session(seen: list[tuple[str, str]]) -> LiveSession:
@@ -58,8 +63,20 @@ def test_the_planner_is_told_what_language_the_recogniser_heard() -> None:
     assert seen == [("open this file", "en")]
 
 
-@pytest.mark.xfail(strict=True, reason=GATE_BLOCKS_SCRIPT)
-@pytest.mark.parametrize(("language", "utterance"), [row for row in UTTERANCES if row[0] != "en"])
+@pytest.mark.parametrize(
+    ("language", "utterance"),
+    [
+        pytest.param(
+            language,
+            utterance,
+            marks=(
+                [pytest.mark.xfail(strict=True, reason=NEEDS_HINDI_STEMS)] if language == "hi" else []
+            ),
+        )
+        for language, utterance in UTTERANCES
+        if language != "en"
+    ],
+)
 def test_every_language_the_recogniser_names_reaches_the_planner(language: str, utterance: str) -> None:
     seen: list[tuple[str, str]] = []
     live = _session(seen)
@@ -68,12 +85,23 @@ def test_every_language_the_recogniser_names_reaches_the_planner(language: str, 
     assert seen[0][1] == language
 
 
-def test_the_gate_drops_script_languages_before_the_planner_can_see_them() -> None:
-    """The reason the cases above are xfail, asserted so it cannot drift silently."""
-    for _, utterance in UTTERANCES:
-        intent = classify(utterance)
-        if any(ord(ch) > 0x7F for ch in utterance):
-            assert _words(utterance) == [] or intent.kind == "uncertain", utterance
+def test_script_words_reach_the_gate_and_telugu_is_recognised_there() -> None:
+    """The premise this file used to assert has changed, so it is asserted the new way.
+
+    It used to say the gate drops every script language because `_words` cannot split
+    it. The tokeniser reads both scripts now: Telugu sentences are tokenised and
+    recognised, and Hindi is tokenised and still not recognised, which is a missing
+    stem rather than a missing tokeniser. Both halves are pinned so neither can drift
+    back without a red test.
+    """
+    telugu = "ఈ ఫైల్ తెరవండి"
+    hindi = "यह फ़ाइल खोलो"
+    assert _words(telugu), "the tokeniser still cannot split Telugu script"
+    assert _words(hindi), "the tokeniser still cannot split Devanagari script"
+    assert classify(telugu).kind == "instruction", "Telugu script no longer reaches the planner"
+    assert classify(hindi).kind == "uncertain", (
+        "Hindi script started being recognised: delete the Hindi xfail and say so"
+    )
 
 
 def test_an_utterance_with_no_language_does_not_inherit_the_last_one() -> None:

@@ -112,6 +112,146 @@ _TELUGU_IMPERATIVES = (
 )
 _HINDI_IMPERATIVES = ("karo", "kijiye", "kariye", "banao", "kholo", "band", "chalao", "dikhao")
 
+# Telugu in its own script. Telugu is verb-final and marks the instruction in the verb's
+# ending rather than in a particle, so these are the imperative forms a person says, stem
+# by stem: the familiar one and the polite -ండి one, which is the same command.
+_TELUGU_SCRIPT_IMPERATIVES = frozenset(
+    {
+        # do - the light verb that turns any English verb into a Telugu command
+        "చెయ్",
+        "చేయ్",
+        "చెయ్యి",
+        "చేయి",
+        "చేయు",
+        "చేయండి",
+        "చేయ్యండి",
+        "చేసుకో",
+        "చేసుకోండి",
+        # take (a screenshot, a copy)
+        "తీసుకో",
+        "తీస్కో",
+        "తీసుకోండి",
+        # look, see, show
+        "చూడు",
+        "చూడండి",
+        "చూసుకో",
+        "చూసుకోండి",
+        "చూపించు",
+        "చూపించండి",
+        # put, hit (press), change
+        "పెట్టు",
+        "పెట్టండి",
+        "కొట్టు",
+        "కొట్టండి",
+        "మార్చు",
+        "మార్చండి",
+        # send, search
+        "పంపు",
+        "పంపండి",
+        "పంపించు",
+        "పంపించండి",
+        "వెతుకు",
+        "వెతకండి",
+        "వెతుకండి",
+        # delete, close, open
+        "తీసెయ్యి",
+        "తీసేయండి",
+        "తొలగించు",
+        "తొలగించండి",
+        "మూసేయి",
+        "మూసేయండి",
+        "తెరవు",
+        "తెరవండి",
+        # start, stop, wait
+        "మొదలుపెట్టు",
+        "మొదలుపెట్టండి",
+        "ఆపు",
+        "ఆపండి",
+        "ఆగు",
+        "ఆగండి",
+        "రుకో",
+        "రుకోండి",
+    }
+)
+
+# A refusal is not an instruction, and Telugu marks it in the verb's ending: తీసుకోకు holds
+# the positive తీసుకో inside it and says the opposite. The negative forms are therefore
+# checked before the imperative, in script and in the Latin spellings people use.
+_NEGATIONS = frozenset(
+    {
+        # script
+        "చెయ్యకు",
+        "చేయకు",
+        "చెయ్యకండి",
+        "చేయకండి",
+        "చేయవద్దు",
+        "ఆపకు",
+        "ఆపకండి",
+        "తీసుకోకు",
+        "తీసుకోకండి",
+        "ముట్టుకోకు",
+        "ముట్టుకోకండి",
+        "తెరవకు",
+        "మూయకు",
+        "పంపకు",
+        "మార్చకు",
+        "వద్దు",
+        # Latin letters
+        "cheyyaku",
+        "cheyakku",
+        "cheyakandi",
+        "cheyavaddu",
+        "cheyoddu",
+        "aapaku",
+        "aapakku",
+        "aapakandi",
+        "teesukoku",
+        "thisukoku",
+        "vaddu",
+        "oddu",
+        # from the language-to-planner patch: the spellings it already refused, and the
+        # English ones. One set, no duplicates, checked once before the imperative.
+        "vaddhu",
+        "vaddoo",
+        "vadhu",
+        "cheyaku",
+        "cheyakandi",
+        "cheyavaddu",
+        "don't",
+        "dont",
+        "never",
+    }
+)
+_TELUGU_ROMAN_EXTRA = (
+    "teesuko",
+    "thisko",
+    "thisuko",
+    "pampu",
+    "pampandi",
+    "pampinchu",
+    "chei",
+    "cheyyandi",
+    "choodu",
+    "chudandi",
+    "vetuku",
+    "vetakandi",
+    "teeseyyi",
+    "teeseyyandi",
+    "mooseyyi",
+    "mooseyyandi",
+    "teravu",
+    "teravandi",
+    "chupinchu",
+    "chupinchandi",
+    "modalu",
+    "aapu",
+    "aapandi",
+    "aagu",
+    "agandi",
+    "ruko",
+    "rukondi",
+)
+
 # Everyday Telugu in Latin letters that is not a verb: the small words that make a
 # sentence Telugu even when every content word is English ("weather chudu, Delhi
 # lo"). Without them a mixed sentence is labelled English and answered in English.
@@ -293,8 +433,8 @@ def _media_command(text: str) -> object | None:
 
 
 # Latin letters as they are typed, and the two scripts this user speaks in. A word in
-# Telugu or Devanagari script is a word: dropping it here means no list in this module can
-# ever see it, which is what made every Telugu-script command score uncertain.
+# Telugu or Devanagari script is a word: dropping it here means no list below can ever
+# see it, which is what made every Telugu-script command score uncertain.
 _WORD = re.compile(r"[a-z']+|[\u0c00-\u0c7f]+|[\u0900-\u097f]+")
 
 
@@ -302,32 +442,13 @@ def _words(text: str) -> list[str]:
     return _WORD.findall(text.lower())
 
 
-# A refusal is not an instruction. Tenglish puts the negative after the verb
-# ("chrome open chey vaddu"), so a list of leading imperatives alone reads it as
-# a request and acts on the opposite of what was said. Romanised spellings only:
-# Telugu script does not survive `_words` yet, and this list must not pretend it
-# does.
-_NEGATIONS = frozenset(
-    {
-        "vaddu",
-        "vaddhu",
-        "vaddoo",
-        "vadhu",
-        "oddu",
-        "cheyyaku",
-        "cheyaku",
-        "cheyoddu",
-        "cheyakandi",
-        "cheyavaddu",
-        "don't",
-        "dont",
-        "never",
-    }
-)
+def _telugu_imperative(word: str) -> bool:
+    """A Telugu imperative, in script or in Latin letters."""
+    return word in _TELUGU_SCRIPT_IMPERATIVES or word in _TELUGU_IMPERATIVES or word in _TELUGU_ROMAN_EXTRA
 
 
 def _negated(words: list[str]) -> str:
-    """The word that turns the sentence into a refusal, or ""."""
+    """The word that refuses the request, if there is one: the ending beats the stem."""
     return next((word for word in words if word in _NEGATIONS), "")
 
 
@@ -337,10 +458,10 @@ def _starts_imperative(words: list[str], lowered: str) -> bool:
     first = words[0]
     if first in _IMPERATIVES:
         return True
-    if first in _TELUGU_IMPERATIVES or first in _HINDI_IMPERATIVES:
+    if _telugu_imperative(first) or first in _HINDI_IMPERATIVES:
         return True
-    # Tenglish puts the verb last: "chrome open chey", "file save cheyyi".
-    return any(word in _TELUGU_IMPERATIVES or word in _HINDI_IMPERATIVES for word in words)
+    # Telugu and Tenglish put the verb last: "chrome open chey", "స్క్రీన్ షాట్ తీసుకో".
+    return any(_telugu_imperative(word) or word in _HINDI_IMPERATIVES for word in words)
 
 
 def classify(text: str) -> Intent:
@@ -392,6 +513,14 @@ def classify(text: str) -> Intent:
 
     if any(phrase in lowered for phrase in _ASIDE_WORDS) and len(words) <= 6:
         return Intent("aside", 0.6, language, "it is thinking aloud", clarify)
+
+    negation = _negated(words)
+    if negation:
+        # Before the imperative check: "chrome open chey vaddu" starts with an imperative
+        # and is a refusal, and so is a negative ending over a positive stem.
+        return Intent(
+            "aside", 0.9, language, f"it is a refusal: {negation!r} negates the request", clarify
+        )
 
     if _starts_imperative(words, lowered):
         return Intent("instruction", 0.85, language, "it starts with an imperative verb", clarify)

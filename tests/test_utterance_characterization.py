@@ -56,12 +56,11 @@ def test_a_hindi_task_is_not_a_stop(said: str) -> None:
 
 
 @pytest.mark.parametrize("said", TELUGU_STOP)
-def test_a_telugu_stop_is_not_recognised_and_that_is_the_gap(said: str) -> None:
-    """Pinned as it is, not as it should be. Drishti is Telugu first and the stop list
-    has no Telugu in it: a Telugu speaker saying "ఆపు" is treated as ordinary speech
-    and goes on to the planner. Reported to the parent as a decision; changing it here
-    would be a change in behaviour, which a port may not make."""
-    assert utterance.is_stop(said) is False
+def test_a_telugu_stop_is_recognised_now(said: str) -> None:
+    """This test used to pin the gap: the stop list had no Telugu, so a Telugu speaker
+    saying "ఆపు" was treated as ordinary speech. The parent made the fix a decision, so
+    the same words now pin the other direction."""
+    assert utterance.is_stop(said) is True
 
 
 @pytest.mark.parametrize("said", TELUGU_TASK)
