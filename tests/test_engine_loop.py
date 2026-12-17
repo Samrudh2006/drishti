@@ -419,3 +419,62 @@ def test_a_model_that_keeps_repeating_is_stopped_not_looped() -> None:
     run = engine.run("rename the document to final.txt")
     assert run.stopped == "step failed", run.stopped
     assert run.repeats == 2
+
+
+def test_a_slow_screen_is_looked_at_again_instead_of_ending_the_turn_budget() -> None:
+    """A screen that has not changed yet is ordinary, not the end of the task.
+
+    A window opening, a page loading, an app redrawing a second later: on a real
+    desktop the frame that shows the effect arrives after the action, not with it.
+    The loop used to spend one of its six turns on every look at a still frame, so a
+    slow screen could exhaust the budget in microseconds and the task died saying the
+    screen never changed. It now looks again, bounded, before spending a turn.
+    """
+    import time
+
+    from drishti.engine.decide import parse
+    from drishti.engine.gate import Frame
+    from drishti.engine.loop import EngineLoop, Outcome
+
+    still = Frame(width=1000, height=800, meta={"changed_rect": []})
+    moved = Frame(width=1000, height=800, meta={"changed_rect": [0, 0, 900, 700]})
+
+    class Slow:
+        def __init__(self) -> None:
+            self.start = time.monotonic()
+            self.calls = 0
+
+        def newest(self):
+            self.calls += 1
+            if self.calls == 1:
+                return moved  # the first look: worth deciding on
+            if time.monotonic() - self.start < 0.3:
+                return still  # nothing has moved yet
+            return moved  # it moved, 300 ms later
+
+    seen: list[Frame] = []
+
+    def decide(frame, task, said, turn=None):
+        seen.append(frame)
+        if len(seen) == 1:
+            line = parse("click 10 10")
+            assert line is not None
+            return [line]
+        return []
+
+    loop = EngineLoop(
+        capture=Slow(),
+        decide=decide,
+        execute=lambda item: Outcome(True, verified=True),
+        max_steps=2,
+    )
+    # What the adapter passes: the session's own response window.
+    loop.still_wait = 1.0
+    run = loop.run("open the slow window")
+
+    assert len(seen) >= 2, (
+        "the loop never looked again: one still frame ended the run with "
+        f"stopped={run.stopped!r} after {len(seen)} decision(s)"
+    )
+    assert seen[-1] is moved, f"the second look was not the changed frame: {seen[-1]!r}"
+    assert run.stopped != "no change in the turn budget", run.detail

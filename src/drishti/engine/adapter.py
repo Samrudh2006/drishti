@@ -799,6 +799,10 @@ class OurBrain:
             min_area=self._min_area(),
             max_steps=int(getattr(self.config, "max_turns", 6) or 6),
             changed=self._changed_since(frame) if live else None,
+            # The same window the done check uses: a screen that has not changed yet
+            # is waited for rather than concluded about, and a screen that never
+            # changes still ends the run at the bound instead of hanging.
+            still_wait=float(getattr(self.config, "app_response_timeout_s", 1.5) or 0.0),
             # The table tier needs a table: with none, the frame check is the
             # evidence and the verdict is not installed at all, rather than installed
             # and always answering None, which would make every table-less client

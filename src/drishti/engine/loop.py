@@ -18,6 +18,7 @@ verified it.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, Sequence
 
@@ -206,6 +207,7 @@ class EngineLoop:
         changed: Callable[[], bool | None] | None = None,
         verify: Callable[[str], float | None] | None = None,
         done_threshold: float = 0.5,
+        still_wait: float = 0.0,
     ) -> None:
         self.capture = capture
         self.decide = decide
@@ -232,7 +234,36 @@ class EngineLoop:
         # Repeats of a step that already worked are forgiven, but not forever: a model
         # that keeps repeating itself is stuck, and stuck has to look like stuck.
         self.max_repeats = 2
+        # How long to wait for the screen to change before spending a turn on
+        # "nothing moved". A screen that has not changed yet is ordinary: a window
+        # opening, a page loading, an app redrawing a second later. Zero is the old
+        # behaviour (look once, spend the turn), which is why every loop test that
+        # predates this still passes; the adapter passes the session's own response
+        # window, so a real run waits rather than concluding.
+        self.still_wait = max(0.0, float(still_wait))
         self._interrupted: str = ""
+
+    def _wait_for_change(self, base: Frame | None, current: Frame) -> Frame | None:
+        """Look again until the screen changes, or the bound runs out.
+
+        The bound is the same response window the done check uses, so a screen that
+        genuinely never changes cannot hold the loop: when it expires the caller ends
+        the run with the sentence it prints today. Polling rather than waiting on the
+        ring keeps this usable with any Capture, including the one-frame double.
+        """
+        if self.still_wait <= 0.0:
+            return None
+        deadline = time.monotonic() + self.still_wait
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return None
+            time.sleep(min(0.05, left))
+            frame = self.capture.newest()
+            if frame is None:
+                return None
+            if frame is not current and needs_decision(frame, base, min_area=self.min_area):
+                return frame
 
     def interrupt(self, reason: str = "user input") -> None:
         """Stop after the current step. A stop is a stop, not a crash."""
@@ -248,7 +279,8 @@ class EngineLoop:
         # and the budget is not what ended it. The screen did not change, and that is
         # what the ending has to say.
         still = 0
-        for _turn in range(self.max_steps):
+        turns = 0
+        while turns < self.max_steps:
             if self._interrupted:
                 run.stopped = f"interrupted ({self._interrupted})"
                 return run
@@ -257,11 +289,23 @@ class EngineLoop:
                 run.stopped = "no frame"
                 return run
             if not needs_decision(frame, base, min_area=self.min_area):
-                # Nothing that matters moved: keep waiting rather than re-deciding.
-                base = frame
+                # Nothing that matters moved. Look again before concluding: wait,
+                # bounded, for the ring to hand over a frame that did change. A
+                # skipped turn is not a turn spent - a person watching a slow window
+                # should see the work continue, not the task die at six - and a screen
+                # that genuinely never changes still ends with the sentence below.
+                changed_frame = self._wait_for_change(base, frame)
+                if changed_frame is None:
+                    run.stopped = "no change in the turn budget"
+                    run.detail = (
+                        "the screen did not change after the last action, so the model was not asked "
+                        f"again in {self.max_steps} turns"
+                    )
+                    return run
+                frame = changed_frame
                 still += 1
-                continue
-            turn = Turn(turn=_turn + 1, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
+            turns += 1
+            turn = Turn(turn=turns, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
             decisions = list(self.decide(frame, task, run.said[-3:], turn))
             if not decisions:
                 run.stopped = "nothing to do"
