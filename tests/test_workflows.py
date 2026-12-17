@@ -28,6 +28,9 @@ PINNED = {
     "actions/download-artifact@v8",
     "github/codeql-action/init@v4",
     "github/codeql-action/analyze@v4",
+    "github/codeql-action/upload-sarif@v4",
+    "actions/setup-node@v6",
+    "ossf/scorecard-action@v2.6.0",
 }
 
 
@@ -54,7 +57,9 @@ def test_every_workflow_asks_for_the_token_it_needs_and_no_more() -> None:
         body = path.read_text(encoding="utf-8")
         assert re.search(r"^permissions:", body, re.MULTILINE), f"{path.name} takes the default token"
         assert "contents: read" in body, f"{path.name} does not declare a read-only checkout"
-        if path.name != "codeql.yml":
+        # Two workflows upload a SARIF file, and uploading one needs that scope. Every
+        # other workflow asks for nothing it does not use.
+        if path.name not in {"codeql.yml", "scorecard.yml"}:
             assert "security-events: write" not in body, f"{path.name} asks for a write it does not use"
 
 
