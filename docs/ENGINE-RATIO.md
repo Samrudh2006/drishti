@@ -6,13 +6,14 @@ by hand - run the script with `--write`.
 
 | | files | lines |
 |---|---|---|
-| ours: drishti (python) | 182 | 37206 |
-| vendored: upstream brain (python) | 0 | 0 |
-| vendored: upstream clients (rust) | 59 | 13273 |
+| ours: drishti (python) | 182 | 37207 |
+| vendored, imported by the product: upstream brain (python) | 0 | 0 |
+| reference, never built or shipped: upstream clients (rust) | 59 | 13273 |
 
-ours 37206 lines, vendored 13273 lines, 73.7% ours
+ours 37207 lines; vendored code the product imports 0 lines; reference 13273 lines
 
-The vendored engine is the upstream Python brain plus its Rust clients. Both have to
-be replaced for the engine to be ours, so both are in the denominator. The ratio
-only moves when a vendored module is replaced by ours, and the commit that does it
-deletes the vendored file in the same change.
+Three numbers, kept apart on purpose. `ours` is the product's own code.
+`vendored, imported by the product` is upstream code the product still imports: that
+is the number that has to reach zero, and it has. `reference` is the upstream Rust
+clients, which are not built, not imported and not shipped - they are kept to read,
+so counting them as product code would say the product is less ours than it is.

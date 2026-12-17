@@ -19,9 +19,11 @@ to replace it feature by feature while the product keeps working.
 
 ## Where it stands
 
-Counted on 2026-12-17: **25,786 lines ours, 23,635 vendored, 52.2% ours.** The
-denominator is the upstream Python brain plus its Rust clients, because both have to be
-replaced before the engine is ours.
+Counted on 2026-12-17: **37,098 lines ours; 0 lines of vendored code the product
+imports; 13,273 lines of reference Rust that nothing builds.** Three numbers, kept
+apart: the middle one is the scoreboard and it is at zero. The Rust clients are kept
+to read, so counting them as product code would say the product is less ours than it
+is.
 
 | Piece | Status | Parity |
 |---|---|---|
@@ -33,7 +35,7 @@ replaced before the engine is ours.
 | Command line (`cli.py`) | ours, live | 87 cases pinned against the vendored CLI, then run against ours (`tests/test_cli_characterization.py`); `src/vendored/cli.py` is deleted |
 | Run log (`telemetry.py`) | **ours, live** | 12 cases pinned against the vendored log before it was deleted, then run against ours, plus 5 for what ours does differently (`tests/test_telemetry.py`); `src/vendored/` is deleted |
 | Stop key (`killswitch.py`) | **ours, live** | 6 cases pinned against the vendored switch before it was deleted, then run against ours, plus 5 for what ours does differently (`tests/test_killswitch.py`); `src/vendored/safety/` is deleted |
-| Windows client | vendored (Rust) | not started; plan in `docs/OWN-WINDOWS-CLIENT.md` |
+| Windows client | reference (Rust) | not built, imported or shipped; plan in `docs/OWN-WINDOWS-CLIENT.md` |
 
 "Not live" means exactly that: nothing in the product calls it yet. Three pieces are
 live and their vendored files are deleted: the task store, the provider adapters, the

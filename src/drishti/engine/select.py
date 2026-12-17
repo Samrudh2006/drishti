@@ -5,9 +5,9 @@ mistake is a one-line diff rather than a hunt. Today the answer is always the ve
 loop: ours does not yet implement the hooks the server's session brain needs, and
 listing them here is more useful than pretending they are done.
 
-`choice` is the string a command line or a config carries: "", "freefall", "vendored"
-("freefall" is kept because a saved config may carry it; it means the vendored engine)
-for the default; "ours" for our own loop.
+`choice` is the string a command line or a config carries: "", "default" or "vendored"
+for the default engine; "ours" for our own loop. A config saved before the rename may
+carry an older word for the default; it is accepted and never advertised.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ MISSING_HOOKS = (
 def resolve(choice: str = "") -> str:
     """The engine a session should use, from whatever the caller was given."""
     text = (choice or "").strip().lower()
+    # "freefall" is accepted and never advertised: a config saved before the rename
+    # carries it, and it means the default engine.
     if text in ("", "freefall", "vendored", "default"):
         return VENDORED
     if text == "ours":

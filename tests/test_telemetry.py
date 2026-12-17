@@ -240,3 +240,30 @@ def test_the_log_times_against_anything_with_now(tmp_path: Path) -> None:
         t.close()
     (record,) = tele().read_run(t.path)
     assert record["t"] == 0.5
+
+
+def test_a_clock_that_says_something_that_is_not_a_time_is_refused(tmp_path: Path) -> None:
+    """The writer checks the schema too, so a bad clock is named where it happens."""
+
+    class Wrong:
+        def now(self) -> Any:
+            return "half past"
+
+    t = tele().Telemetry(tmp_path, Wrong(), session_id="badclock")
+    try:
+        with pytest.raises(TypeError) as caught:
+            t.event("turn")
+        assert "'t'" in str(caught.value)
+        assert t.path.read_text(encoding="utf-8") == ""
+    finally:
+        t.close()
+
+
+def test_a_line_that_is_json_but_not_an_object_is_refused(tmp_path: Path) -> None:
+    """`[1, 2]` parses, and is not a record: the reader says which line."""
+    path = tmp_path / "list.jsonl"
+    path.write_bytes(b"[1, 2]\n")
+    with pytest.raises(tele().RunRecordError) as caught:
+        tele().read_run(path)
+    assert "expected an event object" in str(caught.value)
+    assert caught.value.unterminated is False

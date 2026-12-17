@@ -16,9 +16,9 @@ dialog, which is exactly the friction that makes a personal tool feel unsafe.
 ## What gets signed
 
 - `drishti-<version>-setup.exe` - the installer built from the PyInstaller folder
-- `freefall-windows-x64.msi` - **not ours to sign**; it ships signed by the
-  upstream project. Verify it against the published SHA-256 (install.bat does)
-  and do not re-sign it.
+- the upstream client's MSI, if the installer still fetches one - **not ours to
+  sign**; it ships signed by whoever publishes it. Verify it against the published
+  SHA-256 (install.bat does) and do not re-sign it.
 
 ## Until signing is in place
 

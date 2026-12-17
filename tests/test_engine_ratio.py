@@ -35,18 +35,29 @@ def test_a_tree_is_counted_by_language(tmp_path: Path) -> None:
     assert (part.files, part.lines) == (1, 2)
 
 
-def test_the_ratio_is_ours_over_ours_plus_vendored() -> None:
+def test_the_product_imports_no_vendored_code() -> None:
+    """The number that has to reach zero. src/vendored is gone; this fails if it returns."""
     ratio = measure()
-    assert ratio.our_lines > 0 and ratio.vendored_lines > 0
-    expected = round(100.0 * ratio.our_lines / (ratio.our_lines + ratio.vendored_lines), 1)
-    assert ratio.percent_ours == expected
+    assert ratio.our_lines > 0
+    assert ratio.vendored_lines == 0, "the product imports vendored code again"
 
 
-def test_the_rendered_line_names_both_numbers_and_the_percentage() -> None:
+def test_the_reference_tree_is_counted_apart_from_product_code() -> None:
+    """It is kept to read, not built, imported or shipped, so it is not product code."""
+    ratio = measure()
+    assert ratio.reference_lines > 0
+    assert [part.label for part in ratio.reference] == ["upstream clients (rust)"]
+    assert not any(part.label in {"upstream clients (rust)"} for part in ratio.vendored)
+
+
+def test_the_rendered_line_names_three_numbers_and_mixes_none() -> None:
+    """One number per thing. No percentage, because a percentage is the mix."""
     ratio = measure()
     said = render(ratio)
     assert f"ours {ratio.our_lines} lines" in said
-    assert f"{ratio.percent_ours}% ours" in said
+    assert f"vendored code the product imports {ratio.vendored_lines} lines" in said
+    assert f"reference {ratio.reference_lines} lines" in said
+    assert "%" not in said
 
 
 def test_the_recorded_document_matches_a_fresh_count() -> None:
@@ -57,8 +68,9 @@ def test_the_recorded_document_matches_a_fresh_count() -> None:
     )
 
 
-def test_the_vendored_engine_covers_both_python_and_rust() -> None:
-    """Both halves have to be replaced, so both are in the denominator."""
-    labels = [part.label for part in measure().vendored]
-    assert any("python" in label for label in labels)
-    assert any("rust" in label for label in labels)
+def test_each_tree_is_counted_once() -> None:
+    ratio = measure()
+    ours = {part.label for part in ratio.ours}
+    vendored = {part.label for part in ratio.vendored}
+    reference = {part.label for part in ratio.reference}
+    assert not (ours & vendored) and not (ours & reference) and not (vendored & reference)

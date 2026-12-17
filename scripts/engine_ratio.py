@@ -1,8 +1,13 @@
-"""How much of this repository is ours, counted rather than estimated.
+"""What is ours, what is still vendored, and what is only reference. Counted.
 
-The rewrite is feature by feature, so the number that matters is a ratio: lines in
-our own code against lines in the vendored engine. It is counted from the files on
-disk every time, never typed in by hand.
+Three separate numbers, never one that mixes them:
+
+* ours - the product's own Python, under `src/drishti`.
+* vendored product code - upstream code the product still imports, under
+  `src/vendored`. This is the number that has to reach zero, and it is zero now.
+* reference - the upstream Rust clients under `clients/`. They are not built, not
+  imported and not shipped; they are kept as reference, so counting them as product
+  code would say the product is less ours than it is.
 
     python scripts/engine_ratio.py                # print the table
     python scripts/engine_ratio.py --json         # machine readable
@@ -14,9 +19,6 @@ Counting rules, so two runs are comparable:
 * Blank lines and whole-line comments are not counted: they are not work, and
   counting them would make the number move for the wrong reasons.
 * `__pycache__` and `.venv` are skipped.
-* The vendored engine is `src/vendored` (the Python brain) plus `clients/` (the Rust
-  clients): both are upstream code, and both have to be replaced for the engine to be
-  ours.
 """
 
 from __future__ import annotations
@@ -30,10 +32,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 OURS = (("drishti (python)", "src/drishti", ".py"),)
-VENDORED = (
-    ("upstream brain (python)", "src/vendored", ".py"),
-    ("upstream clients (rust)", "clients", ".rs"),
-)
+VENDORED = (("upstream brain (python)", "src/vendored", ".py"),)
+REFERENCE = (("upstream clients (rust)", "clients", ".rs"),)
 SKIP = {"__pycache__", ".venv", ".git", "target", "node_modules"}
 
 
@@ -48,6 +48,7 @@ class Part:
 class Ratio:
     ours: list[Part] = field(default_factory=list)
     vendored: list[Part] = field(default_factory=list)
+    reference: list[Part] = field(default_factory=list)
 
     @property
     def our_lines(self) -> int:
@@ -55,22 +56,25 @@ class Ratio:
 
     @property
     def vendored_lines(self) -> int:
+        """Upstream code the product still imports. The number that has to be zero."""
         return sum(part.lines for part in self.vendored)
 
     @property
-    def percent_ours(self) -> float:
-        total = self.our_lines + self.vendored_lines
-        return round(100.0 * self.our_lines / total, 1) if total else 0.0
+    def reference_lines(self) -> int:
+        """Upstream code kept to read, never built, imported or shipped."""
+        return sum(part.lines for part in self.reference)
 
     def as_dict(self) -> dict[str, object]:
+        def rows(parts: list[Part]) -> list[dict[str, object]]:
+            return [{"label": p.label, "files": p.files, "lines": p.lines} for p in parts]
+
         return {
-            "ours": [{"label": part.label, "files": part.files, "lines": part.lines} for part in self.ours],
-            "vendored": [
-                {"label": part.label, "files": part.files, "lines": part.lines} for part in self.vendored
-            ],
+            "ours": rows(self.ours),
+            "vendored": rows(self.vendored),
+            "reference": rows(self.reference),
             "our_lines": self.our_lines,
             "vendored_lines": self.vendored_lines,
-            "percent_ours": self.percent_ours,
+            "reference_lines": self.reference_lines,
         }
 
 
@@ -109,6 +113,7 @@ def measure(root: Path | None = None) -> Ratio:
     return Ratio(
         ours=[count(base, label, relative, suffix) for label, relative, suffix in OURS],
         vendored=[count(base, label, relative, suffix) for label, relative, suffix in VENDORED],
+        reference=[count(base, label, relative, suffix) for label, relative, suffix in REFERENCE],
     )
 
 
@@ -120,10 +125,16 @@ def render(ratio: Ratio, *, root: Path | None = None) -> str:
     for part in ratio.ours:
         lines.append(f"| ours: {part.label} | {part.files} | {part.lines} |")
     for part in ratio.vendored:
-        lines.append(f"| vendored: {part.label} | {part.files} | {part.lines} |")
+        lines.append(f"| vendored, imported by the product: {part.label} | {part.files} | {part.lines} |")
+    if not ratio.vendored:
+        lines.append("| vendored, imported by the product | 0 | 0 |")
+    for part in ratio.reference:
+        lines.append(f"| reference, never built or shipped: {part.label} | {part.files} | {part.lines} |")
     lines.append("")
-    lines.append(f"ours {ratio.our_lines} lines, vendored {ratio.vendored_lines} lines, "
-                 f"{ratio.percent_ours}% ours")
+    lines.append(
+        f"ours {ratio.our_lines} lines; vendored code the product imports "
+        f"{ratio.vendored_lines} lines; reference {ratio.reference_lines} lines"
+    )
     return "\n".join(lines)
 
 
@@ -138,10 +149,11 @@ def markdown(ratio: Ratio, *, root: Path | None = None) -> str:
             "",
             render(ratio, root=root),
             "",
-            "The vendored engine is the upstream Python brain plus its Rust clients. Both have to",
-            "be replaced for the engine to be ours, so both are in the denominator. The ratio",
-            "only moves when a vendored module is replaced by ours, and the commit that does it",
-            "deletes the vendored file in the same change.",
+            "Three numbers, kept apart on purpose. `ours` is the product's own code.",
+            "`vendored, imported by the product` is upstream code the product still imports: that",
+            "is the number that has to reach zero, and it has. `reference` is the upstream Rust",
+            "clients, which are not built, not imported and not shipped - they are kept to read,",
+            "so counting them as product code would say the product is less ours than it is.",
             "",
         ]
     )

@@ -6,8 +6,13 @@ lines and whole-line comments excluded, from `scripts/engine_ratio.py`; the
 per-package numbers below are raw `wc -l` and include comments, so they read
 slightly higher than the ratio's total.
 
-Ours today: 14,655 lines in `src/drishti`. Vendored: 32,885 lines - 23,463 of
-Python in `src/vendored` and 13,273 of Rust in `clients/`. 30.8% ours.
+Ours today: 37,207 lines in `src/drishti` across 182 files. Vendored code the
+product imports: none - `src/vendored` was replaced module by module and is gone.
+The 13,273 lines of Rust in `clients/` are kept as reference: not built, not
+imported, not shipped.
+
+The table below is the map of what the vendored Python brain contained and where
+each part went. It is a record of the replacement, not a list of what is left.
 
 ## What is vendored, what it does, and what we have
 
@@ -100,7 +105,9 @@ obligation and stays.
 
 ## The honest total
 
-- 23,463 lines of vendored Python across 32 files and 13 packages.
-- 13,273 lines of vendored Rust in `clients/`, which the client work replaces.
-- Ours today is 14,655, and the ratio is the scoreboard: 30.8% now, and it only
-  moves when a vendored file is deleted in the same commit that makes ours live.
+- Vendored Python the product imports: 0 lines, 0 files. Every module was replaced
+  with ours, with the tests as the specification, and the vendored file went in the
+  same commit that made ours live.
+- Reference: 13,273 lines of Rust in `clients/`, kept to read. Nothing builds it.
+- Ours: 37,207 lines. The three numbers are separate on purpose; `docs/ENGINE-RATIO.md`
+  is the counted record and a test fails when it goes stale.

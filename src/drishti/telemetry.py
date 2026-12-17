@@ -81,7 +81,10 @@ class Telemetry:
         """Append one record. Raises if a field cannot be written as JSON."""
         if not self._fh:
             return
-        record = {"t": round(self.clock.now(), 4), "type": type_, **fields}
+        now = self.clock.now()
+        # Round only what is a number: a clock that answers with something else has
+        # to reach the schema check below, so the error names the field.
+        record = {"t": round(now, 4) if isinstance(now, (int, float)) else now, "type": type_, **fields}
         wrong = _wrong_key(record)
         if wrong is not None:
             raise TypeError(f"a run record needs {wrong!r} as {(SCHEMA | OPTIONAL)[wrong]}, got {record.get(wrong)!r}")

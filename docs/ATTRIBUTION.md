@@ -16,6 +16,11 @@ Vendored engine: freefall
   v0.2.0, verified against the release's SHA256SUMS before install. No Rust
   toolchain is needed on the machine.
 
+Kept as reference, not built: the Rust clients in clients/
+  Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
+  MIT). Nothing in this product builds, imports or ships them; they are kept to read,
+  and scripts/engine_ratio.py counts them separately from product code for that reason.
+
 Idea only, no code: mouse takeover
   Source:  https://github.com/wr-web/openskydive (commit fc4362a4f1d60e9e933a5f11f6c4d4cb8077796f)
   Licence: Apache-2.0
