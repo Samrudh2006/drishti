@@ -361,10 +361,12 @@ class Client:
     async def close(self) -> None:
         # The border is the last thing to go: a person who looks up as the session
         # ends should see it leave rather than have it vanish mid-run.
-        if getattr(self, "lamp", None) is not None:
-            self.lamp.off()
-        if getattr(self, "border", None) is not None:
-            self.border.close()
+        lamp = getattr(self, "lamp", None)
+        if lamp is not None:
+            lamp.off()
+        border = getattr(self, "border", None)
+        if border is not None:
+            border.close()
         if self._ws is not None:
             await self._ws.close()
             self._ws = None

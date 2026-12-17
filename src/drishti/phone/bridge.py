@@ -196,7 +196,10 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             return str(self.client_address[0]) if self.client_address else ""
 
         def _port(self) -> int:
-            return int(self.server.server_address[1])  # type: ignore[attr-defined]
+            address = self.server.server_address
+            if not isinstance(address, tuple):
+                raise RuntimeError(f"the server's address is not a socket address: {address!r}")
+            return int(address[1])
 
         def _consent_address(self) -> str:
             return f"127.0.0.1:{self._port()}/consent"
