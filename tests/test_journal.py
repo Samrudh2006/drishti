@@ -184,3 +184,80 @@ def test_the_served_planner_writes_a_redacted_action_journal_only_when_enabled(t
         finally:
             if session.telemetry is not None:
                 session.telemetry.close()
+
+
+def test_two_open_writers_chain_interleaved_appends(tmp_path: Path) -> None:
+    path = tmp_path / "journal.jsonl"
+    first, second = Journal(path), Journal(path)
+    a = first.record("move 5 5")
+    b = second.record("move 10 10")
+    c = first.record("move 15 15")
+    assert b["prev"] == a["hash"] and c["prev"] == b["hash"]
+    assert Journal(path).verify() is None
+    assert [entry["line"] for entry in records(path)] == ["move 5 5", "move 10 10", "move 15 15"]
+
+
+def _write_in_child(path: Path, both_ready: Any, lane: int) -> None:
+    writer = Journal(path)
+    for index in range(8):
+        both_ready.wait()
+        writer.record(f"move {lane} {index}")
+
+
+def test_separate_processes_share_the_journal_lock(tmp_path: Path) -> None:
+    from multiprocessing import get_context
+
+    path = tmp_path / "journal.jsonl"
+    ctx = get_context("spawn")
+    ready = ctx.Barrier(2, timeout=10)
+    children = [ctx.Process(target=_write_in_child, args=(path, ready, lane)) for lane in (1, 2)]
+    try:
+        for child in children:
+            child.start()
+        for child in children:
+            child.join(timeout=15)
+        assert [child.exitcode for child in children] == [0, 0]
+    finally:
+        for child in children:
+            if child.is_alive():
+                child.terminate()
+                child.join()
+    assert Journal(path).verify() is None
+    assert {entry["line"] for entry in records(path)} == {
+        f"move {lane} {index}" for lane in (1, 2) for index in range(8)
+    }
+
+
+def test_a_reported_lock_failure_does_not_append(tmp_path: Path, monkeypatch) -> None:
+    import pytest
+
+    from drishti.engine import journal
+
+    path = tmp_path / "journal.jsonl"
+    monkeypatch.setattr(journal, "fcntl", None)
+    monkeypatch.setattr(journal, "msvcrt", None)
+    with pytest.raises(OSError, match="cannot lock"):
+        Journal(path).record("move 5 5")
+    assert not path.exists()
+
+
+def test_a_large_unicode_record_is_one_journal_line(tmp_path: Path) -> None:
+    path = tmp_path / "journal.jsonl"
+    writer = Journal(path)
+    text = "తెలుగు\u2028" * 2000
+    first = writer.record(text)
+    assert writer.record("move 5 5")["prev"] == first["hash"]
+    assert Journal(path).verify() is None
+    assert [entry["line"] for entry in records(path)] == [text, "move 5 5"]
+
+
+def test_an_incomplete_tail_is_not_extended(tmp_path: Path) -> None:
+    import pytest
+
+    path = tmp_path / "journal.jsonl"
+    writer = Journal(path)
+    original = b'{"fixture":"incomplete"'
+    path.write_bytes(original)
+    with pytest.raises(OSError, match="last record is invalid"):
+        writer.record("move 5 5")
+    assert path.read_bytes() == original

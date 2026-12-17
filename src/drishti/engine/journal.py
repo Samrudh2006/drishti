@@ -9,9 +9,9 @@ So every action that goes out is written down as one line: when, what line, what
 screen said before it and after it, whether it reached the client, whether anything
 verified it, and why it failed when it did. The file is append-only JSONL, one record
 per line, and each record carries the hash of the record before it and its own hash.
-An edited line, a deleted line or a reordered file therefore cannot pass `verify()`:
-the chain breaks at the first record that does not follow from the one above it, and
-the break is reported with its line number rather than as "the journal is bad".
+An inconsistent chain fails `verify()` at the first link that does not follow.
+Verification checks the file that is present; it is not a signed proof of what
+was present before. Check a quiescent file or a copy, not a live write.
 
 What this does not do is judge. It is not a gate and it is not an undo: it records
 what happened, including what failed and what was never verified, and the ending of a
@@ -19,21 +19,76 @@ run is still decided by the loop. The hashes make the record tamper-evident, not
 secret - a journal is a file on the person's own machine, and the point is that they
 can hand it to someone else and that someone can check it.
 
-Nothing here writes to the screen, waits, or reads a frame: the caller hands over the
+Nothing here posts input or reads a frame: the caller hands over the
 fields, which is what makes it testable without a desktop.
 """
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import time
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from drishti.redact import redact
+
+fcntl: Any
+msvcrt: Any
+try:
+    import fcntl
+except ImportError:  # Windows uses the CRT byte-range lock.
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:  # POSIX uses flock.
+    msvcrt = None
+
+LOCK_WAIT_S = 2.0
+_BUSY = {errno.EACCES, errno.EAGAIN, errno.EDEADLK, errno.EINTR}
+_TAIL_CHUNK = 8192
+
+
+@contextmanager
+def _append_lock(path: Path) -> Iterator[None]:
+    """Use a persistent sidecar, not a sentinel whose existence means locked.
+
+    File descriptors release their OS locks when the process exits, including
+    after a crash. The sidecar itself must stay put so waiters use the same file.
+    """
+    if fcntl is None and msvcrt is None:
+        raise OSError(errno.ENOSYS, "this platform cannot lock the action journal")
+    fd = os.open(path.with_name(path.name + ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        deadline = time.monotonic() + LOCK_WAIT_S
+        while True:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                else:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                break
+            except OSError as exc:
+                if exc.errno not in _BUSY:
+                    raise
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("the action journal stayed locked; no record was appended") from exc
+                time.sleep(0.01)
+        try:
+            yield
+        finally:
+            if fcntl is None:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    finally:
+        os.close(fd)  # also releases the POSIX flock
+
 
 # The first record's `prev` value. A chain has to start somewhere, and a value that
 # cannot be mistaken for a hash of anything is the honest start.
@@ -86,29 +141,48 @@ class Journal:
 
     path: Path
     clock: Callable[[], float] = time.time
-    # The hash of the last record written or read, so a second open continues the
-    # chain instead of starting a new one in the same file.
-    prev: str = field(default=GENESIS)
-
     def __post_init__(self) -> None:
-        self.path = Path(self.path)
-        last = self._last_hash()
-        if last is not None:
-            self.prev = last
+        # Normal paths and symlink spellings of the same journal share a lock.
+        self.path = Path(self.path).resolve()
 
     def _lines(self) -> list[str]:
         if not self.path.exists():
             return []
-        return [line for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return [line for line in self.path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
-    def _last_hash(self) -> str | None:
-        lines = self._lines()
-        if not lines:
-            return None
+    def _last_hash(self) -> str:
+        """Read the current tail under the append lock, without scanning the file."""
         try:
-            return str(json.loads(lines[-1])["hash"])
-        except (ValueError, KeyError, TypeError):
-            return None
+            with self.path.open("rb") as stream:
+                end = stream.seek(0, os.SEEK_END)
+                if end == 0:
+                    return GENESIS
+                cursor = end - 1
+                stream.seek(cursor)
+                if stream.read(1) != b"\n":
+                    raise ValueError("incomplete last line")
+                parts = []
+                while cursor:
+                    length = min(cursor, _TAIL_CHUNK)
+                    cursor -= length
+                    stream.seek(cursor)
+                    part = stream.read(length)
+                    _, separator, tail = part.rpartition(b"\n")
+                    parts.append(tail if separator else part)
+                    if separator:
+                        break
+            body = json.loads(b"".join(reversed(parts)))
+            if not isinstance(body, dict):
+                raise ValueError("the last line is not a record")
+            stored = body.pop("hash", None)
+            prev = body.get("prev")
+            if not isinstance(stored, str) or not isinstance(prev, str) or digest(body, prev) != stored:
+                raise ValueError("the last record's hash does not match")
+            return stored
+        except FileNotFoundError:
+            return GENESIS
+        except (TypeError, ValueError) as exc:
+            raise OSError(errno.EINVAL, "the action journal's last record is invalid; no record was appended") from exc
 
     def record(
         self,
@@ -127,13 +201,14 @@ class Journal:
         answers the wrong question.
         """
         entry = Record(self.clock(), line, before, after, sent, verified, detail).body()
-        entry["prev"] = self.prev
-        entry["hash"] = digest(entry, self.prev)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd = os.open(self.path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as handle:
-            handle.write(_canonical(entry) + "\n")
-        self.prev = entry["hash"]
+        with _append_lock(self.path):
+            prev = self._last_hash()
+            entry["prev"] = prev
+            entry["hash"] = digest(entry, prev)
+            fd = os.open(self.path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:
+                handle.write(_canonical(entry) + "\n")
         return entry
 
     def record_from(self, fields: dict[str, Any]) -> None:
@@ -180,7 +255,7 @@ def records(path: Path) -> Iterable[dict[str, Any]]:
     if not Path(path).exists():
         return []
     out = []
-    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+    for raw in Path(path).read_text(encoding="utf-8").split("\n"):
         if raw.strip():
             try:
                 out.append(json.loads(raw))

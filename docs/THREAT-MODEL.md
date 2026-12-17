@@ -74,10 +74,14 @@ were not written to it in builds before this fix. The served planner now writes
 `journal.jsonl` only when session logging is enabled. Known secrets are redacted
 before entries are written and hashed. This does not recover past actions.
 
-The chain detects edits and appends between sessions, and it is not reliably
-tamper-evident when two sessions overlap: two writers that open the same journal
-before either appends can both keep the same prior hash, so alternating writes
-can break the chain with no tampering at all. Reproduced with two benign local
-records, break at line 2. Until there is one serialized append path per journal,
-read a chain break as "two writers overlapped or somebody edited this", not as
-proof of the second.
+Earlier builds could fork the chain when two sessions opened the same file
+before either wrote. A break from those builds does not establish tampering.
+
+The optional hash-chained action journal serializes appends from cooperating
+writers using a sidecar lock on its canonical path. This requires a filesystem
+that honors OS file locks. If the OS reports a lock failure, or contention does
+not clear within two seconds, no record is appended; actions already attempted are
+not undone, so a failed append is a gap in the record rather than a rollback. If a
+filesystem silently ignores locks, concurrent integrity is not guaranteed. A
+hash chain is not a signature: it cannot prove which records were originally
+present. Verify a finished journal or a copy, not a file being appended to.
