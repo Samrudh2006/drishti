@@ -7,7 +7,6 @@ its title a second time, so the page could load and the run could never see it.
 
 from __future__ import annotations
 
-from typing import Any
 
 from drishti.actor import DesktopActor
 
