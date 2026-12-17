@@ -79,7 +79,24 @@ class InkWindow:
             return False
 
     def _proc(self, hwnd: Any, msg: Any, wparam: Any, lparam: Any) -> int:  # pragma: no cover - Win32
-        return int(self._dlls("user32").DefWindowProcW(hwnd, msg, wparam, lparam))
+        """Hand unhandled messages back to Windows.
+
+        The types are set explicitly, for the same reason the pill's own window
+        procedure sets them: without argtypes ctypes reads lparam as a 32-bit int, a
+        64-bit value from Windows then raises inside the callback, and a raise inside
+        a WINFUNCTYPE callback fails the process outright. The first run of
+        --ink-check died at 0xC0000409 here, having printed the desktop and nothing
+        else: the window procedure is where it stopped, not the drawing.
+        """
+        import ctypes
+
+        call = self._dlls("user32").DefWindowProcW
+        try:
+            call.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+            call.restype = ctypes.c_void_p
+        except (AttributeError, TypeError):
+            pass
+        return int(call(hwnd, msg, wparam, lparam) or 0)
 
     def show(self, image: Any) -> None:  # pragma: no cover - Win32
         """Paint one picture, with its top-left at the desktop's origin."""

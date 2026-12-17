@@ -72,9 +72,10 @@ def main(argv: list[str] | None = None) -> int:
     pill = PillIndicator()
     pill_up = pill.open()
     print(f"hero: the pill opened: {pill_up}", flush=True)
+    shown = IndicatorState(state="acting", detail=utterance)
     if pill_up:
-        pill.show(IndicatorState(state="acting", detail=utterance))
-        print(f"hero: the pill says {pill.state.label!r}", flush=True)
+        pill.show(shown)
+        print(f"hero: the pill says {shown.label!r}", flush=True)
 
     seen: dict[str, object] = {}
 
@@ -96,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     image.save(out, format="PNG")
     size = image.size
     print(f"hero: captured {out} at {size[0]}x{size[1]}", flush=True)
-    print(f"hero: the pill on the frame: {pill.state.label!r} at {time.strftime('%H:%M:%S')}", flush=True)
+    print(f"hero: the pill on the frame: {shown.label!r} at {time.strftime('%H:%M:%S')}", flush=True)
 
     thread.join(timeout=180)
     try:
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         "before": [before[0], before[1]],
         "scenario": args.scenario,
         "utterance": utterance,
-        "pill_label": pill.state.label,
+        "pill_label": shown.label,
         "pill_opened": pill_up,
         "run": {k: v for k, v in seen.items() if k != "saved_frames"},
         "frames": len(list(frames_dir.glob("rec-*.png"))),
