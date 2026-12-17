@@ -352,6 +352,29 @@ jobs:
           python -u -c "from PIL import ImageGrab; im = ImageGrab.grab(); print('desktop after the change:', im.size[0], 'x', im.size[1])"
           python -u scripts/ci/hero_desktop_capture.py --out hero-desktop.png --report hero/report.json 2>&1 | Tee-Object -FilePath hero.log
           if ($LASTEXITCODE -ne 0) { throw "the hero desktop capture did not happen (see hero.log)" }
+      - name: steps 02 and 03, photographed on the real desktop
+        # The page has one picture and three empty panels. This takes the two that can be
+        # taken honestly today: a browser with the element tree the product's own reader
+        # printed for that window, and a click that landed on a named control in Calculator
+        # with the pill over it. Step 04 needs the control-and-consent confirmation, which is
+        # not in a shipped build, so nothing here fakes it.
+        if: always()
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/step_captures.py --exe dist/drishti-client.exe --out shots 2>&1 | Tee-Object -FilePath step-captures.log
+          if ($LASTEXITCODE -ne 0) { throw "the step captures did not happen (see step-captures.log)" }
+      - name: keep the step captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: step-captures
+          path: |
+            shots/
+            step-captures.log
+          if-no-files-found: warn
+
       - name: keep the hero desktop and its report
         if: always()
         uses: actions/upload-artifact@v4
