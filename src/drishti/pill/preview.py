@@ -163,7 +163,7 @@ def build_preview(scale: float = 1.5) -> Image.Image:
     mark_y = y + 62
     mark_x = 420
     for name, note in marks:
-        tile = artwork(STATE_MARKS[name]).resize((88, 88), Image.LANCZOS)
+        tile = artwork(STATE_MARKS[name]).resize((88, 88), Image.Resampling.LANCZOS)
         draw.rounded_rectangle((mark_x - 6, mark_y - 6, mark_x + 94, mark_y + 94), radius=14, fill=rgba(INK, 235))
         canvas.alpha_composite(tile, (mark_x, mark_y))
         draw.text((mark_x, mark_y + 100), name, font=caption_font, fill=TITLE)

@@ -1,18 +1,20 @@
-"""The README's pictures, drawn by the code they are pictures of.
+"""The README's pictures: his drawings, and the panel the code draws.
 
-Nothing here draws a mark of its own. Every shape comes out of
-`drishti.pill.draw` - `render_mark` for one mark in a box, `render_scaled` for a
-whole pill - which is the same code the widget runs, so an image in the README
-cannot drift from what ships. What this script adds is the canvas, the ground and
-the labels: no retouching, no arrows drawn over a picture, no stand-in.
+The state strip is his own files, opened and placed and never drawn: one image per
+state, from `src/drishti/pill/assets/state-<state>.png`. Nothing in this script
+draws a mark, reshapes one or recolours one; it scales his drawing down and puts it
+on the ink ground.
+
+The panel is rendered by `render_scaled()` from the same `PillModel` the tests
+build, so the picture cannot drift from what ships. The captions and the ground are
+the only things added.
 
     python scripts/make_readme_images.py
 
 Writes, under `assets/`:
 
-    mark-size-ladder.png   the mark at 30, 60, 120 and 280 px, and 30 px at 4x
     states/seven-states.png  the seven states, in the order `pill/model.py` has them
-    pill-panel.png         the plan panel in the two shapes a plan actually takes
+    pill-panel.png           the plan panel in the two shapes a plan actually takes
 
 The hero capture and the site capture are not made here: one is a photograph of a
 Windows runner and the other of the site, and a drawing of either would be a lie.
@@ -25,108 +27,68 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from drishti.pill.draw import font, render_mark, render_scaled
-from drishti.pill.mark import MarkState, mark_from_phase
+from drishti.pill.draw import artwork, font, ink_box, render_scaled
 from drishti.pill.model import PHASES, PillModel
 from drishti.pill.palette import CREAM, INK, rgb, rgba
 
 ROOT = Path(__file__).resolve().parent.parent
 
 INK_RGB = rgb(INK)
-CREAM_RGB = rgb(CREAM)
 DIM = rgba(CREAM, 150)
-NOTE = rgba(CREAM, 118)
 
-# The mark is the same drawing in every state, so the ladder uses the resting one.
-RESTING = MarkState("idle")
-
-LADDER_SIZES = (30, 60, 120, 280)
+# Which of his drawings each phase shows, in the order the model lists the phases.
+STATE_FILES = {
+    "hold": "state-hold.png",
+    "listen": "state-listen.png",
+    "confirm": "state-confirm.png",
+    "say": "state-say.png",
+    "plan": "state-plan.png",
+    "stopped": "state-stopped.png",
+    "error": "state-error.png",
+}
 
 
 def _ground(size: tuple[int, int]) -> Image.Image:
-    """A flat ink ground, the colour the pill draws its own marks on."""
+    """A flat ink ground, the colour the pill draws on."""
     return Image.new("RGB", size, INK_RGB)
 
 
-def _label(
-    draw: ImageDraw.ImageDraw,
-    xy: tuple[float, float],
-    text: str,
-    size: int = 15,
-    fill: object = DIM,
-    anchor: str = "mt",
-) -> None:
-    draw.text(xy, text, font=font(size), fill=fill, anchor=anchor)
+def _label(draw: ImageDraw.ImageDraw, xy: tuple[float, float], text: str, size: int = 15, anchor: str = "mt") -> None:
+    draw.text(xy, text, font=font(size), fill=DIM, anchor=anchor)
 
 
-def ladder(path: Path) -> Path:
-    """The mark at four sizes on one baseline, then the smallest at 4x.
+def place(canvas: Image.Image, name: str, centre: tuple[float, float], width: int) -> None:
+    """His drawing, scaled so the drawing itself is `width` wide, centred.
 
-    The row is drawn 1:1 - a 30 px mark really is 30 px on the page - because the
-    claim it has to carry is that the rim, the iris ring and the catchlight are
-    still there when the mark is small. The 4x inset is the same 30 px render,
-    enlarged with no interpolation, so what is in the inset is the pixels the pill
-    would put on screen.
+    The file is a square canvas with the eye in a wide band across the middle, so
+    the drawing's own width is what is set here: scaling the square instead is what
+    made the eye a bead in a 26 px box.
     """
-    pad = 40
-    gap = 46
-    baseline = pad + LADDER_SIZES[-1]
-    row_width = sum(LADDER_SIZES) + gap * (len(LADDER_SIZES) - 1)
-    inset = LADDER_SIZES[0] * 4
-    width = max(row_width, inset + 300) + pad * 2
-    height = baseline + 34 + 40 + inset + pad
-
-    canvas = _ground((width, height))
-    draw = ImageDraw.Draw(canvas)
-
-    x = float(pad)
-    for size in LADDER_SIZES:
-        tile = render_mark(RESTING, size=size)
-        canvas.paste(tile, (int(round(x)), int(round(baseline - size))), tile)
-        _label(draw, (x + size / 2, baseline + 10), f"{size} px")
-        x += size + gap
-
-    zoom_y = baseline + 44
-    small = render_mark(RESTING, size=LADDER_SIZES[0])
-    zoom = small.resize((inset, inset), Image.NEAREST)
-    canvas.paste(zoom, (pad, int(zoom_y)), zoom)
-    _label(draw, (pad + inset / 2, zoom_y + inset + 10), "30 px at 4x")
-    draw.multiline_text(
-        (pad + inset + 32, zoom_y + 6),
-        "The same 30 px render, enlarged with no smoothing:\n"
-        "the rim, the iris ring and the catchlight are all\n"
-        "fractions of the box, so none of them falls below\n"
-        "a pixel or turns into an outline at either end.",
-        font=font(15),
-        fill=NOTE,
-        spacing=6,
-    )
-    canvas.save(path)
-    return path
+    source = artwork(name)
+    ink = ink_box(name)
+    factor = width / (ink[2] - ink[0])
+    size = (max(1, round(source.width * factor)), max(1, round(source.height * factor)))
+    image = source.resize(size, Image.Resampling.LANCZOS)
+    left = int(round(centre[0] - (ink[0] + ink[2]) / 2 * factor))
+    top = int(round(centre[1] - (ink[1] + ink[3]) / 2 * factor))
+    canvas.paste(image, (left, top), image)
 
 
 def states(path: Path) -> Path:
-    """The seven states, left to right, in the order `pill/model.py` lists them.
-
-    A still image can only show the shape and the colour of each state; the motion
-    that separates two states sharing a drawing (Hold and Stopped, Confirm and Say)
-    is in `pill/mark.py`, not here, and the caption says so rather than pretending
-    a still shows it.
-    """
-    size = 64
-    gap = 24
+    """The seven states, left to right, in the order `pill/model.py` lists them."""
+    width = 72
+    gap = 40
     pad = 34
-    width = pad * 2 + len(PHASES) * size + (len(PHASES) - 1) * gap
-    height = pad + size + 34 + pad
-    canvas = _ground((width, height))
+    span = pad * 2 + len(PHASES) * width + (len(PHASES) - 1) * gap
+    height = pad + 34 + 34 + pad
+    canvas = _ground((span, height))
     draw = ImageDraw.Draw(canvas)
 
-    x = float(pad)
+    x = pad + width / 2
     for phase in PHASES:
-        tile = render_mark(MarkState(mark_from_phase(phase)), size=size)
-        canvas.paste(tile, (int(x), pad), tile)
-        _label(draw, (x + size / 2, pad + size + 10), phase, size=14)
-        x += size + gap
+        place(canvas, STATE_FILES[phase], (x, pad + 17), width)
+        _label(draw, (x, pad + 40), phase, size=14)
+        x += width + gap
 
     canvas.save(path)
     return path
@@ -137,27 +99,26 @@ def _panel_models() -> list[tuple[str, PillModel, float]]:
 
     In flight: two steps acknowledged, the third running with a countdown, the
     fourth not started. Stopped: the third was refused, so it is failed with the
-    client's own reason on its own line and nothing after it runs. Both are what
-    `pill/feed.py` produces from posted lines and their acks; neither is arranged
-    to show off a mark.
+    client's own reason on its own line and nothing after it runs.
     """
-    running = PillModel().plan(['open "Notepad"', 'type "release notes"', "press return", 'save "notes.txt"'])
+    title = "open Notepad, then type the release notes"
+    running = PillModel().plan(["open Notepad", "type the release notes", "press return", "save the file"])
+    running.title = title
     running.steps[0].took = 0.4
-    running.steps[1].took = 0.9
+    running.steps[1].took = 1.4
     running.step_done(0)
     running.step_done(1)
     running.steps[2].due_at = 3.0
-    # The clock the header prints is the model's own: `task_started` against the
-    # render's synthetic clock. Nothing here is a measured run.
     running.task_started = -12.0
 
-    stopped = PillModel().plan(['open "Notepad"', 'type "release notes"', "press return", 'save "notes.txt"'])
+    stopped = PillModel().plan(["open Notepad", "type the release notes", "press return", "save the file"])
+    stopped.title = title
     stopped.steps[0].took = 0.4
-    stopped.steps[1].took = 0.9
+    stopped.steps[1].took = 1.4
     stopped.step_done(0)
     stopped.step_done(1)
     stopped.step_done(2, failed=True)
-    stopped.steps[2].reason = "the focused element is unknown - you did not confirm it, so nothing was done"
+    stopped.steps[2].reason = "the focused element is unknown, so nothing was typed"
     stopped.task_started = -8.0
     return [("in flight", running, 0.0), ("a step refused", stopped, 0.0)]
 
@@ -186,14 +147,13 @@ def panel(path: Path) -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Draw the README's pictures from the pill's own code.")
+    parser = argparse.ArgumentParser(description="Draw the README's pictures from his assets and the pill's own code.")
     parser.add_argument("--out", default=str(ROOT / "assets"), help="where to write them (default: assets/)")
     args = parser.parse_args()
 
     out = Path(args.out)
     (out / "states").mkdir(parents=True, exist_ok=True)
     for path in (
-        ladder(out / "mark-size-ladder.png"),
         states(out / "states" / "seven-states.png"),
         panel(out / "pill-panel.png"),
     ):

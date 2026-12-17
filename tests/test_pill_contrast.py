@@ -90,3 +90,60 @@ def test_the_plan_panels_row_marks_are_drawn_from_palette_colours_only() -> None
             raw = layer.tobytes()
             used = {(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw), 4) if raw[i + 3]}
             assert used <= allowed, (state, colour, used - allowed)
+
+
+def _the_skys_worst_point(scrim: tuple[int, int, int, int]) -> tuple[int, int, int]:
+    """The brightest point of the sky once the scrim is over it.
+
+    The panel sits on a picture now, so the ground under its words is not one
+    colour. The measurement that matters is the ground's worst point: the place
+    where the sky is lightest, and therefore where cream has least to push
+    against. Everything is measured there, not against an average that hides it.
+    """
+    from PIL import Image
+
+    from drishti.pill import draw as pill_draw
+
+    sky = Image.open(pill_draw.GROUND).convert("RGB")
+    grey = sky.convert("L")
+    values = list(grey.getdata())
+    brightest = max(range(len(values)), key=values.__getitem__)
+    x, y = brightest % grey.width, brightest // grey.width
+    raw = sky.getpixel((x, y))
+    alpha = scrim[3] / 255
+    return tuple(int(round(scrim[i] * alpha + raw[i] * (1 - alpha))) for i in range(3))  # type: ignore[return-value]
+
+
+def test_the_words_hold_at_the_worst_point_of_the_sky_ground() -> None:
+    from drishti.pill import draw as pill_draw
+
+    theme = PillTheme()
+    ground = _the_skys_worst_point(pill_draw.GROUND_SCRIM)
+    for colour, what in ((theme.text, "the body text"), (theme.text_dim, "the second voice")):
+        measured = ratio(colour, ground)
+        assert measured >= AA_TEXT, f"{what} is {measured:.2f}:1 at the ground's worst point {ground}, under {AA_TEXT}:1"
+
+
+def test_his_seven_marks_hold_against_the_worst_point_of_the_sky_ground() -> None:
+    """His drawings, as drawn, on the picture they now sit on.
+
+    The drawings are not recoloured for the ground: they are his, and the only
+    lever is size. So the check is that the drawing's own body colour still
+    separates from the ground's worst point at graphic contrast. Nothing here
+    changes a pixel of them.
+    """
+    from collections import Counter
+    from pathlib import Path
+
+    from PIL import Image
+
+    from drishti.pill import draw as pill_draw
+
+    ground = _the_skys_worst_point(pill_draw.GROUND_SCRIM)
+    assets = sorted(Path(pill_draw.GROUND).parent.glob("state-*.png"))
+    assert len(assets) == 7, f"expected his seven drawings, found {[p.name for p in assets]}"
+    for asset in assets:
+        image = Image.open(asset).convert("RGBA")
+        body = Counter(px[:3] for px in image.getdata() if px[3] > 200).most_common(1)[0][0]
+        measured = ratio(body, ground)
+        assert measured >= AA_GRAPHIC, f"{asset.name}: {measured:.2f}:1 at {ground}, under {AA_GRAPHIC}:1"

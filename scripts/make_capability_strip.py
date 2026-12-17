@@ -17,15 +17,18 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from drishti.pill.palette import CREAM as _CREAM, INK as _INK, MARIGOLD as _MARIGOLD
 
 ROOT = Path(__file__).resolve().parent.parent
 ICONS = ROOT / "docs" / "design" / "images" / "icons"
 OUT = ROOT / "docs" / "design" / "images" / "drishti-capabilities.png"
 
+
 W, H = 1240, 420
-INK = "#151B2B"
-CREAM = "#FBF1DE"
-MARIGOLD = "#E9A13B"
+# The one ink, from the pill's palette: this script does not carry a copy of it.
+INK = _INK
+CREAM = _CREAM
+MARIGOLD = _MARIGOLD
 
 CELLS = [
     ("wave", "Hears the language you speak", "Telugu, Tenglish, Hindi and English, sentence by sentence"),

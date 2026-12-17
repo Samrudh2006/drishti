@@ -130,6 +130,9 @@ class PillModel:
     # The user's own words for the task, and when it began, for the header.
     title: str = ""
     task_started: float | None = None
+    # When a step failed and the run stopped. The card's clock freezes here: a
+    # stopped run has no time still running into it.
+    stopped_at: float | None = None
     # Which mode this run is in: the panel says so, and it is the run's own
     # mode rather than a guess, because it decides whether anything is clicked.
     mode: str = "dry-run"
@@ -225,6 +228,10 @@ class PillModel:
             self.steps[0].state = "running"
         return self
 
+    def is_stopped(self) -> bool:
+        """Whether the run has stopped: a step failed, so nothing after it runs."""
+        return self.phase == "plan" and self.worst() == "failed"
+
     def worst(self) -> str:
         """The header follows the worst outcome in the list: failed, running, or done."""
         states = {step.state for step in self.steps}
@@ -237,6 +244,8 @@ class PillModel:
     def step_done(self, index: int, *, failed: bool = False) -> PillModel:
         if 0 <= index < len(self.steps):
             self.steps[index].state = "failed" if failed else "done"
+            if failed and self.stopped_at is None:
+                self.stopped_at = time.monotonic()
             following = index + 1
             if not failed and following < len(self.steps):
                 self.steps[following].state = "running"
@@ -273,7 +282,14 @@ class PillModel:
     # -- the panel's rows --------------------------------------------------
 
     def state_word(self) -> str:
-        """The header's one word for the state the pill is in."""
+        """The header's one word for the state the pill is in.
+
+        A refused step stops the run, so the header says "Stopped" while the card
+        says "Stopped: <name>": the header word and the card's title are the same
+        claim, and a run that offers Stop while it says Stopped is saying two.
+        """
+        if self.is_stopped():
+            return "Stopped"
         return STATE_WORDS.get(self.phase, STATE_WORDS["hold"])
 
     def set_mode(self, mode: str) -> PillModel:
@@ -315,12 +331,25 @@ class PillModel:
         """Whether the panel has a task to show: a plan, or a run that stopped."""
         return self.phase == "plan" or bool(self.steps)
 
+    def elapsed_at(self, now: float) -> float:
+        """The run's own clock, frozen at the moment it stopped."""
+        started = self.task_started
+        if started is None:
+            return 0.0
+        return max(0.0, (self.stopped_at or now) - started)
+
     def task_line(self) -> str:
-        """The task's own name for the Now card."""
-        title = self.title or "Working"
-        if self.phase in ("plan",) and self.worst() == "failed":
-            return f"Stopped: {title}"
-        return title
+        """The task's own name for the Now card.
+
+        A run with no name of its own used to say "Stopped: Working", which is two
+        claims that contradict each other: the title was the word "Working" and the
+        state word was prefixed onto it. With no name, the card says the one true
+        thing, which is the state.
+        """
+        stopped = self.phase == "plan" and self.worst() == "failed"
+        if not self.title:
+            return "Stopped" if stopped else "Working"
+        return f"Stopped: {self.title}" if stopped else self.title
 
     # -- the living mark ---------------------------------------------------
 

@@ -168,6 +168,10 @@ def _draw_mic(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
 # opened once and pasted into the box the layout gives them.
 ASSETS = Path(__file__).with_name("assets")
 TILE = "drishti-tile.png"
+# The panel's ground: the sky he sent, under a scrim sampled from its own deep
+# plum. The flat ink underneath is the fallback for a build that ships without it.
+GROUND = ASSETS / "sky.jpg"
+GROUND_SCRIM = (0x1D, 0x1A, 0x4C, 190)
 STATE_MARKS: dict[str, str] = {
     "hold": "state-hold.png",
     "listen": "state-listen.png",
@@ -189,26 +193,53 @@ def artwork(name: str) -> Image.Image:
     return Image.open(ASSETS / name).convert("RGBA")
 
 
-def _draw_artwork(draw: ImageDraw.ImageDraw, name: str, box: tuple[float, float, float, float], alpha: int = 255) -> None:
+@lru_cache(maxsize=16)
+def ink_box(name: str) -> tuple[int, int, int, int]:
+    """Where the drawing actually sits on its canvas, read from its own alpha.
+
+    Every asset is a 506 px square with the drawing in a wide band across the
+    middle: 460 x 241 for the settled eye, 460 x 288 for the plan's arc. Sizing a
+    box on that square spends most of the box on margin, which is how his eye
+    ended up 24 by 13 in a 26 px box. The box is sized on this instead.
+    """
+    source = artwork(name)
+    return source.getchannel("A").getbbox() or (0, 0, source.width, source.height)
+
+
+def _draw_artwork(
+    draw: ImageDraw.ImageDraw,
+    name: str,
+    box: tuple[float, float, float, float],
+    alpha: int = 255,
+    fit: str = "box",
+) -> None:
     """Place his artwork in a box, keeping its proportions and its own colours.
 
-    The box is square for every mark, so the drawing is fitted to it rather than
-    stretched: his eye is wider than it is tall, and pasting it into a square
-    would either distort it or crop the lid.
+    The drawing is never stretched, recoloured or reshaped, and it is only ever
+    scaled down. `fit` says what the box's width means: "box" fits the whole canvas
+    into the box, which is right for the square tile; "ink" fits the drawing itself
+    to the box's width, which is right for a row mark, where the box is the eye's
+    own shape rather than the square around it.
     """
     x0, y0, x1, y1 = box
     width = max(1, int(round(x1 - x0)))
     height = max(1, int(round(y1 - y0)))
     source = artwork(name)
-    factor = min(width / source.width, height / source.height)
+    ink = ink_box(name)
+    if fit == "ink":
+        factor = width / (ink[2] - ink[0])
+    else:
+        factor = min(width / source.width, height / source.height)
     size = (max(1, round(source.width * factor)), max(1, round(source.height * factor)))
-    image = source.resize(size, Image.LANCZOS) if size != source.size else source
+    image = source.resize(size, Image.Resampling.LANCZOS) if size != source.size else source
     if alpha < 255:
         faded = image.copy()
         faded.putalpha(faded.getchannel("A").point(lambda value: value * alpha // 255))
         image = faded
-    left = int(round(x0 + (width - size[0]) / 2))
-    top = int(round(y0 + (height - size[1]) / 2))
+    # The drawing's own centre goes to the box's centre, not the canvas's: the
+    # margins are not part of what he drew.
+    left = int(round((x0 + x1) / 2 - (ink[0] + ink[2]) / 2 * factor))
+    top = int(round((y0 + y1) / 2 - (ink[1] + ink[3]) / 2 * factor))
     canvas = getattr(draw, "_image", None) or getattr(draw, "im", None)
     if canvas is None:  # pragma: no cover - an ImageDraw from somewhere else
         raise RuntimeError("the artwork needs the image the draw was made on")
@@ -396,6 +427,20 @@ def more_line(model: PillModel, rows: list[dict[str, float]]) -> str | None:
     return f"+{count} step" if count == 1 else f"+{count} steps"
 
 
+def reason_width(theme: PillTheme) -> float:
+    """The width a row's reason gets: from the text column to the card's right pad."""
+    return theme.width - theme.padding_x * 4 - theme.row_mark_w - 8
+
+
+def reason_lines(text: str, theme: PillTheme) -> list[str]:
+    """A failed row's reason, wrapped to the width its own words get.
+
+    Three lines is a ceiling, not a cut: the reasons the client sends are one
+    sentence, and the row grows with every line it takes.
+    """
+    return wrap_text(text, theme.size("note"), reason_width(theme), max_lines=3)
+
+
 def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
     """A row shows his drawing for the row's state, and nothing moves.
 
@@ -404,9 +449,16 @@ def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float
     A step that has not run is the same eye dimmed rather than a different glyph,
     because "waiting" is quieter, not another drawing.
     """
-    size = theme.px_row_mark()
-    box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
-    _draw_artwork(draw, STATE_MARKS[STEP_ART.get(state, "hold")], box, 150 if state == "pending" else 255)
+    w = theme.px_row_mark()
+    h = theme.px_row_mark_h()
+    box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    _draw_artwork(
+        draw,
+        STATE_MARKS[STEP_ART.get(state, "hold")],
+        box,
+        150 if state == "pending" else 255,
+        fit="ink",
+    )
 
 
 # --- where every row sits ----------------------------------------------------
@@ -489,14 +541,14 @@ def panel_geometry(model: PillModel, theme: PillTheme) -> dict[str, object]:
             height = theme.step_h
             reason_y = None
             if step.state == "failed" and step.reason:
-                # A failed row carries its reason on a line of its own, under the row:
-                # the sentence is what a person needs when something stopped, and it
-                # does not fit in the row's own width. It sits a whole line below the
-                # row's own text, not 8px under it: the two lines were close enough
-                # that the reason's ascenders rode over the row's letters and the
-                # mark's lower edge.
+                # A failed row carries its reason under the row, on as many lines as
+                # the sentence needs: it is what a person reads to know why the run
+                # stopped, so it wraps and the row grows rather than being cut. It
+                # sits a whole line below the row's own text, not 8px under it: the
+                # two were close enough that the reason's ascenders rode over the
+                # row's letters and the mark's lower edge.
                 reason_y = row_y + theme.step_h + 1
-                height += 16
+                height += theme.reason_line_h * len(reason_lines(step.reason, theme))
             rows.append({"y": row_y, "h": height, "reason_y": reason_y if reason_y is not None else -1.0})
             row_y += height
         more_y = None
@@ -729,11 +781,15 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
 
     # Stop, at the card's right end. It is drawn in every running task, because a
     # run nobody can stop from the surface that shows it is a run that hides its
-    # own way out.
+    # own way out. It is not drawn once the run has stopped: a refused step has
+    # already stopped it, and a card that says "Stopped" while offering Stop is
+    # saying two things at once. Resume and Restart are not drawn either, because
+    # the window has no message pump and nothing in it can be clicked.
+    stopped = model.is_stopped()
     stop_w, stop_h = 60 * scale, 22 * scale
     stop_x1 = x1 - pad
     stop_x0 = stop_x1 - stop_w
-    if model.phase == "plan":
+    if model.phase == "plan" and not stopped:
         draw.rounded_rectangle(
             (stop_x0, head_cy - stop_h / 2, stop_x1, head_cy + stop_h / 2),
             radius=theme.inner_radius * scale,
@@ -744,10 +800,12 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
         draw.rectangle((sx, head_cy - square / 2, sx + square, head_cy + square / 2), fill=theme.text)
         draw.text((sx + square + 6 * scale, head_cy), "Stop", font=small, fill=theme.text, anchor="lm")
 
-    # The elapsed time, just left of Stop.
+    # The elapsed time, just left of Stop. A stopped run's clock is frozen at the
+    # moment it stopped: it is the run's own time, and a stopped run is not running
+    # into more of it.
     started = model.task_started
-    elapsed = _clock(now - started) if started is not None else "0:00"
-    clock_right = (stop_x0 - 10 * scale) if model.phase == "plan" else stop_x1
+    elapsed = _clock(model.elapsed_at(now)) if started is not None else "0:00"
+    clock_right = (stop_x0 - 10 * scale) if model.phase == "plan" and not stopped else stop_x1
     draw.text((clock_right, head_cy), elapsed, font=small, fill=theme.text_dim, anchor="rm")
 
     # The task's name, or what went wrong with it.
@@ -805,13 +863,15 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
                 anchor="rm",
             )
         if step.state == "failed" and step.reason and row["reason_y"] >= 0:
-            draw.text(
-                (text_x, row["reason_y"] * scale),
-                fit_text(draw, step.reason, font(theme.size("note")), time_right - text_x),
-                font=font(theme.size("note")),
-                fill=theme.text_dim,
-                anchor="lm",
-            )
+            note = font(theme.size("note"))
+            for index, reason_line in enumerate(reason_lines(step.reason, theme)):
+                draw.text(
+                    (text_x, (row["reason_y"] + index * theme.reason_line_h) * scale),
+                    reason_line,
+                    font=note,
+                    fill=theme.text_dim,
+                    anchor="lm",
+                )
 
     line = more_line(model, rows)
     if geo["more_y"] is not None and line is not None:
@@ -837,6 +897,30 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
         )
 
 
+@lru_cache(maxsize=8)
+def ground_image(path: str, scrim: tuple[int, int, int, int] | None, size: tuple[int, int]) -> Image.Image:
+    """The ground: a picture, cover-fitted to the panel, under a scrim.
+
+    Cover, not stretch: the picture is scaled by its longer side so it fills the
+    panel and the overflow is cropped from the middle, so the clouds keep their own
+    shape. The scrim is a flat colour over the whole of it, sampled from the
+    picture's own dark tones rather than a neutral black, and it is what makes cream
+    text hold its contrast at the brightest point behind it.
+    """
+    picture = Image.open(path).convert("RGBA")
+    width, height = size
+    factor = max(width / picture.width, height / picture.height)
+    scaled = picture.resize(
+        (max(1, round(picture.width * factor)), max(1, round(picture.height * factor))), Image.Resampling.LANCZOS
+    )
+    left = (scaled.width - width) // 2
+    top = (scaled.height - height) // 2
+    ground = scaled.crop((left, top, left + width, top + height))
+    if scrim is not None:
+        ground = Image.alpha_composite(ground, Image.new("RGBA", size, scrim))
+    return ground
+
+
 def render(model: PillModel, theme: PillTheme | None = None, at: float | None = None) -> Image.Image:
     """The pill for this state, as an RGBA image at the theme's scale."""
     import time as _time
@@ -856,12 +940,23 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
     image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(radius=3 * scale)))
 
     body = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    ImageDraw.Draw(body).rounded_rectangle(
-        (0, 0, width - 1, height - 1),
-        radius=theme.px_radius,
-        fill=theme.background,
-        width=max(1, int(scale)),
-    )
+    ground = theme.background_image
+    if ground is None:
+        ground = str(GROUND) if GROUND.is_file() else ""
+    if ground:
+        # A picture ground is clipped to the panel's own rounded shape, so the
+        # corners are the same shape they were on the flat ink.
+        body.paste(ground_image(ground, theme.background_scrim or GROUND_SCRIM, (width, height)), (0, 0))
+        mask = Image.new("L", (width, height), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width - 1, height - 1), radius=theme.px_radius, fill=255)
+        body.putalpha(mask)
+    else:
+        ImageDraw.Draw(body).rounded_rectangle(
+            (0, 0, width - 1, height - 1),
+            radius=theme.px_radius,
+            fill=theme.background,
+            width=max(1, int(scale)),
+        )
     image.alpha_composite(body)
 
     # The content is drawn on its own transparent layer and composited over the

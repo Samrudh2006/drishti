@@ -143,20 +143,23 @@ The hero frame already carries the video element; adding the file and one `src` 
 
 ## Icons
 
-**The mark** is the product's own eye in two forms, and they are not interchangeable:
+**The mark** is his eye, and it is one drawing per state, not a family of variants:
 
-- The **flat orb** (`assets/brand/orb-flat.svg`, `-dark.svg`, `orb-mono.svg`) beside the wordmark in the header and the footer, at 26px. Disc, pupil, marigold ring.
-- The **machined orb** (`assets/brand/orb.svg` and the seven phase marks) at 200px and up only: the og card and the README hero.
-- The **icon** is a third drawing, and it is drawn for 16px first rather than scaled down from either orb. At 16 the ring is 1.07px wide and the disc is 15px, so the ring disappears and the whole thing reads as a smudge on both tab bars. The icon therefore drops the ring and inverts the ground: a marigold disc (`#E9A13B`) with the orb's own ink pupil (`#0B1220`), no hairline, radius 0.468 of the canvas. Two brand colours, the same disc-and-pupil shape, legible at 16px on a white tab and on a dark one. One design for the whole set; nothing is downscaled from the 26px orb.
+- His seven state drawings (`assets/brand/state-<state>.png`) on the page's state strip and in the pill's step rows, one file per state, used exactly as drawn.
+- His tile (`assets/brand/drishti-tile.png`), the eye on its white ground, beside the wordmark in the header and the footer at 26px, and in the pill's header at 36px.
 
-The icon set, all from that one drawing:
+Nothing is drawn, redrawn, recoloured or reshaped. Size is the only lever: the pill sizes a row mark on the drawing's own width, because the file is a 506px square with the eye in a 460px band and a square box spends most of itself on margin.
+
+The icon is his eye too, cropped tight rather than drawn for 16px: at 16 the whole drawing is a smudge, so the 16 and 24 frames come from `assets/icon/eye-tight.png`, his own drawing cropped, and the favicon uses that same file.
+
+The icon set, all from that one crop:
 
 ```
-assets/favicon.svg                       the same geometry, for browsers that take SVG
-assets/favicon-{16,24,32,48}.png         transparent, drawn at each size
+assets/icon/eye-tight.png                his eye, cropped tight: the one file the exe icon and the favicon share
+assets/favicon-{16,24,32,48}.png         downscales of that crop
 assets/favicon.ico                       16, 32 and 48 in one file
-assets/apple-touch-icon.png              180, mark at 71% of the canvas, ground #F7F9FE
-assets/icon-{192,512}.png                the manifest pair, same ground
+assets/apple-touch-icon.png              180, downscaled from the same crop
+assets/icon-{192,512}.png                the manifest pair, the same crop
 manifest.webmanifest                     name, colours, the two manifest icons
 ```
 

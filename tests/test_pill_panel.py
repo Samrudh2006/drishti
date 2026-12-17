@@ -9,6 +9,8 @@ happening.
 
 from __future__ import annotations
 
+import dataclasses
+
 import threading
 import time
 
@@ -31,6 +33,10 @@ from drishti.pill.model import (
 from drishti.pill.theme import PillTheme
 
 THEME = PillTheme()
+# The panel's ground is a picture now, so a test that compares two renders pixel by
+# pixel, or counts ink in a band, draws on the flat ink underneath: it is measuring
+# the layout, not the sky.
+FLAT = dataclasses.replace(PillTheme(), background_image="")
 
 
 def _states() -> list[PillModel]:
@@ -218,8 +224,8 @@ def test_the_key_badge_names_the_keys_the_hotkey_uses() -> None:
 
 def test_the_badge_is_only_on_the_row_while_the_row_is_the_invitation() -> None:
     """Once the row carries the run's own words, the width belongs to them."""
-    prompt = render(PillModel(), THEME, at=0.0).convert("RGB")
-    heard = render(PillModel().heard("open chrome"), THEME, at=0.0).convert("RGB")
+    prompt = render(PillModel(), FLAT, at=0.0).convert("RGB")
+    heard = render(PillModel().heard("open chrome"), FLAT, at=0.0).convert("RGB")
     geo = panel_geometry(PillModel(), THEME)
     band = (int(THEME.width - THEME.padding_x - 100), int(geo["voice_y"]), THEME.width - THEME.padding_x, int(geo["voice_y"] + 30))
 
@@ -368,6 +374,41 @@ class _Recorder:
             return self.paints
 
 
+
+
+def _wait_for_paints(recorder: object, more_than: int, timeout: float = 4.0) -> int:
+    """Wait until the clock has painted past `more_than`, without assuming a fast host.
+
+    The clock runs on its own thread, so how many frames a fixed sleep holds
+    depends on how busy the machine is: under four parallel workers this assertion
+    failed while the clock was working perfectly. Waiting for the paint keeps the
+    test honest on a slow host, and a clock that never paints still fails, at the
+    deadline rather than at a stopwatch.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        count = recorder.count()  # type: ignore[attr-defined]
+        if count > more_than:
+            return count
+        time.sleep(0.01)
+    return recorder.count()  # type: ignore[attr-defined]
+
+
+def _settled(recorder: object, quiet: float = 0.25, timeout: float = 3.0) -> int:
+    """The paint count once nothing has painted for `quiet` seconds."""
+    deadline = time.monotonic() + timeout
+    last = recorder.count()  # type: ignore[attr-defined]
+    since = time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(0.02)
+        now = recorder.count()  # type: ignore[attr-defined]
+        if now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return last
+    return last
+
+
 def test_the_clock_still_stops_on_the_resting_panel() -> None:
     """The panel is bigger, and it still paints nothing while it is waiting.
 
@@ -383,20 +424,119 @@ def test_the_clock_still_stops_on_the_resting_panel() -> None:
     pill._theme = THEME
     pill.FRAME_SECONDS = 0.02
     pill.show(IndicatorState(state="idle"))
-    resting = pill._window.count()
-    time.sleep(0.2)
+    resting = _settled(pill._window)
+    time.sleep(0.25)
+    print(f"a resting panel: {resting} paints, then {pill._window.count()} after a quarter second")
     assert pill._window.count() == resting, "the clock painted on a resting panel"
 
     pill.show(IndicatorState(state="thinking", detail="open Notepad"))
-    working = pill._window.count()
-    time.sleep(0.2)
+    working = _settled(pill._window)
+    time.sleep(0.25)
+    print(f"a working panel with no timer: {working} paints, then {pill._window.count()} after a quarter second")
     assert pill._window.count() == working, "the clock painted a working state that has no timer in it"
 
     pill.show(IndicatorState(state="acting", detail="open Notepad and type the notes"))
     acting = pill._window.count()
-    time.sleep(0.2)
-    assert pill._window.count() > acting + 2, "the clock did not paint a task's own timer"
+    ticking = _wait_for_paints(pill._window, acting + 2)
+    print(f"a task's own timer: {acting} paints, {ticking} once it moved")
+    assert ticking > acting + 2, "the clock did not paint a task's own timer"
     pill._stop_clock()
+
+
+def test_a_stopped_run_offers_no_stop_and_a_frozen_clock() -> None:
+    """Three things say the same thing about a refused step.
+
+    A run that stopped was still drawing the red Stop control beside its own
+    "Stopped:" title and counting its clock on past the moment it stopped. A
+    stopped run cannot offer Stop, and its clock is the time it ran.
+    """
+    from drishti.pill.draw import panel_geometry as draw_panel_geometry
+    from drishti.pill.draw import render
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    model = PillModel()
+    model.plan(["open Notepad", "type the notes", "save the file"])
+    model.title = "open Notepad, then type the release notes"
+    model.phase = "plan"
+    model.task_started = -8.0
+    model.step_done(0)
+    model.step_done(1, failed=True)
+    model.steps[1].reason = "the focused element is unknown, so nothing was typed"
+    model.stopped_at = -5.0
+
+    assert model.state_word() == "Stopped"
+    assert model.task_line() == "Stopped: open Notepad, then type the release notes"
+
+    early = render(model, theme, at=0.0).convert("RGB")
+    late = render(model, theme, at=600.0).convert("RGB")
+    print(f"a stopped run: clock at t=0 and at t=600 are {'the same picture' if early.tobytes() == late.tobytes() else 'different pictures'}")
+    assert early.tobytes() == late.tobytes(), "a stopped run's clock is still running"
+
+    card = theme.stop_hover[:3]
+    geometry = draw_panel_geometry(model, theme)
+    box = geometry["card"]
+    head = early.crop((int(box[0]), int(box[1]), int(box[2]), int(box[1] + theme.now_head_h + theme.now_card_pad)))
+    stop_pixels = sum(1 for pixel in head.getdata() if max(abs(a - b) for a, b in zip(pixel, card)) <= 12)
+    print(f"a stopped card draws {stop_pixels} pixels of the Stop control")
+    assert stop_pixels == 0, "a stopped run still offers Stop"
+
+    running = PillModel()
+    running.plan(["open Notepad", "type the notes"])
+    running.phase = "plan"
+    live = render(running, theme, at=0.0).convert("RGB")
+    live_box = draw_panel_geometry(running, theme)["card"]
+    live_head = live.crop((int(live_box[0]), int(live_box[1]), int(live_box[2]), int(live_box[1] + theme.now_head_h + theme.now_card_pad)))
+    live_pixels = sum(1 for pixel in live_head.getdata() if max(abs(a - b) for a, b in zip(pixel, card)) <= 12)
+    print(f"a running card draws {live_pixels} pixels of the Stop control")
+    assert live_pixels > 100, "a running run must still offer Stop"
+
+
+def test_a_failed_rows_reason_is_drawn_whole() -> None:
+    """The reason is the sentence that says why, so it wraps instead of being cut."""
+    from drishti.pill.draw import panel_geometry, reason_lines
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    model = PillModel()
+    model.plan(["open Notepad", "type the notes"])
+    model.phase = "plan"
+    model.step_done(0)
+    model.step_done(1, failed=True)
+    reason = "the focused element is unknown, so nothing was typed"
+    model.steps[1].reason = reason
+
+    lines = reason_lines(reason, theme)
+    print(f"the reason wraps to {len(lines)} lines: {lines}")
+    assert " ".join(lines) == reason, f"the reason lost words: {lines}"
+    assert "…" not in "".join(lines), "the reason is still cut"
+
+    geometry = panel_geometry(model, theme)
+    row = geometry["step_rows"][1]
+    assert row["h"] >= theme.step_h + theme.reason_line_h * len(lines), row
+
+
+def test_a_run_with_no_name_says_one_true_thing() -> None:
+    """The panel used to read "Stopped: Working": a state word prefixed onto a
+    placeholder title, so the card said two things that contradict each other."""
+    model = PillModel()
+    model.plan(["open Notepad", "type the notes"])
+    model.phase = "plan"
+    model.steps[0].state = "failed"
+    print(f"a nameless run that failed says {model.task_line()!r}")
+    assert model.task_line() == "Stopped"
+
+    model.title = "open Notepad, then type the release notes"
+    print(f"a named run that failed says {model.task_line()!r}")
+    assert model.task_line() == "Stopped: open Notepad, then type the release notes"
+
+    model.steps[0].state = "done"
+    assert model.task_line() == "open Notepad, then type the release notes"
+
+    running = PillModel()
+    running.plan(["open Notepad"])
+    running.phase = "plan"
+    assert running.task_line() == "Working"
 
 
 def test_the_mode_the_panel_shows_is_the_mode_the_run_is_in() -> None:
@@ -507,9 +647,9 @@ def test_a_failed_rows_reason_never_starts_over_its_own_mark() -> None:
     assert row["reason_y"] >= row["y"] + THEME.step_h, "the reason is a whole line below the row's own text"
 
     plan.steps[0].reason = ""
-    without = render(plan, THEME)
+    without = render(plan, FLAT)
     plan.steps[0].reason = "the page did not answer"
-    with_reason = render(plan, THEME)
+    with_reason = render(plan, FLAT)
 
     card_x0 = geometry["card"][0]
     text_x = card_x0 + THEME.padding_x + THEME.px_row_mark() + 8

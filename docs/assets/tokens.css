@@ -1,5 +1,6 @@
 :root{
-  --ink:#151B2B;
+  --ink:#1D1B19;
+  --ink-rgb:29, 27, 25;
   --cream:#FBF1DE;
   --marigold:#E9A13B;
   --font-wordmark:"Quicksand",system-ui,sans-serif;

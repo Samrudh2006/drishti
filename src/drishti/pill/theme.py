@@ -25,7 +25,12 @@ CREAM_RGBA = rgba(CREAM, 255)
 MARIGOLD_RGBA = rgba(MARIGOLD, 255)
 KUMKUM_RGBA = rgba(KUMKUM, 255)
 LEAF_RGBA = rgba(LEAF, 255)
-DIM = rgba(CREAM, 150)
+# The second voice: the helper line, a reason, a step that has not run yet.
+# It was 150 when the panel was flat ink, and it held there. Under the sky the
+# ground is lighter than the ink, so 150 measured 3.68:1 at the ground's worst
+# point - under AA. At 190 it measures 4.85:1 there and 8.92:1 on the ink, and
+# it is still plainly the second voice beside full cream.
+DIM = rgba(CREAM, 190)
 
 
 @dataclass(frozen=True)
@@ -48,6 +53,11 @@ class PillTheme:
     # window's title bar is behind it, and a see-through body lets that title bar's
     # words show through and makes the panel read as part of the app underneath.
     background: tuple[int, int, int, int] = rgba(INK, 255)
+    # The ground is either the flat ink above or a picture under a scrim. The flat
+    # ink stays as the fallback: a surface that cannot take a picture, or a build
+    # that ships without it, draws the same panel on the same colour.
+    background_image: str | None = None
+    background_scrim: tuple[int, int, int, int] | None = None
     border: tuple[int, int, int, int] = rgba(CREAM, 30)
     shadow: tuple[int, int, int, int] = (0, 0, 0, 90)
 
@@ -66,7 +76,12 @@ class PillTheme:
     now_label_h: int = 16
     now_card_pad: int = 10
     now_head_h: int = 30
-    step_h: int = 26
+    # A failed row's reason wraps under the row and the row grows with it: the
+    # sentence that says why is the one thing in the panel that may not be cut.
+    reason_line_h: int = 16
+    # A step row is as tall as the tallest of his drawings needs: the plan's arc
+    # stands 27.5 at the 44 px width, so 30 leaves it a pixel clear above and below.
+    step_h: int = 30
     queue_h: int = 22
     # The mode row's segments: three, one per mode the run can be in.
     modes: tuple[str, ...] = ("dry-run", "background", "drive")
@@ -152,9 +167,13 @@ class PillTheme:
     pulse_lift: float = 0.55
     pulse_rise: float = 0.28  # the share of the pulse spent rising
 
-    # A step row's icon. The row is 24 px tall, so 18 is as large as the mark can
-    # be without one row's icon touching the next.
-    row_mark_size: int = 26
+    # A step row's mark: his drawing, sized on the drawing and not on its square.
+    # The asset is a 506 px square with the eye drawn 460 wide and 241 tall, so a
+    # 26 px square box drew the eye 24 by 13 - a bead, which is what he saw. The
+    # box is the eye's own 44 by 26 now, and the drawing is fitted by its width,
+    # so the eye comes out 44 by 23 (the plan's arc 44 by 27.5).
+    row_mark_w: int = 44
+    row_mark_h: int = 26
     # The camera indicator: on screen exactly while the lens is open.
     camera_size: int = 20
     camera_colour: tuple[int, int, int, int] = MARIGOLD_RGBA
@@ -261,7 +280,12 @@ class PillTheme:
         return int(round(self.mark_size * self.scale))
 
     def px_row_mark(self) -> int:
-        return int(round(self.row_mark_size * self.scale))
+        """The row mark's width: the eye's own width, which is what sets its size."""
+        return int(round(self.row_mark_w * self.scale))
+
+    def px_row_mark_h(self) -> int:
+        """The row mark's nominal height. The drawing may stand a little taller."""
+        return int(round(self.row_mark_h * self.scale))
 
     def wave_span(self) -> int:
         """Width taken by the waveform, including its gaps."""

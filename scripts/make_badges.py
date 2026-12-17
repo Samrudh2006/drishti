@@ -3,7 +3,7 @@
 
     python scripts/make_badges.py
 
-Ink #151B2B, Cream #FBF1DE, Marigold #E9A13B. No fourth colour, no gradient, no
+Ink #1D1B19, Cream #FBF1DE, Marigold #E9A13B. No fourth colour, no gradient, no
 external image service: the badges are files in this repository, so they render
 the same for anyone who opens the README offline.
 """
@@ -11,12 +11,15 @@ the same for anyone who opens the README offline.
 from __future__ import annotations
 
 from pathlib import Path
+from drishti.pill.palette import CREAM as _CREAM, INK as _INK, MARIGOLD as _MARIGOLD
 
 OUT = Path(__file__).resolve().parent.parent / "assets" / "brand" / "badges"
 
-INK = "#151B2B"
-CREAM = "#FBF1DE"
-MARIGOLD = "#E9A13B"
+
+# The one ink, from the pill's palette: this script does not carry a copy of it.
+INK = _INK
+CREAM = _CREAM
+MARIGOLD = _MARIGOLD
 FONT = "ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
 # (file, text, background, foreground, border)

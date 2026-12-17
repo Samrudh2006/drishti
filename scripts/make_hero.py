@@ -15,16 +15,17 @@ from PIL import Image, ImageDraw, ImageFont
 
 from drishti.pill.draw import render_scaled
 from drishti.pill.model import PillModel
+from drishti.pill.palette import rgb as _rgb, INK as _INK
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "assets" / "drishti-hero.png"
 
 W, H = 1440, 1000
 PAPER = (250, 251, 252)  # the page ground; it was cream (251, 241, 222) before the redesign
-INK = (21, 27, 43)
+INK = _rgb(_INK)  # the one ink, from the pill's palette
 MARIGOLD = (233, 161, 59)
 MUTED = (104, 106, 118)
-HAIR = (21, 27, 43, 26)
+HAIR = (*INK, 26)
 
 SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 SANS_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -107,7 +108,7 @@ def build() -> Image.Image:
     x = 80
     for name in ("the-demo.png", "the-launch.docx"):
         width = d.textlength(name, font=f(MONO, 16)) + 28
-        d.rounded_rectangle([x, chip_y + 26, x + width, chip_y + 66], radius=8, outline=(21, 27, 43, 55), width=2)
+        d.rounded_rectangle([x, chip_y + 26, x + width, chip_y + 66], radius=8, outline=(*INK, 55), width=2)
         d.text((x + 14, chip_y + 35), name, font=f(MONO, 16), fill=INK)
         x += width + 14
     d.text((x + 6, chip_y + 38), "written by that run, on this machine", font=f(SANS, 15), fill=MUTED)

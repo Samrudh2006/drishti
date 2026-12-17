@@ -103,6 +103,43 @@ class Recorder:
             return self.paints
 
 
+def _count(recorder: object) -> int:
+    return recorder.count()  # type: ignore[attr-defined]
+
+
+def _wait_for_paints(recorder: object, more_than: int, timeout: float = 4.0) -> int:
+    """Wait until the clock has painted past `more_than`, without assuming a fast host.
+
+    The clock runs on its own thread, so how many frames a fixed sleep holds
+    depends on how busy the machine is: under four parallel workers this assertion
+    failed while the clock was working perfectly. Waiting for the paint keeps the
+    test honest on a slow host, and a clock that never paints still fails, at the
+    deadline rather than at a stopwatch.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        count = recorder.count()  # type: ignore[attr-defined]
+        if count > more_than:
+            return count
+        time.sleep(0.01)
+    return recorder.count()  # type: ignore[attr-defined]
+
+
+def _settled(recorder: object, quiet: float = 0.25, timeout: float = 3.0) -> int:
+    """The paint count once nothing has painted for `quiet` seconds."""
+    deadline = time.monotonic() + timeout
+    last = recorder.count()  # type: ignore[attr-defined]
+    since = time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(0.02)
+        now = recorder.count()  # type: ignore[attr-defined]
+        if now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return last
+    return last
+
+
 def test_the_clock_paints_only_while_a_tasks_own_clock_is_running() -> None:
     """His marks are still pictures, so the only thing that repaints is a task's timer.
 
@@ -120,20 +157,23 @@ def test_the_clock_paints_only_while_a_tasks_own_clock_is_running() -> None:
     pill.show(IndicatorState(state="thinking", detail="open Notepad"))
     painted = pill._window.count()
     assert painted == 1, f"the state was painted {painted} times, not once"
-    time.sleep(0.15)
-    assert pill._window.count() == painted, "the clock painted a still picture"
+    still = _settled(pill._window)
+    time.sleep(0.25)
+    print(f"a still picture: {still} paints, then {pill._window.count()} after a quarter second")
+    assert pill._window.count() == still, "the clock painted a still picture"
 
     plan = PillModel().heard("open Notepad").plan(["open Notepad", "type the notes"])
     pill._model = plan
     pill._start_clock()
     before = pill._window.count()
-    time.sleep(0.15)
-    assert pill._window.count() > before + 2, "the clock did not paint a running task's timer"
+    running = _wait_for_paints(pill._window, before + 2)
+    print(f"a running task: {before} paints, {running} once its timer moved")
+    assert running > before + 2, "the clock did not paint a running task's timer"
 
     pill._model = PillModel()
-    time.sleep(0.1)
-    stopped = pill._window.count()
-    time.sleep(0.15)
+    stopped = _settled(pill._window)
+    time.sleep(0.25)
+    print(f"after the task ended: {stopped} paints, then {pill._window.count()} after a quarter second")
     assert pill._window.count() == stopped, "the clock kept painting after the task ended"
     pill._stop_clock()
 

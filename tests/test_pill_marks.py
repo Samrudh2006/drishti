@@ -32,14 +32,15 @@ def marker_box(model: object, scale: float, index: int) -> tuple[int, int, int, 
     rows = geo["step_rows"]
     assert isinstance(rows, list) and index < len(rows), f"no row {index} in {rows}"
     # The marker column: the card's own left padding, then the mark.
-    cx = theme.padding_x + theme.padding_x + theme.row_mark_size / 2
+    cx = theme.padding_x + theme.padding_x + theme.row_mark_w / 2
     cy = float(rows[index]["y"]) + theme.step_h / 2
-    half = theme.row_mark_size / 2
+    half_w = theme.row_mark_w / 2
+    half_h = theme.row_mark_h / 2
     return (
-        int((cx - half) * scale),
-        int((cy - half) * scale),
-        int((cx + half) * scale),
-        int((cy + half) * scale),
+        int((cx - half_w) * scale),
+        int((cy - half_h) * scale),
+        int((cx + half_w) * scale),
+        int((cy + half_h) * scale),
     )
 
 
@@ -51,6 +52,34 @@ def mark_column_has_ink(img: Image.Image, scale: float, model: object) -> list[b
         bg = region.getpixel((0, 0))
         out.append(any(px != bg for px in region.getdata()))
     return out
+
+
+def test_the_eye_is_drawn_at_its_own_size_inside_a_row() -> None:
+    """The number that was wrong: his eye was 24 by 13 in a 26 px square box.
+
+    The asset is a 506 px square with the drawing in a 460 px band, so a square box
+    spent most of itself on margin and the eye came out a bead. The box is the
+    eye's own 44 by 26 now and the drawing is fitted by its width, so this measures
+    what a row actually draws: the marker alone, on its own layer, without the
+    connector that runs down the same column.
+    """
+    from PIL import Image, ImageDraw
+
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    w, h = theme.px_row_mark(), theme.px_row_mark_h()
+    for state in ("done", "failed", "running", "pending"):
+        layer = Image.new("RGBA", (w * 3, h * 3), (0, 0, 0, 0))
+        draw._draw_row_marker(ImageDraw.Draw(layer), state, w * 1.5, h * 1.5, 1.0, theme)
+        alpha = layer.getchannel("A")
+        pts = [(x, y) for y in range(layer.height) for x in range(layer.width) if alpha.getpixel((x, y)) > 8]
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        width, height = max(xs) + 1 - min(xs), max(ys) + 1 - min(ys)
+        print(f"the {state} row draws his eye {width} x {height} px in a {w} x {h} box")
+        assert width >= w - 2, f"the {state} row's eye is {width} wide, not {w}"
+        assert height >= 20, f"the {state} row's eye is {height} tall, not an eye"
 
 
 def test_every_state_draws_a_mark_at_both_scales() -> None:
@@ -181,7 +210,7 @@ def test_a_stopped_row_carries_its_reason_on_its_own_line() -> None:
     assert img.height > draw.render_scaled(plain.model, 2.0).height
 
 
-INK_GROUND = (21, 27, 43)
+INK_GROUND = (29, 27, 25)
 WHITE_GROUND = (255, 255, 255)
 
 

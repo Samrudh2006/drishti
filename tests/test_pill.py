@@ -470,7 +470,7 @@ def test_the_palette_is_exactly_the_five_brand_colours() -> None:
     from drishti.pill import palette
 
     assert palette.PALETTE == {
-        "ink": "#151B2B",
+        "ink": "#1D1B19",
         "cream": "#FBF1DE",
         "marigold": "#E9A13B",
         "kumkum": "#C2402E",

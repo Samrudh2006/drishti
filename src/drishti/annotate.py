@@ -21,13 +21,14 @@ from typing import Callable, Sequence
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .brand import INK as _BRAND_INK, rgb
 from .structure.elements import Element, Rect
 
 # From the brand palette: marigold reads at 7.87:1 on ink, so it is the ink of
 # annotation. Every stroke gets a thin dark halo so it stays visible on a white
 # document as well as on a dark editor.
 MARIGOLD = (233, 161, 59, 255)
-INK = (21, 27, 43, 235)
+INK = (*rgb(_BRAND_INK), 235)
 KUMKUM = (194, 64, 46, 255)
 
 SHAPE_KINDS = ("circle", "box", "arrow", "label", "underline")

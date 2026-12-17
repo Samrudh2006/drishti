@@ -59,51 +59,37 @@ A stop ends the run at the next step. A line the client has already carried out 
 
 ## The mark
 
-The mark is a round lens with an iris ring, a dark pupil and a catchlight. Every length in it is a fraction of the box it is drawn in, including the rim and the iris ring, so it keeps its structure at every size: at 18 px in a step row, at 96 and 192 px in the assets here, and at 280 px below. A fixed two-pixel rim reads as a heavy outline at 30 px and disappears at 280, which is how an eye turns into a green disc.
+The mark is his eye. Seven drawings, one per state, drawn by him and used exactly as drawn: the pill opens the file and places it, and nothing in the code reshapes, recolours or redraws any of them.
 
-<img src="assets/mark-size-ladder.png" alt="The Drishti mark at 30, 60, 120 and 280 pixels, then the 30 pixel render enlarged four times with no smoothing" width="620">
+<img src="assets/brand/drishti-tile.png" alt="His tile: the eye on its white ground, the image the pill's header shows" width="96">
 
-Drawn 1:1 by `render_mark()` in `src/drishti/pill/draw.py`, the same function the widget calls, at 30, 60, 120 and 280 px. The inset is the 30 px render again at 4x with no smoothing: the rim, the iris ring and the catchlight are all still there, which is the whole point of building the shape from fractions. Regenerate with `python scripts/make_readme_images.py`.
+That is the tile the pill's header shows, at 36 px. A step row shows the drawing for that row's state, sized on the drawing rather than on the square file it sits in: the file is 506 px square with the eye in a 460 px band, so a 26 px square box drew the eye 24 by 13, and the row's box is the eye's own 44 by 26, which draws it 44 by 24.
 
 ## The seven states
 
-The pill has one mark, not seven. Every state is that same eye in a different phase, and each phase is a function of the state the agent is actually in rather than a timer, so the mark cannot suggest that something is happening when nothing is. `pill/mark.py` maps the pill's seven phases onto the mark's five phases, which come down to four drawings:
+One drawing per state, seven in all, one file each. The strip is his seven files placed on the pill's ink ground, in the order `pill/model.py` lists the phases.
 
-| Pill phase | Mark phase | The eye in it |
-|---|---|---|
-| hold | idle | still, cream rim, ink pupil inside a cream iris ring |
-| listen | listening | marigold rim and ring, lens open 1.12x, pupil drifting toward the cursor |
-| confirm | thinking | cream, pupil and ring sweeping a circle at 0.34 of the radius, one turn per 1.7 s |
-| say | thinking | the same sweeping eye |
-| plan | acting | cream, pupil centred, one 0.18 s blink when the last step completes |
-| stopped | idle | the same still eye as hold |
-| error | error | kumkum rim and ring, lens contracted to 0.86, pupil to 0.62 |
+<img src="assets/states/seven-states.png" alt="The seven state drawings on ink: hold, listen, confirm, say, plan, stopped, error" width="660">
 
-<img src="assets/states/seven-states.png" alt="The seven state marks in a row on ink: hold, listen, confirm, say, plan, stopped, error" width="660">
+| | State | The drawing | What it means |
+|:--:|---|---|---|
+| <img src="assets/states/state-hold.png" width="44" alt="hold"> | **Hold** | the eye at rest, pupil centred | Waiting on you. Nothing moves until you speak or type. |
+| <img src="assets/states/state-listen.png" width="44" alt="listen"> | **Listen** | a marigold ring around the iris | Hearing you. The microphone is open and the waveform beside it is real audio, not a decoration. |
+| <img src="assets/states/state-confirm.png" width="44" alt="confirm"> | **Confirm** | the lid lowered, the iris turned to you | Asking you before it acts. It waits for your answer and does nothing until you give one. |
+| <img src="assets/states/state-say.png" width="44" alt="say"> | **Say** | the lid half down, the iris brighter | Speaking back to you: a refusal, or a question in your own language. |
+| <img src="assets/states/state-plan.png" width="44" alt="plan"> | **Plan** | an arc above the lid | Working through the steps in the order they run, with the step in flight in the live marigold. |
+| <img src="assets/states/state-stopped.png" width="44" alt="stopped"> | **Stopped** | two bars in the pupil | You stopped it. Anything not yet sent never leaves. |
+| <img src="assets/states/state-error.png" width="44" alt="error"> | **Error** | a red-rust rim and a broken arc | Something failed, and it says what failed rather than going quiet. |
 
-Left to right in the order `pill/model.py` lists them: hold, listen, confirm, say, plan, stopped, error. Listen is the marigold one and error the kumkum one; error's lens is visibly flatter than the rest.
+Every one of them is a still picture. The pill places the drawing and does not animate it: what moves in the panel is the clock in the Now card and the waveform beside the microphone, which are the pill's own drawing code and are not part of the icon set.
 
-Seven phases, four drawings. Hold, plan and stopped are the same drawing; confirm and say are the same one; listen and error have their own. That is true in the assets and in the drawing code: with `aria-label` stripped, `state-hold.svg`, `state-plan.svg` and `state-stopped.svg` are the same file, as are `state-confirm.svg` and `state-say.svg`, and rendering all seven phases from `render_mark()` at 64 px gives four distinct images. Rendered here by the same function as the ladder, at 64 px each.
-
-What separates the phases that share a drawing is what the pill says, and in plan's case a blink: `acting` is drawn as the same still eye as `idle`, and the blink is the only thing that would tell plan apart from hold on screen. Nothing in the loop a person runs triggers that blink yet, because it needs a step the client acknowledged, so today plan and hold look the same. The drift toward the cursor in listen needs a pointer position, which is not supplied either. What that loop does supply is the phase and the step list (`src/drishti/live.py`), which is what the table above is mostly about.
-
-| | State | What it means |
-|:--:|---|---|
-| <img src="assets/states/state-hold.svg" width="44" alt="hold"> | **Hold** | Waiting on you. Nothing moves until you speak or type. |
-| <img src="assets/states/state-listen.svg" width="44" alt="listen"> | **Listen** | Hearing you. The microphone is open and the waveform beside it is real audio, not a decoration. |
-| <img src="assets/states/state-confirm.svg" width="44" alt="confirm"> | **Confirm** | Asking you before it acts. It waits for your answer and does nothing until you give one. |
-| <img src="assets/states/state-say.svg" width="44" alt="say"> | **Say** | Speaking back to you: a refusal, or a question in your own language. |
-| <img src="assets/states/state-plan.svg" width="44" alt="plan"> | **Plan** | Working through the steps in the order they run, with the step in flight in the live marigold. |
-| <img src="assets/states/state-stopped.svg" width="44" alt="stopped"> | **Stopped** | You stopped it. Anything not yet sent never leaves. |
-| <img src="assets/states/state-error.svg" width="44" alt="error"> | **Error** | Something failed, and it says what failed rather than going quiet. |
-
-The colours are the pill's own, from `src/drishti/pill/palette.py`: cream `#FBF1DE` for the rim, the iris ring and the catchlight, leaf `#1E5B45` for the lens, ink `#151B2B` for the pupil, marigold `#E9A13B` for listen, kumkum `#C2402E` for error. `tests/test_pill_contrast.py` fails on any colour that is not in that palette.
+The pill's own colours, from `src/drishti/pill/palette.py`, are for the panel around the drawings: cream `#FBF1DE` for text, ink `#151B2B` for the ground, marigold `#E9A13B` for the live waveform and the running step's countdown, kumkum `#C2402E` for a stopped run. His drawings carry their own colours, and nothing in the code touches them.
 
 ## The pill panel
 
 <img src="assets/pill-panel.png" alt="The pill's plan panel at 2x in two states: in flight, with two steps done, one running and one pending, and a step refused, with the refused step's reason on its own line" width="620">
 
-The same code drawing a plan instead of a header mark, at 2x, by `render_scaled()` in `src/drishti/pill/draw.py`, from the `PillModel` the tests also build. Top: a plan in flight, two steps acknowledged with their durations, the third running with its countdown, the fourth not started. Bottom: the same plan with the third step refused, so the header reads `Stopped:` in kumkum, the row turns kumkum, and the client's own reason sits on its own line under it. A finished step is the thinking eye, the step in flight is the acting eye in the live marigold, a failed step is the error eye, and a step that has not run is the hold eye dimmed. Nothing here was drawn, mocked up or retouched by hand; the timings are the fields the model carries, filled by the script, not a measured run, and the text is DejaVu Sans because the render host has no Segoe UI.
+The same code drawing a plan, at 2x, by `render_scaled()` in `src/drishti/pill/draw.py`, from the `PillModel` the tests also build. Top: a plan in flight, two steps acknowledged with their durations, the third running with its countdown, the fourth not started. Bottom: the same plan with the third step refused, so the header reads `Stopped:` in kumkum, the row turns kumkum, and the client's own reason sits on its own line under it. A finished step shows his confirm drawing, the step in flight his plan drawing, a failed step his error drawing, and a step that has not run his hold drawing dimmed. Nothing in the panel was drawn, mocked up or retouched by hand; the timings are the fields the model carries, filled by the script, not a measured run, and the text is DejaVu Sans because the render host has no Segoe UI.
 
 ## How a line reaches the screen
 

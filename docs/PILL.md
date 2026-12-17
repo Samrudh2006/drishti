@@ -63,10 +63,10 @@ carries (see below).
 
 ## The step list
 
-Each step carries the eye in the phase that matches it - done is the thinking eye,
-running the acting eye in the live marigold, a pending step the HOLD eye dimmed,
-failed the error eye - because the widget has one vocabulary and the seven marks
-are the page's, not a second set of shapes.
+Each step carries his drawing for the state it is in - done is his settled lid,
+running his arc above the lid, a pending step his eye at rest dimmed, failed his
+red-rust rim - because the widget has one vocabulary and the seven drawings are the
+page's, not a second set of shapes.
 
 The time column is measured, never invented: a finished step shows how long it
 took (`0.9 s`), the running step shows the time left when the feed knows it is
@@ -111,15 +111,18 @@ step rows are his seven state drawings, one per state:
 
 A row shows the drawing for the row's own state: the eye at rest, dimmed to 150 of
 255, while a step waits; the arc above the lid while it runs; the settled lid when
-it finished; the red-rust rim when it failed. The arc is his drawing thickened and
-slightly darkened for the row sizes only, because at 20px his own stroke lands
-under a pixel tall and reads as a smudge; the 36 and 64 art is his, untouched.
+it finished; the red-rust rim when it failed. Nothing is thickened, darkened or
+redrawn. The size is set on the drawing instead of on the square file it sits in:
+the file is 506 px square with the eye in a 460 px band, so a 26 px square box drew
+the eye 24 by 13 and it read as a bead. The row's box is the eye's own 44 by 26,
+which draws it 44 by 24 (the arc 44 by 28), and the row is 30 px tall so the arc
+has a pixel clear above and below.
 
 Every one of those is a still picture. Nothing in the mark moves, which is why the
-frame clock follows what is drawn rather than the state's name. `pill/mark.py`
-still describes the phases the model reports and still draws the lens it always
-drew; the panel no longer uses it, and those drawings are on their way out in
-favour of his.
+frame clock follows what is drawn rather than the state's name. `pill/mark.py` still
+describes the phases the model reports and the geometry of the lens the pill used to
+draw; the panel does not use it for the mark any more, and the marks it shows are
+his files.
 
 ## Colour
 
@@ -184,9 +187,9 @@ drishti indicator --preview docs/drishti-pill-design-preview.png
 
 ## Where the mark may and may not appear
 
-The mark is the brand. It is drawn by `pill/draw.py` (and `pill/mark.py` for the
-living version) into the pill's own capture-excluded window, so it can never appear
-in our own screenshots and confuse the next look at the screen.
+The mark is the brand. `pill/draw.py` places his drawings into the pill's own
+capture-excluded window, so they can never appear in our own screenshots and confuse
+the next look at the screen.
 
 It is deliberately **not** drawn by `annotate.py`: the ink that goes on the overlay
 while explaining is shapes only - circle, box, arrow, underline, label - because an
@@ -198,3 +201,5 @@ The window icon comes from `packaging/icons/drishti.ico`, built by
 `scripts/make_icons.py` from his eye tile: 16, 24, 32, 48, 64, 128 and 256, with the
 16 and 24 frames taken from `assets/icon/eye-tight.png` so the eye fills the frame.
 There is no installer icon (the installer is `install.bat`, a script) and no tray icon.
+The favicon is built from that same crop by `scripts/make_favicons.py`, so the tab and
+the exe show the same drawing.

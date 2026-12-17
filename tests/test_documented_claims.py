@@ -19,16 +19,25 @@ ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 
-def test_the_seven_pill_states_really_are_four_drawings() -> None:
-    """README: "Seven phases, four drawings." Checked on the files it points at."""
+def test_the_seven_state_tiles_in_the_readme_are_his_seven_files() -> None:
+    """README: one drawing per state, seven in all, one file each.
+
+    The table used to point at seven SVGs that were four drawings, and the README
+    said so. His sheet has seven drawings, one per state, and the README shows those
+    files. Each row's image has to exist, and the seven have to be seven different
+    pictures, so a table that quietly reuses one drawing for two states fails here.
+    """
+    names = re.findall(r'<img src="assets/states/state-([a-z]+)[.]png"', README)
+    print(f"the README shows his state files: {names}")
+    assert names == ["hold", "listen", "confirm", "say", "plan", "stopped", "error"], names
     digests = {}
-    for path in sorted((ROOT / "assets" / "states").glob("state-*.svg")):
-        text = re.sub(r'aria-label="[^"]*"', "", path.read_text(encoding="utf-8"))
-        digests[path.name] = hashlib.sha256(text.encode()).hexdigest()
-    assert len(digests) == 7, sorted(digests)
-    assert len(set(digests.values())) == 4, digests
-    same = {name for name, digest in digests.items() if digest == digests["state-hold.svg"]}
-    assert same == {"state-hold.svg", "state-plan.svg", "state-stopped.svg"}
+    for name in names:
+        path = ROOT / "assets" / "states" / f"state-{name}.png"
+        assert path.is_file(), f"the README shows {path.name}, which is not in the tree"
+        digests[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert len(set(digests.values())) == 7, "two states share one file"
+    assert not list((ROOT / "assets" / "states").glob("*.svg")), "a drawn state substitute is back"
+
 
 
 def test_the_download_hash_in_the_readme_is_the_one_the_installer_checks() -> None:

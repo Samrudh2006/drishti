@@ -9,10 +9,9 @@ retouched after it is made.
 |---|---|---|
 | `screenshot-windows.png` | The packaged client on a Windows CI runner: Notepad opened by name holding the typed line, the run's console behind it. 1024x768, uncropped. | The runner itself, in run 49965146589 at `315160b` |
 | `screenshot-site.png` | The site at `drishti-windows.pages.dev`, 1440x1000. | A browser capture of the live page |
-| `mark-size-ladder.png` | The mark at 30, 60, 120 and 280 px, and the 30 px render at 4x with no smoothing. | `python scripts/make_readme_images.py` |
 | `states/seven-states.png` | The seven states in a row on ink, in the order `pill/model.py` lists them. | `python scripts/make_readme_images.py` |
-| `states/state-<name>.svg` | One mark per state on its own ink tile, 96x96, for the table in the README. | The same geometry, as vector |
-| `states/png/state-<name>-96.png`, `-192.png` | The same tiles as PNG, for places that cannot take an SVG. | The same geometry |
+| `states/state-<name>.png` | His seven state drawings, one file per state, at 128 px, for the table in the README. | His own drawings, sliced from the sheet he sent and only ever scaled down |
+| `brand/drishti-tile.png` | His tile: the eye on its white ground, the image the pill's header shows. | The same sheet |
 | `pill-panel.png` | The plan panel at 2x in two states: in flight, and a step refused. | `python scripts/make_readme_images.py` |
 | `architecture.svg` | End to end, five columns, every name a file in this tree. | `python scripts/architecture_svg.py` |
 | `header.svg`, `header.png` | The wordmark header used before the real capture took the top of the README. Kept for the site and for places that want a header image. | `assets/brand/` |
@@ -24,10 +23,10 @@ python scripts/make_readme_images.py
 python scripts/architecture_svg.py
 ```
 
-Both write into this folder. `make_readme_images.py` calls `render_mark()` and
-`render_scaled()` from `src/drishti/pill/draw.py`, so the images cannot drift from
-the widget; `architecture_svg.py` checks that every module it names exists before it
-draws the row.
+Both write into this folder. `make_readme_images.py` places his own state files and
+calls `render_scaled()` from `src/drishti/pill/draw.py`, so the panel cannot drift
+from the widget and no state tile is drawn by a script; `architecture_svg.py` checks
+that every module it names exists before it draws the row.
 
 ## The two captures
 
