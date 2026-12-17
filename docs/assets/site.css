@@ -5434,29 +5434,46 @@ a.skip {
 
 /* The four columns keep their width whatever is open: opening a step adds
    content inside its own column and nothing crosses into the next one. */
-/* A closed column is filled, not blank: the step's own picture where we have a
-   real one, and a tinted panel with the step number where we do not yet. */
-/* Every fill panel has the aspect ratio of the real capture, so the picture in
-   step 01 fills its panel edge to edge and the three placeholders are the same
-   shape. That keeps the four columns ending on one line. */
+/* The four closed frames use the artwork's own proportions without stretching
+   to the height of an open panel. The open panel still follows the accordion. */
+.loop:not([data-open]) { min-height: 0 !important; }
+
 .loop__fill {
-  display: flex;
-  flex: 1 1 auto;
-  aspect-ratio: 1300 / 872;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  flex: none;
+  aspect-ratio: 1508 / 1024;
   margin: 0 clamp(20px, 2.4vw, 34px) 14px 0;
-  border: 1px solid var(--loop-edge, var(--line-strong));
+  padding: 1px;
   border-radius: 8px;
   overflow: hidden;
   background: rgba(var(--ink-rgb), 0.045);
 }
 
+@media (min-width: 761px) {
+  /* The last column has no 1px divider, but its frame shares the other widths. */
+  .loop__col:last-child .loop__fill {
+    margin-right: calc(clamp(20px, 2.4vw, 34px) + 1px);
+  }
+}
+
 .loop__thumb {
+  position: absolute;
+  inset: 1px;
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  object-fit: fill;
+}
+
+/* Draw the border over the art so all four sides remain visible. */
+.loop__fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 1px solid rgba(var(--ink-rgb), 0.42);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .loop__fill--blank {
