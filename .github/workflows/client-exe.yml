@@ -96,12 +96,24 @@ jobs:
         timeout-minutes: 6
         shell: pwsh
         run: |
+          # The exe is a windowed program: PowerShell does not wait for one, and the
+          # call operator leaves $LASTEXITCODE empty, which is exactly what the first
+          # run of this step showed - "the instruction check exited " with no number.
+          # Start-Process with a deadline is the wait, as in the self-test step above.
           Remove-Item check.log -ErrorAction SilentlyContinue
-          & .\dist\drishti-client.exe --check-instruction "open Notepad and type the check line" --seconds 90 --log check.log
-          $code = $LASTEXITCODE
+          $p = Start-Process -FilePath .\dist\drishti-client.exe `
+                 -ArgumentList '--check-instruction','open Notepad and type the check line','--seconds','90','--log','check.log' `
+                 -NoNewWindow -PassThru
+          $finished = $p.WaitForExit(180000)
+          if (-not $finished) {
+            Write-Host "the instruction check did not finish within 180 seconds; stopping it"
+            try { $p.Kill() } catch { }
+          }
           Write-Host "--- check.log ---"
-          if (Test-Path check.log) { Get-Content check.log -Raw | Write-Host }
+          if (Test-Path check.log) { Get-Content check.log -Raw | Write-Host } else { Write-Host "(no check.log was written)" }
+          $code = $p.ExitCode
           Write-Host "the instruction check exited $code"
+          if (-not $finished) { throw "the instruction check never finished" }
           if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
       - name: the exe types into Notepad and its click lands where the frame said
         # Bounded: on the first attempt the client never exited and the step ran
