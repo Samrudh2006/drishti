@@ -130,16 +130,33 @@ already explained everything.
 
 ## Where the real-path measurement stands
 
-Two attempts on 17 Dec, both against a real PulseAudio loopback (44.1 kHz sink,
-16 kHz capture):
+Three attempts on 17 Dec against a real PulseAudio loopback (44.1 kHz sink, 16 kHz
+capture). The first two were the harness's fault and are recorded here because
+the difference matters:
 
-1. reference advanced by wall clock: our voice read as a person 5 of 5;
-2. reference aligned to a click injected in front of the utterance, and the click
-   included in the reference: our voice read as a person 5 of 5.
+1. reference advanced by wall clock: our voice read as a person 5 of 5.
+2. click-aligned, but the capture was read from a pipe after `parec` stopped: the
+   pipe filled at about two seconds, `parec` blocked and was killed, and every
+   "measurement" was of the first 1.8 s of the probe. Every clip produced the same
+   pattern, which is how the bug showed itself.
+3. the harness now proves itself before it scores anything: it plays two clearly
+   different utterances and requires their block patterns to differ (they do:
+   11 other / 5 self against 12 other / 7 self), it asserts the capture contains
+   the whole probe, and it aligns the reference to a click it injected.
 
-The second attempt was meant to settle whether the first was a harness artefact.
-It did not: every clip produces the same fixed pattern - five `other`, four
-`self`, two `silence` - regardless of content, which is the signature of a
-harness measuring itself rather than the gate. Until that pattern is explained,
-**there is no real-path number for this gate**, and none is claimed here. What
-stands is the simulation, with its risk named above.
+**The third attempt is the measurement, and it is a failure: our own voice read
+as a person in 3 of 3 clips** (11 to 12 `other` blocks of the 16 that carried
+audio; only about 5 were recognised as ours), while a person over us was heard in
+3 of 3. On a path that resamples twice - which is what a sound card does - this
+gate does not separate our echo from a person. The envelope comparison did not
+save it.
+
+So the honest summary of this document is: the gate separates our echo from a
+person on a path where the echo is a delayed, attenuated copy, and **it does not
+on a real loopback**. It is optional, defaults to off, and a caller that does not
+pass it keeps the energy rule exactly, which is why it can land while this is
+unfinished - but nothing may turn it on until it handles a filtered path.
+
+The next thing to try is the comparison the wake word front end already uses: log
+mel bands over a few hundred milliseconds, correlated in time, which is what
+survives a filter and a resample. That is a build, not a tweak.
