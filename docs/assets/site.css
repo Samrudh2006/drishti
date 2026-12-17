@@ -5323,7 +5323,6 @@ a.skip {
 .loop__col {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   min-width: 0;
   border-right: 1px solid var(--loop-edge, var(--line-strong));
 }
@@ -5423,8 +5422,10 @@ a.skip {
    shape. That keeps the four columns ending on one line. */
 .loop__fill {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   aspect-ratio: 1300 / 872;
+  align-items: center;
+  justify-content: center;
   margin: 0 clamp(20px, 2.4vw, 34px) 14px 0;
   border: 1px solid var(--loop-edge, var(--line-strong));
   border-radius: 8px;
@@ -5436,8 +5437,7 @@ a.skip {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  background: var(--bg-raised);
+  object-fit: contain;
 }
 
 .loop__fill--blank {
@@ -5458,6 +5458,7 @@ a.skip {
 
 .loop__tease {
   margin: 0;
+  min-height: calc(3em + 22px);
   padding: 0 clamp(20px, 2.4vw, 34px) 22px 0;
   font: 400 13.5px/1.5 var(--sans);
   color: var(--fg-faint);
