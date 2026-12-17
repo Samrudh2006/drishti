@@ -226,6 +226,23 @@ jobs:
           $env:PYTHONUNBUFFERED = "1"
           python -u scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-screen.log
           if ($LASTEXITCODE -ne 0) { throw "the packaged client did not type and click where the frame said" }
+      - name: a control is clicked by its name, and a name that is not there clicks nothing
+        # The claim the product rests on, carried out on a real desktop. A window whose
+        # controls are known by name goes up first; then the exe runs three times.
+        #   1. a name that exists must print the count searched, the element's number,
+        #      role, title and coordinates, and the pointer before and after, and click;
+        #   2. a name that cannot exist must print the count and the nearest titles, print
+        #      no pointer line, and exit 10;
+        #   3. "Accept all" is carried by both a button and a static label, and the button
+        #      is the one that must be clicked - the case where a wrong click would look
+        #      like a right one.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_click_by_name_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-click-name.log
+          if ($LASTEXITCODE -ne 0) { throw "clicking a control by its name did not do what it says" }
+
       - name: keep the exe
         uses: actions/upload-artifact@v4
         with:
