@@ -53,6 +53,19 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Get-DisplayResolution
+      # The scenario opens a page on the internet and is asserted on the page's own
+      # title. A runner that cannot reach the internet fails that assertion for a
+      # reason that has nothing to do with our code, so the runner answers it here,
+      # in the same job, before the scenario runs.
+      - name: does this runner reach the internet at all
+        shell: pwsh
+        run: |
+          try {
+            $r = Invoke-WebRequest -Uri https://example.com -UseBasicParsing -TimeoutSec 20
+            Write-Host "runner internet: $($r.StatusCode) for https://example.com"
+          } catch {
+            Write-Host "runner internet: FAILED - $($_.Exception.Message)"
+          }
       - name: our engine, one task, a real desktop (${{ matrix.scenario }})
         run: python scripts/ci/windows_engine_session.py --scenario ${{ matrix.scenario }} --report windows-engine-${{ matrix.scenario }}.txt
       - name: keep the report
