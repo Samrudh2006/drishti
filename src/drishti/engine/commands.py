@@ -110,6 +110,10 @@ MAX_ELEMENT_ID = 100_000
 
 _ELEMENT = re.compile(r"#(\d{1,6})\b(.*)$", re.S)
 _NUMBER = r"-?\d+(?:\.\d+)?"
+# A model names the control it is clicking: `click 607 578 "Cancel"`. The label is a
+# hint for the person reading the trace, and the numbers decide where the click lands,
+# so a quoted label is dropped rather than making the whole line invalid.
+_CLICK_LABEL = re.compile(r'"[^"]*"|\'[^\']*\'')
 _BULLET = re.compile(r"^\s*(?:[-*•>]+\s*|\d+[.)]\s+|`+)?")
 _CALL = re.compile(r"^([A-Za-z_]+)\((.*)\)\s*;?$")
 _SMART = str.maketrans({"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'"})
@@ -485,6 +489,7 @@ def parse_line(
         return Command(verb, {"x": xy[0], "y": xy[1]}, raw, index)
 
     if verb == "click":
+        tokens = [token for token in re.split(r"[\s,]+", _CLICK_LABEL.sub(" ", rest)) if token]
         xy = _nums(tokens, 2)
         if xy is None:
             return bad("click needs X Y") if tokens and re.match(_NUMBER, tokens[0]) else None

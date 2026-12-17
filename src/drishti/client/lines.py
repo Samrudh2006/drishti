@@ -13,6 +13,7 @@ is (`lane`), which is all the dispatcher needs to pick who carries it out.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -292,7 +293,8 @@ def parse(line: str) -> Line:
         tokens = _words(rest)
         return Line(verb, "input", {"x": _number(tokens, 0), "y": _number(tokens, 1)}, text)
     if verb in ("click", "double"):
-        tokens = _words(rest)
+        # A quoted label names the control and changes nothing: the numbers decide.
+        tokens = _words(re.sub(r'"[^"]*"|\'[^\']*\'', " ", rest))
         args: dict[str, Any] = {"x": _number(tokens, 0), "y": _number(tokens, 1)}
         if verb == "double":
             return Line(verb, "input", args, text)

@@ -195,6 +195,12 @@ def _numbers(text: str) -> list[int] | None:
         return None
 
 
+# A quoted label names the control a click is aimed at: `click 607 578 "Cancel"`. It
+# is a hint for the person reading the trace and changes nothing about where the click
+# lands, so it is not "another command on the line" and must not refuse the line.
+_LABELS = re.compile(r'"[^"]*"|\'[^\']*\'')
+
+
 def _leftover_words(rest: str) -> list[str]:
     """Words left after the numbers, a button name and an `xN` count are removed."""
     body = re.sub(r"[()\[\],]", " ", rest)
@@ -260,7 +266,7 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
             count = max(1, int(times.group(1)))
         if numbers[0] < 0 or numbers[1] < 0:
             return Refusal(text, "coordinates are outside the screen")
-        leftover = _leftover_words(rest)
+        leftover = _leftover_words(_LABELS.sub(" ", rest))
         if leftover:
             # Two commands on one line, or a sentence that starts like a command.
             # Acting on the first and dropping the rest is the silent failure this
