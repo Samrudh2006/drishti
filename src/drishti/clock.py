@@ -1,19 +1,23 @@
-"""Monotonic session clock and the six per-action clocks.
+"""The session clock, and the six clocks one action is measured by.
 
-The six clocks for one action (all milliseconds):
+One action - a command the model wrote and the machine carried out - is timed at
+eight marks, and the gaps between them say where the time went (all in ms):
 
-  observation   frame captured -> request sent (age of the newest frame the
-                model sees, includes encode time)
-  transport     request sent -> response headers received
-  inference     response headers -> first token of this command's line
-                (for the first command of a turn this is time to first token)
-  dispatch      line complete -> OS event posted (or mapped, in dry-run);
-                includes the safety gate and any risk decision
-  app_response  event posted -> first changed frame after it (screen reacted)
-  feedback      that changed frame -> next planner request that includes it
+  observation   the frame the model saw -> the request that carried it
+  transport     request sent -> response headers back
+  inference     headers -> the first token of this command's line
+  dispatch      the line is complete -> the input is posted (or mapped, in dry-run);
+                this is where the safety gate and any risk decision are paid for
+  app_response  the input is posted -> the first frame that changed afterwards
+  feedback      that changed frame -> the next request that includes it
 
-`line_ms` (first token of the line -> newline) is also recorded because it
-shows how long the model took to write the command itself.
+plus `line` (first token of the line -> its newline, which is the model writing the
+command itself) and `total` (frame seen -> input posted, which is what a person
+waiting on the task actually feels).
+
+Every clock is a gap between two marks, so they are written as a table rather than as
+eight near-identical expressions: a clock that is added or reordered later is one line
+here, and a missing mark is a missing clock rather than a zero.
 """
 
 from __future__ import annotations
@@ -22,11 +26,42 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+# The six clocks the scorecard reads, in the order it prints them.
 CLOCKS = ("observation", "transport", "inference", "dispatch", "app_response", "feedback")
+
+# Which two marks each clock is the gap between. `inference` starts at the headers
+# when they arrived, and at the request when they did not - see `_inference_from`.
+_SPANS: tuple[tuple[str, str, str], ...] = (
+    ("observation", "frame_t", "request_t"),
+    ("transport", "request_t", "headers_t"),
+    ("inference", "_inference_from", "line_start_t"),
+    ("dispatch", "line_done_t", "dispatched_t"),
+    ("app_response", "dispatched_t", "app_response_t"),
+    ("feedback", "app_response_t", "feedback_t"),
+    ("line", "line_start_t", "line_done_t"),
+    ("total", "frame_t", "dispatched_t"),
+)
+
+# How each clock is named on the one-line report.
+_LABELS: tuple[tuple[str, str], ...] = (
+    ("observation", "obs"),
+    ("transport", "net"),
+    ("inference", "inf"),
+    ("line", "line"),
+    ("dispatch", "disp"),
+    ("app_response", "app"),
+    ("feedback", "fb"),
+    ("total", "total"),
+)
 
 
 class SessionClock:
-    """Seconds since session start on the monotonic clock."""
+    """Seconds since the session started, on the monotonic clock.
+
+    Monotonic, because a wall clock can jump and a timing that goes backwards is
+    worse than no timing. The wall time at the start is kept so a session time can
+    still be turned into the clock a person reads.
+    """
 
     def __init__(self) -> None:
         self.t0_mono = time.monotonic()
@@ -43,6 +78,11 @@ class SessionClock:
 
 
 def ms(a: float | None, b: float | None) -> float | None:
+    """The gap `a` to `b` in milliseconds to one decimal, or None if either is missing.
+
+    A negative gap is reported as it is: it means the marks arrived out of order, and
+    hiding that would hide a real bug in the loop.
+    """
     if a is None or b is None:
         return None
     return round((b - a) * 1000.0, 1)
@@ -50,7 +90,7 @@ def ms(a: float | None, b: float | None) -> float | None:
 
 @dataclass
 class ActionTiming:
-    """Session-clock marks (seconds) for one command. Derived ms via clocks()."""
+    """Session-clock marks (seconds) for one command; the clocks are derived from them."""
 
     turn: int
     index: int
@@ -65,43 +105,26 @@ class ActionTiming:
     feedback_t: float | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def _inference_from(self) -> float | None:
+        """Where inference starts: the headers if they came, else the request."""
+        return self.headers_t if self.headers_t is not None else self.request_t
+
     def clocks(self) -> dict[str, float | None]:
-        headers = self.headers_t if self.headers_t is not None else self.request_t
-        return {
-            "observation": ms(self.frame_t, self.request_t),
-            "transport": ms(self.request_t, self.headers_t),
-            "inference": ms(headers, self.line_start_t),
-            "dispatch": ms(self.line_done_t, self.dispatched_t),
-            "app_response": ms(self.dispatched_t, self.app_response_t),
-            "feedback": ms(self.app_response_t, self.feedback_t),
-            "line": ms(self.line_start_t, self.line_done_t),
-            "total": ms(self.frame_t, self.dispatched_t),
-        }
+        """Every gap in milliseconds, in the order `_SPANS` lists them."""
+        return {name: ms(getattr(self, start), getattr(self, end)) for name, start, end in _SPANS}
 
     def format(self) -> str:
-        c = self.clocks()
-
-        def f(name: str, short: str) -> str:
-            v = c[name]
-            return f"{short}={'-' if v is None else f'{v:.0f}'}"
-
-        return (
-            " ".join(
-                [
-                    f("observation", "obs"),
-                    f("transport", "net"),
-                    f("inference", "inf"),
-                    f("line", "line"),
-                    f("dispatch", "disp"),
-                    f("app_response", "app"),
-                    f("feedback", "fb"),
-                    f("total", "total"),
-                ]
-            )
-            + " ms"
-        )
+        """The one line the session log carries: every clock, a dash when missing."""
+        clocks = self.clocks()
+        parts = []
+        for name, short in _LABELS:
+            value = clocks[name]
+            parts.append(f"{short}={'-' if value is None else f'{value:.0f}'}")
+        return " ".join(parts) + " ms"
 
     def to_dict(self) -> dict[str, Any]:
-        d = asdict(self)
-        d["clocks"] = self.clocks()
-        return d
+        """The marks as they were recorded, with the derived clocks beside them."""
+        recorded = asdict(self)
+        recorded["clocks"] = self.clocks()
+        return recorded

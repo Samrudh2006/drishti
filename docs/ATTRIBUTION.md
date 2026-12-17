@@ -179,13 +179,28 @@ Patched upstream files (our changes, not upstream's)
        around a stop, and one decision worth knowing - the stop list has no Telugu in
        it, so "ఆపు" and "రుకో" are treated as ordinary speech while the Hindi "रुको" is
        a stop. Pinned as it is and reported, not fixed.
+   12. src/drishti/clock.py - the session clock and the per-action clocks. Pinned by
+       tests/test_engine_clock.py for every clock, the headers fallback, the rounding,
+       the dash for a missing mark and the shape of the dict, so no characterization
+       pass was needed; the rewrite turned eight near-identical expressions into one
+       table of which two marks each clock spans.
+   13. src/drishti/redact.py, second pass - the floor, written down so nobody spends a
+       run on it again. Every pattern was respelled (character classes reordered,
+       quantified atoms in non-capturing groups, the scheme alternation built from a
+       tuple) and checked against tests/corpus/redact_corpus.json: 1006 inputs built
+       from a grammar of header, query, shape, credential and near-miss cases, with
+       the output recorded from the module before the respelling, replayed by
+       tests/test_redact_corpus.py which names the input that catches any difference.
+       The number moved 43.3 to 41.9 and stopped there, because what remains is the
+       literal data - thirteen auth scheme names, twelve token prefixes, the query and
+       header parameter names. Those are what is matched, not a spelling of it.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 73 of the 172 Python modules under src/drishti carry upstream code at 50
+    * 72 of the 172 Python modules under src/drishti carry upstream code at 50
       percent or more, and 26 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
