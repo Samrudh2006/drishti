@@ -1,0 +1,31 @@
+# Changelog
+
+Newest first. Versions follow the tags in this repository.
+
+## Unreleased
+
+- `docs/SCORECARD.md`: the 45 rows this project is measured on, each with the
+  command, file, URL or run id behind it, and eleven rows marked unmeasured
+  rather than counted as passes.
+- A `Makefile`, because `pyproject.toml`, `clients/rustfmt.toml` and
+  `clients/deny.toml` all name a make target and the file did not exist.
+- `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue templates and a
+  pull request template, so GitHub's community profile reads 100 instead of 42.
+- CodeQL over python and rust, and Dependabot alerts without Dependabot pull
+  requests: the repository's Contributors page has to show one name.
+- `windows-zip.yml` builds one download that runs by itself and keeps it as an
+  artifact, without publishing it.
+
+## 0.1.0 - 2026-12-17
+
+First Windows client build that passed the check.
+
+- A frame is masked before it is encoded, and a password field it cannot rule
+  out is not sent (226e1b7).
+- The client stamps the frame's capture time, not its send time (8d119dd), so a
+  stale frame delivered late is no longer evidence that the screen changed.
+- The check can require the line the instruction asked for, so a transcript is
+  not mistaken for the work (268845c).
+- Disclosure covers every service that receives a screen, a word or a voice
+  (9aef418).
+- A cancelled task is recorded as stopped, not as done (96b00bb).
