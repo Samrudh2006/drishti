@@ -149,6 +149,38 @@ jobs:
   # engine through it - scripts/ci/client_screen_check.py starts the brain with
   # DRISHTI_ENGINE=ours and hands the exe the address - so the thing that was proven
   # is the thing that ships. The done check is live in this build.
+  # The pill's frame clock has never run in a real window: the renderer frames
+  # prove the drawing and nothing about the timer, the paint path or the layered
+  # window. This opens the real pill on a real desktop, counts the paints while a
+  # thinking mark animates, captures the screen twice, and fails if the clock does
+  # not tick, if the picture does not change, or if it keeps painting when idle.
+  pill-clock:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: the pill's clock, in a real window
+        shell: pwsh
+        run: |
+          python -u scripts/ci/pill_clock_check.py --out pill-clock 2>&1 | Tee-Object -FilePath pill-clock.log
+          if ($LASTEXITCODE -ne 0) { throw "the pill's clock did not tick in a real window" }
+      - name: keep the captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pill-clock
+          path: |
+            pill-clock.log
+            pill-clock/
+          if-no-files-found: warn
+
   ours-through-the-client:
     runs-on: windows-latest
     timeout-minutes: 20
