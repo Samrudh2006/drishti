@@ -475,7 +475,14 @@ class LiveAgent:
         self.tasks.add(task)
         if ev.call_id:
             self._tool_tasks[ev.call_id] = task
-        task.add_done_callback(lambda done, call_id=ev.call_id: self._tool_done(done, call_id))
+        # A named callback, not a lambda: mypy cannot infer the lambda's type here, and
+        # the gate runs strict, so the annotation is the fix rather than an ignore.
+        call_id = ev.call_id
+
+        def _finished(done: asyncio.Task[Any]) -> None:
+            self._tool_done(done, call_id)
+
+        task.add_done_callback(_finished)
 
     def _tool_done(self, task: asyncio.Task[Any], call_id: str | None) -> None:
         """A tool call has finished: forget it, and forget that it was cancelled."""
@@ -633,9 +640,13 @@ class LiveAgent:
         resolved = line
         if verb in REF_VERBS and REF.search(resolved):
             target_at = len(line) - len(line[matched.end() :].lstrip()) if matched is not None else 0
-            resolved, error = await self._resolve_targets(resolved, verb, target_at)
-            if error:
-                return None, error
+            # A separate name for the returned line: the target may not resolve, and
+            # assigning None back into `resolved` would make the strict gate refuse it.
+            resolved_line, resolve_error = await self._resolve_targets(resolved, verb, target_at)
+            if resolve_error:
+                return None, resolve_error
+            if resolved_line is not None:
+                resolved = resolved_line
         frame = self.s.ring.newest()
         parsed = parse_line(
             resolved, width=frame.width if frame else None, height=frame.height if frame else None
