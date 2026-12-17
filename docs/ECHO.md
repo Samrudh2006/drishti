@@ -187,26 +187,32 @@ correctly. The gate compares the microphone's last half second against the
 reference's last half second plus a delay, so the reference has to include the
 block being classified, the way a live engine hands it over as it plays. The
 harness fed only the block before, which made the two half seconds cover
-different audio; that is why our own echo was a person in every clip. With the
-feeding fixed, per clip:
+different audio; that is why our own echo was a person in every clip.
+
+Two further corrections came out of the same measurements. The decision now runs
+on the leftover alone: gating it on the correlation as well called a block ours in
+which nothing at all was left unexplained. And the newest microphone samples are
+dropped once playback has stopped, so the echo tail is compared against what we
+actually played instead of arriving with no reference behind it.
+
+Real loopback, block by block, per clip (160 ms blocks):
 
 | clip | our own echo called a person, mel | waveform |
 | --- | --- | --- |
-| alone 1 | 3 of 16 audio blocks | 2 of 16 |
+| alone 1 | 2 of 16 audio blocks | 2 of 16 |
 | alone 2 | 2 of 19 audio blocks | 1 of 19 |
-| alone 3 | 3 of 16 audio blocks | 2 of 16 |
+| alone 3 | 2 of 16 audio blocks | 2 of 16 |
 | a person over us, 1 | heard 31 of 35 blocks | 14 of 35 |
 | a person over us, 2 | heard 24 of 28 blocks | 12 of 28 |
 | a person over us, 3 | heard 68 of 73 blocks | 49 of 73 |
 
-Two things to read there. The band comparison hears a person over us roughly
-twice as often as the waveform one, and it is right about our own echo in the
-large majority of blocks. It is not clean: every clip has two or three blocks
-called a person, and almost all of them sit in the one or two blocks right after
-playback stops, when our echo is still arriving and the reference has stopped.
-One of the ten was mid-speech. A barge-in decision needs sustained speech, so
-whether those blocks matter depends on the barge-in machine's own minimum, and
-that check has not been run.
+The band comparison hears a person over us roughly twice as often as the waveform
+one, and its verdicts on a person are one continuous run (31, 24 and 68 blocks),
+where the waveform comparison's are fragmented (runs of 1 to 7). It is still not
+clean, and outnumbering is not the bar. Run through the real barge-in machine
+(`voice/turns.py`), the two false blocks in each of the three echo clips are
+consecutive, 320 ms, which is longer than the machine's own 250 ms minimum, so one
+stray pair is enough to cancel an action. Measured, not reasoned about.
 
 **Nothing turns this on until the real-loopback false blocks are gone, not just
 outnumbered.** No call site passes a gate today, the wiring patch defaults it to

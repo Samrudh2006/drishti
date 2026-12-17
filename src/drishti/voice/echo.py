@@ -319,9 +319,13 @@ class SelfVoiceGate:
         # envelope survives the filter but is coarser. Ours is whichever one can
         # explain the block; it is only somebody else when neither can.
         if self.comparison == "mel":
-            mel_lag, mel_score = estimate_delay_mel(mic, ref, max_delay=self.max_delay)
+            mel_lag, _ = estimate_delay_mel(mic, ref, max_delay=self.max_delay)
             mel_share = unexplained_mel(mic, ref, mel_lag)
-            explains = mel_score >= MEL_MATCH and mel_share <= self.residual
+            # The leftover is the measure; the correlation is only how the delay
+            # was found. Gating on the correlation as well called a block ours in
+            # which nothing at all was left unexplained, which is the one thing
+            # the leftover already answers.
+            explains = mel_share <= self.residual
             share = mel_share
         else:
             lag, score = estimate_delay(mic, ref, max_delay=self.max_delay)
