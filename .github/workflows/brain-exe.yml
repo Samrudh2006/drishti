@@ -130,6 +130,78 @@ jobs:
           if ($text -notmatch "self-test ok") { throw "the self-test did not confirm a session" }
           try { $brain.Kill() } catch { }
 
+      - name: build the client exe too, so both programs can sit in one folder
+        run: |
+          python -m pip install "uiautomation==2.0.29"
+          python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+
+      - name: the client starts its own brain, and leaves nothing running behind it
+        # The step that can fail. Everything above proves the frozen brain serves when
+        # something else starts it; this proves the client starts it, opens a session,
+        # and stops it on the way out. The negative half is the half that only shows up
+        # on a real machine after a week: a spawn that works but leaks a brain on every
+        # exit is worse than one that fails, so a surviving process fails this step.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $release = "release"
+          New-Item -ItemType Directory -Force -Path $release | Out-Null
+          Copy-Item -Recurse -Force dist/drishti "$release/drishti"
+          Copy-Item -Force dist/drishti-client.exe "$release/drishti-client.exe"
+          Get-ChildItem -Recurse $release | Select-Object -First 12 FullName | Out-String | Write-Host
+
+          # A fresh state folder, so the first-run line has not been said yet in this build.
+          $env:DRISHTI_STATE_DIR = (Join-Path (Get-Location) "state")
+          $port = 8793
+          if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) {
+            throw "something is already listening on $port, so this check would prove nothing"
+          }
+
+          $log = "spawn-client.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $client = Start-Process -FilePath "$release/drishti-client.exe" `
+                      -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "20", "--log", $log `
+                      -PassThru
+
+          $deadline = (Get-Date).AddSeconds(45)
+          $listening = $false
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) { $listening = $true; break }
+            if ($client.HasExited) { break }
+          }
+          if (-not $listening) {
+            Get-Content $log -ErrorAction SilentlyContinue
+            throw "the client did not bring a brain up on $port"
+          }
+          Write-Host "the client started a brain on $port"
+
+          $finished = $client.WaitForExit(120000)
+          if (-not $finished) {
+            try { $client.Kill() } catch { }
+            throw "the client did not exit within 120 seconds"
+          }
+          $text = ""
+          if (Test-Path $log) { $text = Get-Content $log -Raw }
+          Write-Host "--- the client said ---"
+          Write-Host $text
+          Write-Host "the client exited $($client.ExitCode)"
+          if ($client.ExitCode -ne 0) { throw "the client exited $($client.ExitCode) after starting its own brain" }
+          if ($text -notmatch "planned") { throw "the first run did not say it was planned" }
+
+          # The negative half, asserted rather than assumed.
+          Start-Sleep -Seconds 3
+          if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) {
+            throw "the port is still open after the client exited: the brain it started was left running"
+          }
+          $left = Get-Process -Name drishti -ErrorAction SilentlyContinue
+          if ($left) {
+            $left | Select-Object Id, ProcessName | Out-String | Write-Host
+            try { $left | Stop-Process -Force } catch { }
+            throw "a brain process survived the client: a spawn that leaks is worse than one that fails"
+          }
+          Write-Host "the port is closed and no brain was left running"
+
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -140,3 +212,4 @@ jobs:
             brain.err
             client.out
             client.err
+            spawn-client.log
