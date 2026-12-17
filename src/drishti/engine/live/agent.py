@@ -197,6 +197,9 @@ class LiveMetrics:
     barge_stops: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     speech_events: list[tuple[float, bool]] = field(default_factory=list)
+    # Chunks of our own voice that never reached the provider, because the gate
+    # said they were ours. A stop that did not happen is worth counting too.
+    echo_dropped: int = 0
 
 
 def voiced(pcm: bytes, threshold: float = 0.01) -> bool:
@@ -211,6 +214,30 @@ def voiced(pcm: bytes, threshold: float = 0.01) -> bool:
         return False
     every_fourth = samples[::VOICE_SAMPLE_STRIDE]
     return math.sqrt(sum(value * value for value in every_fourth) / len(every_fourth)) / 32768 > threshold
+
+
+def _to_16k(pcm: bytes) -> bytes:
+    """24 kHz PCM16LE to 16 kHz, by linear interpolation.
+
+    The gate only needs the shape of the waveform to line it up against what we
+    played; this is not an audio path anybody listens to, so the cheap resampler
+    is the right one.
+    """
+    samples = array.array("h")
+    samples.frombytes(pcm[: len(pcm) // 2 * 2])
+    if not samples:
+        return b""
+    out = array.array("h")
+    step = 1.5
+    position = 0.0
+    last = len(samples) - 1
+    while position < last:
+        i = int(position)
+        frac = position - i
+        value = samples[i] * (1.0 - frac) + samples[i + 1] * frac
+        out.append(int(value))
+        position += step
+    return out.tobytes()
 
 
 def diff_box(
@@ -339,11 +366,16 @@ class LiveAgent:
         idle_gap_s: float = 3.0,
         busy_hold_s: float = 4.0,
         speak: bool = False,
+        voice: Any = None,
     ):
         self.s = session
         self.backend = backend
         self.resolver = resolver
         self.decider = decider
+        # The gate that answers "is this a person?" (voice/echo.py). None means
+        # nobody is answering, and the energy rule stands - which is the behaviour
+        # every existing caller keeps.
+        self.voice = voice
         # A change smaller than this share of the frame is sent as a crop, for a
         # backend that bills every image separately.
         self.crop_below = crop_below
@@ -440,6 +472,24 @@ class LiveAgent:
             task.cancel()
         return cancelled
 
+    def _is_our_own_voice(self, pcm: bytes) -> bool:
+        """Does the gate say the microphone is hearing us, not a person?
+
+        The microphone arrives at 24 kHz and the gate works at 16 kHz, so the
+        chunk is resampled first. Anything the gate is not sure about - silence,
+        a person, no verdict - is left alone: the safe failure here is a stop
+        that should not have happened, and it is the one being fixed.
+        """
+        try:
+            # The gate answers in words, and the annotation is the contract:
+            # self.voice is typed Any on this class, so without it mypy cannot see
+            # what heard() returns and this function's bool is unproven.
+            verdict: str = self.voice.heard(_to_16k(pcm), now=self.s.clock.now())
+        except Exception:
+            # A gate that breaks must not silence the microphone.
+            return False
+        return verdict == "self"
+
     def feed_audio(self, pcm: bytes) -> None:
         """Client mic PCM16 24 kHz. Never blocks the receive loop: a full queue drops
         the chunk rather than waiting for the sender."""
@@ -455,6 +505,16 @@ class LiveAgent:
             if pcm is None:
                 return
             self.metrics.audio_s += len(pcm) / 2 / 24000
+            if self.voice is not None and self._is_our_own_voice(pcm):
+                # Our own speech coming back through the microphone is not the
+                # user talking. The provider's voice detector would call it one,
+                # and the provider's detector is what stops an action, so the
+                # chunk is replaced by silence of the same length: the stream's
+                # clock keeps running and nothing in the room is mistaken for a
+                # person.
+                self.metrics.echo_dropped += 1
+                await self.backend.send_audio(b"\x00" * len(pcm), 24000)
+                continue
             if voiced(pcm):
                 self.last_voice_t = self.s.clock.now()
             await self.backend.send_audio(pcm, 24000)
