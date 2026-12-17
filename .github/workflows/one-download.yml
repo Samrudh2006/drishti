@@ -1,0 +1,329 @@
+# One download that runs by itself: the packaged client with the frozen brain in the
+# folder beside it, built here, published as a release asset, and then taken back
+# down from the release URL on a clean Windows runner and run there.
+#
+# Why the second job exists: everything already in CI builds and starts these two
+# programs from a checkout, where Python is installed and the source tree is right
+# there. A person has neither. So the proof has to start from the published bytes,
+# on a runner with no checkout, with Python removed from PATH, and assert what a
+# person would see: the client starts, brings the brain up itself, opens a session,
+# says the run is planned, exits 0, and leaves nothing listening or running.
+#
+# What this does not prove: a laptop, a person at the keyboard, a SmartScreen
+# prompt (a runner has no reputation service and an API download carries no
+# mark-of-the-web), or that a run can answer a real request without a model key.
+# None of that is claimed here.
+name: one-download
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/one-download.yml"
+      - "packaging/**"
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: v0.1.0
+  ASSET_NAME: drishti-windows-x64.zip
+  FOLDER: drishti-windows-x64
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      bytes: ${{ steps.pack.outputs.bytes }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . "uiautomation==2.0.29" pyinstaller
+
+      - name: build both programs
+        run: |
+          python -m PyInstaller --noconfirm --clean packaging/drishti.spec
+          python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+
+      - name: lay them out the way the download ships
+        shell: pwsh
+        run: |
+          # The layout the client already looks for: the brain in a `drishti` folder
+          # beside the exe (src/drishti/client/brainhost.py, FOLDERS). If this layout
+          # changes here it has to change there, so it is asserted rather than assumed.
+          $root = $env:FOLDER
+          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          Copy-Item -Force dist/drishti-client.exe $root
+          Copy-Item -Recurse -Force dist/drishti "$root/drishti"
+          Copy-Item -Force LICENSE, NOTICE $root
+          if (-not (Test-Path "$root/drishti-client.exe")) { throw "the folder has no client exe" }
+          if (-not (Test-Path "$root/drishti/drishti.exe")) { throw "the folder has no brain exe beside the client" }
+          $client = Get-Item "$root/drishti-client.exe"
+          $brain = Get-Item "$root/drishti/drishti.exe"
+          $clientHash = (Get-FileHash $client.FullName -Algorithm SHA256).Hash.ToLower()
+          $brainHash = (Get-FileHash $brain.FullName -Algorithm SHA256).Hash.ToLower()
+          $count = (Get-ChildItem -Recurse -File $root).Count
+          Write-Host "client $($client.Length) bytes sha256 $clientHash"
+          Write-Host "brain  $($brain.Length) bytes sha256 $brainHash"
+          Write-Host "$count files in $root"
+
+          # What a person reads first. The two limits are stated here, in the folder,
+          # and not only in a report: no installer, and an unsigned exe means a
+          # SmartScreen dialog on first run.
+          $lines = @(
+            "Drishti for Windows - this folder is the whole program",
+            "",
+            "drishti-client.exe is the window. The brain it talks to is drishti\drishti.exe,",
+            "and the client starts it by itself: double-click drishti-client.exe and nothing",
+            "else needs doing.",
+            "",
+            "Nothing is installed. There is no Start menu entry, no uninstaller and no",
+            "service: to remove Drishti, delete this folder. It writes one small marker",
+            "file to %LOCALAPPDATA%\Drishti on the first run and nothing else outside this",
+            "folder.",
+            "",
+            "The first time you run it, Windows will probably say ""Windows protected your",
+            "PC"" and name an unknown publisher. That is because this build is not",
+            "code-signed. Choose ""More info"", then ""Run anyway"". If you would rather not,",
+            "do not run it.",
+            "",
+            "This build plans and does not act. It needs a model key, or a local model, and",
+            "drive mode with your consent, before it will touch anything. The first run",
+            "says so in its own words.",
+            "",
+            "Contents of this folder:",
+            "  drishti-client.exe    $($client.Length) bytes   sha256 $clientHash",
+            "  drishti\drishti.exe   $($brain.Length) bytes   sha256 $brainHash",
+            "  LICENSE, NOTICE       the licence and the upstream notices",
+            "  $count files in total"
+          )
+          Set-Content -Path "$root/READ-ME-FIRST.txt" -Value ($lines -join "`r`n") -Encoding utf8NoBOM
+
+      - name: zip it
+        id: pack
+        shell: pwsh
+        run: |
+          # The folder itself goes in the archive, so unzipping gives one folder and
+          # not a pile of files in Downloads.
+          $asset = $env:ASSET_NAME
+          Remove-Item -Force $asset -ErrorAction SilentlyContinue
+          Compress-Archive -Path $env:FOLDER -DestinationPath $asset -CompressionLevel Optimal
+          if (-not (Test-Path $asset)) { throw "no archive was made" }
+          $bytes = (Get-Item $asset).Length
+          $sha = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$asset.sha256" -Value "$sha  $asset" -Encoding ascii
+          Write-Host "$asset is $bytes bytes, sha256 $sha"
+          "sha256=$sha" >> $env:GITHUB_OUTPUT
+          "bytes=$bytes" >> $env:GITHUB_OUTPUT
+
+      - name: publish it as a release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release upload $env:RELEASE_TAG $env:ASSET_NAME "$env:ASSET_NAME.sha256" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "the release upload was refused" }
+          gh release view $env:RELEASE_TAG --json assets --jq '.assets[] | "\(.name) \(.size)"'
+
+      - name: keep the archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-download-asset
+          path: |
+            drishti-windows-x64.zip
+            drishti-windows-x64.zip.sha256
+          if-no-files-found: error
+
+  prove:
+    # The job that can fail. No checkout and no setup-python anywhere in it: the
+    # only thing on this runner is the file a person downloads.
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: the published download, with no Python, from nothing but the bytes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $proof = New-Object System.Collections.Generic.List[string]
+          $log = Join-Path (Get-Location) "client.log"
+          $ok = $true
+          $why = ""
+          $port = 8797
+          $brainPid = 0
+
+          function Test-Loopback([int]$p) {
+            $c = New-Object System.Net.Sockets.TcpClient
+            try {
+              $iar = $c.BeginConnect("127.0.0.1", $p, $null, $null)
+              if (-not $iar.AsyncWaitHandle.WaitOne(400)) { return $false }
+              return $c.Connected
+            } catch {
+              return $false
+            } finally {
+              $c.Close()
+            }
+          }
+
+          try {
+            # 1. No source tree, so nothing can quietly fall back to one.
+            if (Test-Path "src") { throw "there is a source tree on this runner, so this check would not be about the download" }
+            $tree = Get-ChildItem -Force | Select-Object -ExpandProperty Name
+            $proof.Add("runner workspace before the download: $($tree -join ', ')")
+
+            # 2. Python off PATH. A runner has it and his laptop does not, so it is
+            #    removed here rather than assumed absent. The whole check runs in this
+            #    one step because $env:PATH set in a step does not survive to the next.
+            $kept = @()
+            foreach ($entry in ($env:PATH -split ";")) {
+              if ($entry -match "python|hostedtoolcache|WindowsApps") { continue }
+              if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+              $kept += $entry
+            }
+            $env:PATH = ($kept -join ";")
+            foreach ($name in @("python", "python3")) {
+              $found = Get-Command $name -ErrorAction SilentlyContinue
+              if ($found) { throw "$name is still on PATH at $($found.Source)" }
+            }
+            # The py launcher lives in C:\Windows, which is on every laptop's PATH too,
+            # so it is reported rather than removed: a frozen exe never calls it.
+            $py = Get-Command py -ErrorAction SilentlyContinue
+            if ($py) { $proof.Add("python on PATH: none (python and python3 unresolvable); py launcher still at $($py.Source)") }
+            else { $proof.Add("python on PATH: none (python, python3 and py all unresolvable)") }
+
+            # 3. The bytes, from the release URL and nothing else.
+            $url = "https://github.com/${{ github.repository }}/releases/download/$env:RELEASE_TAG/$env:ASSET_NAME"
+            $zip = Join-Path (Get-Location) $env:ASSET_NAME
+            Invoke-WebRequest -Uri $url -OutFile $zip
+            $bytes = (Get-Item $zip).Length
+            $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+            $proof.Add("download: $url")
+            $proof.Add("asset: $env:ASSET_NAME, $bytes bytes, sha256 $sha")
+            if ("$bytes" -ne "${{ needs.build.outputs.bytes }}") { throw "the published asset is $bytes bytes, the build made ${{ needs.build.outputs.bytes }}" }
+            if ($sha -ne "${{ needs.build.outputs.sha256 }}") { throw "the published asset hashes to $sha, the build made ${{ needs.build.outputs.sha256 }}" }
+            $proof.Add("the published asset is byte for byte the one the build made")
+
+            # 4. Unzipped the way a person does it.
+            $work = Join-Path (Get-Location) "unzipped"
+            Expand-Archive -Path $zip -DestinationPath $work -Force
+            $app = Join-Path $work $env:FOLDER
+            if (-not (Test-Path (Join-Path $app "drishti-client.exe"))) {
+              Get-ChildItem -Recurse $work | Select-Object -First 40 FullName | Out-String | Write-Host
+              throw "the archive has no $env:FOLDER\drishti-client.exe"
+            }
+            if (-not (Test-Path (Join-Path $app "drishti\drishti.exe"))) { throw "the archive has no brain beside the client" }
+            $clientExe = Get-Item (Join-Path $app "drishti-client.exe")
+            $brainExe = Get-Item (Join-Path $app "drishti\drishti.exe")
+            $proof.Add("layout: $env:FOLDER\drishti-client.exe $($clientExe.Length) bytes; $env:FOLDER\drishti\drishti.exe $($brainExe.Length) bytes")
+
+            # 5. A clean machine: no brain of ours already running, nothing on the port.
+            $before = @(Get-CimInstance Win32_Process -Filter "Name = 'drishti.exe'")
+            if ($before.Count -ne 0) { throw "a brain was already running before this check started" }
+            if (Test-Loopback $port) { throw "something is already listening on $port, so the port check would prove nothing" }
+
+            # 6. The one thing a person does: double-click the exe. Nothing else is
+            #    started by this script, so anything listening afterwards is the client's.
+            $env:DRISHTI_STATE_DIR = Join-Path (Get-Location) "state"
+            Remove-Item -Recurse -Force $env:DRISHTI_STATE_DIR -ErrorAction SilentlyContinue
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $client = Start-Process -FilePath $clientExe.FullName `
+                        -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "20", "--log", $log `
+                        -PassThru
+            $up = $false
+            while ($watch.Elapsed.TotalSeconds -lt 45) {
+              if (Test-Loopback $port) { $up = $true; break }
+              if ($client.HasExited) { break }
+              Start-Sleep -Milliseconds 400
+            }
+            $upSeconds = [math]::Round($watch.Elapsed.TotalSeconds, 2)
+            if (-not $up) {
+              if (Test-Path $log) { Write-Host (Get-Content $log -Raw) }
+              throw "no brain came up on $port within 45 s (client exited: $($client.HasExited))"
+            }
+            $proof.Add("1. port up within 45 s, with only the client started by this check: YES, at $upSeconds s")
+
+            # The brain on the port has to be the client's child, or something else
+            # started it and this proves nothing about the download.
+            $brains = @(Get-CimInstance Win32_Process -Filter "Name = 'drishti.exe'")
+            $owned = $false
+            foreach ($b in $brains) { if ($b.ParentProcessId -eq $client.Id) { $owned = $true; $brainPid = $b.ProcessId } }
+            if (-not $owned) { throw "the brain on $port was not started by the client" }
+            $proof.Add("   the brain on the port was started by the client: YES (client pid $($client.Id), brain pid $brainPid)")
+
+            $exited = $client.WaitForExit(180000)
+            if (-not $exited) { try { $client.Kill() } catch { }; throw "the client did not exit within 180 s" }
+            $code = $client.ExitCode
+            if ($code -ne 0) {
+              if (Test-Path $log) { Write-Host (Get-Content $log -Raw) }
+              throw "the client exited $code"
+            }
+            $proof.Add("2. client exit code 0: YES ($code)")
+
+            $text = ""
+            if (Test-Path $log) { $text = Get-Content $log -Raw }
+            if ($text -notmatch "planned") {
+              Write-Host $text
+              throw "the first run did not say the run was planned"
+            }
+            # The line is only printed once a session exists (client/__main__.py prints
+            # it from report.session), so it is also the evidence that a session opened.
+            $proof.Add("3. the first-run line says the run is planned: YES (and that line is only printed when a session opened)")
+
+            Start-Sleep -Seconds 3
+            $stillUp = Test-Loopback $port
+            $left = @(Get-CimInstance Win32_Process -Filter "Name = 'drishti.exe'")
+            $clientLeft = @(Get-CimInstance Win32_Process -Filter "Name = 'drishti-client.exe'")
+            if ($stillUp) { throw "the port is still open 3 s after the client exited" }
+            if ($left.Count -ne 0) { throw "$($left.Count) brain process(es) survived the client" }
+            if ($clientLeft.Count -ne 0) { throw "$($clientLeft.Count) client process(es) survived the exit" }
+            $proof.Add("4. three seconds after exit: port closed YES, brain processes left 0, client processes left 0")
+            $proof.Add("")
+            $proof.Add("SmartScreen: not exercised here. A runner has no reputation service and this")
+            $proof.Add("download carried no mark-of-the-web, so what a person sees on first run is")
+            $proof.Add("stated from the build being unsigned, not observed.")
+          } catch {
+            $ok = $false
+            $why = $_.Exception.Message
+            $proof.Add("FAILED: $why")
+          } finally {
+            if (Test-Path $log) {
+              $proof.Add("")
+              $proof.Add("--- client log ---")
+              foreach ($line in (Get-Content $log -TotalCount 200)) { $proof.Add($line) }
+            }
+            $head = @(
+              "drishti one-download check",
+              "run:    https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+              "head:   ${{ github.sha }}",
+              "ref:    ${{ github.ref_name }}"
+            )
+            $body = @($head) + @($proof)
+            $body | Out-File -FilePath "proof.txt" -Encoding utf8NoBOM
+            Write-Host ($body -join "`n")
+            $named = "drishti-windows-x64.proof.txt"
+            Copy-Item proof.txt $named -Force
+            gh release upload $env:RELEASE_TAG $named --clobber
+          }
+          if (-not $ok) { throw $why }
+
+      - name: keep what this job saw
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-download-proof
+          path: |
+            proof.txt
+            client.log
+          if-no-files-found: warn
