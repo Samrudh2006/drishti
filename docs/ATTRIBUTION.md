@@ -194,13 +194,19 @@ Patched upstream files (our changes, not upstream's)
        The number moved 43.3 to 41.9 and stopped there, because what remains is the
        literal data - thirteen auth scheme names, twelve token prefixes, the query and
        header parameter names. Those are what is matched, not a spelling of it.
+   14. src/drishti/open_links.py - the address rules. Pinned by
+       tests/test_engine_platforms.py; tests/corpus/open_links_corpus.json was recorded
+       from the module before the rewrite and replayed by tests/test_open_links_corpus.py:
+       60 names and addresses, domains with paths, ports and bundle identifiers, the
+       schemes that must be refused, mailto with and without fields, spaces, bad percent
+       escapes, unicode and the near-miss hosts that only look like domains.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 72 of the 172 Python modules under src/drishti carry upstream code at 50
+    * 71 of the 172 Python modules under src/drishti carry upstream code at 50
       percent or more, and 26 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,

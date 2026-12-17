@@ -1,0 +1,304 @@
+{
+"cases": [
+{
+"name": "example.com",
+"link": "https://example.com",
+"error": null
+},
+{
+"name": "www.example.com",
+"link": "https://www.example.com",
+"error": null
+},
+{
+"name": "example.com/path",
+"link": "https://example.com/path",
+"error": null
+},
+{
+"name": "example.com?q=1",
+"link": "https://example.com?q=1",
+"error": null
+},
+{
+"name": "example.com#frag",
+"link": "https://example.com#frag",
+"error": null
+},
+{
+"name": "example.com:8080",
+"link": "https://example.com:8080",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "example.com:8080/x",
+"link": "https://example.com:8080/x",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "example.com:http",
+"link": null,
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "sub.example.co.uk",
+"link": "https://sub.example.co.uk",
+"error": null
+},
+{
+"name": "Notes.app",
+"link": null,
+"error": null
+},
+{
+"name": "com.apple.Notes",
+"link": null,
+"error": null
+},
+{
+"name": "org.example.thing",
+"link": null,
+"error": null
+},
+{
+"name": "io.github.x",
+"link": null,
+"error": null
+},
+{
+"name": "report.pdf",
+"link": null,
+"error": null
+},
+{
+"name": "notes.txt",
+"link": null,
+"error": null
+},
+{
+"name": "Chrome",
+"link": null,
+"error": null
+},
+{
+"name": "Safari",
+"link": null,
+"error": null
+},
+{
+"name": "my folder",
+"link": null,
+"error": null
+},
+{
+"name": "Downloads",
+"link": null,
+"error": null
+},
+{
+"name": "a",
+"link": null,
+"error": null
+},
+{
+"name": "localhost",
+"link": null,
+"error": null
+},
+{
+"name": "localhost:8000",
+"link": "localhost:8000",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "http://example.com",
+"link": "http://example.com",
+"error": null
+},
+{
+"name": "https://example.com/a b",
+"link": "https://example.com/a b",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "mailto:a@b.com",
+"link": "mailto:a@b.com",
+"error": null
+},
+{
+"name": "ftp://example.com/x",
+"link": "ftp://example.com/x",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "javascript:alert(1)",
+"link": "javascript:alert(1)",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "file:///etc/passwd",
+"link": "file:///etc/passwd",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "sms:+123",
+"link": "sms:+123",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "tel:+123",
+"link": "tel:+123",
+"error": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+},
+{
+"name": "HTTPS://Example.com",
+"link": "HTTPS://Example.com",
+"error": null
+},
+{
+"name": "http://user:pw@example.com",
+"link": "http://user:pw@example.com",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "http://example.com:0",
+"link": "http://example.com:0",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "http://example.com:",
+"link": "http://example.com:",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "http:///nohost",
+"link": "http:///nohost",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "mailto:a@b.com?subject=hi",
+"link": "mailto:a@b.com?subject=hi",
+"error": null
+},
+{
+"name": "mailto:a@b.com?cc=x@y.com",
+"link": "mailto:a@b.com?cc=x@y.com",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "mailto:a@b.com?body=hi%20there",
+"link": "mailto:a@b.com?body=hi%20there",
+"error": null
+},
+{
+"name": "mailto://a@b.com",
+"link": "mailto://a@b.com",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "mailto:a@b.com#x",
+"link": "mailto:a@b.com#x",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "mailto:nope",
+"link": "mailto:nope",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "mailto:a b@c.com",
+"link": "mailto:a b@c.com",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "https://example.com/100%",
+"link": "https://example.com/100%",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "https://example.com/100%20off",
+"link": "https://example.com/100%20off",
+"error": null
+},
+{
+"name": "https://例え.jp/パス",
+"link": "https://例え.jp/パス",
+"error": null
+},
+{
+"name": "https://example.com/a\\b",
+"link": "https://example.com/a\\b",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "https://example.com/a\"b",
+"link": "https://example.com/a\"b",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "https://example.com/a<b>",
+"link": "https://example.com/a<b>",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+},
+{
+"name": "example..com",
+"link": null,
+"error": null
+},
+{
+"name": "example.c",
+"link": null,
+"error": null
+},
+{
+"name": "-bad.com",
+"link": null,
+"error": null
+},
+{
+"name": "bad-.com",
+"link": null,
+"error": null
+},
+{
+"name": "EXAMPLE.COM",
+"link": "https://EXAMPLE.COM",
+"error": null
+},
+{
+"name": "x.y",
+"link": null,
+"error": null
+},
+{
+"name": "",
+"link": null,
+"error": null
+},
+{
+"name": "   ",
+"link": null,
+"error": null
+},
+{
+"name": "open",
+"link": null,
+"error": null
+},
+{
+"name": "the settings",
+"link": null,
+"error": null
+},
+{
+"name": "https://example.com/ünïcode",
+"link": "https://example.com/ünïcode",
+"error": null
+},
+{
+"name": "mailto:a@b.com?subject",
+"link": "mailto:a@b.com?subject",
+"error": "open_invalid_url: check the address and encode spaces as %20"
+}
+]
+}
