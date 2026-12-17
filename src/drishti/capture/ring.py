@@ -1,4 +1,21 @@
-"""Thread-safe ring buffer of timestamped frames with async waiting."""
+"""The frames the loop has just seen, kept for a moment and waited on.
+
+Capture runs on its own thread and pushes frames into this ring; the brain, on the
+event loop, asks it two kinds of question: what have you got (newest, latest, the
+first frame that changed after a moment), and wait until something is true (a frame
+arrives, or the screen shows the effect of an action).
+
+Three details are the whole difficulty, and each is here on purpose:
+
+* the ring is bounded and ordered: newest last, oldest dropped, so a reader can ask
+  for "the last three" and mean it;
+* a reader is registered *under the same lock that scans*, so a frame cannot arrive
+  in the gap between "nothing matched" and "I am listening", which would otherwise be
+  a hang that happens once a week;
+* waking crosses threads: a push happens on the capture thread, the waiter lives on
+  the event loop, so it is woken through `call_soon_threadsafe` on the loop it
+  registered with. A closed loop is not an error.
+"""
 
 from __future__ import annotations
 
@@ -9,19 +26,28 @@ from collections.abc import Callable
 
 from drishti.engine.types import Frame
 
+# A reader waiting for a frame: the loop it lives on, and the flag that wakes it.
+_Waiter = tuple[asyncio.AbstractEventLoop, asyncio.Event]
+
 
 class FrameRing:
+    """The last few frames, with a way to wait for the next one."""
+
     def __init__(self, size: int = 8):
         self._frames: deque[Frame] = deque(maxlen=size)
         self._lock = threading.Lock()
-        self._waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = set()
+        self._waiters: set[_Waiter] = set()
         self._seq = 0
         self.last_changed_t: float | None = None
-        # Counts frames marked changed. Unlike last_changed_t it never ties
-        # with a clock reading taken just before (coarse clocks on Windows).
+        # How many frames have been marked changed. Unlike last_changed_t this never
+        # ties with a clock reading taken just before it, which coarse Windows clocks
+        # can do.
         self.changes = 0
 
+    # -- what capture does ---------------------------------------------------
+
     def push(self, frame: Frame, *, seq: int | None = None) -> Frame:
+        """Add a frame, numbering it, and wake everyone waiting."""
         with self._lock:
             self._seq = self._seq + 1 if seq is None else seq
             frame.seq = self._seq
@@ -29,33 +55,40 @@ class FrameRing:
             if frame.changed:
                 self.last_changed_t = frame.t
                 self.changes += 1
-            waiters = self._take_waiters()
-        self._wake(waiters)
+            waiting = self._drain()
+        self._wake(waiting)
         return frame
 
     def notify(self) -> None:
-        """Wake readers after a kept frame changed in place (its metadata arrived
-        after the pixels): a predicate may match it now without a new push."""
-        with self._lock:
-            waiters = self._take_waiters()
-        self._wake(waiters)
+        """Wake readers after a kept frame changed in place.
 
-    def _take_waiters(self) -> set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]:
-        # Under the lock. Coalesce a burst until each reader has rescanned the ring.
-        waiters, self._waiters = self._waiters, set()
-        return waiters
+        The pixels and the metadata arrive separately: a frame already in the ring can
+        start matching a predicate without any new push, and this is how a reader is
+        told to look again.
+        """
+        with self._lock:
+            waiting = self._drain()
+        self._wake(waiting)
+
+    def _drain(self) -> set[_Waiter]:
+        """Take every waiter, under the lock, so a burst wakes each reader once."""
+        waiting, self._waiters = self._waiters, set()
+        return waiting
 
     @staticmethod
-    def _wake(waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]) -> None:
-        # Capture can run on a worker thread. Wake each reader on its own loop.
-        for loop, ready in waiters:
+    def _wake(waiting: set[_Waiter]) -> None:
+        """Wake each reader on the loop it registered with."""
+        for loop, ready in waiting:
             try:
                 loop.call_soon_threadsafe(ready.set)
             except RuntimeError:
                 if not loop.is_closed():
                     raise
 
+    # -- what the loop asks --------------------------------------------------
+
     def latest(self, n: int = 1) -> list[Frame]:
+        """The last `n` frames, newest last; fewer if the ring holds fewer."""
         with self._lock:
             return list(self._frames)[-n:] if n > 0 else []
 
@@ -68,62 +101,74 @@ class FrameRing:
         return self._seq
 
     def changed_after(self, t: float) -> Frame | None:
-        """First kept frame marked changed with capture time > t."""
+        """The first kept frame marked changed whose capture time is after `t`."""
         with self._lock:
-            for f in self._frames:
-                if f.changed and f.t > t:
-                    return f
+            for held in self._frames:
+                if held.changed and held.t > t:
+                    return held
         return None
 
     async def wait_for(
         self, predicate: Callable[[Frame], bool], timeout: float, poll: float | None = None
     ) -> Frame | None:
-        """Wait for a matching frame. Pass poll for predicates that can change without a push."""
+        """Wait for a frame that matches `predicate`, or give up after `timeout`.
+
+        Without `poll` this sleeps until a push or a notify wakes it. With `poll` it
+        looks again every `poll` seconds, for predicates that can become true without
+        any frame event at all.
+        """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
         while True:
             with self._lock:
-                for f in self._frames:
-                    if predicate(f):
-                        return f
-                remaining = deadline - loop.time()
-                if remaining <= 0:
+                for held in self._frames:
+                    if predicate(held):
+                        return held
+                left = deadline - loop.time()
+                if left <= 0:
                     return None
+                ready: asyncio.Event | None = None
                 if poll is None:
-                    # Register under the scan lock so a frame cannot arrive in the gap.
+                    # Registered under the scan lock, so a push cannot slip into the
+                    # gap between finding nothing and starting to listen.
                     ready = asyncio.Event()
                     self._waiters.add((loop, ready))
             if poll is not None:
-                await asyncio.sleep(min(poll, remaining))
+                await asyncio.sleep(min(poll, left))
                 continue
             try:
                 async with asyncio.timeout_at(deadline):
                     await ready.wait()
             except TimeoutError:
-                # A push may have won the lock just before the timeout callback.
-                # Scan once more against the same deadline.
+                # A push may have won the lock just before the timeout fired; scan
+                # once more against the same deadline rather than reporting nothing.
                 continue
             finally:
                 with self._lock:
                     self._waiters.discard((loop, ready))
 
     async def wait_first(self, timeout: float = 5.0) -> Frame | None:
-        return await self.wait_for(lambda f: True, timeout)
+        return await self.wait_for(lambda held: True, timeout)
 
     async def wait_change_after(self, t: float, timeout: float, client_t: float | None = None) -> Frame | None:
-        """First frame marked changed that shows the screen after an action.
+        """The first frame marked changed that shows the screen after an action.
 
-        `t` is session time (for a client, when its acknowledgement arrived).
-        With `client_t`, when the client posted the input on its own clock, a
-        frame whose meta carries `captured` (when its pixels were captured, same
-        clock) is judged by that instead: such a frame can reach the brain
-        before the acknowledgement does, and one captured before the input
-        never counts, however late it arrives."""
-        return await self.wait_for(lambda f: f.changed and shows_after(f, t, client_t), timeout)
+        `t` is session time: for a client, when its acknowledgement arrived. With
+        `client_t` - when the client posted the input on its own clock - a frame whose
+        meta carries `captured` (when its pixels were taken, same clock) is judged by
+        that instead. Such a frame can reach the brain before the acknowledgement
+        does, and one captured before the input never counts, however late it arrives.
+        """
+        return await self.wait_for(lambda held: held.changed and shows_after(held, t, client_t), timeout)
 
 
-def shows_after(f: Frame, t: float, client_t: float | None) -> bool:
-    captured = f.meta.get("captured")
+def shows_after(frame: Frame, t: float, client_t: float | None) -> bool:
+    """Whether `frame` shows the screen after the action at session time `t`.
+
+    A client's own capture time wins when there is one, because it is the only clock
+    that says when the pixels were taken rather than when they arrived.
+    """
+    captured = frame.meta.get("captured")
     if client_t is not None and isinstance(captured, (int, float)) and not isinstance(captured, bool):
         return captured > client_t
-    return f.t > t
+    return frame.t > t

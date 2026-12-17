@@ -165,6 +165,13 @@ Patched upstream files (our changes, not upstream's)
        the 120 px notch, the notch and page maximums (refused past the limit rather
        than clamped), the 60 character app name, a page being 85 percent of the
        frame, and a frame with no size being an error rather than an empty plan.
+   10. src/drishti/capture/ring.py - the frame ring. Pinned by
+       tests/test_engine_capture.py for its shape; tests/test_ring_characterization.py
+       was added first for the half those tests never touch, which is the waiting:
+       a reader woken by `notify` with no new frame, the poll path for a predicate
+       that becomes true on its own, a waiter that returns or times out leaving
+       nothing registered, a burst waking once, and a captured stamp of the wrong
+       type falling back to session time.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
@@ -172,10 +179,10 @@ Patched upstream files (our changes, not upstream's)
     carries upstream code in three forms.
 
     * 73 of the 172 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 27 of those at 90 percent or more. Measured as ten-token
+      percent or more, and 26 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
