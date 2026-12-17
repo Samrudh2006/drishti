@@ -877,7 +877,11 @@ class Session:
             gate=_gate_class(_engine_choice())(self, decision),
             printer=lambda _: None,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
-            elements=self.elements if self.target_app and not self.local else None,
+            # The store, always: it is empty until something fills it, and an empty
+            # store lists no elements rather than pretending the screen has none.
+            # The old condition excluded a local brain, which is his laptop, so the
+            # model was never offered a name to press and had to guess pixels.
+            elements=self.elements,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
             telemetry=self.telemetry,
             config=BrainConfig(
@@ -1352,7 +1356,7 @@ class Session:
                     grounder = None
             ax = self.ax_query if "ax.query" in self.capabilities else None
             decider = get_decider(cfg.decider, cfg)
-            elements = self.elements if self.target_app and not self.local else None
+            elements = self.elements
             resolver = Resolver(ax, grounder, self.ring.newest, chooser=decider, elements=elements)
             agent = LiveAgent(self, backend, resolver, decider, speak=speak)
             await agent.start()
@@ -1539,6 +1543,40 @@ class Session:
                     await self.warming
             await self.stop(False)
 
+    def refresh_elements(self) -> None:
+        """Read the window in front and keep its element table for the next turn.
+
+        A local brain has no client sending `ax.elements`, so on a box that has UIA
+        it reads the tree itself. Off Windows, or with no reader installed, this
+        does nothing: an empty table is honest, a made-up one is not.
+        """
+        if not self.local or self.platform != "windows":
+            return
+        frame = self.ring.newest()
+        if frame is None:
+            return
+        try:
+            from drishti.client.ax import actionable, table_payload
+            from drishti.structure.uia_win import UiaReader
+
+            found = UiaReader().read()
+        except Exception:
+            return
+        if not found:
+            return
+        display = (self.displays or {}).get(frame.meta.get("display", 0))
+        payload = table_payload(
+            actionable(found),
+            frame=frame,
+            display=display,
+            frame_seq=getattr(frame, "seq", 0),
+            table_id=f"uia-{getattr(frame, 'seq', 0)}",
+        )
+        try:
+            self.elements.receive(payload)
+        except ValueError:
+            return
+
     async def call(self, op: Any, **args: Any) -> Any:
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
@@ -1560,6 +1598,8 @@ class Session:
             ).start()
         if self.local and op in ("act", "decide") and not await self.ring.wait_first():
             raise ValueError("no screen frame")
+        if self.local and op in ("observe", "run_task", "act", "decide"):
+            self.refresh_elements()
         match op:
             case "observe":
                 if not await self.ring.wait_first():

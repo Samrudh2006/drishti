@@ -1,0 +1,113 @@
+"""The element table the client sends, so the model can name a control.
+
+The model is shown a picture and asked to act on it. When the client also sends the
+accessibility tree of the window in front, the model can write `press #4` instead of
+estimating a pixel, and a name cannot miss by 26 px. This module turns the reader's
+elements into the wire payload the brain validates, and it does the one conversion
+that matters: elements are read in screen pixels and the model thinks in the frame
+it was shown, so their centres are expressed in frame space before they are sent.
+
+Nothing is invented. An element with no usable box is dropped, an element whose
+centre is outside the frame is dropped (the brain would drop it anyway), and a
+reader that fails sends nothing at all rather than an empty table that would tell
+the model the screen has no controls.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+# What the wire accepts, and what the prompt can show without burying the screen.
+MAX_WIRE_ELEMENTS = 200
+
+# Roles a person acts on. Everything else - panes, groups, static text - is
+# structure, and listing it pushes the button the model needs further down.
+ACTIONABLE = frozenset(
+    {
+        "button",
+        "checkbox",
+        "combobox",
+        "edit",
+        "link",
+        "listitem",
+        "menuitem",
+        "radio",
+        "slider",
+        "spinbutton",
+        "tab",
+        "textfield",
+        "toggle",
+        "treeitem",
+    }
+)
+
+
+def _int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value == value and value not in (float("inf"), float("-inf")):
+        return int(value)
+    return None
+
+
+def table_payload(
+    elements: Iterable[Any],
+    *,
+    frame: Any,
+    display: Any,
+    frame_seq: int,
+    table_id: str,
+    limit: int = MAX_WIRE_ELEMENTS,
+) -> dict[str, Any]:
+    """The `ax.elements` payload for one frame, or a payload with no elements.
+
+    `elements` are the reader's own objects (role, title, box in screen pixels).
+    """
+    from drishti.engine.framespace import scale_for
+
+    frame_w = int(getattr(frame, "width", 0) or 0)
+    frame_h = int(getattr(frame, "height", 0) or 0)
+    scale = scale_for(frame, display) or (1.0, 1.0)
+    scale_x, scale_y = scale
+    out: list[dict[str, Any]] = []
+    for element in elements:
+        role = str(getattr(element, "role", "") or "").strip().lower()
+        box = [getattr(element, "x", None), getattr(element, "y", None), getattr(element, "w", None), getattr(element, "h", None)]
+        x, y, w, h = (_int(value) for value in box)
+        if not role or x is None or y is None or w is None or h is None or w <= 0 or h <= 0:
+            continue
+        # The box in the frame the model is looking at, so the brain's own check
+        # ("the centre is inside the frame") means what it says.
+        fx, fy = round(x / scale_x), round(y / scale_y)
+        fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
+        cx, cy = fx + fw // 2, fy + fh // 2
+        if not (0 <= cx < frame_w and 0 <= cy < frame_h):
+            continue
+        item: dict[str, Any] = {"n": len(out) + 1, "role": role, "x": fx, "y": fy, "w": fw, "h": fh}
+        title = str(getattr(element, "title", "") or "").strip()
+        if title:
+            item["title"] = title[:120]
+        dialog = str(getattr(element, "dialog", "") or "").strip()
+        if dialog:
+            item["dialog"] = dialog[:120]
+        out.append(item)
+        if len(out) >= max(1, limit):
+            break
+    return {"table": table_id, "frame_seq": int(frame_seq), "frame": [frame_w, frame_h], "elements": out}
+
+
+def actionable(elements: Iterable[Any]) -> list[Any]:
+    """The elements worth naming first, in the reader's own order.
+
+    The reader walks the tree, so a window's controls come before the static text
+    inside them; this only moves the roles a person acts on ahead of the structure,
+    which is what the brain's prompt asks the model to prefer.
+    """
+    actionable_first: list[Any] = []
+    rest: list[Any] = []
+    for element in elements:
+        role = str(getattr(element, "role", "") or "").strip().lower()
+        (actionable_first if role in ACTIONABLE else rest).append(element)
+    return actionable_first + rest

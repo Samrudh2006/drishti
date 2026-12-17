@@ -104,3 +104,26 @@ def scaled_command(command: Any, frame: Any, display: Any) -> Any:
     from drishti.engine.commands import Command
 
     return Command(verb=verb, args=args, raw=getattr(command, "raw", ""))
+
+
+def to_frame(x: Any, y: Any, frame: Any, display: Any) -> tuple[int, int]:
+    """One point in screen space as a point in frame space: the inverse of to_screen.
+
+    The client reads its accessibility tree in screen pixels, and the model reads the
+    frame, so element centres have to be expressed in the frame before they are sent.
+    Without this a downscaled frame would carry element centres outside its own size
+    and they would be dropped as off-frame.
+    """
+    scale = scale_for(frame, display)
+    if scale is None:
+        return int(x), int(y)
+    scale_x, scale_y = scale
+    frame_w = int(getattr(frame, "width", 0) or 0)
+    frame_h = int(getattr(frame, "height", 0) or 0)
+    fx = round(float(x) / scale_x)
+    fy = round(float(y) / scale_y)
+    if frame_w > 0:
+        fx = min(max(fx, 0), frame_w - 1)
+    if frame_h > 0:
+        fy = min(max(fy, 0), frame_h - 1)
+    return fx, fy
