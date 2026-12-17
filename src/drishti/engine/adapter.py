@@ -1018,6 +1018,13 @@ class OurBrain:
             status = "unverified"
         if run.stopped.startswith("interrupted"):
             status = "stopped"
+        if not live and status in ("done", "unverified"):
+            # Nothing observed this run: with the frame check and the table verdict
+            # both uninstalled, the only thing behind the claim is the client's
+            # acknowledgement of the lines. A run that was never permitted to act
+            # planned; a run that acted with nothing watching is unverified. Neither
+            # is a done, because a done here would claim an effect nobody saw.
+            status = "unverified" if any(getattr(step, "counts", False) for step in run.steps) else "planned"
         # An unverified run keeps the claim as its summary and says in plain words why
         # it was not marked done: the client shows that sentence and the History note
         # keeps it as "Not verified: <claim>". A refusal nobody is shown is the same

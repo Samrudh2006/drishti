@@ -154,3 +154,61 @@ def test_a_say_only_instruction_is_not_a_finished_task() -> None:
 
     assert sink.seen == [], "a say is not a client action"
     assert result.status != "done", f"a say-only task finished as done: {result}"
+
+def test_a_lane_that_observes_nothing_never_ends_done() -> None:
+    """No frame check and no verdict: an acknowledgement is all there is.
+
+    With done_needs_change off, the adapter installs neither the frame change check nor
+    the table verdict (adapter.py:945-962), so a done would rest on the client's ok for
+    the lines and nothing else. A dry run that never sent anything planned; it did not
+    do the work, and the run must say so.
+    """
+    sink = PlannedSink()
+    engine = OurBrain(
+        provider=Provider([["click 10 20", 'done "clicked it"']]),
+        decider=None,
+        ring=Ring(),
+        executor=sink,
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(
+            dry_run=True, verify_done=False, done_needs_change=False, max_turns=4, early_done_threshold=None
+        ),
+        printer=lambda message: None,
+    )
+    result = asyncio.run(engine.run("click the button"))
+
+    assert sink.seen == ["click 10 20"], "the line was still sent"
+    assert result.status != "done", f"a lane that observed nothing reported the work as done: {result}"
+    assert result.status == "planned", result
+
+def test_a_lane_that_observed_nothing_never_marks_carried_out_work_done() -> None:
+    """The other half: lines really were carried out, but nothing watched the screen.
+
+    A sink that answers ok and did the work, in a lane with no frame check and no
+    verdict, is exactly the shape that used to report done on the acknowledgement
+    alone. Carried out is not verified: the run ends unverified and keeps the claim.
+    """
+    sink = Sink()
+    engine = OurBrain(
+        provider=Provider([["click 10 20", 'done "clicked it"']]),
+        decider=None,
+        ring=Ring(),
+        executor=sink,
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(
+            dry_run=False, verify_done=False, done_needs_change=False, max_turns=4, early_done_threshold=None
+        ),
+        printer=lambda message: None,
+    )
+    result = asyncio.run(engine.run("click the button"))
+
+    assert sink.seen == ["click 10 20"], "the line was sent"
+    assert result.status != "done", f"an unobserved lane reported the work as done: {result}"
+    assert result.status == "unverified", result
+    assert result.summary == "clicked it", "the claim is kept, marked as unverified"
