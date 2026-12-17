@@ -132,9 +132,9 @@ def unexplained(mic: np.ndarray, ref: np.ndarray, lag: int) -> float:
 def _envelope(x: np.ndarray, frame: int = 160) -> np.ndarray:
     """Loudness per 10 ms: the shape a filter leaves alone."""
     if x.size < frame:
-        return np.abs(x)
+        return np.asarray(np.abs(x))
     trimmed = x[: x.size // frame * frame].reshape(-1, frame)
-    return np.abs(trimmed).mean(axis=1)
+    return np.asarray(np.abs(trimmed).mean(axis=1))
 
 
 def estimate_delay_env(mic: np.ndarray, ref: np.ndarray, *, max_delay: int) -> tuple[int, float]:
