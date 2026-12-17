@@ -1,0 +1,976 @@
+{
+"width": 800,
+"height": 600,
+"cases": [
+{
+"line": "box 10 20 100 50",
+"parsed": {
+"kind": "Command",
+"raw": "box 10 20 100 50",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 20,
+"w": 100,
+"h": 50
+},
+"formatted": "box 10 20 100 50",
+"base_verb": "box",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "box 8 12 80 30"
+}
+}
+},
+{
+"line": "box 10 20 100 50 \"Sign here\"",
+"parsed": {
+"kind": "Command",
+"raw": "box 10 20 100 50 \"Sign here\"",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 20,
+"w": 100,
+"h": 50,
+"label": "Sign here"
+},
+"formatted": "box 10 20 100 50 \"Sign here\"",
+"base_verb": "box",
+"legacy": false,
+"text": "Sign here",
+"frame": {
+"kind": "Command",
+"formatted": "box 8 12 80 30 \"Sign here\""
+}
+}
+},
+{
+"line": "box #3 \"the button\"",
+"parsed": {
+"kind": "Rejected",
+"raw": "box #3 \"the button\"",
+"reason": "no element table this turn; use coordinates"
+}
+},
+{
+"line": "highlight 0 0 200 100 keep",
+"parsed": {
+"kind": "Command",
+"raw": "highlight 0 0 200 100 keep",
+"verb": "highlight",
+"args": {
+"x": 0,
+"y": 0,
+"w": 200,
+"h": 100,
+"keep": true
+},
+"formatted": "highlight 0 0 200 100 keep",
+"base_verb": "highlight",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "highlight 0 0 160 60 keep"
+}
+}
+},
+{
+"line": "circle 50 60 20",
+"parsed": {
+"kind": "Command",
+"raw": "circle 50 60 20",
+"verb": "circle",
+"args": {
+"x": 50,
+"y": 60,
+"r": 20
+},
+"formatted": "circle 50 60 20",
+"base_verb": "circle",
+"legacy": true,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "circle 40 36 14"
+}
+}
+},
+{
+"line": "circle #2 \"target\" color=red",
+"parsed": {
+"kind": "Rejected",
+"raw": "circle #2 \"target\" color=red",
+"reason": "no element table this turn; use coordinates"
+}
+},
+{
+"line": "ellipse 10 10 40 20 id=spot",
+"parsed": {
+"kind": "Command",
+"raw": "ellipse 10 10 40 20 @spot",
+"verb": "ellipse",
+"args": {
+"x": 10,
+"y": 10,
+"w": 40,
+"h": 20,
+"id": "spot"
+},
+"formatted": "ellipse 10 10 40 20 @spot",
+"base_verb": "ellipse",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "ellipse 8 6 32 12 @spot"
+}
+}
+},
+{
+"line": "line 0 0 100 100 width=4",
+"parsed": {
+"kind": "Command",
+"raw": "line 0 0 100 100 width=4",
+"verb": "line",
+"args": {
+"x1": 0,
+"y1": 0,
+"x2": 100,
+"y2": 100,
+"width": 4
+},
+"formatted": "line 0 0 100 100 width=4",
+"base_verb": "line",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "line 0 0 80 60 width=4"
+}
+}
+},
+{
+"line": "arrow 10 10 90 90 \"next\" straight",
+"parsed": {
+"kind": "Command",
+"raw": "arrow 10 10 90 90 \"next\" straight",
+"verb": "arrow",
+"args": {
+"x1": 10,
+"y1": 10,
+"x2": 90,
+"y2": 90,
+"label": "next",
+"straight": true
+},
+"formatted": "arrow 10 10 90 90 \"next\" straight",
+"base_verb": "arrow",
+"legacy": false,
+"text": "next",
+"frame": {
+"kind": "Command",
+"formatted": "arrow 8 6 72 54 \"next\" straight"
+}
+}
+},
+{
+"line": "stroke 0 0 10 10 20 30 40 50",
+"parsed": {
+"kind": "Command",
+"raw": "stroke 0 0 10 10 20 30 40 50",
+"verb": "stroke",
+"args": {
+"pts": [
+[
+0,
+0
+],
+[
+10,
+10
+],
+[
+20,
+30
+],
+[
+40,
+50
+]
+]
+},
+"formatted": "stroke 0 0 10 10 20 30 40 50",
+"base_verb": "stroke",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "stroke 0 0 8 6 16 18 32 30"
+}
+}
+},
+{
+"line": "step 1 100 100 \"first\"",
+"parsed": {
+"kind": "Command",
+"raw": "step 1 100 100 \"first\"",
+"verb": "step",
+"args": {
+"n": 1,
+"x": 100,
+"y": 100,
+"label": "first"
+},
+"formatted": "step 1 100 100 \"first\"",
+"base_verb": "step",
+"legacy": false,
+"text": "first",
+"frame": {
+"kind": "Command",
+"formatted": "step 1 80 60 \"first\""
+}
+}
+},
+{
+"line": "step 1 #4 \"first\"",
+"parsed": {
+"kind": "Rejected",
+"raw": "step 1 #4 \"first\"",
+"reason": "no element table this turn; use coordinates"
+}
+},
+{
+"line": "label 5 5 \"tag\" icon=star.fill",
+"parsed": {
+"kind": "Command",
+"raw": "label 5 5 \"tag\" icon=star.fill",
+"verb": "label",
+"args": {
+"x": 5,
+"y": 5,
+"text": "tag",
+"icon": "star.fill"
+},
+"formatted": "label 5 5 \"tag\" icon=star.fill",
+"base_verb": "label",
+"legacy": false,
+"text": "tag",
+"frame": {
+"kind": "Command",
+"formatted": "label 4 3 \"tag\" icon=star.fill"
+}
+}
+},
+{
+"line": "card 200 200 \"line one\\nline two\" keep",
+"parsed": {
+"kind": "Command",
+"raw": "card 200 200 \"line one\\nline two\" keep",
+"verb": "card",
+"args": {
+"x": 200,
+"y": 200,
+"text": "line one\nline two",
+"keep": true
+},
+"formatted": "card 200 200 \"line one\\nline two\" keep",
+"base_verb": "card",
+"legacy": false,
+"text": "line one\nline two",
+"frame": {
+"kind": "Command",
+"formatted": "card 160 120 \"line one\\nline two\" keep"
+}
+}
+},
+{
+"line": "text 30 30 \"plain text\"",
+"parsed": {
+"kind": "Command",
+"raw": "text 30 30 \"plain text\"",
+"verb": "text",
+"args": {
+"x": 30,
+"y": 30,
+"text": "plain text"
+},
+"formatted": "text 30 30 \"plain text\"",
+"base_verb": "text",
+"legacy": false,
+"text": "plain text",
+"frame": {
+"kind": "Command",
+"formatted": "text 24 18 \"plain text\""
+}
+}
+},
+{
+"line": "pen 0 0 5 5 5 0 -5 5",
+"parsed": {
+"kind": "Command",
+"raw": "pen 0 0 5 5 5 0 -5 5",
+"verb": "pen",
+"args": {
+"x": 0,
+"y": 0,
+"moves": [
+[
+5,
+5
+],
+[
+5,
+0
+],
+[
+-5,
+5
+]
+]
+},
+"formatted": "pen 0 0 5 5 5 0 -5 5",
+"base_verb": "pen",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "pen 0 0 4 3 4 0 -4 3"
+}
+}
+},
+{
+"line": "marker 10 10 20 0 speed=fast",
+"parsed": {
+"kind": "Command",
+"raw": "marker 10 10 20 0 speed=1600",
+"verb": "marker",
+"args": {
+"x": 10,
+"y": 10,
+"moves": [
+[
+20,
+0
+]
+],
+"speed": 1600
+},
+"formatted": "marker 10 10 20 0 speed=1600",
+"base_verb": "marker",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "marker 8 6 16 0 speed=1600"
+}
+}
+},
+{
+"line": "erase @spot",
+"parsed": {
+"kind": "Command",
+"raw": "erase @spot",
+"verb": "erase",
+"args": {
+"id": "spot"
+},
+"formatted": "erase @spot",
+"base_verb": "erase",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "erase @spot"
+}
+}
+},
+{
+"line": "erase 0 0 10 10",
+"parsed": {
+"kind": "Command",
+"raw": "erase 0 0 10 10",
+"verb": "erase",
+"args": {
+"x": 0,
+"y": 0,
+"w": 10,
+"h": 10
+},
+"formatted": "erase 0 0 10 10",
+"base_verb": "erase",
+"legacy": false,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "erase 0 0 8 6"
+}
+}
+},
+{
+"line": "clear",
+"parsed": {
+"kind": "Command",
+"raw": "clear",
+"verb": "clear",
+"args": {},
+"formatted": "clear",
+"base_verb": "clear",
+"legacy": true,
+"text": "",
+"frame": {
+"kind": "Command",
+"formatted": "clear"
+}
+}
+},
+{
+"line": "answer \"# Title\\n- one\\n- two\"",
+"parsed": {
+"kind": "Command",
+"raw": "answer \"# Title\\n- one\\n- two\"",
+"verb": "answer",
+"args": {
+"text": "# Title\n- one\n- two"
+},
+"formatted": "answer \"# Title\\n- one\\n- two\"",
+"base_verb": "answer",
+"legacy": false,
+"text": "# Title\n- one\n- two",
+"frame": {
+"kind": "Command",
+"formatted": "answer \"# Title\\n- one\\n- two\""
+}
+}
+},
+{
+"line": "answer #2 \"yes\"",
+"parsed": {
+"kind": "Rejected",
+"raw": "answer #2 \"yes\"",
+"reason": "no element table this turn; use coordinates"
+}
+},
+{
+"line": "answer 10 10 \"yes\" color=#11223344",
+"parsed": {
+"kind": "Command",
+"raw": "answer 10 10 \"yes\" color=#11223344",
+"verb": "answer",
+"args": {
+"x": 10,
+"y": 10,
+"text": "yes",
+"color": "#11223344"
+},
+"formatted": "answer 10 10 \"yes\" color=#11223344",
+"base_verb": "answer",
+"legacy": false,
+"text": "yes",
+"frame": {
+"kind": "Command",
+"formatted": "answer 8 6 \"yes\" color=#11223344"
+}
+}
+},
+{
+"line": "box 10 20",
+"parsed": {
+"kind": "Rejected",
+"raw": "box 10 20",
+"reason": "box needs X Y W H or #N"
+}
+},
+{
+"line": "circle 10 20",
+"parsed": {
+"kind": "Rejected",
+"raw": "circle 10 20",
+"reason": "circle needs X Y R"
+}
+},
+{
+"line": "box a b c d",
+"parsed": {
+"kind": "none"
+}
+},
+{
+"line": "box 10 20 100 50 color=notacolour",
+"parsed": {
+"kind": "Rejected",
+"raw": "box 10 20 100 50 color=notacolour",
+"reason": "unknown color 'notacolour': use a name (red, orange, yellow, green, mint, teal...) or #RRGGBB"
+}
+},
+{
+"line": "line 0 0 0 0",
+"parsed": {
+"kind": "Rejected",
+"raw": "line 0 0 0 0",
+"reason": "line needs two different points"
+}
+},
+{
+"line": "box 900 900 400 400",
+"parsed": {
+"kind": "Rejected",
+"raw": "box 900 900 400 400",
+"reason": "box corner 900,900 outside screenshot"
+}
+},
+{
+"line": "step 0 10 10",
+"parsed": {
+"kind": "Rejected",
+"raw": "step 0 10 10",
+"reason": "step number must be 1-99"
+}
+},
+{
+"line": "step 100 10 10",
+"parsed": {
+"kind": "Rejected",
+"raw": "step 100 10 10",
+"reason": "step number must be 1-99"
+}
+},
+{
+"line": "stroke 0 0",
+"parsed": {
+"kind": "Rejected",
+"raw": "stroke 0 0",
+"reason": "stroke needs 2-48 points: X1 Y1 X2 Y2 ..."
+}
+},
+{
+"line": "pen 0 0",
+"parsed": {
+"kind": "Rejected",
+"raw": "pen 0 0",
+"reason": "pen needs X Y then 1-64 moves DX DY"
+}
+},
+{
+"line": "label 5 5",
+"parsed": {
+"kind": "Rejected",
+"raw": "label 5 5",
+"reason": "label needs X Y \"text\" or #N \"text\""
+}
+},
+{
+"line": "Label the field",
+"parsed": {
+"kind": "none"
+}
+},
+{
+"line": "Step 1: open the menu",
+"parsed": {
+"kind": "none"
+}
+},
+{
+"line": "draw a box around the button",
+"parsed": {
+"kind": "none"
+}
+},
+{
+"line": "box 10 20 100 50 \"a, b\"",
+"parsed": {
+"kind": "Command",
+"raw": "box 10 20 100 50 \"a, b\"",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 20,
+"w": 100,
+"h": 50,
+"label": "a, b"
+},
+"formatted": "box 10 20 100 50 \"a, b\"",
+"base_verb": "box",
+"legacy": false,
+"text": "a, b",
+"frame": {
+"kind": "Command",
+"formatted": "box 8 12 80 30 \"a, b\""
+}
+}
+},
+{
+"line": "label 5 5 \"say \\\"hi\\\"\"",
+"parsed": {
+"kind": "Command",
+"raw": "label 5 5 \"say \\\"hi\\\"\"",
+"verb": "label",
+"args": {
+"x": 5,
+"y": 5,
+"text": "say \"hi\""
+},
+"formatted": "label 5 5 \"say \\\"hi\\\"\"",
+"base_verb": "label",
+"legacy": false,
+"text": "say \"hi\"",
+"frame": {
+"kind": "Command",
+"formatted": "label 4 3 \"say \\\"hi\\\"\""
+}
+}
+},
+{
+"line": "text 1 1 \"caf\u00e9 \u4f60\u597d\"",
+"parsed": {
+"kind": "Command",
+"raw": "text 1 1 \"caf\u00e9 \u4f60\u597d\"",
+"verb": "text",
+"args": {
+"x": 1,
+"y": 1,
+"text": "caf\u00e9 \u4f60\u597d"
+},
+"formatted": "text 1 1 \"caf\u00e9 \u4f60\u597d\"",
+"base_verb": "text",
+"legacy": false,
+"text": "caf\u00e9 \u4f60\u597d",
+"frame": {
+"kind": "Command",
+"formatted": "text 1 1 \"caf\u00e9 \u4f60\u597d\""
+}
+}
+},
+{
+"line": "box -5 -5 10 10",
+"parsed": {
+"kind": "Rejected",
+"raw": "box -5 -5 10 10",
+"reason": "box corner -5,-5 outside screenshot"
+}
+},
+{
+"line": "circle 1000 1000 5",
+"parsed": {
+"kind": "Rejected",
+"raw": "circle 1000 1000 5",
+"reason": "circle centre 1000,1000 outside screenshot"
+}
+},
+{
+"line": "answer \"[link](https://example.com)\"",
+"parsed": {
+"kind": "Command",
+"raw": "answer \"link\"",
+"verb": "answer",
+"args": {
+"text": "link"
+},
+"formatted": "answer \"link\"",
+"base_verb": "answer",
+"legacy": false,
+"text": "link",
+"frame": {
+"kind": "Command",
+"formatted": "answer \"link\""
+}
+}
+},
+{
+"line": "",
+"parsed": {
+"kind": "none"
+}
+},
+{
+"line": "   ",
+"parsed": {
+"kind": "none"
+}
+}
+],
+"extras": {
+"tokens": [
+{
+"text": "a b c",
+"tokens": [
+"a",
+"b",
+"c"
+]
+},
+{
+"text": "a \"b c\" d",
+"tokens": [
+"a",
+"\"b c\"",
+"d"
+]
+},
+{
+"text": "a 'b c' d",
+"tokens": [
+"a",
+"'b c'",
+"d"
+]
+},
+{
+"text": "a \"unclosed",
+"tokens": {
+"bad": "unterminated quoted string"
+}
+},
+{
+"text": "a, b, c",
+"tokens": [
+"a",
+"b",
+"c"
+]
+},
+{
+"text": "",
+"tokens": []
+},
+{
+"text": "  x  ",
+"tokens": [
+"x"
+]
+},
+{
+"text": "a \"b, c\" d",
+"tokens": [
+"a",
+"\"b, c\"",
+"d"
+]
+}
+],
+"unquote": [
+{
+"text": "\"hi\"",
+"value": "hi"
+},
+{
+"text": "'hi'",
+"value": "hi"
+},
+{
+"text": "hi",
+"value": "hi"
+},
+{
+"text": "\"a\\\"b\"",
+"value": "a\"b"
+},
+{
+"text": "\"\"",
+"value": ""
+},
+{
+"text": "\"unclosed",
+"value": "\"unclosed"
+}
+],
+"strip_links": [
+{
+"text": "see [docs](https://example.com/x) now",
+"value": "see docs now"
+},
+{
+"text": "<https://example.com>",
+"value": "https://example.com"
+},
+{
+"text": "no link here",
+"value": "no link here"
+},
+{
+"text": "[a](b) and [c](d)",
+"value": "a and c"
+},
+{
+"text": "![img](https://example.com/i.png)",
+"value": "!img"
+}
+],
+"asks_for_secret": [
+{
+"text": "enter your password",
+"value": true
+},
+{
+"text": "type the api key",
+"value": false
+},
+{
+"text": "click save",
+"value": false
+},
+{
+"text": "what is your pin?",
+"value": true
+},
+{
+"text": "",
+"value": false
+}
+],
+"budget": [
+{
+"line": "answer \"one\"",
+"refusal": null
+},
+{
+"line": "answer \"two\"",
+"refusal": null
+},
+{
+"line": "answer \"three\"",
+"refusal": "at most 2 answer cards per turn"
+},
+{
+"line": "box 1 1 2 2 id=a keep",
+"refusal": null
+},
+{
+"line": "box 1 1 2 2 id=b keep",
+"refusal": null
+},
+{
+"line": "clear",
+"refusal": null
+},
+{
+"line": "box 1 1 2 2",
+"refusal": null
+},
+{
+"line": "flood 0",
+"refusal": null
+},
+{
+"line": "flood 1",
+"refusal": null
+},
+{
+"line": "flood 2",
+"refusal": null
+},
+{
+"line": "flood 3",
+"refusal": null
+},
+{
+"line": "flood 4",
+"refusal": null
+},
+{
+"line": "flood 5",
+"refusal": null
+},
+{
+"line": "flood 6",
+"refusal": null
+},
+{
+"line": "flood 7",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 8",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 9",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 10",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 11",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 12",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 13",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 14",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 15",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 16",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 17",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 18",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 19",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 20",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 21",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 22",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 23",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 24",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 25",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 26",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 27",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 28",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+},
+{
+"line": "flood 29",
+"refusal": "too many drawings this turn (at most 12); clear or erase first"
+}
+]
+}
+}
