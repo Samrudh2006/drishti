@@ -18,7 +18,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="assets/fonts/public-sans.woff2?v=4967b22a" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/bricolage.woff2?v=caed2b5c" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=c4cec9b1">
+<link rel="stylesheet" href="assets/site.css?v=014cff80">
 <link rel="canonical" href="https://drishti-windows.pages.dev/">
 <meta property="og:url" content="https://drishti-windows.pages.dev/">
 <meta property="og:type" content="website">
@@ -67,8 +67,8 @@
 <header class="masthead" id="masthead">
   <div class="wrap masthead__row">
     <a class="brand" href="#top" aria-label="Drishti, back to the top">
-      <img class="brand__eye brand__eye--on-light" src="assets/brand/drishti-tile.png?v=8297054d" alt="" width="26" height="26" decoding="async">
-      <img class="brand__eye brand__eye--on-dark" src="assets/brand/drishti-tile.png?v=8297054d" alt="" width="26" height="26" decoding="async">
+      <img class="brand__eye brand__eye--on-light" src="assets/brand/drishti-eye.png?v=e5462e70" alt="" width="446" height="326" decoding="async">
+      <img class="brand__eye brand__eye--on-dark" src="assets/brand/drishti-eye.png?v=e5462e70" alt="" width="446" height="326" decoding="async">
       <img class="brand__word brand__word--on-light" src="assets/lockup-word-light.svg?v=d968902d" alt="Drishti" width="99" height="44">
       <img class="brand__word brand__word--on-dark" src="assets/lockup-word-dark.svg?v=7d5425ba" alt="Drishti" width="99" height="44">
     </a>
@@ -165,6 +165,41 @@
     </div>
   </section>
 
+  <!-- ============ the models it can drive ============ -->
+  <section class="providers" aria-labelledby="providers-h">
+    <div class="wrap">
+      <h2 class="providers__label" id="providers-h">Works with the model you pick</h2>
+      <p class="providers__note">Every vendor the resolver serves today, as <code>vendor:model</code>. The last three run on this machine, with no account and no key.</p>
+    </div>
+    <div class="providers__viewport">
+      <div class="providers__track">
+        <ul class="providers__list">
+            <li><img src="assets/brand/providers/openai.svg?v=ed615b8f" alt="" width="22" height="22" decoding="async">OpenAI</li>
+            <li><img src="assets/brand/providers/anthropic.svg?v=2d7c1e11" alt="" width="22" height="22" decoding="async">Anthropic</li>
+            <li><img src="assets/brand/providers/gemini.png?v=5e7cfeca" alt="" width="22" height="22" decoding="async">Gemini</li>
+            <li><img src="assets/brand/providers/openrouter.svg?v=6b45c70b" alt="" width="22" height="22" decoding="async">OpenRouter</li>
+            <li><img src="assets/brand/providers/deepseek.png?v=9d9e4901" alt="" width="22" height="22" decoding="async">DeepSeek</li>
+            <li><img src="assets/brand/providers/vercel.svg?v=1c1507a4" alt="" width="20" height="20" decoding="async">Vercel AI Gateway</li>
+            <li><img src="assets/brand/providers/ollama.png?v=d7218971" alt="" width="22" height="22" decoding="async">Ollama</li>
+            <li><img src="assets/brand/providers/lmstudio.png?v=e79ff2ac" alt="" width="22" height="22" decoding="async">LM Studio</li>
+            <li><img src="assets/brand/providers/vllm.svg?v=12a0812e" alt="" width="22" height="22" decoding="async">vLLM</li>
+        </ul>
+        <ul class="providers__list" aria-hidden="true">
+            <li><img src="assets/brand/providers/openai.svg?v=ed615b8f" alt="" width="22" height="22" decoding="async">OpenAI</li>
+            <li><img src="assets/brand/providers/anthropic.svg?v=2d7c1e11" alt="" width="22" height="22" decoding="async">Anthropic</li>
+            <li><img src="assets/brand/providers/gemini.png?v=5e7cfeca" alt="" width="22" height="22" decoding="async">Gemini</li>
+            <li><img src="assets/brand/providers/openrouter.svg?v=6b45c70b" alt="" width="22" height="22" decoding="async">OpenRouter</li>
+            <li><img src="assets/brand/providers/deepseek.png?v=9d9e4901" alt="" width="22" height="22" decoding="async">DeepSeek</li>
+            <li><img src="assets/brand/providers/vercel.svg?v=1c1507a4" alt="" width="20" height="20" decoding="async">Vercel AI Gateway</li>
+            <li><img src="assets/brand/providers/ollama.png?v=d7218971" alt="" width="22" height="22" decoding="async">Ollama</li>
+            <li><img src="assets/brand/providers/lmstudio.png?v=e79ff2ac" alt="" width="22" height="22" decoding="async">LM Studio</li>
+            <li><img src="assets/brand/providers/vllm.svg?v=12a0812e" alt="" width="22" height="22" decoding="async">vLLM</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+
 
 
   <section class="section" id="download" aria-labelledby="download-h">
@@ -210,12 +245,6 @@
       <span class="platforms__label">Runs on</span>
       <span class="platforms__item">
         Windows
-      </span><span class="platforms__item">
-        <img class="mark mark--py" src="assets/brand/python-logo.svg?v=baec8662" alt="" width="17" height="21" decoding="async">
-        Python 3.11 or newer
-      </span><span class="platforms__item">
-        <img class="mark" src="assets/brand/chrome-logo.svg?v=2bb1a2c9" alt="" width="17" height="17" decoding="async">
-        Chrome, over CDP
       </span>      <span class="platforms__note">Only what the dependency list and the client actually use.</span>
     </div>
   </section>
@@ -224,19 +253,19 @@
   <section class="statrow" aria-label="Where the code stands">
     <div class="wrap">
       <div class="statrow__row">
-        <div class="stat"><b>3,793</b><span>tests passing</span></div>
-        <div class="stat"><b>22</b><span>skipped, each named</span></div>
+        <div class="stat"><b>4,650</b><span>tests passing</span></div>
+        <div class="stat"><b>25</b><span>skipped, each named</span></div>
         <div class="stat"><b>MIT</b><span>ours, and the engine&rsquo;s</span></div>
         <div class="stat"><b>Windows</b><span>the client it drives</span></div>
       </div>
       
       <figure class="fig fig--tests" aria-labelledby="fig-tests-cap">
-        <div class="fig__bar" role="img" aria-label="3455 passed, 22 skipped">
-          <span class="fig__seg fig__seg--ours" style="flex:0 0 99.37%"></span>
+        <div class="fig__bar" role="img" aria-label="4650 passed, 25 skipped">
+          <span class="fig__seg fig__seg--ours" style="flex:0 0 99.47%"></span>
           <span class="fig__seg fig__seg--skip" style="flex:1 1 auto"></span>
         </div>
-        <div class="fig__row fig__row--sub"><span class="fig__lab">3,793 passed</span><span class="fig__val">22 skipped</span></div>
-        <figcaption id="fig-tests-cap">pytest on Linux at <code>f724a53</code>: 3,793 tests, 3,793 passed, 22 skipped, 0 failed, 0 errors, with <code>src/vendored</code> absent from the tree, so nothing can import it. Coverage is 80.35% (statement and branch over <code>src/drishti</code>), measured on the same run. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
+        <div class="fig__row fig__row--sub"><span class="fig__lab">4,650 passed</span><span class="fig__val">25 skipped</span></div>
+        <figcaption id="fig-tests-cap">pytest on Linux at <code>6c76536</code>: 4,650 passed, 25 skipped, 0 failed, 0 errors, with <code>src/vendored</code> absent from the tree, so nothing can import it. Coverage is 81.89% (statement and branch over <code>src/drishti</code>), measured on the same run. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
       </figure>
       <p class="statrow__note">The Telugu speech model is not written yet, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
@@ -681,40 +710,6 @@
   </section>
 
   <!-- ============ 07 install ============ -->
-  <!-- ============ the models it can drive ============ -->
-  <section class="providers" aria-labelledby="providers-h">
-    <div class="wrap">
-      <h2 class="providers__label" id="providers-h">Works with the model you pick</h2>
-      <p class="providers__note">Every vendor the resolver serves today, as <code>vendor:model</code>. The last three run on this machine, with no account and no key.</p>
-    </div>
-    <div class="providers__viewport">
-      <div class="providers__track">
-        <ul class="providers__list">
-            <li><img src="assets/brand/providers/openai.svg?v=ed615b8f" alt="" width="22" height="22" decoding="async">OpenAI</li>
-            <li><img src="assets/brand/providers/anthropic.svg?v=2d7c1e11" alt="" width="22" height="22" decoding="async">Anthropic</li>
-            <li><img src="assets/brand/providers/gemini.png?v=5e7cfeca" alt="" width="22" height="22" decoding="async">Gemini</li>
-            <li><img src="assets/brand/providers/openrouter.svg?v=6b45c70b" alt="" width="22" height="22" decoding="async">OpenRouter</li>
-            <li><img src="assets/brand/providers/deepseek.png?v=9d9e4901" alt="" width="22" height="22" decoding="async">DeepSeek</li>
-            <li><img src="assets/brand/providers/vercel.svg?v=1c1507a4" alt="" width="20" height="20" decoding="async">Vercel AI Gateway</li>
-            <li><img src="assets/brand/providers/ollama.png?v=d7218971" alt="" width="22" height="22" decoding="async">Ollama</li>
-            <li><img src="assets/brand/providers/lmstudio.png?v=e79ff2ac" alt="" width="22" height="22" decoding="async">LM Studio</li>
-            <li><img src="assets/brand/providers/vllm.svg?v=12a0812e" alt="" width="22" height="22" decoding="async">vLLM</li>
-        </ul>
-        <ul class="providers__list" aria-hidden="true">
-            <li><img src="assets/brand/providers/openai.svg?v=ed615b8f" alt="" width="22" height="22" decoding="async">OpenAI</li>
-            <li><img src="assets/brand/providers/anthropic.svg?v=2d7c1e11" alt="" width="22" height="22" decoding="async">Anthropic</li>
-            <li><img src="assets/brand/providers/gemini.png?v=5e7cfeca" alt="" width="22" height="22" decoding="async">Gemini</li>
-            <li><img src="assets/brand/providers/openrouter.svg?v=6b45c70b" alt="" width="22" height="22" decoding="async">OpenRouter</li>
-            <li><img src="assets/brand/providers/deepseek.png?v=9d9e4901" alt="" width="22" height="22" decoding="async">DeepSeek</li>
-            <li><img src="assets/brand/providers/vercel.svg?v=1c1507a4" alt="" width="20" height="20" decoding="async">Vercel AI Gateway</li>
-            <li><img src="assets/brand/providers/ollama.png?v=d7218971" alt="" width="22" height="22" decoding="async">Ollama</li>
-            <li><img src="assets/brand/providers/lmstudio.png?v=e79ff2ac" alt="" width="22" height="22" decoding="async">LM Studio</li>
-            <li><img src="assets/brand/providers/vllm.svg?v=12a0812e" alt="" width="22" height="22" decoding="async">vLLM</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
   <section class="section section--install" id="install">
     <div class="wrap">
       <ol class="steps" id="install-steps">
@@ -775,7 +770,7 @@
     <div class="foot__cols">
       <div class="foot__col foot__col--brand">
         <a class="brand" href="#top">
-          <img class="brand__eye brand__eye--foot" src="assets/brand/drishti-tile.png?v=8297054d" alt="" width="26" height="26" decoding="async">
+          <img class="brand__eye brand__eye--foot" src="assets/brand/drishti-eye.png?v=e5462e70" alt="" width="446" height="326" decoding="async">
           <img class="brand__word brand__word--foot" src="assets/lockup-word-dark.svg?v=7d5425ba" alt="Drishti" width="104" height="46">
         </a>
         <p class="foot__tag" lang="te">చూస్తుంది. చేస్తుంది.<span>it sees. it does.</span></p>

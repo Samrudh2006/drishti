@@ -3267,16 +3267,19 @@ span.repo__open {
   .prow--flip .prow__text { order: 0; }
 }
 
-/* ---------- the site mark is the product's eye ----------
-   Not a traced path: assets/mark-eye.png and every favicon are rendered by
-   src/drishti/pill/draw.py (render_mark) at 512, the same function that draws
-   the mark inside the pill. The wordmark files keep the brand's outlined
-   letterforms with the borrowed triangle glyph removed. */
-.brand__eye { display: block; width: 36px; height: 36px; }
+/* ---------- the site mark is his eye, not his tile ----------
+   assets/brand/drishti-eye.png is his tile with the tile taken out: the same
+   pixels of the same drawing, the white ground flood-filled away from the
+   canvas edge (which cannot reach the sclera or the catchlight, because the lid
+   closes around them), cropped to the glyph and given clear space on every
+   side. scripts/make_site_mark.py makes it. Nothing about the eye changes: no
+   colour, no shape, no proportion. The favicons stay the tile's own full-bleed
+   crop, because an icon is a tile. */
+.brand__eye { display: block; width: 40px; height: auto; }
 
-/* 36px, not 26: his tile is the eye on its own white ground, and at 26 the
-   ground is all a person sees on a phone - a pale disc. At 36 the eye reads
-   as the eye it is, which is the size the pill's own header draws it at. */
+/* Width, never a square. The eye is 3:2, so a square box puts it back on a
+   ground of its own and the lid's points sit on the box's edge. 40px of canvas
+   is the 33px eye the old 36px square drew, beside a 20px wordmark. */
 
 .brand__eye--on-dark { display: none; }
 
@@ -3294,7 +3297,7 @@ span.repo__open {
   .brand__word--on-dark { display: block; }
 }
 
-.brand__eye--foot { width: 22px; height: 22px; }
+.brand__eye--foot { width: 26px; height: auto; }
 
 .brand__word--foot { height: 18px; }
 
@@ -5256,13 +5259,20 @@ a.skip {
    trailing padding, so the distance from the last name of the first list to the
    first name of the second is the same as every gap inside a list. Moving the
    track by exactly one list (-50%) therefore lands the copy where the original
-   started, and the loop has no seam to see. */
+   started, and the loop has no seam to see.
+
+   Each list is at least as wide as the window, and the spare width is shared out
+   as space around the names: the two half-gaps at the seam add up to the gap
+   inside a list, so the loop stays seamless, and a copy narrower than the window
+   can no longer put the same vendor on screen twice at once. */
 .providers__list {
   display: flex;
   align-items: center;
+  justify-content: space-around;
   gap: clamp(28px, 3.4vw, 48px);
   margin: 0;
   padding: 0 clamp(28px, 3.4vw, 48px) 0 0;
+  min-width: 100vw;
   list-style: none;
 }
 
@@ -5294,8 +5304,17 @@ a.skip {
     overflow: visible;
     -webkit-mask-image: none;
             mask-image: none;
+    /* the row is not drifting any more, so it starts where the text above it
+       starts instead of running to the edge of the screen */
+    padding-inline: max(var(--gut), calc((100% - var(--wrap)) / 2));
   }
-  .providers__list { flex-wrap: wrap; row-gap: 16px; padding-right: 0; }
+  .providers__list {
+    flex-wrap: wrap;
+    gap: 16px 28px;
+    padding-right: 0;
+    min-width: 0;
+    justify-content: flex-start;
+  }
   .providers__list[aria-hidden="true"] { display: none; }
 }
 
