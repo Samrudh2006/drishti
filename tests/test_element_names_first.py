@@ -113,3 +113,35 @@ def test_without_a_table_the_model_is_not_told_it_has_names() -> None:
     )
     assert "Elements (accessibility" not in message
     assert "Screenshot: 1280x720 px" in message
+
+
+def test_the_adapter_renders_the_name_and_the_centre() -> None:
+    """The line the model reads, from the adapter itself: #N checkbox "Local preview" @1131,102."""
+    from drishti.engine.adapter import OurBrain
+    from drishti.engine.gate import Frame
+
+    brain = OurBrain(provider=None, decider=None, ring=None, executor=None, gate=None, clock=None)
+    brain.elements = {
+        3: {"role": "checkbox", "title": "Local preview", "x": 1100, "y": 88, "w": 62, "h": 28, "enabled": True}
+    }
+    lines = brain._element_lines(Frame(width=1280, height=720, t=0.0), "pixels")
+    assert lines == ['#3 checkbox "Local preview" @1131,102'], lines
+
+
+def test_the_adapter_and_the_table_agree() -> None:
+    """One renderer: the adapter's dict path and the store's lines() say the same thing."""
+    from drishti.elements import ElementTable
+    from drishti.engine.adapter import OurBrain
+    from drishti.engine.gate import Frame
+
+    table = ElementTable(
+        elements={3: {"role": "checkbox", "title": "Local preview", "x": 1100, "y": 88, "w": 62, "h": 28}},
+        width=1280,
+        height=720,
+        table="t",
+        frame_seq=1,
+    )
+    brain = OurBrain(provider=None, decider=None, ring=None, executor=None, gate=None, clock=None)
+    brain.elements = table
+    frame = Frame(width=1280, height=720, t=0.0)
+    assert brain._element_lines(frame, "pixels") == table.lines(space="pixels")

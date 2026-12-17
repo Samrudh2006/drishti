@@ -237,10 +237,20 @@ class Client:
         """
 
         def stop() -> None:
-            print("the client reached its deadline with a command still in flight", flush=True)
-            sys.stdout.flush()
-            sys.stderr.flush()
-            os._exit(self.EXIT_DEADLINE)
+            # A windowed build has no console: sys.stdout and sys.stderr are None, so
+            # flushing them raised AttributeError inside this thread and the exit below
+            # never ran. The packaged client was still alive at 120 s with the watchdog
+            # armed at 40 s because of that one line. The exit is in a finally so
+            # nothing above it can stop it.
+            try:
+                print("the client reached its deadline with a command still in flight", flush=True)
+                for stream in (sys.stdout, sys.stderr):
+                    if stream is not None:
+                        stream.flush()
+            except Exception:
+                pass
+            finally:
+                os._exit(self.EXIT_DEADLINE)
 
         timer = threading.Timer(self.seconds + self.GRACE + self.EXIT_MARGIN, stop)
         timer.daemon = True

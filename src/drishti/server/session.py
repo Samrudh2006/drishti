@@ -281,6 +281,9 @@ class Session:
         self.status = "Listening"
         self.fresh_after: float | None = None
         self.capture: Any = None
+        # How many frames the client has sent. A client that sends frames owns the
+        # picture; the brain only captures when nobody else is providing one.
+        self.client_frames = 0
         self.transcription: asyncio.Task[Any] | None = None
         self.warming: asyncio.Task[Any] | None = None  # the chosen provider getting ready (warm_provider)
         self.display = 0
@@ -566,6 +569,14 @@ class Session:
             ),
             seq=seq,
         )
+        self.client_frames += 1
+        if self.capture is not None:
+            # The client's own picture wins for the rest of the session: two sources
+            # writing the same ring would alternate, and a turn would act on whichever
+            # frame happened to be newest rather than the one the client meant.
+            with suppress(Exception):
+                self.capture.stop()
+            self.capture = None
 
     def guard_tripped(self) -> Any:
         return self.frame_guard is not None and bool(self.frame_guard.tripped)
@@ -1543,6 +1554,29 @@ class Session:
                     await self.warming
             await self.stop(False)
 
+    def should_capture(self, op: str) -> bool:
+        """Whether the brain must capture the screen itself for this call.
+
+        The brain can only photograph the desktop it is running on. That is the right
+        picture when the brain and the client share a machine - his laptop, where the
+        exe connects back to a brain on the same box - and the wrong picture when they
+        do not, because then the brain would see its own empty desktop and act on it.
+
+        The rule, in one place:
+        - a local session (no client attached) captures, as it always did;
+        - a Windows session with a client attached also captures, until that client
+          sends a frame of its own;
+        - the first client frame ends the brain's capture for the session, so a
+          hosted client's frames win and there is never a second silent source.
+        """
+        if op not in ("observe", "run_task", "act", "decide"):
+            return False
+        if self.capture is not None:
+            return False
+        if self.local:
+            return True
+        return bool(self.platform == "windows" and not self.client_frames)
+
     def refresh_elements(self) -> None:
         """Read the window in front and keep its element table for the next turn.
 
@@ -1580,7 +1614,7 @@ class Session:
     async def call(self, op: Any, **args: Any) -> Any:
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
-        if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:
+        if self.should_capture(op):
             from drishti.capture.backends import make_backend
             from drishti.capture.capturer import Capturer
             from drishti.capture.displays import pick_display
@@ -1596,7 +1630,7 @@ class Session:
                 jpeg_quality=self.cfg.jpeg_quality,
                 gate=ChangeGate(self.cfg.change_threshold, self.cfg.heartbeat_s),
             ).start()
-        if self.local and op in ("act", "decide") and not await self.ring.wait_first():
+        if op in ("act", "decide") and not await self.ring.wait_first():
             raise ValueError("no screen frame")
         if self.local and op in ("observe", "run_task", "act", "decide"):
             self.refresh_elements()

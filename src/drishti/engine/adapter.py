@@ -225,14 +225,23 @@ class OurBrain:
     def _element_lines(self, frame: OurFrame, space: str) -> list[str]:
         """The element table as prompt lines: `#2 button "Search" @734,144`.
 
-        The shape is the vendored one, because the prompt teaches the model to
-        read those lines. Geometry is only written when the payload carries it:
-        a line without a centre is still useful, and a made-up centre would put
-        a click somewhere the element is not.
+        One renderer only. When the caller hands over the store's own table, its
+        lines() is the answer: it centres the box and reads the name from the fields
+        the client actually sends. A dict or a list still renders here, to the same
+        shape, because a test or a preview can hand one over - but the format is the
+        table's, not this file's opinion of it.
         """
         table = self._rows()
         if not table:
             return []
+        lines = getattr(table, "lines", None)
+        if callable(lines):
+            try:
+                return [str(line) for line in lines(space=space)]
+            except TypeError:
+                return [str(line) for line in lines()]
+        from drishti.engine.commands import element_name, element_role
+
         items = table.items() if isinstance(table, Mapping) else [(None, item) for item in table]
         out: list[str] = []
         for key, item in items:
@@ -241,21 +250,37 @@ class OurBrain:
             else:
                 payload = {
                     name: getattr(item, name)
-                    for name in ("id", "eid", "role", "name", "value", "x", "y")
+                    for name in ("id", "eid", "role", "title", "label", "placeholder", "help", "value", "x", "y", "w", "h")
                     if getattr(item, name, None) is not None
                 }
+                # A reader's own element carries its box as one object.
+                rect = getattr(item, "rect", None)
+                if rect is not None:
+                    for key in ("x", "y", "w", "h"):
+                        value = getattr(rect, key, None)
+                        if value is not None:
+                            payload.setdefault(key, value)
             number = payload.get("id", payload.get("eid", key if key is not None else 0))
-            role = str(payload.get("role", "") or "element")
-            line = f"#{int(number or 0)} {role}"
-            name = str(payload.get("name", "") or "")
+            # The client sends `title`; an older payload and a test fixture send
+            # `name`. The renderer reads either - but only the renderer: the safety
+            # gate keeps its own name fields, so a button called "Send" is not
+            # suddenly a send for the purposes of a confirmation.
+            name = element_name(payload) or str(payload.get("name", "") or "")
+            line = f"#{int(number or 0)} {element_role(payload)}"
             if name:
                 line += f' "{name}"'
             value = str(payload.get("value", "") or "")
             if value and value != name:
                 line += f' = "{value}"'
+            if payload.get("enabled") is False:
+                line += " (disabled)"
+            # The centre of the box, which is where a click has to land, in the space
+            # the model writes. The top-left corner was half a box out on every line.
             x, y = payload.get("x"), payload.get("y")
+            w, h = payload.get("w"), payload.get("h")
             if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-                cx, cy = int(x), int(y)
+                cx = int(x) + int(w) // 2 if isinstance(w, (int, float)) else int(x)
+                cy = int(y) + int(h) // 2 if isinstance(h, (int, float)) else int(y)
                 if space == "norm1000":
                     cx, cy = round(cx * 1000 / max(1, frame.width)), round(cy * 1000 / max(1, frame.height))
                 line += f" @{cx},{cy}"
