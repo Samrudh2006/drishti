@@ -344,7 +344,7 @@ class Session:
         self.request_pointer: dict[str, float] | None = None  # {x, y} global points sent with the current request
         self.telemetry = None  # also set by the bench for planner runs
         if getattr(cfg, "log_sessions", False):
-            from vendored.telemetry import Telemetry
+            from drishti.telemetry import Telemetry
 
             self.telemetry = Telemetry(cfg.runs_dir, self.clock, session_id=self.id)
 

@@ -175,9 +175,9 @@ def session_fakes(
     FakeBrain.made = []
     FakeBrain.result = result or FakeResult()
     FakeTelemetry.made = []
-    import vendored.telemetry as vendored_telemetry
+    import drishti.telemetry as our_telemetry
 
-    monkeypatch.setattr(vendored_telemetry, "Telemetry", FakeTelemetry)
+    monkeypatch.setattr(our_telemetry, "Telemetry", FakeTelemetry)
     monkeypatch.setattr(server_pkg, "serve", lambda host, port, cfg: asyncio.sleep(0, result=None), raising=False)
     return {"backend": backend, "display": display}
 

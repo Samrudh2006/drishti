@@ -765,7 +765,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from drishti.engine.safety import SafetyGate, terminal_confirm
     from drishti.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
-    from vendored.telemetry import Telemetry
+    from drishti.telemetry import Telemetry
 
     live = bool(args.live)
     clock = SessionClock()
@@ -1116,7 +1116,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_replay(args: argparse.Namespace) -> int:
     from drishti.brain import timing_table
     from drishti.clock import ActionTiming
-    from vendored.telemetry import RunRecordError, iter_run
+    from drishti.telemetry import RunRecordError, iter_run
 
     def emit(text: str, *, file: TextIO = sys.stdout) -> None:
         # Redirected Windows streams may use a code page that can't represent the log.
@@ -1460,6 +1460,10 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
     from drishti.server import serve
 
     cfg = _config_from_args(args)
+    if getattr(args, "no_confirm", False):
+        # Only a check with nobody to ask runs this way, and the check says so in its
+        # own output: the confirmation path is not exercised when it is off.
+        cfg.confirmations = False
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
     print(interpreter_line(), flush=True)
@@ -1573,10 +1577,11 @@ def _machine_checks() -> list[tuple[str, bool, str]]:
     checks: list[tuple[str, bool, str]] = []
     checks.append(("python", sys.version_info >= (3, 11), sys.version.split()[0]))
     try:
-        import vendored  # noqa: F401
+        import drishti.engine  # noqa: F401
+        import drishti.telemetry  # noqa: F401
 
         engine = True
-        detail = "vendored engine imports"
+        detail = "the engine imports"
     except Exception as exc:
         engine = False
         detail = str(exc)
@@ -1615,6 +1620,10 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     from drishti.server import serve
 
     cfg = _config_from_args(args)
+    if getattr(args, "no_confirm", False):
+        # Only a check with nobody to ask runs this way, and the check says so in its
+        # own output: the confirmation path is not exercised when it is off.
+        cfg.confirmations = False
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
     print(interpreter_line(), flush=True)
@@ -2447,6 +2456,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="run the brain the clients talk to")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument(
+        "--no-confirm", action="store_true", help="never ask before acting; only for a check with nobody to ask"
+    )
     for key in ("provider", "decider", "stt", "config", "pointer"):
         serve.add_argument("--" + key)
     serve.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)

@@ -45,7 +45,7 @@ from drishti.redact import error_text
 from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
 from drishti.killswitch import KillSwitch
 from drishti.engine.tasks import TaskStore
-from vendored.telemetry import Telemetry
+from drishti.telemetry import Telemetry
 from drishti.engine.types import Frame
 from drishti.platforms import resolve_platform
 from drishti.brain.prompt import build_context, system_prompt

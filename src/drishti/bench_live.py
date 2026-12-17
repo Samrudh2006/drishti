@@ -369,7 +369,7 @@ class Bench:
     ) -> RunResult:
         import drishti.server.session as session_mod
 
-        from vendored.telemetry import Telemetry, read_run
+        from drishti.telemetry import Telemetry, read_run
 
         r = RunResult(mode, i, client)
         counter: dict[str, int] = {"calls": 0, "images": 0}
