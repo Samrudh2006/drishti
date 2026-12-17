@@ -147,7 +147,10 @@ def test_without_the_hold_a_low_confidence_detection_flips_the_language() -> Non
     router, calls = _router(min_confidence=0.0, switch_confidence=0.0, switch_streak=1)
     routed = router.transcribe(PCM)
     assert routed.language == "hi", routed
-    assert calls == [("swanada", "hi")], calls
+    # Hindi starts on whisper (the tier it shipped with). Whisper's answer comes
+    # back in Latin script, which the chain refuses for Hindi, so the Indic tier
+    # is what the person actually hears - the fallback working, not a reroute.
+    assert calls == [("whisper", "hi"), ("swanada", "hi")], calls
 
 
 def test_a_very_confident_sighting_switches_at_once() -> None:
@@ -163,3 +166,37 @@ def test_a_very_confident_sighting_switches_at_once() -> None:
     switched = router.transcribe(PCM)
     assert switched.language == "en" and switched.tier == "whisper", switched
     assert "switched at" in switched.reason, switched.reason
+
+
+# ---------------------------------------------------------------- the shipped order
+#
+# Measured 18 Dec 2026 on 30 FLEURS Telugu sentences (evals/stt/RESULTS.md):
+# whisper-small WER 0.87-0.96 at RTF 7-8 and answering in Arabic/Devanagari,
+# Swanada Telugu WER 0.102 at RTF 0.08. The order below is what the measurement
+# bought: Telugu goes to the tier that can hear it, and the other two languages
+# keep the tier they shipped with.
+
+
+def test_telugu_takes_the_indic_tier_first() -> None:
+    router = Router({"swanada": lambda pcm, rate, lang: TELUGU,
+                     "whisper": lambda pcm, rate, lang: ENGLISH},
+                    detector=lambda pcm, rate: ("te", 0.92))
+    assert router.order("te") == ("swanada", "whisper")
+    routed = router.transcribe(PCM)
+    assert (routed.language, routed.tier) == ("te", "swanada"), routed
+
+
+@pytest.mark.parametrize("language", ["hi", "en", "fr", ""])
+def test_every_other_language_keeps_whisper_first(language: str) -> None:
+    """Hindi and English are left on the path they shipped with, and a language
+    nobody detected falls to the model that covers 99 of them."""
+    router = Router({}, detector=lambda pcm, rate: ("", 0.0))
+    assert router.order(language) == ("whisper", "swanada")
+
+
+def test_the_chain_is_on_by_default_and_the_opt_out_is_one_value() -> None:
+    from drishti.session_build import chain_enabled
+
+    assert chain_enabled({}) is True
+    assert chain_enabled({"DRISHTI_STT_CHAIN": "1"}) is True
+    assert chain_enabled({"DRISHTI_STT_CHAIN": "0"}) is False

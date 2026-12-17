@@ -1,0 +1,61 @@
+# Speech recognition, measured on real audio
+
+This is the harness behind the sentence in the docs and on the site that says what
+Telugu speech costs and what it gets. Every number in `RESULTS.md` came out of
+`bench.py` on the clips `fetch_fleurs.py` puts on disk, and nothing here is
+estimated.
+
+## What it measures
+
+Word error rate and character error rate of one recogniser on real human speech,
+plus its speed (RTF: seconds of compute per second of audio) and the script its
+output is actually in. The script share is what caught the shipped failure: on
+Telugu, whisper-small did not return slightly wrong Telugu words, it returned
+Arabic and Devanagari ones.
+
+## The audio, and why this audio
+
+`manifest.json` pins 30 Telugu, 10 Hindi and 10 English sentences from the test
+split of `google/fleurs` (CC-BY-4.0, read speech, one sentence per clip, about
+349 s of Telugu). Each clip is pinned by the dataset's own id, its transcript and
+the SHA-256 of its WAV bytes, so a rerun measures the same audio and
+`fetch_fleurs.py` refuses to continue if the dataset changed underneath.
+
+It is read speech, not commands. That is a real limit: the product hears
+"open the settings window", and FLEURS hears a news sentence. It was chosen
+because it is the only open, transcript-paired Telugu corpus found here that
+could be pinned this way, and a number on the wrong register beats no number.
+
+## Running it
+
+```sh
+pip install pyarrow numpy
+python evals/stt/fetch_fleurs.py --out /tmp/fleurs
+cd /tmp/fleurs
+
+# the shipped model, on Telugu, as the session calls it (language forced to te)
+python /path/to/evals/stt/bench.py --engine whisper-small --lang te_in --out /tmp/whisper-te.json
+
+# the Indic tier
+python /path/to/evals/stt/bench.py --engine swanada --lang te_in \
+    --swanada-dir ~/.drishti/models/swanada-te --out /tmp/swanada-te.json
+```
+
+`resume.py` does the same thing with a time budget and appends one JSON line per
+utterance, so a slow model can be measured across several sittings without
+losing what it finished. whisper-small on one CPU core needs 7-8 s of compute per
+second of Telugu audio, which is why that exists.
+
+`bench.py --engine whisper-small-detect` runs whisper with no language hint,
+which is what the session did before anything set the language.
+
+## The rules
+
+- Reports and the audio stay out of Git, as `evals/README.md` says for the rest
+  of this folder. `RESULTS.md` is the short record the docs cite, not a report.
+- A number is only written down if `bench.py` printed it. Nothing is transcribed
+  by hand, and nothing synthetic is scored.
+- One normalisation, in `score.py`: NFKC, lowercase, punctuation to spaces,
+  collapse whitespace. It is applied to the reference and the hypothesis alike.
+- The reference is the dataset's `transcription` field (punctuation-stripped),
+  not `raw_transcription`.

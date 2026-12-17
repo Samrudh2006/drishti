@@ -77,11 +77,17 @@ command = ["C:\\tools\\mytts.exe"]
 ```
 
 Measured with `small`: English exact, Hindi correct in Devanagari, Tenglish
-keeps the English words and the intent, Telugu alone fails. A recogniser for
-Telugu is written (`src/drishti/voice/`, the Swanada tier, its weights fetched on
-first use) but it is off by default, because it has not been measured on real
-Telugu audio yet: `DRISHTI_STT_CHAIN=1` turns it on. Until it has been measured,
-your own model through the `command` backend is still the route to use.
+keeps the English words and the intent, and Telugu alone fails - it answers in
+Arabic and Devanagari script. So Telugu does not go to `small`: the Swanada tier
+(`src/drishti/voice/`, MIT, its weights fetched on first use) takes it, and it is
+on by default. Measured on 30 FLEURS Telugu sentences on one CPU core: word error
+rate 0.102 in Telugu script at RTF 0.08, against 0.87-0.96 at RTF 7-8 for
+whisper-small on the same clips. `evals/stt/` is the harness and `RESULTS.md`
+there has the per-clip table. English and Hindi stay on whisper, which is the
+path they shipped with. `DRISHTI_STT_CHAIN=0` turns the routing off and builds
+one backend, which is what a machine without the extra wants. Romanised Telugu
+has no measurement yet: no open corpus of it with transcripts was found, so
+nothing here claims it.
 
 ## The floating indicator
 

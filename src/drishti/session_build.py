@@ -139,7 +139,7 @@ def real_pieces(
 
     require_ready()
     backend: Any = make_stt_backend()
-    if os.environ.get("DRISHTI_STT_CHAIN") == "1":
+    if chain_enabled():
         backend = _chain_backend(backend, say=say)
     transcriber = StreamingTranscriber(backend, vad=EnergyVad(), language=language)
     return Pieces(
@@ -172,11 +172,25 @@ def _detector(backend: Any) -> Callable[[bytes, int], tuple[str, float]]:
     return detect
 
 
-def _chain_backend(whisper: Any, say: Callable[[str], None] | None = None) -> Any:
-    """The chain: Swanada first for Telugu and Hindi, whisper for English.
+def chain_enabled(environ: dict[str, str] | None = None) -> bool:
+    """Whether the session routes by language. On, unless DRISHTI_STT_CHAIN=0.
 
-    DRISHTI_STT_CHAIN=1 turns it on; the default is the single backend, so a
-    build that has not measured the chain behaves exactly as it did.
+    It sat behind DRISHTI_STT_CHAIN=1 until the Telugu tier had been measured on
+    real Telugu audio, and it has been (evals/stt/RESULTS.md: WER 0.102 for the
+    Swanada Telugu model against 0.87-0.96 for whisper-small on the same clips).
+    Telugu now takes the tier that can hear it without anyone setting a variable.
+    DRISHTI_STT_CHAIN=0 is the opt-out, for a machine that wants one backend and
+    no language routing.
+    """
+    env = os.environ if environ is None else environ
+    return env.get("DRISHTI_STT_CHAIN", "1") != "0"
+
+
+def _chain_backend(whisper: Any, say: Callable[[str], None] | None = None) -> Any:
+    """The chain: Swanada first for Telugu, whisper for English and Hindi.
+
+    On by default (`chain_enabled`); DRISHTI_STT_CHAIN=0 builds the single
+    backend instead.
     """
     from .voice import swanada as indic
     from .voice.chain import ChainBackend, Router

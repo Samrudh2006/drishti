@@ -113,20 +113,27 @@ class Chain:
 
 # ---------------------------------------------------------------- language routing
 #
-# Measured on 17 Dec 2026 (see Drishti-speech-measured.md): the same 6 Telugu
-# clips gave WER 1.02 at RTF 4.5 on whisper-small and 0.236 at RTF 0.03 on
-# Swanada; English is the other way round (0.306 vs ~0.05). So the tier that
-# runs has to follow the language that is being spoken, not a default.
+# Measured on 18 Dec 2026 on real Telugu audio (evals/stt/, google/fleurs test
+# split, 30 clips, 349 s, CPU int8): whisper-small gave WER 0.96 and 0.87 on the
+# two clips that finished in the time box, at RTF 7.3 and 8.1, and answered
+# Telugu speech in Arabic and Devanagari script; the Swanada Telugu model gave
+# WER 0.102 at RTF 0.08 over all 30. English is the other way round. So the tier
+# that runs has to follow the language that is being spoken, not a default.
+#
+# Hindi stays on whisper: that is the path it shipped with, and the Swanada Hindi
+# weights have not been measured here, so nothing moves it on a guess. The
+# default for a language nobody detected is whisper for the same reason - it is
+# the model that covers 99 languages, and the Indic tier is the specialist.
 #
 # Nothing set the language before this: `drishti talk` called run_real() with
 # no language and config.stt_language defaults to "", so every call detected.
 
 TIER_ORDER = {
     "te": ("swanada", "whisper"),
-    "hi": ("swanada", "whisper"),
+    "hi": ("whisper", "swanada"),
     "en": ("whisper", "swanada"),
 }
-DEFAULT_ORDER = ("swanada", "whisper")
+DEFAULT_ORDER = ("whisper", "swanada")
 
 
 @dataclass

@@ -1,0 +1,430 @@
+{
+ "dataset": "google/fleurs",
+ "dataset_url": "https://huggingface.co/datasets/google/fleurs",
+ "dataset_licence": "CC-BY-4.0",
+ "split": "test",
+ "selection": "the first N rows of the split, ordered by the dataset's own `id` column",
+ "source": "https://huggingface.co/datasets/google/fleurs/resolve/refs%2Fconvert%2Fparquet/<lang>/test/0000.parquet",
+ "read_on": "2026-12-17",
+ "note": "files are the dataset's own WAV bytes, unmodified: 16 kHz mono, 32-bit float",
+ "languages": {
+  "te_in": {
+   "name": "Telugu",
+   "used": 30,
+   "items": [
+    {
+     "id": 1666,
+     "file": "audio/te_in-1666.wav",
+     "seconds": 10.08,
+     "transcription": "మీరు మీ స్వంతం ఆలోచనలతో కాకుండా ప్రభుత్వాల సలహా కూడా తీసుకోవాలని అనుకోవచ్చు అయితే వారి సలహా వారి పౌరుల కోసం రూపొందించబడింది",
+     "raw_transcription": "మీరు మీ స్వంతం ఆలోచనలతో కాకుండా ప్రభుత్వాల సలహా కూడా తీసుకోవాలని అనుకోవచ్చు, అయితే వారి సలహా వారి పౌరుల కోసం రూపొందించబడింది.",
+     "wav_sha256": "7012022d111ae03810895fad4b092784056686370f70bf57ab98dc3e2dcb7464"
+    },
+    {
+     "id": 1680,
+     "file": "audio/te_in-1680.wav",
+     "seconds": 13.68,
+     "transcription": "బాగా గుండ్రంగా ఉండే అథ్లెట్ పులి ఎక్కగలదు బాగా లేకపోయినా ఈదడం ఎక్కువ దూరం దూకడం మరియు బలమైన మనిషి యొక్క శక్తితో ఐదు రెట్లు లాగడం",
+     "raw_transcription": "బాగా గుండ్రంగా ఉండే అథ్లెట్, పులి ఎక్కగలదు (బాగా లేకపోయినా), ఈదడం, ఎక్కువ దూరం దూకడం మరియు బలమైన మనిషి యొక్క శక్తితో ఐదు రెట్లు లాగడం.",
+     "wav_sha256": "905f53b72afbb090fbcdd27208d4d1da281381eec074a6459e4936945dedb90b"
+    },
+    {
+     "id": 1689,
+     "file": "audio/te_in-1689.wav",
+     "seconds": 16.32,
+     "transcription": "ఐరోపా సాపేక్షంగా చిన్నదే కాని అనేక స్వతంత్ర దేశాలతో కూడిన ఖండం సాధారణ పరిస్థితుల్లో అనేక దేశాల్లో ప్రయాణించడం అంటే వీసా అప్లికేషన్ లు మరియు పాస్ పోర్ట్ నియంత్రణ ద్వారా అనేకసార్లు వెళ్లాల్సి ఉంటుంది",
+     "raw_transcription": "ఐరోపా సాపేక్షంగా చిన్నదే కాని అనేక స్వతంత్ర దేశాలతో కూడిన ఖండం. సాధారణ పరిస్థితుల్లో, అనేక దేశాల్లో ప్రయాణించడం అంటే, వీసా అప్లికేషన్ లు మరియు పాస్ పోర్ట్ నియంత్రణ ద్వారా అనేకసార్లు వెళ్లాల్సి ఉంటుంది.",
+     "wav_sha256": "47a4a74a101829c9279d42c09befa0bd3756b66b0942bab80f3e78804ca6af2b"
+    },
+    {
+     "id": 1690,
+     "file": "audio/te_in-1690.wav",
+     "seconds": 19.62,
+     "transcription": "మా సంస్థ యొక్క ధృవీకరణను ఉపసంహరించుకోడం కంటే మా క్రీడాకారులు మరియు క్లబ్ల ఆసక్తులు మరియు వారి క్రీడ ముందుకు సాగే విధంగా మా సంస్థలో అర్థవంతమైన మార్పులు చేయడం మంచిదని usoc వారు ఇచ్చిన ప్రకటనతో మేము అంగీకరిస్తున్నాము",
+     "raw_transcription": "మా సంస్థ యొక్క ధృవీకరణను ఉపసంహరించుకోడం కంటే, మా క్రీడాకారులు మరియు క్లబ్‌ల ఆసక్తులు మరియు వారి క్రీడ ముందుకు సాగే విధంగా మా సంస్థలో అర్థవంతమైన మార్పులు చేయడం మంచిదని USOC వారు ఇచ్చిన ప్రకటనతో మేము అంగీకరిస్తున్నాము.",
+     "wav_sha256": "d4bde50b18a919833bf492c9be0f2ae783fbe2bad44983c8de8c7a7d0d6e3369"
+    },
+    {
+     "id": 1696,
+     "file": "audio/te_in-1696.wav",
+     "seconds": 8.58,
+     "transcription": "రెండు సమ్మేళనాలు ఒకదానితో ఒకటి చర్య జరిపి మూత్రపిండాల పనితీరును అడ్డగించే స్ఫటికాలను ఏర్పరుస్తాయని విశ్వవిద్యాలయ పరిశోధకులు తెలిపారు",
+     "raw_transcription": "రెండు సమ్మేళనాలు ఒకదానితో ఒకటి చర్య జరిపి మూత్రపిండాల పనితీరును అడ్డగించే స్ఫటికాలను ఏర్పరుస్తాయని విశ్వవిద్యాలయ పరిశోధకులు తెలిపారు.",
+     "wav_sha256": "e81d907e31151958fef71a68514b03104bec040c87ac3b6d56c7f58f805d6cf2"
+    },
+    {
+     "id": 1702,
+     "file": "audio/te_in-1702.wav",
+     "seconds": 14.46,
+     "transcription": "కేవలం 2 వారాలలో అమెరికన్లు మరియు ఫ్రీ ఫ్రెంచ్ ఫోర్సెస్ దక్షిణ ఫ్రాన్స్కు విముక్తి కల్పించి జర్మనీ వైపు తిరుగు ప్రయాణమయ్యారు",
+     "raw_transcription": "కేవలం 2 వారాలలో అమెరికన్లు మరియు ఫ్రీ ఫ్రెంచ్ ఫోర్సెస్ దక్షిణ ఫ్రాన్స్‌కు విముక్తి కల్పించి  జర్మనీ వైపు తిరుగు ప్రయాణమయ్యారు.",
+     "wav_sha256": "25d9f3bc17d0cfb38ac9f957548e4687a1c595ce514a28ea6adfc3ef5f8ab02f"
+    },
+    {
+     "id": 1709,
+     "file": "audio/te_in-1709.wav",
+     "seconds": 12.72,
+     "transcription": "ఇరాక్ పట్ల కార్యనిర్వాహక వర్గం యొక్క ప్రస్తుత విధానం యొక్క దాదాపు ప్రతి అంశాన్ని ఈ నివేదిక తీవ్రంగా విమర్శిస్తుంది మరియు ఇది తక్షణం దిశను మార్చాలని కోరుకుంది",
+     "raw_transcription": "ఇరాక్ పట్ల కార్యనిర్వాహక వర్గం యొక్క ప్రస్తుత విధానం యొక్క దాదాపు ప్రతి అంశాన్ని ఈ నివేదిక తీవ్రంగా విమర్శిస్తుంది మరియు ఇది తక్షణం దిశను మార్చాలని కోరుకుంది.",
+     "wav_sha256": "fb9cbcb74498223a742859d0e1949faa4b5a929abd47dbd2461b3560a3dfddf2"
+    },
+    {
+     "id": 1710,
+     "file": "audio/te_in-1710.wav",
+     "seconds": 10.44,
+     "transcription": "\"గత వారం అదనంగా 34 వేడెక్కిన సంఘటనల గురించి apple తమకు తెలియజేసినట్లు meti ప్రకటించింది దీనిని కంపెనీ \"నాన్-సీరియస్\" గా చెప్తున్నారు.",
+     "raw_transcription": "\"గత వారం, అదనంగా 34 వేడెక్కిన సంఘటనల గురించి Apple తమకు తెలియజేసినట్లు METI ప్రకటించింది, దీనిని కంపెనీ \"\"నాన్-సీరియస్\"\" గా చెప్తున్నారు.\"",
+     "wav_sha256": "c1ad3436a74b0f93bc373c818a175ad48025025c8df23af0c649190c766505d6"
+    },
+    {
+     "id": 1733,
+     "file": "audio/te_in-1733.wav",
+     "seconds": 17.46,
+     "transcription": "దాని 78 సిఫార్సుల్లో మొదటిది శత్రు దేశాల జోక్యానికి వ్యతిరేకంగా ఇరాక్ సరిహద్దులను సురక్షితంచేయడానికి మరియు దాని పొరుగుదేశాలతో దౌత్య సంబంధాలను తిరిగి నెలకొల్పడానికి ఈ ఏడాది చివరిలో గా ఒక కొత్త దౌత్య పరమైన చొరవ తీసుకోవాలి",
+     "raw_transcription": "దాని 78 సిఫార్సుల్లో మొదటిది, శత్రు దేశాల జోక్యానికి వ్యతిరేకంగా ఇరాక్ సరిహద్దులను సురక్షితంచేయడానికి మరియు దాని పొరుగుదేశాలతో దౌత్య సంబంధాలను తిరిగి నెలకొల్పడానికి ఈ ఏడాది చివరిలో గా ఒక కొత్త దౌత్య పరమైన చొరవ తీసుకోవాలి.",
+     "wav_sha256": "3730aec4a3d761de4f64274437e755df8a2f4dc0802b5cb0a4b0a2d67b4b84cc"
+    },
+    {
+     "id": 1748,
+     "file": "audio/te_in-1748.wav",
+     "seconds": 8.4,
+     "transcription": "అగ్నిమాపక సిబ్బంది చివరికి రాత్రి 11:35 గంటల సమయంలో మంటలను అదుపు చేశారు",
+     "raw_transcription": "అగ్నిమాపక సిబ్బంది చివరికి రాత్రి 11:35 గంటల సమయంలో మంటలను అదుపు చేశారు.",
+     "wav_sha256": "fd7ead920c1d68ff8be042391a0930c323439217157e0792b72dd626a01976db"
+    },
+    {
+     "id": 1752,
+     "file": "audio/te_in-1752.wav",
+     "seconds": 11.22,
+     "transcription": "ఫలితంగా 2 చేప జాతులు అంతరించిపోయాయి మరో 2 చేప జాతులు హంప్బ్యాక్ చబ్తో సహా అంతరించిపోతున్నాయి",
+     "raw_transcription": "ఫలితంగా, 2 చేప జాతులు అంతరించిపోయాయి, మరో 2 చేప జాతులు హంప్‌బ్యాక్ చబ్‌తో సహా అంతరించిపోతున్నాయి.",
+     "wav_sha256": "5b0ed7acf14ae851d4b3ae4e728de4177b5d11cad0572a18adba94ecb8431040"
+    },
+    {
+     "id": 1756,
+     "file": "audio/te_in-1756.wav",
+     "seconds": 12.0,
+     "transcription": "ఆదివారం అర్ధరాత్రి అమెరికా అధ్యక్షుడు డొనాల్డ్ ట్రంప్ పత్రికా కార్యదర్శి ద్వారా విడుదల చేసిన ఒక ప్రకటనలో అమెరికా దళాలు సిరియా నుంచి వైదొలుగుతున్నట్లు ప్రకటించారు",
+     "raw_transcription": "ఆదివారం అర్ధరాత్రి అమెరికా అధ్యక్షుడు డొనాల్డ్ ట్రంప్ పత్రికా కార్యదర్శి ద్వారా విడుదల చేసిన ఒక ప్రకటనలో అమెరికా దళాలు సిరియా నుంచి వైదొలుగుతున్నట్లు ప్రకటించారు.",
+     "wav_sha256": "a402b20a7d434750e5c840c419889e9609a689dfa18cec3d1449b77c9e62d6a8"
+    },
+    {
+     "id": 1757,
+     "file": "audio/te_in-1757.wav",
+     "seconds": 11.4,
+     "transcription": "క్రిముల-రేఖకణాలలో ఉత్పరివర్తనాలు మాత్రమే పిల్లలకు చేరగలవు ఇతర చోట్ల ఉత్పరివర్తనాలు కణ-మరణం లేదా క్యాన్సర్ కు కారణం కావచ్చు",
+     "raw_transcription": "క్రిముల-రేఖకణాలలో ఉత్పరివర్తనాలు మాత్రమే పిల్లలకు చేరగలవు, ఇతర చోట్ల ఉత్పరివర్తనాలు కణ-మరణం లేదా క్యాన్సర్ కు కారణం కావచ్చు.",
+     "wav_sha256": "7a9ba66b90c7e40fb76681c28196828ed1f066944382197b903b29b5e3552eeb"
+    },
+    {
+     "id": 1770,
+     "file": "audio/te_in-1770.wav",
+     "seconds": 6.36,
+     "transcription": "ఇది తెలివైనదిగా అనిపిస్తుంది ఎందుకంటే భూమి కదులుతున్నట్లుగా అనిపించదు కదా",
+     "raw_transcription": "ఇది తెలివైనదిగా అనిపిస్తుంది, ఎందుకంటే భూమి కదులుతున్నట్లుగా అనిపించదు, కదా?",
+     "wav_sha256": "a27d6d225446558f0927095d4997f5b1c6482813147f7bdc99054c709650a0cc"
+    },
+    {
+     "id": 1774,
+     "file": "audio/te_in-1774.wav",
+     "seconds": 13.44,
+     "transcription": "చుట్టుపక్కల ద్వీపాలలో క్రెడిట్ కార్డులను అంగీకరించరు అయినప్పటికీ బ్రిటిష్ మరియు యునైటెడ్ స్టేట్స్ కరెన్సీని వారు స్వీకరించే అవకాశం ఉంది అక్కడి యజమానులను ఎటువంటి చెల్లింపు పద్ధతి ఉపయోగిస్తున్నారో అడిగి ముందుగానే తెలుసుకోండి",
+     "raw_transcription": "చుట్టుపక్కల ద్వీపాలలో క్రెడిట్ కార్డులను అంగీకరించరు, అయినప్పటికీ బ్రిటిష్ మరియు యునైటెడ్ స్టేట్స్ కరెన్సీని వారు స్వీకరించే అవకాశం ఉంది; అక్కడి యజమానులను ఎటువంటి చెల్లింపు పద్ధతి ఉపయోగిస్తున్నారో అడిగి ముందుగానే  తెలుసుకోండి.",
+     "wav_sha256": "06751e37d978dbcb168123ece016518bab4cc52eb0e3accfabd67fbd19ed1943"
+    },
+    {
+     "id": 1783,
+     "file": "audio/te_in-1783.wav",
+     "seconds": 10.2,
+     "transcription": "ప్రాంతీయ మరియు కాలానుగుణ తీవ్రమైన వాతావరణ దృగ్విషయాలలో మంచు తుఫానులు మరియు దుమ్ము తుఫానులు ఉన్నాయి",
+     "raw_transcription": "ప్రాంతీయ మరియు కాలానుగుణ తీవ్రమైన వాతావరణ దృగ్విషయాలలో మంచు తుఫానులు మరియు దుమ్ము తుఫానులు ఉన్నాయి.",
+     "wav_sha256": "eea9b7eda04457ee84c7335b96d0a1a88c778e248d8b0b1e99f8b792da74f05b"
+    },
+    {
+     "id": 1784,
+     "file": "audio/te_in-1784.wav",
+     "seconds": 19.44,
+     "transcription": "గ్రీన్ ల్యాండ్ తక్కువ జనాభాతో ఉండేది నోర్స్ సగాస్ లో రిక్ ది రెడ్ హత్య చేసిననందు వల్ల ఐస్లాండ్ నుండి బహిష్కరించబడినట్లు చెబుతారు ఇంక తరువాత పశ్చిమంగా ప్రయాణిస్తున్నప్పుడు గ్రీన్ లాండ్ ను కనుగొని దానికి గ్రీన్ ల్యాండ్ అని పేరు పెట్టాడు",
+     "raw_transcription": "గ్రీన్ ల్యాండ్ తక్కువ జనాభాతో ఉండేది. నోర్స్ సగాస్ లో  రిక్ ది రెడ్ హత్య చేసిననందు వల్ల ఐస్లాండ్ నుండి బహిష్కరించబడినట్లు చెబుతారు, ఇంక తరువాత  పశ్చిమంగా ప్రయాణిస్తున్నప్పుడు, గ్రీన్ లాండ్ ను కనుగొని దానికి గ్రీన్ ల్యాండ్ అని పేరు పెట్టాడు.",
+     "wav_sha256": "18b31c47eb223e333f726799cfb821836d5ff3762fdb9688b1d3f4c6f82c1da6"
+    },
+    {
+     "id": 1786,
+     "file": "audio/te_in-1786.wav",
+     "seconds": 12.18,
+     "transcription": "పరారుణ స్పెక్ట్రోస్కోపీ ftir తో సరిపోల్చినప్పుడు ప్రభావిత పెంపుడు జంతువుల మూత్రంలో కనిపించే ఈ స్ఫటికాల మిశ్రమాలు సరిపోలాయి",
+     "raw_transcription": "పరారుణ స్పెక్ట్రోస్కోపీ (FTIR) తో సరిపోల్చినప్పుడు ప్రభావిత పెంపుడు జంతువుల మూత్రంలో కనిపించే ఈ స్ఫటికాల మిశ్రమాలు సరిపోలాయి.",
+     "wav_sha256": "37807e85df68a7c5b0085e128c76446bf3c0366b67c12c185a2ce755bed6dcfc"
+    },
+    {
+     "id": 1790,
+     "file": "audio/te_in-1790.wav",
+     "seconds": 15.66,
+     "transcription": "\"అతని పని అటువంటి గుర్తింపు పొందిన నాణ్యత మరియు వివరాలతో కూడినది అతను ఫిలాటెలిస్టులలో చాలా తక్కువ \"కుటుంబసభ్యుని లాంటి\" వాళ్ళల్లో ఒకడు. అతని పనులను సేకరించడంలో మాత్రమే కొందరు ప్రత్యేకత కలిగి ఉన్నారు.",
+     "raw_transcription": "\"అతని పని అటువంటి గుర్తింపు పొందిన నాణ్యత మరియు వివరాలతో కూడినది, అతను ఫిలాటెలిస్టులలో చాలా తక్కువ \"\"కుటుంబసభ్యుని లాంటి\"\" వాళ్ళల్లో ఒకడు. అతని పనులను సేకరించడంలో మాత్రమే కొందరు ప్రత్యేకత కలిగి ఉన్నారు.\"",
+     "wav_sha256": "623540daeaf9d41d9ac61cd85478272841e683b624f1fb8abe7ffaceda30e04c"
+    },
+    {
+     "id": 1799,
+     "file": "audio/te_in-1799.wav",
+     "seconds": 8.4,
+     "transcription": "బుధవారం జరిగిన ఈవెంట్కు ముందు carpanedo ఛాంపియన్షిప్లో రెండు వ్యక్తిగత రేసులలో పాల్గొన్నారు",
+     "raw_transcription": "బుధవారం జరిగిన ఈవెంట్‌కు ముందు, Carpanedo ఛాంపియన్‌షిప్‌లో రెండు వ్యక్తిగత రేసులలో పాల్గొన్నారు.",
+     "wav_sha256": "5d861132abff2743c0e16c1622e263ce383bcbfda41827e73649daeb5311dab2"
+    },
+    {
+     "id": 1807,
+     "file": "audio/te_in-1807.wav",
+     "seconds": 9.6,
+     "transcription": "ఇటాలియన్ భాష కూడా రాష్ట్రంలో పనిచేసే వారిలో ఎక్కువ మంది ఉపయోగించే రోజువారీ భాష అయితే లాటిన్ ను తరచుగా మతపరమైన సంబరాల్లో ఉపయోగిస్తారు",
+     "raw_transcription": "ఇటాలియన్ భాష కూడా రాష్ట్రంలో పనిచేసే వారిలో ఎక్కువ మంది ఉపయోగించే రోజువారీ భాష, అయితే లాటిన్ ను తరచుగా మతపరమైన సంబరాల్లో ఉపయోగిస్తారు.",
+     "wav_sha256": "f48ec7835d7a289541885abfee730d3836fdabe50d8066880bdc786a11481492"
+    },
+    {
+     "id": 1809,
+     "file": "audio/te_in-1809.wav",
+     "seconds": 12.12,
+     "transcription": "పట్టాలను నిలబెట్టడానికి క్రాస్ టీలు చాలా ముందుగానే ప్రవేశపెట్టబడ్డాయి అయితే పైభాగంలో ఇనుప ఖనిజం ఉంటే ట్రాక్ లు మరింత సమర్థవంతంగా ఉంటాయని క్రమంగా గ్రహించారు",
+     "raw_transcription": "పట్టాలను నిలబెట్టడానికి క్రాస్ టీలు చాలా ముందుగానే ప్రవేశపెట్టబడ్డాయి. అయితే, పైభాగంలో ఇనుప ఖనిజం ఉంటే ట్రాక్ లు మరింత సమర్థవంతంగా ఉంటాయని క్రమంగా గ్రహించారు.",
+     "wav_sha256": "34858cf86adccf4a885c144cb157b0d698abbf6bf1ba39e1027e8a78ff3f80d5"
+    },
+    {
+     "id": 1816,
+     "file": "audio/te_in-1816.wav",
+     "seconds": 7.86,
+     "transcription": "వివాహమై ఇద్దరు పెద్ద పిల్లలున్న దువల్ ఈ కథకు సంబంధించిన మిల్లర్పై పెద్ద ముద్ర వేయలేదు",
+     "raw_transcription": "వివాహమై ఇద్దరు పెద్ద పిల్లలున్న దువల్, ఈ కథకు సంబంధించిన మిల్లర్‌పై పెద్ద ముద్ర వేయలేదు.",
+     "wav_sha256": "e18d1ccafd217fa1da81855700addbbaeeb2f1e3fc7811f9937b3186dca8513b"
+    },
+    {
+     "id": 1845,
+     "file": "audio/te_in-1845.wav",
+     "seconds": 10.08,
+     "transcription": "జనాల గుంపు చుట్టూ చేరి అరుస్తూ మరియు రాజు మరియు రాణిని బెదిరిస్తుండగా వాళ్ళు ఒక గుర్రపు బండిలో పారిస్కు తిరిగి ప్రయాణమయ్యారు",
+     "raw_transcription": "జనాల గుంపు చుట్టూ చేరి అరుస్తూ మరియు రాజు మరియు రాణిని బెదిరిస్తుండగా, వాళ్ళు ఒక గుర్రపు బండిలో పారిస్‌కు తిరిగి ప్రయాణమయ్యారు.",
+     "wav_sha256": "2399a6a8ae3a33a93926a75e4e893bb13f80e45d25d40729dd2c46365043153c"
+    },
+    {
+     "id": 1850,
+     "file": "audio/te_in-1850.wav",
+     "seconds": 12.18,
+     "transcription": "ఇది బేస్ స్టేషన్ లో డ్యూయల్ రేడియోలు ఉంటే 802.11a 802.11b మరియు 802.11gతో అనుకూలంగా వెనుకకు అనుమతిస్తుంది",
+     "raw_transcription": "ఇది బేస్ స్టేషన్ లో డ్యూయల్ రేడియోలు ఉంటే, 802.11a, 802.11b మరియు 802.11gతో అనుకూలంగా వెనుకకు అనుమతిస్తుంది.",
+     "wav_sha256": "5d5095e47f6a2ac549b8e20374b120650a1f43b66fb441a13e537606139ecf6d"
+    },
+    {
+     "id": 1867,
+     "file": "audio/te_in-1867.wav",
+     "seconds": 11.88,
+     "transcription": "మనుషులు పీల్చే ఆక్సిజన్ను మొక్కలు తయారు చేస్తాయి మరియు మనషులు వదిలే కార్బన్-డయాక్సైడ్ను మొక్కలు తీసుకుంటాయి అంటే ఊపిరి బయటికి వదలడం",
+     "raw_transcription": "మనుషులు పీల్చే ఆక్సిజన్‌ను మొక్కలు తయారు చేస్తాయి, మరియు మనషులు వదిలే కార్బన్-డయాక్సైడ్‌ను మొక్కలు తీసుకుంటాయి (అంటే, ఊపిరి బయటికి వదలడం).",
+     "wav_sha256": "8cc1e6561511ec5eab2ffc788f460f90c8156a73f2ffec92a9079f1be00f9759"
+    },
+    {
+     "id": 1870,
+     "file": "audio/te_in-1870.wav",
+     "seconds": 5.94,
+     "transcription": "ఈ దృశ్యాలు పిరమిడ్లపై ప్రదర్శించబడతాయి మరియు వేరే పిరమిడ్లను వెలిగించబడ్డాయి",
+     "raw_transcription": "ఈ దృశ్యాలు పిరమిడ్లపై ప్రదర్శించబడతాయి మరియు వేరే పిరమిడ్లను వెలిగించబడ్డాయి.",
+     "wav_sha256": "344c01a277d2ee12b2fbf73cfc5c4ebab6c80226de3924af9abe9ad1a518a7e6"
+    },
+    {
+     "id": 1871,
+     "file": "audio/te_in-1871.wav",
+     "seconds": 7.38,
+     "transcription": "మధ్యప్రాచ్యం యొక్క వెచ్చని వాతావరణంలో ఇల్లు అంత ముఖ్యమైనది కాదు",
+     "raw_transcription": "మధ్యప్రాచ్యం యొక్క వెచ్చని వాతావరణంలో, ఇల్లు అంత ముఖ్యమైనది కాదు.",
+     "wav_sha256": "4f1cec94805c46937cb7429328032202796dbe658b306dd64339a9b075067a3e"
+    },
+    {
+     "id": 1874,
+     "file": "audio/te_in-1874.wav",
+     "seconds": 14.58,
+     "transcription": "కొంతమంది అతను చెప్పేది సరైనదని అనుకున్నారు కాని చాలా మంది ప్రజలు దీనికి విరుద్ధంగా సౌర వ్యవస్థ సూర్యుడితో సహా భూమి చుట్టూ తిరుగుతాయి మరియు ఇతర నక్షత్రాలు కూడా అని విశ్వసించారు",
+     "raw_transcription": "కొంతమంది అతను చెప్పేది సరైనదని అనుకున్నారు కాని చాలా మంది ప్రజలు దీనికి విరుద్ధంగా సౌర వ్యవస్థ సూర్యుడితో సహా భూమి చుట్టూ తిరుగుతాయి (మరియు ఇతర నక్షత్రాలు కూడా) అని విశ్వసించారు.",
+     "wav_sha256": "a7c43bcb13b71196081cf7bc8607b3005f31981bdd49f5c59dd05ef4eefe4374"
+    },
+    {
+     "id": 1880,
+     "file": "audio/te_in-1880.wav",
+     "seconds": 5.4,
+     "transcription": "ఆ విధంగా పెన్సిల్ బయటకు వచ్చినప్పుడు చాలా మందికి మంచి స్నేహితుడు",
+     "raw_transcription": "ఆ విధంగా, పెన్సిల్ బయటకు వచ్చినప్పుడు చాలా మందికి మంచి స్నేహితుడు.",
+     "wav_sha256": "147140e829c0b009a1133bae6eccbfa066df8001e51b8b2eb254079dbd63502a"
+    }
+   ]
+  },
+  "hi_in": {
+   "name": "Hindi",
+   "used": 10,
+   "items": [
+    {
+     "id": 1666,
+     "file": "audio/hi_in-1666.wav",
+     "seconds": 10.62,
+     "transcription": "अपनी सरकार के अलावा आप अन्य देशों की सरकारों की सलाह ले सकते हैं हालांकि उनकी सलाह उनके नागरिकों को ध्यान में रखकर दी जाती हैं",
+     "raw_transcription": "अपनी सरकार के अलावा आप अन्य देशों की सरकारों की सलाह ले सकते हैं. हालाँकि, उनकी सलाह उनके नागरिकों को ध्यान में रखकर दी जाती हैं.",
+     "wav_sha256": "b853e4f4cc9e2c0e312a8ae0ce59bc3637319866de1a674045e0de3f5d240693"
+    },
+    {
+     "id": 1669,
+     "file": "audio/hi_in-1669.wav",
+     "seconds": 8.7,
+     "transcription": "पुलिस अधीक्षक चंद्र शेखर सोलंकी ने कहा कि आरोपी ढके हुए चेहरे के साथ अदालत में पेश हुए थे",
+     "raw_transcription": "पुलिस अधीक्षक चंद्र शेखर सोलंकी ने कहा कि आरोपी ढके हुए चेहरे के साथ अदालत में पेश हुए थे.",
+     "wav_sha256": "54e951f5f64287b307737192a272941a4f32b7680b538b8435c28a7b3b32dd5a"
+    },
+    {
+     "id": 1680,
+     "file": "audio/hi_in-1680.wav",
+     "seconds": 20.88,
+     "transcription": "एक पूरी तरह से विकसित एथलीट की तरह बाघ चढ़ाई कर सकता है हालाँकि अच्छी तरह से नहीं तैर सकता है बड़ी दूरी तक छलांग लगा सकता है और एक शक्तिशाली मनुष्य के पाँच गुना बल के साथ खींच सकता है",
+     "raw_transcription": "एक पूरी तरह से विकसित एथलीट की तरह, बाघ चढ़ाई कर सकता है (हालाँकि अच्छी तरह से नहीं), तैर सकता है, बड़ी दूरी तक छलांग लगा सकता है और एक शक्तिशाली मनुष्य के पाँच गुना बल के साथ खींच सकता है.",
+     "wav_sha256": "91fde66e0b3927f14346817d2266bc6b6be6b55b21c62dfa83d6b0dcf94cee1b"
+    },
+    {
+     "id": 1681,
+     "file": "audio/hi_in-1681.wav",
+     "seconds": 17.94,
+     "transcription": "हालांकि यह अकेला नहीं है प्रयोग करना और प्रयोग एक ऐसा परीक्षण होता है जिसका इस्तेमाल करके एक या इससे ज़्यादा संभावित परिकल्पनाओं को ख़त्म करने सवाल करने और अवलोकन करने से भी वैज्ञानिक शोध को मार्गदर्शन मिलता है",
+     "raw_transcription": "हालाँकि यह अकेला नहीं है, प्रयोग करना, और प्रयोग एक ऐसा परीक्षण होता है जिसका इस्तेमाल करके एक या इससे ज़्यादा संभावित परिकल्पनाओं को ख़त्म करने, सवाल करने, और अवलोकन करने से भी वैज्ञानिक शोध को मार्गदर्शन मिलता है.",
+     "wav_sha256": "5de84213b2c2bc2c1f0224ebf82d2d5c3baafd87550ab37a76ddf9243e19b157"
+    },
+    {
+     "id": 1683,
+     "file": "audio/hi_in-1683.wav",
+     "seconds": 14.94,
+     "transcription": "यहूदी और गैर-यहूदी की तरह अभी भी ऐसे कई पुरुष और महिलाएं जीवित हैं जो उस समय बचने में सफल रहे और कई जिनके प्रियजनों को मार दिया गया या उनके मरने तक उनसे काम करवाया गया",
+     "raw_transcription": "यहूदी और गैर-यहूदी की तरह, अभी भी ऐसे कई पुरुष और महिलाएं जीवित हैं जो उस समय बचने में सफल रहे और कई जिनके प्रियजनों को मार दिया गया या उनके मरने तक उनसे काम करवाया गया.",
+     "wav_sha256": "134f767fe059054225baba1b321694f8f115ad0db68b8eab3f39376bbaeae3b7"
+    },
+    {
+     "id": 1702,
+     "file": "audio/hi_in-1702.wav",
+     "seconds": 12.9,
+     "transcription": "केवल दो हफ़्तों में अमेरिकियों और फ़्री फ़्रेंच बलों ने दक्षिणी फ़्रांस को मुक्त कर दिया था और जर्मनी की ओर बढ़ रहे थे",
+     "raw_transcription": "केवल दो हफ़्तों में अमेरिकियों और फ़्री फ़्रेंच बलों ने दक्षिणी फ़्रांस को मुक्त कर दिया था और जर्मनी की ओर बढ़ रहे थे.",
+     "wav_sha256": "9571e8c20aeceb3aac93b74f5d8baad5ee80ee8ef338081ab0976451f92eb8a1"
+    },
+    {
+     "id": 1702,
+     "file": "audio/hi_in-1702.wav",
+     "seconds": 9.72,
+     "transcription": "केवल दो हफ़्तों में अमेरिकियों और फ़्री फ़्रेंच बलों ने दक्षिणी फ़्रांस को मुक्त कर दिया था और जर्मनी की ओर बढ़ रहे थे",
+     "raw_transcription": "केवल दो हफ़्तों में अमेरिकियों और फ़्री फ़्रेंच बलों ने दक्षिणी फ़्रांस को मुक्त कर दिया था और जर्मनी की ओर बढ़ रहे थे.",
+     "wav_sha256": "932fde0f0e64a75a1112d1375b38cf077ab4aabd8b6268c9cdcc0521a2999424"
+    },
+    {
+     "id": 1706,
+     "file": "audio/hi_in-1706.wav",
+     "seconds": 14.64,
+     "transcription": "ज़्यादा परंपरागत चर्चों में ईस्टर सप्ताहांत में शनिवार रात को ईस्टर विजिल का आयोजन किया जाता है जिसमें लोग क्रिस के पुनर्जन्म का उत्सव मनाने के लिए आधी रात के समय उत्सव मनाना शुरू करते हैं",
+     "raw_transcription": "ज़्यादा परंपरागत चर्चों में ईस्टर सप्ताहांत में शनिवार रात को ईस्टर विजिल का आयोजन किया जाता है, जिसमें लोग क्रिस के पुनर्जन्म का उत्सव मनाने के लिए आधी रात के समय उत्सव मनाना शुरू करते हैं.",
+     "wav_sha256": "305a040a750e4628bad077b6f573acbed0152449abce621bd0516c8bdebcda6c"
+    },
+    {
+     "id": 1718,
+     "file": "audio/hi_in-1718.wav",
+     "seconds": 15.0,
+     "transcription": "ऐसी कोई वैश्विक परिभाषा नहीं है जिसके लिए निर्मित सामान एंटीक होते हैं कुछ कर एजेंसियां 100 साल से पुराने सामान को एंटीक के तौर पर परिभाषित करती हैं",
+     "raw_transcription": "ऐसी कोई वैश्विक परिभाषा नहीं है जिसके लिए निर्मित सामान एंटीक होते हैं. कुछ कर एजेंसियाँ 100 साल से पुराने सामान को एंटीक के तौर पर परिभाषित करती हैं.",
+     "wav_sha256": "6c1e02d23469dcb2717843a2f4db5f363841a4967376fb587a902fea992c8868"
+    },
+    {
+     "id": 1719,
+     "file": "audio/hi_in-1719.wav",
+     "seconds": 10.5,
+     "transcription": "गंभीर मौसम किसी भी खतरनाक मौसमी घटना के लिए वर्गीय शब्द है जिसमें नुकसान गंभीर सामाजिक व्यवधान या मानव जीवन की हानि की संभावना है",
+     "raw_transcription": "गंभीर मौसम किसी भी खतरनाक मौसमी घटना के लिए वर्गीय शब्द है जिसमें नुकसान, गंभीर सामाजिक व्यवधान, या मानव जीवन की हानि की संभावना है।",
+     "wav_sha256": "18ec8f16df79b6c21c9607516bd8d34b42389cb6b0315ec8963ad551fdcd5d92"
+    }
+   ]
+  },
+  "en_us": {
+   "name": "English",
+   "used": 10,
+   "items": [
+    {
+     "id": 1662,
+     "file": "audio/en_us-1662.wav",
+     "seconds": 8.38,
+     "transcription": "alloys are basically a mixture of two or more metals don't forget that there are many elements on the periodic table",
+     "raw_transcription": "Alloys are basically a mixture of two or more metals. Don't forget that there are many elements on the periodic table.",
+     "wav_sha256": "0f92f2bed63210286148e6947faf7ca90bb635ec7525bcb7f48bdedfe79b425d"
+    },
+    {
+     "id": 1674,
+     "file": "audio/en_us-1674.wav",
+     "seconds": 5.64,
+     "transcription": "in some areas boiling water for a minute is enough in others several minutes are needed",
+     "raw_transcription": "In some areas boiling water for a minute is enough, in others several minutes are needed.",
+     "wav_sha256": "ed78d88661c8f76d7b8951665a3c2e9adea23828fe3e70fd9df95465cb8f8ede"
+    },
+    {
+     "id": 1675,
+     "file": "audio/en_us-1675.wav",
+     "seconds": 8.76,
+     "transcription": "all nouns alongside the word sie for you always begin with a capital letter even in the middle of a sentence",
+     "raw_transcription": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+     "wav_sha256": "7603cae3294309ef70d234180cefccc3b13865ee525262228a636069b9b62841"
+    },
+    {
+     "id": 1680,
+     "file": "audio/en_us-1680.wav",
+     "seconds": 10.2,
+     "transcription": "a well rounded athlete the tiger can climb though not well swim leap great distances and pull with five times the force of a strong human",
+     "raw_transcription": "A well rounded athlete, the tiger can climb (though not well), swim, leap great distances and pull with five times the force of a strong human.",
+     "wav_sha256": "7df2a964d8ce3931be897abeac59dd02669c709163fe23e928d917d31cf27601"
+    },
+    {
+     "id": 1685,
+     "file": "audio/en_us-1685.wav",
+     "seconds": 13.92,
+     "transcription": "for example the most common still image photography format in the world is 35mm which was the dominant film size at the close of the analog film era",
+     "raw_transcription": "For example, the most common still image photography format in the world is 35mm, which was the dominant film size at the close of the analog film era.",
+     "wav_sha256": "b32ac05d6df3e023930ff5687e27634e5ca78a44474437e634a794158654a4de"
+    },
+    {
+     "id": 1705,
+     "file": "audio/en_us-1705.wav",
+     "seconds": 10.12,
+     "transcription": "on 15 august 1940 the allies invaded southern france the invasion was called operation dragoon",
+     "raw_transcription": "On 15 August 1940, the Allies invaded southern France, the invasion was called \"Operation Dragoon\".",
+     "wav_sha256": "3b008cd258b15a8c0ed5bdcaf26b3139b3fcfc8709509f0b2a279dc1bede4f7e"
+    },
+    {
+     "id": 1711,
+     "file": "audio/en_us-1711.wav",
+     "seconds": 15.56,
+     "transcription": "these theories look at what it is about certain people that make them want the things that they do and what things in their environment will make them do or not do certain things",
+     "raw_transcription": "These theories look at what it is about certain people that make them want the things that they do and what things in their environment will make them do or not do certain things.",
+     "wav_sha256": "8c5d2b4634bab071370c4d03aca8134cdc25dc256f7409fe872dc82803d3b4c7"
+    },
+    {
+     "id": 1717,
+     "file": "audio/en_us-1717.wav",
+     "seconds": 10.92,
+     "transcription": "due to the underwater topology the return flow is concentrated at a few deeper sections and a fast current to deep water may form there",
+     "raw_transcription": "Due to the underwater topology the return flow is concentrated at a few deeper sections, and a fast current to deep water may form there.",
+     "wav_sha256": "50a77dbf37a15f5529162b650c7c5f76486d9215cebb026a6be9f95aa9e65a01"
+    },
+    {
+     "id": 1728,
+     "file": "audio/en_us-1728.wav",
+     "seconds": 5.76,
+     "transcription": "the cabbage juice changes color depending on how acidic or basic alkaline the chemical is",
+     "raw_transcription": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+     "wav_sha256": "b174be7730f0aab6a26762130b66f2125392b50550645727bd057d8479fb6219"
+    },
+    {
+     "id": 1729,
+     "file": "audio/en_us-1729.wav",
+     "seconds": 11.28,
+     "transcription": "for example each year students from bennet school in north carolina design a website about their trip to the state capital each year the website gets remodeled but old versions are kept online to serve as a scrapbook",
+     "raw_transcription": "For example, each year students from Bennet School in North Carolina design a website about their trip to the State Capital, each year the website gets remodeled, but old versions are kept online to serve as a scrapbook.",
+     "wav_sha256": "76e349546fc73bf40326c0ac33d62b87ffe7b5455afd825f431494e2f7690a8c"
+    }
+   ]
+  }
+ }
+}

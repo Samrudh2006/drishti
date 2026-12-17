@@ -371,3 +371,14 @@ unreachable and are kept as they are rather than deleted inside a rewrite - the
 click-count bound, the dispatcher's final "return None", and the circle radius
 conversion in grid_to_frame, which a circle never reaches because a drawing verb
 is converted by draw.to_frame first.
+
+Speech model, fetched not bundled: swanada
+  Source:  https://huggingface.co/gnumanth/swanada
+  Revision: 849466cdcac47dcd68c244f3143deb5f257c618b (pinned in src/drishti/voice/swanada.py
+  with a SHA-256 per file)
+  Licence: MIT (the model card states it; the runtime is the `swanada` package on
+  PyPI, same licence)
+  What we use: the Telugu and Hindi Conformer-CTC INT8 weights, one file per
+  language, 185,992,342 bytes each, downloaded on first use and hash-checked
+  before they are renamed into place. No weights are in this repository or in
+  the installer.
