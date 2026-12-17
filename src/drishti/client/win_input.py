@@ -179,6 +179,43 @@ def pointer() -> tuple[int, int] | None:
         return None
 
 
+# How long a read-back waits for the pointer to arrive, and how often it looks. A cursor
+# move is applied by the OS after the click is sent, so the read straight afterwards can
+# still see the old position.
+POINTER_DEADLINE_S = 1.0
+POINTER_STEP_S = 0.02
+
+
+def pointer_within(
+    x: int,
+    y: int,
+    tolerance: int = 8,
+    *,
+    reader: Any = None,
+    deadline_s: float = POINTER_DEADLINE_S,
+    step_s: float = POINTER_STEP_S,
+) -> tuple[int, int] | None:
+    """Where the pointer is once it has arrived at (x, y), or its last answer.
+
+    The check that proves a click landed reads the pointer straight after the click. A
+    cursor move is applied by the OS on its own time, so on a loaded machine that read
+    sees the old position and the check reports a click that did land as one that missed -
+    the person is told the opposite of the truth about the one thing this product is for.
+    This waits, inside a deadline, for the pointer to come within `tolerance`, and hands
+    back the last answer either way: the caller judges it with the tolerance it already
+    used, so a click that never arrived still fails.
+    """
+    read = reader if reader is not None else pointer
+    deadline = time.monotonic() + deadline_s
+    at = read()
+    while time.monotonic() < deadline and (
+        at is None or abs(at[0] - x) > tolerance or abs(at[1] - y) > tolerance
+    ):
+        time.sleep(step_s)
+        at = read()
+    return at
+
+
 def app_name_from_path(path: str) -> str:
     """`C:\\Program Files\\Notepad\\notepad.exe` -> `notepad`.
 

@@ -202,7 +202,10 @@ def click_by_name(args: argparse.Namespace) -> int:
     except Exception as exc:
         print(f"click-name: the click could not be sent ({type(exc).__name__}: {exc})", flush=True)
         return trouble.EXIT_OTHER
-    at = win_input.pointer()
+    # The pointer is read until it arrives, inside a deadline, because the move is
+    # applied after the click is sent: reading once reported a click that landed as one
+    # that missed. The tolerance and the sentence below are unchanged.
+    at = win_input.pointer_within(x, y)
     print(f"click-name: pointer at {at} after the click", flush=True)
     if at is None or abs(at[0] - x) > 8 or abs(at[1] - y) > 8:
         print(f"check: fail, aimed at ({x},{y}) for {element.label()!r} and the pointer was at {at}", flush=True)
