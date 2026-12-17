@@ -125,7 +125,12 @@ jobs:
           # you did not confirm it, so nothing was done") is the product behaving
           # correctly, not something to work around in a step. Typing gets its own step
           # with a real confirmation path when there is one.
-          @('open "Notepad"', 'say "Notepad is open"') |
+          # The fake provider reads one REPLY per turn, separated by a line `---`, and
+          # repeats the last one (engine/provider/fake.py). Two lines written as one
+          # reply made the loop see `open "Notepad"` six times and never the say: run
+          # 50026979067's log has six `sent open` and no transcript. The separator is
+          # what makes the second line a second turn.
+          @('open "Notepad"', '---', 'say "Notepad is open"') |
             Set-Content -Path fake-plan.txt -Encoding utf8
           $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
           Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
