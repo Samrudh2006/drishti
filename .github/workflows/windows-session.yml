@@ -105,6 +105,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,uia]"
+      # Prints the truth about the capture rungs. Deliberately not a gate:
+      # WGC is unproven until a frame converts here.
+      - name: Capture rungs (reports, never gates)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -m drishti capture-probe --grab
+          "capture-probe exit=$LASTEXITCODE"
       - name: a bigger desktop to photograph
         continue-on-error: true
         run: |
