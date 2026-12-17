@@ -104,22 +104,31 @@ def _probe_local(spec: str, cfg: Any) -> Any:
     return local_llm.probe(spec, cfg)
 
 
-def local_server(cfg: config_module.Config, probe: Probe | None = None) -> tuple[str, tuple[str, ...]] | None:
-    """(vendor, models) when a local server answers with at least one model.
+def local_server(
+    cfg: config_module.Config, probe: Probe | None = None
+) -> tuple[tuple[str, tuple[str, ...]] | None, str]:
+    """((vendor, models) or None, and why the check failed when it did).
 
     A read, the same one `drishti doctor` makes: nothing is started and nothing is
     pulled. A server that answers with no models is not a model, so it is skipped.
+
+    A check that could not run is not the same as a check that found nothing, and
+    the second half of the answer says which: a first run that quietly reported
+    "no model" because an import was missing would send a person to install Ollama
+    for a bug in this file.
     """
     ask = probe or _probe_local
+    failures: list[str] = []
     for vendor in ("ollama", "llamacpp"):
         try:
             found = ask(f"{vendor}:local", cfg)
-        except Exception:  # a misconfigured base url is a no, not a crash on a first run
+        except Exception as exc:  # a misconfigured base url is a no, not a crash on a first run
+            failures.append(f"{vendor}: {type(exc).__name__}: {exc}")
             continue
         models = tuple(str(model) for model in (getattr(found, "models", ()) or ()))
         if models:
-            return vendor, models
-    return None
+            return (vendor, models), ""
+    return None, "; ".join(failures)
 
 
 def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = None) -> Model:
@@ -149,7 +158,7 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
         if cfg.api_key(vendor):
             source = cfg.api_key_source(vendor) or env
             return Model("key", f"{label} free tier", f"a key is set in {source}", source)
-    running = local_server(cfg, probe)
+    running, failure = local_server(cfg, probe)
     if running is not None:
         vendor, models = running
         return Model(
@@ -159,7 +168,10 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
             "",
             f"{vendor}:{models[0]}",
         )
-    return Model("none", "no model yet", "no key in the environment, and no local server answered")
+    detail = "no key in the environment, and no local server answered"
+    if failure:
+        detail += f" (the local check could not run: {failure})"
+    return Model("none", "no model yet", detail)
 
 
 # ------------------------------------------------------- saving a local choice
@@ -324,8 +336,13 @@ class SetupServer:
         token: str | None = None,
         port: int = 0,
         host: str = "127.0.0.1",
+        mode: str = "background",
     ) -> None:
         self.cfg = cfg
+        # What this launch runs as. The page says it out loud, because "drive" is
+        # the difference between a first run that can act on the screen in front of
+        # the person and one that waits for an app name they cannot give it.
+        self.mode = mode
         self.probe = probe
         self.phones = phones
         self._say = say
@@ -350,6 +367,7 @@ class SetupServer:
     def state(self) -> dict[str, Any]:
         return {
             "hotkey": list(HOTKEY_KEYS),
+            "mode": self.mode,
             "model": self.model().as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
             "task": self._task(),

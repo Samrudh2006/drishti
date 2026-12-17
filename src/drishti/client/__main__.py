@@ -40,7 +40,10 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     # instruction, sent nothing, and said nothing about pretending - the same shape as
     # a stop reason that claimed the screen was unreadable. Planning is now something
     # you ask for by name: --mode dry-run.
-    parser.add_argument("--mode", default="background", choices=("dry-run", "background", "drive", "guide"))
+    # None, not "background": a mode named on the command line is the person's
+    # choice, and no mode at all is a double-click. `mode_for` decides the second
+    # one, and keeping the two apart is the whole rule.
+    parser.add_argument("--mode", default=None, choices=("dry-run", "background", "drive", "guide"))
     parser.add_argument("--utterance", default="", help="say this instead of waiting for the microphone")
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=None, help="how long to stay open")
@@ -96,10 +99,48 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="limit capture and input to this app, the way background mode requires",
     )
     args = parser.parse_args(argv)
+    args.mode_given = args.mode is not None
+    args.mode = args.mode or "background"
     args.seconds_default = args.seconds is None
     if args.seconds is None:
         args.seconds = DEFAULT_SECONDS
     return args
+
+
+def mode_for(args: argparse.Namespace, *, can_drive: bool) -> str:
+    """The mode this launch runs in, and the one rule that decides it.
+
+    A mode named on the command line is the person's choice and is kept, including
+    `--mode background` with no app: `Client.open` refuses that pair in words, and
+    that refusal is correct, because the person named background by name. Naming an
+    app is the same kind of choice, since background is what naming an app means.
+
+    Nothing named at all means somebody double-clicked this program: the Start menu
+    entry, the desktop shortcut, the installer's last page, the zip's exe. None of
+    those can answer a sentence about `--target-app`, and an error box is not a
+    first run. A double-click therefore comes up in the mode that does something on
+    its own: drive, which acts on the screen in front of the person while they
+    watch, or dry-run on a machine that cannot be driven at all.
+    """
+    if args.mode_given or args.target_app:
+        return str(args.mode)
+    return "drive" if can_drive else "dry-run"
+
+
+def _say_how_it_opens(mode: str) -> None:
+    """One line when the mode came from a double-click rather than from a person."""
+    if mode == "drive":
+        sentence = (
+            "no mode and no app were named, so this is a double-click: running in drive, "
+            "which acts on the screen in front of you while you watch"
+        )
+    else:
+        sentence = (
+            "no mode and no app were named, so this is a double-click: running in dry-run, "
+            "which shows what it would do without touching anything"
+        )
+    if sys.stdout is not None:
+        print(sentence, flush=True)
 
 
 def build_dispatcher(mode: str) -> Any:
@@ -154,6 +195,7 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
     phones = first_page.Phones(port[1] if port is not None else 8765)
     page = first_page.SetupServer(
         phones=phones,
+        mode=args.mode,
         say=lambda text: _say_through(box, text),
         task=lambda: first_page.task_state(box.get("client")),
     )
@@ -416,6 +458,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     # side effect. This is the rule `brainhost.beside_client` already follows for
     # the brain: frozen means the product, anything else means the tree. `--setup`
     # shows it from a checkout on purpose.
+    # What this launch runs as, decided before anything is started: the page says
+    # which mode it got, so the answer has to exist before the page does.
+    dispatcher = build_dispatcher(args.mode)
+    chosen = mode_for(args, can_drive=getattr(dispatcher, "actor", None) is not None)
+    if chosen != args.mode:
+        args.mode = chosen
+        dispatcher = build_dispatcher(chosen)
+        _say_how_it_opens(chosen)
+
     setup_page: Any = None
     setup_box: dict[str, Any] = {}
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
@@ -445,7 +496,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     client = Client(
         args.url,
         mode=args.mode,
-        dispatcher=build_dispatcher(args.mode),
+        dispatcher=dispatcher,
         platform="windows",
         seconds=args.seconds if args.seconds is not None else 120.0,
         utterance=args.utterance,

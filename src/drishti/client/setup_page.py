@@ -41,6 +41,8 @@ PAGE = """<!doctype html>
   .keys .plus { color:var(--dim); font-size:13px; }
   .lead { font-size:26px; line-height:1.25; font-weight:600; letter-spacing:-.2px; margin:0 0 10px; }
   .example { color:var(--dim); font-size:15px; margin:0; }
+  #herostatus { margin:14px 0 0; font-size:15px; font-weight:600; color:var(--accent); }
+  #herostatus.bad { color:var(--warn); font-weight:500; }
   .example b { color:var(--text); font-weight:500; }
   .status { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-radius:12px;
     background:var(--code); border:1px solid var(--line); margin-bottom:14px; }
@@ -91,6 +93,7 @@ PAGE = """<!doctype html>
   <p class="lead">Hold those three keys, say what you want, then let go.</p>
   <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
      Hold the keys again while it works to stop it.</p>
+  <p id="herostatus">checking what this run can do&hellip;</p>
 </div>
 
 <div class="card">
@@ -193,7 +196,7 @@ function renderModel(m) {
   $("localinstall").classList.toggle("hidden", !!offer);
   if (offer) $("uselocal").dataset.spec = m.offer;
   $("run").disabled = !m.ready;
-  text("runwhy", m.ready ? "" : "a model is needed first, above");
+  text("runwhy", m.ready ? "" : (m.offer ? "the model above is not selected yet" : "a model is needed first, above"));
 }
 
 function renderPhone(p) {
@@ -231,6 +234,24 @@ function renderTask(t) {
 function render(s) {
   state = s;
   renderKeys(s.hotkey || []);
+  // Three states, one sentence each: the hero must not say "no model" over a card
+  // that has just found one.
+  const status = $("herostatus");
+  status.className = "";
+  if (s.model.ready) {
+    status.textContent = "Ready. Hold the keys and say what you want.";
+  } else if (s.model.offer) {
+    status.className = "bad";
+    status.textContent = "There is a local model on this machine, but Drishti is not set to use it yet: " +
+      "press Use this model below, then reopen Drishti. Until then a task would fail.";
+  } else {
+    status.className = "bad";
+    status.textContent = "Nothing can run yet: it has no model to think with, so a task would fail. " +
+      "The card below has two free ways, and either one takes a couple of minutes.";
+  }
+  if (s.mode === "drive") {
+    status.textContent += " This run acts on the screen in front of you while you watch.";
+  }
   renderModel(s.model);
   renderPhone(s.phone);
   renderTask(s.task);

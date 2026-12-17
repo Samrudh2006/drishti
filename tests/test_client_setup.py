@@ -347,3 +347,87 @@ def test_the_page_and_the_client_are_served_from_one_lifetime() -> None:
     page.stop()
     with pytest.raises(urllib.error.URLError):
         get(url)
+
+
+# ------------------------------------------------- the mode a launch runs as
+
+
+def test_a_bare_launch_is_a_double_click_and_runs_drive() -> None:
+    """Shape 2: nothing named at all means somebody double-clicked something."""
+    from drishti.client import __main__ as entry
+
+    args = entry.parse([])
+    assert args.mode_given is False and args.target_app == ""
+    assert entry.mode_for(args, can_drive=True) == "drive"
+
+
+def test_a_machine_that_cannot_drive_comes_up_in_dry_run_instead() -> None:
+    """Shape 2 on a box with no actor: still not a refusal, and still honest."""
+    from drishti.client import __main__ as entry
+
+    assert entry.mode_for(entry.parse([]), can_drive=False) == "dry-run"
+
+
+def test_an_explicit_background_mode_is_kept_and_still_refuses() -> None:
+    """Shape 3: the refusal that is right stays reachable, with its own sentence."""
+    import asyncio
+
+    from drishti.client import __main__ as entry, trouble
+    from drishti.client.app import Client
+    from drishti.client.dispatch import Dispatcher
+
+    args = entry.parse(["--mode", "background"])
+    assert args.mode_given is True
+    assert entry.mode_for(args, can_drive=True) == "background"
+
+    client = Client(
+        "ws://127.0.0.1:1/v1/session",
+        mode="background",
+        platform="linux",
+        dispatcher=Dispatcher(actor=object(), mode="background"),
+    )
+    with pytest.raises(trouble.Refused) as raised:
+        asyncio.run(client.open())
+    assert raised.value.status == 1
+    assert raised.value.sentence.startswith("Background mode acts on one app and none was named")
+
+
+def test_naming_an_app_keeps_background_because_that_is_what_it_means() -> None:
+    from drishti.client import __main__ as entry
+
+    args = entry.parse(["--target-app", "Notepad"])
+    assert args.mode_given is False and args.target_app == "Notepad"
+    assert entry.mode_for(args, can_drive=True) == "background"
+
+
+def test_an_explicit_mode_is_never_overridden() -> None:
+    from drishti.client import __main__ as entry
+
+    for mode in ("dry-run", "drive", "guide"):
+        args = entry.parse(["--mode", mode])
+        assert entry.mode_for(args, can_drive=True) == mode
+        assert entry.mode_for(args, can_drive=False) == mode
+
+
+def test_the_page_says_what_this_run_does_and_what_cannot_run_yet() -> None:
+    """The hero has three states, one sentence each, and they must not contradict.
+
+    "Nothing can run yet: it has no model" over a card that has just found a local
+    model is the copy defect this pins: a model that is here and not selected is
+    neither "nothing" nor "ready".
+    """
+    assert "This run acts on the screen in front of you" in setup.PAGE
+    assert "Nothing can run yet" in setup.PAGE
+    assert "There is a local model on this machine, but Drishti is not set to use it yet" in setup.PAGE
+    assert "Ready. Hold the keys" in setup.PAGE
+    assert "the model above is not selected yet" in setup.PAGE
+
+
+def test_a_local_check_that_could_not_run_says_so_instead_of_no_model() -> None:
+    """A broken probe is a sentence on the page, not a quiet "no model yet"."""
+    def broken(spec: str, cfg: Any) -> Found:
+        raise ImportError("no module named 'engine'")
+
+    found = setup.detect(config_module.Config(), probe=broken)
+    assert not found.ready
+    assert "could not run" in found.detail and "ImportError" in found.detail

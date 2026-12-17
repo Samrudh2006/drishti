@@ -26,9 +26,11 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -120,12 +122,38 @@ class StandInOllama:
                 self.end_headers()
                 self.wfile.write(body)
 
+        # Something already answering on Ollama's port is somebody else's server,
+        # and photographing its answer as this machine's reading would be a lie.
+        # Asked before binding, because SO_REUSEADDR lets a second server bind a
+        # port another one is listening on.
+        try:
+            with socket.create_connection(("127.0.0.1", 11434), timeout=0.3):
+                return False
+        except OSError:
+            pass
         try:
             self.httpd = ThreadingHTTPServer(("127.0.0.1", 11434), Handler)
         except OSError:
             return False
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         return True
+
+    def wait_ready(self, timeout: float = 5.0) -> bool:
+        """Wait until it answers, so the page's check cannot race its first accept.
+
+        Binding and serving are two steps, and a probe that arrives between them
+        waits out its timeout and reads as "no server", which is a photograph of
+        the wrong state.
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1) as answer:
+                    if answer.status == 200:
+                        return True
+            except OSError:
+                time.sleep(0.05)
+        return False
 
     def stop(self) -> None:
         if self.httpd is not None:
@@ -147,7 +175,10 @@ def main(argv: list[str] | None = None) -> int:
     from drishti.client import setup as first_page
 
     phones = first_page.Phones(8765)
-    page = first_page.SetupServer(phones=phones)
+    # Drive is the mode a double-click gets, so it is the mode the pictures show:
+    # the page says what this run does, and a picture of any other mode would be a
+    # picture of a launch nobody has.
+    page = first_page.SetupServer(phones=phones, mode="drive")
     url = page.start()
     try:
         # 1. Nothing set up: the state a first launch is in, with no injection.
@@ -159,7 +190,9 @@ def main(argv: list[str] | None = None) -> int:
         stand_in = StandInOllama()
         started = stand_in.start()
         try:
-            if started:
+            ready = started and stand_in.wait_ready()
+            print(f"stand-in: bound={started} answering={ready}")
+            if ready:
                 post(url + "api/check")
                 shoot(chrome, url, out / "2-a-local-model-is-here.png")
                 found = page.state()["model"]
