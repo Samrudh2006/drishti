@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Drishti">
-  <circle cx="12" cy="12" r="11.2" fill="#C88CA0"/>
-  <circle cx="12" cy="12" r="5.7" fill="#20122E"/>
-  <circle cx="12" cy="12" r="5.7" fill="none" stroke="#F4A16B" stroke-width="1.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26" width="26" height="26" role="img" aria-label="Drishti, the hold mark">
+  <ellipse cx="13.00" cy="13.00" rx="11.00" ry="10.34" fill="#1E5B45"/>
+  <ellipse cx="13.00" cy="13.00" rx="11.00" ry="10.34" fill="none" stroke="#FBF1DE" stroke-width="2"/>
+  <circle cx="13.00" cy="13.00" r="4.84" fill="none" stroke="#FBF1DE" stroke-width="1"/>
+  <circle cx="13.00" cy="13.00" r="3.00" fill="#151B2B"/>
+  <circle cx="7.50" cy="8.24" r="1.43" fill="#FBF1DE"/>
 </svg>

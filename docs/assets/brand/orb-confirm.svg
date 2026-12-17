@@ -1,41 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
-<defs>
-<radialGradient id="s" cx="0.36" cy="0.28" r="0.86"><stop offset="0" stop-color="#D2C8F5"/><stop offset="0.46" stop-color="#7A6AC0"/><stop offset="1" stop-color="#34295F"/></radialGradient>
-<radialGradient id="bounce" cx="0.68" cy="0.88" r="0.58"><stop offset="0" stop-color="#D2C8F5" stop-opacity="0.60"/><stop offset="1" stop-color="#D2C8F5" stop-opacity="0"/></radialGradient>
-<radialGradient id="shade" cx="0.42" cy="0.20" r="0.75"><stop offset="0" stop-color="#ffffff" stop-opacity="0.26"/><stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
-<radialGradient id="g" cx="0.38" cy="0.30" r="0.88"><stop offset="0" stop-color="#241C45"/><stop offset="0.6" stop-color="#34295F"/><stop offset="1" stop-color="#04070B"/></radialGradient>
-<radialGradient id="sheen" cx="0.34" cy="0.26" r="0.72"><stop offset="0" stop-color="#D2C8F5" stop-opacity="0.34"/><stop offset="1" stop-color="#D2C8F5" stop-opacity="0"/></radialGradient>
-<linearGradient id="b" x1="0.12" y1="0" x2="0.88" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="0.34" stop-color="#D2C8F5"/><stop offset="0.72" stop-color="#7A6AC0"/><stop offset="1" stop-color="#0B1018"/></linearGradient>
-<filter id="sb" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="2.4"/></filter>
-<filter id="hb" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="1.2"/></filter>
-</defs>
-<circle cx="100.0" cy="100.0" r="70.0" fill="url(#s)"/>
-<circle cx="100.0" cy="100.0" r="70.0" fill="url(#bounce)"/>
-<circle cx="100.0" cy="100.0" r="70.0" fill="url(#shade)"/>
-<circle cx="100.0" cy="100.0" r="66.1" fill="none" stroke="#000" stroke-opacity="0.26" stroke-width="1.9"/>
-<circle cx="100.0" cy="100.0" r="64.6" fill="none" stroke="#fff" stroke-opacity="0.20" stroke-width="0.9"/>
-<circle cx="100.0" cy="100.0" r="61.2" fill="none" stroke="#000" stroke-opacity="0.26" stroke-width="1.9"/>
-<circle cx="100.0" cy="100.0" r="59.8" fill="none" stroke="#fff" stroke-opacity="0.20" stroke-width="0.9"/>
-<circle cx="100.0" cy="100.0" r="56.4" fill="none" stroke="#000" stroke-opacity="0.26" stroke-width="1.9"/>
-<circle cx="100.0" cy="100.0" r="54.9" fill="none" stroke="#fff" stroke-opacity="0.20" stroke-width="0.9"/>
-<circle cx="100.0" cy="100.0" r="38.2" fill="none" stroke="url(#b)" stroke-width="6.3"/>
-<circle cx="100.0" cy="100.0" r="41.7" fill="none" stroke="#000" stroke-opacity="0.40" stroke-width="1"/>
-<circle cx="100.0" cy="100.0" r="34.7" fill="none" stroke="#fff" stroke-opacity="0.60" stroke-width="1"/>
-<circle cx="100.0" cy="100.0" r="35.0" fill="url(#g)"/>
-<circle cx="100.0" cy="100.0" r="35.0" fill="url(#sheen)"/>
-<circle cx="100.0" cy="100.0" r="25.9" fill="none" stroke="#fff" stroke-opacity="0.14" stroke-width="1.4"/>
-<circle cx="100.0" cy="100.0" r="34.8" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="1.2"/>
-<path d="M133.55 101.76 A33.60 33.60 0 0 1 116.80 129.10 L105.25 109.09 A10.50 10.50 0 0 0 110.49 100.55 Z" fill="#D2C8F5" fill-opacity="0.34"/>
-<path d="M115.25 129.94 A33.60 33.60 0 0 1 83.20 129.10 L94.75 109.09 A10.50 10.50 0 0 0 104.77 109.36 Z" fill="#D2C8F5" fill-opacity="0.17"/>
-<path d="M81.70 128.18 A33.60 33.60 0 0 1 66.40 100.00 L89.50 100.00 A10.50 10.50 0 0 0 94.28 108.81 Z" fill="#D2C8F5" fill-opacity="0.34"/>
-<path d="M66.45 98.24 A33.60 33.60 0 0 1 83.20 70.90 L94.75 90.91 A10.50 10.50 0 0 0 89.51 99.45 Z" fill="#D2C8F5" fill-opacity="0.17"/>
-<path d="M84.75 70.06 A33.60 33.60 0 0 1 116.80 70.90 L105.25 90.91 A10.50 10.50 0 0 0 95.23 90.64 Z" fill="#D2C8F5" fill-opacity="0.34"/>
-<path d="M118.30 71.82 A33.60 33.60 0 0 1 133.60 100.00 L110.50 100.00 A10.50 10.50 0 0 0 105.72 91.19 Z" fill="#D2C8F5" fill-opacity="0.17"/>
-<circle cx="100.0" cy="100.0" r="10.5" fill="none" stroke="#000" stroke-opacity="0.40" stroke-width="1.1"/>
-<circle cx="100.00" cy="100.00" r="12.3" fill="#04070B"/>
-<circle cx="100.00" cy="100.00" r="12.3" fill="none" stroke="#C98A2B" stroke-opacity="0.92" stroke-width="1.82"/>
-<ellipse cx="79.00" cy="76.20" rx="10.50" ry="6.30" transform="rotate(-28 79.00 76.20)" fill="#fff" fill-opacity="0.92" filter="url(#sb)"/>
-<ellipse cx="73.40" cy="129.40" rx="4.90" ry="2.24" fill="#fff" fill-opacity="0.55" filter="url(#hb)"/>
-<path d="M166.24 121.52 A69.65 69.65 0 0 1 53.40 151.76" fill="none" stroke="#fff" stroke-width="3.15" stroke-opacity="0.34" stroke-linecap="round"/>
-<path d="M140.60 29.68 A81.20 81.20 0 1 1 26.41 65.68" fill="none" stroke="#C98A2B" stroke-width="3.50" stroke-opacity="0.95" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Drishti, the confirm mark">
+  <ellipse cx="32.00" cy="32.00" rx="28.00" ry="26.32" fill="#1E5B45"/>
+  <ellipse cx="32.00" cy="32.00" rx="28.00" ry="26.32" fill="none" stroke="#FBF1DE" stroke-width="4"/>
+  <circle cx="37.33" cy="32.00" r="12.32" fill="none" stroke="#FBF1DE" stroke-width="3"/>
+  <circle cx="37.33" cy="32.00" r="7.64" fill="#151B2B"/>
+  <circle cx="18.00" cy="19.89" r="3.64" fill="#FBF1DE"/>
 </svg>

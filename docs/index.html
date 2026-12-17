@@ -165,16 +165,23 @@
 
 
 
-  <section class="film" aria-label="The film">
+  <section class="section" id="download" aria-labelledby="download-h">
+    <div class="wrap">
+      <div class="sechead">
+        <h2 id="download-h">Download</h2>
+        <p class="sechead__lede">There is no published installer yet. When the first release is out, this section carries one button, the file it points at, and the SHA-256 of that file, so what you download is what was built.</p>
+      </div>
+      <p class="dl__state"><b>Not published yet.</b> The installer is built and checked on a Windows runner on every push. It is not code-signed, so Windows will warn the first time it runs: <a href="#install">the install steps</a> say exactly what those screens ask and what to press.</p>
+    </div>
+  </section>
+
+  <section class="film" aria-label="A real Windows run">
     <div class="wrap">
       <figure class="film__figure">
-        <video id="film" class="film__video" poster="assets/drishti-poster.jpg"
-               autoplay muted loop playsinline preload="metadata"
-               aria-label="A short film about Drishti.">
-          <source src="assets/drishti-hero.mp4" type="video/mp4">
-        </video>
-        <button id="film-sound" class="film__sound" type="button" aria-pressed="false">Play with sound</button>
-        <figcaption class="film__caption">A short film about Drishti. Sound is off until you ask for it.</figcaption>
+        <img class="film__still" src="assets/hero-run.png"
+             alt="A real Drishti run on Windows: the pill at the bottom of the screen with its plan, and Notepad opened by name."
+             width="1600" height="900" decoding="async">
+        <figcaption class="film__caption">A real run on Windows: the pill, the plan, and Notepad opened by name. No film until there is a real recording of one.</figcaption>
       </figure>
     </div>
   </section>
@@ -279,17 +286,17 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="states-h">Seven states, one object.</h2>
-        <p class="sechead__lede">Seven states, five marks: <i>confirm</i> and <i>say</i> both draw the thinking mark, and <i>hold</i> and <i>stopped</i> both draw the idle one. The row shows them larger than the pill draws them so the difference is visible, and each line says only what the mark itself does. The drift is the only motion in this row: it is slow, it stops when you point at it, and it does not run at all if your system asks for less motion.</p>
+        <p class="sechead__lede">Seven states, four drawings: <i>hold</i>, <i>plan</i> and <i>stopped</i> share one lens, <i>confirm</i> and <i>say</i> share another, and <i>listen</i> and <i>error</i> each have their own. Every one is the same round lens the pill draws - a rim, an iris ring, a dark pupil and a catchlight - shown at 64 px, larger than the pill draws it, so the differences are visible. The drift is the only motion in this row: it is slow, it stops when you point at it, and it does not run at all if your system asks for less motion.</p>
       </div>
 
-      <ul class="drift" aria-label="The seven phases of the pill">
-        <li class="drift__tile"><img src="assets/brand/orb-hold.svg" width="64" height="64" alt="" decoding="async"><b>Hold</b><span>Still. No rings.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-listen.svg" width="64" height="64" alt="" decoding="async"><b>Listen</b><span>Rings in, pupil drifts.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-confirm.svg" width="64" height="64" alt="" decoding="async"><b>Confirm</b><span>One arc, left open.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-say.svg" width="64" height="64" alt="" decoding="async"><b>Say</b><span>Rings out, brighter.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-plan.svg" width="64" height="64" alt="" decoding="async"><b>Plan</b><span>Two arcs, turning.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-stopped.svg" width="64" height="64" alt="" decoding="async"><b>Stopped</b><span>Wide lens, pause bars.</span></li>
-        <li class="drift__tile"><img src="assets/brand/orb-error.svg" width="64" height="64" alt="" decoding="async"><b>Error</b><span>Small pupil, one broken arc.</span></li>
+      <ul class="drift" aria-label="The seven states of the pill">
+        <li class="drift__tile"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/orb-hold-light.svg"><img src="assets/brand/orb-hold.svg" width="64" height="64" alt="" decoding="async"></picture><b>Hold</b><span>The lens at rest: cream rim, iris ring, dark pupil.</span></li>
+        <li class="drift__tile"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/orb-listen-light.svg"><img src="assets/brand/orb-listen.svg" width="64" height="64" alt="" decoding="async"></picture><b>Listen</b><span>Marigold rim and iris: the state that is taking your words.</span></li>
+        <li class="drift__tile"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/orb-confirm-light.svg"><img src="assets/brand/orb-confirm.svg" width="64" height="64" alt="" decoding="async"></picture><b>Confirm</b><span>The same lens with the iris pushed right, waiting for your go.</span></li>
+        <li class="drift__tile"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/orb-say-light.svg"><img src="assets/brand/orb-say.svg" width="64" height="64" alt="" decoding="async"></picture><b>Say</b><span>The iris pushed right, as in Confirm: the same drawing.</span></li>
+        <li class="drift__tile"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/orb-plan-light.svg"><img src="assets/brand/orb-plan.svg" width="64" height="64" alt="" decoding="async"></picture><b>Plan</b><span>The lens at rest while it works the steps out, as in Hold.</span></li>
+        <li class="drift__tile"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/orb-stopped-light.svg"><img src="assets/brand/orb-stopped.svg" width="64" height="64" alt="" decoding="async"></picture><b>Stopped</b><span>The lens at rest after a stop, as in Hold.</span></li>
+        <li class="drift__tile"><picture><source media="(prefers-color-scheme: light)" srcset="assets/brand/orb-error-light.svg"><img src="assets/brand/orb-error.svg" width="64" height="64" alt="" decoding="async"></picture><b>Error</b><span>A flatter lens in kumkum, a smaller pupil, its own ring.</span></li>
       </ul>
 
     </div>
@@ -623,7 +630,7 @@
         <li>
           <div>
             <h3>Double-click <code>install.bat</code></h3>
-            <p>It creates <code>.venv</code>, installs Drishti and the vendored engine, adds faster-whisper for multilingual speech, downloads the Windows client, checks its SHA-256 against the published hash before installing it, and finishes by running <code>drishti doctor</code>. No Rust toolchain is needed.</p>
+            <p>It creates <code>.venv</code>, installs Drishti, adds faster-whisper for multilingual speech, installs the Windows client after checking its SHA-256 against the published hash, and finishes by running <code>drishti doctor</code>. No Rust toolchain is needed.</p>
           </div>
         </li>
         <li>
@@ -636,7 +643,7 @@
         <li>
           <div>
             <h3>Let it act</h3>
-            <p>To let it click instead of only pointing, start the client in a mode that acts. The command that does that today belongs to the vendored client and is in <code>WINDOWS.md</code>; it changes when the client is ours.</p>
+            <p>To let it click instead of only pointing, start the client with <code>--mode background</code> instead of the default dry run: <code>drishti-client --url ws://127.0.0.1:8765/v1/session --mode background</code>. The first time it acts on your machine, keep the window small and watch it.</p>
           </div>
         </li>
         <li>
@@ -663,7 +670,7 @@
     <div class="foot__cols">
       <div class="foot__col foot__col--brand">
         <a class="brand" href="#top">
-          <img class="brand__eye brand__eye--foot" src="assets/brand/orb-flat-dark.svg" alt="" width="24" height="24" decoding="async">
+          <img class="brand__eye brand__eye--foot" src="assets/brand/orb-flat-dark.svg" alt="" width="26" height="26" decoding="async">
           <img class="brand__word brand__word--foot" src="assets/lockup-word-dark.svg" alt="Drishti" width="104" height="46">
         </a>
         <p class="foot__tag" lang="te">చూస్తుంది. చేస్తుంది.<span>it sees. it does.</span></p>
@@ -796,29 +803,5 @@
   })();
 </script>
 
-  <script>
-    // The hero is the silent cut, because a browser will not autoplay sound and
-    // because the page should be quiet when it opens. Sound is a control.
-    (() => {
-      const video = document.getElementById('film');
-      const button = document.getElementById('film-sound');
-      if (!video || !button) return;
-      const SILENT = 'assets/drishti-hero.mp4';
-      const SOUND = 'assets/drishti-hero-sound.mp4';
-      let withSound = false;
-      button.addEventListener('click', () => {
-        withSound = !withSound;
-        const at = video.currentTime;
-        const playing = !video.paused;
-        video.src = withSound ? SOUND : SILENT;
-        video.muted = !withSound;
-        video.load();
-        video.currentTime = at;
-        if (playing) { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
-        button.setAttribute('aria-pressed', String(withSound));
-        button.textContent = withSound ? 'Mute' : 'Play with sound';
-      });
-    })();
-  </script>
 </body>
 </html>

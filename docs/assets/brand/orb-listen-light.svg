@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Drishti, the listen mark">
+  <ellipse cx="32.00" cy="32.00" rx="28.00" ry="29.48" fill="#1E5B45"/>
+  <ellipse cx="32.00" cy="32.00" rx="28.00" ry="29.48" fill="none" stroke="#E9A13B" stroke-width="4"/>
+  <circle cx="32.00" cy="32.00" r="13.06" fill="none" stroke="#E9A13B" stroke-width="3"/>
+  <circle cx="32.00" cy="32.00" r="8.10" fill="#151B2B"/>
+  <circle cx="18.00" cy="18.44" r="3.64" fill="#E9A13B"/>
+</svg>

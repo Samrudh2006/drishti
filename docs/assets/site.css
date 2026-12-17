@@ -4938,3 +4938,33 @@ a.skip {
     width: 88.5%;
   }
 }
+
+/* The hero is a real Windows capture, not a film: one still, full width, and the
+   caption says what it is. There is no video element on the page. */
+.film__figure { margin: 0; }
+.film__still {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+  border: 1px solid var(--line, rgba(255,255,255,.14));
+  background: var(--bg-raised, #1d2740);
+}
+.film__caption {
+  margin-top: 12px;
+  font: 400 13px/1.5 var(--sans, system-ui, sans-serif);
+  color: var(--muted, rgba(251,241,222,.72));
+}
+
+/* The download section's state line: what is true now, with no button that 404s. */
+.dl__state {
+  margin: 18px 0 0;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line, rgba(255,255,255,.14));
+  background: var(--bg-raised, #1d2740);
+  font: 400 15px/1.6 var(--sans, system-ui, sans-serif);
+}
+
+/* A state mark picks its file by the ground it sits on, so the tile holds a picture. */
+.drift__tile picture { display: block; }
