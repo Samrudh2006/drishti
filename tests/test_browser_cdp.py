@@ -14,6 +14,7 @@ from typing import Iterator
 import pytest
 
 from drishti.browser.cdp import BrowserUnavailable, CdpError, Chrome, Page, available, find_browser
+from tests.browser_probe import probe, reason_to_skip
 from drishti.browser.act import execute
 from drishti.structure.elements import Action, ActionError, Snapshot, parse_action
 
@@ -31,6 +32,11 @@ PAGE = """<!doctype html>
 
 
 pytestmark = pytest.mark.skipif(not available(), reason="no Chromium on this machine")
+
+# A browser that is installed but will not start is this machine's condition, not
+# the product's, so the fixture skips with the browser's own words. Asking once
+# here keeps that from costing every test in the module a launch attempt.
+BROWSER_SAYS = probe(Chrome.launch) if available() else "no Chromium on this machine"
 
 
 def index_of(snapshot: Snapshot, name: str, kind: str = "click") -> int:
@@ -50,6 +56,9 @@ def index_of(snapshot: Snapshot, name: str, kind: str = "click") -> int:
 
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Chrome]:
+    reason = reason_to_skip(BROWSER_SAYS)
+    if reason is not None:
+        pytest.skip(reason)
     chrome = Chrome.launch()
     yield chrome
     chrome.close()
@@ -218,7 +227,11 @@ def test_the_browser_reports_its_version(browser: Chrome) -> None:
     assert "Chrome" in json.dumps(browser.version)
 
 
-def test_the_cli_reads_a_page_and_clicks_through_it(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_cli_reads_a_page_and_clicks_through_it(
+    capsys: pytest.CaptureFixture[str], browser: Chrome
+) -> None:
+    # `browser` is here for its skip: the CLI starts a browser of its own, and a
+    # machine whose browser will not start must not report that as the CLI's fault.
     from drishti.cli import main
 
     url = "data:text/html,<button id='go' onclick=\"document.title='clicked'\">Go</button><input id='q' placeholder='Search'>"
