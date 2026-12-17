@@ -243,6 +243,25 @@ jobs:
           python -u scripts/ci/client_click_by_name_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-click-name.log
           if ($LASTEXITCODE -ne 0) { throw "clicking a control by its name did not do what it says" }
 
+      - name: a windowed client with a dead brain shows one box, one sentence, and exits 4
+        # The windowed proof we never had: a port with nothing listening, the exe launched
+        # against it with no --log (a windowed build has no stdout), exactly one dialog
+        # owned by that process, its text naming the address and saying to try drishti
+        # serve, no RuntimeError or Traceback in it, and exit code 4 once the box is
+        # closed. A second box is the defect the stacked-box guard exists to prevent.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_dead_brain_check.py --exe dist/drishti-client.exe --out dead-brain 2>&1 | Tee-Object -FilePath client-dead-brain.log
+          if ($LASTEXITCODE -ne 0) { throw "the dead-brain check exited $LASTEXITCODE (see dead-brain/report.json)" }
+      - name: keep the dead-brain report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dead-brain-report
+          path: dead-brain/report.json
+          if-no-files-found: warn
       - name: keep the exe
         uses: actions/upload-artifact@v4
         with:
