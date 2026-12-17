@@ -387,7 +387,15 @@ def start_brain(
         # click, and does not prove the confirmation path.
         [sys.executable, "-m", "drishti", "serve", "--port", str(port), "--provider", provider, "--no-confirm"],
         log_path,
-        {"DRISHTI_ENGINE": "ours", "DRISHTI_FAKE_SCRIPT_FILE": str(plan_path)},
+        {
+            "DRISHTI_ENGINE": "ours",
+            "DRISHTI_FAKE_SCRIPT_FILE": str(plan_path),
+            # The brain keeps its task store in the data folder. Left to the runner's
+            # own profile, one run's queue is still there for the next one, and a task
+            # left active makes this run's task queue behind it. Each run gets its own.
+            "DRISHTI_HOME": str(log_path.parent),
+            "DRISHTI_DATA_DIR": str(log_path.parent / "data"),
+        },
     )
 
 

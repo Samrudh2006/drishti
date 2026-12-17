@@ -163,6 +163,13 @@ def runnable_env(folder: Path, reply: str) -> dict[str, str]:
         "PYTHONUTF8": "1",
         "PYTHONUNBUFFERED": "1",
         "DRISHTI_ENGINE": "ours",
+        # The brain keeps its task store in the data folder, so a benchmark that leaves
+        # this to the default writes into the person's own ~/.drishti: the queue then
+        # carries whatever he happened to have in it, and the numbers depend on that.
+        # HOME and XDG_CONFIG_HOME above already point that way on most builds; this says
+        # it outright so the next reader does not have to work out which one wins.
+        "DRISHTI_HOME": str(folder),
+        "DRISHTI_DATA_DIR": str(folder / "data"),
         "DRISHTI_ARTIFACTS": str(folder / "out"),
         "DRISHTI_FAKE_SCRIPT_FILE": str(path),
     }
