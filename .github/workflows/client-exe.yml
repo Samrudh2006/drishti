@@ -103,11 +103,32 @@ jobs:
           # as five arguments and argparse exits 2 before the client runs - which is what
           # the second run showed.
           # Start-Process with a deadline is the wait, as in the self-test step above.
-          Remove-Item check.log -ErrorAction SilentlyContinue
+          # The brain runs from source with the fake provider, the same way the brain-exe
+          # job serves it. That is deliberate: a runner has no model key and must not have
+          # one, and with a fake provider a green check cannot be mistaken for the model
+          # working. What it proves is the conversation - an instruction leaving the
+          # client, being planned by the brain, and the transcript and element count
+          # coming back. What it does not prove is that any model answers anything.
+          $port = 8794
+          Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
+          $brain = Start-Process -FilePath python `
+                     -ArgumentList "-m","drishti.cli","serve","--port","$port","--provider","fake:" `
+                     -RedirectStandardOutput brain-check.log -RedirectStandardError brain-check.err -NoNewWindow -PassThru
+          $deadline = (Get-Date).AddSeconds(45)
+          $listening = $false
+          while ((Get-Date) -lt $deadline) {
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) { Write-Host "brain listening on $port"; $listening = $true; break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $listening) {
+            Get-Content brain-check.err -ErrorAction SilentlyContinue
+            Get-Content brain-check.log -ErrorAction SilentlyContinue
+            throw "the brain never listened on $port for the instruction check"
+          }
           # What is about to run, with the argument boundaries visible: if this fails
           # again, the log shows how the call was split rather than leaving us to infer
           # it from argparse's complaint.
-          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log')
+          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--url','ws://127.0.0.1:$port/v1/session')
           Write-Host ("about to run: drishti-client.exe " + (($arguments | ForEach-Object { "[$_]" }) -join ' '))
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
                  -ArgumentList $arguments `
@@ -121,6 +142,9 @@ jobs:
           if (Test-Path check.log) { Get-Content check.log -Raw | Write-Host } else { Write-Host "(no check.log was written)" }
           $code = $p.ExitCode
           Write-Host "the instruction check exited $code"
+          Write-Host "--- brain-check.log ---"
+          if (Test-Path brain-check.log) { Get-Content brain-check.log -Raw | Write-Host }
+          try { $brain.Kill() } catch { }
           if (-not $finished) { throw "the instruction check never finished" }
           if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
       - name: the exe types into Notepad and its click lands where the frame said
