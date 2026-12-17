@@ -1,0 +1,55 @@
+name: website
+
+on:
+  push:
+    paths:
+      - docs/**
+      - tests/site/**
+      - scripts/stamp_assets.py
+      - .github/workflows/site-playwright.yml
+  pull_request:
+    paths:
+      - docs/**
+      - tests/site/**
+      - scripts/stamp_assets.py
+      - .github/workflows/site-playwright.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    name: Playwright site checks
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests/site
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/site/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Check fallback font
+        run: test -r /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+      - run: npm test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: site-playwright-report
+          path: |
+            tests/site/playwright-report/
+            tests/site/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
