@@ -72,7 +72,9 @@ What those numbers mean, said plainly:
 | Real Windows keystrokes (`SendInput`) into a native app | needs Windows | **unexecuted** |
 | Reading the value back from a native control over UIA | needs Windows | **unexecuted** |
 
-The wrong-window correction is `drishti.repair.wrong_window_typed`, which undoes the
-typing in the wrong window before redoing it in the right one, and `drishti.typing`
-refuses to type when focus verification fails. Together they cover typing, not only
-clicks.
+The wrong-window correction is **not implemented** in the engine. It was written once as
+`repair.wrong_window_typed`, in a module nothing called, and that module has been
+deleted rather than left in the tree looking like a safeguard. `drishti.typing` does
+refuse to type when focus verification fails, so the wrong window is usually caught
+before any text goes in; what is missing is the undo after the fact, which belongs in
+the engine's typing path where a change can be verified.
