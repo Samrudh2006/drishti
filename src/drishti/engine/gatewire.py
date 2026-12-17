@@ -60,6 +60,10 @@ class ClientGate(SafetyGate):
             fast_path=cfg.risk_fast_path,
         )
         self.held = session.held
+        self.desktop_app = lambda: str(
+            (getattr(session, "target_app", None) if session.mode == "background" else None)
+            or session.state.get("frontmost_app") or ""
+        )
         if getattr(session, "tasks", None) is not None:
             self.audit_preference = lambda reason: session.tasks.log(
                 AUTO_APPROVAL, reason, getattr(session, "line_task", None)

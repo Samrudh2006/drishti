@@ -687,7 +687,7 @@ class Brain:
             and self._pointer_at is not None
         ):
             out.append(self._hit(*self._pointer_at))
-        elif focus_key or (v == "type" and any(c in a["text"] for c in " \n\r")):
+        elif focus_key or v in ("type", "press", "hold"):
             out += self._focused()
         targets = [e for e in out if e]
         # Planned state after this line.

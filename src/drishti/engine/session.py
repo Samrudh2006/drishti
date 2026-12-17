@@ -420,6 +420,10 @@ class SessionOurBrain(OurBrain):
         context = focus.get("context")
         if isinstance(context, str) and context.strip():
             element["context"] = context.strip()[:200]
+        if focus.get("is_password") is True:
+            element["is_password"] = True
+        if isinstance(focus.get("subrole"), str):
+            element["subrole"] = focus["subrole"][:64]
         return element
 
     def frontmost_app(self) -> str | None:
@@ -472,6 +476,14 @@ class SessionOurBrain(OurBrain):
         # is not the same as a `type` that lands on a Delete button.
         focused = self.client_focus()
         targets = [focused] if focused else []
+        if command.verb in {"click", "double", "drag"} and frame is not None:
+            finder = getattr(self.elements, "for_frame", None)
+            table = finder(frame.width, frame.height) if callable(finder) else None
+            x = command.args.get("x2", command.args.get("x"))
+            y = command.args.get("y2", command.args.get("y"))
+            if table is not None and isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                targets = [row for row in table.elements.values()
+                           if row["x"] <= x < row["x"] + row["w"] and row["y"] <= y < row["y"] + row["h"]]
         if self._gate_takes_evidence():
             verdict = _await_sync(lambda: check(command, frame, targets=targets))
         else:

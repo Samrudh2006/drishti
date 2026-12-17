@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from drishti.engine.commands import element_name, element_role, quote
+from drishti.engine.protected import credential_control
 
 MAX_ELEMENTS = 150  # what the prompt may carry; the client sends at most this many
 MAX_WIRE_ELEMENTS = 300  # a table longer than this is refused outright
@@ -31,7 +32,7 @@ PROMPT_VALUE_CHARS = 60
 # help: the AX help text (tooltip); ancestor: the nearest named ancestor of an
 # element without a name of its own; dialog: the title and text of the dialog,
 # sheet or alert around it. The safety gate reads all three.
-TEXT_KEYS = ("title", "label", "placeholder", "id", "value", "help", "ancestor", "dialog")
+TEXT_KEYS = ("title", "label", "placeholder", "id", "value", "help", "ancestor", "dialog", "subrole")
 ACTIONABLE = {
     "AXButton",
     "AXCheckBox",
@@ -169,6 +170,10 @@ def parse_table(data: dict[str, Any]) -> ElementTable:
             v = _clean_text(e.get(k))
             if v:
                 el[k] = v
+        if e.get("is_password") is True:
+            el["is_password"] = True
+        if credential_control(el):
+            el.pop("value", None)
         if e.get("enabled") is False:
             el["enabled"] = False
         out[n] = el

@@ -1,0 +1,45 @@
+# Desktop threat model
+
+Drishti can read and control the desktop. Protect the person's files, signed-in
+accounts, API keys, machine settings, and control of the keyboard and mouse.
+The person, not a page or a model, authorizes effects. Running as a normal user
+is necessary but not enough: ordinary desktop input can still damage files or
+use an unlocked account.
+
+| Entry point | Who can supply it | Trust boundary |
+| --- | --- | --- |
+| Screen pixels and OCR | Web page, email, document, image, or app | Desktop capture → model: observations only, never approval. |
+| Accessibility tree text and control labels | Web page, email, document, or app | Accessibility adapter → brain: text and metadata describe a target; labels do not authorize actions. |
+| Clipboard text | Any app that writes the clipboard | OS clipboard → brain: payload data, even when it sounds like a request. |
+| Window titles | Any app or browser tab | Window manager → brain: display metadata, not identity or authority. |
+| Voice transcript | Person, nearby speaker, or played voice clip | Microphone → recognizer → session: speech recognition is not speaker authentication or confirmation. |
+| Model response | Model provider, compromised backend, or injected observations | Provider → parser and policy: every proposed action needs independent enforcement. |
+| Tunnel requests | Anyone who gets the URL; paired clients have limited access | Public HTTPS → pairing/auth → phone API: an authenticated phone may request only its granted operations, and does not inherit local desktop approval. |
+
+An untrusted observation may locate the object of a request. It must never
+supply the authority to send, delete, pay, submit, install or disclose. If the
+policy cannot establish that authority, stop before the effect and ask on a
+trusted UI. Do not accept a model's statement that the person approved.
+
+Security requirements: block automation for credential entry, elevated prompts,
+terminals, installers, and Drishti configuration and key files. Use executable
+argument vectors, never shell text. Bound desktop effects and model usage before
+the next operation. Strip recognized credentials before logging and do not log
+raw clipboard or screen data as proof of intent. A local machine already
+controlled by malicious software is outside this boundary; logs and text filters
+are not a substitute for OS isolation.
+
+## Coverage and limits
+
+The target gate denies known protected process names and reported secure controls.
+The file tools reject Drishti configuration and data directories, checking the
+resolved destination as well as the name given. The gate does not treat app text
+as process identity. It cannot prove a missing native accessibility report or
+know a protected control that the platform does not report. Native last-moment
+checks are still needed for coverage when the foreground changes or the client
+does not report its focused element. Runtime coverage is not a claim of OS isolation.
+
+The first-run installer uses only fixed argument vectors. The Windows inventory
+and media integrations still use fixed, product-authored PowerShell scripts;
+these do not accept model output as code. Replacing them with native calls is
+separate from blocking shell strings on agent-controlled paths.

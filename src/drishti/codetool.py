@@ -150,7 +150,15 @@ def read(path: Path) -> str:
     return _read(path)
 
 
+def _check_private(path: Path) -> None:
+    from drishti.engine.protected import private_file
+
+    if private_file(path):
+        raise EditRefused("Drishti cannot read or modify its own configuration and key files")
+
+
 def _read(path: Path) -> str:
+    _check_private(path)
     if not path.exists():
         raise EditRefused(f"{path} does not exist")
     if not path.is_file():
@@ -193,6 +201,7 @@ def _write(path: Path, text: str) -> None:
     claimed removals the file never had. The read side of this module is bytes
     (`_read`), so the write side is bytes too, and the diff is of the file.
     """
+    _check_private(path)
     path.write_bytes(text.encode("utf-8"))
 
 
@@ -334,6 +343,7 @@ def create(path: Path, content: str) -> Edit:
     Refused when the path already exists: replacing someone's file with a new one
     of the same name is an edit, and an edit is what should be asked for.
     """
+    _check_private(path)
     if path.exists():
         raise EditRefused(f"{path} already exists; change it instead of creating it")
     path.parent.mkdir(parents=True, exist_ok=True)

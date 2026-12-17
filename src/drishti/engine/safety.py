@@ -52,6 +52,7 @@ from .commands import (
     element_names,
     quote,
 )
+from .protected import command_refusal
 from .keys import MODIFIERS  # noqa: F401  - re-exported: callers import it from here
 from .types import Frame
 
@@ -284,6 +285,7 @@ class SafetyGate:
         # be set wrongly by one caller and a real session then inherits a dry-run
         # assumption, which is how a gate quietly stops being a gate.
         self.session_mode: Callable[[], str] | None = None
+        self.desktop_app: Callable[[], str] = lambda: ""
 
     # -- what is held down --------------------------------------------------
     def keys_down(self, cmd: Command, held: Iterable[str] = ()) -> set[str]:
@@ -493,6 +495,9 @@ class SafetyGate:
     ) -> Verdict:
         """Rules and score, with no user interaction, so several streamed commands
         can be assessed concurrently while the model is still writing."""
+        blocked = command_refusal(cmd, self.desktop_app(), self._elements(cmd, targets))
+        if blocked:
+            return Verdict("deny", blocked)
         verdict = self.rule_check(cmd, held)
         if verdict is not None and verdict.action == "deny":
             return verdict
@@ -615,6 +620,8 @@ class SafetyGate:
         `hold` ran has to be checked again: `hold cmd` then `press delete` asks like
         `press cmd+delete` even when both were assessed together.
         """
+        if verdict.action != "deny" and (blocked := command_refusal(cmd, self.desktop_app(), self._elements(cmd, ()))):
+            return Verdict("deny", blocked)
         if verdict.action == "allow":
             again = self.rule_check(cmd)
             if again is not None and again.action != "allow":

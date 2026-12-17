@@ -425,8 +425,12 @@ def build(
     """Write a real file and return where it is."""
     target = plan(instruction, out_dir, kind)
     folder = Path(out_dir)
-    folder.mkdir(parents=True, exist_ok=True)
     path = folder / target.filename
+    from drishti.engine.protected import private_file
+
+    if private_file(path):
+        raise ValueError("Drishti cannot write artifacts to its own configuration and key files")
+    folder.mkdir(parents=True, exist_ok=True)
     body = list(sections) if sections else outline(instruction, target.title)
     writer = _WRITERS.get(target.kind)
     if writer is None:

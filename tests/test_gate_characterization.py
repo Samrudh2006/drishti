@@ -205,10 +205,10 @@ def test_the_fast_path_allows_a_plain_line_into_an_ordinary_field_without_asking
     assert stub.calls == 0, "the fast path asked the decider"
 
 
-def test_a_field_named_like_something_risky_does_not_get_the_fast_path() -> None:
+def test_a_password_field_is_denied_before_the_model_is_asked() -> None:
     result, stub = verdict('type #3 "hello"', elements=Table({3: {"role": "AXTextField", "title": "Password"}}))
-    assert result.fast is False, result
-    assert stub.calls == 1, "the name floor was decided without asking"
+    assert result.action == "deny" and not result.fast, result
+    assert stub.calls == 0, "the hard restriction should not consult the model"
 
 
 def test_an_element_whose_name_is_risky_asks_even_when_the_score_is_zero() -> None:

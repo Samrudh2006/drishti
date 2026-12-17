@@ -111,6 +111,10 @@ class WireGate(SafetyGate):
         )
 
         self.held = session.held
+        self.desktop_app = lambda: str(
+            (getattr(session, "target_app", None) if session.mode == "background" else None)
+            or session.state.get("frontmost_app") or ""
+        )
         if getattr(session, "tasks", None) is not None:
             self.audit_preference = lambda reason: session.tasks.log(
                 AUTO_APPROVAL, reason, getattr(session, "line_task", None)
@@ -417,11 +421,15 @@ class SessionBrain(Brain):
         role, title, context = (_clean_text(f.get(k)) for k in ("role", "title", "context"))
         if not role:
             return None
-        el = {"role": role[:64]}
+        el: dict[str, Any] = {"role": role[:64]}
         if title:
             el["title"] = title
         if context:
             el["dialog"] = context
+        if f.get("is_password") is True:
+            el["is_password"] = True
+        if isinstance(f.get("subrole"), str):
+            el["subrole"] = f["subrole"][:64]
         return el
 
     async def _dispatch(self, cmd: Any, timing: Any, frame: Any, assessment: Any = None, plan: Any = None) -> Any:
