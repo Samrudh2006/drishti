@@ -232,6 +232,12 @@ class Config:
     max_tokens: int = 600
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
+    # The done check is on by default. It was off while it was being built, and the
+    # flag existed so the plumbing could land before it was trusted; leaving it off
+    # in a shipped build means a done the screen does not support is still a pass.
+    # Off is still available for a run that wants the old behaviour, and saying so
+    # out loud is the difference between a setting and an accident.
+    done_needs_change: bool = True
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
 
     # safety
