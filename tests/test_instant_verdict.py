@@ -43,12 +43,6 @@ class Store:
     def unverified(self, _task_id: Any) -> None:
         self.status = "unverified"
 
-    def stop(self, _task_id: Any) -> None:
-        # The instant lane records a run that never acted as stopped, through the same
-        # call the real store has (engine/tasks.py: TaskStore.stop). This double is the
-        # only store the lane ever sees in this file, so it has to answer it.
-        self.status = "stopped"
-
 
 class Brain:
     """The instant lane's brain: raw() runs the batch and keeps the verdict."""

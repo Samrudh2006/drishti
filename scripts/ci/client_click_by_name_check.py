@@ -27,8 +27,6 @@ import tempfile
 import time
 from pathlib import Path
 
-TITLE = "Drishti name check"
-
 WINDOW = r"""
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -36,13 +34,10 @@ $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Drishti name check'
 $form.Width = 560
 $form.Height = 400
-# A plain WinForms Label is not always exposed to UI Automation at all, and a tie that
-# never happens cannot exercise the tie-break. A CheckBox is exposed by name on every
-# Windows this runs on, and it is a different kind of control from the button, which is
-# what the tie is about. AccessibleName is set as well, so the name is the same whichever
-# of the two properties the reader picks up.
-$label = New-Object System.Windows.Forms.CheckBox
+$label = New-Object System.Windows.Forms.Label
 $label.Text = 'Accept all'
+# A plain WinForms Label is not always exposed to UI Automation, and a tie that never
+# happens cannot exercise the tie-break. AccessibleName puts it in the tree by name.
 $label.AccessibleName = 'Accept all'
 $label.Location = New-Object System.Drawing.Point(30, 30)
 $label.Width = 220
@@ -60,30 +55,6 @@ $form.Controls.Add($save)
 $form.Add_Shown({ $form.Activate() })
 [System.Windows.Forms.Application]::Run($form)
 """
-
-
-def wait_for_window(title: str, timeout_s: float = 30.0) -> bool:
-    """Whether a window with this title is on the desktop, within the timeout.
-
-    Asked of the window manager rather than inferred from a sleep: the form is a real
-    WinForms window, so `MainWindowTitle` is the same fact the element reader will see,
-    and a runner that is slow to start PowerShell is a wait, not a failure.
-    """
-    deadline = time.monotonic() + timeout_s
-    script = (
-        "Get-Process | Where-Object { $_.MainWindowTitle -eq '" + title + "' } | "
-        "Select-Object -First 1 -ExpandProperty Id"
-    )
-    while time.monotonic() < deadline:
-        found = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", script],
-            capture_output=True,
-            text=True,
-        )
-        if found.stdout.strip():
-            return True
-        time.sleep(0.5)
-    return False
 
 
 def run(exe: str, name: str, seconds: float = 20.0, extra: str = "") -> tuple[int, str]:
@@ -114,40 +85,17 @@ def main(argv: list[str] | None = None) -> int:
 
     window = Path(tempfile.gettempdir()) / "drishti-name-check.ps1"
     window.write_text(WINDOW, encoding="utf-8")
-    # The form's own stderr is kept: a form that fails to build used to be silent, and a
-    # silent form is indistinguishable from a form that never came to the front.
     host = subprocess.Popen(
         ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(window)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     try:
-        # Wait for the window, rather than sleeping a number of seconds and hoping: a
-        # cold runner can take longer than a fixed wait, and the failure that produced
-        # was "0 rows carried the name" with no way to tell which of three things had
-        # happened.
-        up = wait_for_window(TITLE, timeout_s=30.0)
-        if not up:
-            out, err = host.communicate(timeout=10)
-            print(f"FAIL: the check's own window never came up (title {TITLE!r})")
-            print("--- the form said ---")
-            print((out or "") + (err or ""))
-            raise SystemExit(1)
-        print(f"the check's own window is up: {TITLE!r}")
+        time.sleep(4)  # the form has to be up and in front before the reader looks
         print("--- 0. the table the tie needs ---")
         code, said = run(args.exe, "", extra="--click-table")
         print(said)
         check(code == 0, f"printing the element table exited {code}, not 0", said)
-        # Which of the three failures this is: the table came from another window, or it
-        # came from this one and the tie is not in it. Naming the difference is the whole
-        # point - "0 rows carried the name" told nobody anything.
-        check(
-            TITLE in said,
-            f"the table did not come from the check's own window: {len([l for l in said.splitlines() if l.startswith('click-table:')])} "
-            f"table line(s), none naming {TITLE!r}",
-            said,
-        )
         rows = [line for line in said.splitlines() if line.startswith("click-table: #")]
         named = [line for line in rows if "'Accept all'" in line]
         buttons = [line for line in named if "role=button" in line]

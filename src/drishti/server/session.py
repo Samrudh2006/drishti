@@ -1590,6 +1590,7 @@ class Session:
                 )
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
+                ended = "stopped"
                 log(f"task {t.id} {result.status}: {message}")
                 if model_busy:
                     await self.say_model_busy(message)
@@ -1598,16 +1599,23 @@ class Session:
         except TimeoutError:
             message = "Task exceeded its time limit"
             self.stopped.add(t.id)
+            ended = "stopped"
             self.tasks.note(message, t.id)
             log(f"task {t.id} timeout: {message}")
             await self.emit("error", code="timeout", message=message)
         except Exception as exc:
+            ended = "stopped"
             await self.task_crashed(t, exc)
         # Every other ending keeps the store status it has always had. An unverified
         # run keeps its own word: writing done over it is the false success this lane
         # exists to avoid, one layer below the wire label.
         if ended == "unverified":
             self.tasks.unverified(t.id)
+        elif ended == "stopped":
+            # Failed, timed out or crashed: the client is told "stopped" and the store
+            # used to be told "done", which is a completion in the history that nothing
+            # about the run supports.
+            self.tasks.stop(t.id)
         else:
             self.tasks.done(t.id)
         self.current = None
@@ -1672,6 +1680,10 @@ class Session:
         """The matched lines go through the same safety gate, mode checks and
         client acknowledgements as a model's lines; no model is called."""
         b: Any = None
+        # How this run ended, when it ended without acting: a command that never ran is
+        # not "unverified" (which says it acted and nothing watched it) and it is
+        # certainly not "done".
+        ended = ""
         try:
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh()
@@ -1691,6 +1703,7 @@ class Session:
             self.tasks.note("instant: " + "; ".join(b.confirmed), t.id)
             if failed or len(b.timings) < len(lines):
                 self.stopped.add(t.id)
+                ended = "stopped"
                 why = (
                     failed[0].extra.get("error")
                     if failed and failed[0].extra.get("error")
@@ -1706,21 +1719,29 @@ class Session:
                 await self.emit("error", code="instant", message=f"“{t.title[:80]}” did not run: {why}"[:300])
         except instant.InstantError as exc:
             self.stopped.add(t.id)
+            ended = "stopped"
             self.tasks.note(str(exc), t.id)
             await self.emit("error", code="instant", message=str(exc))
         except TimeoutError:
             message = "Task exceeded its time limit"
             self.stopped.add(t.id)
+            ended = "stopped"
             self.tasks.note(message, t.id)
             await self.emit("error", code="timeout", message=message)
         except Exception as exc:
+            ended = "stopped"
             await self.task_crashed(t, exc)
         # What the task's own evidence supports. The planner lane has the same rule:
         # done needs a screen that changed. Here the verdict comes from the instant
         # lane's change check, and None means the check could not run at all - which is
         # not a success either. The line's acknowledgement is not evidence of an effect.
         verdict = getattr(b, "change_verdict", None)
-        if verdict is True:
+        if ended == "stopped":
+            # It never got to act, or was refused part way: the client was told so, and
+            # the store says stopped rather than claiming a completion or an unverified
+            # effect that never happened.
+            self.tasks.stop(t.id)
+        elif verdict is True:
             self.tasks.done(t.id)
         else:
             # The pill speaks in the product's voice, so it gets the human line the
