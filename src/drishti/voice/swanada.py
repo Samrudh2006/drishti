@@ -139,8 +139,13 @@ def ready_line(language: str) -> str:
     return f"{LANGUAGE_NAMES.get(language, language)} speech is ready."
 
 
-def halfway_line(language: str) -> str:
-    return "Still downloading, 50 percent."
+def halfway_line(language: str, percent: int = 50) -> str:
+    """How far the download is, in the number the caller counted.
+
+    It said "50 percent" as a constant, which is the same defect as the stopped
+    sentence's literal 0: a sentence that reports a figure it was never given.
+    """
+    return f"Still downloading, {max(0, min(100, int(percent)))} percent."
 
 
 def absent_line(language: str) -> str:
@@ -153,9 +158,8 @@ def stopped_line(language: str, percent: int) -> str:
     name = LANGUAGE_NAMES.get(language, language)
     tail = STILL_WORKS.get(language, STILL_WORKS["en"])
     return (
-        f"The {name} model download stopped at {percent} percent. Nothing was kept: the "
-        f"half-written file is deleted, so the next try starts clean. Say it again and I "
-        f"will retry. {tail}"
+        f"The {name} model download stopped at {percent} percent. The half-written file "
+        f"is deleted, so the next try starts clean. Say it again and I will retry. {tail}"
     )
 
 
@@ -169,8 +173,8 @@ def wrong_line(language: str) -> str:
     name = LANGUAGE_NAMES.get(language, language)
     tail = STILL_WORKS.get(language, STILL_WORKS["en"])
     return (
-        f"The {name} model downloaded but did not match its checksum, so it was deleted "
-        f"rather than used. Something between here and the hub changed the file. Say it "
+        f"A file of the {name} model downloaded but did not match its checksum, so it was "
+        f"deleted rather than used. Something between here and the hub changed it. Say it "
         f"again and I will retry. {tail}"
     )
 

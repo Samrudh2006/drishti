@@ -45,6 +45,9 @@ def test_a_machine_without_the_model_and_with_a_network_downloads_and_says_when_
 
     # The middle line only exists for a slow download, and it says one thing.
     assert swanada.halfway_line("te") == "Still downloading, 50 percent."
+    # The figure is the caller's, not a constant in the sentence.
+    assert swanada.halfway_line("te", 63) == "Still downloading, 63 percent."
+    assert swanada.halfway_line("te", 140) == "Still downloading, 100 percent."
 
 
 def test_a_machine_without_the_model_and_without_a_network_says_what_still_works(
@@ -83,7 +86,7 @@ def test_a_download_that_dies_partway_keeps_nothing_and_says_what_to_do(
         swanada.ensure("te", online=True, stream=dies)
     sentence = str(caught.value)
     assert sentence.startswith("The Telugu model download stopped at")
-    assert "Nothing was kept" in sentence
+    assert "half-written file is deleted" in sentence
     assert "Say it again and I will retry." in sentence
     assert sentence.endswith("I can still hear English. Telugu needs that model.")
     parts = list(home.glob("*.part")) if home.exists() else []
@@ -140,7 +143,7 @@ def test_a_complete_file_with_the_wrong_hash_is_not_called_a_dropped_download(mo
     with pytest.raises(swanada.SwanadaUnavailable) as caught:
         swanada.ensure("te", online=True, stream=wrong)
     sentence = str(caught.value)
-    assert sentence.startswith("The Telugu model downloaded but did not match its checksum")
+    assert sentence.startswith("A file of the Telugu model downloaded but did not match its checksum")
     assert "stopped" not in sentence
     assert list(swanada.folder("te").glob("*.part")) == []
 
