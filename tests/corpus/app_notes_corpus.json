@@ -1,0 +1,305 @@
+{
+"keys": [
+{
+"name": "Mail",
+"key": "mail"
+},
+{
+"name": "mail.app",
+"key": "mail"
+},
+{
+"name": "MAIL.EXE",
+"key": "mail"
+},
+{
+"name": "  Mail  ",
+"key": "mail"
+},
+{
+"name": "Mailspring",
+"key": "mailspring"
+},
+{
+"name": "",
+"key": ""
+},
+{
+"name": "   ",
+"key": ""
+},
+{
+"name": "Safari.app.exe",
+"key": "safari.app"
+},
+{
+"name": "Teër",
+"key": "teër"
+},
+{
+"name": "app",
+"key": "app"
+},
+{
+"name": ".app",
+"key": ""
+},
+{
+"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+},
+{
+"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+},
+{
+"name": "Visual Studio Code",
+"key": "visual studio code"
+},
+{
+"name": "visual studio code.app",
+"key": "visual studio code"
+},
+{
+"name": "Café.app",
+"key": "café"
+},
+{
+"name": "é",
+"key": "é"
+},
+{
+"name": "a.b",
+"key": "a.b"
+},
+{
+"name": "Notes",
+"key": "notes"
+},
+{
+"name": "notes.exe",
+"key": "notes"
+},
+{
+"name": "Mail.app.app",
+"key": "mail.app"
+}
+],
+"hints": [
+{
+"app": "Mail",
+"running": [
+[
+"Mail.app",
+"Courrier"
+]
+],
+"hint": "Courrier"
+},
+{
+"app": "Mail",
+"running": [
+[
+"Mail.app",
+"Mail"
+]
+],
+"hint": null
+},
+{
+"app": "Mail",
+"running": [
+[
+"Mailspring.app",
+"Mailspring"
+]
+],
+"hint": null
+},
+{
+"app": "",
+"running": [
+[
+"Mail.app",
+"Courrier"
+]
+],
+"hint": null
+},
+{
+"app": "Mail",
+"running": [],
+"hint": null
+},
+{
+"app": "Mail",
+"running": [
+[
+"Other.app",
+"Courrier"
+],
+[
+"Mail.app",
+"Post"
+]
+],
+"hint": "Post"
+},
+{
+"app": "Café",
+"running": [
+[
+"Café.app",
+"Kaffee"
+]
+],
+"hint": null
+},
+{
+"app": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"running": [
+[
+"y.app",
+"Z"
+]
+],
+"hint": null
+}
+],
+"apps": [
+{
+"name": "Mail",
+"result": {
+"ok": "Mail"
+}
+},
+{
+"name": "  Mail  ",
+"result": {
+"ok": "Mail"
+}
+},
+{
+"name": "",
+"result": {
+"error": "app name is empty"
+}
+},
+{
+"name": "   ",
+"result": {
+"error": "app name is empty"
+}
+},
+{
+"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"result": {
+"ok": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+}
+},
+{
+"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"result": {
+"error": "app name must be printable and at most 256 characters"
+}
+},
+{
+"name": "a\nb",
+"result": {
+"error": "app name must be printable and at most 256 characters"
+}
+},
+{
+"name": "é",
+"result": {
+"ok": "é"
+}
+},
+{
+"name": 5,
+"result": {
+"error": "app name is empty"
+}
+},
+{
+"name": null,
+"result": {
+"error": "app name is empty"
+}
+},
+{
+"name": "Tab\there",
+"result": {
+"error": "app name must be printable and at most 256 characters"
+}
+}
+],
+"lines": [
+{
+"line": "buy milk",
+"result": {
+"ok": "buy milk"
+}
+},
+{
+"line": "  buy milk  ",
+"result": {
+"ok": "buy milk"
+}
+},
+{
+"line": "",
+"result": {
+"error": "note is empty"
+}
+},
+{
+"line": "   ",
+"result": {
+"error": "note is empty"
+}
+},
+{
+"line": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"result": {
+"ok": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+}
+},
+{
+"line": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"result": {
+"error": "a note is at most 200 characters"
+}
+},
+{
+"line": "two\nlines",
+"result": {
+"error": "a note is one line of plain text"
+}
+},
+{
+"line": "a\tb",
+"result": {
+"error": "a note is one line of plain text"
+}
+},
+{
+"line": 5,
+"result": {
+"error": "note is empty"
+}
+},
+{
+"line": null,
+"result": {
+"error": "note is empty"
+}
+},
+{
+"line": "été",
+"result": {
+"ok": "été"
+}
+}
+]
+}
