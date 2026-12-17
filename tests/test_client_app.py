@@ -188,6 +188,11 @@ def test_a_picture_taken_after_the_task_started_lets_it_finish(tmp_path: Path) -
 
 def test_the_client_will_not_offer_a_mode_it_cannot_carry_out(tmp_path: Path) -> None:
     """A drive session on a box with no desktop: said before the socket opens."""
+    if sys.platform == "win32":
+        pytest.skip(
+            "this asserts the refusal off Windows: a Windows box has a desktop, so a drive "
+            "session is carried out there and there is no refusal to see"
+        )
     proc, log, handle = start(tmp_path)
     try:
         url = url_from(log)
