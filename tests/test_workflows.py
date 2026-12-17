@@ -48,8 +48,15 @@ def test_every_workflow_cancels_the_run_it_replaced() -> None:
     for path in WORKFLOWS:
         body = path.read_text(encoding="utf-8")
         assert "concurrency:" in body, f"{path.name} has no concurrency group"
-        assert "cancel-in-progress: true" in body, f"{path.name} queues behind the push it replaced"
         assert "group:" in body, f"{path.name} has a concurrency block with no group"
+        if path.name == "ci.yml":
+            # The gate itself queues on main: a cancelled run on main means the next push
+            # inherits a tree nobody checked. Every other workflow cancels its stale run.
+            assert "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in body, (
+                "ci.yml cancels its run on main, so a push to main is never verified"
+            )
+        else:
+            assert "cancel-in-progress: true" in body, f"{path.name} queues behind the push it replaced"
 
 
 def test_every_workflow_asks_for_the_token_it_needs_and_no_more() -> None:
