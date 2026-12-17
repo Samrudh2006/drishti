@@ -78,7 +78,16 @@ def main(argv: list[str]) -> int:
                 break
             time.sleep(0.5)
         if box is None:
-            print("check: fail, the client never said where it drew", flush=True)
+            # Say what the process did: a fast exit with an empty log is a different
+            # fault from a window that never painted, and the two were indistinguishable
+            # the first time this ran.
+            code = proc.poll()
+            if proc.poll() is None:
+                code = "still running"
+            said = log.read_text(encoding="utf-8", errors="replace").strip() if log.exists() else ""
+            print(f"check: fail, the client never said where it drew (exit {code}, log {len(said)} chars)", flush=True)
+            if said:
+                print(said, flush=True)
             return 1
         time.sleep(3)  # let the window paint before the shutter
         image = _shot(out)

@@ -140,8 +140,27 @@ def ink_check() -> int:
     """
     from drishti.client import paint, trouble
 
-    window = paint.InkWindow(exclude_from_capture=False)
-    if not window.open():
+    # Say something before anything that can fail: the run that first tried this
+    # wrote an empty log and a fast exit, which says nothing about why.
+    print("ink-check: starting", flush=True)
+    try:
+        from drishti.client import dpi
+
+        screen = dpi.desktop()
+        print(f"ink-check: the desktop is {screen.width}x{screen.height} at ({screen.x},{screen.y})", flush=True)
+    except Exception as exc:
+        print(f"ink-check: the desktop could not be measured ({type(exc).__name__}: {exc})", flush=True)
+    try:
+        window = paint.InkWindow(exclude_from_capture=False)
+        opened = window.open()
+    except Exception as exc:
+        import traceback
+
+        print(f"ink-check: the ink window raised ({type(exc).__name__}: {exc})", flush=True)
+        print(traceback.format_exc(), flush=True)
+        print("check: fail, the ink window could not be made", flush=True)
+        return trouble.EXIT_OTHER
+    if not opened:
         print("ink-check: the ink window could not be opened on this machine", flush=True)
         print("check: fail, no ink window", flush=True)
         return trouble.EXIT_OTHER
