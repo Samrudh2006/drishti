@@ -74,6 +74,7 @@ class Client:
         display: tuple[int, int] = (1920, 1080),
         frames: str | Path | None = None,
         on_event: Callable[[dict[str, Any]], None] | None = None,
+        drive_consent: bool | None = None,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -99,6 +100,11 @@ class Client:
         # to be able to prove the session end to end.
         self.frames = Path(frames) if frames else None
         self.on_event = on_event
+        # The brain refuses a drive session that does not carry consent, and it is
+        # right to: only the app can grant it. Launching this client in drive mode
+        # is that grant - a person (or a check) chose it - so it travels with the
+        # session. A dry-run client says no, which is what the brain expects.
+        self.drive_consent = (mode == "drive") if drive_consent is None else drive_consent
         self.report = ClientReport(url=url)
         self._ws: Any = None
         self._seq = 0
@@ -179,6 +185,7 @@ class Client:
                 "platform": self.platform,
                 "capture": "screen",
                 "capabilities": self.capabilities(),
+                "drive_consent": self.drive_consent,
                 "displays": [
                     {"id": 1, "width_pt": self.display[0], "height_pt": self.display[1], "scale": 1, "origin": [0, 0]}
                 ],

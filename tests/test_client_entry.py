@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import sys
 from typing import Any
 
@@ -126,3 +128,45 @@ def test_the_entry_point_reports_a_failed_session_instead_of_dying(
     assert code == 1
     out = capsys.readouterr().out
     assert "the session ended early: RuntimeError: 127.0.0.1 isn't a valid URI" in out
+
+
+def _sent_session_create(monkeypatch: pytest.MonkeyPatch, mode: str) -> dict[str, Any]:
+    import websockets
+
+    sent: list[dict[str, Any]] = []
+
+    class Socket:
+        async def send(self, payload: str) -> None:
+            sent.append(json.loads(payload))
+
+        async def recv(self) -> str:
+            return json.dumps({"type": "session.created", "data": {"brain": "a brain"}})
+
+        async def close(self) -> None:
+            pass
+
+    async def connect(*args: Any, **kwargs: Any) -> Socket:
+        return Socket()
+
+    monkeypatch.setattr(websockets, "connect", connect)
+    client = Client("ws://127.0.0.1:1/v1/session", mode=mode, dispatcher=Dispatcher(actor=object()))
+    asyncio.run(client.open())
+    return dict(sent[0]["data"])
+
+
+def test_a_drive_client_grants_drive_consent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The brain refuses a drive session without consent, so the app must carry it.
+
+    Without this the client opened a socket and was closed with 1008 "invalid
+    session.create or missing consent": it could offer drive and still never
+    drive, which is the same class of bug as offering no drive at all.
+    """
+    create = _sent_session_create(monkeypatch, "drive")
+    assert create["mode"] == "drive"
+    assert create["drive_consent"] is True
+
+
+def test_a_dry_run_client_does_not_claim_drive_consent(monkeypatch: pytest.MonkeyPatch) -> None:
+    create = _sent_session_create(monkeypatch, "dry-run")
+    assert create["mode"] == "dry-run"
+    assert create["drive_consent"] is False
