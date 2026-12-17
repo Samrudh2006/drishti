@@ -105,25 +105,11 @@ jobs:
           if (-not $setup) { throw "no installer was produced" }
           Write-Host "installer $($setup.FullName) $($setup.Length) bytes"
 
-      - name: does the installer binary start at all
-        # /HELP is answered before Setup does anything: if this returns, the exe runs
-        # and the block is inside Setup; if it does not, the binary is the problem and
-        # no amount of waiting on the install will tell us anything.
-        timeout-minutes: 3
-        shell: pwsh
-        run: |
-          $setup = (Get-ChildItem packaging/Output/*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
-          Write-Host "== /HELP: $setup"
-          $p = Start-Process -FilePath $setup -ArgumentList "/HELP" -PassThru
-          $ok = $p.WaitForExit(30000)
-          if ($ok) { Write-Host "== /HELP returned $($p.ExitCode) - the binary runs" }
-          else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw "/HELP did not return in 30 s: the installer binary itself does not start" }
-
       - name: install it silently, and keep the installer's own log
         # The bound inside the step is shorter than the step's own timeout on purpose:
         # at ten minutes each, the step timeout fired first and Inno's log was never
         # printed, so a hang and a slow install looked the same from outside.
-        timeout-minutes: 25
+        timeout-minutes: 20
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -158,16 +144,20 @@ jobs:
           Write-Host "== install: $setup"
           $clock = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -PassThru
-          # While it runs, say what is on the desktop: a dialog nobody can answer on a
-          # runner with no interactive session is the one cause that explains no log.
+          # Sample the installer while it runs: CPU time says whether it is working,
+          # thread count says whether it is waiting on something, and the window titles
+          # say whether a dialog is up that nobody can answer on a runner with no
+          # interactive session. /HELP was the wrong probe - it opens a message box of
+          # its own, so a GUI installer never returns from it and it proved nothing.
           $waited = 0
-          while (-not $p.HasExited -and $waited -lt 45) {
+          while (-not $p.HasExited -and $waited -lt 150) {
             Start-Sleep -Seconds 15
             $waited += 15
+            $p.Refresh()
             $titles = Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
-            Write-Host "== t+${waited}s windows: $($titles -join ' | ')"
+            Write-Host ("== t+{0}s cpu={1:n1}s threads={2} windows=[{3}]" -f $waited, $p.TotalProcessorTime.TotalSeconds, $p.Threads.Count, ($titles -join ' | '))
           }
-          $finished = $p.WaitForExit(480000)
+          $finished = $p.WaitForExit(300000)
           $clock.Stop()
           Write-Host "== install ran $([int]$clock.Elapsed.TotalSeconds)s, finished=$finished"
           if (Test-Path $log) {
@@ -180,7 +170,7 @@ jobs:
           if (Test-Path $installDir) {
             Write-Host "== files in the install folder so far: $((Get-ChildItem -Recurse -File $installDir -ErrorAction SilentlyContinue).Count)"
           }
-          if (-not $finished) { throw "the installer did not finish in 8 minutes (payload $($payload.Count) files, $payloadBytes bytes)" }
+          if (-not $finished) { throw "the installer did not finish in 13 minutes (payload $($payload.Count) files, $payloadBytes bytes)" }
           if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
           Write-Host "== install finished, exit 0"
 
