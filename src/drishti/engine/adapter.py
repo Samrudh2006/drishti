@@ -378,9 +378,18 @@ class OurBrain:
             hints.append(f"The app in front is {app}.")
         system = context_module.system_prompt(
             space=space,
-            pointer=bool(str(getattr(self.config, "pointer", "") or "")),
+            # Our engine takes no pointer lane - the session drops that argument -
+            # so this is False by construction rather than a read of a field the
+            # object does not have, which used to answer "" and say the same thing
+            # by accident.
+            pointer=False,
             elements=bool(elements),
-            language=str(getattr(self.config, "stt_language", "") or ""),
+            # `language` is the field on this object. It was read as `stt_language`,
+            # which is Config's name for it, so the read answered "" and the
+            # planner prompt never carried the language hint: the model was told
+            # nothing about the language the person speaks, whatever the detector
+            # found. It now gets the sentence the vendored prompt has always had.
+            language=str(getattr(self.config, "language", "") or ""),
             # The client's OS, not the brain's: a Linux brain driving a Windows
             # client was writing the macOS prompt, so the planner was told cmd+space
             # on a machine that has no cmd key. One function answers that question.

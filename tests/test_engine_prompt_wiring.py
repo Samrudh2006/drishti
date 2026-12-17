@@ -135,18 +135,21 @@ def test_the_element_commands_are_only_taught_when_there_is_a_table() -> None:
     assert len(system_with) > len(system_without)
 
 
-def test_the_pointer_lane_follows_the_config() -> None:
-    off = a_brain(Recording([['done "x"']]))
-    _, _ = decide_once(off, "t", [], Turn(turn=1, max_turns=6))
-    off_system = off.provider.seen[0].content
+def test_the_pointer_lane_is_never_offered_by_our_engine() -> None:
+    """Ours has no pointer lane, so the prompt must not offer one.
 
-    on = a_brain(Recording([['done "x"']]))
-    on.config.pointer = "dexter"
-    decide_once(on, "t", [], Turn(turn=1, max_turns=6))
-    on_system = on.provider.seen[0].content
-
-    assert 'point "' not in off_system
-    assert 'point "' in on_system
+    This test used to assert the opposite: that setting `pointer` in the config made
+    the prompt advertise the lane. Our engine never implemented it - the session
+    drops the pointer argument before the brain is built - so the only thing that
+    setting could do here was tell the model about a lane nothing would serve, which
+    is the shape of every other defect found today. The lane is the vendored loop's,
+    and a brain that cannot point does not offer to.
+    """
+    brain = a_brain(Recording([['done "x"']]))
+    brain.config.pointer = "dexter"
+    _, _ = decide_once(brain, "t", [], Turn(turn=1, max_turns=6))
+    system = brain.provider.seen[0].content
+    assert 'point "' not in system
 
 
 def test_an_element_line_with_no_geometry_is_listed_without_a_made_up_centre() -> None:

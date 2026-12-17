@@ -923,6 +923,8 @@ class Session:
                 # reads, so the frame-change check was off in every live session
                 # while the config said it was on.
                 done_needs_change=cfg.done_needs_change,
+                direct_tools=cfg.direct_tools,
+                artifact_dir=cfg.artifact_dir,
                 guide=guide,
                 platform=self.platform,
                 app_client=not self.local,
@@ -1079,7 +1081,7 @@ class Session:
         three tasks. The first is active immediately; the rest wait in the
         engine's own queue and are started by _run_next_queued when a task ends.
         """
-        if not getattr(self.cfg, "queue_split", True):
+        if not self.cfg.queue_split:
             return self.tasks.add(text, activate=True)
         try:
             from drishti.scheduler import Scheduler
@@ -1184,7 +1186,7 @@ class Session:
         load must not deactivate the task that is already running, and it must
         not leave a queued task with nothing active.
         """
-        if not getattr(self.cfg, "queue_split", True):
+        if not self.cfg.queue_split:
             return
         queued = self.tasks.list("queued")
         if not queued:

@@ -238,6 +238,17 @@ class Config:
     # Off is still available for a run that wants the old behaviour, and saying so
     # out loud is the difference between a setting and an accident.
     done_needs_change: bool = True
+    # The artifact lane: write the file the instruction asks for instead of driving
+    # the screen to make it. It was read by the engine as a setting that existed
+    # nowhere, so turning it off was impossible; DRISHTI_DIRECT_TOOLS sets it.
+    direct_tools: bool = True
+    # Where a built file goes. Empty: ~/Documents, or DRISHTI_ARTIFACTS when that
+    # is set. Also read by the engine as a field nothing carried.
+    artifact_dir: str = ""
+    # One utterance can carry several instructions: split them into queued tasks.
+    # The guard that read this was reading a field on neither config class, so the
+    # setting did nothing and splitting was always on. DRISHTI_QUEUE_SPLIT sets it.
+    queue_split: bool = True
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
 
     # safety

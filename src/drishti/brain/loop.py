@@ -105,6 +105,12 @@ class BrainConfig:
     # for this one. It defaults on because a done the screen does not support
     # should not be a pass in a shipped build.
     done_needs_change: bool = True
+    # The artifact lane (write a file rather than drive the screen) and where a
+    # built file goes. Both are settings a person can change, and both were read
+    # off this object as fields it did not have, so `direct_tools = false` was
+    # ignored and every file landed in ~/Documents whatever the config said.
+    direct_tools: bool = True
+    artifact_dir: str = ""
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
     # After a turn that acted but did not say done, ask step_done about the
     # whole task while the next planner turn starts; at or above this the task

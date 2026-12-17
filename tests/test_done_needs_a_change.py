@@ -338,23 +338,12 @@ def test_the_adapter_asks_for_the_change_check_by_default(monkeypatch: Any) -> N
 # changed in this commit: fixing them changes what the model is told or which
 # directory a file lands in, which is not the done check's business tonight.
 
-KNOWN_SILENT_READS = {
-    ("engine/adapter.py", "pointer"): (
-        "our engine has no pointer lane - the session drops that argument - so the read "
-        "answers '' and bool('') is False. That is the intent, expressed as a default."
-    ),
-    ("engine/adapter.py", "stt_language"): (
-        "the object carries the language as `language`, so the prompt never gets the hint. "
-        "A real defect found by this scan; fixing it changes the prompt, so it is scheduled."
-    ),
-    ("engine/session.py", "direct_tools"): (
-        "not on the brain config, so it always answers True: the setting is ignored here."
-    ),
-    ("engine/session.py", "artifact_dir"): (
-        "not on the brain config, so it answers '' and files fall back to ~/Documents."
-    ),
-    ("server/session.py", "queue_split"): "a field on neither config class; the read answers its default.",
-}
+# Empty on purpose, and it stays that way by failing: every read this scan found
+# when it was written has been fixed - the language hint reads `language`, the
+# pointer lane is stated as False rather than read, direct_tools and artifact_dir
+# are carried on the brain config, and the queue_split guard was dead code and is
+# gone. A new read of a field the object does not have fails here.
+KNOWN_SILENT_READS: dict[tuple[str, str], str] = {}
 
 
 def test_no_read_falls_back_past_a_field_the_object_does_not_have() -> None:
