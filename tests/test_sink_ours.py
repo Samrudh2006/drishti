@@ -246,7 +246,9 @@ def test_the_session_builds_our_sink_by_default_and_the_vendored_one_when_named(
     assert sink_class() is ClientSink, "the default is ours now"
     assert sink_class("vendored") is VendoredSink
     assert sink_class("ours") is ClientSink
-    assert sink_class("nonsense") is VendoredSink
+    # A name that cannot be read is the default, not the vendored sink: a typo must
+    # not quietly select the engine without the done check.
+    assert sink_class("nonsense") is ClientSink
 
 
 def test_a_say_with_no_client_is_an_error_not_a_silence() -> None:

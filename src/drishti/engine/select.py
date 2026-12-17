@@ -17,6 +17,13 @@ from typing import Any
 VENDORED = "vendored"
 OURS = "ours"
 
+# Why the engine built is not the one that was named, in a sentence, or "". Set by the
+# builders below when a choice cannot be read or a module cannot be imported. The
+# fallback stays - a session must still start - but it stops being invisible: `report`
+# carries this line, so a person can see which engine their clicks went through and
+# why it was not the one they asked for.
+last_fallback: str = ""
+
 CHOICES = (VENDORED, OURS)
 
 # What our engine still has to implement before it can take a server session.
@@ -124,6 +131,10 @@ def report(choice: str = "") -> dict[str, str]:
 
     out["providers"] = OURS
     out["provider vendors we serve"] = ", ".join(sorted(VENDORS))
+    if last_fallback:
+        # The engine built is not the one named, and this is why. A person who set
+        # the switch is entitled to see that it did not take.
+        out["engine fallback"] = last_fallback
     return out
 
 
@@ -140,21 +151,41 @@ def task_store_class(choice: str = "") -> Any:
     return TaskStore
 
 
+def _wanted(choice: str) -> bool:
+    """Whether the engine asked for is ours; a name that cannot be read is the default.
+
+    An unreadable name is a mistake in a setting, not a choice of the old loop. The
+    default is ours, so that is what a mistake gets, and the mistake is recorded.
+    """
+    global last_fallback
+    try:
+        return resolve(choice) == OURS
+    except ValueError as exc:
+        last_fallback = f"{exc}; the session ran the default engine instead"
+        return True
+
+
+def _fell_back(sentence: str) -> None:
+    global last_fallback
+    last_fallback = sentence
+
+
 def gate_class(choice: str = "") -> Any:
     """The safety gate a live session should build, from the same engine choice.
 
     Ours reads the keys the client reports as held and counts them with the keys
     the gate approved; the decision itself is still the vendored gate's. It is
-    chosen only when the engine is ours, and any failure to resolve the choice
-    falls back to the vendored gate.
+    chosen only when the engine is ours. A choice that cannot be read is the
+    default, never the vendored gate; a module that cannot be imported falls back
+    and says so in `last_fallback`.
     """
-    try:
-        if resolve(choice) == OURS:
+    if _wanted(choice):
+        try:
             from .gatewire import ClientGate
 
             return ClientGate
-    except Exception:  # pragma: no cover - a broken install must still start
-        pass
+        except ImportError as exc:
+            _fell_back(f"our gate could not be imported ({exc}), so the session ran the vendored one")
     from drishti.server.dispatch import WireGate
 
     return WireGate
@@ -164,16 +195,17 @@ def sink_class(choice: str = "") -> Any:
     """The executor a live session should build, from the same engine choice.
 
     Ours posts commands through `drishti.engine.sink`, whose decisions are held to
-    the vendored ones by parity tests. It is chosen only when the engine is ours,
-    and any failure to resolve the choice falls back to the vendored sink.
+    the vendored ones by parity tests. It is chosen only when the engine is ours. A
+    choice that cannot be read is the default, never the vendored sink; a module
+    that cannot be imported falls back and says so in `last_fallback`.
     """
-    try:
-        if resolve(choice) == OURS:
+    if _wanted(choice):
+        try:
             from .sink import ClientSink
 
             return ClientSink
-    except Exception:  # pragma: no cover - a broken install must still start
-        pass
+        except ImportError as exc:
+            _fell_back(f"our sink could not be imported ({exc}), so the session ran the vendored one")
     from drishti.server.dispatch import WireSink
 
     return WireSink
@@ -182,17 +214,21 @@ def sink_class(choice: str = "") -> Any:
 def session_brain_class(choice: str = "") -> Any:
     """The class a live session should build, from the engine choice.
 
-    This is the one function the vendored session calls. It returns the vendored class
-    unless `ours` was asked for, and it never raises: a session that cannot resolve the
-    choice must still start, on the engine that works.
+    This is the one function the vendored session calls. It never raises, because a
+    session must still start. What it does not do is swap engines quietly: a name it
+    cannot read is answered with the default engine - the same answer an empty setting
+    gets - and a module it cannot import falls back to the vendored brain and records
+    why in `last_fallback`. Falling back to the vendored loop on a mistyped name meant
+    the person who asked for ours got the one without the done check, and nothing said
+    so.
     """
-    try:
-        if resolve(choice) == OURS:
+    if _wanted(choice):
+        try:
             from .session import SessionOurBrain
 
             return SessionOurBrain
-    except Exception:  # pragma: no cover - a broken install must still start
-        pass
+        except ImportError as exc:
+            _fell_back(f"our session brain could not be imported ({exc}), so the session ran the vendored one")
     from drishti.server.dispatch import SessionBrain
 
     return SessionBrain

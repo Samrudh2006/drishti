@@ -189,4 +189,6 @@ def test_the_session_builds_our_gate_by_default_and_the_vendored_one_when_named(
     assert gate_class() is ClientGate, "the default is ours now"
     assert gate_class("vendored") is VendoredGate
     assert gate_class("ours") is ClientGate
-    assert gate_class("nonsense") is VendoredGate
+    # A name that cannot be read is the default, not the vendored gate: a typo must
+    # not quietly select the engine without the done check.
+    assert gate_class("nonsense") is ClientGate

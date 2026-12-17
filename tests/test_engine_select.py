@@ -151,12 +151,23 @@ def test_a_session_builds_ours_when_the_environment_asks_for_it() -> None:
     assert session_brain_class("ours").__name__ == "SessionOurBrain"
 
 
-def test_the_session_choice_never_raises_so_a_broken_install_still_starts() -> None:
+def test_a_choice_that_cannot_be_read_is_the_default_and_says_so() -> None:
+    """It still never raises, so a session starts - on the default engine, not the old one.
+
+    This used to assert the vendored class: a mistyped name quietly selected the loop
+    without the done check, which is the opposite of what the person setting the switch
+    was asking for. An unreadable name is now the same answer as an empty one, and the
+    reason is recorded where `report` prints it.
+    """
     from drishti.server.dispatch import SessionBrain
 
+    from drishti.engine import select
     from drishti.engine.select import session_brain_class
 
-    assert session_brain_class("nonsense") is SessionBrain
+    select.last_fallback = ""
+    assert session_brain_class("nonsense") is not SessionBrain, "a typo chose the engine without the done check"
+    assert "nonsense" in select.last_fallback, select.last_fallback
+    assert "engine fallback" in select.report("nonsense"), "the fallback was not reported"
 
 
 def test_the_vendored_session_calls_the_choice_and_not_a_hardcoded_class() -> None:
