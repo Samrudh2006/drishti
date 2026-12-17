@@ -329,6 +329,15 @@ class LiveAgent:
             "usage": self._on_usage,
             "error": self._on_error,
         }
+        # Which handler answers which tool name; see _tool.
+        self._tools = {
+            "act": self.tool_act,
+            "find": self.tool_find,
+            "check": self.tool_check,
+            "say": self.tool_say,
+            "task": self.tool_task,
+            "draw": self.tool_draw,
+        }
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
@@ -526,120 +535,142 @@ class LiveAgent:
 
     # ------------------------------------------------------------------- tools
     async def _tool(self, ev: LiveEvent) -> None:
-        t0 = self.s.clock.now()
-        self.last_tool_t = t0
-        handler = {
-            "act": self.tool_act,
-            "find": self.tool_find,
-            "check": self.tool_check,
-            "say": self.tool_say,
-            "task": self.tool_task,
-            "draw": self.tool_draw,
-        }.get(ev.name)
+        """Run one tool call the brain asked for, record what it cost, and reply with
+        whatever the handler answered."""
+        started = self.s.clock.now()
+        self.last_tool_t = started
+        result = await self._call_tool(ev)
+        finished = self.s.clock.now()
+        self.last_tool_t = finished
+        self.metrics.tool_calls.append(
+            {"t": started, "done_t": finished, "name": ev.name, "args": ev.args, "ok": bool(result.get("ok", True))}
+        )
+        self.trace.append(
+            {
+                "t": round(started, 3),
+                "ms": round((finished - started) * 1000),
+                "tool": ev.name,
+                "args": ev.args,
+                "result": result,
+            }
+        )
+        await self._reply(ev, result)
+
+    async def _call_tool(self, ev: LiveEvent) -> dict[str, Any]:
+        """The handler's answer, or the failure that stands in for it.
+
+        A cancel the user asked for is passed on untouched; one they did not ask for is
+        answered first, so the brain hears that the line was stopped rather than losing
+        the call. Bad arguments and any other error become a refusal it can read."""
+        handler = self._tools.get(ev.name)
+        if handler is None:
+            return {"ok": False, "error": f"unknown tool {ev.name}"}
         try:
-            result = await handler(**ev.args) if handler else {"ok": False, "error": f"unknown tool {ev.name}"}
+            return await handler(**ev.args)
         except asyncio.CancelledError:
             if ev.call_id in self._cancelled_calls:
                 self._cancelled_calls.discard(ev.call_id)
                 raise
-            result = {"ok": False, "error": "stopped by the user"}
-            await self._reply(ev, result)
+            await self._reply(ev, {"ok": False, "error": "stopped by the user"})
             raise
         except TypeError as exc:
-            result = {"ok": False, "error": f"bad arguments: {exc}"[:200]}
+            return {"ok": False, "error": f"bad arguments: {exc}"[:200]}
         except Exception as exc:
-            result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:200]}
-        done = self.s.clock.now()
-        self.last_tool_t = done
-        self.metrics.tool_calls.append(
-            {"t": t0, "done_t": done, "name": ev.name, "args": ev.args, "ok": bool(result.get("ok", True))}
-        )
-        self.trace.append(
-            {"t": round(t0, 3), "ms": round((done - t0) * 1000), "tool": ev.name, "args": ev.args, "result": result}
-        )
-        await self._reply(ev, result)
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:200]}
 
     async def _reply(self, ev: LiveEvent, result: dict[str, Any]) -> None:
+        """Hand the answer back to the backend; a backend that refuses to take it is
+        recorded rather than raised, because the turn has to go on."""
         try:
             await self.backend.send_tool_result(ev.call_id, ev.name, result)
         except Exception as exc:
             self.metrics.errors.append(f"tool reply: {exc}"[:200])
 
     def _ref(self, found: Found) -> str:
+        """Keep `found` under the next free ref name (t1, t2, ...) and return that name."""
         key = f"t{len(self.refs) + 1}"
         self.refs[key] = found
         return key
 
     async def tool_find(self, target: str = "") -> dict[str, Any]:
-        f = await self.resolver.find(target, wait_s=0.6)
-        if f is None:
+        """Look for an element and, when it is there, circle it and hand back a ref."""
+        found = await self.resolver.find(target, wait_s=0.6)
+        if found is None:
             return {"ok": True, "found": False, "target": target}
         await self.s.emit(
             "ink.draw",
             shape="circle",
-            params={"x": f.x - 14, "y": f.y - 14, "w": 28, "h": 28},
+            params={"x": found.x - 14, "y": found.y - 14, "w": 28, "h": 28},
             color="#4285ff",
             ttl_ms=900,
         )
-        return {"ok": True, "found": True, "ref": self._ref(f), "label": f.label, "via": f.via}
+        return {"ok": True, "found": True, "ref": self._ref(found), "label": found.label, "via": found.via}
+
+
+    async def _resolve_targets(self, line: str, verb: str, target_at: int) -> tuple[str | None, str | None]:
+        """`line` with every @-target replaced by the element's coordinates."""
+        parts: list[str] = []
+        position = 0
+        for match in REF.finditer(line):
+            if verb == "point" and match.start() != target_at:
+                continue
+            parts.append(line[position : match.start()])
+            description = match.group(1) or match.group(2)
+            found = self.refs.get(match.group(3)) if not description else await self.resolver.find(description)
+            if found is None:
+                return None, f"could not find {description!r} on screen" if description else f"unknown ref {match.group(3)}"
+            if description:
+                self._ref(found)
+            parts.append(f"{found.x} {found.y}")
+            position = match.end()
+        parts.append(line[position:])
+        return "".join(parts), None
 
     async def _resolve_line(self, line: str) -> tuple[str | None, str | None]:
         """Replace @"target" / @tN with coordinates. Returns (line, error)."""
-        m_verb = _VERB.match(line)
-        verb = VERB_ALIASES.get(m_verb.group(1).lower(), m_verb.group(1).lower()) if m_verb else ""
+        matched = _VERB.match(line)
+        verb = VERB_ALIASES.get(matched.group(1).lower(), matched.group(1).lower()) if matched else ""
         resolved = line
         if verb in REF_VERBS and REF.search(resolved):
-            parts: list[str] = []
-            pos = 0
-            target_at = len(line) - len(line[m_verb.end() :].lstrip()) if m_verb is not None else 0
-            for m in REF.finditer(resolved):
-                if verb == "point" and m.start() != target_at:
-                    continue
-                parts.append(resolved[pos : m.start()])
-                desc = m.group(1) or m.group(2)
-                if desc:
-                    f = await self.resolver.find(desc)
-                    if f is None:
-                        return None, f"could not find {desc!r} on screen"
-                    self._ref(f)
-                else:
-                    f = self.refs.get(m.group(3))
-                    if f is None:
-                        return None, f"unknown ref {m.group(3)}"
-                parts.append(f"{f.x} {f.y}")
-                pos = m.end()
-            parts.append(resolved[pos:])
-            resolved = "".join(parts)
+            target_at = len(line) - len(line[matched.end() :].lstrip()) if matched is not None else 0
+            resolved, error = await self._resolve_targets(resolved, verb, target_at)
+            if error:
+                return None, error
         frame = self.s.ring.newest()
-        p = parse_line(resolved, width=frame.width if frame else None, height=frame.height if frame else None)
-        if isinstance(p, Rejected):
-            return None, f"bad line {line!r}: {p.reason}"
-        if p is None:
+        parsed = parse_line(
+            resolved, width=frame.width if frame else None, height=frame.height if frame else None
+        )
+        if isinstance(parsed, Rejected):
+            return None, f"bad line {line!r}: {parsed.reason}"
+        if parsed is None:
             return None, f"not a command: {line!r}"
-        if p.verb in POINTER:
-            pts = (
-                [(p.args["x1"], p.args["y1"]), (p.args["x2"], p.args["y2"])]
-                if p.verb == "drag"
-                else [(p.args["x"], p.args["y"])]
-            )
-            for x, y in pts:
-                near = any(
-                    abs(f.x - x) <= RAW_TOLERANCE_PX and abs(f.y - y) <= RAW_TOLERANCE_PX for f in self.refs.values()
-                )
-                if not near:
-                    return None, f'{line!r}: use @"description" or a find ref, not raw coordinates'
+        if parsed.verb in POINTER and not self._points_at_a_target(parsed):
+            return None, f'{line!r}: use @"description" or a find ref, not raw coordinates'
         return resolved, None
 
+    def _points_at_a_target(self, command: Command) -> bool:
+        """Whether a pointer command lands on something the agent has a ref for, which
+        is what keeps raw pixel coordinates out of the brain's hands."""
+        if command.verb == "drag":
+            points = [(command.args["x1"], command.args["y1"]), (command.args["x2"], command.args["y2"])]
+        else:
+            points = [(command.args["x"], command.args["y"])]
+        return all(
+            any(abs(found.x - x) <= RAW_TOLERANCE_PX and abs(found.y - y) <= RAW_TOLERANCE_PX for found in self.refs.values())
+            for x, y in points
+        )
+
     async def tool_act(self, lines: list[str] | str | None = None) -> dict[str, Any]:
+        """Run command lines in order, stopping at the first one that did not run."""
         if isinstance(lines, str):
-            lines = [l for l in lines.splitlines() if l.strip()]
+            lines = [line for line in lines.splitlines() if line.strip()]
         if not lines:
             return {"ok": False, "error": "no lines"}
         done: list[str] = []
         async with self.act_lock:
-            # One turn for the whole batch: a typed request, an instant
-            # command or a delegated task cannot start between two lines
-            # (while the next target is looked up) and act in the middle.
+            # One turn for the whole batch: a typed request, an instant command or a
+            # delegated task cannot start between two lines (while the next target is
+            # looked up) and act in the middle.
             with self.s.live_turn() as held:
                 if not held:
                     return {
@@ -648,9 +679,9 @@ class LiveAgent:
                         "error": "busy: another action is running (task stop to cancel it)",
                     }
                 for line in lines[:12]:
-                    resolved, err = await self._resolve_line(line.strip())
-                    if err:
-                        return {"ok": False, "done": done, "error": err}
+                    resolved, error = await self._resolve_line(line.strip())
+                    if error:
+                        return {"ok": False, "done": done, "error": error}
                     out = await self.s.live_act([resolved])
                     status = out[-1] if out else "no result"
                     done.append(status)
@@ -660,87 +691,97 @@ class LiveAgent:
         return {"ok": True, "done": done}
 
     async def tool_draw(self, lines: list[str] | str | None = None) -> dict[str, Any]:
-        """Draw lines only (draw.py), through the same path as act: the brain's
-        draw limits, the client's checks. @"target" becomes its centre."""
+        """Draw lines only (draw.py), through the same path as act: the brain's draw
+        limits, the client's checks. @"target" becomes its centre."""
         if isinstance(lines, str):
-            lines = [l for l in lines.splitlines() if l.strip()]
+            lines = [line for line in lines.splitlines() if line.strip()]
         if not lines:
             return {"ok": False, "error": "no lines"}
         frame = self.s.ring.newest()
         ready: list[str] = []
         for line in lines[:12]:
             line = line.strip()
-            while m := REF.search(line):
-                desc = m.group(1) or m.group(2)
-                f = await self.resolver.find(desc) if desc else self.refs.get(m.group(3))
-                if f is None:
-                    return {"ok": False, "error": f"could not find {desc or m.group(3)!r} on screen"}
-                if desc:
-                    self._ref(f)
-                line = line[: m.start()] + f"{f.x} {f.y}" + line[m.end() :]
-            p = parse_line(line, width=frame.width if frame else None, height=frame.height if frame else None)
-            if not isinstance(p, Command) or p.verb not in draw.ALL_DRAW_VERBS:
-                reason = p.reason if isinstance(p, Rejected) else "not a draw line"
+            while match := REF.search(line):
+                description = match.group(1) or match.group(2)
+                found = await self.resolver.find(description) if description else self.refs.get(match.group(3))
+                if found is None:
+                    return {"ok": False, "error": f"could not find {description or match.group(3)!r} on screen"}
+                if description:
+                    self._ref(found)
+                line = line[: match.start()] + f"{found.x} {found.y}" + line[match.end() :]
+            parsed = parse_line(
+                line, width=frame.width if frame else None, height=frame.height if frame else None
+            )
+            if not isinstance(parsed, Command) or parsed.verb not in draw.ALL_DRAW_VERBS:
+                reason = parsed.reason if isinstance(parsed, Rejected) else "not a draw line"
                 return {"ok": False, "error": f"{line!r}: {reason}"}
-            ready.append(p.raw)
+            ready.append(parsed.raw)
         async with self.act_lock:
             out = await self.s.live_act(ready)
         return {"ok": not any("denied" in o or "error" in o or "not drawn" in o for o in out), "done": out}
 
     async def tool_check(self, question: str = "") -> dict[str, Any]:
+        """A yes/no question about the screen, answered by the fast verifier."""
         if self.last_act_t is not None:
-            # look at a frame taken after the last action
+            # Look at a frame taken after the last action, not the one before it.
             await self.s.ring.wait_for(lambda f: f.t > self.last_act_t + 0.15, timeout=1.2)
         frame = self.s.ring.newest()
         if frame is None:
             return {"ok": False, "error": "no screen frame"}
-        q = Question(name="check", kind="predicate", instructions=question or "Is the task done?")
-        answers = await asyncio.wait_for(self.decider.decide([q], images=[frame]), 8)
+        asked = Question(name="check", kind="predicate", instructions=question or "Is the task done?")
+        answers = await asyncio.wait_for(self.decider.decide([asked], images=[frame]), 8)
         self.metrics.decisions += 1
-        p = answers[0].probability if answers else None
-        if p is None:
+        probability = answers[0].probability if answers else None
+        if probability is None:
             return {"ok": False, "error": "no answer"}
-        return {"ok": True, "answer": "yes" if p >= 0.5 else "no", "probability": round(p, 2)}
+        return {"ok": True, "answer": "yes" if probability >= 0.5 else "no", "probability": round(probability, 2)}
 
     async def tool_say(self, text: str = "") -> dict[str, Any]:
+        """Show a short message on screen, cut to the length a card holds."""
         await self.s.emit("say", text=text[:300])
         return {"ok": True}
 
     async def tool_task(self, op: str = "status", text: str = "") -> dict[str, Any]:
+        """The task tool: delegate a long job, add a note, stop the delegated job, or
+        list what is recent."""
         s = self.s
         if op == "delegate":
             if not text.strip():
                 return {"ok": False, "error": "delegate needs text"}
             try:
                 # The live model wrote this text: never a user task for memory.
-                t = await s.start(text, user=False)
+                task = await s.start(text, user=False)
             except ValueError as exc:
                 return {"ok": False, "error": str(exc)}
-            watcher = asyncio.create_task(self._watch_delegate(t["task_id"]))
+            watcher = asyncio.create_task(self._watch_delegate(task["task_id"]))
             self.tasks.add(watcher)
             watcher.add_done_callback(self.tasks.discard)
             return {
                 "ok": True,
-                "task_id": t["task_id"],
-                "state": t["state"],
+                "task_id": task["task_id"],
+                "state": task["state"],
                 "note": "the planner is working; you will get a note when it ends",
             }
         if op == "add":
-            t = s.tasks.add(text)
+            task = s.tasks.add(text)
             await s.publish_tasks()
-            return {"ok": True, "task_id": t.id}
+            return {"ok": True, "task_id": task.id}
         if op == "stop":
             await s.stop()
             return {"ok": True}
         return {"ok": True, "tasks": [s.describe(t) for t in s.tasks.recent(8)]}
 
     async def _watch_delegate(self, task_id: int) -> None:
+        """Wait for the delegated job to end and tell the model, in one line, what it
+        ended as."""
         job = self.s.job
         if job is not None:
             await asyncio.gather(job, return_exceptions=True)
-        d = self.s.describe(self.s.tasks.get(task_id))
-        note = (d.get("notes") or [""])[-1]
-        await self.backend.send_text(f"[Drishti note] Delegated task #{task_id} ended ({d['state']}): {note}"[:500])
+        described = self.s.describe(self.s.tasks.get(task_id))
+        note = (described.get("notes") or [""])[-1]
+        await self.backend.send_text(
+            f"[Drishti note] Delegated task #{task_id} ended ({described['state']}): {note}"[:500]
+        )
 
     # ----------------------------------------------------------------- report
     def summary(self) -> dict[str, Any]:
