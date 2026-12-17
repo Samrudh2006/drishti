@@ -288,6 +288,11 @@ class PillModel:
             return pending.text if pending is not None else "Done"
         if self.phase == "stopped":
             return STOPPED_TEXT
+        if self.phase == "fetch":
+            # A download says what it is downloading. Without this branch the pill
+            # fell through to the error text and told the person "Something went
+            # wrong" while it was working, which the Windows capture caught.
+            return self.transcript
         return self.reason or "Something went wrong"
 
     def detail(self) -> str:

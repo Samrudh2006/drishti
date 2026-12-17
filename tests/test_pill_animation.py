@@ -212,6 +212,9 @@ def test_the_download_is_a_state_and_its_mark_moves() -> None:
     model = PillModel().downloading("Telugu")
     assert model.phase == "fetch"
     assert "Downloading Telugu" in model.transcript
+    # The headline is what a person reads: a fetch state that falls through to the
+    # error text says "Something went wrong" while it is working.
+    assert model.headline() == "Downloading Telugu, 186 MB", model.headline()
     assert model.mark().animates() is True, "the fetch state must move: something is working"
 
     frame = render(model, PillTheme(), at=time.monotonic())
