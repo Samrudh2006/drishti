@@ -12,6 +12,8 @@ binding's job and is unexecuted.
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 from PIL import Image
 
@@ -113,10 +115,36 @@ def test_a_frame_smaller_than_the_item_is_left_alone() -> None:
     assert fit_to_item(image, (10, 8)).size == (4, 3)
 
 
-def test_the_rung_reports_unavailable_off_windows_and_never_crashes() -> None:
-    rung = WgcRung(factory=lambda hwnd: FakeSession(), platform="linux")
+def test_the_rung_reports_unavailable_off_windows() -> None:
+    rung = WgcRung(factory=lambda hwnd: FakeSession(frame(2, 2, (1, 1, 1))), platform="linux")
     assert rung.available() is False
-    assert WgcRung(factory=lambda hwnd: FakeSession(), platform="win32").available() is True
+
+
+def test_available_needs_a_frame_converted_not_just_interfaces_opened() -> None:
+    """The rule the Windows job enforces, asserted here.
+
+    A session that opens and then hands back nothing is unproven, not available:
+    claiming otherwise would make the ladder skip four working rungs for one that
+    has never produced a pixel.
+    """
+    empty = WgcRung(hwnd_source=lambda: 9, factory=lambda hwnd: FakeSession(None), item_size=lambda hwnd: (2, 2), platform="win32")
+    assert empty.available() is False, "opening the binding is not evidence of a frame"
+
+    served = FakeSession(frame(2, 2, (3, 4, 5)))
+    real = WgcRung(hwnd_source=lambda: 9, factory=lambda hwnd: served, item_size=lambda hwnd: (2, 2), platform="win32")
+    assert real.available() is True, "a converted frame is the evidence"
+    assert served.asked == 1, "the proof is one real grab, and it is paid for once"
+
+
+def test_a_rung_that_claims_available_and_then_delivers_nothing_is_a_failure() -> None:
+    """The gate that moves when the binding goes green: availability is not a promise."""
+    served = FakeSession(frame(2, 2, (3, 4, 5)))
+    rung = WgcRung(hwnd_source=lambda: 9, factory=lambda hwnd: served, item_size=lambda hwnd: (2, 2), platform="win32")
+    assert rung.available() is True
+    assert rung.available() is True, "the answer is latched, not re-proved on every call"
+    with pytest.raises(CaptureUnavailable) as caught:
+        rung.grab(Display(), 1920)
+    assert "no frame in" in str(caught.value)
 
 
 def test_a_covered_window_still_yields_a_frame() -> None:
@@ -213,13 +241,16 @@ def test_the_ladder_falls_through_a_dead_rung_to_the_one_that_works() -> None:
     image = ladder.grab(Display(), 1920)
     assert image.size == (8, 6)
     assert ladder.current == "working"
-    assert "minimized" in str(ladder.describe())
+    described = ladder.describe()
+    rungs = {r["name"]: r for r in described["rungs"]}  # type: ignore[index,union-attr]
+    assert rungs["wgc"]["available"] is False, "a rung that cannot open says so in the probe"
+    assert described["current"] == "working"
 
 
 def test_the_ladder_uses_the_wgc_frame_when_the_rung_can_serve() -> None:
     wgc = WgcRung(
         hwnd_source=lambda: 3,
-        factory=lambda hwnd: FakeSession(frame(5, 4, (200, 100, 50))),
+        factory=lambda hwnd: FakeSession(frame(5, 4, (200, 100, 50)), frame(5, 4, (200, 100, 50))),
         item_size=lambda hwnd: (5, 4),
         platform="win32",
     )
@@ -248,7 +279,65 @@ def test_the_rung_is_in_the_windows_ladder_and_is_tried_first() -> None:
     assert "printwindow" in names and names[-1] == "mss", names
 
 
-def test_the_binding_says_what_is_missing_instead_of_pretending() -> None:
+def test_the_probe_says_why_a_rung_is_not_available() -> None:
+    """The first run of this binding happens on a machine we are not at."""
+    def boom(hwnd: int) -> FakeSession:
+        raise OSError("RoGetActivationFactory failed: 0x80040154")
+
+    wgc = WgcRung(hwnd_source=lambda: 4, factory=boom, platform="win32")
+    ladder = CaptureLadder([wgc])
+    described = ladder.describe()
+    rung = described["rungs"][0]  # type: ignore[index]
+    assert rung["available"] is False
+    assert "RoGetActivationFactory failed" in rung["note"], rung
+
+
+def test_the_binding_refuses_to_open_off_windows() -> None:
+    if sys.platform == "win32":
+        pytest.skip("this asserts the non-Windows answer")
     with pytest.raises(CaptureUnavailable) as caught:
         winrt_session(1)
-    assert "not bound in this build" in str(caught.value)
+    assert "Windows-only" in str(caught.value)
+
+
+def test_the_vtable_indices_are_the_ones_the_idl_declares() -> None:
+    """A blind binding's worst failure is a shifted index; pin the numbers.
+
+    Each is the method's position in its interface with IUnknown at 0-2 and
+    IInspectable's three methods after it, so an interface's own first method is
+    6. If a later edit moves one of these, this fails instead of the user's
+    machine.
+    """
+    from drishti.capture import wgc
+
+    assert (wgc._IUNKNOWN_QI, wgc._IUNKNOWN_RELEASE, wgc._FIRST_METHOD) == (0, 2, 6)
+    assert wgc._ITEM_INTEROP_CREATE_FOR_WINDOW == 3
+    assert wgc._ITEM_GET_SIZE == 7
+    assert wgc._POOL_STATICS_CREATE_FREE_THREADED == 7
+    assert wgc._POOL_TRY_GET_NEXT_FRAME == 7
+    assert wgc._POOL_CREATE_CAPTURE_SESSION == 10
+    assert wgc._SESSION_START_CAPTURE == 6
+    assert wgc._FRAME_GET_SURFACE == 8
+    assert wgc._ACCESS_GET_INTERFACE == 3
+    assert wgc._TEXTURE_GET_DESC == 10
+    assert wgc._DEVICE_CREATE_TEXTURE_2D == 5
+    assert (wgc._CONTEXT_MAP, wgc._CONTEXT_UNMAP, wgc._CONTEXT_COPY_RESOURCE) == (14, 15, 47)
+
+
+def test_a_guid_is_parsed_the_way_com_reads_it() -> None:
+    from drishti.capture.wgc import guid
+
+    parsed = guid("79C3F95B-31F7-4EC2-A464-632EF5D30760")
+    assert (parsed.Data1, parsed.Data2, parsed.Data3) == (0x79C3F95B, 0x31F7, 0x4EC2)
+    assert bytes(parsed.Data4) == bytes.fromhex("A464632EF5D30760")
+    with pytest.raises(CaptureUnavailable):
+        guid("not-a-guid")
+
+
+def test_a_failed_hresult_says_the_step_and_the_code() -> None:
+    from drishti.capture.wgc import _check
+
+    with pytest.raises(CaptureUnavailable) as caught:
+        _check(-2147024809, "IDirect3D11CaptureFramePool::CreateCaptureSession")
+    assert "CreateCaptureSession" in str(caught.value)
+    assert "0x80070057" in str(caught.value)

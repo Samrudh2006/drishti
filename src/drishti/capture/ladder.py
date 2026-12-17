@@ -213,6 +213,9 @@ class CaptureLadder:
                 {
                     "name": rung.name,
                     "available": bool(rung.available()),
+                    # A rung that says it cannot run and not why leaves the probe
+                    # with nothing to act on, so a rung may explain itself.
+                    "note": str(rung.note()) if hasattr(rung, "note") else "",
                     "attempts": self._stats[rung.name].attempts,
                     "successes": self._stats[rung.name].successes,
                     "errors": self._stats[rung.name].errors,
