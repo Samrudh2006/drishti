@@ -307,7 +307,12 @@ jobs:
             Write-Host "::endgroup::"
           }
 
-          $clientProcess = Start-Process -FilePath $client -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "25", "--log", $log -WorkingDirectory $base.FullName -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+                    # --mode dry-run is the mode whose first-run line this check asserts, and the
+          # only one that needs neither a named app nor a person watching. The default
+          # is background, which refuses in one step when no --target-app is named -
+          # that is the product behaving as designed, and it cost a dispatch to learn
+          # because this step threw before it printed the client's own log.
+          $clientProcess = Start-Process -FilePath $client -ArgumentList "--mode", "dry-run", "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "25", "--log", $log -WorkingDirectory $base.FullName -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
           $up = $false
           for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 500
