@@ -1300,6 +1300,9 @@ class Session:
             await self.label("Thinking")
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh()
+                # What this run has already told the client, so the lines below are
+                # only the new ones: `b.said` accumulates across a task's turns.
+                sent_before = len(getattr(b, "said", None) or [])
                 # The element table is what lets the model name a control instead of
                 # guessing a pixel, and it was only ever read on the `call()` RPC path
                 # (observe, run_task, act, decide). A task a person starts does not go
@@ -1329,6 +1332,14 @@ class Session:
                 self.guide_history.append((t.title[:300], shown[:600] or "(nothing)"))
                 del self.guide_history[:-GUIDE_HISTORY]
             else:
+                # What the run actually said goes to the client as `say` events. The
+                # client builds its transcript from those events and from nothing else,
+                # so a run whose lines are only in `b.said` reaches a person as
+                # "transcript: (none)" - a working run that looks broken. The one `say`
+                # the brain emitted before this was a hardcoded notice.
+                for line in (getattr(b, "said", None) or [])[sent_before:]:
+                    if line.strip():
+                        await self.emit("say", text=line)
                 said = " ".join(b.said[-2:])
                 outcome = result.summary or said or result.status
                 if result.status != "done":

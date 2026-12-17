@@ -74,3 +74,35 @@ def test_the_task_path_asks_for_the_element_table_before_it_plans() -> None:
         "plans without a single named control"
     )
     assert session.planned_after == 1, "the reader was asked after the plan was formed, not before"
+
+
+class Said(Planned):
+    """A session whose run says something, and which records what it emits."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.emitted: list[tuple[str, str]] = []
+
+    async def emit(self, kind: str, **data: Any) -> None:
+        self.emitted.append((kind, str(data.get("text", ""))))
+
+    async def _preview_then_run(self, b: Any, _t: Any) -> Any:
+        b.said.append("Notepad is open")
+        return type("Result", (), {"status": "planned", "summary": "", "error": None})()
+
+
+def test_what_the_run_said_reaches_the_client_as_say_events() -> None:
+    """The client builds its transcript from `say` events, and from nothing else.
+
+    A run whose lines were only in `b.said` reached a person as "transcript: (none)" -
+    a working run reported as broken. The brain emitted exactly one `say` before this,
+    a hardcoded notice, so no run's own words ever got there.
+    """
+    session = Said()
+    brain = type("Brain", (), {"cfg": type("Cfg", (), {"guide": False})(), "said": []})()
+    try:
+        asyncio.run(session.plan(brain, Task()))
+    except Exception:
+        pass
+    texts = [text for kind, text in session.emitted if kind == "say"]
+    assert "Notepad is open" in texts, f"the run's own words never reached the client: {session.emitted}"
