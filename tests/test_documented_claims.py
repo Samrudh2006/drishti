@@ -105,3 +105,37 @@ def test_the_mark_is_his_drawing_at_every_size_the_page_and_the_pill_use() -> No
             opaque = [pixel for pixel in image.getdata() if pixel[3] > 8]
             assert opaque, f"{phase} drew nothing at {size}px"
             assert len({pixel[:3] for pixel in opaque}) >= 3, (phase, size)
+
+
+def _pinned_build_python() -> str:
+    """The Python the brain exe is built on, from the workflow that builds it."""
+    workflow = (ROOT / ".github" / "workflows" / "brain-exe.yml").read_text(encoding="utf-8")
+    versions = re.findall(r'python-version:\s*"([0-9.]+)"', workflow)
+    assert versions, "brain-exe.yml pins no python-version, so the claim below has no basis"
+    return versions[0]
+
+
+def test_the_exe_does_not_carry_an_on_device_recogniser_and_the_readme_says_so() -> None:
+    """README: the downloaded exe has no on-device recogniser; a source install can.
+
+    Two facts in the tree make that sentence true, so both are asserted here: the
+    brain exe is built on the Python the workflow pins, and the on-device pins in
+    pyproject.toml refuse to install below 3.12. Bump the build to 3.12 and this
+    fails, which is the moment the README sentence has to be rewritten rather than
+    left standing as a stale reassurance.
+    """
+    build = _pinned_build_python()
+    minor = int(build.split(".")[1])
+    assert minor < 12, (
+        f"the brain exe is built on Python {build}, so it may now carry the on-device "
+        "recogniser and the README sentence saying it does not has to change"
+    )
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    extra = re.search(r"local-stt = \[(.*?)\]", pyproject, re.S)
+    assert extra, "pyproject has no local-stt extra"
+    block = extra.group(1)
+    assert "onnx-asr" in block and "onnxruntime" in block, block
+    assert block.count("python_version >= '3.12'") >= 2, block
+    assert "does not carry an on-device recogniser" in README
+    assert "local-stt" in README
+    print(f"the exe is built on Python {build}; the on-device extra needs 3.12 or newer")

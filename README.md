@@ -175,6 +175,7 @@ Everything in this section is measured at `c655c0f`, the tag `v0.1.0` and the co
 - There is no installer of our own. `install.bat` and the published client are the install, and the client is not code-signed, so Windows warns on the first run.
 - Voice has not met a microphone in this build.
 - Telugu first is the aim, and the recogniser underneath it today is a hosted one, `openai:gpt-4o-mini-transcribe`, which has never been given Telugu here. What is written is the way to plug in your own model through the `command` backend without touching our code. A recogniser of our own that hears Telugu and Tenglish well is the part that is missing, and it will be judged on recorded sentences, not on one good run.
+- The downloaded exe does not carry an on-device recogniser. Its brain is built on Python 3.11, so speech goes to the hosted model, `openai:gpt-4o-mini-transcribe`, unless you point it elsewhere. A source install can keep the audio on the machine: `install.bat` installs `faster-whisper` and `stt.backend = "whisper"` uses it, and the four ONNX models (`parakeet:v3`, `canary:180m-flash`, `whisper:small`, `whisper:turbo`) are in the tree behind `drishti speech-model install <model>`, but those need Python 3.12 or 3.13 and the `local-stt` extra, which the exe does not have.
 - The camera is never automatic. It turns on only when you ask, shows an indicator while it is on, and turns off with the task.
 
 ### Preview: adaptive screen brains (free paths only)
