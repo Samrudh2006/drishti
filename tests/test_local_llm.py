@@ -60,9 +60,13 @@ class FakeProvider:
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
         self.streams += 1
+        # A real adapter starts a fresh StreamTiming per stream: the pair has to read
+        # through to whichever provider answered, not to a copy taken before the call.
+        self.timing = StreamTiming()
         if self.delay:
             await asyncio.sleep(self.delay)
         for chunk in self.chunks:
+            self.timing.mark_token()
             yield chunk
         if self.error and (self.fail_after_chunks or not self.chunks):
             raise ProviderError(self.error)
@@ -412,3 +416,71 @@ def test_the_readme_states_the_thresholds_the_code_uses() -> None:
     assert local_llm.tier_for(12 * GIB).key == "mid"
     assert local_llm.tier_for(23 * GIB).key == "mid"
     assert local_llm.tier_for(24 * GIB).key == "large"
+
+
+# ------------------------------------------------------- a wrong address, a wrong spec
+
+
+def test_a_base_url_config_refuses_is_a_sentence_not_a_traceback() -> None:
+    config = Config()
+    config.local_llm = "ollama:qwen3:8b"
+    config.base_urls["ollama"] = "http://example.com/v1"  # cleartext to another host
+    state = local_llm.probe("ollama:qwen3:8b", config)
+    assert state.server.startswith("misconfigured: base URL for 'ollama'")
+    choice = local_llm.choose(config)
+    assert (choice.local, choice.reason) == (False, "misconfigured")
+    assert "Fix that address" in choice.sentence
+    assert config.provider in choice.sentence
+
+
+def test_the_report_does_not_tell_you_to_start_a_server_whose_address_is_wrong() -> None:
+    config = Config()
+    config.base_urls["ollama"] = "http://example.com/v1"
+    text = "\n".join(local_llm.report(config, measured=gpu(8)))
+    assert "Fix the ollama base URL first" in text
+    assert "winget install" not in text
+
+
+def test_a_local_llm_that_names_a_hosted_provider_says_which_specs_are_local() -> None:
+    config = Config()
+    config.local_llm = "openrouter:google/gemini-3.1-flash-lite"
+    choice = local_llm.choose(config)
+    assert (choice.local, choice.reason) == (False, "not_local")
+    assert "is not a local backend" in choice.sentence
+    assert "llamacpp:<model> or ollama:<model>" in choice.sentence
+    assert config.provider in choice.sentence
+
+
+def test_the_report_survives_a_local_llm_that_is_not_a_local_backend() -> None:
+    config = Config()
+    config.local_llm = "openrouter:google/gemini-3.1-flash-lite"
+    lines = local_llm.report(config, measured=gpu(8), state=local_llm.LocalState("not a local backend", ()))
+    text = "\n".join(lines)
+    assert "is not a local backend" in text
+    assert "local_llm = openrouter:google/gemini-3.1-flash-lite" in text
+
+
+def test_the_report_does_not_ask_you_to_name_a_model_you_already_named() -> None:
+    config = Config()
+    config.local_llm = "ollama:qwen3:8b"
+    text = "\n".join(local_llm.report(config, measured=gpu(8), state=local_llm.LocalState("ready", ("qwen3:8b",))))
+    assert "qwen3:8b is there. Drishti will use it." in text
+    assert "when local_llm names it" not in text
+
+
+def test_the_latency_marks_belong_to_the_provider_that_answered() -> None:
+    local = FakeProvider("ollama:qwen3:8b", error="ollama did not answer")
+    hosted = FakeProvider("openrouter:hosted", chunks=["hosted answer"])
+    pair = local_llm.LocalFirst(local, hosted, budget=5.0)
+    assert collect(pair) == ["hosted answer"]
+    assert pair.timing is hosted.timing
+    assert pair.timing.first_token_at is not None
+
+
+def test_a_local_answer_leaves_the_marks_on_the_local_provider() -> None:
+    local = FakeProvider("ollama:qwen3:8b", chunks=["local answer"])
+    hosted = FakeProvider("openrouter:hosted", chunks=["wrong"])
+    pair = local_llm.LocalFirst(local, hosted, budget=5.0)
+    assert collect(pair) == ["local answer"]
+    assert pair.timing is local.timing
+    assert pair.timing.first_token_at is not None

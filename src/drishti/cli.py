@@ -1760,12 +1760,18 @@ def _cmd_serve(args: argparse.Namespace) -> int:
                 return 2
             cfg.status_tts = make_tts_backend({"backend": "command", "command": argv})
         budget = probe()
-        chains = configured_chains(
-            groq=groq,
-            openrouter=openrouter,
-            local=cfg.local_llm,
-            local_first_seconds=cfg.local_first_token_s,
-        )
+        try:
+            chains = configured_chains(
+                groq=groq,
+                openrouter=openrouter,
+                local=cfg.local_llm,
+                local_first_seconds=cfg.local_first_token_s,
+            )
+        except ValueError as exc:
+            # A local_llm that names a hosted provider is a sentence, not a
+            # traceback on the way to starting a server.
+            print(f"--adaptive-brains cannot use this local model: {exc}", file=sys.stderr)
+            return 2
         cfg.adaptive_chains = chains
         cfg.decider = "local"
         cfg.risk_fast_path = False

@@ -219,7 +219,12 @@ def probe(
     vendor, _model = split_spec(spec)
     if vendor not in LOCAL_VENDORS:
         raise ValueError(f"{spec!r} is not a local backend; use one of: {', '.join(sorted(LOCAL_VENDORS))}")
-    base = config.base_url(vendor) if config is not None else DEFAULT_BASE_URLS.get(vendor, "")
+    try:
+        base = config.base_url(vendor) if config is not None else DEFAULT_BASE_URLS.get(vendor, "")
+    except ValueError as exc:
+        # A base URL config refuses (cleartext to another host, credentials in it)
+        # is a sentence a person can act on, not a traceback at session start.
+        return LocalState(f"misconfigured: {exc}", ())
     models = (
         ollama.installed(base, timeout=timeout, transport=transport)
         if vendor == "ollama"
@@ -254,15 +259,21 @@ def choose(
     spec = str(getattr(config, "local_llm", "") or "").strip()
     if not spec:
         return Choice(hosted, False, "not configured", "")
-    _vendor, model = split_spec(spec)
+    vendor, model = split_spec(spec)
+    if vendor not in LOCAL_VENDORS:
+        known = " or ".join(f"{name}:<model>" for name in sorted(LOCAL_VENDORS))
+        sentence = f"local_llm = {spec!r} is not a local backend; local models are {known}. Using {hosted} instead."
+        return Choice(hosted, False, "not_local", sentence)
     if state is None:
         state = probe(spec, config)
     if state.server != "ready":
-        sentence = (
-            f"Local model {spec} is not answering ({state.server}); using {hosted} instead. "
-            f'Start it, or set local_llm = "" to stop asking for it.'
+        advice = (
+            'Fix that address, or set local_llm = "" to stop asking for it.'
+            if state.server.startswith("misconfigured")
+            else 'Start it, or set local_llm = "" to stop asking for it.'
         )
-        return Choice(hosted, False, state.server.replace(" ", "_"), sentence)
+        sentence = f"Local model {spec} is not answering ({state.server}); using {hosted} instead. {advice}"
+        return Choice(hosted, False, state.server.split(":")[0].replace(" ", "_"), sentence)
     if not state.has(model):
         pull = " ".join(commands_for(spec)) or "pull the model once"
         sentence = (
@@ -330,8 +341,21 @@ class LocalFirst:
         self.budget = budget
         self.tell = tell
         self.name = f"{local.name} then {hosted.name}"
-        self.timing = StreamTiming()
+        self._timing = StreamTiming()
+        self.answering: Provider | None = None
         self.last_reason = ""
+
+    @property
+    def timing(self) -> StreamTiming:
+        """The answering provider's own marks, read live.
+
+        A provider starts a fresh `StreamTiming` when it streams, so a reference
+        copied before the call would be the empty object left over from the
+        provider that did not answer. Reading through to the answerer keeps the
+        brain's latency marks on the reply that exists.
+        """
+        answerer = self.answering
+        return self._timing if answerer is None else _timing_of(answerer, self._timing)
 
     async def stream(
         self,
@@ -354,7 +378,7 @@ class LocalFirst:
         except (ProviderError, httpx.HTTPError, OSError):
             reason = "unavailable"
         if first is not None:
-            self.timing = _timing_of(self.local, self.timing)
+            self.answering = self.local
             yield first
             async for text in stream:
                 yield text
@@ -365,7 +389,7 @@ class LocalFirst:
             await close()
         if self.tell is not None:
             await self.tell(handover(self.local.name, reason, self.hosted.name))
-        self.timing = _timing_of(self.hosted, self.timing)
+        self.answering = self.hosted
         async for text in self.hosted.stream(messages, images=images, tools=tools, max_tokens=max_tokens):
             yield text
 
@@ -401,13 +425,19 @@ def report(
     measured = measured or device()
     suggestion = suggest(config, measured=measured)
     vendor, model = split_spec(suggestion.spec)
-    state = state or probe(suggestion.spec, config)
+    if state is None:
+        try:
+            state = probe(suggestion.spec, config)
+        except ValueError:
+            state = LocalState("not a local backend", ())
     lines = [f"GPU: {measured.line}", f"suggests: {suggestion.line()}"]
+    try:
+        where = config.base_url(vendor)
+    except ValueError as exc:
+        where = f"an address config refuses ({exc})"
     if vendor == "ollama":
-        where = config.base_url("ollama") if config is not None else DEFAULT_BASE_URLS.get("ollama", "")
         server = f"Ollama: {state.server}, at {where}"
     else:
-        where = config.base_url("llamacpp")
         server = f"llama.cpp: {state.server}, at {where}"
         loaded = llamacpp.loaded(where) if state.server == "ready" else None
         if loaded is not None and loaded.model_path:
@@ -415,14 +445,21 @@ def report(
     if state.models:
         server += f", {len(state.models)} model(s): {', '.join(state.models[:6])}"
     lines.append(server)
+    named = str(getattr(config, "local_llm", "") or "").strip()
     if state.server == "ready" and model:
         if state.has(model):
-            lines.append(f"{model} is there. Drishti will use it when local_llm names it.")
+            lines.append(
+                f"{model} is there. Drishti will use it."
+                if named
+                else f"{model} is there. Drishti will use it when local_llm names it."
+            )
         else:
             get = " ".join(commands_for(suggestion.spec))
             lines.append(f"{model} is not there; run `{get}` once. drishti local never downloads it.")
-    elif state.server != "ready" and vendor == "ollama":
+    elif state.server in ("not running", "not installed") and vendor == "ollama":
         lines.append("Start Ollama with `ollama serve`, or install it: winget install -e --id Ollama.Ollama.")
+    elif state.server.startswith("misconfigured"):
+        lines.append(f"Fix the {vendor} base URL first: {state.server}")
     choice = choose(config, state=state)
     if str(getattr(config, "local_llm", "") or "").strip():
         lines.append(f"local_llm = {config.local_llm}: " + (choice.sentence or f"using {choice.spec}."))
