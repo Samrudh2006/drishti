@@ -2020,6 +2020,20 @@ class Session:
             gate=ChangeGate(self.cfg.change_threshold, self.cfg.heartbeat_s),
         ).start()
 
+    def _reads_own_screen(self, op: Any) -> bool:
+        """Whether this call should read the tree of the screen this brain is on.
+
+        `same_machine`, not `local`. `local` means "no client is attached"; the
+        deployment this product ships is a packaged client talking to its own brain
+        over loopback, where `local` is False and the screen is still this one. The
+        reader in `refresh_elements` already asks `same_machine` for that reason, so
+        gating on `local` here skipped the read on exactly the setup the product
+        ships and left `elements: 0` on the RPC path with nothing in the log to say
+        why. An embedded brain with no client is also this machine, and an address
+        we cannot place is not.
+        """
+        return self.same_machine and str(op) in ("observe", "run_task", "act", "decide")
+
     async def call(self, op: Any, **args: Any) -> Any:
         # A paused PC refuses work wherever the request came from: the pill, the
         # phone, an MCP client. Read here, so it is read for every request rather
@@ -2032,7 +2046,7 @@ class Session:
         self.start_capture(op)
         if op in ("act", "decide") and not await self.ring.wait_first():
             raise ValueError("no screen frame")
-        if self.local and op in ("observe", "run_task", "act", "decide"):
+        if self._reads_own_screen(op):
             self.refresh_elements()
         match op:
             case "observe":
