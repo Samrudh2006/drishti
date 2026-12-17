@@ -18,6 +18,10 @@ on:
     paths:
       - "src/drishti/engine/**"
       - "src/drishti/act/windows.py"
+      # A change to the script this job runs is a reason to run it: the hero video
+      # script lives here, and a push that changed it used to leave the workflow that
+      # uses it silent.
+      - "scripts/ci/**"
       - "src/drishti/capture/win_capture.py"
       - "src/drishti/client/win_input.py"
       - "src/drishti/pill/win.py"
