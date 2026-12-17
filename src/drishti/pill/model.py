@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from .mark import MarkState, mark_from_phase
+from .mark import MarkState
 
 PHASES = ("hold", "listen", "confirm", "say", "plan", "stopped", "error")
 
@@ -196,18 +196,12 @@ class PillModel:
         return self
 
     def mark(self, t: float | None = None) -> MarkState:
-        """The mark for this state, at this moment. Pure in (phase, t, cursor)."""
-        now = time.monotonic() if t is None else float(t)
-        return MarkState(
-            phase=mark_from_phase(self.phase),
-            t=max(0.0, now - self._phase_started),
-            cursor=self.cursor,
-            blink_at=self._blink_at,
-        )
+        """The mark for this state. The shape is the state, so there is nothing to interpolate."""
+        return MarkState(phase=self.phase)
 
     def mark_animates(self) -> bool:
-        """Idle never animates, which is what keeps the widget quiet."""
-        return mark_from_phase(self.phase) != "idle"
+        """Nothing in the mark moves, which is what keeps the widget quiet."""
+        return MarkState(self.phase).animates()
 
     # -- the waveform ------------------------------------------------------
 

@@ -52,19 +52,48 @@ def test_a_finished_task_ticks_every_step_including_the_closing_done() -> None:
     assert [s.state for s in f.model.steps] == ["done", "failed", "done", "done"]
 
 
-def test_the_brand_marks_are_shipped_with_the_pill() -> None:
-    """The pill's marks are package data, and the built app carries them too."""
+def test_the_marks_are_drawn_from_geometry_and_need_no_image_asset() -> None:
+    """Every mark is shapes on a grid, so there is no file to ship or to go missing."""
     from pathlib import Path
 
+    from drishti.pill import mark
+
+    for state in mark.STATES:
+        geometry = mark.geometry(state)
+        assert geometry["strokes"] or geometry["arcs"], state
+        assert all(len(points) >= 2 for points in geometry["strokes"]), state
+        assert all(radius > 0 for _, _, radius, _ in geometry["dots"]), state
     root = Path(__file__).resolve().parents[1]
-    marks = root / "src" / "drishti" / "pill" / "marks"
-    for name in ("confirm", "plan", "error"):
-        for size in (14, 28):
-            assert (marks / f"{name}-{size}.png").exists(), (name, size)
     spec = (root / "packaging" / "drishti.spec").read_text(encoding="utf-8")
-    assert "drishti/pill/marks" in spec, "the spec must ship the pill's marks"
+    assert "pill/marks" not in spec, "the marks are drawn now, so nothing has to ship them"
     pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
-    assert '"drishti.pill"' in pyproject and "marks/*.png" in pyproject
+    assert "marks/*.png" not in pyproject
+
+
+def test_the_mark_is_bigger_than_it_was_and_still_fits_the_pill() -> None:
+    """He said the glyph was too small. 48 px beside the prompt, inside a 64 px pill."""
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    assert theme.px_mark() == 48
+    assert theme.px_mark() + 8 <= theme.height
+
+
+def test_the_plan_panel_keeps_its_own_mark_size() -> None:
+    """The panel is denser: its heading line, not the pill's height, sets the limit."""
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    assert theme.px_mark_plan() == 26
+    assert theme.px_mark_plan() < theme.px_mark()
+
+
+def test_a_row_mark_is_the_size_the_row_allows() -> None:
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    assert theme.px_row_mark() == 18
+    assert theme.px_row_mark() < 24, "a row is 24 px tall, so its mark has to fit inside one"
 
 
 def test_a_stopped_row_carries_its_reason_on_its_own_line() -> None:

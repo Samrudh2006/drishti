@@ -18,13 +18,12 @@ if TYPE_CHECKING:
 
 # Every colour below is a brand colour with an alpha, or a shadow. Nothing is
 # picked by eye: `pill/palette.py` is the only source, and a test asserts it.
-from .palette import CREAM, INK, KUMKUM, LEAF, MARIGOLD, rgba
+from .palette import CREAM, INK, KUMKUM, MARIGOLD, rgba
 
 INK_RGBA = rgba(INK, 255)
 CREAM_RGBA = rgba(CREAM, 255)
 MARIGOLD_RGBA = rgba(MARIGOLD, 255)
 KUMKUM_RGBA = rgba(KUMKUM, 255)
-LEAF_RGBA = rgba(LEAF, 255)
 DIM = rgba(CREAM, 150)
 
 
@@ -41,25 +40,18 @@ class PillTheme:
     border: tuple[int, int, int, int] = rgba(CREAM, 30)
     shadow: tuple[int, int, int, int] = (0, 0, 0, 90)
 
-    # The living mark: an eye whose lens is the pupil. Every number the mark
-    # uses lives here, so the widget and the preview cannot drift apart.
-    mark_size: int = 26
-    mark_lens: tuple[int, int, int, int] = CREAM_RGBA
-    mark_acting: tuple[int, int, int, int] = CREAM_RGBA
-    mark_error: tuple[int, int, int, int] = KUMKUM_RGBA
-    # The pupil is leaf, inside a lens drawn in cream: leaf on ink measures 2.16:1,
-    # which is too dark to carry a 3 px bar, but the cream lens bounds it, and
-    # leaf against cream is 7.10:1.
-    pupil_fill: tuple[int, int, int, int] = LEAF_RGBA
-    pupil_ring: tuple[int, int, int, int] = MARIGOLD_RGBA
-    pupil_radius: float = 0.26
-    pupil_error: float = 0.62
-    lens_listening: float = 1.12
-    lens_error: float = 0.86
-    drift: float = 0.42
-    sweep: float = 0.34
-    sweep_seconds: float = 1.7
-    blink_seconds: float = 0.18
+    # The state marks: one shape per state, drawn from `pill/mark.py`. 48 px beside
+    # the prompt is the size the user asked for; the plan panel is denser and its
+    # heading line sets the limit at 26.
+    mark_size: int = 48
+    mark_size_plan: int = 26
+    # A step row is 24 px tall, so its mark is 18: as large as the row allows
+    # without one row's mark touching the next.
+    row_mark_size: int = 18
+    mark_stroke: tuple[int, int, int, int] = CREAM_RGBA
+    # The one accent in the set, on CONFIRM's dot. Marigold is the brand's live
+    # colour, and it marks the one state that is asking the user for an answer.
+    mark_accent: tuple[int, int, int, int] = MARIGOLD_RGBA
 
     # The camera indicator: on screen exactly while the lens is open.
     camera_size: int = 20
@@ -128,6 +120,12 @@ class PillTheme:
 
     def px_mark(self) -> int:
         return int(round(self.mark_size * self.scale))
+
+    def px_mark_plan(self) -> int:
+        return int(round(self.mark_size_plan * self.scale))
+
+    def px_row_mark(self) -> int:
+        return int(round(self.row_mark_size * self.scale))
 
     def wave_span(self) -> int:
         """Width taken by the waveform, including its gaps."""

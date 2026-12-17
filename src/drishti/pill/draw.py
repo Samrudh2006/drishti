@@ -11,13 +11,14 @@ There is no image asset to ship, and nothing here needs a display.
 
 from __future__ import annotations
 
+import math
+
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .mark import MarkState, lens_openness, mark_tint, pupil_offset, pupil_radius
+from .mark import GRID, MARKS, STROKE, MarkState, icon_for, step_icon
 from .model import PillModel
 from .theme import PillTheme
 
@@ -92,28 +93,55 @@ def _draw_mic(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
         draw.line((x0 + w * 0.06, y0 + h * 0.08, x1 - w * 0.06, y1 - h * 0.08), fill=theme.icon_muted, width=width + 1)
 
 
+def _cap(draw: ImageDraw.ImageDraw, x: float, y: float, colour: Any, width: int) -> None:
+    """A round end on a stroke, so a mark does not end in a squared-off cut."""
+    r = width / 2
+    draw.ellipse((x - r, y - r, x + r, y + r), fill=colour)
+
+
+def _draw_icon(draw: ImageDraw.ImageDraw, name: str, cx: float, cy: float, size: float, theme: PillTheme) -> None:
+    """One state mark, drawn from its geometry on the 24 unit grid.
+
+    The grid is scaled to `size`, so the stroke keeps its weight relative to the
+    mark at every size instead of thinning out as the mark gets bigger.
+    """
+    u = size / GRID
+    width = max(1, int(round(STROKE * u)))
+    left = cx - size / 2
+    top = cy - size / 2
+    geom = MARKS[name]
+    stroke = theme.mark_stroke
+    for points in geom["strokes"]:
+        px = [(left + x * u, top + y * u) for x, y in points]
+        draw.line(px, fill=stroke, width=width, joint="curve")
+        _cap(draw, px[0][0], px[0][1], stroke, width)
+        _cap(draw, px[-1][0], px[-1][1], stroke, width)
+    for gx, gy, r, start_angle, end_angle in geom["arcs"]:
+        draw.arc(
+            (left + (gx - r) * u, top + (gy - r) * u, left + (gx + r) * u, top + (gy + r) * u),
+            start=start_angle,
+            end=end_angle,
+            fill=stroke,
+            width=width,
+        )
+        for angle in (start_angle, end_angle):
+            rad = math.radians(angle)
+            _cap(draw, left + (gx + r * math.cos(rad)) * u, top + (gy + r * math.sin(rad)) * u, stroke, width)
+    for gx, gy, r, accent in geom["dots"]:
+        colour = theme.mark_accent if accent else stroke
+        draw.ellipse(
+            (left + (gx - r) * u, top + (gy - r) * u, left + (gx + r) * u, top + (gy + r) * u),
+            fill=colour,
+        )
+
+
 def _draw_mark(
     draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float], theme: PillTheme, state: MarkState
 ) -> None:
-    """The living mark: a lens with a pupil inside it, positioned by the state."""
+    """The state's own mark, drawn at the size the box gives it."""
     x0, y0, x1, y1 = box
-    w = x1 - x0
-    h = y1 - y0
-    tint = mark_tint(state, theme)
-    stroke = max(1, int(round(2 * theme.scale)))
-    lens_h = h * 0.68 * max(0.05, min(1.2, lens_openness(state, theme)))
-    lens_box = (x0, y0 + (h - lens_h) / 2, x1, y0 + (h + lens_h) / 2)
-    draw.ellipse(lens_box, fill=theme.pupil_fill, outline=tint, width=stroke)
-
-    radius = lens_h * pupil_radius(state, theme)
-    dx, dy = pupil_offset(state, theme)
-    span_x = max(0.0, (w / 2) - radius)
-    span_y = max(0.0, (lens_h / 2) - radius)
-    cx = (lens_box[0] + lens_box[2]) / 2 + dx * span_x
-    cy = (lens_box[1] + lens_box[3]) / 2 + dy * span_y
-    # The pupil is leaf normally; in an error the whole mark takes the red tint.
-    pupil = theme.mark_error if state.phase == "error" else theme.pupil_fill
-    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=pupil, outline=tint, width=1)
+    size = min(x1 - x0, y1 - y0)
+    _draw_icon(draw, icon_for(state.phase), (x0 + x1) / 2, (y0 + y1) / 2, size, theme)
 
 
 def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float) -> None:
@@ -247,38 +275,17 @@ def _took(seconds: float) -> str:
     return f"{seconds:.1f} s"
 
 
-@lru_cache(maxsize=8)
-def _orb(state: str, scale: float) -> Image.Image | None:
-    """The brand orb for this step state, at the size the pill draws it."""
-    name = {"done": "confirm", "running": "plan", "failed": "error"}.get(state)
-    if name is None:
-        return None
-    size = 28 if scale > 1.5 else 14
-    path = Path(__file__).resolve().parent / "marks" / f"{name}-{size}.png"
-    try:
-        return Image.open(path).convert("RGBA")
-    except OSError:
-        return None
-
-
 def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
-    """Done: filled circle with a tick. Current: a thick accent ring. Pending: a dim ring. Failed: red, crossed."""
-    r = 7 * scale
-    box = (cx - r, cy - r, cx + r, cy + r)
-    if state == "pending":
-        # The artwork has no dim state, so the pending ring is drawn: a quiet ring
-        # that says "not yet" without asking to be read.
-        draw.ellipse(box, outline=theme.text_dim, width=max(1, round(1.2 * scale)))
+    """Done, running and failed draw their own mark. Pending is a quiet ring."""
+    size = theme.px_row_mark()
+    r = size / 2
+    name = step_icon(state)
+    if name is None:
+        # No mark of its own: a pending step says "not yet" with a ring that does
+        # not ask to be read, and nothing else.
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=theme.text_dim, width=max(1, round(1.2 * scale)))
         return
-    # The product's own orbs, the files the film uses: done is the confirm orb,
-    # running the plan orb, failed the error orb. The PNGs are rendered from
-    # docs/assets/brand/orb-<state>.svg by scripts/render_pill_marks.py.
-    orb = _orb(state, scale)
-    if orb is None:
-        draw.ellipse(box, outline=theme.step_running, width=max(2, round(2 * scale)))
-        return
-    size = orb.width
-    draw._image.paste(orb, (int(round(cx - size / 2)), int(round(cy - size / 2))), orb)
+    _draw_icon(draw, name, cx, cy, size, theme)
 
 
 def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_edge: float, now: float) -> None:
@@ -331,14 +338,14 @@ def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, l
     draw.text((left, 56 * scale), label, font=small, fill=theme.text_dim, anchor="lm")
 
     time_w = 60 * scale
-    text_left = left + 22 * scale
+    text_left = left + theme.px_row_mark() + 8 * scale
     text_right = right_edge - time_w - 8 * scale
     y = 76 * scale + 12 * scale
     shown = model.steps[: theme.max_steps]
     for step in shown:
         dim = step.state == "pending"
         row_colour = theme.text_dim if dim else (theme.stop_hover if step.state == "failed" else theme.text)
-        _draw_row_marker(draw, step.state, left + 7 * scale, y, scale, theme)
+        _draw_row_marker(draw, step.state, left + theme.px_row_mark() / 2, y, scale, theme)
         draw.text((text_left, y), fit_text(draw, step.text, small, text_right - text_left), font=small, fill=row_colour, anchor="lm")
         # The timing column: how long a finished step took, a countdown on the one
         # about to act, and nothing on a step that never ran. A failed step has no
@@ -393,7 +400,7 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
     pad = theme.px_padding
     cursor = float(pad)
 
-    mark_size = theme.px_mark()
+    mark_size = theme.px_mark_plan() if model.phase == "plan" else theme.px_mark()
     # In the plan the pill is taller, so the mark sits on the heading line and
     # the steps run beside it instead of underneath it.
     mark_cy = 22 * scale if model.phase == "plan" else mid_y

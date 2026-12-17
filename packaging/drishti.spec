@@ -2,18 +2,12 @@
 #   pyinstaller packaging/drishti.spec
 # The Windows screen client is a separate process (a prebuilt client binary).
 
-import glob
 import os
 
 block_cipher = None
 
-# The pill's row marks are the brand orbs, rasterised by scripts/render_pill_marks.py.
-# They are package data, so the built app has to carry them too: a mark that exists
-# only in the source tree is a mark the shipped product does not have. Paths here are
-# relative to this spec's folder.
 _HERE = os.path.dirname(os.path.abspath(SPECPATH if "SPECPATH" in dir() else __file__))
 _ROOT = os.path.dirname(_HERE)
-_MARKS = sorted(glob.glob(os.path.join(_ROOT, "src", "drishti", "pill", "marks", "*.png")))
 
 a = Analysis(
     ["entry.py"],
@@ -22,11 +16,10 @@ a = Analysis(
     # The update checker's trust anchor. A frozen build has no source tree to read it
     # from (update.py opens it next to itself), and a missing file answers no_key
     # forever without failing loudly. Paths here are relative to this spec's folder.
-    # The pill's marks are package data too: a mark that exists only in the source
-    # tree is a mark the shipped product does not have.
+    # The pill's state marks need no entry here: they are drawn from geometry in
+    # `pill/mark.py`, so there is no image that could exist only in the source tree.
     datas=[
         ("../src/drishti/update_keys.json", "drishti"),
-        *[(path, "drishti/pill/marks") for path in _MARKS],
     ],
     hiddenimports=[
         "vendored",

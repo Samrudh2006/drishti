@@ -121,8 +121,6 @@ where = ["src"]
 # an untyped installed dependency (brain/__init__.py was reported that way).
 drishti = ["py.typed", "update_keys.json", "tested_models.json"]
 vendored = ["tested_models.json", "update_keys.json"]
-# The pill's row marks: the brand orbs, rasterised at the two sizes it draws.
-"drishti.pill" = ["marks/*.png"]
 
 [tool.pytest.ini_options]
 markers = ["windows: needs a Windows machine"]
