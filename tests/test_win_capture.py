@@ -135,7 +135,9 @@ def loader(user32: FakeUser32, gdi: FakeGdi) -> Any:
 
 
 def test_the_ladder_order_is_the_one_the_plan_names() -> None:
-    assert default_ladder().names() == ["printwindow", "bitblt", "dxgi", "mss"]
+    # WGC leads because it is the only rung that reads a covered window; the
+    # four that follow are the order the plan names, and mss stays the floor.
+    assert default_ladder().names() == ["wgc", "printwindow", "bitblt", "dxgi", "mss"]
 
 
 def test_windows_rungs_report_unavailable_off_windows() -> None:
@@ -310,7 +312,7 @@ def test_mss_rung_passes_through_an_injected_backend() -> None:
 def test_the_engine_can_be_asked_for_the_ladder() -> None:
     from drishti.capture.backends import make_backend
 
-    assert make_backend("ladder").names() == ["printwindow", "bitblt", "dxgi", "mss"]
+    assert make_backend("ladder").names() == ["wgc", "printwindow", "bitblt", "dxgi", "mss"]
 
 
 def test_the_default_backend_is_untouched() -> None:

@@ -315,5 +315,14 @@ class MssRung:
 
 
 def default_ladder() -> CaptureLadder:
-    """PrintWindow, then BitBlt, then DXGI, then the engine's own mss backend."""
-    return CaptureLadder([PrintWindowRung(), BitBltRung(), DxgiRung(), MssRung()])
+    """WGC, then PrintWindow, then BitBlt, then DXGI, then the engine's own mss.
+
+    WGC is first because it is the only rung that reads a window another window
+    covers, and it reports a minimized window instead of returning black. It is
+    also the only rung whose OS binding is not written yet (capture/wgc.py says
+    what is missing), so on a machine where it cannot open it reports
+    unavailable and the ladder starts at PrintWindow exactly as before.
+    """
+    from .wgc import WgcRung
+
+    return CaptureLadder([WgcRung(), PrintWindowRung(), BitBltRung(), DxgiRung(), MssRung()])

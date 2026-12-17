@@ -144,6 +144,17 @@ class CaptureLadder:
 
     @property
     def current(self) -> str:
+        """The rung that would serve a frame now.
+
+        Not simply the one the ladder sits on: a rung that cannot work on this
+        machine is skipped by `grab`, so reporting it as current would tell a
+        doctor command that capture is running somewhere it never can. The first
+        rung at or below the index that reports itself available is the honest
+        answer, and with nothing available the index is all there is to say.
+        """
+        for rung in self._rungs[self._index :]:
+            if rung.available():
+                return rung.name
         return self._rungs[self._index].name
 
     def names(self) -> list[str]:
