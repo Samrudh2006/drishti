@@ -26,6 +26,7 @@ the tests build both.
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 
 import numpy as np
 
@@ -200,7 +201,7 @@ class PersonVoice:
     prevent, so the rule is: speech starts a turn only when this says so.
     """
 
-    def __init__(self, gate: SelfVoiceGate, on_person=None) -> None:
+    def __init__(self, gate: SelfVoiceGate, on_person: Callable[[], None] | None = None) -> None:
         self.gate = gate
         self.on_person = on_person
         self.heard_person = 0
