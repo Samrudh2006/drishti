@@ -50,6 +50,23 @@ class NoSource:
         return False
 
 
+def replacement_landed(before: str | None, text: str, after: str | None) -> bool:
+    """Whether the control's own text shows the replacement.
+
+    The paste having been sent is not the replacement having happened. `after` is the
+    control's text read back once the keys went out: the new text has to be in it, and
+    the old text has to be gone unless it is the same text. Anything unreadable is
+    unconfirmed, which the caller reports as a failure rather than as success.
+    """
+    if not text or not isinstance(after, str):
+        return False
+    if text not in after:
+        return False
+    if isinstance(before, str) and before and before != text and before in after:
+        return False
+    return True
+
+
 def _clip(text: Any) -> str:
     if not isinstance(text, str):
         return ""
@@ -139,13 +156,59 @@ class WindowsSelection:
         except Exception:
             return None
 
+    def _document_text(self, auto: Any) -> str | None:
+        """The focused control's whole text, or None when it cannot be read.
+
+        The selection itself is not enough to confirm a replacement: after a paste the
+        selection is gone. The document range is what can still be read.
+        """
+        try:
+            control = auto.GetFocusedControl()
+            if control is None:
+                return None
+            pattern = control.GetTextPattern()
+            if pattern is None:
+                return None
+            text = pattern.DocumentRange.GetText(MAX_SELECTION)
+        except Exception:
+            return None
+        return text if isinstance(text, str) else None
+
+    def _clipboard(self, auto: Any) -> str | None:
+        try:
+            saved = auto.GetClipboardText()
+        except Exception:
+            return None
+        return saved if isinstance(saved, str) else None
+
+    @staticmethod
+    def _restore(auto: Any, saved: str | None) -> None:
+        """Put the person's clipboard back. It is theirs, not ours to spend."""
+        if saved is None:
+            return
+        try:
+            auto.SetClipboardText(saved)
+        except Exception:
+            pass
+
     def replace(self, text: str) -> bool:
+        """Paste `text` over the selection, then read the control back to confirm it.
+
+        The reply this feeds says a replacement happened, so the paste being sent is not
+        enough: the control's text is read before and after, and an unreadable control
+        answers False, which the brain reports as a failure rather than as success.
+        """
         auto = self._uia()
         if auto is None:
             return False
+        before = self._document_text(auto)
+        saved = self._clipboard(auto)
         try:
             auto.SetClipboardText(text)
             auto.SendKeys("{Ctrl}v", waitTime=0.05)
-            return True
         except Exception:
+            self._restore(auto, saved)
             return False
+        after = self._document_text(auto)
+        self._restore(auto, saved)
+        return replacement_landed(before, text, after)
