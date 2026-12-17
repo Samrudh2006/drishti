@@ -1,0 +1,128 @@
+"""The properties every workflow in this tree has to keep.
+
+Each of these was a real cost or a real hole before it was a rule: five workflows
+that ran the same commit five times over, a run that kept going after the push it
+belonged to had been replaced, dependency installs downloaded from scratch on every
+job, artifacts kept for ninety days against a 500 MB allowance, and a second
+PyInstaller build of the same spec on the same runner as an existing job.
+
+Written as text checks rather than a YAML parse, because PyYAML is not a dependency
+of this project and a test that needs one is a test that does not run.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+
+# The versions these files pin. A bump moves this table in the same commit, so the
+# list cannot drift into "three majors behind and nobody noticed", which is where
+# checkout@v4 and setup-python@v5 were when the runners started warning about them.
+PINNED = {
+    "actions/checkout@v7",
+    "actions/setup-python@v7",
+    "actions/upload-artifact@v7",
+    "actions/download-artifact@v8",
+    "github/codeql-action/init@v4",
+    "github/codeql-action/analyze@v4",
+}
+
+
+def text(name: str) -> str:
+    return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+
+def test_there_is_a_workflow_for_every_gate() -> None:
+    names = {path.name for path in WORKFLOWS}
+    assert {"ci.yml", "codeql.yml"} <= names, names
+
+
+def test_every_workflow_cancels_the_run_it_replaced() -> None:
+    """Without this, five pushes in ten minutes is five full runs of everything."""
+    for path in WORKFLOWS:
+        body = path.read_text(encoding="utf-8")
+        assert "concurrency:" in body, f"{path.name} has no concurrency group"
+        assert "cancel-in-progress: true" in body, f"{path.name} queues behind the push it replaced"
+        assert "group:" in body, f"{path.name} has a concurrency block with no group"
+
+
+def test_every_workflow_asks_for_the_token_it_needs_and_no_more() -> None:
+    for path in WORKFLOWS:
+        body = path.read_text(encoding="utf-8")
+        assert re.search(r"^permissions:", body, re.MULTILINE), f"{path.name} takes the default token"
+        assert "contents: read" in body, f"{path.name} does not declare a read-only checkout"
+        if path.name != "codeql.yml":
+            assert "security-events: write" not in body, f"{path.name} asks for a write it does not use"
+
+
+def test_every_python_setup_restores_the_pip_cache() -> None:
+    """Measured before this: 40s to 81s of pip install per job, 728s per push."""
+    for path in WORKFLOWS:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            if "uses: actions/setup-python@" not in line:
+                continue
+            window = "\n".join(lines[index : index + 8])
+            assert "cache: pip" in window, f"{path.name} installs Python without a pip cache"
+            assert "cache-dependency-path:" in window, (
+                f"{path.name} has a cache with no dependency file to key it on, which never hits"
+            )
+
+
+def test_no_workflow_pins_an_action_the_runners_have_left_behind() -> None:
+    for path in WORKFLOWS:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "uses:" not in line or "docker://" in line:
+                continue
+            used = line.split("uses:", 1)[1].strip().split()[0]
+            if used.startswith("./"):
+                continue
+            assert used in PINNED, f"{path.name} uses {used}, which is not a version this table pins"
+
+
+def test_an_artifact_is_not_kept_for_ninety_days() -> None:
+    """The allowance is 500 MB and the default retention is 90 days."""
+    for path in WORKFLOWS:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            if "uses: actions/upload-artifact@" not in line:
+                continue
+            window = "\n".join(lines[index : index + 8])
+            assert "retention-days:" in window, f"{path.name} uploads an artifact with the default retention"
+
+
+def test_the_brain_is_built_once_per_push() -> None:
+    """ci.yml's package job built the same spec on the same runner as brain-exe.
+
+    It cost 121s on a Windows runner on every push, and the check it existed for
+    (`doctor` on the frozen build) now runs in the job that already paid for the
+    build. A workflow that builds the brain on a manual dispatch (windows-zip.yml
+    does, to make the download) is a different thing: nobody pays for it per push.
+    So the rule is one builder per push, not one builder in the tree.
+    """
+    builders = [
+        path.name
+        for path in WORKFLOWS
+        if "packaging/drishti.spec" in path.read_text(encoding="utf-8")
+        and re.search(r"^  push:", path.read_text(encoding="utf-8"), re.MULTILINE)
+    ]
+    assert builders == ["brain-exe.yml"], f"the brain spec is built on every push by {builders}"
+
+
+def test_ci_still_gates_what_it_gated() -> None:
+    """The cuts above are about runs, not about checks: none of these may go."""
+    ci = text("ci.yml")
+    for check, why in (
+        ("ruff check src/drishti tests", "the linter"),
+        ("mypy --strict src/drishti", "the type check"),
+        ("pytest -q -rs", "the suite on Windows"),
+        ("pytest -q -m windows -v -rs", "the desktop tests"),
+        ("--cov-fail-under=80", "the coverage floor"),
+        ("the coverage report is not empty", "the check that the floor measured something"),
+        ('python: ["3.11", "3.12"]', "both Python versions"),
+        ("the wheel is not empty of our package", "the wheel check"),
+    ):
+        assert check in ci, f"ci.yml dropped {why}: {check}"
