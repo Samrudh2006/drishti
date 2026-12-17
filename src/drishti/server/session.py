@@ -587,6 +587,18 @@ class Session:
             seq=seq,
         )
         self.client_frames += 1
+        # The client's sent count is not the accepted count: a frame whose seq is
+        # not newer than the ring's is dropped above, and a frame the guard refuses
+        # never reaches here. Without this line the two numbers are indistinguishable
+        # from outside, which is exactly the question a run cannot answer. Every
+        # frame while the count is small, then every tenth, so a live session at
+        # several frames a second does not fill its log with this.
+        if self.client_frames <= 10 or self.client_frames % 10 == 0:
+            print(
+                f"frames: the session accepted {self.client_frames} client frame(s);"
+                f" the ring is at seq {self.ring.seq}",
+                flush=True,
+            )
         if self.capture is not None:
             # The client's own picture wins for the rest of the session: two sources
             # writing the same ring would alternate, and a turn would act on whichever

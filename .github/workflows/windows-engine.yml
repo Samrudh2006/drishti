@@ -60,7 +60,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-engine-report-${{ matrix.scenario }}
-          path: windows-engine-${{ matrix.scenario }}.txt
+          # The brain log itself, not just the sixty lines the report quotes:
+          # a tail cannot answer whether a line the code prints unconditionally
+          # is missing from the log or only from the tail.
+          path: |
+            windows-engine-${{ matrix.scenario }}.txt
+            windows-engine-${{ matrix.scenario }}.brain.log
       # The frames the harness sent, saved by the script as PNG exactly as
       # captured: the runner's own desktop, unmodified. A page screenshot of
       # this software has to come from a real machine.

@@ -283,28 +283,41 @@ class OurBrain:
         action_seq = getattr(start_raw, "seq", None)
 
         def changed() -> bool | None:
+            # Every answer is written to the trace with the numbers it was made
+            # from. Without this, a run that ends "done with an unreadable screen"
+            # says only that it could not read the screen, and the next question -
+            # whether no frame arrived or a frame arrived and nothing moved - has to
+            # be guessed at from the outside.
+            def answer(value: bool | None, newest_seq: Any, newer: bool) -> bool | None:
+                _trace(
+                    f"change check: start_seq={action_seq!r} newest_seq={newest_seq!r} "
+                    f"newer={newer} moved={value!r}"
+                )
+                return value
+
             try:
                 end = time.monotonic() + max(0.0, timeout)
                 saw_newer = False
                 while True:
                     raw = self.ring.newest()
                     if raw is None:
-                        return None
+                        return answer(None, None, False)
                     seq = getattr(raw, "seq", None)
                     newer = not (seq is not None and action_seq is not None and seq <= action_seq)
                     if newer:
                         saw_newer = True
                         newest = _our_frame(raw)
                         if newest is None:
-                            return None
+                            return answer(None, seq, newer)
                         if needs_decision(newest, start, min_area=self._min_area()):
-                            return True
+                            return answer(True, seq, newer)
                     if time.monotonic() >= end:
                         # A newer frame that never changed is a screen that did not
                         # react; no newer frame at all is a screen we cannot read.
-                        return False if saw_newer else None
+                        return answer(False if saw_newer else None, getattr(raw, "seq", None), saw_newer)
                     time.sleep(0.05)
-            except Exception:
+            except Exception as exc:
+                _trace(f"change check: could not read the ring ({type(exc).__name__}: {exc})")
                 return None
 
         return changed
@@ -699,7 +712,8 @@ class OurBrain:
             _MAIN_LOOP = None
         self.said.extend(run.said)
         _trace(
-            f"loop ended: stopped={run.stopped!r} steps={[st.line() for st in run.steps]} said={run.said!r}"
+            f"loop ended: stopped={run.stopped!r} detail={run.detail!r} "
+            f"steps={[st.line() for st in run.steps]} said={run.said!r}"
         )
         if not run.steps and not run.said:
             # A task that did nothing at all is not a finished task: no line to the

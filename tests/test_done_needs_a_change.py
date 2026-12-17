@@ -305,7 +305,9 @@ def test_the_adapter_asks_for_the_change_check_by_default(monkeypatch: Any) -> N
             seen.update(kwargs)
 
         def run(self, task: str) -> Any:
-            return SimpleNamespace(stopped="done", steps=[], said=["looked"], done_summary="looked", index=0)
+            return SimpleNamespace(
+                stopped="done", steps=[], said=["looked"], done_summary="looked", index=0, detail=""
+            )
 
     monkeypatch.setattr(adapter_module, "EngineLoop", Captured)
     brain = OurBrain(
@@ -428,3 +430,37 @@ def test_the_config_a_caller_builds_carries_the_verdict_switch() -> None:
     assert hasattr(config, "done_model_verdict"), "Config has no verdict switch to set"
     assert config.done_model_verdict is False, "the model tier is on: it is not affordable"
     assert hasattr(BrainConfig(), "done_model_verdict")
+
+
+def test_the_change_check_writes_the_numbers_it_answered_from(capsys) -> None:
+    """A run that ends "unreadable" must say whether no frame arrived or none moved.
+
+    On a Windows runner a run ended with that stop reason and the log said only that
+    the screen could not be read. Two different faults look identical from outside:
+    no newer frame at all (the client sent nothing) and a newer frame with nothing on
+    it. The check now writes its two sequence numbers and its answer to the trace, so
+    the next run's log names which one it was.
+    """
+    import time
+    from types import SimpleNamespace
+
+    from drishti.capture.ring import FrameRing
+    from drishti.engine.adapter import OurBrain
+    from drishti.engine.types import Frame
+
+    ring = FrameRing(8)
+    ring.push(
+        Frame(width=64, height=64, jpeg=b"\xff\xd8same\xff\xd9", t=time.time(), display=1, meta={}),
+        seq=1,
+    )
+    brain = object.__new__(OurBrain)
+    brain.ring = ring
+    brain.config = SimpleNamespace(app_response_timeout_s=0.2)
+    brain._min_area = lambda: 0.004
+
+    changed = brain._changed_since(brain._next_frame())
+    capsys.readouterr()
+    assert changed() is None
+    traced = capsys.readouterr().out
+    assert "change check:" in traced, f"the check said nothing about its own answer: {traced!r}"
+    assert "start_seq=1" in traced and "newer=False" in traced and "moved=None" in traced, traced
