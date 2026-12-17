@@ -200,6 +200,17 @@ Patched upstream files (our changes, not upstream's)
        60 names and addresses, domains with paths, ports and bundle identifiers, the
        schemes that must be refused, mailto with and without fields, spaces, bad percent
        escapes, unicode and the near-miss hosts that only look like domains.
+   15. src/drishti/decide/local.py - the decider that answers without a model, and the
+       one whose verdict stops a line. Pinned by tests/test_engine_decide.py for what
+       each kind of question gets; tests/corpus/decide_local_corpus.json was recorded
+       from the module before the rewrite and replayed by tests/test_decide_local_corpus.py:
+       47 sentences across plain, shouted and questioned commands, Cyrillic and Greek
+       letters drawn like Latin ones ("Send" with a Cyrillic S and e), zero-width and
+       soft-hyphen insertions, the Spanish "pagó" (paid) that must not read as the
+       payment word, whitespace, empty input, emoji and the mild verbs, with the answer
+       all six pure functions gave for each. The rewrite is the readings spelled out:
+       the four ways a line is read are built in one place, in the order they are read,
+       and the risk check walks them instead of restating the four.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
@@ -207,10 +218,10 @@ Patched upstream files (our changes, not upstream's)
     carries upstream code in three forms.
 
     * 71 of the 172 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 26 of those at 90 percent or more. Measured as ten-token
+      percent or more, and 21 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.

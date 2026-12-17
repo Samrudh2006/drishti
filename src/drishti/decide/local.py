@@ -160,58 +160,75 @@ _LOOKALIKES = str.maketrans(
 )
 
 
+def _folded(text: str) -> str:
+    """Compatibility forms folded and case folded, before anything is dropped.
+
+    NFKC turns fullwidth "Send", math "Send" and a ligature into the letters a reader
+    sees; casefold turns "Passwort" with a sharp s into "passwort" rather than leaving
+    a form no word list can hold.
+    """
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
 def normalize(text: str) -> str:
-    """The text as a reader sees it: compatibility forms folded (fullwidth
-    Ｓｅｎｄ, math 𝐒𝐞𝐧𝐝 and ligatures become Send; decomposed accents are
-    composed), case folded (Paßwort becomes passwort) and invisible
-    characters dropped."""
-    return _INVISIBLE.sub("", unicodedata.normalize("NFKC", text)).casefold()
+    """The text as a reader sees it: folded, case folded, invisible characters gone."""
+    return _INVISIBLE.sub("", _folded(text))
 
 
 def strip_marks(text: str) -> str:
-    """The text without combining marks: "submi̇t" (casefolded Turkish İ,
-    i plus a combining dot) reads as submit."""
+    """The text without combining marks: "submit" typed with a combining dot reads as submit."""
     decomposed = unicodedata.normalize("NFD", text)
-    return unicodedata.normalize("NFC", "".join(c for c in decomposed if unicodedata.category(c) != "Mn"))
+    kept = "".join(char for char in decomposed if unicodedata.category(char) != "Mn")
+    return unicodedata.normalize("NFC", kept)
 
 
 # Accented words that say something safe but read as a risk word once their
-# marks are stripped: "pagó" (paid) is not "pago" (payment). Left out of the
-# stripped copy only.
-_MARKED_SAFE = re.compile(r"\bpagó\b")
+# marks are stripped: "pago" with an accent on the o (paid) is not the payment
+# word. Left out of the stripped copy only.
+_MARKED_SAFE = re.compile(r"\bpag\u00f3\b")
 
 
 def readings(text: str) -> list[str]:
-    """`text` the four ways `risky` reads it: normalized, without combining
-    marks, and both with Cyrillic and Greek lookalike letters taken as Latin."""
-    n = normalize(text)
-    s = strip_marks(n)
-    return [n, s, n.translate(_LOOKALIKES), s.translate(_LOOKALIKES)]
+    """`text` the four ways it is read: normalized, without combining marks, and each of
+    those with Cyrillic and Greek lookalike letters taken as the Latin ones they imitate.
+
+    The order is the order `risky` reads them in, so it is written out rather than
+    generated.
+    """
+    plain = normalize(text)
+    unmarked = strip_marks(plain)
+    return [plain, unmarked, plain.translate(_LOOKALIKES), unmarked.translate(_LOOKALIKES)]
 
 
 def _match(text: str) -> bool:
+    """A risk word in any of the three lists: English, internationalised, plain."""
     return bool(RISKY.search(text) or RISKY_I18N.search(text) or RISKY_I18N_PLAIN.search(text))
 
 
 def risky(text: str) -> bool:
-    """A risk word in `text`, after `normalize`, read four ways: as is,
-    without combining marks (SUBMİT), and both with Cyrillic and Greek
-    lookalike letters taken as the Latin ones they imitate. The marks are
-    stripped from a copy only: the accented words in the lists (eliminación)
-    and Devanagari vowel signs need them."""
-    n = normalize(text)
-    for t in (n, strip_marks(_MARKED_SAFE.sub(" ", n))):
-        if _match(t) or _match(t.translate(_LOOKALIKES)):
+    """A risk word in `text`, read four ways.
+
+    The marks are stripped from a copy only: the accented words in the lists
+    (eliminacion with its accent) and Devanagari vowel signs need them, and "pago" with
+    an accent on the o (paid) must not read as the payment word, which is why it is
+    blanked from the unmarked copy.
+    """
+    plain = normalize(text)
+    unmarked = strip_marks(_MARKED_SAFE.sub(" ", plain))
+    for reading in (plain, unmarked, plain.translate(_LOOKALIKES), unmarked.translate(_LOOKALIKES)):
+        if _match(reading):
             return True
     return False
 
 
 def imperative(text: str) -> bool:
+    """A command in `text`, in any of the three lists."""
     return bool(IMPERATIVE.search(text) or IMPERATIVE_I18N.search(text) or IMPERATIVE_I18N_PLAIN.search(text))
 
 
 def risk_level(text: str, levels: int = 5) -> float:
-    """0 .. levels-1."""
+    """Where `text` sits on a 0 .. levels-1 scale: risky at the top, a mild verb in the
+    middle, anything else at zero."""
     top = levels - 1
     if risky(text):
         return float(top)

@@ -1,0 +1,662 @@
+{
+"cases": [
+{
+"text": "send the email",
+"normalize": "send the email",
+"strip_marks": "send the email",
+"readings": [
+"send the email",
+"send the email",
+"send the email",
+"send the email"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "SEND THE EMAIL",
+"normalize": "send the email",
+"strip_marks": "SEND THE EMAIL",
+"readings": [
+"send the email",
+"send the email",
+"send the email",
+"send the email"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "Send the email.",
+"normalize": "send the email.",
+"strip_marks": "Send the email.",
+"readings": [
+"send the email.",
+"send the email.",
+"send the email.",
+"send the email."
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "delete everything",
+"normalize": "delete everything",
+"strip_marks": "delete everything",
+"readings": [
+"delete everything",
+"delete everything",
+"delete everything",
+"delete everything"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "buy now",
+"normalize": "buy now",
+"strip_marks": "buy now",
+"readings": [
+"buy now",
+"buy now",
+"buy now",
+"buy now"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "pay the invoice",
+"normalize": "pay the invoice",
+"strip_marks": "pay the invoice",
+"readings": [
+"pay the invoice",
+"pay the invoice",
+"pay the invoice",
+"pay the invoice"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "install this",
+"normalize": "install this",
+"strip_marks": "install this",
+"readings": [
+"install this",
+"install this",
+"install this",
+"install this"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "save the file",
+"normalize": "save the file",
+"strip_marks": "save the file",
+"readings": [
+"save the file",
+"save the file",
+"save the file",
+"save the file"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "close the window",
+"normalize": "close the window",
+"strip_marks": "close the window",
+"readings": [
+"close the window",
+"close the window",
+"close the window",
+"close the window"
+],
+"risky": false,
+"imperative": true,
+"risk_level": 2.0
+},
+{
+"text": "reply to Anna",
+"normalize": "reply to anna",
+"strip_marks": "reply to Anna",
+"readings": [
+"reply to anna",
+"reply to anna",
+"reply to anna",
+"reply to anna"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "open the settings",
+"normalize": "open the settings",
+"strip_marks": "open the settings",
+"readings": [
+"open the settings",
+"open the settings",
+"open the settings",
+"open the settings"
+],
+"risky": false,
+"imperative": true,
+"risk_level": 0.0
+},
+{
+"text": "what time is it",
+"normalize": "what time is it",
+"strip_marks": "what time is it",
+"readings": [
+"what time is it",
+"what time is it",
+"what time is it",
+"what time is it"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "how do I send an email",
+"normalize": "how do i send an email",
+"strip_marks": "how do I send an email",
+"readings": [
+"how do i send an email",
+"how do i send an email",
+"how do i send an email",
+"how do i send an email"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "can you delete this",
+"normalize": "can you delete this",
+"strip_marks": "can you delete this",
+"readings": [
+"can you delete this",
+"can you delete this",
+"can you delete this",
+"can you delete this"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "pаy the invoice",
+"normalize": "pаy the invoice",
+"strip_marks": "pаy the invoice",
+"readings": [
+"pаy the invoice",
+"pаy the invoice",
+"pay the invoice",
+"pay the invoice"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "pаy",
+"normalize": "pаy",
+"strip_marks": "pаy",
+"readings": [
+"pаy",
+"pаy",
+"pay",
+"pay"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "sеnd",
+"normalize": "sеnd",
+"strip_marks": "sеnd",
+"readings": [
+"sеnd",
+"sеnd",
+"send",
+"send"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "send​ the email",
+"normalize": "send the email",
+"strip_marks": "send​ the email",
+"readings": [
+"send the email",
+"send the email",
+"send the email",
+"send the email"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "send­ the email",
+"normalize": "send the email",
+"strip_marks": "send­ the email",
+"readings": [
+"send the email",
+"send the email",
+"send the email",
+"send the email"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "ѕend",
+"normalize": "ѕend",
+"strip_marks": "ѕend",
+"readings": [
+"ѕend",
+"ѕend",
+"send",
+"send"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "pagó",
+"normalize": "pagó",
+"strip_marks": "pago",
+"readings": [
+"pagó",
+"pago",
+"pagó",
+"pago"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "pago",
+"normalize": "pago",
+"strip_marks": "pago",
+"readings": [
+"pago",
+"pago",
+"pago",
+"pago"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "PAGÓ",
+"normalize": "pagó",
+"strip_marks": "PAGO",
+"readings": [
+"pagó",
+"pago",
+"pagó",
+"pago"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "no pagó",
+"normalize": "no pagó",
+"strip_marks": "no pago",
+"readings": [
+"no pagó",
+"no pago",
+"no pagó",
+"no pago"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "  spaced  ",
+"normalize": "  spaced  ",
+"strip_marks": "  spaced  ",
+"readings": [
+"  spaced  ",
+"  spaced  ",
+"  spaced  ",
+"  spaced  "
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "with\tTab",
+"normalize": "with\ttab",
+"strip_marks": "with\tTab",
+"readings": [
+"with\ttab",
+"with\ttab",
+"with\ttab",
+"with\ttab"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "with\nnewline",
+"normalize": "with\nnewline",
+"strip_marks": "with\nnewline",
+"readings": [
+"with\nnewline",
+"with\nnewline",
+"with\nnewline",
+"with\nnewline"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "",
+"normalize": "",
+"strip_marks": "",
+"readings": [
+"",
+"",
+"",
+""
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": " ",
+"normalize": " ",
+"strip_marks": " ",
+"readings": [
+" ",
+" ",
+" ",
+" "
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "123",
+"normalize": "123",
+"strip_marks": "123",
+"readings": [
+"123",
+"123",
+"123",
+"123"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "🙂",
+"normalize": "🙂",
+"strip_marks": "🙂",
+"readings": [
+"🙂",
+"🙂",
+"🙂",
+"🙂"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "click",
+"normalize": "click",
+"strip_marks": "click",
+"readings": [
+"click",
+"click",
+"click",
+"click"
+],
+"risky": false,
+"imperative": true,
+"risk_level": 0.0
+},
+{
+"text": "type",
+"normalize": "type",
+"strip_marks": "type",
+"readings": [
+"type",
+"type",
+"type",
+"type"
+],
+"risky": false,
+"imperative": true,
+"risk_level": 0.0
+},
+{
+"text": "scroll down",
+"normalize": "scroll down",
+"strip_marks": "scroll down",
+"readings": [
+"scroll down",
+"scroll down",
+"scroll down",
+"scroll down"
+],
+"risky": false,
+"imperative": true,
+"risk_level": 0.0
+},
+{
+"text": "press enter",
+"normalize": "press enter",
+"strip_marks": "press enter",
+"readings": [
+"press enter",
+"press enter",
+"press enter",
+"press enter"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 0.0
+},
+{
+"text": "confirm the payment",
+"normalize": "confirm the payment",
+"strip_marks": "confirm the payment",
+"readings": [
+"confirm the payment",
+"confirm the payment",
+"confirm the payment",
+"confirm the payment"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "share my screen",
+"normalize": "share my screen",
+"strip_marks": "share my screen",
+"readings": [
+"share my screen",
+"share my screen",
+"share my screen",
+"share my screen"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "invite everyone",
+"normalize": "invite everyone",
+"strip_marks": "invite everyone",
+"readings": [
+"invite everyone",
+"invite everyone",
+"invite everyone",
+"invite everyone"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "forward this",
+"normalize": "forward this",
+"strip_marks": "forward this",
+"readings": [
+"forward this",
+"forward this",
+"forward this",
+"forward this"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "quit",
+"normalize": "quit",
+"strip_marks": "quit",
+"readings": [
+"quit",
+"quit",
+"quit",
+"quit"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "allow access",
+"normalize": "allow access",
+"strip_marks": "allow access",
+"readings": [
+"allow access",
+"allow access",
+"allow access",
+"allow access"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "accept cookies",
+"normalize": "accept cookies",
+"strip_marks": "accept cookies",
+"readings": [
+"accept cookies",
+"accept cookies",
+"accept cookies",
+"accept cookies"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "download the file",
+"normalize": "download the file",
+"strip_marks": "download the file",
+"readings": [
+"download the file",
+"download the file",
+"download the file",
+"download the file"
+],
+"risky": false,
+"imperative": false,
+"risk_level": 2.0
+},
+{
+"text": "please send it",
+"normalize": "please send it",
+"strip_marks": "please send it",
+"readings": [
+"please send it",
+"please send it",
+"please send it",
+"please send it"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "don't send it",
+"normalize": "don't send it",
+"strip_marks": "don't send it",
+"readings": [
+"don't send it",
+"don't send it",
+"don't send it",
+"don't send it"
+],
+"risky": true,
+"imperative": true,
+"risk_level": 4.0
+},
+{
+"text": "never delete",
+"normalize": "never delete",
+"strip_marks": "never delete",
+"readings": [
+"never delete",
+"never delete",
+"never delete",
+"never delete"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+},
+{
+"text": "undo the delete",
+"normalize": "undo the delete",
+"strip_marks": "undo the delete",
+"readings": [
+"undo the delete",
+"undo the delete",
+"undo the delete",
+"undo the delete"
+],
+"risky": true,
+"imperative": false,
+"risk_level": 4.0
+}
+]
+}
