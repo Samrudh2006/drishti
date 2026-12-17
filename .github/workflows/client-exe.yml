@@ -32,8 +32,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e . "uiautomation==2.0.29" pyinstaller
+
       - name: build the exe
         run: python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+
       - name: the exe exists and is windowed
         shell: pwsh
         run: |
@@ -41,6 +43,7 @@ jobs:
           $size = (Get-Item dist/drishti-client.exe).Length
           Write-Host "drishti-client.exe is $size bytes"
           if ($size -lt 1MB) { throw "the exe is too small to be a packaged client" }
+
       - name: a brain on loopback, then the packaged client connects and exits cleanly
         shell: pwsh
         run: |
@@ -90,6 +93,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
           try { $brain.Kill() } catch { }
+
       - name: one instruction through the client, and what came back
         # The only check that can tell us whether the client and the brain can hold a
         # conversation at all. The client starts its own brain here, submits one
@@ -183,6 +187,7 @@ jobs:
           try { $brain.Kill() } catch { }
           if (-not $finished) { throw "the instruction check never finished" }
           if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
+
       - name: a bare run with no mode says what it cannot do, and does not pretend
         # What a person who unzips the download gets: no --mode argument at all. On this
         # runner there is no desktop actor, so the default (background) is refused in one
@@ -235,6 +240,7 @@ jobs:
           $env:PYTHONUNBUFFERED = "1"
           python -u scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-screen.log
           if ($LASTEXITCODE -ne 0) { throw "the packaged client did not type and click where the frame said" }
+
       - name: a control is clicked by its name, and a name that is not there clicks nothing
         # The claim the product rests on, carried out on a real desktop. A window whose
         # controls are known by name goes up first; then the exe runs three times.
@@ -264,6 +270,7 @@ jobs:
           $env:PYTHONUNBUFFERED = "1"
           python -u scripts/ci/client_dead_brain_check.py --exe dist/drishti-client.exe --out dead-brain 2>&1 | Tee-Object -FilePath client-dead-brain.log
           if ($LASTEXITCODE -ne 0) { throw "the dead-brain check exited $LASTEXITCODE (see dead-brain/report.json)" }
+
       - name: keep the dead-brain report
         if: always()
         uses: actions/upload-artifact@v4
@@ -271,6 +278,7 @@ jobs:
           name: dead-brain-report
           path: dead-brain/report.json
           if-no-files-found: warn
+
       - name: keep the exe
         uses: actions/upload-artifact@v4
         with:
@@ -280,6 +288,7 @@ jobs:
       # The licence obligation, checked on the artefact rather than the tree: the
       # windowed exe is told to write its notices to a file, and the job fails if the
       # file does not carry them. MIT requires the notice in every copy distributed.
+
       - name: the exe carries its licence and notices
         shell: pwsh
         run: |
@@ -295,6 +304,7 @@ jobs:
           if ($body -notmatch "MIT License") { throw "the bundled licence is not in the exe's output" }
           if ($body -notmatch "Permission is hereby granted") { throw "the permission notice is missing from the exe's output" }
           Write-Host "the exe printed its licence and notices, $($body.Length) characters"
+
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -307,27 +317,6 @@ jobs:
             client.out
             client.err
             client-screen-check/
-
-      - name: a draw line puts ink on the real screen, and the screenshot shows it
-        # The one thing Guide is for: the client refuses every drawing verb until it has a
-        # drawing layer, and a unit test cannot show that a window appeared. This launches
-        # the built exe, waits for it to print the rectangle it drew, photographs the whole
-        # desktop, and counts ink pixels on that rectangle's edges. The screenshot is kept
-        # so a person can look at the same thing the check looked at.
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          $env:PYTHONUNBUFFERED = "1"
-          python -u scripts/ci/client_ink_check.py --exe dist/drishti-client.exe --ink-out ink-check.png 2>&1 | Tee-Object -FilePath client-ink.log
-          if ($LASTEXITCODE -ne 0) { throw "a draw line did not put ink on the screen (see ink-check.png)" }
-      - name: keep the ink screenshot
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ink-check-screenshot
-          path: ink-check.png
-          if-no-files-found: warn
-
 
       - name: the hero's desktop, from a real run, with the pill on it
         # The page's hero is a real capture from this runner's desktop: the pill with a
@@ -352,6 +341,41 @@ jobs:
           python -u -c "from PIL import ImageGrab; im = ImageGrab.grab(); print('desktop after the change:', im.size[0], 'x', im.size[1])"
           python -u scripts/ci/hero_desktop_capture.py --out hero-desktop.png --report hero/report.json 2>&1 | Tee-Object -FilePath hero.log
           if ($LASTEXITCODE -ne 0) { throw "the hero desktop capture did not happen (see hero.log)" }
+
+      - name: keep the hero desktop and its report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hero-desktop
+          path: |
+            hero-desktop.png
+            hero/report.json
+            hero.log
+          if-no-files-found: warn
+
+
+      - name: a draw line puts ink on the real screen, and the screenshot shows it
+        # The one thing Guide is for: the client refuses every drawing verb until it has a
+        # drawing layer, and a unit test cannot show that a window appeared. This launches
+        # the built exe, waits for it to print the rectangle it drew, photographs the whole
+        # desktop, and counts ink pixels on that rectangle's edges. The screenshot is kept
+        # so a person can look at the same thing the check looked at.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_ink_check.py --exe dist/drishti-client.exe --ink-out ink-check.png 2>&1 | Tee-Object -FilePath client-ink.log
+          if ($LASTEXITCODE -ne 0) { throw "a draw line did not put ink on the screen (see ink-check.png)" }
+
+      - name: keep the ink screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ink-check-screenshot
+          path: ink-check.png
+          if-no-files-found: warn
+
+
       - name: steps 02 and 03, photographed on the real desktop
         # The page has one picture and three empty panels. This takes the two that can be
         # taken honestly today: a browser with the element tree the product's own reader
@@ -365,6 +389,7 @@ jobs:
           $env:PYTHONUNBUFFERED = "1"
           python -u scripts/ci/step_captures.py --exe dist/drishti-client.exe --out shots 2>&1 | Tee-Object -FilePath step-captures.log
           if ($LASTEXITCODE -ne 0) { throw "the step captures did not happen (see step-captures.log)" }
+
       - name: keep the step captures
         if: always()
         uses: actions/upload-artifact@v4
@@ -374,15 +399,3 @@ jobs:
             shots/
             step-captures.log
           if-no-files-found: warn
-
-      - name: keep the hero desktop and its report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hero-desktop
-          path: |
-            hero-desktop.png
-            hero/report.json
-            hero.log
-          if-no-files-found: warn
-
