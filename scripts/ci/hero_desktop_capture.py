@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from windows_engine_session import (  # noqa: E402  (path set above)
         SCENARIOS,
+        SESSION_MODE,
         brain_url,
         run_task,
         start_brain,
@@ -74,6 +75,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"hero: the pill opened: {pill_up}", flush=True)
     shown = IndicatorState(state="acting", detail=utterance)
     if pill_up:
+        # The pill's mode row shows the run's real mode. Without this the panel said
+        # "Dry run" while the harness drove the desktop, and a caption reading the
+        # picture would have been contradicted by the product's own window.
+        pill.set_mode(SESSION_MODE)
         pill.show(shown)
         print(f"hero: the pill says {shown.label!r}", flush=True)
 
@@ -99,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"hero: captured {out} at {size[0]}x{size[1]}", flush=True)
     print(f"hero: the pill on the frame: {shown.label!r} at {time.strftime('%H:%M:%S')}", flush=True)
 
-    thread.join(timeout=180)
+    thread.join(timeout=90)
     try:
         pill.close()
     except Exception:
@@ -119,7 +124,14 @@ def main(argv: list[str] | None = None) -> int:
         "utterance": utterance,
         "pill_label": shown.label,
         "pill_opened": pill_up,
+        "mode": SESSION_MODE,
+        "captured_after_s": args.settle,
+        # The frame is taken while the task is running, which is what the page shows. The
+        # run's own record lands afterwards: present means the session finished inside the
+        # join, empty means it was still going when the capture ended, and that is what
+        # the report says rather than implying the run was over.
         "run": {k: v for k, v in seen.items() if k != "saved_frames"},
+        "run_finished": bool(seen),
         "frames": len(list(frames_dir.glob("rec-*.png"))),
     }
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
