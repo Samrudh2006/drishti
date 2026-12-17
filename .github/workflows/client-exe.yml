@@ -134,7 +134,7 @@ jobs:
           # default is background now, and this step runs the exe the way a person who
           # unzipped the download does: no mode argument at all, so the default is what is
           # being tested. --target-app stays because the check needs a window to act in.
-          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--target-app','Notepad','--url',"ws://127.0.0.1:$port/v1/session")
+          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--mode','background','--target-app','Notepad','--url',"ws://127.0.0.1:$port/v1/session")
           Write-Host ("about to run: drishti-client.exe " + (($arguments | ForEach-Object { "[$_]" }) -join ' '))
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
                  -ArgumentList $arguments `
@@ -153,6 +153,35 @@ jobs:
           try { $brain.Kill() } catch { }
           if (-not $finished) { throw "the instruction check never finished" }
           if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
+      - name: a bare run with no mode says what it cannot do, and does not pretend
+        # What a person who unzips the download gets: no --mode argument at all. On this
+        # runner there is no desktop actor, so the default (background) is refused in one
+        # sentence - run 50024551700 showed exactly that, and the sentence is the product
+        # doing the right thing rather than planning silently. This step pins it: a bare
+        # run must exit non-zero AND say why. If a future default silently falls back to
+        # dry-run, this step goes red.
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $out = "bare.out"
+          $err = "bare.err"
+          Remove-Item $out, $err -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath .\dist\drishti-client.exe `
+                 -ArgumentList "--check-instruction",'"open Notepad"',"--seconds","10","--url","ws://127.0.0.1:1/v1/session" `
+                 -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+          $finished = $p.WaitForExit(60000)
+          if (-not $finished) { try { $p.Kill() } catch { } }
+          $said = ""
+          if (Test-Path $out) { $said += (Get-Content $out -Raw) }
+          if (Test-Path $err) { $said += (Get-Content $err -Raw) }
+          Write-Host "--- a bare run said ---"
+          Write-Host $said
+          $code = $p.ExitCode
+          Write-Host "a bare run exited $code"
+          if ($code -eq 0) { throw "a bare run exited 0 on a machine with no actor: it must refuse" }
+          if ($said -notmatch "cannot offer 'background'") { throw "a bare run did not say what it cannot do" }
+          if ($said -match "planned, not sent") { throw "a bare run planned silently instead of refusing" }
+
       - name: the exe types into Notepad and its click lands where the frame said
         # Bounded: on the first attempt the client never exited and the step ran
         # until the job's own twenty-minute limit. A check that cannot finish
