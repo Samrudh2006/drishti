@@ -197,7 +197,9 @@ async def serve(host: Any, port: Any, cfg: Any) -> Any:
             async with control:
                 await asyncio.Future()
     finally:
-        if warmup is not None:
+        # warmup is only created inside `if chains`, so a set warmup means chains is
+        # set too; the second test is what tells the checker that.
+        if warmup is not None and chains is not None:
             warmup.cancel()
             await asyncio.gather(warmup, return_exceptions=True)
             await chains.aclose()

@@ -14,6 +14,16 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from typing import TypeAlias
+
+# typeshed declares ctypes.WinDLL for Windows targets only, and CI's type check runs on
+# Linux, where the name does not exist. This module is imported on Windows alone, and
+# WinDLL is a CDLL subclass whose calls go through CDLL's dynamic attribute access, so
+# off Windows the alias names the type the checker should use, not one that runs.
+if sys.platform == "win32":
+    _Dll: TypeAlias = ctypes.WinDLL
+else:
+    _Dll: TypeAlias = ctypes.CDLL
 
 # The mark our own injected events carry in dwExtraInfo, so the input hook can tell
 # agent input from the person's own. Quartz has the same idea as kCGEventSourceUserData.
@@ -27,19 +37,21 @@ _PER_MONITOR = 2
 _DPI_AWARE = False
 
 
-def _ask_for_per_monitor_v2(user32: ctypes.WinDLL) -> bool:
+def _ask_for_per_monitor_v2(user32: _Dll) -> bool:
     """Windows 10 1703 and later: per-monitor v2, which also follows the window
     across monitors. False when the host has no such call or refuses it."""
     set_context = getattr(user32, "SetProcessDpiAwarenessContext", None)
-    return bool(set_context) and bool(set_context(ctypes.c_void_p(-4)))
+    if set_context is None:
+        return False
+    return bool(set_context(ctypes.c_void_p(-4)))
 
 
-def _ask_for_per_monitor_v1(shcore: ctypes.WinDLL) -> bool:
+def _ask_for_per_monitor_v1(shcore: _Dll) -> bool:
     """Older builds: the v1 call. True when Windows accepted it."""
-    return shcore.SetProcessDpiAwareness(_PER_MONITOR) == 0
+    return bool(shcore.SetProcessDpiAwareness(_PER_MONITOR) == 0)
 
 
-def _already_per_monitor(shcore: ctypes.WinDLL) -> bool:
+def _already_per_monitor(shcore: _Dll) -> bool:
     """Whether the host is in per-monitor mode already.
 
     Windows refuses a change when a mode is set, and a host that set per-monitor

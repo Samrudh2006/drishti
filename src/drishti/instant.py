@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from drishti.engine.keys import parse_combo
 from drishti.platforms import resolve_platform
@@ -428,7 +428,7 @@ def match(
     verb = verb.lower()
     rest = rest.strip()
 
-    families = (
+    families: tuple[Callable[[], tuple[bool, Intent | None]], ...] = (
         lambda: _shortcut(low, phrase, app, platform),
         lambda: _typing(verb, rest),
         lambda: _opening(verb, rest),

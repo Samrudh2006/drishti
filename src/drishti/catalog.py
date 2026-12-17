@@ -28,7 +28,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, TypeGuard
 
 import httpx
 
@@ -284,9 +284,13 @@ def _write_cache(path: Path, fetched_at: float, models: list[Model]) -> None:
 # -- what the caller asks for ------------------------------------------------
 
 
-def _is_fresh(cached: tuple[float, list[Model]] | None, now: float) -> bool:
+def _is_fresh(
+    cached: tuple[float, list[Model]] | None, now: float
+) -> TypeGuard[tuple[float, list[Model]]]:
     """A cache is fresh while it is under a day old and not from the future."""
-    return bool(cached) and 0 <= now - cached[0] < TTL_S
+    if cached is None:
+        return False
+    return 0 <= now - cached[0] < TTL_S
 
 
 def load(

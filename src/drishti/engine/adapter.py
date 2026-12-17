@@ -26,7 +26,7 @@ import sys
 import time
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Awaitable, Callable, Mapping, Sequence, TypeVar, cast
 
 from drishti.brain.loop import BrainConfig
 from drishti.engine.types import Message
@@ -38,6 +38,9 @@ from .loop import EngineLoop, Outcome
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
 VERDICT_TIMEOUT_S = 8.0
+
+# What a coroutine driven through _run hands back.
+_T = TypeVar("_T")
 
 # Our stop reason -> the vendored result status, so the two results compare.
 STATUS = {
@@ -800,7 +803,7 @@ class _LiveFrames:
         self.last: OurFrame | None = None
 
     def newest(self) -> OurFrame | None:
-        frame = self.brain._next_frame()
+        frame: OurFrame | None = self.brain._next_frame()
         if frame is None:
             return self.last
         self.last = frame
@@ -878,11 +881,14 @@ def _drain(stream: Any) -> list[str]:
     return list(_await_sync(collect))
 
 
-def _run(awaitable: Any) -> Any:
-    async def go() -> Any:
+def _run(awaitable: Awaitable[_T]) -> _T:
+    async def go() -> _T:
         return await awaitable
 
-    return _await_sync(go)
+    # The result crosses a thread hop inside _await_sync, which is untyped by design
+    # (it takes the loop's own answer whatever it is); the coroutine above is what
+    # says what comes back.
+    return cast(_T, _await_sync(go))
 
 
 def _ink_command(decision: Decision, shape: str, frame: Any = None) -> Any:
@@ -1053,9 +1059,9 @@ def _table_values(table: Any) -> list[str]:
     if not isinstance(items, Mapping):
         return []
     return [
-        str(element.get("value")).strip().lower()
+        value.strip().lower()
         for element in items.values()
-        if isinstance(element, Mapping) and isinstance(element.get("value"), str) and element.get("value").strip()
+        if isinstance(element, Mapping) and isinstance(value := element.get("value"), str) and value.strip()
     ]
 
 

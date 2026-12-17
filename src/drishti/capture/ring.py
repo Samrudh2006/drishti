@@ -136,6 +136,8 @@ class FrameRing:
             if poll is not None:
                 await asyncio.sleep(min(poll, left))
                 continue
+            # Registered under the lock above, which only the poll-is-None path reaches.
+            assert ready is not None
             try:
                 async with asyncio.timeout_at(deadline):
                     await ready.wait()
