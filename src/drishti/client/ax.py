@@ -52,6 +52,27 @@ def _int(value: Any) -> int | None:
     return None
 
 
+def _box(element: Any) -> tuple[int, int, int, int] | None:
+    """An element's box in screen pixels, from either shape the readers hand back.
+
+    `structure.elements.Element` carries a `Rect`; a plain test double may carry
+    x/y/w/h. Run 50033048081 dropped 35 of 35 elements with a scale of 1.0 because the
+    builder only knew the second shape, and the fake in the test was built to match the
+    builder rather than the reader - so the test proved the fake, and the product
+    dropped every element on a real desktop.
+    """
+    rect = getattr(element, "rect", None)
+    if rect is not None:
+        box = [_int(getattr(rect, name, None)) for name in ("x", "y", "width", "height")]
+    else:
+        box = [_int(getattr(element, name, None)) for name in ("x", "y", "w", "h")]
+    if any(value is None for value in box):
+        return None
+    x, y, w, h = box
+    assert x is not None and y is not None and w is not None and h is not None
+    return x, y, w, h
+
+
 def table_payload(
     elements: Iterable[Any],
     *,
@@ -74,9 +95,11 @@ def table_payload(
     out: list[dict[str, Any]] = []
     for element in elements:
         role = str(getattr(element, "role", "") or "").strip().lower()
-        box = [getattr(element, "x", None), getattr(element, "y", None), getattr(element, "w", None), getattr(element, "h", None)]
-        x, y, w, h = (_int(value) for value in box)
-        if not role or x is None or y is None or w is None or h is None or w <= 0 or h <= 0:
+        box = _box(element)
+        if not role or box is None:
+            continue
+        x, y, w, h = box
+        if w <= 0 or h <= 0:
             continue
         # The box in the frame the model is looking at, so the brain's own check
         # ("the centre is inside the frame") means what it says.
@@ -121,11 +144,10 @@ def why_empty(elements: Iterable[Any], *, frame: Any, display: Any) -> str:
     )
     first = ""
     for element in items:
-        box = [_int(getattr(element, name, None)) for name in ("x", "y", "w", "h")]
-        if any(value is None for value in box):
+        box = _box(element)
+        if box is None:
             continue
         x, y, w, h = box
-        assert x is not None and y is not None and w is not None and h is not None
         cx = round(x / scale_x) + max(1, round(w / scale_x)) // 2
         cy = round(y / scale_y) + max(1, round(h / scale_y)) // 2
         first = (

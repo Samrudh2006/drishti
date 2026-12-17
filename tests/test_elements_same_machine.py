@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from drishti.server.session import Session, _is_loopback
+from drishti.structure.elements import Rect
 
 
 def ws(host: str) -> Any:
@@ -34,19 +35,17 @@ def test_no_client_means_an_embedded_brain_which_is_local_too() -> None:
 
 
 class Element:
-    """The smallest thing the reader hands back that the payload builder uses.
+    """The reader's own shape, not a convenient one.
 
-    The builder reads role, title and a box as x/y/w/h in screen pixels; a fake with a
-    `rect` tuple would be dropped for having no usable box, and the test would then be
-    measuring its own fake rather than the wiring.
+    This used to carry x/y/w/h, because the payload builder only knew those names. The
+    builder was wrong - `structure.elements.Element` carries a `Rect` - so on a real
+    desktop it dropped 35 of 35 elements while this fake passed. A fake shaped like the
+    builder instead of the reader is a test that proves the fake.
     """
 
     role = "button"
     title = "Save"
-    x = 10
-    y = 10
-    w = 40
-    h = 20
+    rect = Rect(10, 10, 40, 20)
 
 
 class Store:
