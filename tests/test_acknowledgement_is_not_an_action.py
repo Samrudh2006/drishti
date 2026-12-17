@@ -13,7 +13,6 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
 
 from drishti.act.executor import ExecResult  # noqa: E402
 from drishti.clock import SessionClock  # noqa: E402
@@ -58,7 +57,7 @@ def test_a_dry_run_line_never_reads_as_a_finished_task() -> None:
 
 
 def test_a_planned_step_is_not_counted_and_says_so() -> None:
-    from drishti.engine.loop import EngineLoop, Outcome, Step
+    from drishti.engine.loop import Step
 
     step = Step(1, "click 10 20", True, False, "planned, not sent (sent click)")
     assert not step.counts
