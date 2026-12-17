@@ -119,7 +119,13 @@ jobs:
           # The client, the brain, the planner and the sink all did their job; the plan
           # was impossible. So the plan is now one a runner can carry out, and this step
           # stays a stand-in for the model only - never for the client.
-          @('open "Notepad"', 'type "the check line"', 'done "typed the check line"') |
+          # Open, then say. A transcript is what the check reads, and the round trip is
+          # what this step proves. No typing line on purpose: typing needs a confirmed
+          # element, and the refusal that guards it ("the focused element is unknown -
+          # you did not confirm it, so nothing was done") is the product behaving
+          # correctly, not something to work around in a step. Typing gets its own step
+          # with a real confirmation path when there is one.
+          @('open "Notepad"', 'say "Notepad is open"') |
             Set-Content -Path fake-plan.txt -Encoding utf8
           $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
           Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
