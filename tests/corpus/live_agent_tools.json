@@ -1,0 +1,456 @@
+{
+"resolve_line": [
+{
+"line": "click @\"Search\"",
+"resolved": "click 10 20",
+"error": null,
+"refs": [
+"t1",
+"t2"
+]
+},
+{
+"line": "click @t1",
+"resolved": "click 100 200",
+"error": null,
+"refs": [
+"t1"
+]
+},
+{
+"line": "type \"hello\"",
+"resolved": "type \"hello\"",
+"error": null,
+"refs": [
+"t1"
+]
+},
+{
+"line": "click 10 20",
+"resolved": null,
+"error": "'click 10 20': use @\"description\" or a find ref, not raw coordinates",
+"refs": [
+"t1"
+]
+},
+{
+"line": "not a command at all",
+"resolved": null,
+"error": "not a command: 'not a command at all'",
+"refs": [
+"t1"
+]
+},
+{
+"line": "click @\"Missing\"",
+"resolved": null,
+"error": "could not find 'Missing' on screen",
+"refs": [
+"t1"
+]
+},
+{
+"line": "click @t9",
+"resolved": null,
+"error": "unknown ref t9",
+"refs": [
+"t1"
+]
+},
+{
+"line": "scroll @\"list\" 0 5",
+"resolved": "scroll 3 4 0 5",
+"error": null,
+"refs": [
+"t1",
+"t2"
+]
+},
+{
+"line": "drag @\"a\" @\"b\"",
+"resolved": null,
+"error": "could not find 'b' on screen",
+"refs": [
+"t1",
+"t2"
+]
+},
+{
+"line": "point @\"a\"",
+"resolved": "point 1 2",
+"error": null,
+"refs": [
+"t1",
+"t2"
+]
+},
+{
+"line": "click @\"Search\" @\"Second\"",
+"resolved": null,
+"error": "could not find 'Second' on screen",
+"refs": [
+"t1",
+"t2"
+]
+}
+],
+"tools": [
+{
+"name": "say",
+"result": {
+"ok": true
+},
+"events": [
+{
+"kind": "say",
+"text": "done"
+}
+],
+"acted": [],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "say_long",
+"result": {
+"ok": true
+},
+"events": [
+{
+"kind": "say",
+"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+}
+],
+"acted": [],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "find_hit",
+"result": {
+"ok": true,
+"found": true,
+"ref": "t2",
+"label": "Search",
+"via": "ocr"
+},
+"events": [
+{
+"kind": "ink.draw",
+"shape": "circle",
+"params": {
+"x": -4,
+"y": 6,
+"w": 28,
+"h": 28
+},
+"color": "#4285ff",
+"ttl_ms": 900
+}
+],
+"acted": [],
+"asked": [
+[
+"Search",
+0.6
+]
+],
+"decisions": 0,
+"refs": [
+"t1",
+"t2"
+]
+},
+{
+"name": "find_miss",
+"result": {
+"ok": true,
+"found": false,
+"target": "Nothing"
+},
+"events": [],
+"acted": [],
+"asked": [
+[
+"Nothing",
+0.6
+]
+],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "check_yes",
+"result": {
+"ok": true,
+"answer": "yes",
+"probability": 0.8
+},
+"events": [],
+"acted": [],
+"asked": [],
+"decisions": 1,
+"refs": [
+"t1"
+]
+},
+{
+"name": "check_no_frame",
+"result": {
+"ok": false,
+"error": "no screen frame"
+},
+"events": [],
+"acted": [],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "act_ok",
+"result": {
+"ok": true,
+"done": [
+"click 10 20 (ok)"
+]
+},
+"events": [],
+"acted": [
+[
+"click 100 200"
+]
+],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "act_string",
+"result": {
+"ok": true,
+"done": [
+"click 10 20 (ok)",
+"click 10 20 (ok)"
+]
+},
+"events": [],
+"acted": [
+[
+"click 100 200"
+],
+[
+"type \"hi\""
+]
+],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "act_empty",
+"result": {
+"ok": false,
+"error": "no lines"
+},
+"events": [],
+"acted": [],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "act_fails",
+"result": {
+"ok": false,
+"done": [
+"click 10 20 (ok)",
+"type \"hi\" (denied: risk 1.00 (not confirmed))"
+],
+"error": "type \"hi\" (denied: risk 1.00 (not confirmed))"
+},
+"events": [],
+"acted": [
+[
+"click 100 200"
+],
+[
+"type \"hi\""
+]
+],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "draw_ok",
+"result": {
+"ok": true,
+"done": [
+"click 10 20 (ok)"
+]
+},
+"events": [],
+"acted": [
+[
+"circle 100 200 30"
+]
+],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+},
+{
+"name": "draw_bad",
+"result": {
+"ok": false,
+"error": "'not a draw': not a draw line"
+},
+"events": [],
+"acted": [],
+"asked": [],
+"decisions": 0,
+"refs": [
+"t1"
+]
+}
+],
+"tool_dispatch": [
+{
+"name": "say",
+"replies": [
+{
+"call_id": "c1",
+"name": "say",
+"result": {
+"ok": true
+}
+}
+],
+"trace": [
+{
+"t": 100.0,
+"ms": 0,
+"tool": "say",
+"args": {
+"text": "hi"
+},
+"result": {
+"ok": true
+}
+}
+],
+"calls": [
+{
+"t": 100.0,
+"done_t": 100.0,
+"name": "say",
+"args": {
+"text": "hi"
+},
+"ok": true
+}
+],
+"errors": []
+},
+{
+"name": "nope",
+"replies": [
+{
+"call_id": "c1",
+"name": "nope",
+"result": {
+"ok": false,
+"error": "unknown tool nope"
+}
+}
+],
+"trace": [
+{
+"t": 100.0,
+"ms": 0,
+"tool": "nope",
+"args": {},
+"result": {
+"ok": false,
+"error": "unknown tool nope"
+}
+}
+],
+"calls": [
+{
+"t": 100.0,
+"done_t": 100.0,
+"name": "nope",
+"args": {},
+"ok": false
+}
+],
+"errors": []
+},
+{
+"name": "act",
+"replies": [
+{
+"call_id": "c1",
+"name": "act",
+"result": {
+"ok": false,
+"done": [],
+"error": "bad line 'bogus': unknown verb 'bogus'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait"
+}
+}
+],
+"trace": [
+{
+"t": 100.0,
+"ms": 0,
+"tool": "act",
+"args": {
+"lines": [
+"bogus"
+]
+},
+"result": {
+"ok": false,
+"done": [],
+"error": "bad line 'bogus': unknown verb 'bogus'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait"
+}
+}
+],
+"calls": [
+{
+"t": 100.0,
+"done_t": 100.0,
+"name": "act",
+"args": {
+"lines": [
+"bogus"
+]
+},
+"ok": false
+}
+],
+"errors": []
+}
+]
+}
