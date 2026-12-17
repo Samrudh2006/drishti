@@ -175,7 +175,7 @@ def test_the_status_command_runs_in_the_home_folder_without_api_keys(
     assert m.check(m.CLIS[0], env=env, home=Path("/home/someone")) == "signed-in"
     assert seen["argv"][0] == "/opt/codex"
     assert seen["argv"][1:] == ["login", "status"]
-    assert seen["cwd"] == "/home/someone"
+    assert seen["cwd"] == str(Path("/home/someone")), "the cwd is the home path in this platform's own spelling"
 
 
 def test_every_cli_is_asked_at_once_and_a_silent_one_does_not_stall_the_rest(

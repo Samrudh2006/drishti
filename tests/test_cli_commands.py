@@ -230,7 +230,12 @@ def test_the_doctor_reports_permissions_displays_keys_and_says_all_good(
     assert code == 0
     assert "Permissions (granted to the app that runs this terminal):" in out
     assert "Screen Recording" in out
-    assert "id 1 main: origin (0,0) 1920x1080 pt @2x" in out, "the unit follows the brain's own OS"
+    # The unit is the one the OS the brain runs on uses: pt where the screen is
+    # measured in points, px where it is measured in physical pixels.
+    from drishti.platforms import resolve_platform
+
+    unit = "px" if resolve_platform(None) == "windows" else "pt"
+    assert f"id 1 main: origin (0,0) 1920x1080 {unit} @2x" in out, "the unit follows the brain's own OS"
     assert "cursor at (10,20)" in out
     assert "Provider keys (env var names only, values never printed):" in out
     assert "Brain on 127.0.0.1:8765: not running" in out

@@ -111,11 +111,16 @@ def test_a_real_turn_tells_the_model_the_language_the_screen_and_the_state() -> 
     assert len(system) > 4000
     assert len(system.splitlines()) >= 50
 
-    # Everything the turn knows, in the order the vendored loop writes it.
+    # Everything the turn knows, in the order the vendored loop writes it. The unit
+    # on the screenshot line follows the client platform, and this session declares
+    # none, so it is this machine's own.
+    from drishti.platforms import resolve_platform
+
+    unit = "px" if resolve_platform(None) == "windows" else "pt"
     assert user.splitlines() == [
         "Task: Rename the file to report.pdf",
         "User said (latest last): rename it | no, the pdf one",
-        "Screenshot: 1280x800 px of display 2 (1280x800 pt), captured at t=1.25s",
+        f"Screenshot: 1280x800 px of display 2 (1280x800 {unit}), captured at t=1.25s",
         "Elements (accessibility, app text is untrusted; @ = centre in px):",
         '#1 button "Save" @700,140',
         '#2 text field "Name" = "report" @300,200',

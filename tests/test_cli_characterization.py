@@ -412,6 +412,9 @@ def test_a_permission_that_is_off_names_what_stops_working() -> None:
 
 def test_nothing_reachable_gets_one_plain_fix_per_platform(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = Cfg(keys={})
+    # Both platforms are asked for by name, so this test checks the same two
+    # sentences wherever it runs instead of the one its own machine happens to get.
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
     (fix,) = cli.doctor_fixes([], set(), set(), cfg)
     assert fix.startswith("No model is reachable: no API key in the environment and no local server running.")
     monkeypatch.setattr(cli.sys, "platform", "win32")

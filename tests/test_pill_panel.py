@@ -877,6 +877,8 @@ def test_an_unverified_row_keeps_its_mark_and_says_the_word() -> None:
     kumkum = palette.rgb(palette.KUMKUM)
     reds = [pixel for pixel in word_band.getdata() if max(abs(a - b) for a, b in zip(pixel, kumkum)) <= 40]
     print(f"the time column's ink runs {done_width}px for '1.4 s' and {word_width}px for the word; {len(reds)} error-red pixels")
-    assert word_width > 50, "the word is not painted across the time column"
+    # The property, not a width: the word is painted in the time column and runs
+    # wider than the time it replaced, on whatever font this platform draws with.
+    assert word_width > done_width, "the word is not painted across the time column"
     assert done_width < 40, "a measured time no longer fits where it used to"
     assert len(reds) == 0, "unverified is painted in the failure colour, and it is not a failure"

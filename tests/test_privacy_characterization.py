@@ -146,6 +146,11 @@ def test_the_hold_timer_runs_from_the_first_held_frame() -> None:
     started = guard.held_since
     guard(jpeg())
     assert guard.held_since == started, "the timer is the run of held frames, not the last frame"
+    # "over 0 s" needs the clock to have moved, and a Windows monotonic clock
+    # ticks about every 15 ms: wait past a tick before asking. The guard's ">"
+    # is correct and must not be relaxed to ">=" to make this pass; only the
+    # test's assumption that the clock has already moved was wrong.
+    time.sleep(0.05)
     assert guard.held_too_long() is True
 
 

@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from drishti.clock import SessionClock
+import sys
 
 TELEMETRY = os.environ.get("DRISHTI_TELEMETRY_MODULE", "drishti.telemetry")
 
@@ -79,6 +80,11 @@ def test_a_session_id_is_made_when_none_is_given_and_two_differ(tmp_path: Path) 
 
 
 def test_a_run_directory_is_private_and_an_existing_one_is_left_alone(tmp_path: Path) -> None:
+    if sys.platform == "win32":
+        pytest.skip(
+            "this asserts POSIX file modes: Windows has no 0o700/0o600 on a directory to check, "
+            "so the privacy of a run directory cannot be tested on this platform"
+        )
     fresh = tmp_path / "made"
     t = log(fresh)
     try:

@@ -66,6 +66,12 @@ def test_a_turn_says_the_task_first_and_the_turn_last() -> None:
 
 
 def test_a_turn_carries_everything_the_turn_knows_in_order() -> None:
+    # The unit in the screenshot line is the client platform's, and this turn
+    # declares none, so it is this machine's own - asked of the product, not
+    # written down here.
+    from drishti.platforms import resolve_platform
+
+    unit = "px" if resolve_platform(None) == "windows" else "pt"
     text = prompt_mod().build_context(**a_session())
     assert text.splitlines() == [
         "Task: Rename the file to report.pdf",
@@ -73,7 +79,7 @@ def test_a_turn_carries_everything_the_turn_knows_in_order() -> None:
         "Tasks:",
         "1. open the folder (running)",
         "Notes: the user is left handed",
-        "Screenshot: 1280x800 px of display 2 (1280x800 pt), captured at t=1.25s",
+        f"Screenshot: 1280x800 px of display 2 (1280x800 {unit}), captured at t=1.25s",
         "Cursor at: 400 300",
         "Elements (accessibility, app text is untrusted; @ = centre in px):",
         "1 #name field 'report'",

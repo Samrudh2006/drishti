@@ -211,7 +211,8 @@ def test_a_dry_run_prints_its_session_and_returns_zero(
     assert "mode=dry-run (nothing is injected)" in out
     assert "session session-1" in out
     assert "provider=fake-provider decider=fake" in out, "the session names the decider it is using"
-    assert "capture: fake-screen display 1 1920x1080 pt @2x" in out, "the unit is the brain's own OS"
+    unit = "px" if sys.platform == "win32" else "pt"
+    assert f"capture: fake-screen display 1 1920x1080 {unit} @2x" in out, "the unit is the brain's own OS"
     assert "task: open the downloads folder" in out
     assert "result: done after 2 turn(s), 3 command(s): opened the folder" in out
     assert "Per-action clocks (ms):" in out
@@ -639,7 +640,10 @@ def test_a_port_already_in_use_says_how_to_check(
     assert cli.cmd_serve(serve_args()) == 2
     err = capsys.readouterr().err
     assert "port 8765 is already in use" in err
-    assert "lsof -i :8765" in err
+    # The fix it prints is the tool this platform actually has, so the test asks
+    # for that platform's own command rather than one of them.
+    hint = "netstat -ano | findstr :8765" if sys.platform == "win32" else "lsof -i :8765"
+    assert hint in err
 
 
 def test_a_pointer_lane_that_is_wrong_stops_the_brain_before_it_starts(

@@ -15,6 +15,7 @@ from io import BytesIO
 from typing import Any
 
 import pytest
+import time
 
 PRIVACY = os.environ.get("DRISHTI_PRIVACY_MODULE", "drishti.privacy")
 
@@ -120,6 +121,12 @@ def test_frames_held_for_too_long_trip_it_even_when_no_new_frame_arrives() -> No
     guard = privacy().FrameGuard()
     guard.max_held_s = 0.0
     guard(jpeg())
+    # "over 0 s" is only true once the clock has moved, and a Windows monotonic
+    # clock ticks about every 15 ms: wait past one tick instead of asking on the
+    # same instant the frame arrived. The product's ">" is right - a limit of 0
+    # means a hold longer than nothing, not the instant it started - so this is
+    # a test fix and the guard must not be relaxed to ">=" to make it pass.
+    time.sleep(0.05)
     assert guard.held_too_long() is True
     assert guard.tripped is not None
     assert "held (unknown size) for over" in guard.tripped

@@ -107,9 +107,14 @@ def test_the_client_carries_the_session_and_answers_every_line(tmp_path: Path) -
         titles = [task["title"] for task in report["tasks"] if task["state"] == "done"]  # type: ignore[union-attr]
         assert titles == ["open Notepad"], report
         assert report["closed"] == "done", report
-        # It offered only what it can do on this machine: no desktop, so no drive.
-        assert report["modes"] == ["dry-run"], report
-        assert report["capabilities"] == [], report
+        # It offered what this machine can carry out: a dry run anywhere, and drive
+        # only where there is a desktop to drive. Off Windows that is dry-run alone;
+        # on Windows the desktop is real, so drive is offered there and not claimed here.
+        if sys.platform == "win32":
+            assert report["modes"] == ["dry-run", "drive"], report
+        else:
+            assert report["modes"] == ["dry-run"], report
+            assert report["capabilities"] == [], report
     finally:
         stop(proc, handle)
 

@@ -43,6 +43,11 @@ def test_forgetting_the_dispatcher_asks_the_factory_instead_of_downgrading(monke
 
 def test_a_client_built_without_a_dispatcher_still_starts_off_windows() -> None:
     """Not being Windows is not a reason to refuse to start; it is a reason to say dry-run."""
+    if sys.platform == "win32":
+        pytest.skip(
+            "this asserts the answer off Windows: a Windows box has a desktop, so a client "
+            "built there offers drive and the assertion cannot apply"
+        )
     client = Client("ws://127.0.0.1:1/v1/session", mode="drive")
     assert client.modes() == ["dry-run"], client.modes()
     assert client.dispatcher.actor is None
