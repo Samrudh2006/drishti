@@ -2,10 +2,15 @@
 
 The brain here is the real one (`drishti serve`) with a scripted model, and the
 client is the one a person launches. What this proves: the client creates a
-session the brain accepts, offers only the modes it can carry out, answers every
-line it is sent, and the task reaches done. A dry run is used on purpose - this
-box has no desktop, and a test that claimed to have typed into Notepad from Linux
-would be a lie.
+session the brain accepts, offers only the modes it can carry out, and answers
+every line it is sent. A dry run is used on purpose - this box has no desktop, and
+a test that claimed to have typed into Notepad from Linux would be a lie.
+
+Two tests cover the two endings. The client sends one picture (`--frames`) and
+resends it, so nothing is ever captured after the task starts and the brain ends
+the run unverified rather than claiming a done no picture supports. The done path
+is covered next to it with a real change: two pictures, the second one different
+and captured later, which is the case the pair exists for.
 """
 
 from __future__ import annotations
@@ -95,7 +100,16 @@ def test_the_client_carries_the_session_and_answers_every_line(tmp_path: Path) -
         url = url_from(log)
         assert url is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
         report = client_json(
-            url, "--mode", "dry-run", "--frames", a_picture(tmp_path), "--utterance", "open Notepad", "--exit-when-done"
+            url,
+            "--mode",
+            "dry-run",
+            "--frames",
+            a_picture(tmp_path),
+            "--utterance",
+            "open Notepad",
+            "--exit-when-done",
+            "--seconds",
+            "20",
         )
         lines = [str(command["line"]) for command in report["commands"]]  # type: ignore[union-attr]
         # The brain sends the lines it decides on, and this run decided one. What
@@ -104,17 +118,70 @@ def test_the_client_carries_the_session_and_answers_every_line(tmp_path: Path) -
         assert lines == ['open "Notepad"'], report
         assert all(command["ok"] for command in report["commands"]), report  # type: ignore[union-attr]
         assert all(command["via"] == "dry-run" for command in report["commands"]), report  # type: ignore[union-attr]
+        # One picture, resent: every frame carries the time it was made, and that is
+        # before the task started, so no frame was captured after the task began and
+        # nothing on screen can be checked. The run ends unverified and says so - a
+        # done here would be a done nothing on screen supports. The test after this
+        # one covers the done path with a picture that really is newer.
         titles = [task["title"] for task in report["tasks"] if task["state"] == "done"]  # type: ignore[union-attr]
-        assert titles == ["open Notepad"], report
-        assert report["closed"] == "done", report
-        # It offered what this machine can carry out: a dry run anywhere, and drive
-        # only where there is a desktop to drive. Off Windows that is dry-run alone;
-        # on Windows the desktop is real, so drive is offered there and not claimed here.
-        if sys.platform == "win32":
-            assert report["modes"] == ["dry-run", "drive"], report
-        else:
-            assert report["modes"] == ["dry-run"], report
-            assert report["capabilities"] == [], report
+        assert titles == [], report
+        unverified = [task["title"] for task in report["tasks"] if task["state"] == "unverified"]  # type: ignore[union-attr]
+        assert unverified == ["open Notepad"], report
+        assert "state=no-newer-frame" in log.read_text(encoding="utf-8", errors="replace"), (
+            "the brain ended the run without saying the picture was never newer than the task"
+        )
+        # The client leaves when the last task finishes, and this one finished
+        # unverified, so there was no done to leave on: it stayed for its own window
+        # and closed on the clock. That is the client being honest too - it did not
+        # report a finish that never came.
+        assert report["closed"] == "time", report
+        # It offered only what this run can carry out: this client was started with
+        # --mode dry-run and without --desktop, so it has no actor to drive with and
+        # offers dry-run alone on every platform (cli.py: actor = desktop_actor() if
+        # (args.desktop or args.mode != "dry-run") else None).
+        assert report["modes"] == ["dry-run"], report
+        assert report["capabilities"] == [], report
+    finally:
+        stop(proc, handle)
+
+
+def test_a_picture_taken_after_the_task_started_lets_it_finish(tmp_path: Path) -> None:
+    """The done path, on a real change: two pictures, the second one newer and different.
+
+    The same brain and the same script as the test above, driven over the protocol's
+    socket instead of through `--frames`, because one file cannot be two pictures.
+    The first frame is the screen the task starts on; the second is a different
+    picture the client captured after the task started, which is the evidence the
+    change check needs to call the task done.
+    """
+    from drishti.harness import Harness, jpeg_bytes
+
+    proc, log, handle = start(tmp_path)
+    try:
+        url = url_from(log)
+        assert url is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
+
+        async def drive() -> object:
+            harness = Harness(url, mode="dry-run")
+            await harness.open()
+            try:
+                await harness.frame(jpeg_bytes(200))
+                await harness.say("open Notepad")
+                await harness.pump(seconds=20.0, stop_when=lambda res: bool(res.tasks))
+                assert harness.result.tasks, "the brain never started a task"
+                await harness.frame(jpeg_bytes(40), captured=time.time())
+                await harness.pump(
+                    seconds=25.0,
+                    stop_when=lambda res: bool(res.done_titles)
+                    or any(task.get("state") == "unverified" for task in res.tasks),
+                )
+            finally:
+                await harness.close()
+            return harness.result
+
+        result = asyncio.run(drive())
+        assert result.done_titles == ["open Notepad"], (result.states, result.errors)  # type: ignore[attr-defined]
+        assert not result.errors, result.errors  # type: ignore[attr-defined]
     finally:
         stop(proc, handle)
 

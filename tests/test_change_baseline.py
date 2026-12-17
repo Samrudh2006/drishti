@@ -155,3 +155,38 @@ def test_a_frame_captured_after_the_tasks_frame_is_evidence() -> None:
     assert start is not None
     check = brain._changed_since(start)
     assert check().verdict is True, "a frame captured after the task's own frame was not counted as evidence"
+
+
+def test_a_stale_frame_delivered_late_is_not_evidence_on_a_live_session() -> None:
+    """The live ring's t is the session's arrival stamp, not the client's capture time.
+
+    The session pushes every frame with its own clock -
+    Frame(payload, w, h, self.clock.now(), meta={"client_ts": ts, ...}) - so on a live
+    session a frame captured before the task and delivered after it carries the later
+    t and was accepted as the task's evidence on that alone. The client's own capture
+    time travels in the frame's meta and is the one that orders two frames.
+    """
+    early = Raw(seq=1, changed=[], t=10.0)
+    early.meta["client_ts"] = 10.0
+    stale = Raw(seq=2, changed=[0, 0, 900, 700], t=12.0)
+    stale.meta["client_ts"] = 9.0  # captured before the task's frame, delivered after it
+    ring = Ring([early, stale])
+    brain = brain_with(ring)
+    start = _our_frame(ring.newest())
+    assert start is not None
+    check = brain._changed_since(start)
+    assert check().verdict is None, "a frame captured before the task's own frame was counted as its evidence"
+
+
+def test_a_frame_captured_after_the_tasks_frame_is_evidence_on_a_live_session() -> None:
+    """The other direction: the client's capture time really is later, so it counts."""
+    early = Raw(seq=1, changed=[], t=10.0)
+    early.meta["client_ts"] = 10.0
+    later = Raw(seq=2, changed=[0, 0, 900, 700], t=12.0)
+    later.meta["client_ts"] = 11.0
+    ring = Ring([early, later])
+    brain = brain_with(ring)
+    start = _our_frame(ring.newest())
+    assert start is not None
+    check = brain._changed_since(start)
+    assert check().verdict is True, "a frame the client captured after the task's frame was not counted"

@@ -340,7 +340,7 @@ class OurBrain:
         # thread can deliver a frame taken before the task after it. Judged on seq
         # alone, that stale picture was accepted as the task's evidence, which is a
         # done nothing on screen supports.
-        action_t = getattr(start, "t", None)
+        action_t = _captured_at(start)
 
         def changed() -> ChangeCheck:
             # Every answer is written to the trace with the numbers it was made
@@ -376,7 +376,7 @@ class OurBrain:
                             f"no frame arrived at all within {window}, so nothing on screen could be checked",
                         )
                     seq = getattr(raw, "seq", None)
-                    captured = getattr(raw, "t", None)
+                    captured = _captured_at(raw)
                     if (
                         isinstance(captured, (int, float))
                         and isinstance(action_t, (int, float))
@@ -1101,6 +1101,23 @@ def _bounded(stream: Any, *, first_s: float, total_s: float) -> Any:
             raise item
         saw_first = True
         yield item
+def _captured_at(raw: Any) -> Any:
+    """When the screen was photographed, not when the picture reached the brain.
+
+    The session pushes every frame with its own clock - `Frame(payload, w, h,
+    self.clock.now(), meta={"client_ts": ts, ...})` - so on a live session `t` is
+    arrival order wearing a timestamp: a frame captured before the task and delivered
+    after it has the later `t`, and ordering on it accepts a stale picture as the
+    task's evidence. The client's own capture time travels in the frame's meta as
+    `client_ts`, and that is what orders two frames. Without it, `t` is the fallback,
+    and without that the check falls back to the sequence number and says so.
+    """
+    meta = getattr(raw, "meta", None)
+    if isinstance(meta, dict):
+        client = meta.get("client_ts")
+        if isinstance(client, (int, float)) and client > 0:
+            return client
+    return getattr(raw, "t", None)
 
 
 def _our_frame(raw: Any) -> OurFrame | None:
