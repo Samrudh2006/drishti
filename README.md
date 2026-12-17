@@ -142,6 +142,10 @@ Steps 1 to 4 are what makes a run happen; step 5 changes what the run does. The 
 
 The client is ours. It is built by `.github/workflows/client-exe.yml` and published on this repository's releases page.
 
+### A model on your own machine
+
+A local model is optional and off by default. `drishti local` measures the GPU and suggests a size class for it - 8B class at 8 GB of VRAM, 14B-30B quantized at 12 to 23 GB, 30B+ at 24 GB and up - and prints the exact command that gets one. It is a suggestion: `local_llm` and `local_tier` in your own config override it, and an empty `local_llm` means off. Nothing is downloaded for you and no model is bundled in the exe. Two servers are spoken to, Ollama over its own API and llama.cpp's `llama-server` over a GGUF file you already have, and the hosted provider stays behind either of them: a local model that is not running, not pulled, or slow to its first token hands the turn to the hosted provider with one sentence saying why. `docs/LOCAL-MODELS.md` has the details.
+
 ### Windows will warn you first
 
 The client is not code-signed, so Windows shows a warning the first time you run it. This is what those screens say and what to press:

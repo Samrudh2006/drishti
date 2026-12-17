@@ -137,6 +137,9 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # another company than the one the user chose.
         "provider",
         "stt",
+        # A local model is a provider too, so a cloned repo may not point the
+        # screen at one it started.
+        "local_llm",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
         "live_provider",
@@ -329,6 +332,20 @@ class Config:
     # answer with command lines fast. [ollama] think = true keeps it on for
     # every model; think = ["qwen3-vl:8b"] keeps it on for those models only.
     ollama: dict[str, Any] = field(default_factory=dict)
+    # A model on this machine, used ahead of the hosted provider: "ollama:qwen3:8b"
+    # or "llamacpp:local". "" is off, which is the default: nothing local is
+    # started, loaded or downloaded unless the person asks for it by name. The
+    # hosted provider stays behind it and takes the turn when the local one is
+    # not there, not pulled, or too slow (see local_first_token_s).
+    local_llm: str = ""
+    # "" measures the GPU and suggests a size class; "cpu", "8b", "mid" or
+    # "large" picks one instead. A suggestion the person overrides, never a
+    # forced choice: nothing here loads, pulls or replaces a model.
+    local_tier: str = ""
+    # A local model that has not produced its first token in this many seconds is
+    # too slow to be useful, and the turn goes to the hosted provider with one
+    # sentence saying so.
+    local_first_token_s: float = 4.0
     # OpenAI-compatible servers (openai-compatible, lmstudio, vllm, and
     # ollama with thinking kept on): sent as `reasoning_effort` when set, e.g.
     # "none" to turn thinking off on a server that thinks by default. "" =
@@ -474,6 +491,15 @@ def _apply(cfg: Config, data: dict[str, Any]) -> None:
                 cfg.base_urls.update(value)
         elif key == "ollama":
             cfg.ollama.update(_checked_ollama(value))
+        elif key == "local_tier":
+            # A typo in a tier is a tier nobody gets: refuse it here, where the
+            # file is read, rather than silently suggesting the detected one.
+            from drishti.engine.local_llm import TIER_KEYS
+
+            checked = _checked(key, getattr(cfg, key), value)
+            if checked and checked not in TIER_KEYS:
+                raise ValueError(f"config 'local_tier' must be one of {', '.join(TIER_KEYS)} or empty, got {checked!r}")
+            cfg.local_tier = checked
         elif key in names:
             setattr(cfg, key, _checked(key, getattr(cfg, key), value))
 

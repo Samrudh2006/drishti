@@ -1,0 +1,403 @@
+"""A local model on this machine: what it could run, what it has, and when to stop waiting.
+
+Three jobs, and none of them installs anything:
+
+- `device()` measures the GPU and its VRAM, and `suggest()` turns that into one
+  tier - 8B class at 8 GB, 14B-30B quantized at 12 to 23 GB, 30B+ at 24 GB and
+  up - with the exact command a person runs to get a model. It is a suggestion:
+  `local_tier` or `local_llm` in config overrides it, and nothing is chosen for
+  the person that they cannot change.
+- `probe()` asks a running server which models it has, so "not pulled" is a fact
+  rather than a guess.
+- `choose()` and `LocalFirst` keep the hosted provider behind the local one. A
+  local model that is not running, not pulled, or too slow to produce a first
+  token hands the turn to the hosted provider, and says so in one sentence
+  instead of failing quietly or stalling.
+
+No model is downloaded here, and none is bundled in the exe: a local model is
+something the person installs and starts, and this module only reads what is
+already there.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+import subprocess
+import sys
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import dataclass
+
+import httpx
+
+from drishti.config import DEFAULT_BASE_URLS, Config, split_spec
+from drishti.engine.provider import llamacpp, ollama
+from drishti.engine.provider.base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
+
+__all__ = [
+    "GIB",
+    "LOCAL_VENDORS",
+    "TIERS",
+    "TIER_KEYS",
+    "Choice",
+    "Device",
+    "LocalFirst",
+    "LocalState",
+    "Suggestion",
+    "Tier",
+    "choose",
+    "device",
+    "handover",
+    "probe",
+    "report",
+    "suggest",
+    "tier_for",
+]
+
+GIB = 1 << 30
+LOCAL_VENDORS = frozenset({"ollama", "llamacpp"})
+
+
+@dataclass(frozen=True)
+class Device:
+    """The GPU this machine has, and the VRAM a model could use. None = not measured."""
+
+    gpu: str
+    vram: int | None
+    source: str
+
+    @property
+    def line(self) -> str:
+        if self.vram is None:
+            return f"{self.gpu} (no VRAM measured)"
+        return f"{self.gpu} ({self.vram / GIB:.1f} GiB VRAM, from {self.source})"
+
+
+def device() -> Device:
+    """Measure the GPU once: nvidia-smi for total VRAM, then the platform's own probe.
+
+    `brain_budget.accelerator()` is the platform probe the first-run inventory
+    already uses, and it answers a name with no usable VRAM on Windows by design
+    (Win32_VideoController.AdapterRAM is a 32-bit field and can describe shared
+    memory), so it is used here for the name only.
+    """
+    if binary := shutil.which("nvidia-smi"):
+        try:
+            output = subprocess.check_output(
+                [binary, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                timeout=3,
+                text=True,
+                stderr=subprocess.DEVNULL,
+            )
+            rows = [
+                (name.strip(), int(total.strip()) << 20)
+                for line in output.splitlines()
+                for name, total in [line.rsplit(",", 1)]
+            ]
+            if rows:
+                gpu, vram = max(rows, key=lambda row: row[1])
+                return Device(gpu, vram, "nvidia-smi")
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    if sys.platform == "darwin":
+        try:
+            total = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=2, text=True))
+            # Unified memory is not VRAM: the GPU shares it with everything else,
+            # so two thirds is the part a model may reasonably occupy.
+            return Device("Apple silicon, unified memory", int(total * 2 / 3), "sysctl")
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    from drishti.engine.brain_budget import accelerator
+
+    name, _free = accelerator()
+    measured = not name.startswith("none")
+    return Device(name, None, "name only" if measured else "none")
+
+
+@dataclass(frozen=True)
+class Tier:
+    """One size class of model, with what it needs and how a person gets one."""
+
+    key: str
+    label: str
+    models: tuple[str, ...]
+    approx_gib: float
+    because: str
+
+
+TIERS: tuple[Tier, ...] = (
+    Tier("large", "30B+ class", ("qwen3:32b", "gemma3:27b"), 20.0, "24 GB of VRAM or more"),
+    Tier("mid", "14B-30B quantized", ("qwen3:14b", "gemma3:12b"), 10.0, "12 to 23 GB of VRAM"),
+    Tier("8b", "8B class", ("qwen3:8b", "llama3.1:8b"), 5.5, "8 GB of VRAM"),
+    Tier("cpu", "4B-8B quantized, at CPU speed", ("qwen3:4b",), 3.0, "no usable GPU memory"),
+)
+TIER_KEYS: tuple[str, ...] = tuple(tier.key for tier in TIERS)
+
+
+def tier_for(vram: int | None) -> Tier:
+    """The size class for a measured VRAM. Unmeasured is the CPU tier, never a promise."""
+    if vram is not None:
+        if vram >= 24 * GIB:
+            return TIERS[0]
+        if vram >= 12 * GIB:
+            return TIERS[1]
+        if vram >= 7 * GIB:
+            return TIERS[2]
+    return TIERS[3]
+
+
+def tier_named(key: str) -> Tier:
+    for tier in TIERS:
+        if tier.key == key:
+            return tier
+    raise ValueError(f"unknown local tier {key!r}; known: {', '.join(TIER_KEYS)}")
+
+
+def commands_for(spec: str) -> tuple[str, ...]:
+    """What the person runs to get the model. Printed, never executed."""
+    vendor, model = split_spec(spec)
+    if vendor == "llamacpp":
+        return ("llama-server -m <file>.gguf --port 8080",)
+    if vendor == "ollama":
+        return (f"ollama pull {model}",)
+    return ()
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    """One tier, one spec, and the command that gets it. A suggestion, not a decision."""
+
+    spec: str
+    tier: Tier
+    device: Device
+    overridden: bool
+    commands: tuple[str, ...]
+
+    def line(self) -> str:
+        head = f"{self.tier.label} ({self.tier.because}): {self.spec}"
+        if self.overridden:
+            head += " (set in config)"
+        if self.commands:
+            head += f". Get it with: {'; '.join(self.commands)}"
+        return head + ". Drishti does not download models."
+
+
+def suggest(config: Config | None = None, *, measured: Device | None = None) -> Suggestion:
+    """The local model this machine could run, with the person's own choice winning."""
+    config = config or Config()
+    measured = measured or device()
+    tier_key = str(getattr(config, "local_tier", "") or "").strip()
+    tier = tier_named(tier_key) if tier_key else tier_for(measured.vram)
+    override = str(getattr(config, "local_llm", "") or "").strip()
+    if override:
+        return Suggestion(override, tier, measured, True, commands_for(override))
+    spec = f"ollama:{tier.models[0]}"
+    return Suggestion(spec, tier, measured, bool(tier_key), commands_for(spec))
+
+
+@dataclass(frozen=True)
+class LocalState:
+    """What a local server answered: ready, not running, or not installed at all."""
+
+    server: str
+    models: tuple[str, ...]
+
+    def has(self, model: str) -> bool:
+        return model in self.models or f"{model}:latest" in self.models
+
+
+def probe(
+    spec: str,
+    config: Config | None = None,
+    *,
+    timeout: float = 0.8,
+    transport: httpx.BaseTransport | None = None,
+    which: Callable[[str], str | None] = shutil.which,
+) -> LocalState:
+    """Ask a local server which models it has. A read: nothing is pulled or started."""
+    vendor, _model = split_spec(spec)
+    if vendor not in LOCAL_VENDORS:
+        raise ValueError(f"{spec!r} is not a local backend; use one of: {', '.join(sorted(LOCAL_VENDORS))}")
+    base = config.base_url(vendor) if config is not None else DEFAULT_BASE_URLS.get(vendor, "")
+    models = (
+        ollama.installed(base, timeout=timeout, transport=transport)
+        if vendor == "ollama"
+        else llamacpp.served(base, timeout=timeout, transport=transport)
+    )
+    if models is None:
+        installed = vendor != "ollama" or which("ollama") is not None
+        return LocalState("not running" if installed else "not installed", ())
+    return LocalState("ready", models)
+
+
+@dataclass(frozen=True)
+class Choice:
+    """The spec to use now, and - when it is not the local one - the sentence saying why."""
+
+    spec: str
+    local: bool
+    reason: str
+    sentence: str
+
+
+def choose(
+    config: Config | None = None,
+    *,
+    state: LocalState | None = None,
+    first_token_s: float | None = None,
+    hosted: str = "",
+) -> Choice:
+    """Local when it is there and quick enough, hosted otherwise, with the reason in words."""
+    config = config or Config()
+    hosted = hosted or config.provider
+    spec = str(getattr(config, "local_llm", "") or "").strip()
+    if not spec:
+        return Choice(hosted, False, "not configured", "")
+    _vendor, model = split_spec(spec)
+    if state is None:
+        state = probe(spec, config)
+    if state.server != "ready":
+        sentence = (
+            f"Local model {spec} is not answering ({state.server}); using {hosted} instead. "
+            f'Start it, or set local_llm = "" to stop asking for it.'
+        )
+        return Choice(hosted, False, state.server.replace(" ", "_"), sentence)
+    if not state.has(model):
+        pull = " ".join(commands_for(spec)) or "pull the model once"
+        sentence = (
+            f"Local model {model} is not there yet; run `{pull}` once. "
+            f"Using {hosted} until then. Drishti does not download models for you."
+        )
+        return Choice(hosted, False, "not_pulled", sentence)
+    budget = float(getattr(config, "local_first_token_s", 4.0) or 4.0)
+    if first_token_s is not None and first_token_s > budget:
+        sentence = (
+            f"Local model {model} took {first_token_s:.1f} s to its first token, over the {budget:.1f} s budget; "
+            f"using {hosted} instead."
+        )
+        return Choice(hosted, False, "too_slow", sentence)
+    return Choice(spec, True, "", "")
+
+
+_WHY = {
+    "timeout": "was too slow",
+    "unusable": "answered with something unusable",
+    "unavailable": "did not answer",
+    "quota": "ran out of its allowance",
+}
+
+
+def handover(local: str, reason: str, hosted: str) -> str:
+    """One sentence for the moment a local model hands the turn to the hosted one."""
+    return f"Local model {local} {_WHY.get(reason, 'did not answer')}; answering with {hosted} instead."
+
+
+def _timing_of(provider: Provider, fallback: StreamTiming) -> StreamTiming:
+    """The answering provider's own timing marks, or ours when it keeps none."""
+    timing = getattr(provider, "timing", None)
+    return timing if isinstance(timing, StreamTiming) else fallback
+
+
+class LocalFirst:
+    """A local model with the hosted provider behind it.
+
+    The handover happens before the first token and never after one: once a local
+    reply has started, switching would send the brain two answers to one request.
+    `tell` receives the sentence a person reads, once per handover.
+    """
+
+    supports_images = True
+    supports_audio_in = False
+
+    def __init__(
+        self,
+        local: Provider,
+        hosted: Provider,
+        *,
+        budget: float,
+        tell: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
+        self.local = local
+        self.hosted = hosted
+        self.budget = budget
+        self.tell = tell
+        self.name = f"{local.name} then {hosted.name}"
+        self.timing = StreamTiming()
+        self.last_reason = ""
+
+    async def stream(
+        self,
+        messages: list[Message],
+        *,
+        images: Sequence[Frame] = (),
+        tools: Sequence[ToolSpec] = (),
+        max_tokens: int = 800,
+    ) -> AsyncIterator[str]:
+        reason = ""
+        first: str | None = None
+        stream = self.local.stream(messages, images=images, tools=tools, max_tokens=max_tokens)
+        try:
+            async with asyncio.timeout(self.budget):
+                first = await anext(stream)
+        except StopAsyncIteration:
+            reason = "unusable"
+        except TimeoutError:
+            reason = "timeout"
+        except (ProviderError, httpx.HTTPError, OSError):
+            reason = "unavailable"
+        if first is not None:
+            self.timing = _timing_of(self.local, self.timing)
+            yield first
+            async for text in stream:
+                yield text
+            return
+        self.last_reason = reason
+        close = getattr(stream, "aclose", None)
+        if close is not None:
+            await close()
+        if self.tell is not None:
+            await self.tell(handover(self.local.name, reason, self.hosted.name))
+        self.timing = _timing_of(self.hosted, self.timing)
+        async for text in self.hosted.stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+            yield text
+
+
+def report(
+    config: Config | None = None,
+    *,
+    measured: Device | None = None,
+    state: LocalState | None = None,
+) -> list[str]:
+    """The lines `drishti local` prints: what this machine has, and what Drishti would use."""
+    config = config or Config()
+    measured = measured or device()
+    suggestion = suggest(config, measured=measured)
+    vendor, model = split_spec(suggestion.spec)
+    state = state or probe(suggestion.spec, config)
+    lines = [f"GPU: {measured.line}", f"suggests: {suggestion.line()}"]
+    if vendor == "ollama":
+        where = config.base_url("ollama") if config is not None else DEFAULT_BASE_URLS.get("ollama", "")
+        server = f"Ollama: {state.server}, at {where}"
+    else:
+        where = config.base_url("llamacpp")
+        server = f"llama.cpp: {state.server}, at {where}"
+        loaded = llamacpp.loaded(where) if state.server == "ready" else None
+        if loaded is not None and loaded.model_path:
+            server += f", serving {loaded.line()}"
+    if state.models:
+        server += f", {len(state.models)} model(s): {', '.join(state.models[:6])}"
+    lines.append(server)
+    if state.server == "ready" and model:
+        if state.has(model):
+            lines.append(f"{model} is there. Drishti will use it when local_llm names it.")
+        else:
+            get = " ".join(commands_for(suggestion.spec))
+            lines.append(f"{model} is not there; run `{get}` once. drishti local never downloads it.")
+    elif state.server != "ready" and vendor == "ollama":
+        lines.append("Start Ollama with `ollama serve`, or install it: winget install -e --id Ollama.Ollama.")
+    choice = choose(config, state=state)
+    if str(getattr(config, "local_llm", "") or "").strip():
+        lines.append(f"local_llm = {config.local_llm}: " + (choice.sentence or f"using {choice.spec}."))
+    else:
+        lines.append(f'local_llm is off. To use a local model, set local_llm = "{suggestion.spec}" in config.toml.')
+    return lines
