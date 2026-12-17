@@ -88,6 +88,10 @@ jobs:
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
           try { $brain.Kill() } catch { }
       - name: the exe types into Notepad and its click lands where the frame said
+        # Bounded: on the first attempt the client never exited and the step ran
+        # until the job's own twenty-minute limit. A check that cannot finish
+        # should say so in five minutes, not hang.
+        timeout-minutes: 5
         shell: pwsh
         run: |
           # A green suite proves the conversion against a fixture frame. This
