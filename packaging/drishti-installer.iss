@@ -141,6 +141,14 @@ begin
     DataPage.Add('Keep my Drishti data (tasks and settings) when I uninstall it later.');
     DataPage.Values[1] := True;
   end;
+  { A silent install never sees this page, so the answers it would have got are set
+    here: the acknowledgement is taken as read, and the data choice keeps the data. }
+  if WizardSilent then
+  begin
+    DataPage.Values[0] := True;
+    if AnyData then
+      DataPage.Values[1] := True;
+  end;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -148,9 +156,21 @@ begin
   Result := True;
   if (CurPageID = DataPage.ID) and (not DataPage.Values[0]) then
   begin
-    MsgBox('Please read the two lists above, then tick the box to continue.', mbInformation, MB_OK);
+    { Never a box in a silent install: a runner has no interactive session to dismiss
+      it, and the process then waits for a click that cannot come. That is what made
+      the first silent install hang for eighteen minutes with no log and no message.
+      Silent runs get the default answer instead, which the next function supplies. }
+    if not WizardSilent then
+      MsgBox('Please read the two lists above, then tick the box to continue.', mbInformation, MB_OK);
     Result := False;
   end;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  { The acknowledgement page is a person's to read. A silent install has nobody to
+    read it, so the page is skipped and the recorded choice below stands for it. }
+  Result := (PageID = DataPage.ID) and WizardSilent;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -178,7 +198,9 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
   Remove := False;
-  if AnyData then
+  { A silent uninstall must not ask either. SuppressibleMsgBox already answers IDNO
+    there, and this guard makes that explicit rather than relying on it. }
+  if AnyData and (not UninstallSilent) then
   begin
     { The uninstaller never deletes a person's data without asking. The default is
       No: a stray Enter key must not throw away their tasks. }
