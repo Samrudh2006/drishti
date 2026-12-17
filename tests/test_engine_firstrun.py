@@ -87,15 +87,17 @@ def test_a_machine_that_is_not_windows_never_offers_a_windows_only_install(monke
 
 def test_fix_runs_no_install_command_on_a_platform_that_cannot_use_it(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_machine(monkeypatch, platform="linux", present=set())
-    ran: list[str] = []
+    ran: list[firstrun.Argv] = []
 
-    def installer(command: str) -> tuple[bool, str]:
+    def installer(command: firstrun.Argv) -> tuple[bool, str]:
         ran.append(command)
         return (True, "installed")
 
     result = firstrun.run(fix=True, installer=installer)
-    assert all("uia" not in command.lower() for command in ran), f"ran {ran}"
-    assert [entry[0] for entry in result["installed"]] == ran, "each command ran once, and the result says so"
+    assert all(".[uia]" not in command for command in ran), f"ran {ran}"
+    assert [entry[0] for entry in result["installed"]] == [
+        task.command for task in firstrun.tasks() if task.argv in ran
+    ], "each command ran once, and the result says so"
 
 
 def test_a_whisper_command_on_path_counts_as_speech_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -114,9 +116,9 @@ def test_without_any_recogniser_speech_recognition_says_what_to_do(monkeypatch: 
 
 def test_fix_installs_each_command_once_and_rechecks(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_machine(monkeypatch, platform="win32", present=set())
-    ran: list[str] = []
+    ran: list[firstrun.Argv] = []
 
-    def installer(command: str) -> tuple[bool, str]:
+    def installer(command: firstrun.Argv) -> tuple[bool, str]:
         ran.append(command)
         return (True, "installed")
 
@@ -128,9 +130,9 @@ def test_fix_installs_each_command_once_and_rechecks(monkeypatch: pytest.MonkeyP
 
 def test_without_fix_nothing_is_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_machine(monkeypatch, platform="win32", present=set())
-    ran: list[str] = []
+    ran: list[firstrun.Argv] = []
 
-    def installer(command: str) -> tuple[bool, str]:
+    def installer(command: firstrun.Argv) -> tuple[bool, str]:
         ran.append(command)
         return (True, "installed")
 

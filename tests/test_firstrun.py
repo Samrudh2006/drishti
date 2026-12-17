@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from drishti.firstrun import report, run, tasks
+from drishti.firstrun import Argv, report, run, tasks
 from drishti.readiness import Piece
 
 
@@ -34,9 +34,9 @@ def test_run_reports_every_piece_and_what_is_left() -> None:
 
 
 def test_fix_runs_the_installer_and_reports_the_outcome() -> None:
-    calls: list[str] = []
+    calls: list[Argv] = []
 
-    def installer(command: str) -> tuple[bool, str]:
+    def installer(command: Argv) -> tuple[bool, str]:
         calls.append(command)
         return (True, "installed")
 

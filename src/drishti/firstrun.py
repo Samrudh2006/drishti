@@ -10,6 +10,7 @@ nothing can be installed.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -17,7 +18,8 @@ from typing import Callable
 
 from .readiness import Piece, pieces
 
-Installer = Callable[[str], tuple[bool, str]]
+Argv = tuple[str, ...]
+Installer = Callable[[Argv], tuple[bool, str]]
 
 
 @dataclass(frozen=True)
@@ -28,13 +30,20 @@ class Task:
     kind: str  # "install" | "manual"
     command: str
     why: str
+    argv: Argv = ()
 
     def line(self) -> str:
         return f"[{self.kind}] {self.name}: {self.command}" + (f"  ({self.why})" if self.why else "")
 
 
-def _pip_extra(extra: str) -> str:
-    return f'{sys.executable} -m pip install -e ".[{extra}]"'
+def _pip_argv(extra: str) -> Argv:
+    return (sys.executable, "-m", "pip", "install", "-e", f".[{extra}]")
+
+
+def _pip_extra(name: str, extra: str, why: str) -> Task:
+    argv = _pip_argv(extra)
+    command = subprocess.list2cmdline(argv) if sys.platform == "win32" else shlex.join(argv)
+    return Task(name, "install", command, why, argv)
 
 
 def tasks(found: list[Piece] | None = None) -> list[Task]:
@@ -44,9 +53,9 @@ def tasks(found: list[Piece] | None = None) -> list[Task]:
     for piece in gaps:
         detail = piece.detail
         if "sounddevice" in detail:
-            out.append(Task(piece.name, "install", _pip_extra("voice"), "live microphone input"))
+            out.append(_pip_extra(piece.name, "voice", "live microphone input"))
         elif "uiautomation" in detail:
-            out.append(Task(piece.name, "install", _pip_extra("uia"), "reading native windows"))
+            out.append(_pip_extra(piece.name, "uia", "reading native windows"))
         elif "faster-whisper" in detail or "recogniser" in detail:
             out.append(Task(piece.name, "manual", "install faster-whisper, or set a command backend", "speech recognition"))
         elif "Windows" in detail:
@@ -56,10 +65,12 @@ def tasks(found: list[Piece] | None = None) -> list[Task]:
     return out
 
 
-def default_installer(command: str) -> tuple[bool, str]:
+def default_installer(argv: Argv) -> tuple[bool, str]:
     """Run one install command and report what happened."""
+    if not isinstance(argv, tuple) or argv not in (_pip_argv("voice"), _pip_argv("uia")):
+        return (False, "installer needs one of its built-in argument vectors")
     try:
-        finished = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=900)
+        finished = subprocess.run(argv, shell=False, capture_output=True, text=True, timeout=900)
     except Exception as exc:
         return (False, f"{type(exc).__name__}: {exc}")
     if finished.returncode != 0:
@@ -80,7 +91,7 @@ def run(*, fix: bool = False, installer: Installer | None = None) -> dict[str, o
             if task.kind != "install" or task.command in seen:
                 continue
             seen.add(task.command)
-            ok, detail = install(task.command)
+            ok, detail = install(task.argv)
             installed.append((task.command, ok, detail))
     after = pieces()
     return {
