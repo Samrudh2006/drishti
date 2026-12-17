@@ -211,6 +211,12 @@ class PillModel:
         return self
 
     def plan(self, steps: Sequence[str], *, queue: Sequence[str] | None = None) -> PillModel:
+        if self.phase != "plan":
+            # A task that starts now starts its clock now. Only the feed's `_begin` set
+            # this, so a pill driven through the model - which is the path the window
+            # itself uses - drew "0:00" on every frame: the window repainted and the
+            # picture never changed, and the clock looked stopped while a task ran.
+            self.task_started = time.monotonic()
         self._enter("plan")
         if queue is not None:
             self.queue = [str(item) for item in queue if str(item).strip()]
