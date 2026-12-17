@@ -757,3 +757,26 @@ fn stop_cuts_a_wait_short_and_drops_what_follows() {
     let once = ["key_down shift", "key_up shift"];
     assert_eq!(posted, [once, once].concat(), "never `press a`");
 }
+
+#[test]
+fn every_ending_label_clears_what_is_still_queued() {
+    // The brain ends a task with no answer in three ways, and each one is a label:
+    // nothing configured, the day's free allowance spent, or a rung that failed and
+    // may not the next time. A client that only knew the last one kept running the
+    // rest of the batch against a brain that had already stopped.
+    for label in ["Needs a model", "Allowance used up", "Model busy"] {
+        let batch = json!({"cmds": [cmd("c1", "move 10 10"), cmd("c2", "wait 60"), cmd("c3", "move 20 20")]});
+        let (mut c, mut brain, h) = drive_session();
+        brain.say("computer.commands", batch);
+        c.pump(T).unwrap();
+        brain.expect("computer.command.results");
+        let posted = h.posted.borrow().len();
+        brain.say("computer.label.updated", json!({"label": label}));
+        std::thread::sleep(Duration::from_millis(80)); // the wait is over too
+        c.pump(T).unwrap();
+        c.pump(Duration::ZERO).unwrap();
+        assert!(brain.idle(), "{label}: nothing was sent after the ending");
+        assert_eq!(h.posted.borrow().len(), posted, "{label}: the queued line never ran");
+        assert_eq!(c.labels.last().map(String::as_str), Some(label));
+    }
+}

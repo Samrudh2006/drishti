@@ -301,9 +301,16 @@ impl<T: Transport> Client<T> {
         match event {
             BrainEvent::SessionCreated(c) => self.session = Some(c.session.clone()),
             BrainEvent::Label(l) => {
-                if matches!(l.label.as_str(), "Paused" | "Listening" | "Model busy") {
+                if matches!(
+                    l.label.as_str(),
+                    "Paused" | "Listening" | "Model busy" | "Needs a model" | "Allowance used up"
+                ) {
                     // The task ended. As on macOS, what is left never runs and
                     // nothing stays held; the brain forgets its holds here too.
+                    // The last two are the brain's other two ways to end with no
+                    // answer: nothing configured, and the day's free allowance
+                    // spent. A client that only knew "Model busy" kept running the
+                    // rest of the batch against a brain that had already stopped.
                     self.queue.clear();
                     self.wake = None;
                     self.release_input();
