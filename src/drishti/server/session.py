@@ -1405,13 +1405,21 @@ class Session:
         except Exception as exc:
             log(f"could not start queued task {candidate.id}: {exc}")
             self.tasks.note(f"could not start: {exc}", candidate.id)
-            self.tasks.done(candidate.id)
+            # A queued instruction that never started is not done. The store used to
+            # record a completion for one nothing was ever asked to carry out, and the
+            # person was told nothing at all, so the task simply vanished as finished.
+            self.stopped.add(candidate.id)
+            self.tasks.stop(candidate.id)
+            await self.publish_tasks()
             await self._run_next_queued()
             return
         nxt = self.tasks.activate(candidate.id)
         if nxt is None:
             return
         self.current = nxt.id
+        # A task that was stopped once and is running again is not stopped: without this
+        # the client kept showing "stopped" over a task that was actually working.
+        self.stopped.discard(nxt.id)
         self.job = asyncio.create_task(self.plan(b, nxt))
         await self.label("Working")
 
