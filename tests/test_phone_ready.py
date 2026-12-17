@@ -12,8 +12,6 @@ from __future__ import annotations
 import importlib.util
 import socket
 import sys
-import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -48,51 +46,64 @@ def test_a_port_that_is_already_listening_is_accepted_at_once():
     assert took < 2.0, "an open port is accepted on the first try, not after the timeout"
 
 
-def test_a_port_that_starts_listening_late_is_waited_for():
-    sock, port = listener()
-    sock.close()
-    box: list[socket.socket] = []
-
-    def later() -> None:
-        time.sleep(0.4)
-        fresh, _ = listener()
-        # Same port back, so the wait has to keep trying rather than give up.
-        try:
-            fresh.close()
-            again = socket.socket()
-            again.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            again.bind(("127.0.0.1", port))
-            again.listen(4)
-            box.append(again)
-        except OSError:
-            pass
-
-    thread = threading.Thread(target=later, daemon=True)
-    thread.start()
-    try:
-        took = ready.wait_until_listening("127.0.0.1", port, timeout=5)
-        assert took >= 0.2
-    finally:
-        thread.join(timeout=2)
-        for s in box:
-            s.close()
+@pytest.fixture
+def bound_socket():
+    # Keep the port reserved throughout the test. A bound TCP socket only
+    # accepts connects after listen(), so no other process can reuse it.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        yield sock, sock.getsockname()[1]
 
 
-def test_a_brain_that_died_is_reported_with_its_exit_code():
-    sock, port = listener()
-    sock.close()
+class Clock:
+    def __init__(self):
+        self.elapsed = 0.0
+        self.sleeps = []
+
+    def now(self) -> float:
+        return self.elapsed
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.elapsed += seconds
+
+
+def test_a_port_that_starts_listening_late_is_waited_for(bound_socket):
+    sock, port = bound_socket
+    clock = Clock()
+
+    def open_after_two_polls(seconds: float) -> None:
+        clock.sleep(seconds)
+        if len(clock.sleeps) == 2:
+            sock.listen(4)
+
+    took = ready.wait_until_listening("127.0.0.1", port, timeout=5, sleep=open_after_two_polls, clock=clock.now)
+    assert clock.sleeps == [0.2, 0.2]
+    assert took == 0.4
+
+
+def test_a_brain_that_died_is_reported_with_its_exit_code(bound_socket):
+    _sock, port = bound_socket
+    clock = Clock()
     with pytest.raises(ready.BrainNotUp) as caught:
-        ready.wait_until_listening("127.0.0.1", port, timeout=5, alive=lambda: False, exit_code=lambda: 3)
+        ready.wait_until_listening(
+            "127.0.0.1", port, timeout=5, alive=lambda: False, exit_code=lambda: 3, sleep=clock.sleep, clock=clock.now
+        )
     assert "exited with code 3" in str(caught.value)
     assert f"127.0.0.1:{port}" in str(caught.value)
+    assert clock.sleeps == [], "a known exit must be reported before the next poll"
 
 
-def test_a_brain_that_is_alive_but_bound_nothing_says_so():
-    sock, port = listener()
-    sock.close()
+def test_a_brain_that_is_alive_but_bound_nothing_says_so(bound_socket):
+    _sock, port = bound_socket
+    clock = Clock()
     with pytest.raises(ready.BrainNotUp) as caught:
-        ready.wait_until_listening("127.0.0.1", port, timeout=0.5, alive=lambda: True, exit_code=lambda: None)
+        ready.wait_until_listening(
+            "127.0.0.1", port, timeout=0.5, alive=lambda: True, sleep=clock.sleep, clock=clock.now
+        )
     assert "still running" in str(caught.value)
+    assert f"127.0.0.1:{port} in 0.5s" in str(caught.value)
+    assert clock.sleeps == pytest.approx([0.2, 0.2, 0.1])
 
 
 def test_the_exit_code_file_is_read_when_a_supervisor_wrote_one(tmp_path):
