@@ -1,0 +1,111 @@
+"""Stamp every asset URL the page references with a hash of the file it points at.
+
+The host caches everything under ``/assets/`` for a week (``docs/_headers``), and
+asset filenames never change, so a stylesheet or a picture edited today is
+invisible to a visitor who already has the old one until that week is up. That
+is not a theory: the page's own author looked at his phone and saw a week-old
+page, with a circle where the mark now is, because his phone was holding the
+stylesheet from before the change.
+
+The stamp is the first eight hex digits of the file's own sha256. The URL
+changes when the bytes change and only then, so:
+
+* a visitor cannot be served a stale copy of anything the page references;
+* a rollback is a revert, because the old bytes hash back to the old URL;
+* the week-long cache stays, and it is now safe, because a new URL is a new
+  entry and an unchanged file keeps its entry warm.
+
+Run it after any change to a file under ``docs/assets/``, before committing:
+
+    python scripts/stamp_assets.py          # rewrite the URLs
+    python scripts/stamp_assets.py --check  # exit 1 if anything is unstamped
+
+The page's own test (``tests/test_site_assets_are_versioned.py``) runs the
+``--check`` form, so a commit that forgets this step fails rather than shipping
+a page that will look stale for a week.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+HTML = DOCS / "index.html"
+CSS = DOCS / "assets" / "site.css"
+
+# `assets/foo.png`, `assets/foo.png?v=abc12345`, `.../assets/foo.png?v=abc12345`
+# in an attribute, and `url("foo.png")` / `url("foo.png?v=abc12345")` in a
+# stylesheet, where the path is relative to the stylesheet's own folder.
+QUERY = re.compile(r"\?v=[0-9a-f]{8}\b")
+HTML_REF = re.compile(r'(?P<pre>\b(?:src|href|content)=")(?P<path>(?:https://[^"/]+/)?assets/[^"?#]+)(?P<q>\?v=[0-9a-f]{8})?(?P<post>")')
+CSS_REF = re.compile(r'(?P<pre>url\(")(?P<path>[^"?#]+)(?P<q>\?v=[0-9a-f]{8})?(?P<post>"\))')
+
+
+def digest(path: Path) -> str:
+    """The first eight hex digits of the file's sha256."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def stamp_css(text: str) -> str:
+    """Stamp the files a stylesheet loads, which are relative to the stylesheet."""
+    def one(match: re.Match[str]) -> str:
+        target = CSS.parent / match.group("path")
+        if not target.is_file():
+            return match.group(0)
+        return f'{match.group("pre")}{match.group("path")}?v={digest(target)}{match.group("post")}'
+
+    return CSS_REF.sub(one, text)
+
+
+def stamp_html(text: str) -> str:
+    """Stamp the files the page loads, which are relative to the page."""
+    def one(match: re.Match[str]) -> str:
+        raw = match.group("path")
+        relative = raw.split("assets/", 1)[1]
+        target = DOCS / "assets" / relative
+        if not target.is_file():
+            return match.group(0)
+        return f'{match.group("pre")}{raw}?v={digest(target)}{match.group("post")}'
+
+    return HTML_REF.sub(one, text)
+
+
+def main(argv: list[str]) -> int:
+    check = "--check" in argv
+
+    changed = []
+
+    css_before = CSS.read_text(encoding="utf-8")
+    css_after = stamp_css(css_before)
+    if css_after != css_before:
+        changed.append(CSS.relative_to(DOCS.parent))
+        if not check:
+            CSS.write_text(css_after, encoding="utf-8")
+
+    # The page is stamped after the stylesheet is written, because the page's
+    # own link to the stylesheet hashes the stylesheet as it now is. In --check
+    # nothing is written, so the hash it compares against is the one on disk.
+    html_before = HTML.read_text(encoding="utf-8")
+    html_after = stamp_html(html_before)
+    if html_after != html_before:
+        changed.append(HTML.relative_to(DOCS.parent))
+
+    if check:
+        if changed:
+            print("unstamped asset URLs in: " + ", ".join(str(p) for p in changed))
+            print("run: python scripts/stamp_assets.py")
+            return 1
+        print("every asset URL carries the hash of the file it points at")
+        return 0
+
+    if html_after != html_before:
+        HTML.write_text(html_after, encoding="utf-8")
+    print("stamped: " + (", ".join(str(p) for p in changed) if changed else "nothing to change"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

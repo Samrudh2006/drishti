@@ -128,6 +128,14 @@ state exists.
 | `lockup-word-light.svg`, `lockup-word-dark.svg` | the wordmark, with the borrowed triangle glyph cut out | the wordmark beside his tile |
 | `brand/state-<state>.png`, `brand/drishti-tile.png` | his own drawings, sliced from the sheet he sent and only ever scaled down | the seven state tiles on the page, and his tile in the header and footer |
 
+Every one of these is referenced from `index.html` or `site.css` with a `?v=<hash>`
+stamp, the first eight hex digits of the file's own sha256: the host caches
+`/assets/*` for a week (`docs/_headers`) and no filename here ever changes, so
+without the stamp an edited stylesheet stays invisible to a visitor who already
+has the old one. Run `python scripts/stamp_assets.py` after changing anything in
+this folder; `tests/test_site_assets_are_versioned.py` fails if a URL and its file
+disagree.
+
 Removed because they were pictures of text we typed rather than captures of anything:
 `cap-elements.png` and `cap-inbox-triage.png`, with the capture strip and the two
 console figures that carried them. They come back only as captures of real output.

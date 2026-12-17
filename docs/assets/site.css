@@ -10,7 +10,7 @@
 
 @font-face {
   font-family: "Bricolage Grotesque";
-  src: url("fonts/bricolage.woff2") format("woff2");
+  src: url("fonts/bricolage.woff2?v=caed2b5c") format("woff2");
   font-weight: 200 800;
   font-style: normal;
   font-display: swap;
@@ -18,7 +18,7 @@
 
 @font-face {
   font-family: "Noto Sans Telugu";
-  src: url("fonts/telugu.woff2") format("woff2");
+  src: url("fonts/telugu.woff2?v=5acb593c") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -27,7 +27,7 @@
 
 @font-face {
   font-family: "Public Sans";
-  src: url("fonts/public-sans.woff2") format("woff2");
+  src: url("fonts/public-sans.woff2?v=4967b22a") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -1241,6 +1241,10 @@ h1, h2, h3 { text-wrap: balance; }
   font-size: var(--type-body);
   padding-bottom: 3px;
 }
+
+/* This section's lede is body copy a person reads, not a caption: the same size
+   and the same weight as the rest of the page's prose. */
+.built .sechead__lede { font-size: 16.5px; line-height: 1.62; color: rgba(var(--ink-rgb), 0.88); }
 
 .creditline {
   grid-column: 1 / -1;
@@ -2498,7 +2502,7 @@ html.js [data-reveal].is-in {
   content: "";
   position: absolute;
   inset: 0;
-  background-image: url("grain.png");
+  background-image: url("grain.png?v=19abf9c0");
   background-size: 128px 128px;
   opacity: 0.45;
   mix-blend-mode: soft-light;
@@ -2637,7 +2641,7 @@ html.js [data-reveal].is-in {
 
 .repo__files li {
   display: grid;
-  grid-template-columns: 15px 128px 1fr;
+  grid-template-columns: 15px minmax(128px, max-content) 1fr;
   gap: 10px;
   align-items: center;
   padding: 9px 12px;
@@ -2651,6 +2655,10 @@ html.js [data-reveal].is-in {
 .repo__path {
   font: 400 12.5px/1.4 var(--mono);
   color: var(--card-ink);
+  /* A long path is the column's business, not its neighbour's: it wraps inside
+     the cell rather than running over the description. */
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .repo__what {
@@ -3043,9 +3051,9 @@ h1, h2, h3,
 
 .credits p {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--on-field-muted);
+  font-size: 16.5px;
+  line-height: 1.62;
+  color: rgba(var(--ink-rgb), 0.88);
 }
 
 .credits b { color: var(--on-field); font-weight: 600; }
@@ -3296,7 +3304,11 @@ span.repo__open {
    src/drishti/pill/draw.py (render_mark) at 512, the same function that draws
    the mark inside the pill. The wordmark files keep the brand's outlined
    letterforms with the borrowed triangle glyph removed. */
-.brand__eye { display: block; width: 26px; height: 26px; }
+.brand__eye { display: block; width: 36px; height: 36px; }
+
+/* 36px, not 26: his tile is the eye on its own white ground, and at 26 the
+   ground is all a person sees on a phone - a pale disc. At 36 the eye reads
+   as the eye it is, which is the size the pill's own header draws it at. */
 
 .brand__eye--on-dark { display: none; }
 
@@ -3472,7 +3484,7 @@ span.repo__open {
   color: var(--cream);
   background:
     linear-gradient(180deg, var(--scrim-hero) 0%, var(--scrim-hero) 100%),
-    url("sky.jpg") center bottom / cover no-repeat,
+    url("sky.jpg?v=63278dd5") center bottom / cover no-repeat,
     var(--ink);
   border-bottom: 0;
 }
@@ -3875,19 +3887,52 @@ span.repo__open {
   border-radius: 999px;
 }
 
-.nav a[data-nav] {
-  position: relative;
-  padding: 8px 2px;
+/* The four section links are one control: a single pill that holds all four,
+   with the highlight drawn inside it. The container's radius is half its own
+   height, so its ends are true semicircles and not rounded rectangles, and it is
+   a hairline and a 3% fill - quiet enough that Install from source is still the
+   only button in the header that looks like a button. */
+.nav {
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid rgba(var(--ink-rgb), 0.14);
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.03);
 }
 
-.nav a[data-nav].is-current { color: var(--fg); }
+.nav a[data-nav],
+.nav .nav__gh {
+  position: relative;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font: 500 14px/1 var(--sans);
+  color: var(--fg-muted);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.nav a[data-nav]:hover,
+.nav a[data-nav]:focus-visible,
+.nav .nav__gh:hover,
+.nav .nav__gh:focus-visible {
+  background: rgba(var(--ink-rgb), 0.08);
+  color: var(--fg);
+}
+
+/* The section you are in: the inner pill, filled, plus the marigold tick along
+   the bottom of it. Two signals, because the fill alone is quiet on a light
+   header and the tick alone is a rule, not a control. */
+.nav a[data-nav].is-current {
+  background: rgba(var(--ink-rgb), 0.11);
+  color: var(--fg);
+}
 
 .nav a[data-nav].is-current::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 14px;
+  right: 14px;
+  bottom: 3px;
   height: 2px;
   border-radius: 2px;
   background: var(--marigold);
@@ -4986,13 +5031,20 @@ a.skip {
   border-radius: 10px;
   background: #16100b;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  /* The screen's shape is the laptop's, not the picture's. It is 16:10 because
+     that is the shape the lid was drawn with, and it stays 16:10 whatever the
+     capture inside it is. */
+  aspect-ratio: 16 / 10;
 }
 
 .device__screen img,
 .hero-win--device img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  /* A capture of another ratio is letterboxed on the screen's own black, never
+     stretched: a stretched desktop is a false picture of what the product did. */
+  object-fit: contain;
   border: 0;
   border-radius: 0;
   box-shadow: none;
