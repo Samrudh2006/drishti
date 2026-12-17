@@ -29,8 +29,15 @@ jobs:
       - name: intent eval set (the differentiator; a regression here is a real bug)
         run: pytest -q tests/test_intent.py
 
+      # The floor is not enough on its own: a run that imports nothing reports
+      # 100 percent of nothing and can satisfy a floor it never measured. The XML
+      # is checked for a real line-rate as well as the floor, so a green job that
+      # measured nothing fails here instead of passing quietly.
       - name: pytest with coverage floor
-        run: pytest -rs --cov=drishti --cov-report=term --cov-fail-under=80
+        run: pytest -rs --cov=drishti --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=80
+      - name: the coverage report is not empty
+        run: |
+          python -c "import sys, xml.etree.ElementTree as ET, pathlib; f=pathlib.Path('coverage.xml'); sys.exit('coverage.xml was not written: this job measured nothing') if not f.is_file() else None; r=ET.parse(f).getroot(); rate=r.get('line-rate'); n=int(r.get('lines-valid') or 0); sys.exit(f'coverage report is empty or tiny: line-rate={rate} lines={n}') if (rate is None or n < 1000) else print(f'coverage line rate {rate} over {n} statements')"
 
   windows:
     runs-on: windows-latest
