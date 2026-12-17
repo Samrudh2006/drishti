@@ -32,6 +32,12 @@ def start(tmp_path: Path, plan_text: str) -> tuple[subprocess.Popen[bytes], Path
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_ARTIFACTS"] = str(tmp_path / "out")
     env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
+    # The harness sends the same picture for the whole run, so the frame-change done
+    # check would refuse every done here - it would be right to: nothing moved. This
+    # file is about where a click lands, so it runs with the check off and says so
+    # rather than passing for the wrong reason. The check itself is covered in
+    # tests/test_done_needs_a_change.py, which drives a screen that moves.
+    env["DRISHTI_DONE_NEEDS_CHANGE"] = "0"
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")

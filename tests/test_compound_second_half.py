@@ -87,7 +87,15 @@ def brain_for(lines: list[str], sink: Any, elements: Any) -> OurBrain:
         clock=SessionClock(),
         tasks=TaskStore(),
         killswitch=KillSwitch(),
-        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        # One frame forever: the change check would refuse the done on a screen this
+        # fixture never moves. The refusal is tested in test_done_needs_a_change.py.
+        config=BrainConfig(
+            dry_run=False,
+            verify_done=False,
+            max_turns=4,
+            early_done_threshold=None,
+            done_needs_change=False,
+        ),
         printer=lambda message: None,
     )
     brain.elements = elements

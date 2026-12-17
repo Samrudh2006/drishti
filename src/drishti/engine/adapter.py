@@ -589,7 +589,13 @@ class OurBrain:
         # A run that can see the screen only if the ring keeps handing it frames:
         # `_LiveFrames` reads the newest frame each turn instead of the one this run
         # started from, which is what makes a change check possible at all.
-        live = bool(getattr(self.config, "done_needs_change", False))
+        # `self.cfg`, not `self.config`: __post_init__ fills cfg with a default
+        # BrainConfig when the caller passed none, so the switch is always read
+        # from an object that has it. The fallback is True for the same reason the
+        # field defaults True - a missing setting must not quietly turn the check
+        # off, which is exactly what happened while this read `config` with a
+        # False default and the session never put the field on it.
+        live = bool(getattr(self.cfg, "done_needs_change", True))
         capture: Any = _LiveFrames(self) if live else _OneFrame(frame)
         loop = EngineLoop(
             capture=capture,

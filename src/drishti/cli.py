@@ -906,6 +906,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             app_response_timeout_s=cfg.app_response_timeout_s,
             coordinate_space=cfg.coordinate_space,
             language=cfg.stt_language,
+            done_needs_change=cfg.done_needs_change,
             dry_run=not live,
             show_events=not args.quiet,
         ),

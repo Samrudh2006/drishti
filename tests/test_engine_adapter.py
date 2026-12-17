@@ -35,7 +35,17 @@ def make_ours(turns: list[list[str]]) -> tuple[OurBrain, Sink]:
         clock=SessionClock(),
         tasks=TaskStore(),
         killswitch=KillSwitch(),
-        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        # The ring in this file hands back one frame forever, so the change check
+        # would refuse every done here: nothing this run sent could have moved it.
+        # This file is about the two engines' shape and the lines they send; the
+        # frame-change refusal has its own file, tests/test_done_needs_a_change.py.
+        config=BrainConfig(
+            dry_run=False,
+            verify_done=False,
+            max_turns=4,
+            early_done_threshold=None,
+            done_needs_change=False,
+        ),
         printer=lambda message: None,
     )
     return brain, sink
@@ -52,7 +62,17 @@ def make_theirs(turns: list[list[str]]) -> tuple[Brain, Sink]:
         clock=SessionClock(),
         tasks=TaskStore(),
         killswitch=KillSwitch(),
-        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        # The ring in this file hands back one frame forever, so the change check
+        # would refuse every done here: nothing this run sent could have moved it.
+        # This file is about the two engines' shape and the lines they send; the
+        # frame-change refusal has its own file, tests/test_done_needs_a_change.py.
+        config=BrainConfig(
+            dry_run=False,
+            verify_done=False,
+            max_turns=4,
+            early_done_threshold=None,
+            done_needs_change=False,
+        ),
         printer=lambda message: None,
     )
     return brain, sink

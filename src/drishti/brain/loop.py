@@ -96,6 +96,15 @@ class BrainConfig:
     app_response_timeout_s: float = 1.5
     dry_run: bool = True
     verify_done: bool = True
+    # The frame-change done check, in our engine: a done whose last action
+    # changed nothing on screen is refused, and a screen the engine could not
+    # read is unverified rather than a pass. This is the one switch for it.
+    # `Config.done_needs_change` is where a person sets it and a session copies
+    # it here; `verify_done` above is the vendored loop's own done check, which
+    # asks the model for a verdict - a different mechanism, not a second name
+    # for this one. It defaults on because a done the screen does not support
+    # should not be a pass in a shipped build.
+    done_needs_change: bool = True
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
     # After a turn that acted but did not say done, ask step_done about the
     # whole task while the next planner turn starts; at or above this the task

@@ -201,7 +201,10 @@ def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBra
         clock=SessionClock(),
         tasks=TaskStore(),
         killswitch=KillSwitch(),
-        config=BrainConfig(dry_run=False, max_turns=2, early_done_threshold=None),
+        # A still screen: the change check would refuse the done this test needs.
+        config=BrainConfig(
+            dry_run=False, max_turns=2, early_done_threshold=None, done_needs_change=False
+        ),
         printer=lambda message: None,
     )
 

@@ -550,6 +550,10 @@ class SafetyGate:
 
         Asked of the session, never passed in as a flag: the mode is the run's own
         fact, and a caller that could say "assume focus" could say it in a live run.
+        The gate reads the session's own mode rather than taking a flag, because a
+        flag is a caller's claim about the run and the gate has to know what the run
+        is. This is the one place a dry run is allowed to look like a live one, and
+        it is written here rather than at the call site for that reason.
         """
         if self.session_mode is None:
             return False

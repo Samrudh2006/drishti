@@ -918,6 +918,11 @@ class Session:
                 app_response_timeout_s=cfg.app_response_timeout_s,
                 coordinate_space=cfg.coordinate_space,
                 language=cfg.stt_language,
+                # The done check a person set in the config, carried to the brain.
+                # Without this line the field was never on the object the engine
+                # reads, so the frame-change check was off in every live session
+                # while the config said it was on.
+                done_needs_change=cfg.done_needs_change,
                 guide=guide,
                 platform=self.platform,
                 app_client=not self.local,

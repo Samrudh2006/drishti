@@ -29,6 +29,11 @@ def start(tmp_path: Path, plan: str) -> tuple[subprocess.Popen[bytes], Path, Any
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan_path)
+    # One still frame per run: the frame-change done check would refuse every done
+    # here. This file is about three utterances reaching the right plans in order,
+    # so it runs with the check off; the check is covered by a moving screen in
+    # tests/test_done_needs_a_change.py.
+    env["DRISHTI_DONE_NEEDS_CHANGE"] = "0"
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
