@@ -103,8 +103,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         before = cursor()
         client = subprocess.run(
-            [str(ROOT / args.exe), "--url", address, "--mode", "drive", "--utterance", "open Notepad, type the check line, then click the middle of the screen", "--seconds", "60"],
-            cwd=str(ROOT), capture_output=True, text=True, timeout=180,
+            [str(ROOT / args.exe), "--url", address, "--mode", "drive", "--utterance", "open Notepad, type the check line, then click the middle of the screen", "--seconds", "25"],
+            cwd=str(ROOT), capture_output=True, text=True, timeout=120,
             env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
         )
         (folder / "client.log").write_text((client.stdout or "") + (client.stderr or ""), encoding="utf-8")

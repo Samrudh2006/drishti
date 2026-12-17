@@ -110,6 +110,8 @@ class Client:
 
     # ------------------------------------------------------------------ running
     # A brain that is a second late is not a failed task, and a brain that never
+    GRACE = 5.0  # seconds past the deadline a stuck command may still hold the client
+
     # answers must not hang. Three attempts over about five seconds, then a message
     # that names the address; a retry that succeeds says so once, so a slow start is
     # visible in the log rather than silent.
@@ -227,7 +229,15 @@ class Client:
                 await asyncio.sleep(0.2)  # the first frame before the words
             if self.utterance:
                 await self.say(self.utterance)
-            await self._pump()
+            try:
+                await asyncio.wait_for(self._pump(), self.seconds + self.GRACE)
+            except asyncio.TimeoutError:
+                # The pump checks the clock between events, so one command that
+                # never returns would keep the process alive past its time - which
+                # is what happened on a CI runner: the exe was still running when
+                # the job was cancelled. The client always exits when its time is
+                # up, and says that a command was still in flight.
+                self.report.closed = "time (a command was still in flight)"
         finally:
             if frames is not None:
                 frames.cancel()

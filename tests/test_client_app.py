@@ -132,3 +132,44 @@ def test_the_client_will_not_offer_a_mode_it_cannot_carry_out(tmp_path: Path) ->
         assert "dry-run" in done.stdout, done.stdout
     finally:
         stop(proc, handle)
+
+
+def test_a_hung_command_cannot_keep_the_client_alive(monkeypatch: object) -> None:
+    """The pump checks the clock between events, so a dispatcher call that never
+    returns used to keep the process alive past its time - on a CI runner the exe
+    was still running when the job was cancelled. The client now always exits."""
+    import asyncio
+    import time
+
+
+    from drishti.client.app import Client
+
+    class Wire:
+        async def send(self, *args: object, **kwargs: object) -> None:
+            return None
+
+        async def close(self) -> None:
+            return None
+
+    class Hanging:
+        async def run(self, cmd: dict[str, object]) -> object:
+            await asyncio.sleep(3600)
+            raise AssertionError("unreachable")
+
+    async def fake_open(self: Client, timeout: float = 10.0) -> dict[str, object]:
+        self._ws = Wire()
+        self.report.session = {"brain": "fake"}
+        return self.report.session
+
+    async def fake_next(self: Client) -> dict[str, object]:
+        return {"type": "computer.commands", "data": {"cmds": [{"line": "click 1 1", "cmd_id": "1"}]}}
+
+    monkeypatch.setattr(Client, "open", fake_open)  # type: ignore[attr-defined]
+    monkeypatch.setattr(Client, "_next", fake_next)  # type: ignore[attr-defined]
+
+    client = Client("ws://127.0.0.1:1/v1/session", mode="drive", dispatcher=Hanging(), seconds=0.2)  # type: ignore[arg-type]
+    started = time.monotonic()
+    report = asyncio.run(client.run())
+    took = time.monotonic() - started
+    assert took < 10.0, took
+    assert "time" in report.closed, report.closed
