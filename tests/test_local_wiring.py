@@ -203,3 +203,34 @@ def test_a_session_wraps_the_provider_only_when_the_person_named_a_local_model(
     assert brain.provider.local.name == "ollama:qwen3:8b"
     assert brain.provider.hosted.name == "fake:demo"
     local.tasks.close()
+
+
+def test_an_instant_command_does_not_probe_a_local_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`brain().raw(...)` is built per instant command: it must not wait on a probe."""
+    from drishti.server.session import Session
+
+    class Socket:
+        async def send(self, payload: str) -> None:
+            pass
+
+    calls: list[str] = []
+
+    def choose(config: Any = None, **kwargs: Any) -> Any:
+        calls.append("probe")
+        return local_llm.Choice("ollama:qwen3:8b", True, "", "")
+
+    monkeypatch.setattr(local_llm, "choose", choose)
+    config = Config(data_dir=tempfile.mkdtemp())
+    config.provider = "fake:demo"
+    config.decider = "local"
+    config.local_llm = "ollama:qwen3:8b"
+    session = Session(config, Socket())
+    try:
+        instant = session.brain()
+        assert type(instant.provider).__name__ == "FakeProvider"
+        assert calls == []
+        planned = session.brain(planning=True)
+        assert isinstance(planned.provider, local_llm.LocalFirst)
+        assert calls == ["probe"]
+    finally:
+        session.tasks.close()

@@ -1044,7 +1044,11 @@ class Session:
         from drishti.engine.local_llm import pair
 
         hosted = get_provider(provider or cfg.provider, cfg)
-        chosen = model or (hosted if provider else pair(cfg, hosted, tell=say))
+        # Only a planning brain is worth a local probe. An instant command builds a
+        # brain per command (`brain().raw(...)`) and must never wait on a local
+        # server that may be down: that lane is the fastest thing in the app.
+        wanted = bool(planning) and not provider and not model
+        chosen = model or (pair(cfg, hosted, tell=say) if wanted else hosted)
         # The client's capture, when this brain runs next to one: asked for a fresh
         # look before a coordinate line goes out, so the picture the coordinates
         # came from is checked against the screen at the moment of the action. Only
