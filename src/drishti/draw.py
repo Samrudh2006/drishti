@@ -178,6 +178,10 @@ _NEEDS = {
 }
 LABELED = {"box", "highlight", "circle", "ellipse", "arrow", "step"}
 NEEDS_TEXT = {"label", "card", "text", "answer"}
+# Verbs whose text may run to several lines.
+CARD_LIKE = {"card", "answer"}
+# The range a coordinate or a count may take, as a float before rounding.
+_SMALLEST, _LARGEST = -(2**31), 2**31 - 1
 WIDTHS = {"line", "arrow", "stroke", "pen", "marker", "box", "highlight", "circle", "ellipse"}
 ICONS = {"label", "card", "step", "answer"}
 PACED = {"stroke", "pen", "marker"}
@@ -197,17 +201,22 @@ def unquote(text: str) -> str:
 def tokens(rest: str) -> list[str] | Bad:
     """Split on spaces and commas outside quotes. A quote that never closes is an error."""
     out: list[str] = []
-    i = 0
+    at = 0
     while True:
-        sep = _SEP.match(rest, i)
-        i = sep.end() if sep is not None else i
-        if i >= len(rest):
+        at = _after_separators(rest, at)
+        if at >= len(rest):
             return out
-        m = _TOKEN.match(rest, i)
-        if not m:
+        token = _TOKEN.match(rest, at)
+        if not token:
             return Bad("unterminated quoted string")
-        out.append(m.group(0))
-        i = m.end()
+        out.append(token.group(0))
+        at = token.end()
+
+
+def _after_separators(text: str, at: int) -> int:
+    """Where the next token starts: `at`, moved past spaces and commas."""
+    gap = _SEP.match(text, at)
+    return gap.end() if gap is not None else at
 
 
 def _quoted(t: str) -> bool:
@@ -215,81 +224,102 @@ def _quoted(t: str) -> bool:
 
 
 def _number(t: str) -> int | None:
+    """`t` as a whole number, if it is a number a 32-bit field can hold."""
     if not _NUM.fullmatch(t):
         return None
-    v = float(t)
-    if not -(2**31) <= v <= 2**31 - 1:
+    value = float(t)
+    if not _SMALLEST <= value <= _LARGEST:
         return None
-    return round(v)
+    return round(value)
 
 
 def _text(raw: str, verb: str) -> str | Bad:
-    text = unquote(raw)
-    if verb in ("card", "answer"):
-        limit = MAX_CARD if verb == "card" else MAX_ANSWER
-        text = text.strip()
-        if not text:
-            return Bad(f"{verb} needs text")
-        if len(text) > limit:
-            return Bad(f"{verb} text longer than {limit} chars")
-        if any(not (c.isprintable() or c in "\n\t") for c in text):
-            return Bad(f"{verb} text has control characters")
-        text = strip_links(text)
-    else:
-        text = " ".join(text.split())
-        limit = MAX_TEXT if verb == "text" else MAX_LABEL
-        if verb in NEEDS_TEXT and not text:
-            return Bad(f"{verb} needs text")
-        if len(text) > limit or not text.isprintable():
-            return Bad(f"{verb} text must be 1-{limit} printable chars on one line")
+    """The words a draw line carries, cleaned and checked for the verb that carries them."""
+    unquoted = unquote(raw)
+    text = _card_text(unquoted, verb) if verb in CARD_LIKE else _line_text(unquoted, verb)
+    if isinstance(text, Bad):
+        return text
     if asks_for_secret(text):
         return Bad(f"{verb} text asks for a password or code: Drishti never asks for one on screen")
     return text
 
 
+def _card_text(text: str, verb: str) -> str | Bad:
+    """A card or an answer: several lines allowed, so the length and the characters are
+    the only limits."""
+    limit = MAX_CARD if verb == "card" else MAX_ANSWER
+    text = text.strip()
+    if not text:
+        return Bad(f"{verb} needs text")
+    if len(text) > limit:
+        return Bad(f"{verb} text longer than {limit} chars")
+    if any(not (c.isprintable() or c in "\n\t") for c in text):
+        return Bad(f"{verb} text has control characters")
+    return strip_links(text)
+
+
+def _line_text(text: str, verb: str) -> str | Bad:
+    """A label, a step, a tag or plain text: one printable line, spaces collapsed."""
+    text = " ".join(text.split())
+    limit = MAX_TEXT if verb == "text" else MAX_LABEL
+    if verb in NEEDS_TEXT and not text:
+        return Bad(f"{verb} needs text")
+    if len(text) > limit or not text.isprintable():
+        return Bad(f"{verb} text must be 1-{limit} printable chars on one line")
+    return text
+
+
 def _options(verb: str, opts: list[str]) -> dict[str, Any] | Bad:
+    """The options after a line's geometry, in any order, checked for that verb."""
     out: dict[str, Any] = {}
-    for o in opts:
-        key, eq, value = o.partition("=")
+    for option in opts:
+        key, equals, value = option.partition("=")
         key = key.lower()
-        if o.startswith("@") or key == "id" and eq:
-            name = o[1:] if o.startswith("@") else value
+        named_id = option.startswith("@") or (key == "id" and equals)
+        if named_id:
+            name = option[1:] if option.startswith("@") else value
             if not draw_id.fullmatch(name):
-                return Bad(f"bad id {o!r}: 1-24 letters, digits, - or _")
+                return Bad(f"bad id {option!r}: 1-24 letters, digits, - or _")
             out["id"] = name
-        elif key == "keep" and not eq:
+        elif key == "keep" and not equals:
             out["keep"] = True
-        elif key == "straight" and not eq and verb == "arrow":
+        elif key == "straight" and not equals and verb == "arrow":
             out["straight"] = True
-        elif key in ("color", "colour") and eq or not eq and key in COLORS:
-            c = value if eq else key
-            if c.lower() in COLORS:
-                out["color"] = c.lower()
-            elif _HEX.fullmatch(c):
-                if len(c) == 9 and int(c[7:], 16) < MIN_ALPHA:
-                    return Bad(f"color {c!r} is nearly invisible: alpha at least {MIN_ALPHA:02x}")
-                out["color"] = c.lower()
-            else:
-                return Bad(f"unknown color {c!r}: use a name ({', '.join(COLORS[:6])}...) or #RRGGBB")
-        elif key == "icon" and eq and verb in ICONS:
+        elif (key in ("color", "colour") and equals) or (not equals and key in COLORS):
+            colour = _colour(value if equals else key)
+            if isinstance(colour, Bad):
+                return colour
+            out["color"] = colour
+        elif key == "icon" and equals and verb in ICONS:
             if not _ICON.fullmatch(value):
                 return Bad(f"bad icon {value!r}: an SF Symbol name like star.fill")
             if value in REFUSED_ICONS:
                 return Bad(f"icon {value!r} is not allowed: a drawing never wears the system's marks")
             out["icon"] = value
-        elif key == "width" and eq and verb in WIDTHS:
-            w = _number(value)
-            if w is None or not 1 <= w <= MAX_WIDTH:
+        elif key == "width" and equals and verb in WIDTHS:
+            width = _number(value)
+            if width is None or not 1 <= width <= MAX_WIDTH:
                 return Bad(f"width must be 1-{MAX_WIDTH}")
-            out["width"] = w
-        elif key == "speed" and eq and verb in PACED:
-            s = SPEED_PRESETS.get(value.lower(), _number(value))
-            if s is None or not MIN_SPEED <= s <= MAX_SPEED:
+            out["width"] = width
+        elif key == "speed" and equals and verb in PACED:
+            speed = SPEED_PRESETS.get(value.lower(), _number(value))
+            if speed is None or not MIN_SPEED <= speed <= MAX_SPEED:
                 return Bad(f"speed must be slow, normal, fast or {MIN_SPEED}-{MAX_SPEED}")
-            out["speed"] = s
+            out["speed"] = speed
         else:
-            return Bad(f"unknown {verb} option {o!r}")
+            return Bad(f"unknown {verb} option {option!r}")
     return out
+
+
+def _colour(value: str) -> str | Bad:
+    """A colour name or #RRGGBB[AA], lowercased, refused when it would be invisible."""
+    if value.lower() in COLORS:
+        return value.lower()
+    if not _HEX.fullmatch(value):
+        return Bad(f"unknown color {value!r}: use a name ({', '.join(COLORS[:6])}...) or #RRGGBB")
+    if len(value) == 9 and int(value[7:], 16) < MIN_ALPHA:
+        return Bad(f"color {value!r} is nearly invisible: alpha at least {MIN_ALPHA:02x}")
+    return value.lower()
 
 
 def parse(

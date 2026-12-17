@@ -244,6 +244,20 @@ Patched upstream files (our changes, not upstream's)
        (@-targets, then the raw-coordinate rule), and says the cancel path as it is: a
        cancel the user asked for is passed on, one they did not ask for is answered first.
        One behaviour is pinned as it stands - a bare "ok" status counts as a failed line.
+   19. src/drishti/draw.py, first pass - the grammar's helper layer. tests/corpus/draw_corpus.json
+       was recorded first, by scripts/record_draw_corpus.py, and is replayed by
+       tests/test_draw_corpus.py: 45 lines through the command parser (every shape and ink
+       verb with and without options, element refs, quoted text with commas and escapes,
+       unicode, id, colour, keep, icon, width, speed, straight, erase by id and by box,
+       clear, three forms of answer, and the refusals - missing geometry, letters for
+       numbers, a colour that is not one, a line collapsing to a point, a box off the
+       screenshot, a step outside 1-99, ink with no moves, prose that must not become a
+       command), plus format_line, to_frame, base_verb, is_legacy, text_of, the token
+       splitter, the unquoter, the link stripper, the secret-question test and a DrawBudget
+       run. This pass rewrote the helper layer: the token splitter with the separator step
+       named, the number bounds named, the text check split into a card path and a one-line
+       path, and the options check with the colour rules as one function that says what it
+       refuses. parse and format_line are untouched and are the next pass.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
@@ -251,10 +265,10 @@ Patched upstream files (our changes, not upstream's)
     carries upstream code in three forms.
 
     * 71 of the 176 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 20 of those at 90 percent or more. Measured as ten-token
+      percent or more, and 19 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 81.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
