@@ -45,6 +45,11 @@ ALLOWED = (
     "protocol/freefall-protocol.v1.json",  # the upstream protocol document's name
 )
 
+# A file with no suffix is skipped by the suffix list, and .gitattributes carried the
+# name in a comment for as long as this test existed: the comment was not a surface
+# anyone had looked at.
+CHECKED_NAMES = (".gitattributes",)
+
 CHECKED_SUFFIXES = (
     ".py",
     ".md",
@@ -67,7 +72,7 @@ def shipped_files() -> list[Path]:
         rel = path.relative_to(ROOT).as_posix()
         if not path.is_file() or "/." in rel or rel.startswith((".", "build/", "src/drishti.egg-info/")):
             continue
-        if path.suffix not in CHECKED_SUFFIXES:
+        if path.suffix not in CHECKED_SUFFIXES and rel not in CHECKED_NAMES:
             continue
         if any(rel.startswith(prefix) or rel == prefix for prefix in EXEMPT_PATHS):
             continue
