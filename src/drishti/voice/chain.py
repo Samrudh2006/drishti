@@ -133,10 +133,20 @@ DEFAULT_ORDER = ("swanada", "whisper")
 class Routed:
     text: str
     tier: str
-    language: str
-    detected: str
+    language: str  # the language the tier was told to transcribe
+    detected: str  # what the detector said
     confidence: float
     attempts: list[TierResult] = field(default_factory=list)
+    held: bool = False  # the session language overrode the detection
+    reason: str = ""  # why this language was used, for the log and for tests
+
+
+@dataclass
+class LanguageHold:
+    """The session's language, once one has been believed."""
+
+    language: str = ""
+    confidence: float = 0.0
 
 
 class Router:
@@ -155,10 +165,33 @@ class Router:
         detector: Callable[[bytes, int], tuple[str, float]],
         timeouts_s: dict[str, float] | None = None,
         downloads: Any = None,
+        *,
+        min_confidence: float = 0.5,
+        switch_confidence: float = 0.85,
+        switch_now_confidence: float = 0.97,
+        switch_streak: int = 2,
+        preferred_language: str = "",
     ) -> None:
         self.tiers = tiers
         self.detector = detector
         self.timeouts_s = timeouts_s or {}
+        # Two thresholds, because the two mistakes cost differently. Below
+        # `min_confidence` a detection is not believed at all; changing away from
+        # the held language needs `switch_confidence` and `switch_streak` confident
+        # utterances in a row, so one English word inside a Telugu sentence - or one
+        # clipped recording - cannot move the session off Telugu.
+        self.min_confidence = min_confidence
+        self.switch_confidence = switch_confidence
+        # A detection this sure is not a guess: one of them switches at once, so a
+        # person who genuinely changes language is not made to say it twice. The
+        # measured cost of requiring two was that the first English sentence after
+        # Telugu came back in Telugu script.
+        self.switch_now_confidence = switch_now_confidence
+        self.switch_streak = max(1, switch_streak)
+        self.preferred_language = preferred_language
+        self.hold = LanguageHold()
+        self._challenger = ""
+        self._streak = 0
         # The Indic model's keeper, when the caller has one. It is asked for the
         # language on every utterance and answers at once: the fetch runs on its
         # own worker, so nothing on the audio path ever waits for 186 MB.
@@ -167,24 +200,63 @@ class Router:
     def order(self, language: str) -> tuple[str, ...]:
         return TIER_ORDER.get(language, DEFAULT_ORDER)
 
+    def choose(self, detected: str, confidence: float) -> tuple[str, str]:
+        """Which language to transcribe in, and why. Updates the session's hold."""
+        if detected not in TIER_ORDER:
+            detected, confidence = "", 0.0
+        hold = self.hold
+        if not hold.language:
+            if detected and confidence >= self.min_confidence:
+                hold.language, hold.confidence = detected, confidence
+                return detected, "adopted"
+            if self.preferred_language:
+                # Nothing is held and the detection is not worth believing: the
+                # person's own language is a better guess than a 0.38 reading, and
+                # holding it is what stops the next quiet utterance flipping too.
+                hold.language, hold.confidence = self.preferred_language, 0.0
+                return self.preferred_language, f"preferred, detection was {confidence:.2f}"
+            return detected, f"unsure, nothing held ({confidence:.2f})"
+        if detected == hold.language:
+            hold.confidence = max(hold.confidence, confidence)
+            self._challenger, self._streak = "", 0
+            return hold.language, "same"
+        if detected and confidence >= self.switch_now_confidence:
+            hold.language, hold.confidence = detected, confidence
+            self._challenger, self._streak = "", 0
+            return detected, f"switched at {confidence:.2f}"
+        if detected and confidence >= self.switch_confidence:
+            if detected == self._challenger:
+                self._streak += 1
+            else:
+                self._challenger, self._streak = detected, 1
+            if self._streak >= self.switch_streak:
+                hold.language, hold.confidence = detected, confidence
+                self._challenger, self._streak = "", 0
+                return detected, f"switched after {self.switch_streak} confident sightings"
+            return hold.language, f"held, one confident sighting of {detected}"
+        self._challenger, self._streak = "", 0
+        return hold.language, f"held, detection was {detected or 'none'} at {confidence:.2f}"
+
     def transcribe(self, pcm: bytes, rate: int = 16000) -> Routed:
         try:
             detected, confidence = self.detector(pcm, rate)
         except Exception:  # noqa: BLE001 - a detector that fails must not end the turn
             detected, confidence = "", 0.0
-        order = self.order(detected)
+        language, reason = self.choose(detected, confidence)
+        order = self.order(language)
         tiers = self.tiers
-        if self.downloads is not None:
+        if self.downloads is not None and language:
             # Ask for the better model for this language, and use it only when it
             # is actually on disk: an absent model is a worse transcription, not a
             # stall and not a claim that the better tier ran.
-            self.downloads.request(detected)
-            if not self.downloads.ready(detected):
+            self.downloads.request(language)
+            if not self.downloads.ready(language):
                 tiers = {name: fn for name, fn in self.tiers.items() if name != "swanada"}
         chain = Chain([(name, tiers[name]) for name in order if name in tiers],
                       timeouts_s=self.timeouts_s)
-        text, tier = chain.transcribe(pcm, rate, detected)
-        return Routed(text, tier, detected, detected, confidence, chain.attempts)
+        text, tier = chain.transcribe(pcm, rate, language)
+        return Routed(text, tier, language, detected, confidence, chain.attempts,
+                      held=bool(self.hold.language) and language != detected, reason=reason)
 
 
 class ChainBackend:

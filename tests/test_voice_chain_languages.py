@@ -23,6 +23,7 @@ from drishti.voice.models import Downloads
 PCM = b"\x00\x00" * 8000
 ENGLISH = "Open the settings window and close this one"
 TELUGU = "ఈ ఫైల్ ను డౌన్లోడ్ చేసి డెస్క్టాప్ కు మూవ్ చేయి"
+HINDI = "इस विंडो को बंद करके सेटिंग्स खोलो"
 
 
 def test_english_is_routed_and_transcribed_with_the_shipped_registry() -> None:
@@ -73,3 +74,92 @@ def test_telugu_without_a_fetcher_says_its_sentence_once_and_still_transcribes(
     second = router.transcribe(PCM)
     assert first.text and second.text, "the fallback tier produced nothing"
     assert said == [swanada.unwired_line("te")], said
+
+
+# ---------------------------------------------------------------- holding the language
+#
+# Measured: a Telugu sentence re-captured through a rough channel was detected as
+# Hindi at 0.378, and the router sent it to the Hindi model, which answered in
+# Devanagari. A Telugu speaker reads that as the product being broken in Telugu.
+
+LOW = ("hi", 0.378)
+
+
+def _router(**kwargs):
+    """A router whose tiers record which language they were asked for."""
+    calls: list[tuple[str, str]] = []
+
+    def swanada_tier(pcm, rate, language):
+        calls.append(("swanada", language))
+        return TELUGU if language == "te" else HINDI
+
+    def whisper_tier(pcm, rate, language):
+        calls.append(("whisper", language))
+        return ENGLISH
+
+    router = Router({"swanada": swanada_tier, "whisper": whisper_tier},
+                    detector=lambda pcm, rate: LOW, **kwargs)
+    return router, calls
+
+
+def test_a_low_confidence_detection_does_not_move_the_session() -> None:
+    router, calls = _router(preferred_language="te")
+    first = router.transcribe(PCM)  # nothing held, 0.378 is not believed
+    assert (first.language, first.tier) == ("te", "swanada"), first
+    assert first.held is True
+    second = router.transcribe(PCM)
+    assert (second.language, second.tier) == ("te", "swanada"), second
+    assert calls == [("swanada", "te"), ("swanada", "te")]
+
+
+def test_the_first_utterance_uses_the_preferred_language_when_detection_is_unsure() -> None:
+    router, _ = _router(preferred_language="te")
+    routed = router.transcribe(PCM)
+    assert routed.detected == "hi" and routed.confidence == 0.378
+    assert routed.language == "te"
+    assert "preferred" in routed.reason
+
+
+def test_one_confident_english_sighting_does_not_switch_but_two_do() -> None:
+    answers = [("te", 0.95), ("en", 0.95), ("en", 0.95)]
+    calls: list[tuple[str, str]] = []
+
+    def swanada_tier(pcm, rate, language):
+        calls.append(("swanada", language))
+        return TELUGU if language == "te" else HINDI
+
+    def whisper_tier(pcm, rate, language):
+        calls.append(("whisper", language))
+        return ENGLISH
+
+    router = Router({"swanada": swanada_tier, "whisper": whisper_tier},
+                    detector=lambda pcm, rate: answers.pop(0))
+    router.transcribe(PCM)                      # te, held
+    held = router.transcribe(PCM)               # one English sighting: held
+    switched = router.transcribe(PCM)           # second: switch
+    assert held.language == "te" and held.tier == "swanada", held
+    assert "one confident sighting" in held.reason, held.reason
+    assert switched.language == "en" and switched.tier == "whisper", switched
+
+
+def test_without_the_hold_a_low_confidence_detection_flips_the_language() -> None:
+    """The behaviour the fix replaces, pinned so the reason for it stays visible."""
+    router, calls = _router(min_confidence=0.0, switch_confidence=0.0, switch_streak=1)
+    routed = router.transcribe(PCM)
+    assert routed.language == "hi", routed
+    assert calls == [("swanada", "hi")], calls
+
+
+def test_a_very_confident_sighting_switches_at_once() -> None:
+    """A person who really changes language should not have to say it twice."""
+    answers = [("te", 0.97), ("en", 0.98)]
+
+    def swanada_tier(pcm, rate, language):
+        return TELUGU if language == "te" else HINDI
+
+    router = Router({"swanada": swanada_tier, "whisper": lambda pcm, rate, language: ENGLISH},
+                    detector=lambda pcm, rate: answers.pop(0))
+    router.transcribe(PCM)
+    switched = router.transcribe(PCM)
+    assert switched.language == "en" and switched.tier == "whisper", switched
+    assert "switched at" in switched.reason, switched.reason
