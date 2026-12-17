@@ -100,6 +100,13 @@ Filename: "{app}\{#AppExe}"; Description: "Start {#AppName}"; Flags: nowait post
 ; Nothing is deleted automatically beyond what the installer itself put down.
 ; The person's own data lives in %APPDATA%\Drishti and %LOCALAPPDATA%\Drishti and
 ; is only removed if they answer yes on the uninstall's own page (see [Code]).
+;
+; The two lines below are the installer's own leavings, and the first Windows run
+; proved they are needed: the uninstall removed every installed file and then failed
+; the check with "the install folder is still there with 1 files", because the choice
+; this script writes at install time is not in the file list the uninstaller keeps.
+Type: files; Name: "{app}\uninstall-data-choice.txt"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 var
