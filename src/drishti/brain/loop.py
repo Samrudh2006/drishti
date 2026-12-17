@@ -154,6 +154,13 @@ class BrainConfig:
     # `draw`). Off: only point and the four v1 ink lines go out; other draw
     # lines are refused here with feedback.
     draw: bool = True
+    # The client carries out element lines: `press #N`, `type #N`, `focus #N`
+    # (capability `elements`). Off: the planner is not offered them and is not
+    # told to prefer them, because a client that cannot act on a control refuses
+    # the line and the task fails on our own gap where a coordinate click would
+    # have worked. On by default so a caller that says nothing keeps the lane it
+    # had; the session sets it from the client's own capability.
+    elements_actionable: bool = True
     # The model sees its own drawings in the screenshots (the client lets
     # the drawing layer into capture). The prompt says which marks are its own.
     draw_visible: bool = False

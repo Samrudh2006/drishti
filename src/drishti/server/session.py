@@ -1028,6 +1028,19 @@ class Session:
         """Frames show only the target app's windows (Private mode)."""
         return bool(self.target_app) and self.capture_mode == "app" and not self.local
 
+    def elements_actionable(self) -> bool:
+        """Whether anything carries out the lines the element prompt teaches.
+
+        The table itself is read either way: the safety gate re-reads a control from
+        it before a line goes out, and the element count on `task.updated` comes from
+        it. What this answers is the narrower question the prompt asks - will a
+        `press #N`, `type #N` or `focus #N` line be carried out at all. A local
+        session acts on them in this process. A client says so with its `elements`
+        capability; until it does, teaching the lane points the planner at a refusal
+        and a task that a coordinate click would have finished fails on our own gap.
+        """
+        return self.local or "elements" in self.capabilities
+
     def pointer(self) -> Any:
         """The pointer lane, only for a remote client capturing one target app
         (Private mode). Screen capture and local sessions never get one.
@@ -1160,6 +1173,9 @@ class Session:
                 # draws (capability `draw`) gets shapes, cards and ink.
                 draw="draw" in self.capabilities and not self.local,
                 draw_visible="draw.visible" in self.capabilities and not self.local,
+                # Element lines are carried out by whoever is on the other end, so the
+                # planner is only offered them when that side says it can.
+                elements_actionable=self.elements_actionable(),
             ),
             **look,
         )

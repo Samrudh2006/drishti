@@ -31,6 +31,7 @@ NO_TARGET_APP = "no_target_app"
 OFF_TARGET_ELEMENT = "off_target_element"
 BAD_COMMAND = "bad_command"
 DRAW_PAUSED = "draw_paused"
+NO_POINTER = "no_pointer"
 
 
 class Screen(Protocol):
@@ -127,9 +128,21 @@ class Dispatcher:
         except BadLine as bad:
             return _refused(bad.code, bad.words)
 
+        if line.verb == "point":
+            # A point asks for a mark on the screen, and this client has no overlay to
+            # put one on. It used to be in the silent lane, so it was acknowledged as
+            # "nothing to post" and the brain counted the mark as shown: a line the
+            # client cannot carry out, answered as though it had. The lane a line is in
+            # does not decide this - whether anything here can show it does. Refused
+            # before the dry-run answer too, because a dry run that says "would run"
+            # over a mark this client can never show is the same false claim.
+            return _refused(
+                NO_POINTER, f"this client cannot show a pointer mark, so {line.text!r} was not shown"
+            )
+
         if line.lane == "silent":
-            # say, done, note, task, inspect, point: the brain says these to
-            # itself and wants only to know they arrived.
+            # say, done, note, task, inspect: the brain says these to itself and
+            # wants only to know they arrived.
             return Outcome(True, {"via": "noop", "did": f"{line.verb}: nothing to post"})
 
         if mode == "dry-run":

@@ -306,6 +306,14 @@ class Client:
             offered.append(selectionwire.CAPABILITY_READ)
             if getattr(self.dispatcher, "actor", None) is not None:
                 offered.append(selectionwire.CAPABILITY_REPLACE)
+        # `elements` is what makes the planner prefer `press #N` over coordinates, so it
+        # is said only when the dispatcher would carry that line out: a lane this client
+        # refuses is a task that fails on our own gap where a coordinate click would have
+        # worked.
+        if getattr(self.dispatcher, "actor", None) is not None and getattr(
+            self.dispatcher, "supports_elements", False
+        ):
+            offered.append("elements")
         return offered
 
     # ------------------------------------------------------------------ running

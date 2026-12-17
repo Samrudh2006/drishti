@@ -1,0 +1,170 @@
+"""A lane the client will refuse is not offered to the planner.
+
+The element commands are the fastest way to press a control, and the prompt tells the
+model to prefer them: "Prefer these over coordinates whenever the element you need is
+in the list". The client that reads this tree cannot carry any of them out - its
+dispatcher answers `press #3` with "this client cannot act on element #3 yet" - so a
+task that followed the prompt's own advice failed on our gap, where a coordinate click
+through the same dispatcher succeeds. `supports_elements` is never true anywhere in the
+tree, so the capability was never advertised either, and the brain had no way to know.
+
+The fix is the one `draw` already had: the client says what it can carry out, and the
+prompt's element section is gated on that answer. Both halves are proved here - a
+client that advertises nothing gets a prompt with no element section and a coordinate
+line that works, and a client that advertises the capability still gets the section.
+
+The `point` line is the same rule at a smaller scale: a mark this client has no overlay
+to show was acknowledged as "nothing to post", which told the brain it was shown.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from drishti.brain.loop import BrainConfig
+from drishti.client import selection as selection_client
+from drishti.client.app import Client
+from drishti.client.dispatch import Dispatcher
+from drishti.server.session import Session
+
+from tests.test_config_fields_reach_the_brain import frame, ours
+
+# One control, in the shape the reader hands over: a name, a role and a box.
+ROWS = [{"id": 3, "role": "button", "title": "Save", "x": 10, "y": 20, "w": 80, "h": 30}]
+
+
+class Actor:
+    """A desktop that answers the way the real one does: it carried the line out."""
+
+    def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        return {"via": "actor", "did": f"{cmd.get('line')}"}
+
+
+def client(dispatcher: Dispatcher, selection_source: Any = None) -> Any:
+    """A client with only the parts `capabilities()` reads. No socket, no desktop."""
+    made = Client.__new__(Client)
+    made.dispatcher = dispatcher
+    made.selection = selection_source or selection_client.NoSource()
+    made.on_confirm = None
+    made.mode = "drive"
+    made.desktop_confirmations = False
+    return made
+
+
+def dispatcher(**kwargs: Any) -> Dispatcher:
+    kwargs.setdefault("mode", "drive")
+    return Dispatcher(actor=Actor(), beat_ms=0, **kwargs)
+
+
+def prompt(elements_actionable: bool, rows: Any = ROWS) -> str:
+    brain = ours(BrainConfig(elements_actionable=elements_actionable))
+    brain.elements = rows
+    return str(brain._messages(frame(), "save the file", [])[0].content)
+
+
+# -- the client's half: what it says about itself -------------------------------
+
+
+def test_a_client_that_cannot_act_on_elements_advertises_nothing_about_them() -> None:
+    """`supports_elements` is false today, so the answer is an empty promise list."""
+    said = client(dispatcher()).capabilities()
+    assert "elements" not in said, said
+
+
+def test_a_client_that_can_act_on_elements_says_so() -> None:
+    said = client(dispatcher(supports_elements=True)).capabilities()
+    assert "elements" in said, said
+
+
+def test_the_advertised_list_still_names_what_the_client_really_has() -> None:
+    """Nothing here drops a capability that was already promised."""
+    drawings = type("Drawings", (), {"draw": lambda self, line: {}})()
+    said = client(dispatcher(drawings=drawings)).capabilities()
+    assert "draw" in said, said
+
+
+# -- the brain's half: what the prompt says -------------------------------------
+
+
+def test_the_prompt_has_no_element_section_when_nothing_can_act_on_it() -> None:
+    system = prompt(elements_actionable=False)
+    assert "press #N" not in system, "the planner was taught a lane the client refuses"
+    assert "Prefer these over coordinates" not in system, "the planner was told to prefer it"
+
+
+def test_the_same_table_is_still_offered_when_the_client_can_act_on_it() -> None:
+    """The other half: the gate is what removed the section, not an empty table."""
+    system = prompt(elements_actionable=True)
+    assert "press #N" in system, "a client that can act on elements lost the lane"
+    assert "Prefer these over coordinates" in system
+
+
+def test_the_table_reaches_the_prompt_at_all_with_the_gate_on() -> None:
+    """Without rows there is nothing to render, so the section is absent either way."""
+    system = prompt(elements_actionable=True, rows=[])
+    assert "press #N" not in system
+
+
+# -- the session's half: where the answer comes from ----------------------------
+
+
+def bare(local: bool, capabilities: set[str]) -> Session:
+    session = Session.__new__(Session)
+    session.local = local
+    session.capabilities = capabilities
+    return session
+
+
+def test_a_local_session_acts_on_element_lines_itself() -> None:
+    assert bare(True, set()).elements_actionable() is True
+
+
+def test_a_client_has_to_say_it_carries_element_lines() -> None:
+    assert bare(False, set()).elements_actionable() is False
+    assert bare(False, {"elements"}).elements_actionable() is True
+
+
+# -- the seam: a task finishes by coordinates instead of failing ----------------
+# The two lines below are what the same dispatcher answers. The first is why the gate
+# exists; the second is the line the prompt now points the model at.
+
+
+def test_the_element_line_is_refused_and_the_coordinate_click_is_carried_out() -> None:
+    d = dispatcher()
+    refused = asyncio.run(d.run({"line": "press #3", "element": {"table": "t1", "n": 3}, "mode": "drive"}))
+    assert refused.ok is False
+    assert "cannot act on element" in refused.error, refused.error
+    worked = asyncio.run(d.run({"line": "click 640 400", "mode": "drive"}))
+    assert worked.ok is True, worked.error
+    assert worked.did == "click 640 400"
+
+
+# -- the point line: refused, not acknowledged ----------------------------------
+
+
+def test_a_point_line_is_refused_in_words_because_nothing_here_can_show_it() -> None:
+    outcome = asyncio.run(dispatcher().run({"line": 'point 640,400 "Save"', "mode": "drive"}))
+    assert outcome.ok is False, "a mark this client cannot show was acknowledged as shown"
+    assert "cannot show a pointer mark" in outcome.error, outcome.error
+    assert "point" in outcome.error, outcome.error
+
+
+def test_a_point_line_is_refused_in_a_dry_run_too() -> None:
+    """A dry run says what it would do; it would never do this."""
+    outcome = asyncio.run(dispatcher(mode="dry-run").run({"line": 'point 640,400 "Save"'}))
+    assert outcome.ok is False, outcome.did
+
+
+def test_the_lines_that_need_nothing_on_screen_are_still_acknowledged() -> None:
+    """The refusal is about the pointer mark, not about the lane it used to share."""
+    d = dispatcher()
+    for line in ('say "hello"', 'note "remember this"', 'done "finished"', "task"):
+        outcome = asyncio.run(d.run({"line": line, "mode": "drive"}))
+        assert outcome.ok is True, (line, outcome.error)
+
+
+def test_a_dry_run_still_says_what_it_would_do() -> None:
+    outcome = asyncio.run(dispatcher(mode="dry-run").run({"line": "click 640 400"}))
+    assert outcome.ok is True, outcome.error
+    assert outcome.did == "would run click 640 400"

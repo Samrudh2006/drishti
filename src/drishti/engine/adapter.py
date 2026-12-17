@@ -726,7 +726,14 @@ class OurBrain:
             # object does not have, which used to answer "" and say the same thing
             # by accident.
             pointer=False,
-            elements=bool(elements),
+            # The table is read whether or not anything can act on it: the safety gate
+            # and the element count need it. The prompt section is a different
+            # question - it tells the model to prefer `press #N` - so it is only sent
+            # when the client says it carries those lines. Otherwise the planner is
+            # pointed at a lane that answers "this client cannot act on element #3
+            # yet", and a task that a coordinate click would have finished fails on
+            # our own gap.
+            elements=bool(elements) and bool(getattr(self.cfg, "elements_actionable", True)),
             # `language` is the field on this object. It was read as `stt_language`,
             # which is Config's name for it, so the read answered "" and the
             # planner prompt never carried the language hint: the model was told
