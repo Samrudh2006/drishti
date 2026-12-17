@@ -51,17 +51,46 @@ def captured_s(frame: Any) -> float | None:
     return number if number > 0.0 else None
 
 
-def age_ms(frame: Any, now_s: float) -> float | None:
+def verified_s(frame: Any) -> float | None:
+    """When the screen was last checked against these pixels, or None.
+
+    A change-gated capture keeps one frame while the screen holds still and stamps
+    every look that matched it as `verified_t`. The capture time then says when the
+    picture was first seen, not what the screen holds now, so a still screen would
+    age without limit and every coordinate line read from it would be refused. The
+    verification is the later of the two and is the honest age of what the pixels
+    show.
+    """
+    meta = getattr(frame, "meta", None)
+    if not isinstance(meta, dict):
+        return None
+    value = meta.get("verified_t")
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0.0 else None
+
+
+def age_ms(frame: Any, now_s: float, *, verified: float | None = None) -> float | None:
     """How long ago the pixels were taken, in milliseconds, or None when unknown.
 
     Never negative: a frame that claims to be from the future is a clock the two
     sides disagree about, and a negative age would pass every staleness check
     there is. The disagreement shows up as an age of zero, which is the most
     generous thing it can honestly be.
+
+    `verified` is the time of the last look that confirmed these pixels are still
+    the screen. When it is later than the capture time it is the age that matters:
+    the picture was re-checked, so it describes the screen now.
     """
     taken = captured_s(frame)
     if taken is None:
         return None
+    if verified is not None:
+        taken = max(taken, float(verified))
     return max(0.0, (float(now_s) - taken) * 1000.0)
 
 
@@ -74,9 +103,11 @@ class Staleness:
     detail: str = ""
 
 
-def staleness(frame: Any, now_s: float, *, limit_ms: int = STALE_AFTER_MS) -> Staleness:
+def staleness(
+    frame: Any, now_s: float, *, limit_ms: int = STALE_AFTER_MS, verified: float | None = None
+) -> Staleness:
     """Whether this frame is too old to say where a target is now."""
-    age = age_ms(frame, now_s)
+    age = age_ms(frame, now_s, verified=verified)
     if age is None:
         # No capture time: nothing to compare against, so nothing is refused here.
         # The refusal for evidence lives in `can_verify`, which is where a missing

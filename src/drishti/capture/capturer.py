@@ -51,6 +51,12 @@ class Capturer:
         # this had before there was a mask.
         self.mask = mask
         self._stop = threading.Event()
+        # Set to ask the loop for one look now rather than at the end of the period.
+        self._wake = threading.Event()
+        # When the last look at the screen was taken, on the session clock. A frame
+        # that the change gate keeps is looked at again on every grab, and this is
+        # when that last look happened: the age of the screen, not of the picture.
+        self._looked_at: float | None = None
         self._thread: threading.Thread | None = None
         self.stats: dict[str, float] = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
         self.last_error: str | None = None
@@ -68,6 +74,9 @@ class Capturer:
         self.stats["grabs"] += 1
         self.stats["grab_ms"] = round((t1 - t0) * 1000, 1)
         keep, changed, score = self.gate.check(img, t)
+        # The screen has been looked at, whatever the gate decided: a kept frame and
+        # a matching frame are both a look at the pixels the caller will act on.
+        self._looked_at = t
         if not keep:
             # The screen still matches the newest kept frame: record that so the
             # observation clock measures real staleness, not gate hold time.
@@ -117,7 +126,11 @@ class Capturer:
                     self.on_capture_lost()
                     break
             elapsed = time.monotonic() - start
-            self._stop.wait(max(0.0, period - elapsed))
+            # A caller waiting for a look of its own wakes this instead of waiting
+            # out the period: a click that has to know the screen now cannot spend
+            # a whole frame period asleep first.
+            self._wake.wait(max(0.0, period - elapsed))
+            self._wake.clear()
 
     def start(self) -> "Capturer":
         if self._thread is None:
@@ -125,8 +138,35 @@ class Capturer:
             self._thread.start()
         return self
 
+    def verify_now(self, timeout_s: float = 1.0) -> float | None:
+        """Look at the screen now, and answer when that look happened.
+
+        A change-gated capture keeps one frame while the screen holds still, so the
+        newest frame's capture time is when the picture was first kept and says
+        nothing about the screen now. A caller about to act on coordinates read from
+        that picture asks for this first: the capture thread takes one more look and
+        the frame's verification is stamped at the time of that look.
+
+        Returns the session time of the look, or None when no look happened inside
+        the timeout. None is not "the screen has not moved": a capture thread that
+        has stopped is exactly the case this must not hide, so the caller treats it
+        as no evidence.
+        """
+        if self._thread is None or self._stop.is_set():
+            return None
+        asked = self.clock.now()
+        self._wake.set()
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            looked = self._looked_at
+            if looked is not None and looked >= asked:
+                return looked
+            time.sleep(0.005)
+        return None
+
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
         if self._thread:
             self._thread.join(timeout=2.0)
             self._thread = None

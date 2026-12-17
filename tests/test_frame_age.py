@@ -14,7 +14,7 @@ brain has.
 
 from __future__ import annotations
 
-from drishti.engine.frameage import age_ms, can_verify, captured_s, staleness
+from drishti.engine.frameage import age_ms, can_verify, captured_s, staleness, verified_s
 from drishti.engine.gate import Frame
 from drishti.engine.wire import Wire
 
@@ -118,3 +118,51 @@ def test_a_caller_that_measures_the_age_itself_still_wins() -> None:
     wire = Wire(sink=Sink(), stale_after_ms=2000, now=lambda: 13.0)
     assert wire.post("click 1 1", frame(13.0), frame_age_ms=2500)[0] is False
     assert wire.post("click 1 1", frame(13.0), frame_age_ms=100)[0] is True
+
+
+# -- a still screen is not an old screen --------------------------------------
+
+
+def held_frame(taken: float, *, verified: float | None) -> Frame:
+    """A frame the change gate kept, and the last look that found it still right."""
+    meta: dict[str, object] = {"windows": 1}
+    if verified is not None:
+        meta["verified_t"] = verified
+    return Frame(width=800, height=600, t=taken, meta=meta)
+
+
+def test_a_screen_that_has_not_moved_is_measured_from_the_last_look() -> None:
+    """The gate keeps one frame while the screen holds still, and keeps checking it.
+
+    Measured from the capture time alone, a still screen ages without limit and
+    every coordinate line read from it is refused - on a Windows runner that was
+    the click at 2.2 s and 2.7 s old, and on his laptop it is a click on a window
+    that has not moved in three seconds.
+    """
+    still = held_frame(1.0, verified=12.9)
+    assert verified_s(still) == 12.9
+    assert round(age_ms(still, 13.0, verified=verified_s(still)) or -1.0) == 100
+    found = staleness(still, 13.0, verified=verified_s(still))
+    assert found.stale is False, found.detail
+
+
+def test_a_capture_that_stopped_looking_is_still_refused() -> None:
+    """No look since 9.0 s means nobody has checked the screen, whatever the pixels say."""
+    unchecked = held_frame(1.0, verified=9.0)
+    found = staleness(unchecked, 13.0, verified=verified_s(unchecked))
+    assert found.stale is True
+    assert "4.0 s old" in found.detail, found.detail
+
+
+def test_a_frame_with_no_verification_keeps_its_capture_age() -> None:
+    """A client that never says it looked is judged by the capture time, as before."""
+    unverified = held_frame(10.0, verified=None)
+    assert verified_s(unverified) is None
+    assert age_ms(unverified, 13.0, verified=verified_s(unverified)) == 3000.0
+    assert staleness(unverified, 13.0).stale is True
+
+
+def test_a_verification_before_the_capture_does_not_make_a_frame_younger() -> None:
+    """The later of the two times is the age: a stale stamp cannot hide an old picture."""
+    odd = held_frame(12.0, verified=9.0)
+    assert age_ms(odd, 13.0, verified=verified_s(odd)) == 1000.0

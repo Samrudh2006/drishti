@@ -1042,6 +1042,13 @@ class Session:
 
         hosted = get_provider(provider or cfg.provider, cfg)
         chosen = model or (hosted if provider else pair(cfg, hosted, tell=say))
+        # The client's capture, when this brain runs next to one: asked for a fresh
+        # look before a coordinate line goes out, so the picture the coordinates
+        # came from is checked against the screen at the moment of the action. Only
+        # our engine takes it; the vendored one has no such hook and no field for it.
+        from drishti.engine.adapter import OurBrain
+
+        look = {"look": self._look_at_screen} if issubclass(brain_cls, OurBrain) else {}
         b = brain_cls(
             provider=chosen,
             decider=decision,
@@ -1087,6 +1094,7 @@ class Session:
                 draw="draw" in self.capabilities and not self.local,
                 draw_visible="draw.visible" in self.capabilities and not self.local,
             ),
+            **look,
         )
         if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "macos":
             b.hints.append(BACKGROUND_HINT)
@@ -2044,6 +2052,20 @@ class Session:
             jpeg_quality=self.cfg.jpeg_quality,
             gate=ChangeGate(self.cfg.change_threshold, self.cfg.heartbeat_s),
         ).start()
+
+    def _look_at_screen(self) -> float | None:
+        """One fresh look at the screen, and when it happened on the session clock.
+
+        None when this session has no capture of its own - a client's frames arrive
+        over the wire - or when the look did not happen inside the capture's own
+        timeout. The brain then keeps the age it already had, so a picture nobody
+        re-checked is still refused rather than passed as a screen that held still.
+        """
+        capture = self.capture
+        if capture is None:
+            return None
+        looked = capture.verify_now()
+        return None if looked is None else float(looked)
 
     def _reads_own_screen(self, op: Any) -> bool:
         """Whether this call should read the tree of the screen this brain is on.

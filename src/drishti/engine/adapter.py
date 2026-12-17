@@ -37,7 +37,7 @@ from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
-from .frameage import staleness
+from .frameage import staleness, verified_s
 from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
 from .provider.base import ProviderError
 from .provider.errors import ending
@@ -132,6 +132,11 @@ VERB_FOR_SINK = {
 # actions, whatever the client answers, so they never count as verified.
 NON_ACTING_VERBS = frozenset({"task", "inspect"})
 
+# Lines whose coordinates were read off a picture, so the picture has to still
+# describe the screen when the line goes out. A typed line names no point on the
+# screen and is not here.
+COORDINATE_VERBS = frozenset({"move", "click", "double", "drag", "scroll", "hold", "release", "ink"})
+
 
 @dataclass
 class Result:
@@ -177,6 +182,11 @@ class OurBrain:
     # posted: None means no frame has been shown, so no frame can be too old.
     _shown: Any = None
     _shown_at: float | None = None
+    # The client's own look at the screen, when it has a capture to ask. Called
+    # before a coordinate line goes out, so the picture the coordinates came from
+    # is checked against the screen at the moment of the action rather than at the
+    # moment the model was shown it.
+    look: Any = None
     # The model whose call failed, when one did: the ending names it.
     _failed_model: str = ""
 
@@ -222,6 +232,15 @@ class OurBrain:
                     display=getattr(frame, "display", None),
                     meta={
                         "windows": (frame.meta or {}).get("windows"),
+                        # The client's own check that these pixels still match the
+                        # screen, when the change gate made one: the frame is kept
+                        # while the screen holds still, and its capture time alone
+                        # would make a still screen look older than it is.
+                        **(
+                            {"verified_t": (frame.meta or {}).get("verified_t")}
+                            if (frame.meta or {}).get("verified_t") is not None
+                            else {}
+                        ),
                         **({"changed_rect": rect} if isinstance(rect, list) else {}),
                         # The client's own capture time, which is what orders two
                         # frames. Dropping it here left the frame a task starts from
@@ -880,13 +899,50 @@ class OurBrain:
         arrived, so a picture Windows had already queued before the last action
         reads as the old picture it is. With no frame shown there is nothing to be
         stale: the line did not come from a picture.
+
+        A change-gated capture keeps one frame while the screen holds still, so the
+        capture time alone is the age of the picture's first sighting, not of the
+        screen. The last look that confirmed these pixels still match the screen is
+        read live from the ring and used when it is later: a screen that has not
+        moved is the safest one to click on, and refusing it was the bug this fixes.
         """
         if self._shown is None or self.clock is None:
             return ""
-        found = staleness(self._shown, self.clock.now())
+        found = staleness(self._shown, self.clock.now(), verified=self._verified_for(self._shown))
         return found.detail if found.stale else ""
 
+    def _verified_for(self, frame: OurFrame) -> float | None:
+        """When the client last checked this frame's pixels, read from the ring.
+
+        The frame the model was shown is a copy, and the client keeps checking the
+        same picture while the screen holds still. The stamp lives on the ring's own
+        frame, so it is looked up by sequence rather than read from the copy: a copy
+        made two seconds ago cannot know about a look made since.
+        """
+        ring = getattr(self, "ring", None)
+        latest = getattr(ring, "latest", None)
+        if not callable(latest):
+            return None
+        seq = getattr(frame, "seq", None)
+        for held in latest(8) or []:
+            if seq is not None and getattr(held, "seq", None) == seq:
+                return verified_s(held)
+        return None
+
+    def _look_first(self) -> None:
+        """Ask for one fresh look at the screen before a coordinate line goes out.
+
+        Nothing here may turn "could not look" into "the screen has not moved": a
+        client with no capture to ask, or a capture thread that has stopped, leaves
+        the age as it was and the stale check refuses the line.
+        """
+        if not callable(self.look):
+            return
+        self.look()
+
     def _execute_traced(self, decision: Decision) -> Outcome:
+        if decision.verb in COORDINATE_VERBS:
+            self._look_first()
         stale = self._stale_line()
         if stale:
             # Not a failure of the app and not a refusal by the gate: the plan was

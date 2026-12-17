@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -454,3 +455,33 @@ def test_a_frame_on_disk_is_a_jpeg_of_the_size_the_model_sees(tmp_path: Path) ->
     with Image.open(out) as opened:
         assert opened.format == "JPEG"
         assert opened.size == (1280, 720)
+
+
+def test_a_look_can_be_asked_for_and_answers_when_it_happened() -> None:
+    """A click asks the capture for a look now, and is told when the screen was seen.
+
+    The loop sleeps out its frame period between grabs, so a caller that needs the
+    screen at the moment it acts has to be able to ask for one more look instead of
+    waiting for the next scheduled one.
+    """
+    capturer_mod = mod(CAPTURER)
+    ring = mod(RING).FrameRing()
+    clock = FakeClock()
+    c = capturer_mod.Capturer(FakeBackend(["white"]), geom(), clock, ring, fps=1.0).start()
+    try:
+        # One frame period: the loop has grabbed once and is now asleep.
+        time.sleep(0.1)
+        assert ring.newest() is not None, "the loop never took its first frame"
+        asked = clock.now()
+        looked = c.verify_now(timeout_s=2.0)
+    finally:
+        c.stop()
+    assert looked is not None, "the capture was running and never answered a look"
+    assert looked >= asked, "the look that answered was older than the request"
+
+
+def test_a_look_that_cannot_happen_answers_none_rather_than_the_last_one() -> None:
+    """A capture that is not running has not looked, and must not say it has."""
+    capturer_mod = mod(CAPTURER)
+    c = capturer_mod.Capturer(FakeBackend(["white"]), geom(), FakeClock(), mod(RING).FrameRing())
+    assert c.verify_now(timeout_s=0.05) is None
