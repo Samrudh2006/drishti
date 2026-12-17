@@ -17,7 +17,7 @@ from __future__ import annotations
 import threading
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Any, Callable
 
 SCRIPT_RANGES = {"te": (0x0C00, 0x0C7F), "hi": (0x0900, 0x097F)}
 
@@ -154,10 +154,15 @@ class Router:
         tiers: dict[str, Callable[..., str]],
         detector: Callable[[bytes, int], tuple[str, float]],
         timeouts_s: dict[str, float] | None = None,
+        downloads: Any = None,
     ) -> None:
         self.tiers = tiers
         self.detector = detector
         self.timeouts_s = timeouts_s or {}
+        # The Indic model's keeper, when the caller has one. It is asked for the
+        # language on every utterance and answers at once: the fetch runs on its
+        # own worker, so nothing on the audio path ever waits for 186 MB.
+        self.downloads = downloads
 
     def order(self, language: str) -> tuple[str, ...]:
         return TIER_ORDER.get(language, DEFAULT_ORDER)
@@ -168,7 +173,15 @@ class Router:
         except Exception:  # noqa: BLE001 - a detector that fails must not end the turn
             detected, confidence = "", 0.0
         order = self.order(detected)
-        chain = Chain([(name, self.tiers[name]) for name in order if name in self.tiers],
+        tiers = self.tiers
+        if self.downloads is not None:
+            # Ask for the better model for this language, and use it only when it
+            # is actually on disk: an absent model is a worse transcription, not a
+            # stall and not a claim that the better tier ran.
+            self.downloads.request(detected)
+            if not self.downloads.ready(detected):
+                tiers = {name: fn for name, fn in self.tiers.items() if name != "swanada"}
+        chain = Chain([(name, tiers[name]) for name in order if name in tiers],
                       timeouts_s=self.timeouts_s)
         text, tier = chain.transcribe(pcm, rate, detected)
         return Routed(text, tier, detected, detected, confidence, chain.attempts)
