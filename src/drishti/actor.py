@@ -170,6 +170,14 @@ def resolve_executable(exe: str) -> str:
     return exe
 
 
+# How long a typed line waits for the window to hold what was sent, and how often it
+# looks. Windows applies the keys on the edit control's own thread, so the read that
+# proves the line landed can arrive before the last characters do; a second and a bit of
+# short looks covers that without turning a stuck window into a hang.
+READ_BACK_DEADLINE_S = 1.5
+READ_BACK_STEP_S = 0.05
+
+
 class DesktopActor:
     """Carries out `open`, `type`, `press`, `move` and `click` on a real desktop."""
 
@@ -202,11 +210,17 @@ class DesktopActor:
             typed = self._type(text, preserve_focus=True) if preserve_focus else self._type(text)
             # A confirmed write does not re-focus the actor's previous window just
             # to read it. The approved control may be in a different window.
-            shown = None if preserve_focus else self.read_text()
+            shown = None if preserve_focus else self._read_back(text)
             # The window is the proof. A run that typed into nothing must say so
-            # here, not leave an empty box for someone to notice in a picture.
+            # here, not leave an empty box for someone to notice in a picture. The
+            # sentence carries both counts, because the two numbers are the whole
+            # diagnosis: 78 sent and 74 shown is a race, 78 sent and 0 shown is a
+            # window that took nothing.
             if shown is not None and text not in shown:
-                raise WindowsRefused(f"typed {typed} chars but the window shows {shown[:60]!r}")
+                raise WindowsRefused(
+                    f"typed {typed} chars but the window shows {len(shown)} "
+                    f"({shown[:60]!r}) after waiting {READ_BACK_DEADLINE_S:.1f}s for the rest"
+                )
             return {
                 "via": "harness-actor",
                 "did": f"typed {typed} chars into {self.title or 'the screen'}",
@@ -491,6 +505,26 @@ class DesktopActor:
         user32.SetForegroundWindow(hwnd)
         user32.BringWindowToTop(hwnd)
         time.sleep(0.2)
+
+    def _read_back(self, text: str) -> str | None:
+        """The window's text once it holds what was typed, or its last answer.
+
+        Windows applies the keys to the edit control on its own thread, so a single read
+        straight after SendInput can land before the last characters do. The drafting run
+        on the runner typed 78 characters, read 74, and refused a line that had in fact
+        been typed: the refusal was right and the reading was early. This polls, in short
+        steps, inside a deadline - and it still refuses when the text never arrives,
+        because a check that waits for ever is a hang and one that accepts a prefix is
+        the truncation it exists to catch.
+        """
+        deadline = time.monotonic() + READ_BACK_DEADLINE_S
+        shown = self.read_text()
+        while time.monotonic() < deadline:
+            if shown is not None and text in shown:
+                return shown
+            time.sleep(READ_BACK_STEP_S)
+            shown = self.read_text()
+        return shown
 
     def read_text(self) -> str | None:
         """What the window's edit control holds, or None when it cannot be read."""
