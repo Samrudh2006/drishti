@@ -328,3 +328,38 @@ jobs:
           path: ink-check.png
           if-no-files-found: warn
 
+
+      - name: the hero's desktop, from a real run, with the pill on it
+        # The page's hero is a real capture from this runner's desktop: the pill with a
+        # real task in it, the taskbar untouched. The resolution is whatever the runner
+        # will actually take - 2280x1847 if the display driver accepts it, else the
+        # largest 16:10 below it - and the size reached is printed and kept in the
+        # report, because the page's numbers are recomputed from the real file.
+        if: always()
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          foreach ($r in @(@(2280,1847), @(2560,1600), @(1920,1200), @(1680,1050))) {
+            try {
+              Set-DisplayResolution -Width $r[0] -Height $r[1] -Force -ErrorAction Stop
+              Write-Host "the display took $($r[0])x$($r[1])"
+              break
+            } catch {
+              Write-Host "the display refused $($r[0])x$($r[1]): $($_.Exception.Message)"
+            }
+          }
+          python -u -c "from PIL import ImageGrab; im = ImageGrab.grab(); print('desktop after the change:', im.size[0], 'x', im.size[1])"
+          python -u scripts/ci/hero_desktop_capture.py --out hero-desktop.png --report hero/report.json 2>&1 | Tee-Object -FilePath hero.log
+          if ($LASTEXITCODE -ne 0) { throw "the hero desktop capture did not happen (see hero.log)" }
+      - name: keep the hero desktop and its report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hero-desktop
+          path: |
+            hero-desktop.png
+            hero/report.json
+            hero.log
+          if-no-files-found: warn
+
