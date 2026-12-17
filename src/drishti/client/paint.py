@@ -54,7 +54,15 @@ class InkWindow:
             prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
             wndproc = prototype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
             self._wndproc = wndproc(self._proc)
-            wc = pill_win.PillWindow(dlls=self._dlls)._window_class(hinstance)
+            # The class must carry THIS window's procedure. PillWindow._window_class
+            # reads its own `_wndproc`, which is None on an instance that was never
+            # opened: the class then registers a NULL procedure, Windows dispatches the
+            # first message to address zero, and the process fails outright at
+            # 0xC0000409 - which is what the first two runs of --ink-check did, after
+            # printing the desktop and nothing else.
+            host = pill_win.PillWindow(dlls=self._dlls)
+            host._wndproc = self._wndproc
+            wc = host._window_class(hinstance)
             wc.lpszClassName = self._class
             user32.RegisterClassW(ctypes.pointer(wc))
             style = (
