@@ -25,6 +25,7 @@ from typing import Any, Callable, Iterable, Protocol, Sequence
 
 from .decide import Decision, Refusal
 from .gate import ChangeCheck, Frame, needs_decision
+from .settle import FLOOR_MS, INTERVAL_MS, SETTLE_CAP_MS, Settled, settle, settled_after
 
 MAX_STEPS = 40
 MAX_REFUSALS = 3
@@ -234,6 +235,42 @@ def _named(keys: Iterable[str]) -> str:
     return "; ".join(named[:4]) + (" ..." if len(named) > 4 else "")
 
 
+def _same_frame(a: Any, b: Any) -> bool:
+    """Whether two reads are the same screen: the same frame, or the same sequence.
+
+    Frames carry bytes, so comparing them by value would copy a screenshot per read.
+    The sequence number is the client's own order, and two reads with the same one are
+    the same frame however many times it is read.
+    """
+    if a is b:
+        return True
+    seq_a, seq_b = getattr(a, "seq", None), getattr(b, "seq", None)
+    return seq_a is not None and seq_a == seq_b
+
+
+def describe_change(before: Frame | None, after: Frame) -> str:
+    """What changed between the frame an action was decided on and the settled one.
+
+    Only what can be measured: a window count, the size of the capture, and the area
+    the client says changed. A description that guessed at the content would be a
+    model's job, and this is the sentence that saves the model a guess.
+    """
+    if before is None:
+        return "the screen changed"
+    if before.width != after.width or before.height != after.height:
+        return "the captured area changed size"
+    was, now = before.windows, after.windows
+    if isinstance(was, int) and isinstance(now, int) and was != now:
+        if now > was:
+            return "a window appeared"
+        return "a window closed"
+    rect = after.changed
+    if rect and len(rect) == 4 and after.width > 0 and after.height > 0:
+        share = 100.0 * float(rect[2] * rect[3]) / float(after.width * after.height)
+        return f"the changed region covers {share:.1f}% of the screen"
+    return "the screen changed"
+
+
 def nothing_changed(line: str) -> str:
     """What the model is told when the screen did not react to its last input.
 
@@ -355,29 +392,82 @@ class EngineLoop:
         # again. One: a second telling is a model pressing the same dead button, and
         # the run ends with the ending it printed before this existed.
         self.max_still_turns = max(0, int(max_still))
+        # The settle that produced the frame the model is about to see, when the loop
+        # had to wait for one. Kept so the difference can be handed back as feedback.
+        self.last_settle: Settled | None = None
         self._interrupted: str = ""
 
-    def _wait_for_change(self, base: Frame | None, current: Frame) -> Frame | None:
-        """Look again until the screen changes, or the bound runs out.
+    def _settled_same(self, a: Frame, b: Frame) -> bool:
+        """Whether two reads are the same screen, by the gate's own rule.
 
-        The bound is the same response window the done check uses, so a screen that
-        genuinely never changes cannot hold the loop: when it expires the caller ends
-        the run with the sentence it prints today. Polling rather than waiting on the
-        ring keeps this usable with any Capture, including the one-frame double.
+        The same frame read twice is settled. So is a screen whose second read shows
+        nothing that matters moved: a caret blinking or a clock ticking is a live
+        desktop, not a redraw, and waiting for the pixels to stop would burn the whole
+        window on every turn. A frame that says nothing about what changed cannot be
+        compared this way, and then only the frame itself counts.
+        """
+        if _same_frame(a, b):
+            return True
+        return not needs_decision(b, a, min_area=self.min_area)
+
+    def _read_after_action(self) -> Frame | None:
+        """The screen after an action: read until it stops moving, then hand it over.
+
+        This is the wait the loop does between a line going out and the model looking
+        again. It is one wait, not two: the same response window as the done check, the
+        same reader, and the frame it settles on is the frame the model is shown. With
+        no window (a scripted loop, a harness) it reads once, as it always did.
+        """
+        if self.still_wait <= 0.0:
+            return self.capture.newest()
+        settled = settle(
+            self.capture.newest,
+            same=self._settled_same,
+            floor_ms=FLOOR_MS,
+            cap_ms=min(int(self.still_wait * 1000), SETTLE_CAP_MS),
+            interval_ms=INTERVAL_MS,
+        )
+        if settled.value is None:
+            return None
+        if settled.reason != "nothing":
+            self.last_settle = settled
+        value: Frame = settled.value
+        return value
+
+    def _wait_for_change(self, base: Frame | None, current: Frame) -> Frame | None:
+        """Look again until the screen has stopped moving, or the bound runs out.
+
+        Two reads that agree are what "stopped moving" means here, with a floor so one
+        still frame at the start of a redraw cannot pass for a settled screen and the
+        caller's own response window as the cap. A screen that never stops - a video, a
+        spinner - gives up at the cap and is used as it is, which is what the loop did
+        before this existed. The bound is the same window the done check uses, so this
+        is not a second wait on top of that one: it replaces the poll that was here.
         """
         if self.still_wait <= 0.0:
             return None
-        deadline = time.monotonic() + self.still_wait
+        end = time.monotonic() + self.still_wait
         while True:
-            left = deadline - time.monotonic()
+            left = end - time.monotonic()
             if left <= 0:
                 return None
-            time.sleep(min(0.05, left))
-            frame = self.capture.newest()
+            settled = settle(
+                self.capture.newest,
+                same=self._settled_same,
+                floor_ms=min(FLOOR_MS, max(1, int(left * 250))),
+                cap_ms=min(int(left * 1000), SETTLE_CAP_MS),
+                interval_ms=INTERVAL_MS,
+            )
+            frame: Frame | None = settled.value
             if frame is None:
                 return None
             if frame is not current and needs_decision(frame, base, min_area=self.min_area):
+                self.last_settle = settled
                 return frame
+            if not settled.stable:
+                # Still moving when the window ran out: there is no settled screen to
+                # hand over, and the caller's ending says so.
+                return None
 
     def interrupt(self, reason: str = "user input") -> None:
         """Stop after the current step. A stop is a stop, not a crash."""
@@ -409,12 +499,13 @@ class EngineLoop:
         last_line = ""
         turns = 0
         still_turn = False
+        acted_last_turn = False
         while turns < self.max_steps:
             still_turn = False
             if self._interrupted:
                 run.stopped = f"interrupted ({self._interrupted})"
                 return run
-            frame = self.capture.newest()
+            frame = self._read_after_action() if acted_last_turn else self.capture.newest()
             if frame is None:
                 run.stopped = "no frame"
                 return run
@@ -449,6 +540,19 @@ class EngineLoop:
                     frame = changed_frame
                     still += 1
                     still_turn = False
+            if self.last_settle is not None:
+                # The loop waited for the screen to stop moving before this turn. What
+                # the model is looking at now is that settled screen, and the difference
+                # from the frame its last action was decided on is handed over in words:
+                # it would otherwise have to guess what changed between two pictures.
+                if needs_decision(frame, base, min_area=self.min_area):
+                    run.said.append(
+                        settled_after(self.last_settle)
+                        + ", and "
+                        + describe_change(base, frame)
+                        + ". That is what you are looking at now."
+                    )
+                self.last_settle = None
             turns += 1
             run.turns = turns
             # The repeat guard decides at the top of the turn, before the model is
@@ -629,6 +733,7 @@ class EngineLoop:
                     outcome = self.execute(decision)
                     run.confirmed.append(decision.raw or decision.summary())
                     last_line = decision.raw or decision.summary()
+                    acted_last_turn = True
                     steps += 1
                     run.steps.append(
                         Step(
