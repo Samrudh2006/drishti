@@ -76,9 +76,17 @@ def test_our_own_echo_is_not_a_person():
 
 
 def test_a_person_speaking_over_us_still_gets_through():
+    """A person over our own voice reaches the caller.
+
+    This used to assert that half the blocks were called a person. The run rule
+    now holds a verdict back until 480 ms of consecutive speech looks like
+    somebody else, so on this synthetic stream - where the verdicts alternate -
+    it asserts that a person is detected at all. Sustained detection, and the
+    delay the rule adds, are measured on real audio in docs/ECHO.md.
+    """
     ref, mic = build(ms=120, gain=0.35, extra=speech_like(1.0, seed=99), block_s=1.0)
     seen = verdicts_of(SelfVoiceGate(ref), mic)
-    assert seen.count("other") >= len(seen) // 2, seen
+    assert "other" in seen, seen
 
 
 def test_a_room_that_echoes_late_is_still_our_own_voice():
@@ -194,3 +202,20 @@ def test_band_comparison_rejects_a_different_voice():
     mic = _window(_tone(7, seconds=2.0), delay=2880, gain=0.4)
     lag, _ = estimate_delay_mel(mic, played, max_delay=6400)
     assert unexplained_mel(mic, played, lag) > 0.5
+
+
+def test_a_short_run_of_other_blocks_does_not_reach_the_caller():
+    """Our echo comes in pairs; a person does not. Two blocks are held back."""
+    from drishti.voice.echo import Reference, SelfVoiceGate
+
+    ref = Reference()
+    ref.play(speech_like(1.5).tobytes(), now=0.0, duration_s=1.5)
+    # residual 0 means nothing is ever explained, so every block is raw "other" and
+    # the only thing under test is the run rule.
+    gate = SelfVoiceGate(ref, comparison="mel", residual=-1.0, consecutive_other_ms=480)
+    block = speech_like(0.16, seed=7).astype(np.int16).tobytes()
+    # 160 ms blocks: the first three are too short to line anything up against,
+    # so the run starts at the fourth, and 480 ms of it is reached at the sixth.
+    seen = [gate.classify(block, now=0.16 * i) for i in range(1, 7)]
+    assert seen[:5] == ["self"] * 5, seen
+    assert seen[5] == "other", seen

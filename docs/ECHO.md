@@ -214,6 +214,30 @@ clean, and outnumbering is not the bar. Run through the real barge-in machine
 consecutive, 320 ms, which is longer than the machine's own 250 ms minimum, so one
 stray pair is enough to cancel an action. Measured, not reasoned about.
 
-**Nothing turns this on until the real-loopback false blocks are gone, not just
-outnumbered.** No call site passes a gate today, the wiring patch defaults it to
-None, and that default stays until the row above reads zero for our own echo.
+### The run rule, and what it costs
+
+Our own echo produces two consecutive false blocks, 320 ms. A person produces
+runs of 24 to 68 blocks. The gate therefore holds the verdict back: it says
+"somebody else" only after 480 ms of consecutive unexplained speech, three blocks
+at the live block size. The rule lives in the gate, so the barge-in machine's own
+250 ms minimum is untouched. It is written in milliseconds, not in blocks, so it
+does not move when a caller changes its block size.
+
+Measured on the same three real echo clips and three real person-over-us clips,
+through the actual barge-in machine (`voice/turns.py`):
+
+| | without the rule | with the rule |
+| --- | --- | --- |
+| our own echo, 3 clips | 2 false blocks each | 0 blocks, 0 interrupts |
+| a person over us, 3 clips | heard in 31, 24, 68 blocks | heard in 29, 22, 64 blocks, 3 interrupts |
+| time from the person's first block to the interrupt | 2400 ms of audio | 2720 ms of audio |
+
+**The rule adds 320 ms, measured from the same block streams, and it is the price
+of our own voice never cancelling our own action.** A barge-in that lands 320 ms
+later is the trade the product call accepted; our own voice cancelling an action
+is not.
+
+What this does not cover: the loopback is a null sink on one laptop, not a room
+with a speaker and a microphone in it, and the two false blocks are still there
+underneath the rule - they are quiet moments where our echo arrives at about half
+the level we played. Removing them at the source is a separate, smaller build.

@@ -274,13 +274,21 @@ class SelfVoiceGate:
 
     def __init__(self, reference: Reference, *, floor_rms: float = FLOOR_RMS,
                  residual: float = RESIDUAL, max_delay_ms: int = MAX_DELAY_MS,
-                 comparison: str = "mel") -> None:
+                 comparison: str = "mel", consecutive_other_ms: int = 480) -> None:
         if comparison not in ("mel", "waveform"):
             raise ValueError("comparison is 'mel' or 'waveform'")
         # A caller should use "mel". "waveform" is kept because it is the exact
         # comparison and it is the one that passes a simulated path; it is not
         # the one that passes a real sound card, and it must not be turned on.
         self.comparison = comparison
+        # How much speech in a row has to look like somebody else before we say so.
+        # Our own echo produces pairs, 320 ms of it; a person produces seconds.
+        # Holding the verdict back keeps a stray pair from cancelling our own
+        # action, and it costs the interruption this much delay. Measured in
+        # milliseconds rather than blocks so the rule does not move when the
+        # caller changes its block size.
+        self.consecutive_other_ms = max(0, consecutive_other_ms)
+        self._other_ms = 0.0
         self.reference = reference
         self.floor_rms = floor_rms
         self.residual = residual
@@ -345,6 +353,16 @@ class SelfVoiceGate:
             # Not enough history to compare yet. While we speak, the answer that
             # does not cancel our own action is ours.
             verdict = "self"
+        if verdict == "other":
+            self._other_ms += block.size * 1000.0 / SAMPLE_RATE
+            if self._other_ms < self.consecutive_other_ms:
+                # Not yet: a run shorter than the rule is not somebody else. The
+                # barge-in machine's own minimum speech stays untouched; this is
+                # the gate refusing to hand it a verdict it does not trust.
+                self.log.append(("self", share))
+                return "self"
+        else:
+            self._other_ms = 0.0
         self.log.append((verdict, share))
         return verdict
 
