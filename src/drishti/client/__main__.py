@@ -121,8 +121,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     # The exit code follows how the session ended, not whether one was ever made.
     # A brain that goes away mid-session used to exit 0, because a session had
-    # existed: the window was dead and the number said the run was fine.
-    return 0 if report.ended_cleanly else 1
+    # existed: the window was dead and the number said the run was fine. The rule
+    # itself lives on the report, so this entry point and `drishti client` answer
+    # the same way for the same session.
+    return report.exit_code
 
 
 if __name__ == "__main__":

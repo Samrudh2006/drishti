@@ -74,13 +74,27 @@ class ClientReport:
 
     @property
     def ended_cleanly(self) -> bool:
-        """Whether the session ended the way the run intended.
+        """Whether the session ended the way the run intended, with nothing wrong in it.
 
         Read by the entry point for the exit code and by the window for whether to
         show the stopped sentence. A session that is still open when the report is
-        read (nothing recorded yet) did not end cleanly: it has no ending.
+        read (nothing recorded yet) did not end cleanly: it has no ending. Neither
+        did one that ended on time with an error in it - a model that could not be
+        reached reports its error and then the deadline arrives, and the run is not
+        a success because the clock ran out first.
         """
-        return self.closed in CLEAN_ENDINGS
+        return self.closed in CLEAN_ENDINGS and not self.errors
+
+    @property
+    def exit_code(self) -> int:
+        """The one answer every entry point gives for this report.
+
+        Three call sites used to decide this separately - the packaged client, the
+        CLI's human report and the CLI's --json - and each decided something
+        different. A refused command and a reported error are both a run that did
+        not do what it set out to do, so both are non-zero, whichever surface asks.
+        """
+        return 0 if self.ended_cleanly and not self.refused else 1
 
     @property
     def stopped_early(self) -> bool:

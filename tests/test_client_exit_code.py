@@ -86,11 +86,35 @@ def test_every_way_out_of_the_pump_has_a_decided_exit_code() -> None:
     )
 
 
-def test_the_entry_point_asks_how_the_session_ended() -> None:
+def test_the_entry_point_takes_its_exit_code_from_the_report() -> None:
     source = ENTRY.read_text(encoding="utf-8")
-    assert "report.ended_cleanly" in source, (
-        "the entry point has stopped deciding its exit code from how the session ended"
+    assert "report.exit_code" in source, (
+        "the entry point has stopped taking its exit code from the report, so it is deciding "
+        "for itself again"
     )
     assert "0 if report.session else 1" not in source, (
         "the old rule is back: a session that existed is being counted as a finished run"
     )
+
+
+@pytest.mark.parametrize(
+    "ending, errors, refused, expected",
+    [
+        ("done", [], [], 0),
+        ("time", [], [], 0),
+        ("done", ["one model call timed out"], [], 1),
+        ("done", [], [{"ok": False, "line": "open x"}], 1),
+        ("the brain closed the session", [], [], 1),
+        ("", [], [], 1),
+    ],
+)
+def test_one_rule_for_every_surface(ending: str, errors: list[str], refused: list[dict], expected: int) -> None:
+    """The packaged client, the CLI's report and its --json all ask this."""
+    report = ClientReport(
+        url="ws://127.0.0.1:1/v1/session",
+        session={"brain": "ours"},
+        errors=errors,
+        commands=refused,
+        closed=ending,
+    )
+    assert report.exit_code == expected

@@ -24,6 +24,7 @@ import pytest
 
 from drishti import cli
 from drishti.config import Config
+from drishti.client.app import ClientReport
 
 # Another test module swaps cli._config_from_args for a stub and restores it from
 # an import of its own module, which can leave the wrong function in place. The
@@ -1151,19 +1152,25 @@ def test_a_media_command_that_failed_returns_failure(
 # ------------------------------------------------------------------ the client
 
 
-class FakeReport:
-    def __init__(self, **kw: Any) -> None:
-        self.url = kw.get("url", "ws://127.0.0.1:8765/v1/session")
-        self.session = kw.get("session", {"id": "s1"})
-        self.commands = kw.get("commands", [])
-        self.said = kw.get("said", [])
-        self.tasks = kw.get("tasks", [])
-        self.errors = kw.get("errors", [])
-        self.closed = kw.get("closed", "cleanly")
+class FakeReport(ClientReport):
+    """A real report with made-up contents.
 
-    @property
-    def refused(self) -> list[Any]:
-        return [c for c in self.commands if not c.get("ok")]
+    It used to be a duck-typed stand-in, which meant the exit-code rule could be
+    re-implemented here and drift from the one the client ships. It inherits the
+    real class now, so `ended_cleanly` and `exit_code` are the shipped ones, and
+    the default ending is a real ending rather than the word "cleanly".
+    """
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(
+            url=kw.get("url", "ws://127.0.0.1:8765/v1/session"),
+            session=kw.get("session", {"id": "s1"}),
+            commands=kw.get("commands", []),
+            said=kw.get("said", []),
+            tasks=kw.get("tasks", []),
+            errors=kw.get("errors", []),
+            closed=kw.get("closed", "done"),
+        )
 
 
 def client_args(**overrides: Any) -> argparse.Namespace:
@@ -1219,7 +1226,9 @@ def test_the_client_prints_what_the_session_did(
         errors=["one model call timed out"],
     )
     made = client_module(monkeypatch, report)
-    assert cli._cmd_client(client_args()) == 0
+    # The brain reported an error, so the run is not a success even though it
+    # ended on its own terms: the exit code says so on this path as well as --json.
+    assert cli._cmd_client(client_args()) == 1
     out = capsys.readouterr().out
     assert "connected to ws://127.0.0.1:8765/v1/session" in out
     assert "offering modes: dry-run, drive" in out
@@ -1227,7 +1236,7 @@ def test_the_client_prints_what_the_session_did(
     assert "  ok: click 1 2 -> clicked" in out
     assert "  done: open notes" in out
     assert "the brain reported: one model call timed out" in out
-    assert "session closed: cleanly" in out
+    assert "session closed: done" in out
     assert "approve" not in made[0][1], "no client is constructed able to approve by itself"
 
 
@@ -1248,7 +1257,7 @@ def test_the_client_json_is_one_object(
     payload = json.loads(capsys.readouterr().out)
     assert payload["url"] == "ws://127.0.0.1:8765/v1/session"
     assert payload["modes"] == ["dry-run", "drive"]
-    assert payload["closed"] == "cleanly"
+    assert payload["closed"] == "done"
 
 
 def test_a_client_session_that_ends_early_is_a_line_not_a_traceback(

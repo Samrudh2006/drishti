@@ -2328,9 +2328,14 @@ def _cmd_client(args: argparse.Namespace) -> int:
                 ensure_ascii=False,
             )
         )
-        return 0
+        # A session that ended with an error is not a success just because it
+        # printed JSON: the model-unreachable and 401 paths both reported their
+        # error in this array and still exited 0, which a script cannot tell from
+        # a clean run. The report owns the rule, so this path and the packaged
+        # client cannot drift apart.
+        return report.exit_code
     _print_client_report(report, client)
-    return 0 if not report.refused else 1
+    return report.exit_code
 
 
 def _print_client_report(report: Any, client: Any) -> None:
