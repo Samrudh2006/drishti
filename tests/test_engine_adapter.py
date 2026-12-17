@@ -302,3 +302,33 @@ def test_a_task_waits_for_the_first_frame_instead_of_giving_up_at_once() -> None
     result = asyncio.run(brain.run("open notepad"))
     assert late.waited == 1, "the task has to wait for a frame rather than read once"
     assert result.error != "no frames captured", result.error
+
+
+# -- the frame a line was read from -------------------------------------------
+
+
+def test_a_line_read_from_an_old_frame_is_not_sent() -> None:
+    """The plan is written from a picture; a picture that old is not the screen.
+
+    The frame here is captured at session time 0 (the ring in this file stamps
+    nothing), so by the time the line is posted it is older than the client's own
+    staleness bound and the line is refused rather than clicked blind.
+    """
+    ours, sink = make_ours([["click 10 20", 'done "clicked it"']])
+    # The picture the model is shown was captured at 0.5 s of session time, and the
+    # run has been going for five seconds by the time the line is posted.
+    for frame in ours.ring.frames:
+        frame.t = 0.5
+    ours.clock.t0_mono -= 5.0
+    result = run(ours)
+    assert result.status == "stuck", result.status
+    assert "click 10 20" not in sink.seen, sink.seen
+
+
+def test_a_line_read_from_a_fresh_frame_is_sent() -> None:
+    ours, sink = make_ours([["click 10 20", 'done "clicked it"']])
+    # A frame captured a moment ago: the ring's own t is 0, which the age check
+    # reads as "no capture time", so this run posts as it always did.
+    result = run(ours)
+    assert result.status == "done", result.status
+    assert "click 10 20" in sink.seen, sink.seen

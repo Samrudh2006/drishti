@@ -35,6 +35,7 @@ from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
+from .frameage import staleness
 from .loop import EngineLoop, ModelTimeout, Outcome
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
@@ -161,6 +162,11 @@ class OurBrain:
     # for a turn that was only a question, so it lives on the brain and not only
     # in the turn's result.
     said: list[str] = field(default_factory=list)
+    # The frame the reply being written is based on, and the session time the last
+    # reply started. Set by `_decide`, read by `_execute_traced` before a line is
+    # posted: None means no frame has been shown, so no frame can be too old.
+    _shown: Any = None
+    _shown_at: float | None = None
 
     def __post_init__(self) -> None:
         if self.cfg is None:
@@ -460,6 +466,13 @@ class OurBrain:
         plan, which is exactly the latency the shipped loop avoids and this one used
         to add back.
         """
+        # The frame this reply is being written from is stamped here, because this
+        # is the one place that knows which picture the model is looking at. A line
+        # is then checked against its own frame's age before it is posted: a frame
+        # the client had already queued when the previous action ran is a map of a
+        # screen that has moved since, and clicking by it lands somewhere else.
+        self._shown = frame
+        self._shown_at = self.clock.now() if self.clock is not None else None
         # A provider reads message objects, not dicts: every adapter in both
         # layers asks for `.role` and `.content`, and a dict here failed the
         # first real run with "dict object has no attribute role".
@@ -787,7 +800,26 @@ class OurBrain:
         _trace(f"sink returned for {decision.raw!r}: ok={outcome.ok} detail={outcome.detail!r}")
         return outcome
 
+    def _stale_line(self) -> str:
+        """Why this line may not be posted from the frame the model was shown, or "".
+
+        The age is measured from the frame's own capture time, not from when it
+        arrived, so a picture Windows had already queued before the last action
+        reads as the old picture it is. With no frame shown there is nothing to be
+        stale: the line did not come from a picture.
+        """
+        if self._shown is None or self.clock is None:
+            return ""
+        found = staleness(self._shown, self.clock.now())
+        return found.detail if found.stale else ""
+
     def _execute_traced(self, decision: Decision) -> Outcome:
+        stale = self._stale_line()
+        if stale:
+            # Not a failure of the app and not a refusal by the gate: the plan was
+            # written from a screen that is no longer the screen. The model is told
+            # in those words, which is what makes it look again instead of repeating.
+            return Outcome(False, detail=stale)
         if decision.verb == "ink":
             return self._execute_ink(decision)
         if decision.on_element:

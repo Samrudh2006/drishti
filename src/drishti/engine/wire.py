@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .frameage import age_ms
+
 # The client's id shape. Kept exactly as the vendored session writes it, because the
 # client parses it.
 ID_TEMPLATE = "c_{:012d}"
@@ -55,11 +57,21 @@ class Wire:
     ids: CommandIds = field(default_factory=CommandIds)
     posted: list[str] = field(default_factory=list)
     awaiting: set[str] = field(default_factory=set)
+    # The session clock, when the caller has one. With it, a frame handed to `post`
+    # is aged from its own capture time and the staleness rule applies by itself; a
+    # caller that measures the age itself still passes `frame_age_ms` and this is
+    # not consulted. Without it the age is 0, which is the old behaviour.
+    now: Callable[[], float] | None = None
 
-    def post(self, decision: Any, frame: Any = None, *, frame_age_ms: int = 0) -> tuple[bool, str]:
+    def post(self, decision: Any, frame: Any = None, *, frame_age_ms: int | None = None) -> tuple[bool, str]:
         """Send one line. Returns (sent, reason). Never sends after a stop."""
         if self.stopping():
             return False, "stopped by the user"
+        if frame_age_ms is None:
+            frame_age_ms = 0
+            if frame is not None and self.now is not None:
+                age = age_ms(frame, self.now())
+                frame_age_ms = int(age) if age is not None else 0
         if frame_age_ms > self.stale_after_ms:
             # The screen moved after this frame was read: the coordinates in the line
             # belong to the old screen.
@@ -90,7 +102,7 @@ class Wire:
         return sorted(self.awaiting)
 
 
-def post_all(wire: Wire, decisions: list[Any], *, frame_age_ms: int = 0) -> list[tuple[bool, str]]:
+def post_all(wire: Wire, decisions: list[Any], *, frame_age_ms: int | None = None) -> list[tuple[bool, str]]:
     """Post a turn's lines in order, stopping at the first refusal."""
     results: list[tuple[bool, str]] = []
     for decision in decisions:
