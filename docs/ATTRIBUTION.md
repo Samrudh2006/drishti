@@ -2,7 +2,8 @@ Drishti
 =======
 
 Drishti is our layer on top of open-source work. This file records what came
-from where. The upstream licence files are kept intact next to this one.
+from where. The upstream notice is kept intact in NOTICE at the repository root,
+next to Drishti's own MIT licence in LICENSE.
 
 Vendored engine: freefall
   Source:  https://github.com/walidboulanouar/freefall
@@ -38,14 +39,16 @@ that scores a short list of labelled actions and reads first-token logprobs
 instead of generating a plan.
 
 Which file covers which tree:
-  LICENSE              the one licence file in the repository. Its first part is
-                       Drishti's MIT licence, Copyright (c) 2026 Samrudh Dwivedula,
-                       covering src/drishti, scripts/, skills/, tests/ and docs/ -
-                       and it is the licence GitHub reads for the repo. Its second
-                       part, under "Portions derived from upstream (MIT)", is the
-                       upstream MIT notice, Copyright (c) 2026 Freefall Contributors,
-                       kept verbatim for the vendored tree (src/vendored, clients/
-                       and protocol/).
+  LICENSE              Drishti's MIT licence, Copyright (c) 2026 Samrudh Dwivedula,
+                       covering the whole repository - and the licence GitHub reads
+                       for the repo. It carries nothing but the standard MIT text,
+                       so it is read as MIT rather than as an unrecognised file.
+  NOTICE               the upstream MIT notice, Copyright (c) 2026 Freefall
+                       contributors, kept verbatim for the tree derived from it
+                       (src/vendored, clients/ and protocol/). MIT requires that
+                       notice to travel with the code it covers, so it sits at the
+                       root where the code and the licence are, and this file says
+                       what it covers.
   this file            what came from where: the pinned upstream commit, every
                        vendored file we changed, and the two ideas taken without
                        any code. It is a record, not a licence.

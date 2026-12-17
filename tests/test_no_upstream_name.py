@@ -1,11 +1,12 @@
 """The upstream project's name does not appear where a reader or user meets it.
 
 The repository began as a layer on an upstream MIT project, and that project's name
-stays in exactly three places: the LICENSE file (its copyright line is required to
-travel with the code), docs/ATTRIBUTION.md (the record of what came from where), and
-the vendored trees themselves, which are that project's own source and are not ours
-to rewrite. Everywhere else - our code, the docs, the installer, the site - the
-product is Drishti.
+stays in exactly three places: the NOTICE file (its copyright line is required to
+travel with the code, and it is kept out of LICENSE so that GitHub reads LICENSE as
+plain MIT), docs/ATTRIBUTION.md (the record of what came from where), and the
+vendored trees themselves, which are that project's own source and are not ours to
+rewrite. Everywhere else - our code, the docs, the installer, the site - the product
+is Drishti.
 
 The two identifiers listed in ALLOWED are kept on purpose, each with a comment where
 it lives: the installed Windows client's executable name, which we look up on PATH and
@@ -22,7 +23,7 @@ NAME = re.compile(r"freefall", re.IGNORECASE)
 
 # Files where the name is required or is not ours to change.
 EXEMPT_PATHS = (
-    "LICENSE",
+    "NOTICE",  # the upstream notice, which MIT requires us to carry verbatim
     "docs/ATTRIBUTION.md",
     "src/vendored/",  # the upstream source tree
     "clients/",  # upstream's Rust clients
@@ -90,6 +91,11 @@ def test_the_upstream_name_is_not_in_our_tree() -> None:
     assert not offenders, "\n".join(offenders)
 
 
-def test_the_licence_and_the_record_still_carry_the_upstream_name() -> None:
-    assert NAME.search((ROOT / "LICENSE").read_text(encoding="utf-8"))
+def test_the_notice_and_the_record_still_carry_the_upstream_name() -> None:
+    """The notice has to travel with the code; LICENSE is ours alone and says so by omission."""
+    assert NAME.search((ROOT / "NOTICE").read_text(encoding="utf-8"))
     assert NAME.search((ROOT / "docs" / "ATTRIBUTION.md").read_text(encoding="utf-8"))
+    assert not NAME.search((ROOT / "LICENSE").read_text(encoding="utf-8")), (
+        "the upstream name is back in LICENSE, which is the arrangement that stopped "
+        "GitHub reading it as MIT"
+    )
