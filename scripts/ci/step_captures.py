@@ -7,10 +7,10 @@ it is claiming and saves it beside the picture:
       window - the claim is that it reads named controls out of a browser, not a picture.
   03  a click that landed on a named control in a real application, with the pointer before
       and after, and the pill over it showing the step it is running.
-
-Step 04 - the pill waiting for a person, with Cancel and Now - is not here on purpose: that
-confirmation lives in the control-and-consent work, which is not in a shipped build yet, so
-there is nothing honest to photograph. Nothing in this file invents it.
+  04  the pill while a task is running: the clock counting and the Stop control, over a third
+      application. This is what ships today for "a line it cannot undo waits for you" - the
+      countdown with Cancel and Now belongs to the control-and-consent confirmation, which is
+      not in a shipped build yet, so the caption for 04 has to say what this frame is.
 
 The pill is capturable only because this sets DRISHTI_PILL_CAPTURABLE=1, the same evidence
 flag the hero capture uses; in use the pill is out of every capture path.
@@ -132,12 +132,25 @@ def main(argv: list[str] | None = None) -> int:
         pill.close()
     calc.terminate()
 
+    # ---- 04: the pill while a task runs - the clock and the Stop control, over Paint
+    paint = subprocess.Popen(["mspaint.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(6)
+    pill = pill_over("type the line into Paint")
+    time.sleep(6)  # let the pill's own clock count up, so the frame shows a running task
+    code, said = run_client(args.exe, ["--click-table"], out / "04-pill-running.log")
+    width, height = capture(out, "04-pill-running.png")
+    (out / "04-pill-running.txt").write_text(said, encoding="utf-8")
+    print("step-captures: 04 the pill's clock and Stop, over Paint", flush=True)
+    if pill is not None:
+        pill.close()
+    paint.terminate()
+
     print(f"step-captures: desktop {width}x{height}", flush=True)
     if failures:
         for failure in failures:
             print(f"check: fail, {failure}", flush=True)
         return 1
-    print("check: pass, steps 02 and 03 photographed with the pill over them", flush=True)
+    print("check: pass, steps 02, 03 and 04 photographed with the pill over them", flush=True)
     return 0
 
 
