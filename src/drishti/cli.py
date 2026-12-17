@@ -179,7 +179,19 @@ def _perm_checks_macos() -> list[tuple[str, str, str]]:
 def _perm_checks() -> list[tuple[str, str, str]]:
     if sys.platform == "win32":
         return _perm_checks_windows()
-    return _perm_checks_macos()
+    if sys.platform == "darwin":
+        return _perm_checks_macos()
+    # Linux has no TCC panes. Reporting them made `doctor` tell a Linux user to open
+    # System Settings, so the rows describe what this host actually needs.
+    rows = [("Screen capture", "X display" if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") else "none",
+             "capture (needs DISPLAY or WAYLAND_DISPLAY)")]
+    try:
+        import uiautomation  # type: ignore[import-not-found]  # noqa: F401
+
+        rows.append(("Input injection", "ok", "live injection"))
+    except Exception:
+        rows.append(("Input injection", "unavailable", "live injection needs a Windows or macOS desktop"))
+    return rows
 
 
 def _ping_specs(cfg: Config) -> list[str]:
@@ -459,6 +471,12 @@ def doctor_fixes(
             "No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell or start Ollama. "
             "For an offline demo run drishti run --provider fake:demo --text hi"
         )
+    elif not usable and sys.platform != "darwin":
+        fixes.append(
+            "No model is reachable: no API key in the environment and no local server running. Pick one: "
+            "export OPENROUTER_API_KEY=... (one key, many models) or start Ollama (ollama serve). "
+            "To try it with no model at all: drishti run --provider fake:demo --text hi"
+        )
     elif not usable:
         fixes.append(
             "No model is reachable: no API key in the environment and no local server running. Pick one: "
@@ -687,8 +705,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     brain_up = _port_open("127.0.0.1", 8765)
     if sys.platform == "win32":
         how = "start with drishti serve"
-    else:
+    elif sys.platform == "darwin":
         how = "Drishti.app starts one by itself; by hand: drishti serve"
+    else:
+        # Drishti.app is the macOS app. On any other host the only way is the command.
+        how = "by hand: drishti serve"
     print("Brain on 127.0.0.1:8765: " + ("running" if brain_up else f"not running ({how})"))
     failed_pings = []
     if args.ping:
@@ -705,7 +726,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"Voice (speech-to-text): {voice_line}")
     plan_line, plan_fix = chatgpt_plan_check(cfg)
     print(f"ChatGPT plan: {plan_line}")
-    print("Agent CLIs signed in on this Mac (their own status command only):")
+    # "on this Mac" was printed on every platform, so a Linux or Windows user was
+    # told about a Mac they are not on. The list is the same question everywhere.
+    here = {"darwin": "this Mac", "win32": "this PC"}.get(sys.platform, "this machine")
+    print(f"Agent CLIs signed in on {here} (their own status command only):")
     for line in agent_accounts_check():
         print(f"  {line}")
     keys = {v for v in KEY_ENV_FOR if cfg.api_key(v)}
