@@ -48,3 +48,47 @@ def test_a_real_element_with_a_rect_becomes_a_row() -> None:
     payload = table_payload([real], frame=frame, display=None, frame_seq=1, table_id="t")
     assert payload["elements"], "the reader's own element was dropped by the builder"
     assert payload["elements"][0]["x"] == 10 and payload["elements"][0]["w"] == 40
+
+
+def test_the_payload_row_carries_the_numbers_the_reader_put_in() -> None:
+    """The reader's own code path, not a stub that happens to have the right shape.
+
+    This is the cheap version of the lesson from run 50033048081: a fake shaped like the
+    builder rather than the reader passed while the product dropped every element. Here
+    the element comes out of `UiaReader.read()` walking fake controls, and the row's
+    numbers are compared against the box the reader itself produced.
+    """
+    from drishti.client.ax import table_payload
+    from drishti.structure.uia_win import UiaReader
+
+    class FakeRect:
+        def __init__(self, left: int, top: int, right: int, bottom: int) -> None:
+            self.left, self.top, self.right, self.bottom = left, top, right, bottom
+
+    class FakeControl:
+        ControlTypeName = "ButtonControl"
+        Name = "Accept all"
+        AutomationId = "accept"
+        BoundingRectangle = FakeRect(100, 200, 260, 240)
+        IsEnabled = True
+        IsOffscreen = False
+
+        def GetChildren(self) -> list[object]:
+            return []
+
+        def GetValuePattern(self) -> object:
+            raise RuntimeError("no value pattern")
+
+    read = UiaReader().read(FakeControl())
+    assert read, "the reader produced no elements from the fake controls"
+    box = read[0].rect
+    assert box is not None
+
+    frame = SimpleNamespace(width=1024, height=768)
+    payload = table_payload(read, frame=frame, display=None, frame_seq=1, table_id="t")
+    assert payload["elements"], "the builder dropped what the reader produced"
+    row = payload["elements"][0]
+    assert (row["x"], row["y"], row["w"], row["h"]) == (box.x, box.y, box.width, box.height), (
+        f"the row does not carry the reader's own box: {row} vs {box}"
+    )
+    assert row["role"] == "button" and row["title"] == "Accept all"

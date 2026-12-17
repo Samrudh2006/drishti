@@ -109,7 +109,11 @@ def table_payload(
         if not (0 <= cx < frame_w and 0 <= cy < frame_h):
             continue
         item: dict[str, Any] = {"n": len(out) + 1, "role": role, "x": fx, "y": fy, "w": fw, "h": fh}
-        title = str(getattr(element, "title", "") or "").strip()
+        # The reader's Element calls it `name`; only a fake calls it `title`. Reading
+        # one name was the same fault as reading x/y/w/h: the table went to the model
+        # with roles and boxes and no titles at all, which is the one thing a click by
+        # name needs.
+        title = str(getattr(element, "name", None) or getattr(element, "title", "") or "").strip()
         if title:
             item["title"] = title[:120]
         dialog = str(getattr(element, "dialog", "") or "").strip()
