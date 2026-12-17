@@ -2405,7 +2405,10 @@ html.js [data-reveal].is-in {
 /* ---------- built in the open: the one full-bleed field ----------
    The colours below are this section's own: a night field that stays dark in
    both themes, with one warm bloom on the horizon. They are declared here as
-   tokens so nothing below restates a hex value twice. */
+   tokens so nothing below restates a hex value twice.
+   The field is switched off in the band map below and the section reads on
+   paper, so the three --on-field tokens are the page's own inks and not the
+   field's cream: #f4f6f9 on #fbfaf7 is 1.04:1, which is a word you cannot see. */
 
 .built {
   --field-top: #060b13;
@@ -2416,9 +2419,9 @@ html.js [data-reveal].is-in {
   --field-e: #1a3f42;
   --bloom-core: 255, 196, 120;
   --bloom: 233, 161, 59;
-  --on-field: #f4f6f9;
-  --on-field-muted: rgba(247, 249, 251, 0.76);
-  --on-field-faint: rgba(247, 249, 251, 0.87);
+  --on-field: var(--t1);
+  --on-field-muted: var(--t2);
+  --on-field-faint: var(--t3);
   --card: #fffdfa;
   --card-ink: #151b2b;
   --card-body: #3c4454;
@@ -2517,7 +2520,7 @@ html.js [data-reveal].is-in {
 .built .sechead__lede code {
   font: 400 0.92em/1 var(--mono);
   color: var(--on-field);
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(21, 27, 43, 0.07);
   padding: 2px 5px;
   margin-inline: -5px;
   border-radius: 3px;
@@ -3609,18 +3612,10 @@ span.repo__open {
   max-width: 64ch;
 }
 
-/* ---------- one restrained reveal ---------- */
-[data-reveal] {
-  opacity: 0;
-  transform: translateY(8px);
-  transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease);
-}
-
-[data-reveal].is-in { opacity: 1; transform: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  [data-reveal] { opacity: 1; transform: none; transition: none; }
-}
+/* ---------- one restrained reveal ----------
+   The reveal lives in one place only, the html.js-scoped block above: an
+   element may start faint only when a script is there to un-faint it, so no
+   reader loses a word to a scroll that never came. */
 
 /* the real Windows frame: shown at its own 754px, never upscaled */
 .hero-win { margin: 0; }
@@ -5011,7 +5006,7 @@ a.skip {
 .film__caption {
   margin-top: 12px;
   font: 400 13px/1.5 var(--sans, system-ui, sans-serif);
-  color: var(--muted, rgba(251,241,222,.72));
+  color: var(--fg-muted);
 }
 
 /* The download section's state line: what is true now, with no button that 404s. */
