@@ -74,6 +74,9 @@ STATUS = {
     # stop reason fell through to "error", which tells a person something failed when
     # nothing did.
     "done with no newer frame": "unverified",
+    # A still screen that ate the turn budget: nothing changed, so nothing was asked
+    # again. Unverified with a reason, not "max_turns" with none.
+    "no change in the turn budget": "unverified",
     "done with no verdict": "unverified",
     "done below the verifier's threshold": "unverified",
 }

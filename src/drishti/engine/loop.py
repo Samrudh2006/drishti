@@ -243,6 +243,11 @@ class EngineLoop:
         base: Frame | None = None
         refusals = 0
         steps = 0
+        # How many turns were skipped because nothing on screen had moved. A run whose
+        # turns were all skipped was never asked anything again: the model is not stuck
+        # and the budget is not what ended it. The screen did not change, and that is
+        # what the ending has to say.
+        still = 0
         for _turn in range(self.max_steps):
             if self._interrupted:
                 run.stopped = f"interrupted ({self._interrupted})"
@@ -254,6 +259,7 @@ class EngineLoop:
             if not needs_decision(frame, base, min_area=self.min_area):
                 # Nothing that matters moved: keep waiting rather than re-deciding.
                 base = frame
+                still += 1
                 continue
             turn = Turn(turn=_turn + 1, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
             decisions = list(self.decide(frame, task, run.said[-3:], turn))
@@ -419,5 +425,12 @@ class EngineLoop:
                     run.stopped = "step failed"
                     return run
             base = frame
+        if still and still >= self.max_steps - 1:
+            run.stopped = "no change in the turn budget"
+            run.detail = (
+                f"the screen did not change after the last action, so the model was not asked again "
+                f"in {self.max_steps} turns"
+            )
+            return run
         run.stopped = "budget"
         return run

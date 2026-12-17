@@ -15,7 +15,7 @@ from typing import Any
 
 from drishti.engine.adapter import _our_frame
 from drishti.engine.decide import parse
-from drishti.engine.gate import ChangeCheck
+from drishti.engine.gate import ChangeCheck, Frame
 from drishti.engine.loop import EngineLoop, Outcome
 
 from tests.test_change_baseline import Raw, Ring, brain_with
@@ -134,3 +134,38 @@ def test_a_plain_none_from_an_older_caller_still_reads_as_unreadable() -> None:
     run = engine.run("open it")
     assert not run.finished
     assert run.stopped == "done with an unreadable screen", run.stopped
+
+
+def test_a_screen_that_never_changes_ends_unverified_not_max_turns() -> None:
+    """A still client must not turn into a turn budget with no reason.
+
+    Every turn after the first is skipped because nothing moved, so the model is never
+    asked again and the loop runs out of turns. That ending said "max_turns" and
+    nothing else, which tells a person nothing about what happened: the screen did not
+    change, and that is what it should say.
+    """
+    from drishti.engine.loop import EngineLoop, Outcome
+    from drishti.engine.decide import parse
+
+    still = Frame(width=1000, height=800, meta={"windows": 3, "changed_rect": []})
+
+    class One:
+        def newest(self) -> Any:
+            return still
+
+    script = [[parse("click 10 20")], [parse('done "opened it"')]]
+
+    def decide(frame: Any, task: str, said: Any, turn: Any = None) -> list[Any]:
+        return script.pop(0) if script else [parse('done "opened it"')]
+
+    engine = EngineLoop(
+        capture=One(),
+        decide=decide,
+        execute=lambda item: Outcome(True, verified=True),
+        max_steps=6,
+        changed=None,
+    )
+    run = engine.run("open it")
+    assert not run.finished
+    assert run.stopped != "budget", "a screen that never changed ended as a bare turn budget"
+    assert "did not change" in run.detail, run.detail
