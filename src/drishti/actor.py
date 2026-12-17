@@ -369,8 +369,16 @@ class DesktopActor:
         return self._resolve_window()
 
     def _resolve_window(self) -> bool:
-        """Find this actor's window if it is not known yet. True when it is."""
+        """Find this actor's window, and read its title again if it is known.
+
+        The title is not a property of the handle: a browser's window exists before the
+        page loads, so a title read at launch stays "Untitled" for the whole run unless
+        it is read again. That is what made the searching scenario fail on a page that
+        had loaded - the window it listed carried "Example Domain" while the title the
+        run reported was "Untitled - Google Chrome".
+        """
         if self.window:
+            self.title = self._title(self.window)
             return True
         if not self.exe:
             return False
