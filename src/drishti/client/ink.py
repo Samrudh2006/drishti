@@ -157,3 +157,91 @@ def plan(
         if key not in out:
             out[key] = value
     return Ink(verb=verb, args=out, text=str(args.get("text", "") or getattr(parsed, "raw", "")))
+
+
+def render(ink: Ink, size: tuple[int, int]) -> Any:
+    """The ink as a transparent picture the size of the screen.
+
+    Drawn with the product's own palette so the ink looks like the pill rather than like
+    a screenshot annotation: kumkum for the stroke, a cream halo under it so a box stays
+    legible over a dark window, and a translucent wash for a highlight. Every primitive
+    is drawn where `plan()` put it, in screen pixels.
+    """
+    from PIL import Image, ImageDraw
+
+    from drishti.pill.palette import CREAM, INK, KUMKUM, rgba
+    from drishti.pill.draw import font
+
+    stroke = rgba(KUMKUM, 255)
+    halo = rgba(CREAM, 210)
+    wash = rgba(KUMKUM, 60)
+    width = max(2, round(min(size) / 400))
+    image = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    args = ink.args
+    verb = ink.verb
+
+    def box() -> tuple[int, int, int, int]:
+        x, y = int(args.get("x", 0)), int(args.get("y", 0))
+        return (x, y, x + int(args.get("w", 0)), y + int(args.get("h", 0)))
+
+    def twice(shape: str, draw_fn: Any) -> None:
+        draw_fn(halo, width + 2)
+        draw_fn(stroke, width)
+
+    if verb in ("box", "erase"):
+        twice(verb, lambda colour, w: draw.rounded_rectangle(box(), radius=6, outline=colour, width=w))
+    elif verb == "highlight":
+        draw.rounded_rectangle(box(), radius=6, fill=wash)
+        draw.rounded_rectangle(box(), radius=6, outline=stroke, width=width)
+    elif verb == "ellipse":
+        twice(verb, lambda colour, w: draw.ellipse(box(), outline=colour, width=w))
+    elif verb == "circle":
+        x, y, r = int(args.get("x", 0)), int(args.get("y", 0)), int(args.get("r", 0))
+        twice(verb, lambda colour, w: draw.ellipse((x - r, y - r, x + r, y + r), outline=colour, width=w))
+    elif verb in ("line", "underline"):
+        points = [(int(args["x1"]), int(args["y1"])), (int(args["x2"]), int(args["y2"]))] if "x1" in args else [
+            (int(args.get("x", 0)), int(args.get("y", 0))),
+            (int(args.get("x", 0)) + int(args.get("w", 0)), int(args.get("y", 0))),
+        ]
+        twice(verb, lambda colour, w: draw.line(points, fill=colour, width=w))
+    elif verb == "arrow":
+        start = (int(args["x1"]), int(args["y1"]))
+        end = (int(args["x2"]), int(args["y2"]))
+        twice(verb, lambda colour, w: draw.line([start, end], fill=colour, width=w))
+        _arrowhead(draw, start, end, stroke, halo, width)
+    elif verb in ("stroke", "pen", "marker"):
+        points = [(int(x), int(y)) for x, y in args.get("pts", [])] or _pen_points(args)
+        if len(points) > 1:
+            twice(verb, lambda colour, w: draw.line(points, fill=colour, width=w, joint="curve"))
+    elif verb in ("step", "label", "card", "text", "answer"):
+        x, y = int(args.get("x", 0)), int(args.get("y", 0))
+        said = ink.text or str(args.get("text", ""))
+        face = font(max(12, round(min(size) / 46)))
+        if said:
+            left, top, right, bottom = draw.textbbox((x, y), said, font=face)
+            draw.rounded_rectangle((left - 8, top - 6, right + 8, bottom + 6), radius=6, fill=rgba(CREAM, 235), outline=stroke, width=width)
+            draw.text((x, y), said, font=face, fill=rgba(INK, 255))
+    return image
+
+
+def _pen_points(args: dict[str, Any]) -> list[tuple[int, int]]:
+    """A pen's absolute points, from its start and its scaled deltas."""
+    x, y = int(args.get("x", 0)), int(args.get("y", 0))
+    points = [(x, y)]
+    for dx, dy in args.get("moves", []):
+        x, y = x + int(dx), y + int(dy)
+        points.append((x, y))
+    return points
+
+
+def _arrowhead(draw: Any, start: tuple[int, int], end: tuple[int, int], stroke: Any, halo: Any, width: int) -> None:
+    """A head at the end that points the way the line goes."""
+    import math
+
+    angle = math.atan2(end[1] - start[1], end[0] - start[0])
+    length = max(10, width * 6)
+    for colour, w in ((halo, width + 2), (stroke, width)):
+        for side in (math.pi / 7, -math.pi / 7):
+            tip = (end[0] - length * math.cos(angle + side), end[1] - length * math.sin(angle + side))
+            draw.line([end, tip], fill=colour, width=w)

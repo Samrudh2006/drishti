@@ -8,6 +8,8 @@ something the brain did not say.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from drishti.client.ink import Ink, Refused, plan
@@ -68,3 +70,46 @@ def test_the_verbs_the_brain_sends_all_produce_ink(line: str) -> None:
     ink = plan(line, frame=FRAME, screen=SCREEN)
     assert isinstance(ink, Ink), f"{line!r} produced {ink}"
     assert ink.verb
+
+
+# --- the picture -----------------------------------------------------------
+
+
+def pixels(line: str, size: tuple[int, int] = (400, 300)) -> Any:
+    from drishti.client.ink import Ink, plan, render
+
+    ink = plan(line, frame=size, screen=(0, 0, size[0], size[1]))
+    assert isinstance(ink, Ink), ink
+    return render(ink, size)
+
+
+def test_a_box_puts_ink_on_its_edges_and_none_in_the_middle() -> None:
+    """Sampled at the middle of each edge: the corners are rounded, so the exact corner
+    pixel is outside the path and would measure the radius rather than the box."""
+    image = pixels("box 50 50 100 60")
+    for point, side in (((50, 80), "left"), ((150, 80), "right"), ((100, 50), "top"), ((100, 110), "bottom")):
+        assert image.getpixel(point)[3] > 0, f"no ink on the box's {side} edge"
+    assert image.getpixel((100, 80))[3] == 0, "the inside of the box was filled"
+
+
+def test_a_highlight_fills_and_a_box_does_not() -> None:
+    image = pixels("highlight 50 50 100 60")
+    assert image.getpixel((100, 80))[3] > 0, "the highlight did not fill"
+
+
+def test_an_arrow_ends_where_the_line_ends() -> None:
+    image = pixels("arrow 40 40 300 200")
+    assert image.getpixel((40, 40))[3] > 0, "the arrow's tail has no ink"
+    near_end = any(image.getpixel((300 - dx, 200 - dy))[3] > 0 for dx in range(0, 14) for dy in range(0, 14))
+    assert near_end, "nothing was drawn at the arrow's head"
+
+
+def test_a_label_carries_the_words_and_nothing_else_does() -> None:
+    image = pixels('label 60 60 "the field"')
+    box = image.getbbox()
+    assert box is not None and box[0] >= 40 and box[1] >= 40, box
+
+
+def test_ink_is_transparent_where_nothing_was_drawn() -> None:
+    image = pixels("circle 200 150 40")
+    assert image.getpixel((5, 5))[3] == 0
