@@ -1832,6 +1832,12 @@ class Session:
         # is the same disagreement as before in a new place: every element can be
         # dropped here and the read still looks like a success.
         log(f"elements: the table carries {len(payload.get('elements') or [])} of {len(found)}")
+        if found and not payload.get("elements"):
+            # Every element was dropped, so the two numbers agree on zero and nothing
+            # has been read. Say why, with the numbers the drop compares.
+            from drishti.client.ax import why_empty
+
+            log(f"elements: every element was dropped ({why_empty(found, frame=frame, display=display)})")
         try:
             self.elements.receive(payload)
         except ValueError as exc:

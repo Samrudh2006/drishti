@@ -98,6 +98,46 @@ def table_payload(
     return {"table": table_id, "frame_seq": int(frame_seq), "frame": [frame_w, frame_h], "elements": out}
 
 
+def why_empty(elements: Iterable[Any], *, frame: Any, display: Any) -> str:
+    """One line saying why a table came out empty.
+
+    Run 50032626775: "the reader found 35", "the table carries 0 of 35", "the store now
+    holds 0". The builder drops an element whose centre is outside the frame, and a
+    whole table of them is not a crop - it is a scale or an origin. This prints the two
+    numbers the drop compares, and the first element's box next to the centre computed
+    from it, so the next run says which of the three it is instead of leaving it to be
+    worked out from the code.
+    """
+    from drishti.engine.framespace import scale_for
+
+    items = list(elements)
+    frame_w = int(getattr(frame, "width", 0) or 0)
+    frame_h = int(getattr(frame, "height", 0) or 0)
+    scale_x, scale_y = scale_for(frame, display) or (1.0, 1.0)
+    display_note = (
+        f"display={getattr(display, 'display_id', getattr(display, 'id', '?'))} "
+        f"display_size={getattr(display, 'width_pt', '?')}x{getattr(display, 'height_pt', '?')} "
+        f"display_scale={getattr(display, 'scale', '?')}"
+    )
+    first = ""
+    for element in items:
+        box = [_int(getattr(element, name, None)) for name in ("x", "y", "w", "h")]
+        if any(value is None for value in box):
+            continue
+        x, y, w, h = box
+        assert x is not None and y is not None and w is not None and h is not None
+        cx = round(x / scale_x) + max(1, round(w / scale_x)) // 2
+        cy = round(y / scale_y) + max(1, round(h / scale_y)) // 2
+        first = (
+            f"; first element role={getattr(element, 'role', '?')!r} "
+            f"box=({x},{y},{w},{h}) in screen pixels, centre=({cx},{cy}) in frame pixels"
+        )
+        break
+    return (
+        f"frame={frame_w}x{frame_h} scale={scale_x:.3f}x{scale_y:.3f} {display_note}{first}"
+    )
+
+
 def actionable(elements: Iterable[Any]) -> list[Any]:
     """The elements worth naming first, in the reader's own order.
 
