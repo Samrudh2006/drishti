@@ -3997,6 +3997,12 @@ span.repo__open {
   }
   .btn--nav { padding: 10px 14px; font-size: 13.5px; }
   .nav__toggle { display: inline-flex; }
+  /* The pill is a single-line control. Here the same element becomes the open
+     menu, the links stack, and a 999px radius on a tall box is an ellipse - it
+     painted a white oval over the hero on a phone. A fully rounded radius
+     belongs to a single-line row, never to a stacked list: the open menu is a
+     panel, so the pill's radius, its hairline and its 3% fill are all reset and
+     the panel wears its own bottom rule instead. */
   .nav {
     position: absolute;
     left: 0;
@@ -4008,13 +4014,17 @@ span.repo__open {
     gap: 0;
     padding: 8px var(--gut) 18px;
     background: var(--bg);
+    border: 0;
     border-bottom: 1px solid var(--line);
+    border-radius: 0;
     box-shadow: var(--shadow-card);
   }
   .nav.is-open { display: flex; }
-  .nav a[data-nav] {
+  .nav a[data-nav],
+  .nav .nav__gh {
     padding: 14px 0;
     font-size: 16px;
+    border-radius: 0;
     border-top: 1px solid var(--line);
   }
   .nav a[data-nav].is-current::after { display: none; }
