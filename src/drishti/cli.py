@@ -2330,6 +2330,7 @@ def _cmd_client(args: argparse.Namespace) -> int:
     """Run our client against a brain: the executable a person launches."""
     from .client.app import Client
     from .client.dispatch import Dispatcher, desktop_actor
+    from .client.trouble import BrainTrouble
 
     # --desktop used to be the only way to get an actor, so `drishti client --mode
     # drive` offered dry-run and then refused to open. Asking to drive implies the
@@ -2348,6 +2349,12 @@ def _cmd_client(args: argparse.Namespace) -> int:
     )
     try:
         report = asyncio.run(client.run())
+    except BrainTrouble as exc:
+        # The same three failures, the same sentences and the same statuses as the
+        # packaged entry point: `drishti client` is the scriptable path to the same
+        # session, and a script that reads its status must get the same numbers.
+        print(exc.sentence)
+        return exc.status
     except Exception as exc:
         print(f"the session ended early: {type(exc).__name__}: {exc}")
         return 1

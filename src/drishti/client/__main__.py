@@ -93,6 +93,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr = handle
     if args.self_test:
         return self_test(args)
+    from drishti.client import trouble
     from drishti.client.app import Client
 
     client = Client(
@@ -111,14 +112,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     client.arm_deadline()
     try:
         report = asyncio.run(client.run())
+    except trouble.BrainTrouble as exc:
+        # One sentence a person can act on, and a status a script can read. No type
+        # name and no traceback: the person who double-clicked the exe is not reading
+        # a stack, and the script only wants the number.
+        trouble.say(exc.sentence)
+        return exc.status
     except Exception as exc:
         # A windowed build that dies on an unhandled exception shows a dialog and
         # waits for a person to dismiss it, so the process outlives its own
         # deadline and a check that started it waits two minutes for a program
         # that is already gone. cli.py has always caught this; the packaged entry
         # point did not, and that is what a runner saw at 120 s.
-        print(f"the session ended early: {type(exc).__name__}: {exc}", flush=True)
-        return 1
+        trouble.say(f"the session ended early: {type(exc).__name__}: {exc}")
+        return trouble.EXIT_OTHER
     # The exit code follows how the session ended, not whether one was ever made.
     # A brain that goes away mid-session used to exit 0, because a session had
     # existed: the window was dead and the number said the run was fine. The rule

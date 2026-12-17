@@ -1,0 +1,123 @@
+"""What the client says when the brain is not there, and the status a script reads.
+
+Three ways a session fails before it can finish, and each one gets its own
+sentence and its own exit status so a person reads something they can act on and
+a shortcut or a script can tell which failure it met:
+
+- the brain is not listening at the address (missing);
+- the socket opened and the brain never created a session (silent);
+- the session existed and the brain went away with the task unfinished (died).
+
+The sentences name the address, say what happened, and say what to try. They are
+one sentence each and they never carry a type name or a traceback: the person
+who double-clicks the exe is not reading a stack, and a script reads the status.
+
+Statuses: 0 finished, 1 anything else, 4 no brain, 5 a silent brain, 6 a brain
+that went away. Three is already the watchdog's deadline exit in `app.py`, so it
+is not reused here.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+EXIT_OK = 0
+EXIT_OTHER = 1
+EXIT_NO_BRAIN = 4
+EXIT_BRAIN_SILENT = 5
+EXIT_BRAIN_DIED = 6
+
+STATUS = {
+    "missing": EXIT_NO_BRAIN,
+    "silent": EXIT_BRAIN_SILENT,
+    "died": EXIT_BRAIN_DIED,
+}
+
+SERVE = "`drishti serve`"
+
+
+class BrainTrouble(RuntimeError):
+    """One way the brain failed, with the sentence for a person and the status for a script."""
+
+    def __init__(self, kind: str, sentence: str) -> None:
+        super().__init__(sentence)
+        self.kind = kind
+        self.sentence = sentence
+        self.status = STATUS[kind]
+
+
+def missing(url: str, attempts: int, last: BaseException | None) -> BrainTrouble:
+    """Nothing is listening at the address."""
+    detail = f" ({type(last).__name__}: {last})" if last is not None else ""
+    return BrainTrouble(
+        "missing",
+        f"the brain did not answer at {url} after {attempts} attempts{detail}; "
+        f"start it with {SERVE} and check the address",
+    )
+
+
+def silent(url: str, waited: float) -> BrainTrouble:
+    """The socket opened and nothing ever came back."""
+    return BrainTrouble(
+        "silent",
+        f"the brain at {url} opened the connection and then said nothing for {waited:g} s; "
+        f"check that it is the Drishti brain and that it is not stuck, then start it again with {SERVE}",
+    )
+
+
+def closed_before_session(url: str) -> BrainTrouble:
+    """The brain accepted the connection and hung up before there was a session."""
+    return BrainTrouble(
+        "died",
+        f"the brain at {url} opened the connection and closed it before it created a session; "
+        f"start it again with {SERVE} and watch its log",
+    )
+
+
+def died(url: str, after: float, detail: str = "") -> BrainTrouble:
+    """The session existed and the brain went away with the task unfinished."""
+    more = f" ({detail})" if detail else ""
+    return BrainTrouble(
+        "died",
+        f"the brain at {url} closed the session {after:.0f} s in with the task unfinished{more}; "
+        f"start it again with {SERVE} and re-run the instruction",
+    )
+
+
+def say(text: str, *, title: str = "Drishti") -> None:
+    """Put one sentence where a person can see it.
+
+    A console run prints it. A windowed build has no console at all - sys.stdout
+    and sys.stderr are None there - so printing would say nothing to nobody, which
+    is the silent window this replaces. On Windows with no console the sentence
+    goes to a message box instead.
+
+    The box is only used when there is no stream to write to. A check that runs
+    the exe passes --log, which points the streams at a file, so a check never
+    waits for a person to dismiss a dialog.
+    """
+    stream = sys.stdout if sys.stdout is not None else sys.stderr
+    if stream is not None:
+        try:
+            print(text, file=stream, flush=True)
+            return
+        except Exception:  # a closed or broken stream is the same as no stream
+            pass
+    _message_box(text, title)
+
+
+def _message_box(text: str, title: str) -> None:
+    """One sentence and an OK button, on Windows. Nothing to do anywhere else."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        user32 = getattr(ctypes, "windll", None)
+        if user32 is None:  # not a Windows Python: nothing to draw a box with
+            return
+        # MB_OK | MB_ICONERROR | MB_SETFOREGROUND
+        user32.user32.MessageBoxW(None, text, title, 0x0 | 0x10 | 0x10000)
+    except Exception:  # a box that cannot be drawn must not hide the failure
+        pass

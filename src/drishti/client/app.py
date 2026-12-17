@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from . import trouble
 from .dispatch import Dispatcher
 
 CLIENT_NAME = "drishti-client/0.1"
@@ -36,7 +37,10 @@ DONE_STATES = ("done", "stopped", "failed", "error", "planned")
 # follows that distinction - not whether a session was ever established. A brain
 # that dies mid-session leaves a session behind, and for a while that exited 0,
 # so a dead window and a finished run were the same number.
-CLEAN_ENDINGS = ("done", "time")
+# A close after the last task finished is an ending, not a death: the brain going
+# away once there is nothing left to do must not read as a failure. The dead-brain
+# check has to stay quiet on every good run, or nobody will trust it on a bad one.
+CLEAN_ENDINGS = ("done", "time", "done (the brain closed the session after the last task finished)")
 
 # Every ending the pump can record. A new one has to be added here on purpose:
 # `tests/test_client_exit_code.py` reads this list against the assignments in
@@ -220,10 +224,7 @@ class Client:
                 last = exc
                 if attempt < len(self.CONNECT_BACKOFF):
                     await asyncio.sleep(self.CONNECT_BACKOFF[attempt])
-        raise RuntimeError(
-            f"the brain did not answer at {address} after {self.CONNECT_ATTEMPTS} attempts "
-            f"({type(last).__name__}: {last}). Start it with `drishti serve` and check the address."
-        ) from last
+        raise trouble.missing(address, self.CONNECT_ATTEMPTS, last) from last
 
     async def open(self, timeout: float = 10.0) -> dict[str, Any]:
         import websockets
@@ -252,9 +253,21 @@ class Client:
                 ],
             },
         )
-        event = await asyncio.wait_for(self._next(), timeout)
+        try:
+            event = await asyncio.wait_for(self._next(), timeout)
+        except asyncio.TimeoutError as exc:
+            # The socket is open and the brain has said nothing: the failure a person
+            # meets when the brain is up but stuck, and the one that used to surface as
+            # "TimeoutError: " with no address and no next step.
+            raise trouble.silent(self.url, timeout) from exc
+        except Exception as exc:
+            from websockets.exceptions import ConnectionClosed
+
+            if isinstance(exc, ConnectionClosed):
+                raise trouble.closed_before_session(self.url) from exc
+            raise
         if event is None:
-            raise RuntimeError("the brain closed the session before it was created")
+            raise trouble.closed_before_session(self.url)
         if event.get("type") != "session.created":
             raise RuntimeError(f"the brain answered {event.get('type')!r} instead of a session")
         self.report.session = event.get("data") or {}
@@ -346,9 +359,14 @@ class Client:
     async def run(self) -> ClientReport:
         """Open, say the thing if there is one, and answer until the time is up."""
         timer = self.arm_deadline()
-        await self.open()
+        started = time.monotonic()
         frames: asyncio.Task[None] | None = None
         try:
+            # Inside the try on purpose: open() can fail on all three of its paths, and
+            # the deadline armed above must be cancelled on every one of them or a
+            # process that hosts the client gets os._exit'd by a timer for a session
+            # that never opened.
+            await self.open()
             if self.frames is not None:
                 frames = asyncio.create_task(self._send_frames())
                 await asyncio.sleep(0.2)  # the first frame before the words
@@ -363,12 +381,40 @@ class Client:
                 # the job was cancelled. The client always exits when its time is
                 # up, and says that a command was still in flight.
                 self.report.closed = "time (a command was still in flight)"
+            self._check_the_close(started)
         finally:
             if frames is not None:
                 frames.cancel()
             await self.close()
             timer.cancel()
         return self.report
+
+    def _check_the_close(self, started: float) -> None:
+        """A brain that goes away before the last task finishes is a failure, not an ending.
+
+        The ordinary endings are the clock and a finished task. A close after the last
+        task reached done is ordinary too - the brain says what it did and hangs up - so
+        it is recorded as done and the client exits 0. A close at any other time means
+        the task did not finish, and the person is told so with a status a script reads.
+
+        This is the failure the client used to call a success: report.session was set,
+        the entry point only looked at that, and a brain that died mid-task exited 0.
+        """
+        closed = self.report.closed
+        detail = ""
+        if closed == "the brain closed the session":
+            went_away = True
+        elif closed.startswith("closed: "):
+            went_away = True
+            detail = closed[len("closed: "):]
+        else:
+            went_away = False
+        if not went_away:
+            return
+        if self._settled():
+            self.report.closed = "done (the brain closed the session after the last task finished)"
+            return
+        raise trouble.died(self.url, time.monotonic() - started, detail)
 
     async def _send_frames(self) -> None:
         """Send the same picture as the screen, as a client with a camera would."""

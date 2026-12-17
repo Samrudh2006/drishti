@@ -25,6 +25,17 @@ SHA-256 `a00c1ceb9a2b71189d930f2c82151670141c918b300bbd777ace127725ea70b5`
 
 It is unsigned, so Windows will warn you the first time you run it. It is a preview build, not a finished release.
 
+When the brain is not there, the client says one sentence and exits with a status a script can read. The sentence names the address and says to start the brain with `drishti serve`; there is no traceback in it, and a windowed build shows it in a message box because there is no console. Pass `--log FILE` and it goes to the file instead.
+
+| Status | What happened |
+| --- | --- |
+| 0 | the session ran and the last task finished |
+| 1 | anything the cases below do not cover |
+| 3 | the deadline passed with a command still in flight |
+| 4 | nothing is listening at the address |
+| 5 | the brain opened the connection and never created a session |
+| 6 | the brain closed the session with the task unfinished |
+
 ## Read this first
 
 This is early, and the honest state matters more than the pitch.
