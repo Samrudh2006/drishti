@@ -384,14 +384,17 @@ def _ink(verb: str, rest: str, raw: str) -> Parsed | None:
     if verb in ("clear",):
         return Decision(verb="ink", target="clear", raw=raw)
     if verb == "erase":
-        target = rest.strip() or ""
+        # The id as the model wrote it, without the quotes: `erase "x1"` and
+        # `erase x1` name the same mark, and a quoted id reached the overlay with
+        # the quotes in it, so nothing was erased.
+        target = _unquote(rest).strip()
         if not target:
             return Refusal(raw, "erase needs the mark to remove, or use clear")
         return Decision(verb="ink", target=f"erase {target}", raw=raw)
     if verb == "answer":
         body = _unquote(rest)
         if not body:
-            return None
+            return Refusal(raw, "answer needs the text to show")
         return Decision(verb="ink", target="answer", text=body, raw=raw)
     numbers = _numbers(rest) or []
     label = ""
@@ -400,11 +403,11 @@ def _ink(verb: str, rest: str, raw: str) -> Parsed | None:
         label = quoted.group(1)
     if verb == "label":
         if len(numbers) < 2:
-            return None
+            return Refusal(raw, "label needs x y and an optional quoted label")
         return Decision(verb="ink", target="label", x=numbers[0], y=numbers[1], text=label, raw=raw)
     if verb == "step":
         if len(numbers) < 3:
-            return None
+            return Refusal(raw, "step needs n x y and an optional quoted label")
         return Decision(
             verb="ink", target="step", count=numbers[0], x=numbers[1], y=numbers[2], text=label, raw=raw
         )
@@ -415,25 +418,25 @@ def _ink(verb: str, rest: str, raw: str) -> Parsed | None:
         return Decision(verb="ink", target="box", element=element, text=_unquote(tail) if tail else "", raw=raw)
     if verb == "box":
         if len(numbers) < 4:
-            return None
+            return Refusal(raw, "box needs x y w h and an optional quoted label")
         return Decision(
             verb="ink", target="box", x=numbers[0], y=numbers[1], x2=numbers[2], y2=numbers[3],
             text=label, raw=raw,
         )
     if verb == "ellipse":
         if len(numbers) < 4:
-            return None
+            return Refusal(raw, "ellipse needs x y w h")
         return Decision(
             verb="ink", target="ellipse", x=numbers[0], y=numbers[1], x2=numbers[2], y2=numbers[3],
             text=label, raw=raw,
         )
     if verb == "circle":
         if len(numbers) < 3:
-            return None
+            return Refusal(raw, "circle needs x y r")
         return Decision(verb="ink", target="circle", x=numbers[0], y=numbers[1], count=numbers[2], raw=raw)
     if verb == "arrow":
         if len(numbers) < 4:
-            return None
+            return Refusal(raw, "arrow needs X1 Y1 X2 Y2")
         return Decision(
             verb="ink", target="arrow", x=numbers[0], y=numbers[1], x2=numbers[2], y2=numbers[3],
             text=label, raw=raw,

@@ -131,8 +131,6 @@ STRICTER: list[tuple[str, str]] = []
 # Ours is missing this. One place, so the count is visible.
 KNOWN_GAPS = {
     "task add": "ours parses it, but VERB_FOR_SINK has no entry, so the engine cannot send it",
-    "ink": "drawing verbs are not diffed yet",
-    "note": "not diffed yet",
 }
 
 
@@ -156,5 +154,104 @@ def test_ours_is_deliberately_stricter(line: str, why: str) -> None:
 
 def test_the_known_gaps_are_the_ones_we_know() -> None:
     """Removing a gap is a deliberate act: this test is where it gets recorded."""
-    assert set(KNOWN_GAPS) == {"task add", "ink", "note"}
+    assert set(KNOWN_GAPS) == {"task add"}
     assert "task" not in VERB_FOR_SINK, "the task verb can now be sent: take it out of KNOWN_GAPS"
+
+
+# -- ink and note: the drawing grammar and a note to the task list -------------
+#
+# Ours types every drawing line as `ink` with the shape in `target`, because that is
+# what the overlay painter reads; the vendored parse names the shape as the verb. The
+# comparison is therefore on the geometry and the words, which is what the client
+# needs, not on the internal verb.
+
+INK = [
+    # line, shape, the geometry and label the client must receive
+    ('box 10 20 30 40 "Send"', "box", {"x": 10, "y": 20, "w": 30, "h": 40, "label": "Send"}),
+    ("box 10 20 30 40", "box", {"x": 10, "y": 20, "w": 30, "h": 40}),
+    ("ellipse 10 10 30 20", "ellipse", {"x": 10, "y": 10, "w": 30, "h": 20}),
+    ("circle 100 100 40", "circle", {"x": 100, "y": 100, "r": 40}),
+    ("arrow 5 5 40 40", "arrow", {"x1": 5, "y1": 5, "x2": 40, "y2": 40}),
+    ('step 3 100 100 "Third"', "step", {"x": 100, "y": 100, "n": 3, "label": "Third"}),
+    ('label 50 60 "Here"', "label", {"x": 50, "y": 60, "text": "Here"}),
+    ('answer "the answer"', "answer", {"text": "the answer"}),
+    ("clear", "clear", {}),
+]
+
+
+def _wire_ink(line: str) -> tuple[str, dict[str, Any]]:
+    from drishti.engine.commands import parse_line
+
+    parsed = parse_line(line, width=W, height=H, elements=TABLE)
+    assert not isinstance(parsed, WireRejected), (line, parsed)
+    return parsed.verb, dict(parsed.args)
+
+
+def _ours_ink(line: str) -> tuple[str, dict[str, Any]]:
+    from drishti.engine.adapter import _ink_command
+
+    parsed = parse(line, elements=ELS)
+    assert not isinstance(parsed, (Refusal, type(None))), (line, parsed)
+    shape = str(parsed.target).split()[0]
+    return shape, dict(_ink_command(parsed, shape).args)
+
+
+@pytest.mark.parametrize("line,shape,args", INK)
+def test_a_drawing_line_carries_the_same_geometry(line: str, shape: str, args: dict[str, Any]) -> None:
+    wire_shape, wire_args = _wire_ink(line)
+    ours_shape, ours_args = _ours_ink(line)
+    assert ours_shape == wire_shape == shape
+    assert wire_args == args, f"vendored {wire_args}"
+    assert ours_args == args, f"ours {ours_args}"
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["arrow 5 5", "circle 10 10", "box 1 2 3", "ellipse 1 2", "label 5", "step 1 2"],
+)
+def test_a_malformed_drawing_is_refused_not_dropped(line: str) -> None:
+    """A line that was meant as a drawing must come back with a reason, not vanish.
+
+    The vendored parse rejects each of these with the shape it needs; ours used to
+    return "prose", which the loop drops in silence, so the model was never told and
+    the person saw nothing drawn.
+    """
+    from drishti.engine.commands import parse_line
+
+    assert isinstance(parse_line(line, width=W, height=H, elements=TABLE), WireRejected)
+    ours = parse(line, elements=ELS)
+    assert isinstance(ours, Refusal), f"{line!r} was dropped instead of refused: {ours!r}"
+
+
+@pytest.mark.parametrize("line", ['erase "x1"', "erase x1"])
+def test_erase_names_the_mark_without_its_quotes(line: str) -> None:
+    """The id the overlay gets is the mark's id, not a string with quotes in it."""
+    from drishti.engine.adapter import _ink_command
+
+    parsed = parse(line, elements=ELS)
+    assert not isinstance(parsed, (Refusal, type(None))), parsed
+    command = _ink_command(parsed, "erase")
+    assert command.args["id"] == "x1", command.args
+
+
+@pytest.mark.parametrize("line", ['note "call the bank"', "note call the bank"])
+def test_a_note_reaches_the_client_with_its_text(line: str) -> None:
+    from drishti.engine.commands import parse_line
+
+    wire = parse_line(line, width=W, height=H, elements=TABLE)
+    assert not isinstance(wire, WireRejected), wire
+    ours = parse(line, elements=ELS)
+    assert not isinstance(ours, (Refusal, type(None))), ours
+    assert wire.args["text"] == ours.text == "call the bank"
+
+
+def test_a_bare_answer_is_refused_here_and_prose_upstream() -> None:
+    """A deliberate difference: an empty answer card is a mistake worth telling the model about.
+
+    The vendored parse treats `answer` with no text as prose and drops it; ours refuses
+    it with the reason, so the model hears about it instead of the person seeing nothing.
+    """
+    from drishti.engine.commands import parse_line
+
+    assert parse_line("answer", width=W, height=H, elements=TABLE) is None
+    assert isinstance(parse("answer", elements=ELS), Refusal)
