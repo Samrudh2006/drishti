@@ -198,11 +198,15 @@ jobs:
     # changes under us: the Windows image ships a launcher at C:\Windows\py.exe that
     # cannot be removed, so "there is no py.exe here" is not something a hosted runner
     # can show. What it can show, and what a person actually cares about, is that this
-    # build never reaches for an interpreter: the brain answers its own version with
-    # nothing but the Windows runtime on PATH, the client brings that brain up, and
-    # nothing in the process tree under the client is a Python. That assertion survives
-    # the next image change, and it would catch a real regression - a build that quietly
-    # started shelling out to a system interpreter.
+    # build never reaches for an interpreter: the brain answers its own version on a
+    # PATH with every interpreter directory removed, the client brings that brain up,
+    # and nothing in the process tree under the client is a Python. That assertion
+    # survives the next image change and would catch a real regression - a build that
+    # quietly started shelling out to a system interpreter.
+    #
+    # The cut is "the runner's normal PATH minus interpreters", not "almost nothing":
+    # a real person's PATH is never bare, and a test that only passes on a bare PATH
+    # would be reporting a defect that exists inside the test.
     needs: build
     runs-on: windows-latest
     timeout-minutes: 20
@@ -214,7 +218,7 @@ jobs:
           name: one-download-asset
           path: asset
 
-      - name: the brain answers its own version with no Python on the machine
+      - name: the brain answers its own version with every interpreter directory removed from PATH
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -227,13 +231,24 @@ jobs:
           $base = Get-ChildItem -Path $unpacked -Directory | Select-Object -First 1
           if (-not $base) { $base = Get-Item $unpacked }
 
-          # Everything the packaged client needs is the Windows runtime. Nothing else on
-          # PATH, and no Python settings inherited from this shell.
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          # The runner's own PATH, with every directory that could hold an interpreter
+          # taken out. C:\Windows stays: it is where Windows itself lives, and the
+          # launcher that sits in it cannot answer a Python that is not installed.
+          $kept = @()
+          foreach ($entry in ($env:PATH -split ";")) {
+            if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+            $why = ""
+            if ($entry -match "hostedtoolcache") { $why = "the toolcache" }
+            elseif ($entry -match "WindowsApps") { $why = "an app alias directory" }
+            elseif ($entry -match "\\Python\d*") { $why = "a Python install directory" }
+            elseif ((Test-Path (Join-Path $entry "python.exe")) -or (Test-Path (Join-Path $entry "python3.exe"))) { $why = "python.exe lives here" }
+            if ($why) { Write-Host "removed from PATH: $entry ($why)" } else { $kept += $entry }
+          }
+          $env:PATH = ($kept -join ";")
           foreach ($name in @("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONSAFEPATH")) {
             Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
           }
-          Write-Host "PATH: $env:PATH"
+          Write-Host "PATH used: $env:PATH"
           foreach ($name in @("python", "python3", "py")) {
             $found = Get-Command $name -ErrorAction SilentlyContinue
             Write-Host "$name resolves to: $(if ($found) { $found.Source } else { 'nothing' })"
@@ -256,25 +271,59 @@ jobs:
           $client = Join-Path $base.FullName "drishti-client.exe"
           if (-not (Test-Path $client)) { throw "no client exe after unzipping" }
 
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $kept = @()
+          foreach ($entry in ($env:PATH -split ";")) {
+            if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+            $why = ""
+            if ($entry -match "hostedtoolcache") { $why = "the toolcache" }
+            elseif ($entry -match "WindowsApps") { $why = "an app alias directory" }
+            elseif ($entry -match "\\Python\d*") { $why = "a Python install directory" }
+            elseif ((Test-Path (Join-Path $entry "python.exe")) -or (Test-Path (Join-Path $entry "python3.exe"))) { $why = "python.exe lives here" }
+            if ($why) { Write-Host "removed from PATH: $entry ($why)" } else { $kept += $entry }
+          }
+          $env:PATH = ($kept -join ";")
           foreach ($name in @("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONSAFEPATH")) {
             Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
           }
+          Write-Host "PATH used: $env:PATH"
 
           $port = 8732
           $log = Join-Path $base.FullName "no-python.log"
-          $clientProcess = Start-Process -FilePath $client -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "25", "--log", $log -WorkingDirectory $base.FullName -PassThru
+          $out = Join-Path $PWD "client-stdout.txt"
+          $err = Join-Path $PWD "client-stderr.txt"
+
+          # Everything the client says, kept, so a failure names its own cause instead of
+          # costing another dispatch to find out.
+          function Show-Evidence {
+            param([string] $why)
+            Write-Host "::group::why: $why"
+            Write-Host "client exit code: $(if ($clientProcess.HasExited) { $clientProcess.ExitCode } else { 'still running' })"
+            foreach ($file in @($log, $out, $err)) {
+              Write-Host "--- $file"
+              if (Test-Path $file) { Get-Content $file -Raw | Write-Host } else { Write-Host "(not written)" }
+            }
+            Write-Host "processes named drishti right now:"
+            Get-Process -Name "drishti*" -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, Path | Format-Table | Out-String | Write-Host
+            Write-Host "::endgroup::"
+          }
+
+          $clientProcess = Start-Process -FilePath $client -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "25", "--log", $log -WorkingDirectory $base.FullName -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
           $up = $false
           for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 500
+            if ($clientProcess.HasExited) { break }
             $c = New-Object System.Net.Sockets.TcpClient
             try {
               $iar = $c.BeginConnect("127.0.0.1", $port, $null, $null)
               if ($iar.AsyncWaitHandle.WaitOne(300) -and $c.Connected) { $up = $true; break }
             } catch { } finally { $c.Close() }
           }
-          if (-not $up) { throw "the client did not bring a brain up within 45 s on a machine with no Python" }
-          Write-Host "port $port came up with no Python on PATH"
+          if (-not $up) {
+            Show-Evidence "the port never opened"
+            if ($clientProcess.HasExited) { throw "the client exited with $($clientProcess.ExitCode) before bringing a brain up" }
+            throw "the client did not bring a brain up within 45 s"
+          }
+          Write-Host "port $port came up with no interpreter on PATH"
 
           # The whole tree under the client, while it is running: the brain it started is
           # expected, a Python is not.
@@ -298,5 +347,8 @@ jobs:
 
           $clientProcess.WaitForExit(60000) | Out-Null
           $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
-          if ($text -notmatch "planned: this run plans and does not act") { throw "the first-run line never appeared: $text" }
+          if ($text -notmatch "planned: this run plans and does not act") {
+            Show-Evidence "the first-run line never appeared"
+            throw "the first-run line never appeared: $text"
+          }
           Write-Host "the first-run line says the run is planned"
