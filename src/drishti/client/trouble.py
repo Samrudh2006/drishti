@@ -103,6 +103,18 @@ def failed_to_start(url: str, detail: str, log: str = "") -> BrainTrouble:
     )
 
 
+# One sentence per process. Two failures that each say their piece would stack two
+# modal boxes, and the second one is behind the first: a person dismisses one and the
+# process looks like it is still stuck. The flag is module state so a test can reset it.
+_said: str | None = None
+
+
+def reset_said() -> None:
+    """Forget what this process has said. For tests, and for nothing else."""
+    global _said
+    _said = None
+
+
 def say(text: str, *, title: str = "Drishti") -> None:
     """Put one sentence where a person can see it.
 
@@ -115,6 +127,10 @@ def say(text: str, *, title: str = "Drishti") -> None:
     the exe passes --log, which points the streams at a file, so a check never
     waits for a person to dismiss a dialog.
     """
+    global _said
+    if _said == text:
+        return  # the same sentence twice in one process is one box, not two
+    _said = text
     stream = sys.stdout if sys.stdout is not None else sys.stderr
     if stream is not None:
         try:

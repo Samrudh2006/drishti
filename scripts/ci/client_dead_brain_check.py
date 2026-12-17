@@ -1,0 +1,170 @@
+"""A windowed client with a dead brain: one sentence on screen, and status 4.
+
+The sentence and the status are tested through a stream on Linux, which proves the
+wording and the number but not the thing a person actually meets: a build with no
+console, a message box in front of them, and a status a shortcut can read. This script
+is that proof, and it is the only place it can happen, because it needs a real windowed
+exe on a real Windows desktop.
+
+What it asserts, in order:
+1. Nothing is listening at the address, so the client cannot reach a brain.
+2. A dialog appears that belongs to the client's own process, and exactly one: two
+   failures each saying their piece would stack two boxes, and the second is behind the
+   first, which reads to a person as a hang.
+3. The dialog's text is the sentence: it names the address and says what to try, and it
+   carries no type name and no traceback.
+4. Dismissing it leaves the process with status 4.
+
+A windowed exe started from PowerShell does not set $LASTEXITCODE, which is why this is
+a Python check that reads the process's own exit code rather than a shell line that
+looks at a variable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import socket
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+DIALOG_CLASS = "#32770"  # the class Windows gives a message box
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def dialogs_of(pid: int) -> list[tuple[int, str]]:
+    """Every top-level dialog this process owns, with the text of its first label."""
+    user32 = ctypes.windll.user32
+    found: list[tuple[int, str]] = []
+
+    def callback(hwnd: Any, _param: Any) -> bool:
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value != pid:
+            return True
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, name, 64)
+        if name.value != DIALOG_CLASS:
+            return True
+        text: list[str] = []
+
+        def child(handle: Any, _p: Any) -> bool:
+            length = user32.GetWindowTextLengthW(handle)
+            if length:
+                buffer = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(handle, buffer, length + 1)
+                if buffer.value.strip():
+                    text.append(buffer.value.strip())
+            return True
+
+        user32.EnumChildWindows(hwnd, ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(child), 0)
+        found.append((int(hwnd), " ".join(text)))
+        return True
+
+    user32.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(callback), 0)
+    return found
+
+
+def dismiss(hwnd: int) -> None:
+    """Close the box the way a person does: the window's own close."""
+    WM_CLOSE = 0x0010
+    ctypes.windll.user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", default="dist/drishti-client.exe")
+    parser.add_argument("--out", default="dead-brain", help="folder for the report")
+    parser.add_argument("--wait", type=float, default=60.0, help="how long to wait for the box")
+    args = parser.parse_args(argv)
+
+    if sys.platform != "win32":
+        print("this check drives a real windowed exe on Windows; there is nothing to do here")
+        return 0
+
+    exe = ROOT / args.exe
+    out = ROOT / args.out
+    out.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {"exe": str(exe), "exe_exists": exe.is_file()}
+    if not exe.is_file():
+        report["failed"] = "no packaged client at that path"
+        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 2
+
+    port = free_port()
+    address = f"ws://127.0.0.1:{port}/v1/session"
+    report["address"] = address
+    if _listening(port):
+        report["failed"] = "something is listening on the port, so the brain is not dead"
+        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 2
+
+    # No --log on purpose: a windowed build has no streams, so the sentence has to reach
+    # a person through the box. That is the path this check exists for.
+    process = subprocess.Popen([str(exe), "--url", address, "--seconds", "5"])
+    report["pid"] = process.pid
+    deadline = time.monotonic() + args.wait
+    seen: list[tuple[int, str]] = []
+    while time.monotonic() < deadline:
+        seen = dialogs_of(process.pid)
+        if seen:
+            break
+        if process.poll() is not None:
+            break
+        time.sleep(0.5)
+    report["dialogs"] = [{"hwnd": hwnd, "text": text} for hwnd, text in seen]
+    report["dialog_count"] = len(seen)
+
+    problems: list[str] = []
+    if not seen:
+        problems.append("no dialog appeared at all, which is the silent window this check is for")
+    if len(seen) > 1:
+        problems.append(f"{len(seen)} dialogs stacked; a person would dismiss one and think it had hung")
+    text = " ".join(t for _, t in seen)
+    if seen:
+        if address not in text:
+            problems.append("the sentence did not name the address")
+        if "drishti serve" not in text:
+            problems.append("the sentence did not say what to try")
+        if "RuntimeError" in text or "Traceback" in text:
+            problems.append("the sentence carried a type name or a traceback")
+
+    for hwnd, _ in seen:
+        dismiss(hwnd)
+    try:
+        code = process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        code = None
+        problems.append("the client did not exit after the box was dismissed")
+    report["exit_code"] = code
+    if code != 4:
+        problems.append(f"the client exited {code}, not 4")
+
+    report["problems"] = problems
+    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    return 0 if not problems else 1
+
+
+def _listening(port: int) -> bool:
+    with socket.socket() as sock:
+        sock.settimeout(0.3)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

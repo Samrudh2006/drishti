@@ -24,6 +24,12 @@ from drishti.client import trouble
 from drishti.client.app import Client
 
 
+@pytest.fixture(autouse=True)
+def _one_sentence_per_process() -> None:
+    """The module remembers the last sentence it said; each test starts clean."""
+    trouble.reset_said()
+
+
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -251,5 +257,20 @@ def test_the_sentence_reaches_a_stream_and_the_box_is_only_for_no_stream(
 
     monkeypatch.setattr("sys.stdout", None)
     monkeypatch.setattr("sys.stderr", None)
+    trouble.reset_said()  # a fresh process: the same sentence is said again
     trouble.say("the brain is not there")
     assert boxes == ["the brain is not there"]
+
+
+def test_the_same_sentence_twice_is_one_box_not_two(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two failures that each say their piece would stack two modal boxes, and the
+    second is behind the first: a person dismisses one and the process looks stuck."""
+    boxes: list[str] = []
+    monkeypatch.setattr(trouble, "_message_box", lambda text, title: boxes.append(text))
+    monkeypatch.setattr("sys.stdout", None)
+    monkeypatch.setattr("sys.stderr", None)
+    trouble.say("the brain is not there")
+    trouble.say("the brain is not there")
+    assert boxes == ["the brain is not there"]
+    trouble.say("a different sentence")
+    assert boxes == ["the brain is not there", "a different sentence"]
