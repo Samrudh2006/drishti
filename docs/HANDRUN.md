@@ -38,9 +38,10 @@ on a machine that is not Windows, says plainly which pieces it could only assume
    sets `set DRISHTI_ENGINE=ours` to use ours.
 
 5. **Type one instruction**, in the client window: `open Notepad`. Watch three things:
-   the pill appears at the bottom centre (above the taskbar), the plan appears with
-   its steps, and the log shows a line reaching the client. In dry run nothing is
-   clicked - that is the point of this run.
+   the pill appears at the top centre of the work area, `theme.margin_top` below the
+   top edge of the screen's usable area (below the taskbar when the taskbar is at the
+   top), the plan appears with its steps, and the log shows a line reaching the
+   client. In dry run nothing is clicked - that is the point of this run.
 
 6. **Let it act.** Close the client, run `run.bat` again, then start it with
    `drishti-client --url ws://127.0.0.1:8765/v1/session --mode background`, and
