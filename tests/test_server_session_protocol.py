@@ -221,6 +221,9 @@ def test_a_confirmation_resolves_by_its_id(monkeypatch: pytest.MonkeyPatch) -> N
     resolved: list[tuple[str, Any]] = []
     monkeypatch.setattr(s, "resolve", lambda key, value: resolved.append((key, value)))
     s.cmd_id = "c1"
+    s.pending_detail["c2"] = {"kind": "confirm.request"}
+    send(s, "confirm.reply", {"confirm_id": "c1", "approved": True})
+    send(s, "confirm.reply", {"confirm_id": "expired", "approved": True})
     send(s, "confirm.reply", {"confirm_id": "c2", "approved": True})
     # The whole reply reaches the gate: who answered and when are part of the
     # answer, and the gate refuses a yes that cannot have come from a person.

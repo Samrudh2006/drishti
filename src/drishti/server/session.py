@@ -900,7 +900,7 @@ class Session:
                     if r["cmd_id"] == getattr(self, "cmd_id", None):
                         self.resolve(r["cmd_id"], r)
             case "confirm.reply":
-                if d["confirm_id"] != getattr(self, "cmd_id", None):
+                if self.pending_detail.get(d["confirm_id"], {}).get("kind") == "confirm.request":
                     # The whole reply, not just its yes: who answered and when are
                     # part of the answer, and a bool cannot carry either. The gate
                     # decides what it is worth (engine.confirmation), so a reply that
@@ -2242,9 +2242,16 @@ class Session:
                 key = args.get("confirm_id")
                 if not isinstance(key, str) or not key:
                     raise ValueError("confirm.reply needs a confirm_id")
-                waiting = key in self.pending
-                self.resolve(key, args.get("approved") is True)
-                return dict(answered=waiting, approved=args.get("approved") is True)
+                waiting = self.pending_detail.get(key, {}).get("kind") == "confirm.request"
+                approved = args.get("approved") is True
+                from drishti.engine.confirmtarget import CAPABILITY
+
+                # A phone cannot approve a desktop-only prompt. It has no
+                # copy of the bound target that the desktop displays.
+                if waiting and CAPABILITY not in self.capabilities:
+                    self.resolve(key, {"approved": approved, "answered_at": self.clock.now()})
+                    return dict(answered=True, approved=approved)
+                return dict(answered=False, approved=False)
             case "tasks":
                 return [self.describe(t) for t in self.tasks.list()]
             case "task_status":

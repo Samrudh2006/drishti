@@ -1,0 +1,108 @@
+"""One confirmation transaction for both WebSocket gates."""
+
+from __future__ import annotations
+
+import sys
+import uuid
+from typing import Any
+
+from . import confirmation, confirmtarget
+from .commands import command_element, describe_command, element_name, element_role
+from .framespace import to_screen, to_screen_size
+from .safety import AUDIT_REQUIRED, PROVENANCE_CONFIRM, target_of
+
+
+async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
+    if getattr(session, "ws", None) is None:
+        return False  # nothing can put the question to a person
+    if not (getattr(session, "displays", None) or getattr(session, "display", None)):
+        return False
+
+    key = uuid.uuid4().hex
+    cmd_id = session.cmd_id
+    what = describe_command(cmd)
+    point: tuple[int, int] | None = None
+    before: confirmtarget.Target | None = None
+    bound_client = confirmtarget.CAPABILITY in getattr(session, "capabilities", ())
+    required = verdict.code in {AUDIT_REQUIRED, PROVENANCE_CONFIRM}
+    if required and not bound_client:
+        # A mandatory approval belongs to the bound desktop pill. Neither a
+        # legacy client nor a phone can serve as a fallback for that question.
+        return False
+    named = command_element(cmd)
+    targets_control = named is not None or cmd.verb in {"click", "double", "drag", "press", "hold", "release", "type"}
+    if bound_client and targets_control:
+        # The packaged client and its brain share one Windows desktop. A remote
+        # brain cannot attest the identity of a control on this machine.
+        if not getattr(session, "same_machine", False):
+            return False
+        args = cmd.args
+        if cmd.verb == "drag" or (cmd.verb in {"hold", "release"} and args.get("key") in {"mouse", "all"}):
+            # A focus snapshot is not proof of a held pointer or both ends of a drag.
+            return False
+        if cmd.verb == "type" and any(c in args["text"] for c in "\r\n\t"):
+            return False  # a single approval cannot cover typing that moves focus
+        if cmd.verb in {"click", "double"}:
+            # The packaged actor acts on the literal posted coordinates.
+            point = (int(args["x"]), int(args["y"]))
+        elif named is not None:
+            frame = session.ring.newest()
+            if frame is None:
+                return False
+            display = session.displays.get(frame.meta.get("display", 0))
+            x, y, w, h = (int(named[k]) for k in ("x", "y", "w", "h"))
+            point = to_screen(x + w // 2, y + h // 2, frame, display)
+        before = await confirmtarget.read_target(point)
+        if before is None or not before.control.enabled:
+            return False
+        if named is not None:
+            expected_box = (*to_screen(x, y, frame, display), *to_screen_size(w, h, frame, display))
+            if (before.control.role, before.control.name, before.control.bounds) != (
+                element_role(named),
+                element_name(named),
+                expected_box,
+            ):
+                return False  # the target changed before we could ask about it
+        control = before.control
+        what = f"{cmd.raw} on {control.role} {control.name!r}"
+    elif target := target_of(verdict):
+        what = f"{cmd.raw} ({target})"
+
+    if required:
+        # Keep the reason in the same summary the pill draws, not in a separate
+        # dialog or only in the safety event that a person might never see.
+        what = f"{verdict.reason.rstrip('.')}. {what}"
+    await session.label("Waiting for you")
+    question = confirmation.Confirmation(
+        opened_at=session.clock.now(),
+        control=None if before is None else before.control,
+    )
+    extra: dict[str, Any] = {}
+    if bound_client:
+        extra["line"] = cmd.raw
+        if before is not None:
+            extra["binding"] = before.binding(point)
+    reply = await session.request(
+        key,
+        "confirm.request",
+        question.window(),
+        confirm_id=key,
+        cmd_id=cmd_id,
+        summary=what + (" (held: " + ", ".join(sorted(held)) + ")" if held else ""),
+        countdown_s=question.window(),
+        **extra,
+    )
+    after: confirmtarget.Target | None = None
+    positive = reply is True or (isinstance(reply, dict) and reply.get("approved") is True)
+    if before is not None and positive:
+        after = await confirmtarget.read_target(point)
+    approved, why = question.answer(reply, after=None if after is None else after.control)
+    if approved and before is not None and after is not None:
+        if after.runtime_id != before.runtime_id or after.focus_id != before.focus_id:
+            approved, why = False, "the control or focus changed while I was asking"
+    if approved and (session.cmd_id != cmd_id or getattr(session, "stopping", False)):
+        approved, why = False, "the command stopped waiting for an answer"
+    await session.label("Working")
+    if not approved:
+        print(f"confirmation not taken: {why}", file=sys.stderr, flush=True)
+    return approved

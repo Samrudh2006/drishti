@@ -18,6 +18,7 @@ Everything here is data and arithmetic, so it is tested without a screen.
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Sequence
@@ -135,6 +136,8 @@ class PillModel:
     phase: str = "hold"
     muted: bool = False
     transcript: str = ""
+    question: str = ""
+    answer_by: float = 0.0
     steps: list[Step] = field(default_factory=list)
     # What is waiting behind the plan: the instructions the user gave in the same
     # breath, in order. A queue nobody can see looks to the user like instructions
@@ -178,6 +181,7 @@ class PillModel:
     # -- the states --------------------------------------------------------
 
     def _enter(self, phase: str) -> None:
+        self.question = ""
         if phase != self.phase:
             self.phase = phase
             self._phase_started = time.monotonic()
@@ -219,6 +223,16 @@ class PillModel:
         self._enter("confirm")
         self.transcript = clean_transcript(transcript)
         return self
+
+    def ask(self, question: str, answer_by: float) -> PillModel:
+        """A safety decision, distinct from confirming what the mic heard."""
+        self._enter("confirm")
+        self.question = question
+        self.answer_by = answer_by
+        return self
+
+    def answer_seconds(self, now: float) -> int:
+        return max(0, math.ceil(self.answer_by - now))
 
     def say(self, text: str) -> PillModel:
         """One line, in its own words: a refusal, or a question back to the user."""
@@ -302,6 +316,8 @@ class PillModel:
         says "Stopped: <name>": the header word and the card's title are the same
         claim, and a run that offers Stop while it says Stopped is saying two.
         """
+        if self.question:
+            return "Waiting for you"
         if self.is_stopped():
             return "Stopped"
         return STATE_WORDS.get(self.phase, STATE_WORDS["hold"])
@@ -317,6 +333,8 @@ class PillModel:
 
     def mode_note(self) -> str:
         """What the active mode means for the person, in one line."""
+        if self.question:
+            return "Nothing runs until you choose Yes."
         return MODE_NOTES.get(self.mode, MODE_NOTES["dry-run"])
 
     def voice_line(self) -> str:
@@ -325,6 +343,8 @@ class PillModel:
         Empty while listening, because the waveform takes the row's width and the
         header already says "Listening".
         """
+        if self.question:
+            return self.question
         if self.phase == "listen":
             return ""
         if self.phase == "confirm":
@@ -443,6 +463,8 @@ class PillModel:
     # -- what to draw ------------------------------------------------------
 
     def headline(self) -> str:
+        if self.question:
+            return self.question
         if self.phase == "hold":
             return MUTED_TEXT if self.muted else HOLD_TEXT
         if self.phase == "listen":

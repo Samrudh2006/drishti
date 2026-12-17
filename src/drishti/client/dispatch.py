@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from .. import driving as drive
 from .lines import BadLine, Line, parse
@@ -116,6 +116,7 @@ class Dispatcher:
         # does it without the person being told.
         self.driving = driving
         self.beat_ms = int(beat_ms)
+        self.stopped: Callable[[], bool] = lambda: False
 
     async def run(self, cmd: dict[str, Any]) -> Outcome:
         """Carry out one command from `computer.commands`."""
@@ -182,7 +183,7 @@ class Dispatcher:
                 f"this client cannot act on element #{element['n']} yet, so {line.text!r} was not run",
             )
         await self._beat(line)
-        return self._run_actor(cmd, line)
+        return await self._run_actor(cmd, line)
 
     async def _input(self, cmd: dict[str, Any], line: Line) -> Outcome:
         if self.actor is None:
@@ -190,12 +191,24 @@ class Dispatcher:
         # The beat belongs to an action that is really about to be posted: a line
         # that is going to be refused shows nothing, because nothing will happen.
         await self._beat(line)
-        return self._run_actor(cmd, line)
+        return await self._run_actor(cmd, line)
 
-    def _run_actor(self, cmd: dict[str, Any], line: Line) -> Outcome:
+    async def _run_actor(self, cmd: dict[str, Any], line: Line) -> Outcome:
         assert self.actor is not None
+        if "confirmed_target" in cmd:
+            from drishti.engine.confirmtarget import matches_binding
+
+            if not await matches_binding(cmd["confirmed_target"]):
+                return _refused(STALE_TARGET, "the control changed after it was confirmed")
+        if self.stopped():
+            return _refused("stopped", "Esc pressed twice")
+        item = {"line": line.text, "mode": cmd.get("mode") or self.mode}
+        if "element" in cmd:
+            item["element"] = cmd["element"]
+        if "confirmed_target" in cmd:
+            item["preserve_focus"] = True
         try:
-            done = self.actor.run({"line": line.text, "mode": cmd.get("mode") or self.mode, **({"element": cmd["element"]} if "element" in cmd else {})})
+            done = self.actor.run(item)
         except Exception as exc:
             return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
         observed = dict(done)

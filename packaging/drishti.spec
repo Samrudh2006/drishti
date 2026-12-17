@@ -16,9 +16,8 @@ a = Analysis(
     # The update checker's trust anchor. A frozen build has no source tree to read it
     # from (update.py opens it next to itself), and a missing file answers no_key
     # forever without failing loudly. Paths here are relative to this spec's folder.
-    # The pill's icons need no entry here: they are drawn from geometry in
-    # `pill/icons.py`, so there is no image that could exist only in the source tree.
     datas=[
+        ("../src/drishti/pill/assets/*.png", "drishti/pill/assets"),
         ("../src/drishti/update_keys.json", "drishti"),
     ],
     hiddenimports=[

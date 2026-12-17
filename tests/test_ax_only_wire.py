@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from drishti.decide.base import Answer
 from drishti.elements import ElementStore
 from drishti.engine.gatewire import ClientGate
@@ -51,7 +53,17 @@ def test_preference_approval_reaches_the_client_as_ax_only(tmp_path: Path) -> No
     assert TaskStore(history_path).history[-1][0] == "auto_approval"
 
 
-def test_in_memory_audit_fallback_cannot_skip_the_pill() -> None:
+@pytest.mark.parametrize("audit_store", ["missing", "memory"])
+def test_nonpersistent_audit_cannot_skip_the_pill(monkeypatch: pytest.MonkeyPatch, audit_store: str) -> None:
+    from drishti.engine import confirmtarget
+    from drishti.engine.controlguard import Control
+
+    async def read_target(point: tuple[int, int] | None) -> confirmtarget.Target:
+        assert point == (12, 12)
+        return confirmtarget.Target(Control(0, "textfield", "Search", (2, 2, 20, 20), True, "win"), (1,), (2,))
+
+    monkeypatch.setattr(confirmtarget, "read_target", read_target)
+
     class MediumRisk:
         async def decide(self, questions: Any, *, text: str, images: Any) -> list[Answer]:
             return [Answer("risk", "score", score=2)]
@@ -62,9 +74,13 @@ def test_in_memory_audit_fallback_cannot_skip_the_pill() -> None:
             return False
 
     session: Any = CheckWire(mode="drive")
+    session.ws = object()
+    session.same_machine = True
+    session.capabilities = {confirmtarget.CAPABILITY}
     session.ring = Ring()
     session.cfg = SimpleNamespace(risk_threshold=0.3, risk_timeout_s=1, risk_check="mutating", risk_fast_path=False)
-    session.tasks = TaskStore(":memory:")
+    if audit_store == "memory":
+        session.tasks = TaskStore(":memory:")
     session.state = {}
     session.held = set()
     session.confirmations = False
@@ -82,4 +98,4 @@ def test_in_memory_audit_fallback_cannot_skip_the_pill() -> None:
     asyncio.run(brain.raw(["press #3"]))
     assert [kind for _, kind, _, _ in session.requests] == ["confirm.request"]
     assert "could not save an audit record" in session.requests[0][3]["summary"]
-    assert not session.tasks.history
+    assert audit_store == "missing" or not session.tasks.history

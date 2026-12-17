@@ -6,9 +6,8 @@ promise:
 * **It never takes focus.** `WS_EX_NOACTIVATE` plus `SW_SHOWNOACTIVATE` plus
   `SWP_NOACTIVATE`, and nothing in this file ever calls `SetForegroundWindow` or
   `SetActiveWindow`. Typing keeps going where it was going.
-* **It is click-through.** `WS_EX_TRANSPARENT` on a layered window means the
-  mouse passes to whatever is underneath; the pill cannot swallow a click meant
-  for the app behind it.
+* **It is normally click-through.** The confirmation window alone takes mouse
+  input, without ever taking focus from the control it is asking about.
 * **It never appears in its own capture.** `SetWindowDisplayAffinity` with
   `WDA_EXCLUDEFROMCAPTURE`, falling back to `WDA_MONITOR` on older builds, so
   every capture path - ours, PrintWindow, BitBlt, Desktop Duplication - leaves
@@ -26,6 +25,7 @@ until the first Windows run.
 from __future__ import annotations
 
 import os
+import time
 
 import ctypes
 from ctypes import wintypes
@@ -35,6 +35,13 @@ from typing import Any, Callable
 from PIL import Image, ImageChops
 
 from .theme import PillTheme
+
+WM_MOUSEACTIVATE = 0x0021
+WM_LBUTTONDOWN = 0x0201
+MA_NOACTIVATE = 3
+PM_REMOVE = 1
+IMDT_MOUSE = 2
+IMO_HARDWARE = 1
 
 WS_POPUP = 0x80000000
 WS_EX_LAYERED = 0x00080000
@@ -61,6 +68,10 @@ _DLLS: dict[str, Any] = {}
 
 class WindowUnavailable(RuntimeError):
     """The pill cannot be put on screen here."""
+
+
+class INPUT_MESSAGE_SOURCE(ctypes.Structure):
+    _fields_ = [("device_type", ctypes.c_int), ("origin_id", ctypes.c_int)]
 
 
 class BITMAPINFOHEADER(ctypes.Structure):
@@ -137,11 +148,13 @@ def to_premultiplied_bgra(image: Image.Image) -> bytes:
 
 
 class PillWindow:
-    """A layered, click-through, never-activating window that shows one image."""
+    """A layered, never-activating window that shows one image."""
 
     name = "pill"
 
-    def __init__(self, theme: PillTheme | None = None, dlls: DllLoader | None = None) -> None:
+    def __init__(
+        self, theme: PillTheme | None = None, dlls: DllLoader | None = None, *, interactive: bool = False
+    ) -> None:
         self.theme = theme or PillTheme()
         self._mem_dc = 0
         self._bitmap = 0
@@ -149,7 +162,11 @@ class PillWindow:
         self._window_size: tuple[int, int] | None = None
         self._dlls: DllLoader = dlls or _dll
         self._hwnd: int | None = None
-        self._class_name = "DrishtiPillWindow"
+        self._class_name = f"DrishtiPillWindow-{id(self):x}"
+        self._hinstance: int | None = None
+        self._interactive = interactive
+        self._decision: tuple[dict[bool, tuple[int, int, int, int]], float, int] | None = None
+        self.answer: bool | None = None
         self._wndproc: Any = None
         self.calls: list[str] = []
 
@@ -197,7 +214,8 @@ class PillWindow:
         return (x, y)
 
     def style(self) -> int:
-        return WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE
+        transparent = 0 if self._interactive else WS_EX_TRANSPARENT
+        return WS_EX_LAYERED | transparent | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE
 
     # -- window lifecycle --------------------------------------------------
 
@@ -208,6 +226,25 @@ class PillWindow:
             raise WindowUnavailable("the pill needs Windows")
         user32 = self._dlls("user32")
         kernel32 = self._dlls("kernel32")
+        if self._dlls is _dll:
+            kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+            kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+            user32.CreateWindowExW.argtypes = [
+                wintypes.DWORD,
+                wintypes.LPCWSTR,
+                wintypes.LPCWSTR,
+                wintypes.DWORD,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                wintypes.HWND,
+                wintypes.HMENU,
+                wintypes.HINSTANCE,
+                wintypes.LPVOID,
+            ]
+            user32.CreateWindowExW.restype = wintypes.HWND
+            user32.UnregisterClassW.argtypes = [wintypes.LPCWSTR, wintypes.HINSTANCE]
         hinstance = int(kernel32.GetModuleHandleW(None) or 0)
         # WINFUNCTYPE exists on Windows only; CFUNCTYPE is the same calling
         # convention for the fake-DLL tests that run elsewhere.
@@ -216,6 +253,7 @@ class PillWindow:
         self._wndproc = WNDPROC(self._default_proc)
         wc = self._window_class(hinstance)
         user32.RegisterClassW(ctypes.pointer(wc))
+        self._hinstance = hinstance
         x, y = self.position(width, height)
         hwnd = int(
             user32.CreateWindowExW(
@@ -235,6 +273,7 @@ class PillWindow:
             or 0
         )
         if not hwnd:
+            self.close()
             raise WindowUnavailable("CreateWindowExW failed")
         self._hwnd = hwnd
         self._window_size = (self.theme.px_width, self.theme.px_height)
@@ -255,6 +294,15 @@ class PillWindow:
         the window procedure. The window then opens and never paints, which looks
         like a rendering bug rather than a calling-convention one.
         """
+        if self._interactive:
+            if msg == WM_MOUSEACTIVATE:
+                return MA_NOACTIVATE
+            if msg == WM_LBUTTONDOWN:
+                try:
+                    self._click(int(lparam or 0))
+                except (AttributeError, OSError):
+                    pass  # cannot establish a real mouse input source
+                return 0
         call = self._dlls("user32").DefWindowProcW
         try:
             call.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
@@ -263,6 +311,43 @@ class PillWindow:
             # A test seam's callable has no ctypes metadata; it needs none.
             pass
         return int(call(hwnd, msg, wparam, lparam) or 0)
+
+    def arm_decision(self, boxes: dict[bool, tuple[int, int, int, int]], deadline: float) -> None:
+        """Arm only after the question was painted. An older mouse-down is not a click."""
+        tick = int(self._dlls("kernel32").GetTickCount()) & 0xFFFFFFFF
+        self._decision = (boxes, deadline, tick)
+
+    def _click(self, lparam: int) -> None:
+        if self._decision is None or self.answer is not None:
+            return
+        boxes, deadline, armed_at = self._decision
+        if time.monotonic() >= deadline:
+            return
+        user32 = self._dlls("user32")
+        at = int(user32.GetMessageTime()) & 0xFFFFFFFF
+        if not 0 < ((at - armed_at) & 0xFFFFFFFF) < 0x80000000:
+            return
+        source = INPUT_MESSAGE_SOURCE()
+        # Posted messages and the agent's SendInput are not decisions by a person.
+        # If Windows cannot attest the origin, leave the question unanswered.
+        if not user32.GetCurrentInputMessageSource(ctypes.byref(source)):
+            return
+        if source.device_type != IMDT_MOUSE or source.origin_id != IMO_HARDWARE:
+            return
+        x, y = ctypes.c_int16(lparam).value, ctypes.c_int16(lparam >> 16).value
+        for answer, (x0, y0, x1, y1) in boxes.items():
+            if x0 <= x < x1 and y0 <= y < y1:
+                self.answer = answer
+                return
+
+    def pump(self) -> None:
+        """Run this window's pending input on the thread that opened it."""
+        user32 = self._dlls("user32")
+        msg = wintypes.MSG()
+        for _ in range(64):
+            if not user32.PeekMessageW(ctypes.byref(msg), self._hwnd, 0, 0, PM_REMOVE):
+                break
+            user32.DispatchMessageW(ctypes.byref(msg))
 
     def _window_class(self, hinstance: int) -> Any:
         """A minimal WNDCLASS: the pill paints itself, so it needs no custom proc."""
@@ -350,17 +435,23 @@ class PillWindow:
             user32.SetWindowPos(self._hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
             self._window_size = (width, height)
             self.calls.append("resize")
-        user32.UpdateLayeredWindow(
-            self._hwnd,
-            int(user32.GetDC(None) or 0),
-            ctypes.pointer(POINT(x, y)),
-            ctypes.pointer(SIZE(width, height)),
-            mem_dc,
-            ctypes.pointer(POINT(0, 0)),
-            0,
-            ctypes.pointer(blend),
-            ULW_ALPHA,
-        )
+        screen_dc = int(user32.GetDC(None) or 0)
+        try:
+            drawn = user32.UpdateLayeredWindow(
+                self._hwnd,
+                screen_dc,
+                ctypes.pointer(POINT(x, y)),
+                ctypes.pointer(SIZE(width, height)),
+                mem_dc,
+                ctypes.pointer(POINT(0, 0)),
+                0,
+                ctypes.pointer(blend),
+                ULW_ALPHA,
+            )
+        finally:
+            user32.ReleaseDC(None, screen_dc)
+        if self._interactive and not drawn:
+            raise WindowUnavailable("UpdateLayeredWindow did not paint the confirmation")
         self.calls.append("paint")
 
     def _release_buffer(self, gdi32: Any) -> None:
@@ -377,14 +468,17 @@ class PillWindow:
         self._buffer_size = None
 
     def close(self) -> None:
-        if self._hwnd is None:
-            return
-        try:
-            self._release_buffer(self._dlls("gdi32"))
-            self._dlls("user32").DestroyWindow(self._hwnd)
-        finally:
-            self._hwnd = None
-            self.calls.append("close")
+        self._decision = None
+        hwnd, self._hwnd = self._hwnd, None
+        hinstance, self._hinstance = self._hinstance, None
+        if hwnd is not None:
+            try:
+                self._release_buffer(self._dlls("gdi32"))
+            finally:
+                self._dlls("user32").DestroyWindow(hwnd)
+                self.calls.append("close")
+        if hinstance is not None and self._dlls is _dll:
+            self._dlls("user32").UnregisterClassW(self._class_name, hinstance)
 
 
 def _screen_size(window: PillWindow) -> tuple[int, int]:

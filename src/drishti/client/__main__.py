@@ -34,7 +34,7 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--mode", default="background", choices=("dry-run", "background", "drive", "guide"))
     parser.add_argument("--utterance", default="", help="say this instead of waiting for the microphone")
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
-    parser.add_argument("--seconds", type=float, default=30.0, help="how long to stay open")
+    parser.add_argument("--seconds", type=float, default=None, help="how long to stay open")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
     parser.add_argument(
         "--licence",
@@ -109,7 +109,7 @@ def self_test(args: argparse.Namespace) -> int:
         args.url,
         mode=args.mode,
         platform="windows",
-        seconds=min(args.seconds, 20.0),
+        seconds=min(args.seconds if args.seconds is not None else 30.0, 20.0),
         dispatcher=build_dispatcher(args.mode),
     )
     try:
@@ -240,7 +240,7 @@ def check_instruction(args: argparse.Namespace) -> int:
         mode=args.mode,
         dispatcher=build_dispatcher(args.mode),
         platform="windows",
-        seconds=args.seconds,
+        seconds=args.seconds if args.seconds is not None else 30.0,
         utterance=args.check_instruction,
         exit_when_done=True,
         target_app=args.target_app,
@@ -349,8 +349,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         mode=args.mode,
         dispatcher=build_dispatcher(args.mode),
         platform="windows",
-        seconds=args.seconds,
+        seconds=args.seconds if args.seconds is not None else 120.0,
         utterance=args.utterance,
+        desktop_confirmations=True,
         frames=args.frames or None,
         target_app=args.target_app,
     )

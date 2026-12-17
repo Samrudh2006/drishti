@@ -15,6 +15,7 @@ same thing is in the same place every time it appears:
 | header | the mark, the product's name, the state in one word, and the settings affordance |
 | voice row | the microphone, the line you say or the line it says, and the hotkey as a key badge |
 | mode row | the three modes the client can run in, one track with the active one filled, and one line under it saying what that mode does to the machine |
+| decision | while asking permission: seconds left, the Esc shortcut, and No and Yes |
 | task | `Now`, the task in the user's words, the elapsed time, Stop, and one row per step |
 
 The panel sits at the **top centre** of the work area, `margin_top` below its top
@@ -38,6 +39,7 @@ constant height is the wrong trade.
 | Muted | `Ready` | `Microphone muted`, the mic crossed out | the user must be able to see a dead mic |
 | Listening | `Listening` | the live waveform, no words | driven by real microphone RMS: silence sits still |
 | Heard (confirm) | `Heard you` | the transcript in quotes | the most important line in the UI: a wrong transcript has to be visible before it acts |
+| Permission (confirm) | `Waiting for you` | the exact action and control, with clickable No and Yes below | it never runs without a fresh Yes to that control |
 | Your turn (say) | `Your turn` | what it says back: a refusal, or a question | never a silent refusal |
 | Working (plan) | `Working` | the invitation, dimmed | the task itself is in the `Now` card |
 | Stopped | `Stopped` | why it stopped | never a silent disappearance |
@@ -56,10 +58,9 @@ what that mode means for the person:
 | Background | Keys reach only the app in front. Your pointer stays yours. |
 | Drive | It moves the pointer and presses keys itself. Keep off the mouse. |
 
-The row is a **readout, not a control**: the window is click-through by design and
-has no message pump, so nothing in the panel can be clicked. A segmented control
-that does not respond would be the same false affordance the Stop control already
-carries (see below).
+The mode row is a readout, not a control. During a permission question the pill
+accepts clicks on No or Yes without taking keyboard focus from the target app.
+When there is no question, the window remains click-through.
 
 ## The step list
 
@@ -84,14 +85,16 @@ queued`).
 - **Nothing animates, ever.** Every state of the panel is a still picture, because
   the mark is his artwork and his artwork does not move. The frame clock therefore
   paints only when something the panel draws has changed: a running task's elapsed
-  time and countdown change once a second, and nothing else does. An idle, stopped
+  time and countdown change once a second, as does the permission countdown while a
+  question is open. An idle, stopped
   or error panel is not repainted at all, and neither is a working one with no task
   in it.
-- **The controls are readouts.** The window is `WS_EX_TRANSPARENT` with no message
-  loop, so Stop and the settings gear are drawn but cannot be clicked. Stopping a
-  run is Esc twice, as it has always been. Making them real needs a message pump
-  and hit-testing (`WM_NCHITTEST` returning `HTTRANSPARENT` outside the controls),
-  which is a change to the window, not to the panel.
+- **Stop and settings are readouts.** Stop the task by pressing Esc twice, including
+  when a permission question is open. Use a physical mouse to answer the question:
+  simulated mouse input does not count as a person's Yes. After 60 seconds the
+  question expires, and nothing runs. A client that cannot display or answer it
+  refuses instead. If the named control or focus changes while you answer, Drishti
+  does not act.
 
 ## The marks
 

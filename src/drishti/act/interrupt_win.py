@@ -24,6 +24,7 @@ WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
 WM_SYSKEYUP = 0x0105
+VK_ESCAPE = 0x1B
 
 WM_MOUSEMOVE = 0x0200
 WM_LBUTTONDOWN = 0x0201
@@ -126,11 +127,21 @@ def run_hook(monitor: Any) -> None:
     # Create this thread's message queue before another thread can post WM_QUIT.
     user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
 
+    escape_down = False
+
     def keyboard_proc(n_code: int, wparam: int, lparam: int) -> Any:
+        nonlocal escape_down
         if n_code >= 0:
             try:
-                parsed = key_event(int(wparam), KBDLLHOOKSTRUCT.from_address(int(lparam)))
-                if parsed:
+                info = KBDLLHOOKSTRUCT.from_address(int(lparam))
+                parsed = key_event(int(wparam), info)
+                repeated_escape = False
+                if info.vkCode == VK_ESCAPE and info.dwExtraInfo != OUR_TAG and not (info.flags & 0x10):
+                    if wparam in (WM_KEYUP, WM_SYSKEYUP):
+                        escape_down = False
+                    elif wparam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                        repeated_escape, escape_down = escape_down, True
+                if parsed and not repeated_escape:
                     kind, keycode, tagged = parsed
                     monitor.handle(kind, keycode, tagged)
             except Exception:

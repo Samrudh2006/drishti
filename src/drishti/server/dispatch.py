@@ -2,8 +2,6 @@
 
 import base64
 import math
-import sys
-import uuid
 from contextlib import suppress
 from io import BytesIO
 from collections.abc import Callable
@@ -22,14 +20,12 @@ from drishti.engine.commands import (
     GUIDE_VERBS,
     MUTATING,
     Command,
-    describe_command,
     parse_line,
 )
 from drishti.elements import _clean_text
-from drishti.engine.confirmation import ANSWER_S as CONFIRM_TIMEOUT_S
-from drishti.engine.confirmation import Confirmation
+from drishti.engine import confirmwire
 from drishti.engine.framespace import scaled_command
-from drishti.engine.safety import AUDIT_REQUIRED, MODIFIER_KEYS, PROVENANCE_CONFIRM, SafetyGate, target_of
+from drishti.engine.safety import MODIFIER_KEYS, SafetyGate
 from drishti.engine.routines import Recording
 
 
@@ -141,35 +137,8 @@ class WireGate(SafetyGate):
     def mouse_held(self, held: Any = ()) -> Any:
         return super().mouse_held(set(held) | self.reported_held())
 
-    async def ask(self, cmd: Any, verdict: Any) -> Any:
-        s = self.s
-        key = uuid.uuid4().hex
-        await s.label("Waiting for you")
-        # A floor on the target names what the line lands on: `press space
-        # (button "Delete selected")`, `press #2 (button "OK" in dialog ...)`.
-        target = target_of(verdict)
-        what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
-        if verdict.code in {AUDIT_REQUIRED, PROVENANCE_CONFIRM}:
-            what = f"{verdict.reason.rstrip('.')}. {what}"
-        question = Confirmation(
-            opened_at=s.clock.now(),
-            client_has_screen=bool(getattr(s, "displays", None)) or bool(getattr(s, "display", None)),
-            answer_s=CONFIRM_TIMEOUT_S,
-        )
-        reply = await s.request(
-            key,
-            "confirm.request",
-            question.window(),
-            confirm_id=key,
-            cmd_id=s.cmd_id,
-            summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
-            countdown_s=CONFIRM_TIMEOUT_S,
-        )
-        await s.label("Working")
-        approved, why = question.answer(reply, now=s.clock.now())
-        if not approved:
-            print(f"confirmation not taken: {why}", file=sys.stderr, flush=True)
-        return approved
+    async def ask(self, cmd: Any, verdict: Any) -> bool:
+        return await confirmwire.ask(self.s, cmd, verdict, self.held)
 
     async def finalize(self, cmd: Any, v: Any) -> Any:
         v = self.ordered_verdict(cmd, v)

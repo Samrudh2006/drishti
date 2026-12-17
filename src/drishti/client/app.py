@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import sys
 import threading
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -28,6 +30,8 @@ from . import selection as selection_client
 from . import trouble
 from .dispatch import Dispatcher
 from drishti.engine import selectionwire
+from drishti.engine.confirmtarget import CAPABILITY as CONFIRM_TARGET_CAPABILITY
+from drishti.killswitch import KillSwitch
 
 CLIENT_NAME = "drishti-client/0.1"
 # The bound on our own read of a confirmation, when the question does not carry
@@ -171,6 +175,7 @@ class Client:
         target_app: str = "",
         on_confirm: Callable[[dict[str, Any]], Any] | None = None,
         selection: Any = None,
+        desktop_confirmations: bool = False,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -204,11 +209,18 @@ class Client:
         self.seconds = seconds
         self.utterance = utterance
         self.exit_when_done = exit_when_done
-        # Who answers a confirmation. There is no pill to ask in yet, so the
-        # default is nobody: a client with no one to ask refuses. It used to answer
-        # whatever it was constructed with, which made a shipped build approve every
-        # confirmation by itself and click on his screen without him.
+        # Only a desktop entry point provides a person to ask. Clients that run
+        # unattended still refuse instead of becoming an approval mechanism.
         self.on_confirm = on_confirm
+        self.desktop_confirmations = desktop_confirmations and sys.platform == "win32"
+        self._kill = KillSwitch()
+        self._ask_task: asyncio.Task[None] | None = None
+        self._ask_event: dict[str, Any] | None = None
+        self._escape_task: asyncio.Task[None] | None = None
+        self._monitor: Any = None
+        self._approved_ask: dict[str, Any] | None = None
+        if self.desktop_confirmations:
+            self.dispatcher.stopped = lambda: self._kill.stopped
         # Where the selection comes from. Windows reads it through the accessibility
         # layer the client already uses; anywhere else, and in a test, the source is
         # whatever the caller injected, and a client with none says so rather than
@@ -257,6 +269,8 @@ class Client:
     def capabilities(self) -> list[str]:
         """What this client can do beyond acting: only what it really has."""
         offered: list[str] = []
+        if self.desktop_confirmations:
+            offered.append(CONFIRM_TARGET_CAPABILITY)
         if getattr(self.dispatcher, "drawings", None) is not None:
             offered.append("draw")
         # The selection is answered by every client that has a source for it. A client
@@ -387,6 +401,13 @@ class Client:
         # client that fails while closing must not also leave a timer that exits the
         # process out from under whoever is reading the failure.
         self.disarm_deadline()
+        await self._dismiss_ask()
+        if self._monitor is not None:
+            self._monitor.stop()
+            self._monitor = None
+        if self._escape_task is not None:
+            with suppress(asyncio.CancelledError, Exception):
+                await asyncio.wait_for(self._escape_task, 1.0)
         # The border is the last thing to go: a person who looks up as the session
         # ends should see it leave rather than have it vanish mid-run.
         lamp = getattr(self, "lamp", None)
@@ -495,6 +516,8 @@ class Client:
             # process that hosts the client gets os._exit'd by a timer for a session
             # that never opened.
             await self.open()
+            if self.desktop_confirmations:
+                self._start_desktop()
             # Tell the brain what is in front before the first line. Background mode
             # types into one named app and asks this question before it acts, and until
             # now nothing in the client ever called state(), so the answer was always
@@ -644,6 +667,54 @@ class Client:
                 return None
             return dict(json.loads(message))
 
+    def _start_desktop(self) -> None:
+        from drishti.act.interrupt import UserInputMonitor
+        from .confirm import DesktopConfirmation
+
+        loop = asyncio.get_running_loop()
+
+        def on_kill() -> None:
+            loop.call_soon_threadsafe(self._escape)
+
+        self._monitor = UserInputMonitor(self._kill, on_kill=on_kill)
+        self._monitor.start()
+        if self._monitor.error is None:
+            self.on_confirm = DesktopConfirmation(self.mode, self._kill).ask
+
+    def _escape(self) -> None:
+        self._escape_task = asyncio.create_task(self._send_escape())
+
+    async def _send_escape(self) -> None:
+        # The shared kill flag is already set, before this message gets a turn on
+        # the loop. Even an in-flight Yes cannot run a new command after that.
+        self._approved_ask = None
+        await self._dismiss_ask()
+        if self._ws is not None:
+            await self.send("computer.input.nack", {"scope": "escape", "cmd_ids": [], "released": []})
+
+    async def _dismiss_ask(self) -> None:
+        task, self._ask_task = self._ask_task, None
+        self._ask_event = None
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await task
+
+    async def _reply_to_ask(self, event: dict[str, Any]) -> None:
+        try:
+            approved = await self._answered(event)
+            if approved and self.desktop_confirmations:
+                # The same question ID cannot grant consent to a different dispatch.
+                approved = all(isinstance(event.get(k), str) and event[k] for k in ("cmd_id", "line"))
+                self._approved_ask = event if approved else None
+            if not self._kill.stopped:
+                await self.send("confirm.reply", {"confirm_id": event["confirm_id"], "approved": approved})
+        finally:
+            # One task owns one ID. A prior task cannot clear the next prompt.
+            if self._ask_task is asyncio.current_task():
+                self._ask_task = None
+                self._ask_event = None
+
     async def _answered(self, asked: dict[str, Any]) -> bool:
         """The person's answer, with the bound owned by this read.
 
@@ -662,14 +733,16 @@ class Client:
             timeout = float(window) if window is not None else CONFIRM_ANSWER_S
         except (TypeError, ValueError):
             timeout = CONFIRM_ANSWER_S
-        if timeout <= 0:
+        if not math.isfinite(timeout) or timeout <= 0:
             timeout = CONFIRM_ANSWER_S
+        timeout = min(timeout, CONFIRM_ANSWER_S)
+        deadline = time.monotonic() + timeout
         try:
-            answer = self.on_confirm(asked)
+            answer = self.on_confirm({**asked, "deadline": deadline} if self.desktop_confirmations else asked)
             if asyncio.iscoroutine(answer) or isinstance(answer, asyncio.Future):
                 answer = await asyncio.wait_for(answer, timeout)
-            return bool(answer)
-        except (asyncio.TimeoutError, TimeoutError):
+            return answer is True and time.monotonic() < deadline
+        except Exception:
             return False
 
     async def _handle(self, event: dict[str, Any]) -> None:
@@ -686,14 +759,22 @@ class Client:
             for cmd in data.get("cmds", []) or []:
                 await self._carry(cmd)
         elif kind == "confirm.request":
-            # A person answers this, and only a person. With no on_confirm there is
-            # nobody to ask, so the answer is no and the report says the brain asked.
             asked = dict(data)
             self.report.confirms.append(asked)
-            approved = False
-            if self.on_confirm is not None:
-                approved = await self._answered(asked)
-            await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": approved})
+            key = asked.get("confirm_id")
+            if not isinstance(key, str) or not key:
+                return  # never send a reply that could resolve another question
+            if self.desktop_confirmations and self.on_confirm is not None and not self._kill.stopped:
+                if self._ask_task is None:
+                    self._approved_ask = None
+                    self._ask_event = asked
+                    self._ask_task = asyncio.create_task(self._reply_to_ask(asked))
+                elif self._ask_event is not None and key != self._ask_event["confirm_id"]:
+                    # A second simultaneous question cannot borrow the first's Yes.
+                    await self.send("confirm.reply", {"confirm_id": key, "approved": False})
+            else:
+                # Headless and unattended clients answer No immediately.
+                await self._reply_to_ask(asked)
         elif kind in (selectionwire.READ, selectionwire.REPLACE):
             reply = selection_client.answer(kind, dict(data), self.selection)
             if reply is not None:
@@ -725,6 +806,10 @@ class Client:
         elif kind == "computer.plan":
             self.report.plans.append(dict(data))
         elif kind == "computer.label.updated":
+            if data.get("label") in ("Listening", "Paused", "Stopped", "Revoked"):
+                self._approved_ask = None
+            if self._ask_task is not None and data.get("label") in ("Paused", "Stopped", "Working", "Revoked"):
+                await self._dismiss_ask()
             self.report.plans.append({"label": data.get("label", "")})
         elif kind == "error":
             self.report.errors.append(dict(data))
@@ -732,7 +817,23 @@ class Client:
     async def _carry(self, cmd: dict[str, Any]) -> None:
         """Carry out one line and acknowledge it, whatever happens."""
         self._cmds += 1
-        outcome = await self.dispatcher.run(cmd)
+        from .dispatch import Outcome
+
+        approved = self._approved_ask
+        reason = ""
+        # This field is local state only; the wire cannot supply it to Dispatcher.
+        cmd = {k: v for k, v in cmd.items() if k != "confirmed_target"}
+        if self._kill.stopped:
+            reason = "Esc pressed twice"
+        elif self._ask_task is not None:
+            reason = "confirmation is still pending"
+        elif approved is not None:
+            self._approved_ask = None
+            if approved["cmd_id"] != cmd.get("cmd_id") or approved["line"] != cmd.get("line"):
+                reason = "confirmation was for a different command"
+            elif "binding" in approved:
+                cmd["confirmed_target"] = approved["binding"]
+        outcome = Outcome(False, error=reason) if reason else await self.dispatcher.run(cmd)
         entry = {
             "line": str(cmd.get("line", "")),
             "ok": outcome.ok,

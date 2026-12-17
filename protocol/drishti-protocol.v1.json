@@ -449,7 +449,21 @@
         "confirm_id": {"type": "string"},
         "cmd_id": {"type": ["string", "null"]},
         "summary": {"type": "string"},
-        "countdown_s": {"type": "number"}
+        "countdown_s": {"type": "number"},
+        "line": {"type": "string", "description": "Exact command line for a client that binds the question to a dispatch."},
+        "binding": {
+          "type": "object", "additionalProperties": false,
+          "required": ["point", "window", "role", "name", "bounds", "runtime_id", "focus_id"],
+          "properties": {
+            "point": {"type": ["array", "null"], "minItems": 2, "maxItems": 2, "items": {"type": "integer"}},
+            "window": {"type": "string"},
+            "role": {"type": "string"},
+            "name": {"type": "string"},
+            "bounds": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "integer"}},
+            "runtime_id": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
+            "focus_id": {"type": "array", "minItems": 1, "items": {"type": "integer"}}
+          }
+        }
       },
       "examples": [{"confirm_id": "0004", "cmd_id": "0004", "summary": "press return (send)", "countdown_s": 60}]
     },

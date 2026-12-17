@@ -11,6 +11,8 @@ import pytest
 from drishti.brain.loop import BrainConfig
 from drishti.decide.base import Answer
 from drishti.elements import ElementStore
+from drishti.engine import confirmtarget
+from drishti.engine.controlguard import Control
 from drishti.engine.gatewire import ClientGate
 from drishti.engine.session import SessionOurBrain
 from drishti.engine.sink import ClientSink
@@ -23,6 +25,9 @@ class CaptureSession(FakeSession):
     def __init__(self, approved: bool) -> None:
         super().__init__(mode="drive")
         self.approved = approved
+        self.ws = object()
+        self.capabilities = {confirmtarget.CAPABILITY}
+        self.same_machine = True
         self.ring = Ring()
         self.cfg = SimpleNamespace(risk_threshold=1, risk_timeout_s=1, risk_check="mutating", risk_fast_path=True)
         self.tasks = TaskStore()
@@ -39,6 +44,16 @@ class CaptureSession(FakeSession):
             assert not any(event[1] == "computer.commands" for event in self.requests)
             return {"approved": self.approved, "source": "client", "answered_at": self.clock.now()}
         return {"ok": True, "at": self.clock.now()}
+
+
+@pytest.fixture(autouse=True)
+def readable_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def read_target(point: tuple[int, int] | None) -> confirmtarget.Target:
+        assert point in (None, (15, 15))
+        role, name = ("edit", "Scratch pad") if point is None else ("button", "Purchase")
+        return confirmtarget.Target(Control(0, role, name, (10, 10, 20, 20), True, "window"), (1,), (2,))
+
+    monkeypatch.setattr(confirmtarget, "read_target", read_target)
 
 
 class CaptureProvider(Provider):

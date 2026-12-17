@@ -198,8 +198,11 @@ class DesktopActor:
             return {"via": "harness-actor", "did": f"open {target}", "window": self.title, "notes": self.notes}
         if verb == "type":
             text = rest.strip().strip('"')
-            typed = self._type(text)
-            shown = self.read_text()
+            preserve_focus = cmd.get("preserve_focus") is True
+            typed = self._type(text, preserve_focus=True) if preserve_focus else self._type(text)
+            # A confirmed write does not re-focus the actor's previous window just
+            # to read it. The approved control may be in a different window.
+            shown = None if preserve_focus else self.read_text()
             # The window is the proof. A run that typed into nothing must say so
             # here, not leave an empty box for someone to notice in a picture.
             if shown is not None and text not in shown:
@@ -299,10 +302,10 @@ class DesktopActor:
                 return
         self.notes.append(f"no window yet after {wait:.0f}s; it is looked for again before the crop")
 
-    def _type(self, text: str) -> int:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+    def _type(self, text: str, *, preserve_focus: bool = False) -> int:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 
         """Type text as unicode key events, then check Windows took every one."""
-        if self.window:
+        if self.window and not preserve_focus:
             self._focus(self.window)
             self._click_inside(self.window)
         records = []

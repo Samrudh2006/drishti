@@ -1,0 +1,62 @@
+"""The Windows client's one-use, non-activating confirmation window."""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+import time
+from contextlib import suppress
+from typing import Any
+
+from drishti.killswitch import KillSwitch
+from drishti.pill.draw import decision_boxes, render, text_width, voice_line_width, voice_lines
+from drishti.pill.model import PillModel
+from drishti.pill.theme import PillTheme
+from drishti.pill.win import PillWindow
+
+
+class DesktopConfirmation:
+    def __init__(self, mode: str, stop: KillSwitch) -> None:
+        self.mode = mode
+        self.stop = stop
+
+    async def ask(self, data: dict[str, Any]) -> bool:
+        if sys.platform != "win32" or self.stop.stopped:
+            return False
+        deadline = float(data["deadline"])
+        summary = data.get("summary")
+        if not isinstance(summary, str) or not summary.strip() or not summary.isprintable():
+            return False
+        question = "Run this? " + " ".join(summary.split())
+        theme = PillTheme()
+        model = PillModel().set_mode(self.mode).ask(question, deadline)
+        lines = voice_lines(model, theme)
+        # The person must be able to read the whole thing they would approve.
+        # Neither an ellipsis nor a single word clipped at the edge is acceptable.
+        if " ".join(lines) != question or any(
+            text_width(line, theme.type_scale["prompt"]) > voice_line_width(theme) for line in lines
+        ):
+            return False
+        window = PillWindow(theme, interactive=True)
+        try:
+            window.open()
+            now = time.monotonic()
+            window.show(render(model, theme, at=now))
+            window.arm_decision(decision_boxes(model, theme), deadline)
+            shown = model.answer_seconds(now)
+            while not self.stop.stopped and (now := time.monotonic()) < deadline:
+                window.pump()
+                if window.answer is not None:
+                    return window.answer and not self.stop.stopped and time.monotonic() < deadline
+                left = model.answer_seconds(now)
+                if left != shown:
+                    window.show(render(model, theme, at=now))
+                    shown = left
+                await asyncio.sleep(0.02)
+        except Exception:
+            # No window, no visible question, or no way to take input. None is a yes.
+            return False
+        finally:
+            with suppress(Exception):
+                window.close()
+        return False

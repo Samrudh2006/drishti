@@ -472,12 +472,12 @@ def voice_lines(model: PillModel, theme: PillTheme) -> list[str]:
     line = model.voice_line()
     if not line or model.phase == "listen":
         return []
-    return wrap_text(line, theme.type_scale["prompt"], voice_line_width(theme))
+    return wrap_text(line, theme.type_scale["prompt"], voice_line_width(theme), max_lines=5 if model.question else 2)
 
 
 def voice_row_height(model: PillModel, theme: PillTheme) -> int:
     """The voice row's height: one line, or two when a transcript needs two."""
-    return theme.voice_h + (16 if len(voice_lines(model, theme)) > 1 else 0)
+    return theme.voice_h + 16 * max(0, len(voice_lines(model, theme)) - 1)
 
 
 def geometry_float(geo: dict[str, object], key: str) -> float:
@@ -525,8 +525,13 @@ def panel_geometry(model: PillModel, theme: PillTheme) -> dict[str, object]:
         "queue_y": None,
         "more_y": None,
         "head_h": float(theme.now_head_h),
+        "decision_y": None,
         "height": 0.0,
     }
+    if model.question:
+        y += theme.row_gap
+        geometry["decision_y"] = float(y)
+        y += 32
     if not model.has_task():
         geometry["height"] = float(y + theme.padding_y)
         return geometry
@@ -718,9 +723,44 @@ def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, g
         # Two lines of a transcript sit as one block around the row's middle, so
         # the mic, the ring and the words stay on one axis.
         line_gap = 16 * scale
-        first = cy - line_gap / 2
-        for index, line in enumerate(lines[:2]):
+        first = cy - line_gap * (len(lines) - 1) / 2
+        for index, line in enumerate(lines):
             draw.text((text_x, first + index * line_gap), line, font=use_font, fill=colour, anchor="lm")
+
+
+def decision_boxes(model: PillModel, theme: PillTheme) -> dict[bool, tuple[int, int, int, int]]:
+    """Pixel hit boxes, shared by the renderer and the native window."""
+    if not model.question:
+        return {}
+    y = geometry_float(panel_geometry(model, theme), "decision_y")
+    right = theme.width - theme.padding_x
+
+    def box(x0: float, x1: float) -> tuple[int, int, int, int]:
+        scale = theme.scale
+        return round(x0 * scale), round(y * scale), round(x1 * scale), round((y + 32) * scale)
+
+    return {False: box(right - 170, right - 90), True: box(right - 80, right)}
+
+
+def _draw_decision(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, now: float) -> None:
+    boxes = decision_boxes(model, theme)
+    if not boxes:
+        return
+    use_font = font(theme.size("prompt"))
+    for approved, bounds in boxes.items():
+        x0, y0, x1, y1 = bounds
+        draw.rounded_rectangle(bounds, radius=4 * theme.scale, fill=theme.row_fill, outline=theme.row_border)
+        draw.text(
+            ((x0 + x1) / 2, (y0 + y1) / 2), "Yes" if approved else "No", font=use_font, fill=theme.text, anchor="mm"
+        )
+    y0, y1 = boxes[False][1::2]
+    draw.text(
+        (theme.padding_x * theme.scale, (y0 + y1) / 2),
+        f"{model.answer_seconds(now)} s left  ·  Esc twice stops",
+        font=font(theme.size("note")),
+        fill=theme.text_dim,
+        anchor="lm",
+    )
 
 
 def _draw_modes(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object]) -> None:
@@ -1028,6 +1068,7 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
     _draw_voice(draw, model, theme, geo)
     _draw_modes(draw, model, theme, geo)
     _draw_note(draw, model, theme, geo)
+    _draw_decision(draw, model, theme, now)
     if geo["divider_y"] is not None:
         divider_y = geometry_float(geo, "divider_y") * scale
         draw.line(

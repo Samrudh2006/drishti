@@ -97,6 +97,7 @@ class Session:
         self.displays = {0: {"id": 0}} if displays is None else displays
         self.display = 0 if self.displays else None
         self.mode = "drive"
+        self.ws = object()
         self.platform = "windows"
         self.confirmations = True
         self.cfg = type(
@@ -259,3 +260,44 @@ def test_live_gate_records_an_eligible_preference_approval(tmp_path) -> None:
         ("auto_approval", "confirmation skipped by the local confirmations-off preference", None)
     ]
     assert result.fast  # do not fall back to raw click
+
+
+def test_a_session_without_a_socket_never_waits_for_a_confirmation() -> None:
+    session = Session(True)
+    session.ws = None
+    assert not ask(session)
+    assert session.asked is None
+
+
+@pytest.mark.parametrize("change", ["same", "moved", "renamed", "disabled", "focus", "replacement", "gone"])
+def test_wire_yes_rechecks_the_named_control(change: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from drishti.engine import confirmtarget
+    from drishti.engine.controlguard import Control
+
+    target = confirmtarget.Target(Control(0, "edit", "Scratch pad", (1, 2, 3, 4), True, "window"), (1,), (5,))
+    after = {
+        "same": target,
+        "moved": replace(target, control=replace(target.control, bounds=(5, 6, 3, 4))),
+        "renamed": replace(target, control=replace(target.control, name="Another edit")),
+        "disabled": replace(target, control=replace(target.control, enabled=False)),
+        "focus": replace(target, focus_id=(10,)),
+        "replacement": replace(target, runtime_id=(99,)),
+        "gone": None,
+    }[change]
+    reads = iter([target, after])
+
+    async def read(point: tuple[int, int] | None) -> confirmtarget.Target | None:
+        assert point is None
+        return next(reads)
+
+    monkeypatch.setattr(confirmtarget, "read_target", read)
+    session = Session({"approved": True, "source": "client", "answered_at": 100.0})
+    session.capabilities = {confirmtarget.CAPABILITY}
+    session.same_machine = True
+    assert ask(session) is (change == "same")
+    assert session.asked is not None
+    assert session.asked["line"] == "press shift+forwarddelete"
+    assert session.asked["binding"] == target.binding(None)
+    assert "Scratch pad" in session.asked["summary"]
