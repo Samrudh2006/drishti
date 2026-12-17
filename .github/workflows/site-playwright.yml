@@ -47,9 +47,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
+          retention-days: 7
           name: site-playwright-report
           path: |
             tests/site/playwright-report/
             tests/site/test-results/
           if-no-files-found: ignore
-          retention-days: 7
