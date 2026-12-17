@@ -173,9 +173,16 @@ def test_the_pill_is_the_size_the_theme_says() -> None:
     assert image.mode == "RGBA"
 
 
-def test_the_corners_are_transparent_so_the_pill_is_rounded() -> None:
+def test_the_panel_has_square_corners() -> None:
+    """A square box, not a rounded one: he asked for it plainly."""
     image = draw.render(PillModel())
-    assert image.getpixel((0, 0))[3] == 0
+    for corner in (
+        (0, 0),
+        (image.width - 1, 0),
+        (0, image.height - 1),
+        (image.width - 1, image.height - 1),
+    ):
+        assert image.getpixel(corner)[3] > 200, corner
     assert image.getpixel((image.width // 2, image.height // 2))[3] > 200
 
 
@@ -229,8 +236,8 @@ def test_the_style_flags_are_the_four_promises() -> None:
         assert style & flag
 
 
-def test_the_pill_sits_bottom_centre() -> None:
-    """Centred, and `margin_bottom` above the bottom of the area it may use.
+def test_the_panel_sits_top_centre() -> None:
+    """Centred, and `margin_top` below the top of the area it may use.
 
     The work area is supplied, not read from the machine: a test that asks the
     real desktop where its taskbar is passes on Linux (no work area at all) and
@@ -241,7 +248,7 @@ def test_the_pill_sits_bottom_centre() -> None:
     window = win.PillWindow(theme, dlls=fake_loader(*with_work_area(0, 0, 1920, 1080)))
     x, y = window.position(1920, 1080)
     assert x == (1920 - theme.px_width) // 2
-    assert y == 1080 - theme.px_height - theme.margin_bottom
+    assert y == theme.margin_top
 
 
 def test_the_placed_pill_is_inside_the_work_area_in_every_state() -> None:
@@ -260,9 +267,9 @@ def test_the_placed_pill_is_inside_the_work_area_in_every_state() -> None:
         _, y = window.position(1366, 768, height=height)
         assert y >= work[1], f"top edge above the work area for {height}px"
         assert y + height <= work[3], f"bottom edge below the work area for {height}px"
-    # And the bottom edge keeps its margin rather than sitting on the edge itself.
+    # And the top edge keeps its margin rather than sitting on the edge itself.
     _, y = window.position(1366, 768, height=tallest)
-    assert y + tallest == work[3] - theme.margin_bottom
+    assert y == work[1] + theme.margin_top
 
 
 def test_a_taller_pill_is_painted_where_it_fits() -> None:
@@ -578,18 +585,17 @@ def with_work_area(
     return user32, gdi32
 
 
-def test_the_pill_sits_above_the_taskbar_not_on_it() -> None:
-    """The bottom margin is measured from the work area, not the screen edge.
+def test_the_panel_sits_below_a_top_taskbar_not_under_it() -> None:
+    """The top margin is measured from the work area, not the screen edge.
 
-    Windows counts the taskbar as part of the screen, so a pill placed 72px above
-    the screen's bottom lands on the taskbar - which is what the first real
-    capture showed.
+    Windows counts the taskbar as part of the screen, so a panel placed 24px below
+    the screen's top edge sits under a taskbar that runs along the top of it.
     """
     theme = win.PillTheme()
-    window = win.PillWindow(theme, dlls=fake_loader(*with_work_area(0, 0, 1920, 1032)))
+    window = win.PillWindow(theme, dlls=fake_loader(*with_work_area(0, 40, 1920, 1080)))
     _, y = window.position(1920, 1080)
-    assert y == 1032 - theme.px_height - theme.margin_bottom
-    assert y < 1080 - theme.px_height - theme.margin_bottom
+    assert y == 40 + theme.margin_top
+    assert y > theme.margin_top
 
 
 def test_without_a_work_area_it_falls_back_to_the_screen_edge() -> None:
@@ -602,7 +608,7 @@ def test_without_a_work_area_it_falls_back_to_the_screen_edge() -> None:
     theme = win.PillTheme()
     refused = win.PillWindow(theme, dlls=fake_loader(*with_work_area(0, 0, 1920, 1032, answer=0)))
     _, y = refused.position(1920, 1080)
-    assert y == 1080 - theme.px_height - theme.margin_bottom
+    assert y == theme.margin_top
 
     def raises(action: int, param: int, ptr: Any, winini: int) -> int:
         raise OSError("no SystemParametersInfoW on this DLL")
@@ -611,7 +617,7 @@ def test_without_a_work_area_it_falls_back_to_the_screen_edge() -> None:
     silent_user32.SystemParametersInfoW = raises  # type: ignore[method-assign]
     silent = win.PillWindow(theme, dlls=fake_loader(silent_user32, silent_gdi32))
     _, y = silent.position(1920, 1080)
-    assert y == 1080 - theme.px_height - theme.margin_bottom
+    assert y == theme.margin_top
 
 
 def test_the_pill_grows_one_row_when_something_is_queued_behind_the_plan() -> None:

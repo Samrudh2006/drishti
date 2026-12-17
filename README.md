@@ -51,7 +51,7 @@ You speak or type. It decides what the request means, splits it into the separat
 
 Each line is routed before it is planned. `route()` in `src/drishti/deliver.py` answers one of three: `artifact` builds the file, `media` sends a playback key, `screen` works the window in front of you. A noun that names a document with a making verb builds the document; the same noun without one, or with a screen hint in it, goes to the screen. The screen is evidence the words do not have.
 
-While a task runs, a small pill sits at the bottom of the screen and shows the plan: which step is running, which are done, which are still pending. In the loop a person runs, `drishti talk`, the pill is fed from the session's own state (`src/drishti/live.py`) and painted by `src/drishti/pill/win.py`. The `serve` path that `run.bat` starts has no pill yet: `src/drishti/pill/feed.py` turns a posted line and its acknowledgement into a step, and the session does not call it.
+While a task runs, a small panel sits at the top of the screen and shows the plan: which step is running, which are done, which are still pending. In the loop a person runs, `drishti talk`, the pill is fed from the session's own state (`src/drishti/live.py`) and painted by `src/drishti/pill/win.py`. The `serve` path that `run.bat` starts has no pill yet: `src/drishti/pill/feed.py` turns a posted line and its acknowledgement into a step, and the session does not call it.
 
 A stop ends the run at the next step. A line the client has already carried out is not undone, because it has already happened.
 

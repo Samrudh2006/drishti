@@ -67,14 +67,29 @@ class Indicator:
     def __init__(self, on_change: Callable[[IndicatorState], None] | None = None) -> None:
         self.history: list[tuple[str, str]] = []
         self.state = IndicatorState(history=self.history)
+        self.mode = "dry-run"
         self._on_change = on_change
         self._on_close: Callable[[], None] | None = None
+        self._on_mode: Callable[[str], None] | None = None
 
     def close(self) -> None:
         close, self._on_close = self._on_close, None
         self._on_change = None
+        self._on_mode = None
         if close is not None:
             close()
+
+    def set_mode(self, mode: str) -> None:
+        """The run's mode, for the surface that shows it.
+
+        The pill says which mode a run is in, so it has to be told the one the
+        session is actually in rather than defaulting to a guess: a panel that
+        says "Dry run" over a session that is clicking is the kind of claim this
+        product exists not to make.
+        """
+        self.mode = mode
+        if self._on_mode is not None:
+            self._on_mode(mode)
 
     def _set(self, state: str, detail: str = "") -> IndicatorState:
         requested = state
@@ -261,6 +276,14 @@ class PillIndicator:
         self._pulses: list[float] = []
         self._clock: Any = None
         self._stopping = threading.Event()
+        self._mode = "dry-run"
+
+    def set_mode(self, mode: str) -> None:
+        """The run's mode: the panel says which one it is, and it is the real one."""
+        self._mode = mode
+        if self._model is not None:
+            self._model.set_mode(mode)
+            self._paint()
 
     def available(self) -> bool:
         try:
@@ -342,6 +365,7 @@ class PillIndicator:
             model.stopped(state.detail)
         elif state.state == "error":
             model.failed(state.detail)
+        model.set_mode(self._mode)
         self._model = model
         if state.state == "acting":
             # One pulse per action: the catchlight lifts and settles once, so a
@@ -383,6 +407,7 @@ def build(on_change: Callable[[IndicatorState], None] | None = None, gui: bool =
         if pill.open():
             indicator._on_change = pill.show
             indicator._on_close = pill.close
+            indicator._on_mode = pill.set_mode
             return indicator
         window = TkIndicator()
         if window.open():

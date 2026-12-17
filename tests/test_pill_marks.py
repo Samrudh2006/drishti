@@ -19,14 +19,35 @@ def feed() -> PillFeed:
     return f
 
 
-def mark_column_has_ink(img: Image.Image, scale: float) -> list[bool]:
+def marker_box(model: object, scale: float, index: int) -> tuple[int, int, int, int]:
+    """Where the mark of row `index` sits, read from the panel's own geometry.
+
+    The panel's rows moved when the panel became a card, so this asks the layout
+    where a row is rather than carrying a copy of last week's numbers.
+    """
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme()
+    geo = draw.panel_geometry(model, theme)  # type: ignore[arg-type]
+    rows = geo["step_rows"]
+    assert isinstance(rows, list) and index < len(rows), f"no row {index} in {rows}"
+    # The marker column: the card's own left padding, then the mark.
+    cx = theme.padding_x + theme.padding_x + theme.row_mark_size / 2
+    cy = float(rows[index]["y"]) + theme.step_h / 2
+    half = theme.row_mark_size / 2
+    return (
+        int((cx - half) * scale),
+        int((cy - half) * scale),
+        int((cx + half) * scale),
+        int((cy + half) * scale),
+    )
+
+
+def mark_column_has_ink(img: Image.Image, scale: float, model: object) -> list[bool]:
     """For each of the four rows: is there anything drawn where the mark goes?"""
     out = []
     for index in range(4):
-        y = int((76 + index * 24 + 12) * scale)
-        # the marker column: left of where the step text starts, right of the margin
-        box = (int(52 * scale), y - int(8 * scale), int(70 * scale), y + int(8 * scale))
-        region = img.convert("RGB").crop(box)
+        region = img.convert("RGB").crop(marker_box(model, scale, index))
         bg = region.getpixel((0, 0))
         out.append(any(px != bg for px in region.getdata()))
     return out
@@ -36,7 +57,7 @@ def test_every_state_draws_a_mark_at_both_scales() -> None:
     f = feed()
     for scale in (1.0, 2.0):
         img = draw.render(f.model) if scale == 1.0 else draw.render_scaled(f.model, 2.0)
-        assert all(mark_column_has_ink(img, scale)), (scale, mark_column_has_ink(img, scale))
+        assert all(mark_column_has_ink(img, scale, f.model)), (scale, mark_column_has_ink(img, scale, f.model))
 
 
 def test_the_marks_do_not_use_a_font_glyph() -> None:
@@ -71,9 +92,8 @@ def test_the_row_marks_are_the_eye_and_need_no_image_asset() -> None:
     assert "marks/*.png" not in pyproject
 
 
-def _marker_region(img: Image.Image, scale: float, index: int) -> Image.Image:
-    y = int((76 + index * 24 + 12) * scale)
-    return img.convert("RGB").crop((int(52 * scale), y - int(8 * scale), int(70 * scale), y + int(8 * scale)))
+def _marker_region(img: Image.Image, scale: float, index: int, model: object = None) -> Image.Image:
+    return img.convert("RGB").crop(marker_box(model if model is not None else feed().model, scale, index))
 
 
 def test_a_pending_row_draws_the_hold_mark_and_not_a_ring() -> None:
@@ -83,7 +103,7 @@ def test_a_pending_row_draws_the_hold_mark_and_not_a_ring() -> None:
     """
     f = feed()
     img = draw.render_scaled(f.model, 2.0)
-    region = _marker_region(img, 2.0, 3)  # the fourth row, which has not run
+    region = _marker_region(img, 2.0, 3, f.model)  # the fourth row, which has not run
     bg = region.getpixel((0, 0))
     ink = [(x, y) for x in range(region.width) for y in range(region.height) if region.getpixel((x, y)) != bg]
     assert ink, "the pending row still draws a mark"
@@ -107,8 +127,8 @@ def test_the_pending_mark_is_dim_on_a_light_desktop_too() -> None:
     raw = draw.render_scaled(f.model, 2.0)
     for name, ground in (("white", (255, 255, 255, 255)), ("black", (0, 0, 0, 255)), ("grey", (128, 128, 128, 255))):
         seen = Image.alpha_composite(Image.new("RGBA", raw.size, ground), raw).convert("RGB")
-        pending = _marker_region(seen, 2.0, 3)
-        done = _marker_region(seen, 2.0, 0)
+        pending = _marker_region(seen, 2.0, 3, f.model)
+        done = _marker_region(seen, 2.0, 0, f.model)
         # Against the finished row, which is the same HOLD eye at full cream: the
         # running row is marigold, and a saturated hue's channel sum says nothing
         # about how bright it reads next to cream.

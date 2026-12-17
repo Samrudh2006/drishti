@@ -32,14 +32,75 @@ DIM = rgba(CREAM, 150)
 class PillTheme:
     """Geometry and colour for the pill, at 100% scale."""
 
-    # The pill itself.
+    # The pill itself. It is a panel now, not a strip: a header, the row you
+    # speak through, the row that says which mode the run is in, and then the
+    # task and its steps. `height` is the resting panel - the one with no task -
+    # and `height_for` grows it by the task's own rows.
     width: int = 420
-    height: int = 64
-    radius: int = 26
-    padding_x: int = 18
-    background: tuple[int, int, int, int] = rgba(INK, 226)
+    height: int = 159
+    # Square corners, on the panel and on every grouping inside it: the spacing
+    # does the separating, not a radius. He asked for a square box plainly.
+    radius: int = 0
+    inner_radius: int = 0
+    padding_x: int = 16
+    padding_y: int = 14
+    # Opaque, not 88%: the panel now sits at the top of the screen, over whatever
+    # window's title bar is behind it, and a see-through body lets that title bar's
+    # words show through and makes the panel read as part of the app underneath.
+    background: tuple[int, int, int, int] = rgba(INK, 255)
     border: tuple[int, int, int, int] = rgba(CREAM, 30)
     shadow: tuple[int, int, int, int] = (0, 0, 0, 90)
+
+    # -- the panel's rows ---------------------------------------------------
+    # Every height below is a row of the panel, at 100% scaling. The rows are
+    # laid out top to bottom in `draw.panel_geometry`, which is the one place
+    # that decides where anything sits, so a test can assert the panel's shape
+    # without a screen and the drawing code cannot invent a second answer.
+    header_h: int = 30
+    voice_h: int = 38
+    mode_h: int = 26
+    note_h: int = 15
+    row_gap: int = 8
+    note_gap: int = 6
+    section_gap: int = 10
+    now_label_h: int = 16
+    now_card_pad: int = 10
+    now_head_h: int = 30
+    step_h: int = 24
+    queue_h: int = 22
+    # The mode row's segments: three, one per mode the run can be in.
+    modes: tuple[str, ...] = ("dry-run", "background", "drive")
+    # The rows that carry a surface of their own: the voice row and the task.
+    row_fill: tuple[int, int, int, int] = rgba(CREAM, 9)
+    row_border: tuple[int, int, int, int] = rgba(CREAM, 26)
+    track_fill: tuple[int, int, int, int] = rgba(CREAM, 10)
+    track_border: tuple[int, int, int, int] = rgba(CREAM, 22)
+    # The active mode is filled with cream and its words are ink: the one thing
+    # on the panel that says whether a run will touch the machine has to be the
+    # most legible thing on it, not the quietest.
+    active_fill: tuple[int, int, int, int] = CREAM_RGBA
+    active_text: tuple[int, int, int, int] = INK_RGBA
+    idle_text: tuple[int, int, int, int] = rgba(CREAM, 165)
+    # The state word in the header, and the dot beside it.
+    state_live: tuple[int, int, int, int] = MARIGOLD_RGBA
+    state_quiet: tuple[int, int, int, int] = CREAM_RGBA
+    state_stopped: tuple[int, int, int, int] = rgba(CREAM, 165)
+    state_error: tuple[int, int, int, int] = KUMKUM_RGBA
+    # The key badge: a hairline box with the keys in it.
+    chip_border: tuple[int, int, int, int] = rgba(CREAM, 70)
+    chip_text: tuple[int, int, int, int] = rgba(CREAM, 210)
+    # The hairline between the mode row and the task, and the line that joins
+    # the step marks: structure, not decoration, so both are a low-alpha cream.
+    divider: tuple[int, int, int, int] = rgba(CREAM, 26)
+    connector: tuple[int, int, int, int] = rgba(CREAM, 44)
+    # The settings affordance at the top right.
+    gear: tuple[int, int, int, int] = rgba(CREAM, 175)
+    # The microphone's ring: the live colour, because the mic is what the user
+    # presses to be heard, and it is the same marigold as the listening state.
+    mic_ring: tuple[int, int, int, int] = rgba(MARIGOLD, 220)
+    # The waveform inside the voice row: fewer bars than the standalone strip,
+    # because the row also holds the mic and the key badge.
+    voice_bars: int = 20
 
     # The living mark: a round lens with an iris ring, a dark pupil and a
     # catchlight. Every number the mark uses lives here, so the widget and the
@@ -115,6 +176,25 @@ class PillTheme:
     wave_colour: tuple[int, int, int, int] = MARIGOLD_RGBA
     wave_idle_colour: tuple[int, int, int, int] = rgba(CREAM, 110)
 
+    # The panel's type scale, in device-independent pixels at 100%: one number
+    # per row, so a size cannot be invented at the call site and the whole panel
+    # scales as one thing at 125%.
+    type_scale: dict[str, int] = field(
+        default_factory=lambda: {
+            "name": 14,
+            "state": 12,
+            "prompt": 14,
+            "chip": 10,
+            "mode": 12,
+            "note": 11,
+            "label": 11,
+            "title": 15,
+            "clock": 12,
+            "step": 13,
+            "time": 12,
+        }
+    )
+
     # Text.
     font_family: str = "Segoe UI"
     font_size: int = 15
@@ -133,8 +213,8 @@ class PillTheme:
     stop_colour: tuple[int, int, int, int] = CREAM_RGBA
     stop_hover: tuple[int, int, int, int] = KUMKUM_RGBA
 
-    # Placement: bottom centre, this far above the bottom edge.
-    margin_bottom: int = 72
+    # Placement: top centre, this far below the top of the work area.
+    margin_top: int = 24
     max_transcript: int = 96
     max_steps: int = 4
 
@@ -169,26 +249,28 @@ class PillTheme:
         return self.wave_bars * self.wave_width + (self.wave_bars - 1) * self.wave_gap
 
     def height_for(self, model: "PillModel | None" = None) -> int:
-        """The pill grows only for the plan, because that is the only state with a list."""
+        """The panel's height for this state: the resting panel, or the panel with its task."""
+        from .draw import panel_geometry
         from .model import PillModel as Model
 
-        if isinstance(model, Model) and model.phase == "plan":
-            # A stopped row carries its reason on a second line, so it is taller.
-            shown = model.steps[: self.max_steps]
-            extra = sum(14 for step in shown if step.state == "failed" and step.reason)
-            return self.plan_height(len(model.steps), queued=len(model.queue)) + extra
+        if isinstance(model, Model):
+            return int(round(panel_geometry(model, self)["height"]))
         return self.height
 
     def plan_height(self, step_count: int, queued: int = 0) -> int:
-        rows = max(1, min(step_count, self.max_steps))
-        # One more row when something is waiting behind this plan: the pill has to
-        # have room for the sentence that says so.
-        extra = 22 if queued else 0
-        # Header row, the "Now" label, then one 24px row per step.
-        return 76 + rows * 24 + 14 + extra
+        """The panel with a task of this many steps, and this many waiting behind it."""
+        from .model import PillModel, Step
+
+        steps = [Step(f"step {index + 1}") for index in range(max(1, step_count))]
+        model = PillModel().plan(steps, queue=[f"queued {index + 1}" for index in range(queued)] if queued else None)
+        return self.height_for(model)
 
     def font(self, size: int | None = None) -> tuple[str, int]:
         return (self.font_family, int(round((size or self.font_size) * self.scale)))
+
+    def size(self, row: str) -> int:
+        """The point size of one row's words, already multiplied by the scale."""
+        return int(round(self.type_scale.get(row, self.font_small) * self.scale))
 
     def scaled(self, scale: float) -> PillTheme:
         from dataclasses import replace

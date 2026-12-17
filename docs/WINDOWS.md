@@ -84,7 +84,7 @@ the answer for Telugu; that is what the `command` backend is for.
 
 `drishti indicator` shows the strip and walks it through its states, so you can
 see it before you trust it. In a session the brain drives it from its own label:
-Listening, Working, Paused. Borderless, always on top, bottom centre.
+Listening, Working, Paused. Borderless, always on top, top centre.
 
 ## If something is wrong
 

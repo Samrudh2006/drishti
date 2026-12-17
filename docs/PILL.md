@@ -5,21 +5,90 @@ table (`src/drishti/pill/theme.py`) by one function (`pill/draw.py`), and the
 design preview image is that same function's output - so the preview is a picture
 of the widget, not an illustration of it.
 
+## The panel
+
+The pill is a panel, not a strip. Its rows are fixed and in a fixed order, so the
+same thing is in the same place every time it appears:
+
+| Row | What is in it |
+|---|---|
+| header | the mark, the product's name, the state in one word, and the settings affordance |
+| voice row | the microphone, the line you say or the line it says, and the hotkey as a key badge |
+| mode row | the three modes the client can run in, one track with the active one filled, and one line under it saying what that mode does to the machine |
+| task | `Now`, the task in the user's words, the elapsed time, Stop, and one row per step |
+
+The panel sits at the **top centre** of the work area, `margin_top` below its top
+edge, and its corners are **square**: the spacing separates the rows, not a
+radius. The body is opaque rather than 88% ink, because a panel over a window's
+title bar must read as its own surface rather than letting the title bar's words
+through it.
+
+The rows are laid out by one function, `draw.panel_geometry`, which is also what
+the tests read: "the rows do not overlap", "the panel is as tall as it says" and
+"the words fit" are questions about data rather than about a screenshot. The voice
+row grows by one line when a transcript needs two, because the transcript is the
+one line a wrong word has to be visible in, and cutting it to one line to keep a
+constant height is the wrong trade.
+
 ## States, in the order the user meets them
 
-| State | What it shows | Why |
-|---|---|---|
-| Hold | `Hold Ctrl+Alt+Space to talk`, the living mark, and the mic mark | the prompt, and the only place a mic icon earns its space |
-| Muted | the mic mark crossed out, `Microphone muted` | the user must be able to see a dead mic |
-| Listening | the live waveform, `Listening…` | driven by real microphone RMS: silence sits still |
-| Heard | `Got it. <what it heard>` | the most important line in the UI: a wrong transcript has to be visible before it acts |
-| Plan | the steps with done/running/pending marks, and a stop control | the pill grows taller only for this |
-| Stopped / error | what happened, and why | never a silent disappearance |
+| State | Header | Voice row | Why |
+|---|---|---|---|
+| Ready (hold) | `Ready` | `Tell Drishti what to do`, the mic, and the hotkey | the invitation, and the only place a mic mark earns its space |
+| Muted | `Ready` | `Microphone muted`, the mic crossed out | the user must be able to see a dead mic |
+| Listening | `Listening` | the live waveform, no words | driven by real microphone RMS: silence sits still |
+| Heard (confirm) | `Heard you` | the transcript in quotes | the most important line in the UI: a wrong transcript has to be visible before it acts |
+| Your turn (say) | `Your turn` | what it says back: a refusal, or a question | never a silent refusal |
+| Working (plan) | `Working` | the invitation, dimmed | the task itself is in the `Now` card |
+| Stopped | `Stopped` | why it stopped | never a silent disappearance |
+| Error | `Something went wrong` | the reason | the reason appears once, not twice |
 
-The waveform is not decorative. A bar's height is the microphone's RMS for that
-sample, with a floor so room hiss reads as silence and a decay so the bars settle
-instead of hanging in the air. When the mic is dead the waveform is flat, which is
-exactly how the user sees it.
+## The mode row
+
+The three modes are the client's own (`--mode dry-run|background|drive`), and the
+row shows the one the run is **actually in**: the session hands its mode to the
+pill rather than letting the panel default to a guess. One line under the row says
+what that mode means for the person:
+
+| Mode | The line |
+|---|---|
+| Dry run | It shows the plan and changes nothing. Your screen stays as it is. |
+| Background | Keys reach only the app in front. Your pointer stays yours. |
+| Drive | It moves the pointer and presses keys itself. Keep off the mouse. |
+
+The row is a **readout, not a control**: the window is click-through by design and
+has no message pump, so nothing in the panel can be clicked. A segmented control
+that does not respond would be the same false affordance the Stop control already
+carries (see below).
+
+## The step list
+
+Each step carries the eye in the phase that matches it - done is the thinking eye,
+running the acting eye in the live marigold, a pending step the HOLD eye dimmed,
+failed the error eye - because the widget has one vocabulary and the seven marks
+are the page's, not a second set of shapes.
+
+The time column is measured, never invented: a finished step shows how long it
+took (`0.9 s`), the running step shows the time left when the feed knows it is
+about to act (`in 3 s`, in the live colour) or how long it has been running when it
+does not, and a step nobody has reached shows nothing at all. A countdown on a step
+that has not run is a promise about the future.
+
+More steps than the panel shows are counted (`+4 more`), and instructions waiting
+behind the task get their own line (`then 2 more · next: open the calendar`).
+
+## What the panel does not do
+
+- **Nothing animates at rest.** Idle, stopped and error are still pictures: the
+  mark's drawing on those is not a function of the clock, so the frame clock does
+  not run and an error panel is not repainted thirty times a second. Only the
+  thinking sweep, a blink and a catchlight pulse move, and they follow the real
+  state.
+- **The controls are readouts.** The window is `WS_EX_TRANSPARENT` with no message
+  loop, so Stop and the settings gear are drawn but cannot be clicked. Stopping a
+  run is Esc twice, as it has always been. Making them real needs a message pump
+  and hit-testing (`WM_NCHITTEST` returning `HTTRANSPARENT` outside the controls),
+  which is a change to the window, not to the panel.
 
 ## The living mark
 

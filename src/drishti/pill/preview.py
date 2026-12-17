@@ -21,7 +21,8 @@ from .theme import PillTheme
 
 # Tall enough for the seven states, the mark's own section and the footer under it:
 # the footer used to be placed from the canvas edge and landed on the section above.
-CANVAS = (1500, 2100)
+# The panel is a card now rather than a strip, so the seven of them need more room.
+CANVAS = (1500, 2500)
 # The desktop behind the pills: ink over black, so the gradient is still brand.
 BACKGROUND_TOP = rgba(INK, 255)
 BACKGROUND_BOTTOM = rgba(INK, 120)
@@ -52,7 +53,7 @@ def _desktop(width: int, height: int) -> Image.Image:
 
 
 def state_models() -> list[tuple[str, PillModel, str]]:
-    """The five states, in the order the user meets them."""
+    """The seven states, in the order the user meets them."""
     hold = PillModel()
     listening = PillModel().listening()
     listening.set_cursor(0.72, -0.38)
@@ -62,22 +63,28 @@ def state_models() -> list[tuple[str, PillModel, str]]:
         0.07, 0.13, 0.21, 0.16,
     ):
         listening.level(level)
-    heard = PillModel().heard("Chrome open chesi, weather chudu")
-    plan = PillModel().heard("open chrome and search the weather").plan(
-        ["open Chrome", "focus the address bar", "type the search", "press Enter"]
+    heard = PillModel().heard("open chrome and search the railway timetable")
+    plan = PillModel().heard("search the railway timetable").plan(
+        ["open Chrome", "focus the address bar", "type the search", "press Enter"],
+        queue=["open the calendar"],
     )
-    plan.step_done(0)
-    stopped = PillModel().stopped("you stopped it")
+    plan.title = "search the railway timetable"
+    plan.set_mode("background")
+    plan.task_started = 95.0
+    plan.steps[0].state, plan.steps[0].took = "done", 0.9
+    plan.steps[1].state, plan.steps[1].took = "done", 1.1
+    plan.steps[2].state, plan.steps[2].due_at = "running", 103.4
+    stopped = PillModel().stopped("you stopped it").set_mode("drive")
     muted = PillModel(muted=True)
     camera = PillModel().set_camera(True)
     return [
-        ("1  On hold", hold, "the prompt, and the microphone mark"),
-        ("2  Muted", muted, "the mark is crossed out, and no waveform"),
+        ("1  Ready", hold, "the header, the voice row, the run's mode"),
+        ("2  Muted", muted, "the mic is crossed out, and the row says so"),
         ("3  Listening", listening, "the waveform is the real microphone level"),
         ("4  Heard", heard, "what it heard, before it acts"),
-        ("5  Plan", plan, "the steps, and the stop control"),
-        ("6  Camera on", camera, "the lens is open, and the pill says so"),
-        ("7  Stopped", stopped, "why it stopped"),
+        ("5  Working", plan, "the task, its clock, Stop, and the steps"),
+        ("6  Camera on", camera, "the lens is open, and the header says so"),
+        ("7  Stopped", stopped, "why it stopped, and in which mode"),
     ]
 
 
@@ -96,6 +103,9 @@ def build_preview(scale: float = 1.5) -> Image.Image:
     title_width = draw.textlength("DRISHTI", font=title_font)
     draw.text((70 + title_width + 18, 64), "listening pill", font=sub_font, fill=ACCENT)
     draw.text((70, 104), "DESIGN PREVIEW \u2014 not a screenshot", font=font(22, bold=True), fill=TITLE)
+    theme_at_100 = PillTheme()
+    resting = theme_at_100.height
+    tallest = theme_at_100.plan_height(4, queued=1)
     draw.text(
         (70, 140),
         f"Rendered from the widget's own drawing code at {scale:g}x: the real geometry, colours and wording.",
@@ -104,8 +114,8 @@ def build_preview(scale: float = 1.5) -> Image.Image:
     )
     draw.text(
         (70, 162),
-        f"The pill is 420 x 64 px at 100% scaling, drawn here at {int(420 * scale)} x {int(64 * scale)}; "
-        "it grows taller only for the plan.",
+        f"The panel is 420 x {resting} px at 100% scaling with nothing running, drawn here at "
+        f"{int(420 * scale)} x {int(resting * scale)}; with a task and four steps it is 420 x {tallest}.",
         font=note_font,
         fill=NOTE,
     )
@@ -116,13 +126,13 @@ def build_preview(scale: float = 1.5) -> Image.Image:
         fill=NOTE,
     )
 
-    y = 252
+    y = 268
     theme = PillTheme().scaled(scale)
     pill_w = theme.px_width
     for caption, model, detail in state_models():
         draw.text((70, y + 6), caption, font=caption_font, fill=TITLE)
         draw.text((70, y + 30), detail, font=detail_font, fill=CAPTION)
-        pill = render_scaled(model, scale)
+        pill = render_scaled(model, scale, at=100.0)
         canvas.alpha_composite(pill, (420, y))
         # A hairline box marks the widget's exact bounds, so the size is visible.
         draw.rounded_rectangle(

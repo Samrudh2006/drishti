@@ -387,6 +387,9 @@ class Session:
             from drishti.indicator import build
 
             self.indicator = build(gui=gui)
+            # The panel says which mode the run is in, so it is told the session's
+            # own mode rather than left on a default.
+            self.indicator.set_mode(self.mode)
         except Exception as exc:  # an indicator must never break a session
             log(f"indicator unavailable: {exc}")
             self.indicator = None

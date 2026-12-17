@@ -98,10 +98,11 @@ def test_the_desktop_keeps_the_pill_readable_against_the_hero_it_replaces() -> N
     assert pill_proposed > pill_today
     assert shown_at / proposed == 1.0  # one to one: nothing is resampled
     assert proposed / 900 == 1.6  # 16:10
-    # The plan pill is taller than the waiting one, and still fits above the
-    # taskbar with its margin on a 900-tall desktop.
+    # The panel is taller than the waiting one, and still fits on a 900-tall
+    # desktop below its top margin, which is where it now sits.
     plan_height = theme.plan_height(plan_module.MAX_STEPS, queued=2)
-    assert plan_height + theme.margin_bottom < 900
+    assert plan_height + theme.margin_top < 900
+    assert plan_height < 900
 
 
 def _frame(path: Path, block: tuple[int, int, int, int] | None, colour: tuple[int, int, int]) -> bytes:

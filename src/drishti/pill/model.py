@@ -30,6 +30,68 @@ HOLD_TEXT = "Hold Ctrl+Alt+Space to talk"
 MUTED_TEXT = "Microphone muted"
 STOPPED_TEXT = "Stopped"
 
+# The panel's rows, in the user's words. The header says which state the pill is
+# in as one short word, so a person can read the panel without reading a
+# sentence; the voice row says what it is saying or what to say; the mode row
+# says what a run is allowed to do to the machine.
+STATE_WORDS: dict[str, str] = {
+    "hold": "Ready",
+    "listen": "Listening",
+    "confirm": "Heard you",
+    "say": "Your turn",
+    "plan": "Working",
+    "stopped": "Stopped",
+    "error": "Something went wrong",
+    "fetch": "Downloading",
+}
+
+# The modes are the run's own, not a label for one: the client takes
+# `--mode dry-run|background|drive` and the brain carries the same three plus
+# guide. The row shows the one this run is actually in.
+MODES = ("dry-run", "background", "drive")
+
+MODE_NAMES: dict[str, str] = {
+    "dry-run": "Dry run",
+    "background": "Background",
+    "drive": "Drive",
+    "guide": "Guide",
+}
+
+# One line under the mode row: what the active mode means for the person, in
+# the plainest sentence that is still true. These are the run's own rules - a
+# dry run changes nothing, background types inside the app in front without
+# taking the pointer, and drive moves the pointer itself.
+MODE_NOTES: dict[str, str] = {
+    "dry-run": "It shows the plan and changes nothing. Your screen stays as it is.",
+    "background": "Keys reach only the app in front. Your pointer stays yours.",
+    "drive": "It moves the pointer and presses keys itself. Keep off the mouse.",
+    "guide": "It points and draws. You do the clicking.",
+}
+
+# The hotkey, as the key badge shows it: the same three keys `HOLD_TEXT` names.
+KEY_CAPS = ("Ctrl", "Alt", "Space")
+
+VOICE_PROMPT = "Tell Drishti what to do"
+
+
+def step_time(step: "Step", now: float) -> str:
+    """The time on a step row: how long it took, or how long until it acts.
+
+    A step that has not run has no time and says nothing, because a countdown on
+    a step nobody has reached yet is a promise about the future. The running
+    step shows the time left when the feed knows it is about to act, and how
+    long it has been running when it does not: both are measured, neither is a
+    spinner.
+    """
+    if step.state == "done" and step.took is not None:
+        return f"{step.took:.1f} s"
+    if step.state == "running":
+        if step.due_at is not None:
+            return f"in {max(0, int(round(step.due_at - now)))} s"
+        if step.started is not None:
+            return f"{max(0.0, now - step.started):.1f} s"
+    return ""
+
 
 def clean_transcript(text: str, limit: int = 96) -> str:
     """One line, no runs of whitespace, cut with an ellipsis if it is too long."""
@@ -68,6 +130,9 @@ class PillModel:
     # The user's own words for the task, and when it began, for the header.
     title: str = ""
     task_started: float | None = None
+    # Which mode this run is in: the panel says so, and it is the run's own
+    # mode rather than a guess, because it decides whether anything is clicked.
+    mode: str = "dry-run"
     levels: list[float] = field(default_factory=list)
     bars: int = 28
     # A level below this is treated as silence, so a quiet room's hiss does not
@@ -199,6 +264,58 @@ class PillModel:
         self.muted = muted
         return self
 
+    # -- the panel's rows --------------------------------------------------
+
+    def state_word(self) -> str:
+        """The header's one word for the state the pill is in."""
+        return STATE_WORDS.get(self.phase, STATE_WORDS["hold"])
+
+    def set_mode(self, mode: str) -> PillModel:
+        """The run's mode, as the client and the brain know it."""
+        self.mode = mode if mode in MODE_NOTES else "dry-run"
+        return self
+
+    def mode_name(self) -> str:
+        """The active mode's name, as the segmented row draws it."""
+        return MODE_NAMES.get(self.mode, MODE_NAMES["dry-run"])
+
+    def mode_note(self) -> str:
+        """What the active mode means for the person, in one line."""
+        return MODE_NOTES.get(self.mode, MODE_NOTES["dry-run"])
+
+    def voice_line(self) -> str:
+        """The voice row's words: what it is saying, or what to say to it.
+
+        Empty while listening, because the waveform takes the row's width and the
+        header already says "Listening".
+        """
+        if self.phase == "listen":
+            return ""
+        if self.phase == "confirm":
+            return f"\u201c{self.transcript}\u201d" if self.transcript else VOICE_PROMPT
+        if self.phase in ("say", "fetch"):
+            return self.transcript or VOICE_PROMPT
+        if self.phase == "stopped":
+            return self.reason or STOPPED_TEXT
+        if self.phase == "error":
+            return self.reason or STATE_WORDS["error"]
+        return MUTED_TEXT if self.muted else VOICE_PROMPT
+
+    def voice_is_prompt(self) -> bool:
+        """Whether the voice row is the invitation rather than something it said."""
+        return self.voice_line() in (VOICE_PROMPT, MUTED_TEXT)
+
+    def has_task(self) -> bool:
+        """Whether the panel has a task to show: a plan, or a run that stopped."""
+        return self.phase == "plan" or bool(self.steps)
+
+    def task_line(self) -> str:
+        """The task's own name for the Now card."""
+        title = self.title or "Working"
+        if self.phase in ("plan",) and self.worst() == "failed":
+            return f"Stopped: {title}"
+        return title
+
     # -- the living mark ---------------------------------------------------
 
     def set_cursor(self, dx: float, dy: float) -> PillModel:
@@ -235,8 +352,13 @@ class PillModel:
         )
 
     def mark_animates(self) -> bool:
-        """Idle never animates, which is what keeps the widget quiet."""
-        return mark_from_phase(self.phase) != "idle"
+        """Whether the frame clock has anything to do on this state.
+
+        It asks the mark rather than re-deriving the answer from the phase name,
+        so the two cannot disagree: a state whose picture is still - idle, stopped
+        or error - stops the clock.
+        """
+        return self.mark().animates()
 
     # -- the waveform ------------------------------------------------------
 

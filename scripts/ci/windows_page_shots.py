@@ -212,10 +212,28 @@ class LivePill:
         from drishti.pill.win import open_pill
 
         self.feed = PillFeed()
+        # The panel says which mode the run is in, so it is told the mode the
+        # harness actually asked the brain for. A panel that says "Dry run" over a
+        # session that is typing into Notepad is the kind of claim these frames
+        # exist not to make.
+        self.feed.model.set_mode(base.SESSION_MODE)
         self.window = open_pill()
         self.notes: list[str] = []
         if self.window is None:
             self.notes.append("the pill window could not be opened on this machine")
+
+    def rest(self) -> None:
+        """Paint the panel with nothing running: the state a person sees most.
+
+        A fresh feed with no task and no step, painted by the product's own
+        renderer into the product's own window. The frame says so: no task ran
+        for it, and it does not claim one did.
+        """
+        from drishti.pill.feed import PillFeed
+
+        self.feed = PillFeed()
+        self.feed.model.set_mode(base.SESSION_MODE)
+        self.paint()
 
     def pill_width(self) -> int:
         """The pill's width, for anything that has to keep out of its way."""
@@ -1406,6 +1424,25 @@ def main(argv: list[str] | None = None) -> int:
         if not failed["errors"]:
             error_shot["why"] = "the run did not fail, so there is no error state to show"
         shots.append(error_shot)
+
+        # The panel at rest: the header, the row you speak through and the mode
+        # row, with no task on it. This is the state a person sees most, and it is
+        # the product's own model painted by the product's own renderer into the
+        # real window - but nothing ran for it, and the frame says exactly that.
+        live.rest()
+        time.sleep(0.4)
+        rest_shot = {
+            **capture(out, "shot-07-pill-panel.png", keep=("Drishti",)),
+            "ran": "nothing: this frame is the panel at rest, not a task",
+            "pill": (
+                "the resting panel, painted by the product's renderer in its own window: "
+                f"mode {base.SESSION_MODE!r}, no task, no steps"
+            ),
+            "real": "the window is real and the pixels are the desktop; no task ran for this frame",
+        }
+        if live.window is None:
+            rest_shot["why"] = "the pill window could not be opened, so the panel is not in the frame"
+        shots.append(rest_shot)
     finally:
         live.close()
 

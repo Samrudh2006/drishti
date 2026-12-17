@@ -5,8 +5,22 @@ is why the preview can be trusted as a picture of the real thing: it is the real
 drawing code, at the real geometry and colours, only supersampled for a clean
 edge.
 
-Everything is drawn from shapes: the microphone, the waveform, the stop control.
-There is no image asset to ship, and nothing here needs a display.
+The pill is a panel, not a strip. Its rows are fixed and in a fixed order, so the
+same thing is in the same place every time it appears:
+
+* the **header**: the mark, the product's name, the state in one word, and the
+  settings affordance;
+* the **voice row**: the microphone, the line you say or the line it says, and
+  the hotkey as a key badge;
+* the **mode row**: the three modes the client can run in, one segmented track
+  with the active one filled, and one line under it saying what that mode
+  actually does to the person's machine;
+* the **task**: "Now", the task in the user's words, the elapsed time, Stop, and
+  one row per step with its own time.
+
+Everything is drawn from shapes: the microphone, the waveform, the stop control,
+the key badge, the gear. There is no image asset to ship, and nothing here needs
+a display.
 """
 
 from __future__ import annotations
@@ -19,7 +33,7 @@ from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .mark import MarkState, eye, mark_tint, pulse_lift, pulse_progress, step_mark
-from .model import PillModel
+from .model import KEY_CAPS, MODES, PillModel, step_time
 from .theme import PillTheme
 
 _FONT_CANDIDATES = (
@@ -67,6 +81,60 @@ def fit_text(draw: ImageDraw.ImageDraw, text: str, use_font: FontLike, max_width
     return text[:low].rstrip() + ellipsis
 
 
+def text_width(text: str, size: int, bold: bool = False) -> float:
+    """How wide a line is at this point size, without needing a draw object.
+
+    The panel's shape depends on how long its longest line is - the row that
+    carries a transcript is two lines tall when one line will not hold it - and
+    the layout is decided before anything is drawn. Measuring through the same
+    font cache keeps the layout and the drawing from disagreeing.
+    """
+    try:
+        return float(font(size, bold).getlength(text))
+    except Exception:  # pragma: no cover - a font object that cannot measure
+        return len(text) * size * 0.55
+
+
+def wrap_text(text: str, size: int, max_width: float, max_lines: int = 2, bold: bool = False) -> list[str]:
+    """The words in as few lines as fit, cut with an ellipsis past `max_lines`."""
+    words = (text or "").split()
+    if not words:
+        return []
+    lines: list[str] = []
+    current = ""
+    for index, word in enumerate(words):
+        trial = f"{current} {word}".strip()
+        if not current or text_width(trial, size, bold) <= max_width:
+            current = trial
+            continue
+        lines.append(current)
+        current = word
+        if len(lines) == max_lines:
+            rest = " ".join(words[index:])
+            lines[-1] = fit_text_width(lines[-1] + " " + rest, size, max_width, bold)
+            return lines
+    if current:
+        lines.append(current)
+    return lines
+
+
+def fit_text_width(text: str, size: int, max_width: float, bold: bool = False) -> str:
+    """Cut one line with an ellipsis, measured without a draw object."""
+    if max_width <= 0 or not text:
+        return ""
+    if text_width(text, size, bold) <= max_width:
+        return text
+    ellipsis = "\u2026"
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if text_width(text[:mid] + ellipsis, size, bold) <= max_width:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low].rstrip() + ellipsis
+
+
 def _rounded(size: tuple[int, int], radius: int) -> Image.Image:
     mask = Image.new("L", size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=radius, fill=255)
@@ -79,7 +147,7 @@ def _draw_mic(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
     w = x1 - x0
     h = y1 - y0
     colour = theme.icon_muted if muted else theme.icon_body
-    width = max(1, int(round(2 * theme.scale)))
+    width = max(1, int(round(1.5 * theme.scale)))
     # capsule
     capsule_w = w * 0.42
     capsule = (x0 + (w - capsule_w) / 2, y0 + h * 0.04, x0 + (w + capsule_w) / 2, y0 + h * 0.58)
@@ -185,13 +253,15 @@ def _soft_disc(draw: ImageDraw.ImageDraw, cx: float, cy: float, radius: float, f
     image.alpha_composite(tile, dest=(left, top))
 
 
-def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float) -> None:
+def _draw_wave(
+    draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float, bars: int | None = None
+) -> None:
     bar_w = theme.wave_width * theme.scale
     gap = theme.wave_gap * theme.scale
     min_h = theme.wave_min * theme.scale
     max_h = theme.wave_max * theme.scale
     colour = theme.wave_idle_colour if model.is_still() else theme.wave_colour
-    levels = model.levels[-model.bars :]
+    levels = model.levels[-model.bars :][-(bars or model.bars) :]
     for i, value in enumerate(levels):
         height = max(min_h, max_h * max(0.0, min(1.0, value)))
         x = left + i * (bar_w + gap)
@@ -206,31 +276,13 @@ def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, le
         )
 
 
-def _draw_queue(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, y: float) -> None:
-    """What is waiting behind this plan, in one dim line.
-
-    Several instructions given in one breath all run, one after another. Without
-    this line the pill shows the first and the rest look dropped.
-    """
-    if not model.queue:
-        return
-    scale = theme.scale
-    count = len(model.queue)
-    head = f"then {count} more" if count > 1 else "then 1 more"
-    first = " ".join(model.queue[0].split())
-    if len(first) > 30:
-        first = first[:29].rstrip() + "\u2026"
-    text = f"{head} \u00b7 next: {first}"
-    font_used = font(int(theme.font_small * scale))
-    fitted = fit_text(draw, text, font_used, max(40.0, theme.px_width - left - theme.px_padding))
-    draw.text((left, y), fitted, font=font_used, fill=theme.text_dim, anchor="lm")
-
-
 def _draw_camera(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float) -> None:
     """A small camera mark: a body with a lens, drawn from shapes."""
     size = theme.camera_size * theme.scale
     body = (cx - size / 2, cy - size * 0.32, cx + size / 2, cy + size * 0.32)
-    draw.rounded_rectangle(body, radius=size * 0.18, outline=theme.camera_colour, width=max(1, int(2 * theme.scale)))
+    draw.rounded_rectangle(
+        body, radius=theme.inner_radius * theme.scale, outline=theme.camera_colour, width=max(1, int(2 * theme.scale))
+    )
     # the lens
     radius = size * 0.20
     draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=theme.camera_colour)
@@ -238,7 +290,31 @@ def _draw_camera(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: flo
     draw.rectangle((cx - size * 0.12, body[1] - size * 0.16, cx + size * 0.12, body[1]), fill=theme.camera_colour)
 
 
-def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float) -> None:
+def _draw_gear(draw: ImageDraw.ImageDraw, theme: PillTheme, box: tuple[float, float, float, float]) -> None:
+    """The settings affordance: a cog, drawn as one outlined polygon and a hole.
+
+    At 16 px a gear has to be a shape, not a ring with spokes: eight thin spokes
+    read as a sun at this size. The outline is a polygon that alternates between
+    the tooth radius and the root radius, so the teeth are part of the silhouette
+    and the hole in the middle is what says "this turns".
+    """
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    outer = min(x1 - x0, y1 - y0) / 2
+    root = outer * 0.72
+    points: list[tuple[float, float]] = []
+    teeth = 8
+    for index in range(teeth):
+        angle = 2 * math.pi * index / teeth
+        half = 2 * math.pi / teeth / 4
+        for radius, offset in ((outer, -half), (outer, half), (root, 2 * half)):
+            points.append((cx + math.cos(angle + offset) * radius, cy + math.sin(angle + offset) * radius))
+    draw.polygon(points, outline=theme.gear, width=max(1, int(round(1.3 * theme.scale))))
+    hole = outer * 0.28
+    draw.ellipse((cx - hole, cy - hole, cx + hole, cy + hole), outline=theme.gear, width=max(1, int(round(1.3 * theme.scale))))
+
+
+def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float, height: float | None = None) -> None:
     size = theme.stop_size * theme.scale
     box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
     draw.rounded_rectangle(box, radius=size * 0.28, outline=theme.stop_colour, width=max(1, int(2 * theme.scale)))
@@ -251,10 +327,6 @@ def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float
 def _clock(seconds: float) -> str:
     seconds = max(0, int(seconds))
     return f"{seconds // 60}:{seconds % 60:02d}"
-
-
-def _took(seconds: float) -> str:
-    return f"{seconds:.1f} s"
 
 
 def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
@@ -283,101 +355,423 @@ def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float
     _draw_mark(draw, box, theme, MarkState(phase))
 
 
-def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_edge: float, now: float) -> None:
-    """The task as a panel: its name and clock, a Stop pill, then one row per step.
+# --- where every row sits ----------------------------------------------------
+# One function decides the panel's shape. The drawing code reads it and the tests
+# read it, so "the rows do not overlap", "the panel is as tall as it says" and
+# "the words fit" are questions about data rather than about a screenshot. Every
+# number is in device-independent pixels; the caller multiplies by the scale.
 
-    Header: the user's own name for the task on the left, the elapsed time, and a
-    red Stop pill. Rows: a marker, the step in words, and a fixed-width column of
-    time (how long a finished step took, a countdown on the current one, nothing on
-    a pending one). The header follows the worst outcome in the list, so a failed
-    step never sits under a header that says it is running.
+
+def voice_line_width(theme: PillTheme) -> float:
+    """How much of the voice row the words get, in device-independent pixels.
+
+    The microphone and its ring take the left, the key badge the right, and the
+    words get what is between them. When the badge is not on the row - because
+    the row is carrying something the run said rather than the invitation - the
+    words get the whole width.
     """
+    mic = 10 + 13 * 2 + 10
+    return theme.width - theme.padding_x * 2 - mic - 10
+
+
+def voice_lines(model: PillModel, theme: PillTheme) -> list[str]:
+    """The voice row's words, already wrapped to the row's width."""
+    line = model.voice_line()
+    if not line or model.phase == "listen":
+        return []
+    return wrap_text(line, theme.type_scale["prompt"], voice_line_width(theme))
+
+
+def voice_row_height(model: PillModel, theme: PillTheme) -> int:
+    """The voice row's height: one line, or two when a transcript needs two."""
+    return theme.voice_h + (16 if len(voice_lines(model, theme)) > 1 else 0)
+
+
+def panel_geometry(model: PillModel, theme: PillTheme) -> dict[str, object]:
+    """The panel's rows for this state: their y positions and the panel's height."""
+    pad = theme.padding_x
+    y = theme.padding_y
+    header_y = y
+    y += theme.header_h + theme.row_gap
+    voice_y = y
+    y += voice_row_height(model, theme) + theme.row_gap
+    mode_y = y
+    y += theme.mode_h + theme.note_gap
+    note_y = y
+    y += theme.note_h
+    geometry: dict[str, object] = {
+        "width": theme.width,
+        "voice_h": voice_row_height(model, theme),
+        "header_y": header_y,
+        "voice_y": voice_y,
+        "mode_y": mode_y,
+        "note_y": note_y,
+        "divider_y": None,
+        "now_y": None,
+        "card": None,
+        "step_rows": [],
+        "queue_y": None,
+        "more_y": None,
+        "height": 0.0,
+    }
+    if not model.has_task():
+        geometry["height"] = float(y + theme.padding_y)
+        return geometry
+
+    y += theme.section_gap
+    geometry["divider_y"] = float(y)
+    y += 1 + theme.section_gap
+    geometry["now_y"] = float(y)
+    y += theme.now_label_h + 4
+    card_y = y
+    card_x0, card_x1 = pad, theme.width - pad
+
+    shown = model.steps[: theme.max_steps]
+    rows: list[dict[str, float]] = []
+    row_y = card_y + theme.now_card_pad + theme.now_head_h
+    for step in shown:
+        height = theme.step_h
+        reason_y = None
+        if step.state == "failed" and step.reason:
+            # A failed row carries its reason on a line of its own, under the row:
+            # the sentence is what a person needs when something stopped, and it
+            # does not fit in the row's own width.
+            reason_y = row_y + theme.step_h - 4
+            height += 14
+        rows.append({"y": row_y, "h": height, "reason_y": reason_y if reason_y is not None else -1.0})
+        row_y += height
+    geometry["step_rows"] = rows
+    if len(model.steps) > len(shown):
+        geometry["more_y"] = row_y + theme.step_h / 2
+        row_y += theme.step_h
+    if model.queue:
+        geometry["queue_y"] = row_y + theme.queue_h / 2
+        row_y += theme.queue_h
+    card_h = row_y + theme.now_card_pad - card_y
+    geometry["card"] = (card_x0, card_y, card_x1, card_y + card_h)
+    geometry["height"] = float(card_y + card_h + theme.padding_y)
+    return geometry
+
+
+# --- the rows ----------------------------------------------------------------
+
+
+def _row_box(theme: PillTheme, y: float, height: float) -> tuple[float, float, float, float]:
+    """A full-width row of the panel, in pixels at the theme's scale."""
+    pad = theme.padding_x * theme.scale
+    return (pad, y, theme.width * theme.scale - pad, y + height)
+
+
+def _draw_header(
+    draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float
+) -> None:
+    """The mark, the name, the state in one word, and the settings affordance."""
     scale = theme.scale
-    small = font(int(theme.font_small * scale))
-    big = font(int(theme.font_size * scale))
-    worst = model.worst()
+    top = float(geo["header_y"]) * scale
+    height = theme.header_h * scale
+    cy = top + height / 2
+    pad = theme.padding_x * scale
 
-    # The Stop pill, far right.
-    pill_w, pill_h = 68 * scale, 26 * scale
-    px1 = right_edge
-    px0 = px1 - pill_w
-    py0 = 12 * scale
-    draw.rounded_rectangle((px0, py0, px1, py0 + pill_h), radius=pill_h / 2, fill=theme.stop_hover)
-    sq = 9 * scale
-    sx, sy = px0 + 12 * scale, py0 + pill_h / 2
-    draw.rounded_rectangle((sx, sy - sq / 2, sx + sq, sy + sq / 2), radius=1.5 * scale, fill=theme.text)
-    draw.text((sx + sq + 7 * scale, sy), "Stop", font=small, fill=theme.text, anchor="lm")
+    mark_size = theme.px_mark() * 0.87  # 26 px at 100%: the mark has to be big enough that its sweep reads
+    _draw_mark(
+        draw,
+        (pad, cy - mark_size / 2, pad + mark_size, cy + mark_size / 2),
+        theme,
+        model.mark(now),
+    )
+    name_font = font(theme.size("name"), bold=True)
+    name_x = pad + mark_size + 8 * scale
+    draw.text((name_x, cy), "Drishti", font=name_font, fill=theme.text, anchor="lm")
 
-    # The elapsed time, just left of the Stop pill.
-    started = model.task_started
-    elapsed = _clock(now - started) if started is not None else "0:00"
-    clock_w = draw.textlength(elapsed, font=small)
-    clock_x = px0 - 12 * scale - clock_w
-    draw.text((clock_x, py0 + pill_h / 2), elapsed, font=small, fill=theme.text_dim, anchor="lm")
+    # Right to left: the gear, the state word, and the dot that carries the
+    # state's colour. The state is words first, because a colour alone is not a
+    # state anybody can read. The camera, when the lens is open, takes the place
+    # between the word and the gear and pushes the word left rather than landing
+    # on top of it.
+    gear_size = 16 * scale
+    gear_x0 = theme.width * scale - pad - gear_size
+    _draw_gear(draw, theme, (gear_x0, cy - gear_size / 2, gear_x0 + gear_size, cy + gear_size / 2))
+    right_edge = gear_x0 - 10 * scale
+    if model.camera:
+        camera_size = theme.camera_size * scale
+        _draw_camera(draw, theme, right_edge - camera_size / 2, cy)
+        right_edge -= camera_size + 8 * scale
+    state_font = font(theme.size("state"))
+    word = model.state_word()
+    word_width = draw.textlength(word, font=state_font)
+    word_x = right_edge - word_width
+    dot_x = word_x - 9 * scale
+    dot_colour = {
+        "listen": theme.state_live,
+        "plan": theme.state_live,
+        "fetch": theme.state_live,
+        "error": theme.state_error,
+        "stopped": theme.state_stopped,
+    }.get(model.phase, theme.state_quiet)
+    radius = 3 * scale
+    draw.ellipse((dot_x - radius, cy - radius, dot_x + radius, cy + radius), fill=dot_colour)
+    draw.text((word_x, cy), word, font=state_font, fill=theme.text_dim if model.phase == "stopped" else theme.text, anchor="lm")
 
-    # The task's name, or what went wrong with it.
-    title = model.title or "Working"
-    if worst == "failed":
-        title = f"Stopped: {title}"
-    # A failed run's words are cream, not kumkum: kumkum on the pill body is
-    # 3.32:1, under the 4.5:1 WCAG AA floor for text at this size, so the words
-    # were the one thing on the panel a person with ordinary eyesight could lose.
-    # Kumkum keeps its meaning on the row marker, where it is a mark and not a word.
-    colour = theme.text
+
+
+def _key_caps(draw: ImageDraw.ImageDraw, theme: PillTheme, right: float, cy: float) -> float:
+    """The hotkey as one badge per key. Returns the badge's left edge."""
+    cap_font = font(theme.size("chip"))
+    height = 18 * theme.scale
+    gap = 4 * theme.scale
+    pad_x = 5 * theme.scale
+    widths = [draw.textlength(cap, font=cap_font) + pad_x * 2 for cap in KEY_CAPS]
+    x = right - sum(widths) - gap * (len(KEY_CAPS) - 1)
+    left = x
+    for cap, width in zip(KEY_CAPS, widths):
+        draw.rounded_rectangle(
+            (x, cy - height / 2, x + width, cy + height / 2),
+            radius=theme.inner_radius * theme.scale,
+            outline=theme.chip_border,
+            width=max(1, int(round(theme.scale))),
+        )
+        draw.text((x + width / 2, cy), cap, font=cap_font, fill=theme.chip_text, anchor="mm")
+        x += width + gap
+    return left
+
+
+def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object]) -> None:
+    """The microphone, the line, and the hotkey: the row you speak through."""
+    scale = theme.scale
+    row = _row_box(theme, float(geo["voice_y"]) * scale, float(geo["voice_h"]) * scale)
+    draw.rounded_rectangle(
+        row,
+        radius=theme.inner_radius * scale,
+        fill=theme.row_fill,
+        outline=theme.row_border,
+        width=max(1, int(round(theme.scale))),
+    )
+    cy = (row[1] + row[3]) / 2
+    pad = theme.padding_x * scale
+
+    # The microphone sits in a ring: it is the thing the user presses to be
+    # heard, and the ring is the live colour while the pill is listening.
+    mic_ring = 13 * scale
+    mic_cx = pad + 10 * scale + mic_ring
+    draw.ellipse(
+        (mic_cx - mic_ring, cy - mic_ring, mic_cx + mic_ring, cy + mic_ring),
+        outline=theme.mic_ring if model.phase in ("listen", "confirm") else theme.chip_border,
+        width=max(1, int(round(1.4 * scale))),
+    )
+    glyph = 13 * scale
+    _draw_mic(draw, (mic_cx - glyph / 2, cy - glyph / 2, mic_cx + glyph / 2, cy + glyph / 2), theme, model.muted)
+
+    # The key badge is the invitation, so it is on the row while the row is the
+    # invitation. Once the row is carrying words that came back from the run - a
+    # transcript, a question, a reason - every pixel of it belongs to those words.
+    show_badge = model.voice_is_prompt() or model.phase == "listen"
+    if show_badge:
+        badge_left = _key_caps(draw, theme, row[2] - 10 * scale, cy)
+        text_right = badge_left - 10 * scale
+    else:
+        text_right = row[2] - 10 * scale
+    text_x = mic_cx + mic_ring + 10 * scale
+
+    if model.phase == "listen" and not model.muted:
+        _draw_wave(draw, model, theme, text_x, cy, bars=theme.voice_bars)
+        return
+    use_font = font(theme.size("prompt"))
+    lines = voice_lines(model, theme)
+    if show_badge:
+        lines = [fit_text(draw, model.voice_line(), use_font, text_right - text_x)] if lines else []
+    colour = theme.text if not model.voice_is_prompt() else theme.idle_text
+    if model.phase == "hold" and model.muted:
+        colour = theme.icon_muted
+    if len(lines) == 1:
+        draw.text((text_x, cy), lines[0], font=use_font, fill=colour, anchor="lm")
+    elif lines:
+        # Two lines of a transcript sit as one block around the row's middle, so
+        # the mic, the ring and the words stay on one axis.
+        line_gap = 16 * scale
+        first = cy - line_gap / 2
+        for index, line in enumerate(lines[:2]):
+            draw.text((text_x, first + index * line_gap), line, font=use_font, fill=colour, anchor="lm")
+
+
+def _draw_modes(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object]) -> None:
+    """Three modes, one track, the active one filled."""
+    scale = theme.scale
+    row = _row_box(theme, float(geo["mode_y"]) * scale, theme.mode_h * scale)
+    radius = theme.inner_radius * scale
+    draw.rounded_rectangle(row, radius=radius, fill=theme.track_fill, outline=theme.track_border, width=max(1, int(round(theme.scale))))
+    inner = 3 * scale
+    span = (row[2] - row[0] - inner * 2) / len(MODES)
+    use_font = font(theme.size("mode"))
+    bold_font = font(theme.size("mode"), bold=True)
+    for index, mode in enumerate(MODES):
+        x0 = row[0] + inner + index * span
+        x1 = x0 + span
+        active = mode == model.mode
+        if active:
+            draw.rounded_rectangle(
+                (x0, row[1] + inner, x1, row[3] - inner),
+                radius=max(0, radius - inner),
+                fill=theme.active_fill,
+            )
+        draw.text(
+            ((x0 + x1) / 2, (row[1] + row[3]) / 2),
+            model.mode_name() if active else {"dry-run": "Dry run", "background": "Background", "drive": "Drive"}[mode],
+            font=bold_font if active else use_font,
+            fill=theme.active_text if active else theme.idle_text,
+            anchor="mm",
+        )
+
+
+def _draw_note(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object]) -> None:
+    """What the active mode means for the person, in one line."""
+    scale = theme.scale
+    use_font = font(theme.size("note"))
+    y = (float(geo["note_y"]) + theme.note_h / 2) * scale
+    text = fit_text(draw, model.mode_note(), use_font, (theme.width - theme.padding_x * 2) * scale)
+    draw.text((theme.padding_x * scale, y), text, font=use_font, fill=theme.text_dim, anchor="lm")
+
+
+def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float) -> None:
+    """The task: its name, the elapsed time, Stop, and one row per step."""
+    scale = theme.scale
+    card = geo["card"]
+    assert isinstance(card, tuple)
+    x0, y0, x1, y1 = (value * scale for value in card)
+    draw.rounded_rectangle(
+        (x0, y0, x1, y1),
+        radius=theme.inner_radius * scale,
+        fill=theme.row_fill,
+        outline=theme.row_border,
+        width=max(1, int(round(theme.scale))),
+    )
+    pad = theme.padding_x * scale
+    label_font = font(theme.size("label"))
     draw.text(
-        (left, py0 + pill_h / 2),
-        fit_text(draw, title, big, clock_x - left - 12 * scale),
-        font=big,
-        fill=colour,
+        (theme.padding_x * scale, (float(geo["now_y"]) + theme.now_label_h / 2) * scale),
+        "Now",
+        font=label_font,
+        fill=theme.text_dim,
         anchor="lm",
     )
 
-    # The section label.
-    label = {"failed": "Stopped", "done": "Done"}.get(worst, "Now")
-    draw.text((left, 56 * scale), label, font=small, fill=theme.text_dim, anchor="lm")
+    head_cy = y0 + (theme.now_card_pad + theme.now_head_h / 2) * scale
+    small = font(theme.size("clock"))
+    title_font = font(theme.size("title"), bold=True)
 
-    time_w = 60 * scale
-    text_left = left + theme.px_row_mark() + 8 * scale
-    text_right = right_edge - time_w - 8 * scale
-    y = 76 * scale + 12 * scale
+    # Stop, at the card's right end. It is drawn in every running task, because a
+    # run nobody can stop from the surface that shows it is a run that hides its
+    # own way out.
+    stop_w, stop_h = 60 * scale, 22 * scale
+    stop_x1 = x1 - pad
+    stop_x0 = stop_x1 - stop_w
+    if model.phase == "plan":
+        draw.rounded_rectangle(
+            (stop_x0, head_cy - stop_h / 2, stop_x1, head_cy + stop_h / 2),
+            radius=theme.inner_radius * scale,
+            fill=theme.stop_hover,
+        )
+        square = 7 * scale
+        sx = stop_x0 + 11 * scale
+        draw.rectangle((sx, head_cy - square / 2, sx + square, head_cy + square / 2), fill=theme.text)
+        draw.text((sx + square + 6 * scale, head_cy), "Stop", font=small, fill=theme.text, anchor="lm")
+
+    # The elapsed time, just left of Stop.
+    started = model.task_started
+    elapsed = _clock(now - started) if started is not None else "0:00"
+    clock_right = (stop_x0 - 10 * scale) if model.phase == "plan" else stop_x1
+    draw.text((clock_right, head_cy), elapsed, font=small, fill=theme.text_dim, anchor="rm")
+
+    # The task's name, or what went wrong with it.
+    title = model.task_line()
+    draw.text(
+        (x0 + pad, head_cy),
+        fit_text(draw, title, title_font, clock_right - (x0 + pad) - 8 * scale - draw.textlength(elapsed, font=small)),
+        font=title_font,
+        fill=theme.text,
+        anchor="lm",
+    )
+
+    rows = geo["step_rows"]
+    assert isinstance(rows, list)
+    step_font = font(theme.size("step"))
+    time_font = font(theme.size("time"))
+    marker_x = x0 + pad + theme.px_row_mark() / 2
+    text_x = marker_x + theme.px_row_mark() / 2 + 8 * scale
+    time_right = x1 - pad
+
+    # The line that joins the marks: the steps are one sequence, and a column of
+    # separate circles reads as a list of unrelated things.
+    if len(rows) > 1:
+        draw.line(
+            (marker_x, rows[0]["y"] * scale + theme.step_h * scale / 2, marker_x, rows[-1]["y"] * scale + theme.step_h * scale / 2),
+            fill=theme.connector,
+            width=max(1, int(round(theme.scale))),
+        )
+
     shown = model.steps[: theme.max_steps]
-    for step in shown:
+    for step, row in zip(shown, rows):
+        cy = row["y"] * scale + theme.step_h * scale / 2
         dim = step.state == "pending"
-        # Same rule as the header: a failed step's words stay cream and the
-        # kumkum moves to its marker, so the state is still unmistakable at 12 px
-        # and the sentence the client sent is still readable.
-        row_colour = theme.text_dim if dim else theme.text
-        _draw_row_marker(draw, step.state, left + theme.px_row_mark() / 2, y, scale, theme)
-        draw.text((text_left, y), fit_text(draw, step.text, small, text_right - text_left), font=small, fill=row_colour, anchor="lm")
-        # The timing column: how long a finished step took, a countdown on the one
-        # about to act, and nothing on a step that never ran. A failed step has no
-        # duration worth printing, and 0.0 s reads as a measurement of nothing.
-        if step.state == "done" and step.took is not None:
-            draw.text((right_edge, y), _took(step.took), font=small, fill=theme.text_dim, anchor="rm")
-        elif step.state == "running" and step.due_at is not None:
-            draw.text((right_edge, y), f"in {max(0, int(round(step.due_at - now)))} s", font=small, fill=theme.text_dim, anchor="rm")
-        if step.state == "failed" and step.reason:
-            # The reason is the one thing a person needs when something stopped, so
-            # it gets its own line under the row rather than being cut off in the
-            # middle of a word in the row's own width.
-            y += 14 * scale
+        _draw_row_marker(draw, step.state, marker_x, cy, scale, theme)
+        draw.text(
+            (text_x, cy),
+            fit_text(draw, step.text, step_font, time_right - text_x - 52 * scale),
+            font=step_font,
+            fill=theme.text_dim if dim else theme.text,
+            anchor="lm",
+        )
+        # The time column: how long a finished step took, the time left on the one
+        # about to act, and nothing on a step that has not run.
+        when = step_time(step, now)
+        if when:
             draw.text(
-                (text_left, y),
-                fit_text(draw, step.reason, small, right_edge - text_left),
-                font=small,
+                (time_right, cy),
+                when,
+                font=time_font,
+                fill=theme.wave_colour if step.state == "running" else theme.text_dim,
+                anchor="rm",
+            )
+        if step.state == "failed" and step.reason and row["reason_y"] >= 0:
+            draw.text(
+                (text_x, row["reason_y"] * scale),
+                fit_text(draw, step.reason, font(theme.size("note")), time_right - text_x),
+                font=font(theme.size("note")),
                 fill=theme.text_dim,
                 anchor="lm",
             )
-        y += 24 * scale
-    if len(model.steps) > len(shown):
-        draw.text((left, y), f"+{len(model.steps) - len(shown)} more", font=small, fill=theme.text_dim, anchor="lm")
+
+    if geo["more_y"] is not None:
+        draw.text(
+            (text_x, float(geo["more_y"]) * scale),
+            f"+{len(model.steps) - len(shown)} more",
+            font=font(theme.size("note")),
+            fill=theme.text_dim,
+            anchor="lm",
+        )
+    if geo["queue_y"] is not None and model.queue:
+        count = len(model.queue)
+        first = " ".join(model.queue[0].split())
+        if len(first) > 28:
+            first = first[:27].rstrip() + "\u2026"
+        line = f"{'then ' + str(count) + ' more' if count > 1 else 'then 1 more'} \u00b7 next: {first}"
+        draw.text(
+            (text_x, float(geo["queue_y"]) * scale),
+            fit_text(draw, line, font(theme.size("note")), time_right - text_x),
+            font=font(theme.size("note")),
+            fill=theme.text_dim,
+            anchor="lm",
+        )
 
 
 def render(model: PillModel, theme: PillTheme | None = None, at: float | None = None) -> Image.Image:
     """The pill for this state, as an RGBA image at the theme's scale."""
+    import time as _time
+
     theme = theme or PillTheme()
+    now = _time.monotonic() if at is None else at
+    geo = panel_geometry(model, theme)
     width = theme.px_width
-    height = int(round(theme.height_for(model) * theme.scale))
+    height = int(round(float(geo["height"]) * theme.scale))
     scale = theme.scale
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
@@ -410,82 +804,20 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
         outline=theme.border,
         width=max(1, int(scale)),
     )
-    mid_y = height / 2
-    pad = theme.px_padding
-    cursor = float(pad)
 
-    mark_size = theme.px_mark()
-    # In the plan the pill is taller, so the mark sits on the heading line and
-    # the steps run beside it instead of underneath it.
-    mark_cy = 22 * scale if model.phase == "plan" else mid_y
-    _draw_mark(
-        draw, (cursor, mark_cy - mark_size / 2, cursor + mark_size, mark_cy + mark_size / 2), theme, model.mark(at)
-    )
-    cursor += mark_size + 10 * scale
-
-    if model.shows_mic():
-        icon = theme.icon_size * scale
-        _draw_mic(draw, (cursor, mid_y - icon / 2, cursor + icon, mid_y + icon / 2), theme, model.muted)
-        cursor += icon + 12 * scale
-
-    stop_space = theme.stop_size * scale + 26 * scale if model.shows_stop() and model.phase != "plan" else 0
-    right_limit = width - pad - stop_space
-
-    if model.phase == "plan":
-        import time as _time
-
-        _draw_panel(draw, model, theme, cursor, width - pad, at if at is not None else _time.monotonic())
-        if model.queue:
-            rows = max(1, min(len(model.steps), theme.max_steps))
-            _draw_queue(draw, model, theme, cursor, 76 * scale + rows * 24 * scale + 14 * scale)
-    elif model.shows_wave() and not model.muted:
-        _draw_wave(draw, model, theme, cursor, mid_y)
-        cursor += theme.wave_span() * scale + 12 * scale
-        text = fit_text(draw, "Listening\u2026", font(int(theme.font_small * scale)), right_limit - cursor)
-        if text:
-            draw.text((cursor, mid_y), text, font=font(int(theme.font_small * scale)), fill=theme.text_dim, anchor="lm")
-    else:
-        headline = model.headline()
-        detail = model.detail()
-        use_font = font(int(theme.font_size * scale))
-        if detail:
-            # Two lines: the headline above the middle, the detail below it.
-            headline_y = mid_y - 10 * scale
-            detail_y = mid_y + 12 * scale
-            colour = theme.text if model.phase not in ("stopped", "error") else theme.text
-            draw.text(
-                (cursor, headline_y),
-                fit_text(draw, headline, use_font, right_limit - cursor),
-                font=use_font,
-                fill=colour,
-                anchor="lm",
-            )
-            draw.text(
-                (cursor, detail_y),
-                fit_text(draw, detail, font(int(theme.font_small * scale)), right_limit - cursor),
-                font=font(int(theme.font_small * scale)),
-                fill=theme.text_dim if model.phase != "error" else theme.stop_hover,
-                anchor="lm",
-            )
-        else:
-            colour = theme.text
-            if model.phase == "hold" and model.muted:
-                colour = theme.icon_muted
-            draw.text(
-                (cursor, mid_y),
-                fit_text(draw, headline, use_font, right_limit - cursor),
-                font=use_font,
-                fill=colour,
-                anchor="lm",
-            )
-
-    if model.camera:
-        # The indicator sits at the far right in every state the camera can be on
-        # in, because a lens that is open has to be visible wherever the pill is.
-        camera_y = 22 * scale if model.phase == "plan" else mid_y
-        _draw_camera(draw, theme, width - pad - (theme.camera_size * scale) / 2, camera_y)
-    if model.shows_stop() and model.phase != "plan":
-        _draw_stop(draw, theme, width - pad - (theme.stop_size * scale) / 2, theme.px_height / 2)
+    _draw_header(draw, model, theme, geo, now)
+    _draw_voice(draw, model, theme, geo)
+    _draw_modes(draw, model, theme, geo)
+    _draw_note(draw, model, theme, geo)
+    if geo["divider_y"] is not None:
+        divider_y = float(geo["divider_y"]) * scale
+        draw.line(
+            (theme.padding_x * scale, divider_y, width - theme.padding_x * scale, divider_y),
+            fill=theme.divider,
+            width=max(1, int(round(scale))),
+        )
+    if model.has_task():
+        _draw_now(draw, model, theme, geo, now)
     image.alpha_composite(content)
     return image
 

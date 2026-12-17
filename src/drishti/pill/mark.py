@@ -40,8 +40,15 @@ class MarkState:
     now: float = 0.0
 
     def animates(self) -> bool:
-        """Whether anything about this mark changes over time."""
-        return self.phase != "idle" or bool(self.pulses)
+        """Whether anything about this mark changes over time.
+
+        Idle, stopped and error are still pictures: nothing in the mark's drawing
+        on those is a function of the clock, so the widget's frame clock has no
+        reason to run on them. An error panel repainting the same frame thirty
+        times a second is exactly the permanent cost this widget cannot have on
+        the laptop that is also running the screen agent.
+        """
+        return self.phase not in ("idle", "error") or bool(self.pulses)
 
 
 def pulse_progress(state: MarkState, theme: PillTheme) -> float | None:

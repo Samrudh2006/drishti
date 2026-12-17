@@ -33,6 +33,11 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# The mode this harness asks the brain for. The pill's mode row shows the run's
+# real mode, so this is the one place the frame's copy of it comes from: the
+# page shots read it from here rather than repeating the word.
+SESSION_MODE = "background"
 sys.path.insert(0, str(ROOT / "src"))
 
 # Two utterances, one line each, said in order. One sentence ("open Notepad and
@@ -465,7 +470,7 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     # Background, not dry-run: this run is meant to act on the desktop. The
     # actor is what carries the commands out; without it the harness only acks.
     actor = desktop_actor(sys.platform)
-    harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=str(spec["target"]))
+    harness = Harness(url, mode=SESSION_MODE, platform="windows", actor=actor, target_app=str(spec["target"]))
     await harness.open()
     seen["session"] = harness.result.session
 

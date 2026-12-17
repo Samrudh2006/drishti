@@ -1,0 +1,438 @@
+"""The panel's rows: the header, the voice row, the mode row, and the step list.
+
+These are tests of the panel as a person reads it: which words are in which row,
+that the rows do not overlap, that the active mode is the one that is filled, that
+a step says what it took and a step that has not run says nothing, that the panel
+is the same drawing at 125% as at 100%, and that nothing moves when nothing is
+happening.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+
+import pytest
+from PIL import Image
+
+from drishti.pill import draw, palette
+from drishti.pill.draw import panel_geometry, render, text_width, voice_lines
+from drishti.pill.feed import PillFeed
+from drishti.pill.model import (
+    HOLD_TEXT,
+    KEY_CAPS,
+    MODE_NOTES,
+    MODES,
+    STATE_WORDS,
+    VOICE_PROMPT,
+    PillModel,
+    step_time,
+)
+from drishti.pill.theme import PillTheme
+
+THEME = PillTheme()
+
+
+def _states() -> list[PillModel]:
+    """The seven states the pill has, each one built the way the product builds it."""
+    plan = PillModel().heard("search the timetable").plan(["open Chrome", "type the search", "press Enter"])
+    plan.title = "search the timetable"
+    plan.steps[0].state, plan.steps[0].took = "done", 0.9
+    plan.steps[1].state, plan.steps[1].due_at = "running", 103.0
+    return [
+        PillModel(),
+        PillModel().listening(),
+        PillModel().heard("open chrome"),
+        PillModel().say("I can't see a Chrome window."),
+        plan,
+        PillModel().stopped("you stopped it"),
+        PillModel().failed("the browser would not start"),
+    ]
+
+
+# --- the header ---------------------------------------------------------------
+
+
+def test_every_state_has_its_own_word_in_the_header() -> None:
+    """The header says which state the pill is in, as one word a person can read."""
+    words = [model.state_word() for model in _states()]
+    assert len(set(words)) == len(words), words
+    for model in _states():
+        assert model.state_word() in STATE_WORDS.values()
+        assert len(model.state_word()) <= 24, model.state_word()
+
+
+def test_the_copy_is_written_for_this_product_and_this_person() -> None:
+    """The screenshot's words are its own. Ours name this product, and they are plain."""
+    ours = set(STATE_WORDS.values()) | set(MODE_NOTES.values()) | {VOICE_PROMPT}
+    for phrase in ("Waiting for you", "Works inside the target app", "Ask "):
+        assert all(phrase not in text for text in ours), phrase
+    assert not any(text.endswith("to do something") for text in ours)
+    assert VOICE_PROMPT == "Tell Drishti what to do"
+    assert "Drishti" in VOICE_PROMPT
+
+
+def test_the_header_has_the_mark_the_state_and_a_settings_affordance() -> None:
+    geo = panel_geometry(PillModel(), THEME)
+    image = render(PillModel(), THEME, at=0.0).convert("RGBA")
+    header_y = float(geo["header_y"])
+    # The mark is at the left of the header row.
+    mark_region = image.crop((THEME.padding_x, int(header_y), THEME.padding_x + 30, int(header_y + THEME.header_h)))
+    assert any(pixel[3] for pixel in mark_region.getdata()), "no mark in the header"
+    # The gear is at the right of the header row, and it is drawn.
+    gear = image.crop((THEME.width - THEME.padding_x - 16, int(header_y), THEME.width - THEME.padding_x, int(header_y + THEME.header_h)))
+    ink = [pixel for pixel in gear.getdata() if pixel[3] > 40]
+    assert len(ink) > 20, f"the settings affordance is not drawn: {len(ink)} pixels"
+
+
+def test_the_mark_in_the_header_still_animates_while_it_thinks() -> None:
+    """A still header mark would make a working run read as a logo.
+
+    The times are real monotonic ones: the model measures its own phase from the
+    moment it entered it, so a made-up timestamp before that moment is clamped to
+    zero and every frame would be the first frame.
+    """
+    model = PillModel().heard("open Notepad")
+    now = time.monotonic()
+    first = render(model, THEME, at=now)
+    later = render(model, THEME, at=now + 0.4)
+    assert first.tobytes() != later.tobytes(), "the thinking mark drew the same frame twice"
+
+
+# --- the rows -----------------------------------------------------------------
+
+
+def test_the_rows_are_in_order_and_never_overlap() -> None:
+    for model in _states():
+        geo = panel_geometry(model, THEME)
+        header_y = float(geo["header_y"])
+        voice_y = float(geo["voice_y"])
+        mode_y = float(geo["mode_y"])
+        note_y = float(geo["note_y"])
+        assert header_y + THEME.header_h <= voice_y
+        assert voice_y + float(geo["voice_h"]) <= mode_y
+        assert mode_y + THEME.mode_h <= note_y
+        assert note_y + THEME.note_h <= float(geo["height"])
+
+
+def test_the_resting_panel_is_the_theme_height_and_a_task_makes_it_taller() -> None:
+    resting = render(PillModel(), THEME)
+    assert resting.size == (THEME.px_width, THEME.px_height)
+    plan = PillModel().plan(["one", "two", "three", "four"])
+    assert render(plan, THEME).size[1] > resting.size[1]
+    assert THEME.height_for(PillModel()) == THEME.height
+
+
+def test_every_state_renders_at_the_panels_width() -> None:
+    for model in _states():
+        image = render(model, THEME, at=100.0)
+        assert image.size[0] == THEME.px_width
+        assert image.size[1] == int(round(THEME.height_for(model) * THEME.scale))
+
+
+# --- the mode row -------------------------------------------------------------
+
+
+def test_the_mode_row_is_the_three_modes_the_client_runs_in() -> None:
+    assert MODES == ("dry-run", "background", "drive")
+    assert THEME.modes == MODES
+    assert PillModel().mode == "dry-run", "the shipped default is a dry run"
+    model = PillModel().set_mode("background")
+    assert model.mode_name() == "Background"
+    assert model.mode_note() == MODE_NOTES["background"]
+    # A mode the product does not have is not shown as one: it falls back to the
+    # safe one rather than inventing a fourth name.
+    assert PillModel().set_mode("warp").mode == "dry-run"
+
+
+def test_each_mode_says_what_it_does_to_the_machine() -> None:
+    notes = {mode: PillModel().set_mode(mode).mode_note() for mode in MODES}
+    assert len(set(notes.values())) == len(notes), notes
+    for mode, note in notes.items():
+        assert note.endswith("."), (mode, note)
+        assert len(note) <= 66, f"{mode}'s note is too long for one line: {len(note)}"
+        assert text_width(note, THEME.type_scale["note"]) <= (THEME.width - THEME.padding_x * 2), mode
+    assert "changes nothing" in notes["dry-run"]
+    assert "app in front" in notes["background"]
+    assert "pointer" in notes["drive"]
+
+
+def test_only_the_active_mode_is_filled() -> None:
+    """One look at the row has to say whether a run will touch the machine."""
+    for active in MODES:
+        image = render(PillModel().set_mode(active), THEME, at=0.0).convert("RGB")
+        geo = panel_geometry(PillModel(), THEME)
+        row_top = float(geo["mode_y"])
+        inner = 3
+        span = (THEME.width - THEME.padding_x * 2 - inner * 2) / len(MODES)
+        cream = palette.rgb(palette.CREAM)
+        for index, mode in enumerate(MODES):
+            # The left end of each segment, above the words: filled only when active.
+            x = int(THEME.padding_x + inner + index * span + 6)
+            pixel = image.getpixel((x, int(row_top + 6)))
+            filled = all(abs(pixel[channel] - cream[channel]) <= 12 for channel in range(3))
+            assert filled is (mode == active), (active, mode, pixel)
+
+
+# --- the voice row ------------------------------------------------------------
+
+
+def test_the_voice_row_says_what_it_heard_and_what_it_says() -> None:
+    assert PillModel().voice_line() == "Tell Drishti what to do"
+    assert PillModel().set_muted(True).voice_line() == "Microphone muted"
+    assert PillModel().heard("open chrome").voice_line() == "\u201copen chrome\u201d"
+    assert PillModel().say("I can't see a Chrome window.").voice_line() == "I can't see a Chrome window."
+    assert PillModel().stopped("you stopped it").voice_line() == "you stopped it"
+    assert PillModel().failed("model down").voice_line() == "model down"
+    # While listening the waveform takes the row and the header already says so.
+    assert PillModel().listening().voice_line() == ""
+
+
+def test_a_long_transcript_gets_a_second_line_instead_of_being_cut() -> None:
+    """The transcript is the one line a wrong word has to be visible in."""
+    short = PillModel().heard("open chrome")
+    long = PillModel().heard("open chrome and search the railway timetable for tomorrow morning")
+    assert len(voice_lines(short, THEME)) == 1
+    lines = voice_lines(long, THEME)
+    assert len(lines) == 2, lines
+    assert THEME.height_for(long) == THEME.height_for(short) + 16
+    # Both lines fit the row: nothing is drawn past the panel's edge.
+    available = draw.voice_line_width(THEME)
+    for line in lines:
+        assert text_width(line, THEME.type_scale["prompt"]) <= available, line
+    # And the words are all still there, apart from the closing quote mark.
+    assert "timetable" in " ".join(lines)
+
+
+def test_the_key_badge_names_the_keys_the_hotkey_uses() -> None:
+    assert KEY_CAPS == ("Ctrl", "Alt", "Space")
+    for cap in KEY_CAPS:
+        assert cap in HOLD_TEXT, cap
+
+
+def test_the_badge_is_only_on_the_row_while_the_row_is_the_invitation() -> None:
+    """Once the row carries the run's own words, the width belongs to them."""
+    prompt = render(PillModel(), THEME, at=0.0).convert("RGB")
+    heard = render(PillModel().heard("open chrome"), THEME, at=0.0).convert("RGB")
+    geo = panel_geometry(PillModel(), THEME)
+    band = (int(THEME.width - THEME.padding_x - 100), int(geo["voice_y"]), THEME.width - THEME.padding_x, int(geo["voice_y"] + 30))
+
+    def ink(image: Image.Image) -> int:
+        return sum(1 for pixel in image.crop(band).getdata() if sum(pixel) > 200)
+
+    assert ink(prompt) > 40, "the key badge is not on the invitation"
+    assert ink(heard) < ink(prompt), "the key badge stayed on the row while it spoke"
+
+
+# --- the step list ------------------------------------------------------------
+
+
+def test_a_finished_step_says_how_long_it_took_and_a_pending_one_says_nothing() -> None:
+    model = PillModel().plan(["one", "two", "three"])
+    model.steps[0].state, model.steps[0].took = "done", 0.94
+    model.steps[1].state, model.steps[1].started = "running", 100.0
+    assert step_time(model.steps[0], 100.0) == "0.9 s"
+    assert step_time(model.steps[2], 100.0) == "", "a step nobody has reached has no time"
+    # The running step shows how long it has been running when the feed has not
+    # said when it will act: a measured number, never a spinner.
+    assert step_time(model.steps[1], 101.2) == "1.2 s"
+    model.steps[1].due_at = 103.4
+    assert step_time(model.steps[1], 100.0) == "in 3 s"
+
+
+def test_the_running_step_shows_the_time_left_in_the_live_colour() -> None:
+    model = PillModel().plan(["one", "two"])
+    model.steps[0].state, model.steps[0].took = "done", 1.1
+    model.steps[1].state, model.steps[1].due_at = "running", 103.0
+    image = render(model, THEME, at=100.0).convert("RGB")
+    geo = panel_geometry(model, THEME)
+    rows = geo["step_rows"]
+    assert isinstance(rows, list)
+    marigold = palette.rgb(palette.MARIGOLD)
+    card = geo["card"]
+    assert isinstance(card, tuple)
+    right = card[2] - THEME.padding_x
+
+    def time_colours(index: int) -> set[tuple[int, int, int]]:
+        cy = float(rows[index]["y"]) + THEME.step_h / 2
+        region = image.crop((int(right - 60), int(cy - 7), int(right), int(cy + 7)))
+        return {pixel for pixel in region.getdata()}
+
+    running = time_colours(1)
+    assert any(all(abs(pixel[i] - marigold[i]) <= 10 for i in range(3)) for pixel in running), running
+    done = time_colours(0)
+    assert not any(all(abs(pixel[i] - marigold[i]) <= 10 for i in range(3)) for pixel in done), done
+
+
+def test_the_steps_after_the_running_one_are_greyed_with_an_empty_mark() -> None:
+    model = PillModel().plan(["one", "two", "three"])
+    model.steps[0].state, model.steps[0].took = "done", 0.9
+    model.steps[1].state = "running"
+    image = render(model, THEME, at=100.0).convert("RGB")
+    geo = panel_geometry(model, THEME)
+    rows = geo["step_rows"]
+    assert isinstance(rows, list)
+
+    def brightest(index: int) -> int:
+        cy = float(rows[index]["y"]) + THEME.step_h / 2
+        region = image.crop((int(THEME.padding_x * 2 + 20), int(cy - 7), int(THEME.width - THEME.padding_x * 2), int(cy + 7)))
+        return max(sum(pixel) for pixel in region.getdata())
+
+    assert brightest(2) < brightest(0), "a step that has not run is as bright as one that finished"
+    assert brightest(1) > brightest(2), "the running step is not distinguished"
+
+
+def test_steps_past_the_short_list_are_counted_rather_than_dropped() -> None:
+    many = PillModel().plan([f"step {index}" for index in range(7)])
+    four = PillModel().plan([f"step {index}" for index in range(4)])
+    geo = panel_geometry(many, THEME)
+    assert geo["more_y"] is not None
+    assert panel_geometry(four, THEME)["more_y"] is None
+    assert THEME.height_for(many) == THEME.height_for(four) + THEME.step_h
+    image = render(many, THEME, at=100.0)
+    assert image.size[1] == THEME.height_for(many)
+
+
+def test_a_task_with_a_queue_has_room_for_the_sentence_that_says_so() -> None:
+    plan = PillModel().plan(["one", "two"], queue=["open the calendar"])
+    bare = PillModel().plan(["one", "two"])
+    assert THEME.height_for(plan) == THEME.height_for(bare) + THEME.queue_h
+    assert panel_geometry(plan, THEME)["queue_y"] is not None
+
+
+# --- the same panel at 125% ---------------------------------------------------
+
+
+def test_the_panel_is_the_same_drawing_at_125_percent() -> None:
+    """A 125% display gets the same rows, scaled, with nothing cut off."""
+    theme = PillTheme().scaled(1.25)
+    assert (theme.px_width, theme.px_height) == (525, 199)
+    model = PillModel().heard("open chrome and search the timetable").set_mode("drive")
+    image = render(model, theme, at=100.0)
+    assert image.size[0] == 525
+    # Every fixed string still fits the row it is drawn in, at 125%.
+    assert text_width("Tell Drishti what to do", theme.type_scale["prompt"]) <= draw.voice_line_width(theme)
+    assert text_width(MODE_NOTES["drive"], theme.type_scale["note"]) <= theme.width - theme.padding_x * 2
+    for word in STATE_WORDS.values():
+        assert text_width(word, theme.type_scale["state"]) <= theme.width / 2, word
+    # And the rows are in the same order at the same proportions.
+    geo = panel_geometry(model, theme)
+    assert float(geo["voice_y"]) > float(geo["header_y"])
+    assert float(geo["mode_y"]) > float(geo["voice_y"])
+    assert image.size[1] == int(round(float(geo["height"]) * 1.25))
+
+
+# --- nothing moves when nothing is happening ----------------------------------
+
+
+def test_a_still_state_draws_the_same_frame_however_long_it_has_been_shown() -> None:
+    for model in (PillModel(), PillModel().stopped("you stopped it"), PillModel().failed("the browser would not start")):
+        first = render(model, THEME, at=0.0)
+        later = render(model, THEME, at=9.0)
+        assert first.tobytes() == later.tobytes(), f"{model.phase} moved while nothing was happening"
+        assert model.mark_animates() is False, model.phase
+
+
+def test_the_panels_own_rows_never_move_even_while_the_mark_does() -> None:
+    """Only the mark animates. No row of the panel moves on its own.
+
+    `say` is a question back to the person, and the mark keeps its thinking sweep
+    because the seven marks are not this task's to redraw. What the panel itself
+    must not do is add a second thing that moves: the words, the rows and the mode
+    stay exactly where they are from one frame to the next.
+    """
+    model = PillModel().say("I need a window first.")
+    now = time.monotonic()
+    first = render(model, THEME, at=now)
+    later = render(model, THEME, at=now + 0.4)
+    assert first.tobytes() != later.tobytes(), "the mark should still be moving here"
+    below_header = THEME.padding_y + THEME.header_h
+    strip = (0, below_header, first.width, first.height)
+    assert first.crop(strip).tobytes() == later.crop(strip).tobytes(), "a row of the panel moved"
+
+
+class _Recorder:
+    """A window that counts paints instead of painting."""
+
+    def __init__(self) -> None:
+        self.paints = 0
+        self.lock = threading.Lock()
+
+    def show(self, image: object) -> None:
+        with self.lock:
+            self.paints += 1
+
+    def count(self) -> int:
+        with self.lock:
+            return self.paints
+
+
+def test_the_clock_still_stops_on_the_resting_panel() -> None:
+    """The panel is bigger, and it still paints nothing while it is waiting."""
+    from drishti.indicator import IndicatorState, PillIndicator
+
+    pill = PillIndicator()
+    pill._window = _Recorder()
+    pill._theme = THEME
+    pill.show(IndicatorState(state="idle"))
+    resting = pill._window.count()
+    time.sleep(0.2)
+    assert pill._window.count() == resting, "the clock painted on a resting panel"
+    pill.show(IndicatorState(state="thinking", detail="open Notepad"))
+    time.sleep(0.15)
+    assert pill._window.count() > resting + 2, "the clock did not paint on a working panel"
+    pill._stop_clock()
+
+
+def test_the_mode_the_panel_shows_is_the_mode_the_run_is_in() -> None:
+    from drishti.indicator import PillIndicator
+
+    pill = PillIndicator()
+    pill.set_mode("background")
+    assert pill._mode == "background"
+    pill._window = _Recorder()
+    pill._theme = THEME
+    from drishti.indicator import IndicatorState
+
+    pill.show(IndicatorState(state="idle"))
+    assert pill._model.mode == "background", "the panel lost the run's mode on the next state"
+    pill._stop_clock()
+
+
+def test_the_panel_is_drawn_from_the_brand_palette_only() -> None:
+    allowed = palette.palette_rgbs() | {palette.SHADOW}
+    for name in (
+        "row_fill",
+        "row_border",
+        "track_fill",
+        "track_border",
+        "active_fill",
+        "active_text",
+        "idle_text",
+        "state_live",
+        "state_quiet",
+        "state_stopped",
+        "state_error",
+        "chip_border",
+        "chip_text",
+        "divider",
+        "connector",
+        "gear",
+        "mic_ring",
+    ):
+        value = getattr(THEME, name)
+        assert tuple(value[:3]) in allowed, f"{name} is {value[:3]}, which is not in the palette"
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25])
+def test_a_finished_task_shows_every_step_ticked_and_none_running(scale: float) -> None:
+    """A panel that keeps saying it is working after the task ended is a lie."""
+    feed = PillFeed()
+    feed.plan_shown(["open Chrome", "type the search", "press Enter"])
+    feed.command("open Chrome")
+    feed.result(True)
+    feed.finished(ok=True)
+    assert not any(step.state == "running" for step in feed.model.steps)
+    theme = PillTheme().scaled(scale)
+    image = render(feed.model, theme, at=100.0)
+    assert image.size[1] == int(round(theme.height_for(feed.model) * scale))
