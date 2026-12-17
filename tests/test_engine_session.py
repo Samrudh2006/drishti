@@ -122,7 +122,10 @@ def test_a_refused_line_is_not_posted_and_the_reason_survives() -> None:
     built.elements = {12: {"id": 12, "role": "button", "name": "Send"}}
     result = run(built)
     assert sink.seen == [], "an element the turn was not shown is never sent"
-    assert result.status in ("stuck", "done", "max_turns", "error")
+    # Nothing was sent and so nothing was checked, which is its own ending now:
+    # a run whose lines all went out unverified ends "unverified" rather than
+    # being counted as done or reported as a failure the client never made.
+    assert result.status in ("unverified", "stuck", "done", "max_turns", "error")
 
 
 def test_the_recording_field_exists_for_a_session_that_keeps_one() -> None:
