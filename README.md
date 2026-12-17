@@ -193,4 +193,4 @@ Everything in this section is measured at `c655c0f`, the tag `v0.1.0` and the co
 
 MIT, Copyright (c) 2026 Samrudh Dwivedula. `LICENSE` carries that and nothing else, so it reads as plain MIT.
 
-The upstream code this project is derived from is MIT too, and its notice has to travel with the code it covers, so it sits verbatim in `NOTICE` at the repository root. Third-party code, its licences and the exact upstream commit are recorded in `docs/ATTRIBUTION.md`. Everything under `src/drishti` is ours.
+The upstream code this project is derived from is MIT too, and its notice has to travel with the code it covers, so it sits verbatim in `NOTICE` at the repository root. Third-party code, its licences and the exact upstream commit are recorded in `docs/ATTRIBUTION.md`, which also lists what in `src/drishti` came from upstream: which modules are derived from it, and which files are still unchanged from it. Everything not on that list is ours.

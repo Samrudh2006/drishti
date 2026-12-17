@@ -5,22 +5,26 @@ Drishti is our layer on top of open-source work. This file records what came
 from where. The upstream notice is kept intact in NOTICE at the repository root,
 next to Drishti's own MIT licence in LICENSE.
 
-Vendored engine: freefall
+Upstream project: freefall
   Source:  https://github.com/walidboulanouar/freefall
-  Commit:  027b9aa6bb363acadb06f3843113fe5f9ee093ae (see PINNED.txt)
-  Licence: MIT (LICENSE-freefall)
-  What we use: the whole source tree - the Python brain in src/freefall, the
-  Rust clients in clients/ (Windows client: Windows.Graphics.Capture, UI
-  Automation, PostMessage background input, SendInput drive mode), and the
-  protocol in protocol/drishti-protocol.v1.json.
+  Commit:  027b9aa6bb363acadb06f3843113fe5f9ee093ae (see docs/PINNED.txt)
+  Licence: MIT (the upstream notice is reproduced verbatim in NOTICE)
+  What we use: the whole source tree. Its Python brain was renamed into the
+  product as src/drishti and is being rewritten there module by module; how much
+  of it is still upstream's is recorded below. Its Rust clients sit in clients/
+  (Windows client: Windows.Graphics.Capture, UI Automation, PostMessage
+  background input, SendInput drive mode), kept as reference. Its wire protocol
+  is protocol/drishti-protocol.v1.json, the pinned document byte for byte under
+  our name.
   Windows binary: the official release asset Freefall-windows-x64.msi from
   v0.2.0, verified against the release's SHA256SUMS before install. No Rust
   toolchain is needed on the machine.
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). Nothing in this product builds, imports or ships them; they are kept to read,
-  and scripts/engine_ratio.py counts them separately from product code for that reason.
+  MIT), byte for byte in all 84 files. Nothing in this product builds, imports or
+  ships them; they are kept to read, and scripts/engine_ratio.py counts them
+  separately from product code for that reason.
 
 Idea only, no code: mouse takeover
   Source:  https://github.com/wr-web/openskydive (commit fc4362a4f1d60e9e933a5f11f6c4d4cb8077796f)
@@ -45,18 +49,18 @@ Which file covers which tree:
                        so it is read as MIT rather than as an unrecognised file.
   NOTICE               the upstream MIT notice, Copyright (c) 2026 Freefall
                        contributors, kept verbatim for the tree derived from it
-                       (src/vendored, clients/ and protocol/). MIT requires that
+                       (src/drishti, clients/ and protocol/). MIT requires that
                        notice to travel with the code it covers, so it sits at the
                        root where the code and the licence are, and this file says
                        what it covers.
   this file            what came from where: the pinned upstream commit, every
-                       vendored file we changed, and the two ideas taken without
+                       upstream file we changed, and the two ideas taken without
                        any code. It is a record, not a licence.
 
-Patched vendored files (our changes, not upstream's)
-  While any vendored code remains, every file we changed is recorded here, with the
-  commit that changed it and the pinned commit it sits on top of. Eleven entries over eight files,
-  with each path written as it was when that change landed:
+Patched upstream files (our changes, not upstream's)
+  Every upstream file we changed is recorded here, with the commit that changed it
+  and the pinned commit it sits on top of. Eleven entries over eight files, with each
+  path written as it was when that change landed:
 
   1. src/freefall/audio/stt.py (Drishti: priming for mixed-language speech)
      Change: `OpenAITranscription` takes a `prompt` and sends it in `form()` as the
@@ -106,21 +110,33 @@ Patched vendored files (our changes, not upstream's)
   (session.py appears twice because it carries two independent changes: the
   indicator/queue work and the engine switch.)
 
-  The next sentence is a claim that has NOT been re-checked since the providers and
-  update ports, nor since the engine work after them, and the path src/freefall above
-  is now src/vendored. It was true at the last tree diff against upstream:
-  everything else under the vendored source, all of clients/ (84 files) and all of
-  protocol/ (both files) was byte-identical to 027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  as were README-freefall.md and LICENSE-freefall. Until the diff is run again, treat
-  the list of patched files above as incomplete: other vendored files have been
-  edited since (for example src/vendored/server/session.py, brain/loop.py).
+  Where the upstream code still is, measured at 8d923bf
+    The list above is what we changed. It is not the whole of what we took: the
+    rename out of the vendored tree moved the upstream brain into src/drishti
+    rather than out of the product, so at 8d923bf the tree carries upstream code
+    in three forms.
+
+    * 78 of the 169 Python modules under src/drishti carry upstream code at 50
+      percent or more, and 36 of those at 90 percent or more. Measured as ten-token
+      shingle containment against the pinned commit's Python source, package
+      __init__.py files not counted.
+    * Four files under src/drishti are byte-identical to the pinned commit:
+      audio/vad.py, capture/gate.py, act/__init__.py and update_keys.json.
+    * All 84 files under clients/ are byte-identical to the pinned commit, and
+      protocol/drishti-protocol.v1.json is the pinned protocol document byte for
+      byte.
+
+    Those counts are a record of 8d923bf, not a claim about the commit you are
+    reading: they fall as each module is rewritten, and this section is rewritten
+    with them. The file-by-file truth is a tree diff against the pinned commit.
 
   How this list is checked: a tree diff against upstream at the pinned commit. A
-  `git log` over the vendored tree cannot see a patch that was already in the tree
+  `git log` over the derived tree cannot see a patch that was already in the tree
   when the baseline commit was made, which is how an earlier version of this list
   came to have two entries instead of three. The diff is the source of truth; the log
   is only a convenience.
 
-Our code: everything in src/drishti - the task splitter, the file builder, the
-speech backends, the free-model list, the command line, the install and run
-scripts, the Windows notes.
+Our code: what is not upstream's. src/drishti holds our task splitter, the file
+builder, the speech backends, the free-model list, the command line, the install
+and run scripts and the Windows notes, and part of that same tree is still
+derived from upstream as recorded above.
