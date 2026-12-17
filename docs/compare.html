@@ -91,6 +91,13 @@
 
   .tablewrap { overflow-x: auto; margin-top: clamp(18px, 2.4vw, 28px); border: 1px solid var(--line); border-radius: 14px; background: var(--bg-raised); }
   table.wide { width: 100%; border-collapse: collapse; font-size: 14.6px; line-height: 1.45; min-width: 700px; }
+  .sub-h { font-size: clamp(20px, 2.2vw, 25px); margin-top: clamp(34px, 4vw, 54px); margin-bottom: 8px; }
+  .sub-lede { font-size: 15.5px; color: var(--fg-muted); max-width: 76ch; }
+  table.wide col.c-p1 { width: 15%; }
+  table.wide col.c-p2 { width: 25%; }
+  table.wide col.c-p3 { width: 26%; }
+  table.wide col.c-p4 { width: 18%; }
+  table.wide col.c-p5 { width: 16%; }
   table.wide col.c-q { width: 26%; }
   table.wide col.c-a { width: 40%; }
   table.wide col.c-b { width: 34%; }
@@ -145,15 +152,20 @@
     table.wide tbody tr:last-child { border-bottom: 0; }
     table.wide th, table.wide td { padding: 0; border: 0; }
     table.wide tbody th { margin-bottom: 10px; }
-    table.wide td[data-label] { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 4px 12px; padding: 5px 0; }
-    table.wide td[data-label] > .sub { grid-column: 2; margin-top: 0; }
+    /* A block, not a grid: a cell holds text and <code> and <span> children, and
+       a grid would place each of them in its own cell. The label sits above the
+       value, and everything inside the value flows as it was written. */
+    table.wide td[data-label] { display: block; padding: 5px 0; }
     table.wide td[data-label]::before {
       content: attr(data-label);
+      display: block;
       font: 500 11.5px/1.5 var(--sans);
       letter-spacing: 0.03em;
       text-transform: uppercase;
       color: var(--fg-faint);
+      margin-bottom: 2px;
     }
+    table.wide td[data-label] > .sub { display: block; margin-top: 3px; }
     table.wide .num, table.wide .none { white-space: normal; }
   }
 </style>
@@ -291,7 +303,7 @@
         <dl class="claim__meta">
           <div><dt>Where it lives</dt><dd><code>src/drishti/instant.py</code>.</dd></div>
           <div><dt>The measurement</dt><dd>136 tests in nine files: <code>test_engine_instant</code> 39, <code>test_instant_telugu</code> 27, <code>test_instant_hindi</code> 27, <code>test_instant_characterization</code> 15, <code>test_instant_numbers</code> 12, <code>test_instant_verdict</code> 7, <code>test_instant_lane_trace</code> 4, <code>test_instant_scope</code> 3, <code>test_queued_instant</code> 2.</dd></div>
-          <div><dt>What it does not prove</dt><dd>A grammar is not understanding. A phrase it does not match costs one model call, and a phrase it matches wrongly types into whatever has focus, which is why every family is an exact full match and anything with a joining word is left to the planner.</dd></div>
+          <div><dt>What it does not prove</dt><dd>A grammar is not understanding. A phrase it does not match costs one model call, and a phrase it matches wrongly types into whatever has focus, which is why every family is an exact full match and anything with a joining word is left to the planner. Opensky already answers a handful of Telugu phrases from a local table of its own, so the difference is the size of the grammar and that this one takes romanised Telugu, not the idea of Telugu without a model. The neighbours section names what each one covers.</dd></div>
         </dl>
       </article>
 
@@ -419,7 +431,7 @@
     <div class="wrap">
       <div class="sechead">
         <h2>What the neighbours do better.</h2>
-        <p class="sechead__lede">Read on 16 December 2026 from each project's own repository and pages. The rule for that pass was: read the code, understand the approach, write our own, credit the idea. Nothing was copied, and no GPL or AGPL code, table or constant is in this tree.</p>
+        <p class="sechead__lede">The first four were read on 16 December 2026 from their own repositories and pages, under one rule: read the code, understand the approach, write our own, credit the idea. The last two were read on 17 December 2026 and are a different kind of neighbour: one of them is where this tree came from, and both are products in the same shape as this one.</p>
       </div>
 
       <div class="tablewrap">
@@ -465,6 +477,52 @@
         <p><b>Deliberately not taken:</b> anything under GPL or AGPL, including tables of constants; any design that needs the other project's hosted model or account; and one-action-per-step agent loops as the primary design, because the latency lands on the person using it.</p>
         <p><b>Still to read:</b> the top Windows automation projects for a per-app adapter list, permissively licensed local speech models for the offline path, and any published latency budget for a voice turn.</p>
       </div>
+
+      <h3 class="sub-h">The two products closest to this one</h3>
+      <p class="sub-lede">Both read from their own repositories on 17 December 2026, not from a summary of them. Every cell names what it was read from.</p>
+
+      <div class="tablewrap">
+        <table class="wide">
+          <colgroup><col class="c-p1"><col class="c-p2"><col class="c-p3"><col class="c-p4"><col class="c-p5"></colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              <th scope="col">Licence, and what it actually ships</th>
+              <th scope="col">Its Telugu path</th>
+              <th scope="col">Is Windows tested by them</th>
+              <th scope="col">Last release, stars</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">freefall<span>github.com/walidboulanouar/freefall</span></th>
+              <td data-label="Licence and what it ships">MIT. macOS 14 or later on Apple silicon is the shipped target, and Intel Macs are not supported. A Windows MSI (unsigned) and a Linux AppImage are previews on the releases page, and its own README says both still need more testing on real machines.</td>
+              <td data-label="Its Telugu path">Speech to text only. The default recogniser is hosted, <code>openai:gpt-4o-mini-transcribe</code>; <code>--stt-language</code> takes an ISO code and its list names <code>hi</code> but not <code>te</code>; the on-device models are Parakeet (25 European languages), Canary (en, fr, de, es) and Whisper (99). Its README says the code goes to speech to text and tells the planner how to read you, and that commands stay English. No Telugu grammar, and no romanised Telugu.</td>
+              <td data-label="Is Windows tested by them">Yes, in CI. The test matrix runs on windows-latest beside macos-latest and ubuntu-latest, with the tests that cannot pass on Windows yet skipped one by one in <code>tests/conftest.py</code>. The product itself is still labelled a preview.</td>
+              <td data-label="Last release, stars">v0.3.0, 17 December 2026 06:43 UTC. 24,677 stars on 17 December 2026.</td>
+            </tr>
+            <tr>
+              <th scope="row">Opensky<span>github.com/saadkamal/opensky</span></th>
+              <td data-label="Licence and what it ships">MIT. macOS arm64 (signed and notarised), Windows x64 (signed installer) and Linux x64, all three on the current release.</td>
+              <td data-label="Its Telugu path">A local phrase table, <code>app/phrases.json</code>, in 67 languages, Telugu among them: <span lang="te">కిందికి స్క్రోల్ చేయి</span>, <span lang="te">పైకి స్క్రోల్ చేయి</span>, and opening the calculator and the browser. Hindi carries three variants per phrase. Everything else is the English grammar, and nothing romanised.</td>
+              <td data-label="Is Windows tested by them">Yes, in CI. windows-latest packages the app, checks Windows signature verification with simulated certificates, and transcribes a recording with the packaged speech server.</td>
+              <td data-label="Last release, stars">v0.9.1, 17 December 2026 17:46 UTC. 4,551 stars on 17 December 2026.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cmp-notes">
+        <p><b>Freefall is this project's upstream, not a rival.</b> <code>docs/ATTRIBUTION.md</code> records the commit it came from (027b9aa, pinned in <code>docs/PINNED.txt</code>) and what came with it: the whole source tree, its Python brain renamed into <code>src/drishti</code> and rewritten module by module, its Rust clients kept as reference, and its wire protocol. So the honest reading is not us against them. It is what we changed, and what they still do better. They publish a latency table for the push-to-talk path: 23 ms p50 and 27 ms p95 from releasing the keys to the first acknowledged action for an instant command, on an M1 Pro, offline, twenty runs. This repository publishes no such number, and that is a gap rather than a footnote.</p>
+
+        <p><b>Where freefall's README reads wider than its repo.</b> It calls itself the "#1 open-source alternative to OpenAI Skydive", which is a ranking claim with nothing behind it in the repository, so this page does not repeat it. It also describes the product as an agent for macOS while the releases page ships a Windows MSI and a Linux AppImage. The repository supports the narrower version, and the narrower version is the one written in the table above.</p>
+
+        <p><b>Where Opensky is ahead.</b> It ships on all three systems today, signs and notarises its Mac build, signs its Windows installer, and publishes a measured latency for the command a person notices most: 266 ms median from the last voiced block to the first changed pixel for "scroll down", on an M3 Max with generated speech, with Whisper alone at 267 ms. It also answers a handful of Telugu phrases without a model, which is why the claim in the section above is about the size of the grammar and romanised input, and not about being first to Telugu.</p>
+
+        <p><b>Where Opensky's README reads wider than its repo.</b> "74 languages" is the count of translated READMEs, not of commands: the local phrase table carries 67, and the English grammar carries the rest. And the sentence in <code>docs/fast-voice.md</code> saying the Windows and Linux builds still need testing is about the Studio helper builds, not about Opensky itself, whose Windows path is packaged and exercised on a windows-latest runner. Read quickly, the doc invites a conclusion the repository does not support.</p>
+
+        <p><b>What this page will not say.</b> That either project is worse. Both ship further than Drishti does on the three things a stranger can check first: a signed download, three operating systems, and a published latency number.</p>
+      </div>
     </div>
   </section>
 
@@ -479,7 +537,7 @@
       <div class="behind">
         <div class="behind__item">
           <h3>No latency comparison.</h3>
-          <p>There is no published voice-turn budget in this tree to compare against, and capture-to-plan has never been measured on a Windows desktop. The only timing figure the repository can defend is typing, which is character-by-character with a read-back after it.</p>
+          <p>Capture-to-plan has never been measured on a Windows desktop, and the timing numbers this repository can defend are import time, doctor startup and typing speed. Two neighbours publish the number that matters: freefall, 23 ms p50 and 27 ms p95 from releasing the keys to the first acknowledged action for an instant command (M1 Pro, offline, twenty runs), and Opensky, 266 ms median from the last voiced block to the first changed pixel for a scroll (M3 Max, generated speech). Drishti publishes nothing comparable. That is the gap, stated with the numbers it is measured against.</p>
         </div>
         <div class="behind__item">
           <h3>No cost comparison.</h3>
@@ -512,6 +570,8 @@
         <li><b>The 90.19% agentic entry</b> on the same board (run 25 July 2026) is reported by two independent readings of it: <a href="https://benchmarkingagents.com/osworld/" rel="noopener">benchmarkingagents.com/osworld</a> read on 18 November 2026, and <a href="https://www.benchmarkalmanac.com/benchmarks/osworld-verified/" rel="noopener">benchmarkalmanac.com</a> read on 14 December 2026. This page quotes it as their reading, not as its own.</li>
         <li><b>ScreenSpot-Pro</b>, arXiv:2504.07981 (4 April 2025), where OS-Atlas-7B leads with 18.9%. <a href="https://arxiv.org/abs/2504.07981" rel="noopener">arxiv.org/abs/2504.07981</a>. <span class="src-date">Read 17 December 2026.</span></li>
         <li><b>The ScreenSpot-Pro leaderboard</b>, last updated 10 November 2026, top entry GAMA-Cascade at 85.7%. <a href="https://gui-agent.github.io/grounding-leaderboard/" rel="noopener">gui-agent.github.io/grounding-leaderboard</a>. <span class="src-date">Read 17 December 2026.</span></li>
+        <li><b>freefall</b>, read on 17 December 2026: licence, platform support, the speech-to-text path, the CI matrix and the latency table all from <a href="https://github.com/walidboulanouar/freefall" rel="noopener">github.com/walidboulanouar/freefall</a> (README, <code>.github/workflows/ci.yml</code>, <code>tests/conftest.py</code>); release v0.3.0 published 17 December 2026 06:43 UTC and 24,677 stars from the GitHub API, same day.</li>
+        <li><b>Opensky</b>, read on 17 December 2026: licence, downloads, the phrase table and the CI matrix from <a href="https://github.com/saadkamal/opensky" rel="noopener">github.com/saadkamal/opensky</a> (README, <code>app/phrases.json</code>, <code>docs/commands.md</code>, <code>docs/fast-voice.md</code>, <code>.github/workflows/ci.yml</code>); release v0.9.1 published 17 December 2026 17:46 UTC and 4,551 stars from the GitHub API, same day.</li>
         <li><b>The repository</b>: <code>docs/ECHO.md</code> for the echo gate measurements, <code>docs/SCORECARD.md</code> for the 45 rows, <code>docs/RESEARCH-NOTES.md</code> for the neighbour readings and their licences, and the source files named beside each claim. <span class="src-date">Measured at main 5a217dd, 17 December 2026.</span></li>
       </ul>
     </div>
