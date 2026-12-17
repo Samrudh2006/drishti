@@ -54,6 +54,7 @@ from drishti.engine.types import Frame, Message, ToolSpec
 from drishti.platforms import PLATFORM_NAMES
 
 from .base import ProviderError, StreamTiming
+from .errors import AUTH, BROKEN, CONFIG, NO_REPLY, NOT_RUNNING, REQUEST, SERVER, TIMEOUT, own_failure
 
 TOOL_NAME = "drishti_commands"
 MAX_LINES_PER_CALL = 24
@@ -674,20 +675,22 @@ def launch_argv(codex: str, run: Callable[..., Any] = _run) -> list[str]:
     features = available_features(codex, run)
     missing = [f for f in REQUIRED_DISABLED if f not in features]
     if missing:
-        raise ProviderError(
+        raise _refused(
+            CONFIG,
             f"this Codex CLI cannot turn off {', '.join(missing)}, so Drishti will not run it. "
-            "Update Codex (`codex --version`) and try again."
+            "Update Codex (`codex --version`) and try again.",
         )
     flags = [x for f in DISABLE_FEATURES if f in features for x in ("--disable", f)]
     names = mcp_server_names(codex, run, flags)
     if names is None:
-        raise ProviderError(MCP_LIST_FAILED)
+        raise _refused(CONFIG, MCP_LIST_FAILED)
     argv = [codex, "app-server", *flags, "-c", 'web_search="disabled"']
     for name in names:  # every server, also those already off: the override is what we can prove
         if not _BARE_KEY.match(name):
-            raise ProviderError(
+            raise _refused(
+                CONFIG,
                 f"cannot turn off the Codex MCP server {name!r} for Drishti; rename or disable "
-                "it in ~/.codex/config.toml"
+                "it in ~/.codex/config.toml",
             )
         argv += ["-c", f"mcp_servers.{name}.enabled=false"]
     return argv
@@ -714,23 +717,25 @@ async def verify_no_mcp(client: "CodexClient", disabled: set[str]) -> None:
         try:
             page = await client.request("mcpServerStatus/list", params, timeout=30)
         except ProviderError as exc:
-            raise ProviderError(
-                f"could not confirm that Codex MCP servers are off ({exc}), so Drishti will not use this Codex"
+            raise _refused(
+                CONFIG,
+                f"could not confirm that Codex MCP servers are off ({exc}), so Drishti will not use this Codex",
             ) from exc
         data = page.get("data") if isinstance(page, dict) else None
         if not isinstance(data, list):
-            raise ProviderError("could not confirm that Codex MCP servers are off (unexpected answer)")
+            raise _refused(CONFIG, "could not confirm that Codex MCP servers are off (unexpected answer)")
         for server in data:
             name = server.get("name") if isinstance(server, dict) else None
             if name not in disabled or server.get("tools"):
-                raise ProviderError(
+                raise _refused(
+                    CONFIG,
                     f"the Codex MCP server {name!r} is still on, so Drishti will not use this Codex. "
-                    "Disable it in ~/.codex/config.toml"
+                    "Disable it in ~/.codex/config.toml",
                 )
         cursor = page.get("nextCursor")
         if not cursor:
             return
-    raise ProviderError("could not confirm that Codex MCP servers are off (too many pages)")
+    raise _refused(CONFIG, "could not confirm that Codex MCP servers are off (too many pages)")
 
 
 # ---------------------------------------------------------------------- transport
@@ -785,7 +790,9 @@ class ProcessTransport(Transport):
                 limit=32 * 1024 * 1024,
             )
         except OSError as exc:
-            raise ProviderError(f"could not start the Codex CLI ({exc.strerror or exc})") from exc
+            raise _refused(
+                NOT_RUNNING, f"could not start the Codex CLI at {self.argv[0]} ({exc.strerror or exc})"
+            ) from exc
         _LIVE_PIDS.add(self.proc.pid)
         self._err_task = asyncio.create_task(self._drain_stderr())
 
@@ -799,12 +806,12 @@ class ProcessTransport(Transport):
 
     async def send(self, msg: dict[str, Any]) -> None:
         if not self.proc or not self.proc.stdin or self.proc.stdin.is_closing():
-            raise ProviderError("the Codex CLI is not running")
+            raise _refused(NOT_RUNNING, f"the Codex CLI at {self.argv[0]} is not running")
         self.proc.stdin.write((json.dumps(msg, separators=(",", ":")) + "\n").encode())
         try:
             await self.proc.stdin.drain()
         except (BrokenPipeError, ConnectionResetError) as exc:
-            raise ProviderError("the Codex CLI closed its input") from exc
+            raise _refused(BROKEN, "the Codex CLI closed its input") from exc
 
     async def recv(self) -> dict[str, Any] | None:
         assert self.proc and self.proc.stdout
@@ -889,9 +896,10 @@ class CodexClient:
             pass
         finally:
             self.closed = True
-            gone = ProviderError(
-                "the Codex CLI stopped" + (f": {self.t.stderr_tail()}" if self.t.stderr_tail() else "")
+            said = f"the Codex CLI at {_binary(self.t)} stopped" + (
+                f": {self.t.stderr_tail()}" if self.t.stderr_tail() else ""
             )
+            gone = _refused(BROKEN, said)
             for fut in self._pending.values():
                 if not fut.done():
                     fut.set_exception(gone)
@@ -904,7 +912,7 @@ class CodexClient:
 
     async def request(self, method: str, params: dict[str, Any], timeout: float = 60) -> Any:
         if self.closed:
-            raise ProviderError("the Codex CLI is not running")
+            raise _refused(NOT_RUNNING, f"the Codex CLI at {_binary(self.t)} is not running")
         self._next += 1
         rid = self._next
         fut = asyncio.get_running_loop().create_future()
@@ -914,10 +922,10 @@ class CodexClient:
             msg = await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError as exc:
             self._pending.pop(rid, None)
-            raise ProviderError(f"the Codex CLI did not answer {method} in {timeout:.0f} s") from exc
+            raise _refused(TIMEOUT, f"the Codex CLI did not answer {method} in {timeout:.0f} s") from exc
         if "error" in msg:
             err = msg["error"] if isinstance(msg["error"], dict) else {}
-            raise ProviderError(f"Codex {method} failed: {str(err.get('message') or 'error')[:200]}")
+            raise _refused(SERVER, f"Codex {method} failed: {str(err.get('message') or 'error')[:200]}")
         return msg.get("result")
 
     async def reply(self, request: dict[str, Any], result: Any = None, error: dict[str, Any] | None = None) -> None:
@@ -1052,7 +1060,7 @@ class ChatGPTProvider:
     def _launch(self) -> list[str]:
         if self._argv is None:
             if not self.codex_bin:
-                raise ProviderError(ownership_issue() or INSTALL_HINT)
+                raise _refused(CONFIG, ownership_issue() or INSTALL_HINT)
             self._argv = launch_argv(self.codex_bin)
         return self._argv
 
@@ -1062,7 +1070,7 @@ class ChatGPTProvider:
             Path(self.workdir).mkdir(mode=0o700, parents=True, exist_ok=True)
         client = await shared_client(argv, self.workdir, self._factory)
         if not client.account:
-            raise ProviderError(f"the Codex CLI is not signed in. {SIGN_IN_HINT}")
+            raise _refused(AUTH, f"the Codex CLI is not signed in. {SIGN_IN_HINT}", model=self.model)
         return client
 
     async def warm(self) -> None:
@@ -1101,7 +1109,7 @@ class ChatGPTProvider:
         started = await client.request("thread/start", self._thread_params(instructions))
         thread_id = str(((started or {}).get("thread") or {}).get("id") or "")
         if not thread_id:
-            raise ProviderError("Codex thread/start returned no thread id")
+            raise _refused(NO_REPLY, "Codex thread/start returned no thread id", model=self.model)
         queue = client.subscribe(thread_id)
         turn_id = ""
         finished = False
@@ -1123,9 +1131,11 @@ class ChatGPTProvider:
                     raise TimeoutError
                 msg = await asyncio.wait_for(queue.get(), left)
                 if msg is None:
-                    raise ProviderError(
-                        "the Codex CLI stopped mid-turn"
-                        + (f": {client.t.stderr_tail()}" if client.t.stderr_tail() else "")
+                    raise _refused(
+                        BROKEN,
+                        f"the Codex CLI at {_binary(client.t)} stopped mid-turn"
+                        + (f": {client.t.stderr_tail()}" if client.t.stderr_tail() else ""),
+                        model=self.model,
                     )
                 method = msg.get("method")
                 params = msg.get("params") or {}
@@ -1151,15 +1161,21 @@ class ChatGPTProvider:
                             yield line + "\n"
                         continue
                     await self._deny(client, msg)
-                    raise ProviderError(
-                        f"Codex asked for {method or 'a tool'}, which Drishti does not allow; the step was stopped"
+                    raise _refused(
+                        REQUEST,
+                        f"Codex asked for {method or 'a tool'}, which Drishti does not allow; the step was stopped",
+                        model=self.model,
+                        retryable=False,
                     )
                 if method == "item/started":
                     kind = (params.get("item") or {}).get("type")
                     tool = (params.get("item") or {}).get("tool")
                     if kind not in ALLOWED_ITEMS or (kind == "dynamicToolCall" and tool != TOOL_NAME):
-                        raise ProviderError(
-                            f"Codex started a {kind} step, which Drishti does not allow; the step was stopped"
+                        raise _refused(
+                            REQUEST,
+                            f"Codex started a {kind} step, which Drishti does not allow; the step was stopped",
+                            model=self.model,
+                            retryable=False,
                         )
                 elif method == "item/agentMessage/delta":
                     text.append(str(params.get("delta") or ""))
@@ -1169,13 +1185,17 @@ class ChatGPTProvider:
                     self.timing.output_tokens = last.get("outputTokens", self.timing.output_tokens)
                 elif method == "error" and not params.get("willRetry"):
                     err = params.get("error") or {}
-                    raise ProviderError(f"Codex error: {str(err.get('message') or 'unknown')[:200]}")
+                    raise _refused(
+                        SERVER, f"Codex error: {str(err.get('message') or 'unknown')[:200]}", model=self.model
+                    )
                 elif method == "turn/completed":
                     finished = True
                     t = params.get("turn") or {}
                     if t.get("status") == "failed":
                         err = t.get("error") or {}
-                        raise ProviderError(f"Codex turn failed: {str(err.get('message') or 'unknown')[:200]}")
+                        raise _refused(
+                            SERVER, f"Codex turn failed: {str(err.get('message') or 'unknown')[:200]}", model=self.model
+                        )
                     break
             if not sent_lines and "".join(text).strip():
                 # The model wrote its lines as chat text: the parser and the
@@ -1183,7 +1203,9 @@ class ChatGPTProvider:
                 self.timing.mark_token()
                 yield "".join(text).strip() + "\n"
         except TimeoutError as exc:
-            raise ProviderError(f"the Codex turn took longer than {self.turn_timeout_s:.0f} s") from exc
+            raise _refused(
+                TIMEOUT, f"the Codex turn took longer than {self.turn_timeout_s:.0f} s", model=self.model
+            ) from exc
         finally:
             client.unsubscribe(thread_id)
             if turn_id and not finished and not client.closed:
@@ -1216,4 +1238,21 @@ def create(model: str, config: Any) -> ChatGPTProvider:
         codex_bin=find_codex(config),
         workdir=str(data_dir / "chatgpt-workdir"),
         effort=getattr(config, "codex_effort", "low"),
+    )
+
+
+def _binary(transport: Any) -> str:
+    """The Codex binary this client was started with, so the sentence names it."""
+    argv = getattr(transport, "argv", None)
+    return str(argv[0]) if argv else "codex"
+
+
+def _refused(kind: str, detail: str, *, model: str = "", retryable: bool | None = None) -> ProviderError:
+    """A failure of this adapter, named for it.
+
+    The Codex CLI is the model provider here, so "chatgpt" is the name a person
+    needs; the model is added where the turn knows which one it asked for.
+    """
+    return ProviderError(
+        detail, failure=own_failure(kind, detail, provider="chatgpt", model=model, retryable=retryable)
     )

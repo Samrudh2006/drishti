@@ -29,6 +29,7 @@ from drishti.redact import redact
 from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
+from .errors import BROKEN, CONFIG, NO_REPLY, REQUEST, SERVER, TIMEOUT, own_failure
 
 DEFAULT_MODEL = "gemini-4-live"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -55,7 +56,8 @@ def _decode_ws_message(raw: str | bytes | bytearray) -> dict[str, Any]:
         raw = raw.decode("utf-8")
     data = json.loads(raw)
     if not isinstance(data, dict):
-        raise ProviderError("Gemini Live sent a non-object WebSocket payload")
+        said = "Gemini Live sent a non-object WebSocket payload"
+        raise ProviderError(said, failure=own_failure(NO_REPLY, said, provider="gemini-live"))
     return data
 
 
@@ -278,7 +280,8 @@ class GeminiLiveSession:
         code = close.code if close is not None else 1006
         reason = redact((close.reason or "").strip(), (self._key,)) if close is not None else ""
         detail = f"code={code}, reason={reason}" if reason else f"code={code}"
-        return ProviderError(f"Gemini Live WebSocket closed ({detail})")
+        said = f"Gemini Live WebSocket closed ({detail})"
+        return ProviderError(said, failure=own_failure(BROKEN, said, provider="gemini-live", model=self.model))
 
     async def _await_setup_complete(self) -> None:
         deadline = self._clock() + self.config.recv_timeout_s
@@ -292,7 +295,13 @@ class GeminiLiveSession:
             self._handle_control_fields(msg)
             if "error" in msg:
                 status = msg["error"].get("status") or msg["error"].get("code") or "unknown"
-                raise ProviderError(f"Gemini Live setup error: {redact(str(status), (self._key,))}")
+                said = f"Gemini Live setup error: {redact(str(status), (self._key,))}"
+                # A refused handshake is the key, the model name or the request:
+                # asking again asks with the same one.
+                raise ProviderError(
+                    said,
+                    failure=own_failure(REQUEST, said, provider="gemini-live", model=self.model, retryable=False),
+                )
             if "setupComplete" in msg or "setup_complete" in msg:
                 return
 
@@ -330,7 +339,7 @@ class GeminiLiveSession:
                 if self._ws is not None or self._closed:
                     break
         if self._ws is None:
-            raise ProviderError("Gemini Live WebSocket is not connected")
+            raise _not_connected(self.model)
         async with self._send_lock:
             await self._ws.send(json.dumps(payload))
         self.last_send_at = self._clock()
@@ -350,7 +359,7 @@ class GeminiLiveSession:
                 await self._rotate()
             ws = self._ws
             if ws is None:
-                raise ProviderError("Gemini Live WebSocket is not connected")
+                raise _not_connected(self.model)
             try:
                 raw = await ws.recv()
             except ConnectionClosed as exc:
@@ -516,7 +525,10 @@ class GeminiLiveSession:
                     except BaseException:
                         pass
                 if not done:
-                    raise ProviderError("Gemini Live receive timed out")
+                    said = "Gemini Live receive timed out"
+                    raise ProviderError(
+                        said, failure=own_failure(TIMEOUT, said, provider="gemini-live", model=self.model)
+                    )
                 if cancel_task in done and self._cancel_event.is_set():
                     return
                 raw = recv_task.result()
@@ -530,7 +542,8 @@ class GeminiLiveSession:
 
             if "error" in msg:
                 status = msg["error"].get("status") or msg["error"].get("code") or "unknown"
-                raise ProviderError(f"Gemini Live error: {status}")
+                said = f"Gemini Live error: {status}"
+                raise ProviderError(said, failure=own_failure(SERVER, said, provider="gemini-live", model=self.model))
 
             usage = msg.get("usageMetadata") or msg.get("usage_metadata")
             if isinstance(usage, Mapping) and timing is not None:
@@ -635,7 +648,7 @@ class GeminiLiveProvider:
     ) -> GeminiLiveSession:
         """A persistent session as an async context manager."""
         if not self._key:
-            raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
+            raise _no_key(self.model)
         session_state = self.state if self.persist_resumption else LiveSessionState()
         return GeminiLiveSession(
             model=self.model,
@@ -671,7 +684,7 @@ class GeminiLiveProvider:
         """One Live turn: screen frames (<= 1 fps), the messages, and any mic PCM,
         yielding text deltas as soon as they arrive."""
         if not self._key:
-            raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
+            raise _no_key(self.model)
 
         self.timing = StreamTiming()
         system_instruction = "\n\n".join(m.content for m in messages if m.role == "system" and m.content)
@@ -736,3 +749,14 @@ def create(model: str, config: Any) -> GeminiLiveProvider:
         api_key=config.api_key("gemini"),
         base_url=config.base_url("gemini") or DEFAULT_BASE_URL,
     )
+
+
+def _no_key(model: str) -> ProviderError:
+    said = "no Gemini API key (set GEMINI_API_KEY)"
+    return ProviderError(said, failure=own_failure(CONFIG, said, provider="gemini-live", model=model))
+
+
+def _not_connected(model: str) -> ProviderError:
+    """The session was used before it was opened: our own lifecycle, not the wire."""
+    said = "Gemini Live WebSocket is not connected"
+    return ProviderError(said, failure=own_failure(CONFIG, said, provider="gemini-live", model=model))

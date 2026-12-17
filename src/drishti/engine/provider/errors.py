@@ -46,6 +46,7 @@ __all__ = [
     "BROKEN",
     "NO_REPLY",
     "CONFIG",
+    "NOT_RUNNING",
     "ERROR",
 ]
 
@@ -66,6 +67,10 @@ TIMEOUT = "timeout"
 BROKEN = "broken"
 NO_REPLY = "no-reply"
 CONFIG = "config"
+# Nothing is listening at the address: a local model server that was never started,
+# or a CLI that is not running. Not retryable, because asking again asks the same
+# empty port; the honest answer is to start it.
+NOT_RUNNING = "not-running"
 ERROR = "error"
 
 # Why a retry cannot help, per kind, for the failures that are the request's
@@ -76,6 +81,7 @@ _NOT_RETRYABLE = {
     NOT_FOUND: "Trying again will not help until the model name is fixed.",
     REQUEST: "Trying again will not help until the request is fixed.",
     CONFIG: "Trying again will not help until that is set.",
+    NOT_RUNNING: "Nothing is listening there yet, so start it and run this again.",
 }
 
 
@@ -220,7 +226,7 @@ def own_failure(
     if retryable is None:
         retryable = kind in (RATE_LIMITED, STALLED, CONFLICT, NOT_READY, SERVER, TIMEOUT, BROKEN, NO_REPLY)
     if made is None:
-        made = kind not in (CONFIG, UNREACHABLE)
+        made = kind not in (CONFIG, UNREACHABLE, NOT_RUNNING)
     return Failure(provider, model, kind, retryable, detail, status=status, made=made)
 
 

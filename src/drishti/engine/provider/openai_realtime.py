@@ -17,6 +17,7 @@ from drishti.config import ws_proxy
 from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
+from .errors import CONFIG, SERVER, own_failure
 from .openai_responses import image_part
 
 
@@ -49,7 +50,10 @@ class OpenAIRealtime:
         self.timing = StreamTiming()
         key = self.api_key or os.environ.get("OPENAI_API_KEY")
         if not key:
-            raise ProviderError("no OpenAI API key (set OPENAI_API_KEY)")
+            said = "no OpenAI API key (set OPENAI_API_KEY)"
+            raise ProviderError(
+                said, failure=own_failure(CONFIG, said, provider="openai-realtime", model=self.model)
+            )
         url = self.base_url.replace("https://", "wss://", 1) + "/realtime?" + urlencode({"model": self.model})
         async with connect(
             url,
@@ -118,12 +122,18 @@ class OpenAIRealtime:
                     self.timing.mark_token()
                     yield event["delta"]
                 elif event["type"] == "error":
-                    raise ProviderError(f"Realtime error: {event['error'].get('code')}")
+                    said = f"Realtime error: {event['error'].get('code')}"
+                    raise ProviderError(
+                        said, failure=own_failure(SERVER, said, provider="openai-realtime", model=self.model)
+                    )
                 elif event["type"] == "response.done":
                     self.timing.mark_done()
                     status = event["response"]["status"]
                     if status != "completed":
-                        raise ProviderError(f"Realtime response: {status}")
+                        said = f"Realtime response: {status}"
+                        raise ProviderError(
+                            said, failure=own_failure(SERVER, said, provider="openai-realtime", model=self.model)
+                        )
                     return
 
 

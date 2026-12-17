@@ -2450,7 +2450,9 @@ def test_the_codex_client_times_out_a_question_that_is_never_answered() -> None:
         client.closed = True
         with pytest.raises(mod("base").ProviderError) as caught:
             await client.request("thread/start", {})
-        assert str(caught.value) == "the Codex CLI is not running"
+        # The sentence names the binary now: "start it" is only useful if the person
+        # knows which one, and this fake transport was given none, so it says codex.
+        assert str(caught.value) == "the Codex CLI at codex is not running"
 
     asyncio.run(run())
 
@@ -2638,11 +2640,15 @@ def test_a_codex_error_notice_stops_the_turn_unless_it_will_retry(chatgpt: Any) 
 
 def test_a_codex_that_stops_mid_turn_says_so(chatgpt: Any) -> None:
     fake = FakeCodex(notifications=[None])
-    assert refusal(codex_provider(chatgpt, fake, "stopped")) == "the Codex CLI stopped mid-turn"
+    # The binary is named, because "it stopped" without saying which process is a
+    # sentence a person cannot act on.
+    assert refusal(codex_provider(chatgpt, fake, "stopped")) == (
+        "the Codex CLI at codex stopped mid-turn"
+    )
     fake = FakeCodex(notifications=[None])
     fake.stderr = "last words"
     assert refusal(codex_provider(chatgpt, fake, "stopped-with-stderr")) == (
-        "the Codex CLI stopped mid-turn: last words"
+        "the Codex CLI at codex stopped mid-turn: last words"
     )
 
 

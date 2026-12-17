@@ -29,6 +29,7 @@ from drishti.redact import redact
 
 from . import _http
 from .base import ProviderError, StreamTiming
+from .errors import CONFIG, NO_REPLY, NOT_RUNNING, SERVER, own_failure, status_failure, transport_failure
 
 __all__ = ["OllamaProvider", "api_root", "create", "installed", "payload"]
 
@@ -94,7 +95,7 @@ class OllamaProvider:
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
         if not self.root:
-            raise ProviderError("no base URL for ollama")
+            raise _refused(self.model, CONFIG, "no base URL for ollama")
         self.timing = StreamTiming()
         done = False
         try:
@@ -104,13 +105,18 @@ class OllamaProvider:
                 self.timing.mark_headers()
                 if response.status_code >= 400:
                     body = await response.aread()
-                    raise ProviderError(f"HTTP {response.status_code} from ollama: {_http._safe_error_text(body)}")
+                    host = httpx.URL(self.root).host
+                    detail = f"HTTP {response.status_code} from {host}: {_http._safe_error_text(body)}"
+                    failure = status_failure(
+                        response.status_code, detail, host=host, provider="ollama", model=self.model
+                    )
+                    raise ProviderError(detail, failure=failure)
                 async for line in response.aiter_lines():
                     if not line.strip():
                         continue
-                    item = _object(line)
+                    item = _object(line, self.model)
                     if (error := item.get("error")) is not None:
-                        raise ProviderError(f"ollama error: {redact(str(error))[:200]}")
+                        raise _refused(self.model, SERVER, f"ollama error: {redact(str(error))[:200]}")
                     text = (item.get("message") or {}).get("content")
                     if text:
                         self.timing.mark_token()
@@ -121,20 +127,35 @@ class OllamaProvider:
                         self.timing.output_tokens = _count(item.get("eval_count"))
                         self.timing.mark_done()
                         return
-        except httpx.RequestError:
-            raise ProviderError(f"ollama did not answer at {self.root}") from None
+        except httpx.RequestError as exc:
+            # Nothing is listening: ollama is not running, and asking again asks the
+            # same empty port. The honest answer is to start it.
+            failure = transport_failure(exc, host=httpx.URL(self.root).host, provider="ollama", model=self.model)
+            if not failure.made:
+                failure = own_failure(
+                    NOT_RUNNING,
+                    f"ollama is not running at {self.root} ({failure.detail})",
+                    provider="ollama",
+                    model=self.model,
+                )
+            raise ProviderError(failure.detail, failure=failure) from None
         if not done:
-            raise ProviderError("ollama closed the stream without a done line")
+            raise _refused(self.model, NO_REPLY, "ollama closed the stream without a done line")
 
 
-def _object(line: str) -> dict[str, Any]:
+def _refused(model: str, kind: str, detail: str) -> ProviderError:
+    """One of this adapter's own failures, named for the model it was calling."""
+    return ProviderError(detail, failure=own_failure(kind, detail, provider="ollama", model=model))
+
+
+def _object(line: str, model: str = "") -> dict[str, Any]:
     """One NDJSON line as an object. A line that is not one is a broken server, not a delta."""
     try:
         item = json.loads(line)
     except json.JSONDecodeError:
-        raise ProviderError("ollama sent a line that is not JSON") from None
+        raise _refused(model, NO_REPLY, "ollama sent a line that is not JSON") from None
     if not isinstance(item, dict):
-        raise ProviderError("ollama sent a line that is not an object")
+        raise _refused(model, NO_REPLY, "ollama sent a line that is not an object")
     return item
 
 
