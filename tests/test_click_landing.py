@@ -135,36 +135,26 @@ def test_an_unquoted_unknown_option_is_still_refused() -> None:
     assert "unknown click option" in str(getattr(parsed, "reason", parsed))
 
 
-def test_a_downscaled_frame_is_not_converted_back_before_the_click() -> None:
-    """A known gap, pinned with numbers rather than fixed.
+def test_a_downscaled_frame_is_converted_back_before_the_click() -> None:
+    """The frame is capped at max_edge, so the numbers have to be scaled back.
 
-    The frame the model is shown is capped at max_edge (1280), so a 1920x1080 screen
-    reaches the model as 1280x720 and every coordinate it writes is in that smaller
-    space. The click path hands those numbers to Windows as screen pixels, with no
-    conversion anywhere between, so a click aimed at the centre of the frame lands at
-    the centre of a 1280x720 box inside a 1920x1080 screen: 320 px left and 180 px
-    high of where the model meant.
-
-    This is not the aiming miss that was measured on the fixture (the fixture frame is
-    640x360, under the cap, so no downscale happens there). It is the same class of
-    error waiting on any real screen wider or taller than 1280, which is why it is
-    written down here instead of being fixed in a hurry.
+    The model writes in the space of the picture it was shown, which for a
+    1920x1080 screen at the 1280 cap is 1280x720. The click is applied in screen
+    pixels, so the point at the centre of that frame (640, 360) is (960, 540) on
+    the screen. Before this conversion existed it was clicked at 640, 360: 320 px
+    left and 180 px high of where the model meant.
     """
     from PIL import Image
 
-    from drishti.act.windows import normalize_absolute
-    from vendored.capture.gate import downscale
+    from drishti.engine.framespace import to_screen
+    from types import SimpleNamespace
+    from drishti.capture.gate import downscale
 
     frame = downscale(Image.new("RGB", (1920, 1080)), 1280)
     assert frame.size == (1280, 720)
 
-    # The centre of the frame, and where that point is on the real screen.
+    shown = SimpleNamespace(width=frame.width, height=frame.height)
+    screen = SimpleNamespace(width_pt=1920, height_pt=1080)
     frame_point = (frame.width // 2, frame.height // 2)
-    screen_point = (frame_point[0] * 1920 // frame.width, frame_point[1] * 1080 // frame.height)
     assert frame_point == (640, 360)
-    assert screen_point == (960, 540)
-
-    # What the executor does with the model's numbers: it treats them as screen pixels.
-    landed = normalize_absolute(*frame_point, 0, 0, 1920, 1080)
-    meant = normalize_absolute(*screen_point, 0, 0, 1920, 1080)
-    assert landed != meant, "if these ever match, the click path started scaling"
+    assert to_screen(*frame_point, shown, screen) == (960, 540)

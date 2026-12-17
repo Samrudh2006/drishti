@@ -406,8 +406,9 @@ class OurBrain:
         verb = VERB_FOR_SINK.get(decision.verb)
         if verb is None:
             return Outcome(False, detail=f"this engine cannot send {decision.verb!r} to the client yet")
-        command = _command_for(decision, verb)
-        refused = self._refused(command, self.ring.newest())
+        frame = self.ring.newest()
+        command = _command_for(decision, verb, frame)
+        refused = self._refused(command, frame)
         if refused:
             return Outcome(False, detail=refused, safety=True)
         result = _run(self.executor.execute(command, self.ring.newest()))
@@ -632,17 +633,30 @@ def _element_command(decision: Decision, element: dict[str, Any]) -> Any:
     return Command(verb=verb, args=args, raw=decision.raw)
 
 
-def _command_for(decision: Decision, verb: str) -> Any:
-    """Our decision as the vendored command the sink expects."""
+def _command_for(decision: Decision, verb: str, frame: Any = None) -> Any:
+    """Our decision as the vendored command the sink expects.
+
+    The model wrote its coordinates in frame space, the space of the picture it was
+    shown. This is the one place they become screen space, which is what the client
+    acts in. Element lines do not come through here: an element's centre is the
+    client's own screen-space number and is never converted.
+    """
     from drishti.engine.commands import Command
 
+    from .framespace import to_screen
+
+    display = getattr(frame, "display", None) if frame is not None else None
     args: dict[str, Any] = {}
     if verb in ("click", "double", "move"):
-        args = {"x": decision.x, "y": decision.y, "button": decision.button, "count": decision.count}
+        x, y = to_screen(decision.x, decision.y, frame, display)
+        args = {"x": x, "y": y, "button": decision.button, "count": decision.count}
     elif verb == "drag":
-        args = {"x1": decision.x, "y1": decision.y, "x2": decision.x2, "y2": decision.y2}
+        x1, y1 = to_screen(decision.x, decision.y, frame, display)
+        x2, y2 = to_screen(decision.x2, decision.y2, frame, display)
+        args = {"x1": x1, "y1": y1, "x2": x2, "y2": y2}
     elif verb == "scroll":
-        args = {"x": decision.x, "y": decision.y, "dx": decision.dx, "dy": decision.dy}
+        x, y = to_screen(decision.x, decision.y, frame, display)
+        args = {"x": x, "y": y, "dx": decision.dx, "dy": decision.dy}
     elif verb in ("type", "say", "open"):
         args = {"text": decision.text}
     elif verb == "press":
