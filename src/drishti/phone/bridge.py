@@ -13,6 +13,8 @@ sets, and the code is the only thing that can set it.
 
 from __future__ import annotations
 
+import importlib
+
 import asyncio
 import hmac
 import json
@@ -288,7 +290,9 @@ def qr_lines(text: str) -> list[str]:
     prints two lines.
     """
     try:
-        import qrcode  # type: ignore[import-not-found]
+        # By name, so a machine without it needs no ignore comment and a machine with
+        # untyped stubs needs none either: the import is optional either way.
+        qrcode = importlib.import_module("qrcode")
     except Exception:
         return []
     try:
