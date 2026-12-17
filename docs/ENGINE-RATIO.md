@@ -6,11 +6,11 @@ by hand - run the script with `--write`.
 
 | | files | lines |
 |---|---|---|
-| ours: drishti (python) | 182 | 37294 |
+| ours: drishti (python) | 184 | 37596 |
 | vendored, imported by the product: upstream brain (python) | 0 | 0 |
 | reference, never built or shipped: upstream clients (rust) | 59 | 13273 |
 
-ours 37294 lines; vendored code the product imports 0 lines; reference 13273 lines
+ours 37596 lines; vendored code the product imports 0 lines; reference 13273 lines
 
 Three numbers, kept apart on purpose. `ours` is the product's own code.
 `vendored, imported by the product` is upstream code the product still imports: that

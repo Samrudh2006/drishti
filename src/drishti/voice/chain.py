@@ -14,7 +14,6 @@ back empty on audio that had speech, or returns text that fails `looks_wrong`
 """
 from __future__ import annotations
 
-import re
 import threading
 import unicodedata
 from dataclasses import dataclass, field

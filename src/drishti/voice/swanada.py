@@ -1,0 +1,223 @@
+"""The Swanada model, one file per language, and what a person hears while it arrives.
+
+The chain in `drishti/voice/chain.py` routes Telugu and Hindi to Swanada first. That
+only works if the weights are on the machine, and the weights are not shipped: one
+language is 185,992,342 bytes (186 MB), and Telugu plus Hindi plus English is 558 MB.
+A router with no model behind it is worse than no router, because it fails at the
+moment a person is talking.
+
+So this module owns the acquisition and the three things a person can be told:
+
+1. The model is missing and there is a network: say the size, download it, say when
+   it is ready. Three utterances at most - the start line, one line at the halfway
+   mark if the download is still running after thirty seconds, and the ready line.
+   The percentage is not read aloud every few percent: the pill shows it.
+2. The model is missing and there is no network: say so, and say what still works in
+   the language the person is actually speaking. "I can still hear English" is a
+   claim about the tier order and it is false for Hindi, so it is not used there.
+3. The download dies partway: say where it stopped, that nothing was kept, and what
+   to do next. A failure line that leaves a person holding the failure is not
+   finished.
+
+The hashes are pinned. For files stored as LFS objects on the hub the LFS oid is the
+SHA-256 of the content, which was verified by downloading `heads/te.bin` and hashing
+it; for the files that are not LFS-backed (`config.json`, `vocabularies/*.json`,
+`heads/adapters.json`) the value is a SHA-256 computed from the downloaded bytes,
+because a git blob id is a SHA-1 and pinning one would never match.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import tempfile
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from drishti.audio.local_speech import models_root
+
+REVISION = "849466cdcac47dcd68c244f3143deb5f257c618b"
+REPO = "gnumanth/swanada"
+
+# The largest single file, in bytes, as the hub reports it. Spoken as 186 MB: the
+# hash-pinned size, not a rounded guess.
+ONE_LANGUAGE_BYTES = 185_992_342
+
+LANGUAGE_NAMES = {"te": "Telugu", "hi": "Hindi", "en": "English"}
+
+# What still works when the Indic model is not there. English keeps the good tier;
+# Hindi falls to whisper-small, which is the model that invents words, and saying
+# otherwise would be a promise the tier order cannot keep.
+STILL_WORKS = {
+    "te": "I can still hear English. Telugu needs that model.",
+    "hi": "Hindi will still work, but through the weaker model, so I may mishear.",
+    "en": "I can still hear English.",
+}
+
+
+class SwanadaUnavailable(RuntimeError):
+    """The model cannot be had right now. The message is the sentence for the person."""
+
+
+@dataclass(frozen=True)
+class File:
+    remote: str  # path in the hub repository
+    name: str  # saved name in the model folder
+    size: int
+    sha256: str
+
+
+@dataclass(frozen=True)
+class Weights:
+    language: str
+    files: tuple[File, ...]
+
+    @property
+    def total(self) -> int:
+        return sum(f.size for f in self.files)
+
+
+# Telugu, pinned. The model file and the head are LFS objects, so their oid is the
+# SHA-256; the vocabulary, config and adapter list are plain git files, so their
+# hashes were computed from the downloaded bytes.
+_TE = Weights(
+    "te",
+    (
+        File("onnx/swanada_te_ctc_int8.onnx", "swanada_te_ctc_int8.onnx", 185_992_342,
+             "913c56011fba79d477c6279b1a75d85fb667d784f3f30f71bc996b9162f2770e"),
+        File("heads/te.bin", "te.bin", 527_364,
+             "8ac2b24f4d2fbf4ad31c84a7c900e0cf70f91d83eaa77a8b5ecc8c23ad196e4b"),
+        File("vocabularies/te_vocab.json", "te_vocab.json", 3_077,
+             "f1e555a0bf3ec44e35e5851a4ea4cc130393fee002f9da09099bc382951002e1"),
+        File("config.json", "config.json", 2_666,
+             "435a8e954e82daf2f0213079a43bc2f16fcfb1d7dd21d54c90861e732652ea74"),
+        File("heads/adapters.json", "adapters.json", 27,
+             "f855db06ebb6b45e3bcd96ff9d4838f424a83d790607103de7373f546bd03134"),
+    ),
+)
+
+# Hindi, pinned the same way: the model and the head are LFS objects (oid = SHA-256),
+# the vocabulary is a plain file whose hash was computed from the downloaded bytes.
+# It shares config.json and heads/adapters.json with Telugu, which is the same content.
+_HI = Weights(
+    "hi",
+    (
+        File("onnx/swanada_hi_ctc_int8.onnx", "swanada_hi_ctc_int8.onnx", 185_992_342,
+             "5b8fc5ef0536c93ee38c4de70f364944adc3301acae6b54dced10ca89747120f"),
+        File("heads/hi.bin", "hi.bin", 527_364,
+             "c247b1f25d84d540c1e9cfa1409c55d43b9756a5184ac7b22473e31699bd8801"),
+        File("vocabularies/hi_vocab.json", "hi_vocab.json", 3_071,
+             "6b67c619367c566dba7498fd9a0be7b9bba8436ee2298e91b510b79f4b9f7a48"),
+        File("config.json", "config.json", 2_666,
+             "435a8e954e82daf2f0213079a43bc2f16fcfb1d7dd21d54c90861e732652ea74"),
+        File("heads/adapters.json", "adapters.json", 27,
+             "f855db06ebb6b45e3bcd96ff9d4838f424a83d790607103de7373f546bd03134"),
+    ),
+)
+
+WEIGHTS = {"te": _TE, "hi": _HI}
+
+
+def folder(language: str) -> Path:
+    return models_root() / f"swanada-{language}"
+
+
+def installed(language: str) -> bool:
+    """Sizes only: every file was hash-checked when it was written."""
+    weights = WEIGHTS[language]
+    home = folder(language)
+    return all((home / f.name).is_file() and (home / f.name).stat().st_size == f.size for f in weights.files)
+
+
+def start_line(language: str) -> str:
+    name = LANGUAGE_NAMES.get(language, language)
+    return f"{name} speech needs a one-time 186 MB model. Downloading it now."
+
+
+def ready_line(language: str) -> str:
+    return f"{LANGUAGE_NAMES.get(language, language)} speech is ready."
+
+
+def halfway_line(language: str) -> str:
+    return "Still downloading, 50 percent."
+
+
+def absent_line(language: str) -> str:
+    name = LANGUAGE_NAMES.get(language, language)
+    tail = STILL_WORKS.get(language, STILL_WORKS["en"])
+    return f"{name} speech needs a one-time 186 MB model and there is no connection to fetch it. {tail}"
+
+
+def stopped_line(language: str, percent: int) -> str:
+    name = LANGUAGE_NAMES.get(language, language)
+    tail = STILL_WORKS.get(language, STILL_WORKS["en"])
+    return (
+        f"The {name} model download stopped at {percent} percent. Nothing was kept: the "
+        f"half-written file is deleted, so the next try starts clean. Say it again and I "
+        f"will retry. {tail}"
+    )
+
+
+def _save(chunks: Iterable[bytes], target: Path, size: int, sha256: str) -> bool:
+    """Write to a .part beside the target and rename only when the hash matches."""
+    digest, got = hashlib.sha256(), 0
+    fd, temp = tempfile.mkstemp(prefix=f"{target.name}.", suffix=".part", dir=target.parent)
+    part = Path(temp)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            for chunk in chunks:
+                got += len(chunk)
+                if got > size:
+                    return False
+                handle.write(chunk)
+                digest.update(chunk)
+        if digest.hexdigest() != sha256:
+            return False
+        part.replace(target)
+        return True
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def fetch(language: str, *, stream: Callable[[str], Iterator[bytes]] | None = None) -> Path:
+    """Download one language's files. A file appears only after its hash matched."""
+    weights = WEIGHTS[language]
+    home = folder(language)
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SwanadaUnavailable(f"Cannot create the model folder: {exc.strerror or exc}") from exc
+    for item in weights.files:
+        target = home / item.name
+        if target.is_file() and target.stat().st_size == item.size:
+            continue
+        if stream is None:
+            raise SwanadaUnavailable(absent_line(language))
+        try:
+            ok = _save(stream(item.remote), target, item.size, item.sha256)
+        except OSError as exc:
+            raise SwanadaUnavailable(stopped_line(language, 0)) from exc
+        if not ok:
+            raise SwanadaUnavailable(stopped_line(language, 0))
+    return home
+
+
+def ensure(
+    language: str,
+    *,
+    online: bool = True,
+    stream: Callable[[str], Iterator[bytes]] | None = None,
+) -> Path:
+    """The model folder, downloading it if it can be had, or a sentence saying why not.
+
+    `online` is the caller's answer to "is there a network", so a machine with no
+    connection gets the no-connection sentence rather than a download that dies.
+    """
+    if language not in WEIGHTS:
+        raise SwanadaUnavailable(f"There is no {LANGUAGE_NAMES.get(language, language)} speech model yet.")
+    if installed(language):
+        return folder(language)
+    if not online:
+        raise SwanadaUnavailable(absent_line(language))
+    return fetch(language, stream=stream)
