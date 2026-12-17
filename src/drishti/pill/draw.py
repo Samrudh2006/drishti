@@ -130,7 +130,14 @@ def _draw_mark(
     pupil = colour if colour is not None else theme.pupil_fill
     draw.ellipse((pupil_x - pupil_radius, pupil_y - pupil_radius, pupil_x + pupil_radius, pupil_y + pupil_radius), fill=pupil)
     glint_x, glint_y, glint_radius = shape.glint
-    draw.ellipse((glint_x - glint_radius, glint_y - glint_radius, glint_x + glint_radius, glint_y + glint_radius), fill=tint)
+    # The catchlight is the light, not the phase. Drawn in the phase colour it
+    # vanished where that colour sits on the leaf lens: kumkum is 1.54:1 against
+    # the lens and marigold 3.65:1, so at 18 px the error and listen marks lost the
+    # one highlight that tells them apart from a flat disc. It stays cream, which
+    # is 7.10:1 on the lens, and keeps the phase colour only where a caller has
+    # asked for a whole-mark recolour (the dimmed pending row).
+    glint_fill = colour if colour is not None else theme.mark_lens
+    draw.ellipse((glint_x - glint_radius, glint_y - glint_radius, glint_x + glint_radius, glint_y + glint_radius), fill=glint_fill)
 
 
 def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float) -> None:
