@@ -63,6 +63,9 @@ def test_an_ollama_that_is_not_running_says_to_start_it(monkeypatch: pytest.Monk
     assert err.failure.name() == "ollama:qwen3-vl:8b"
     assert err.failure.kind == NOT_RUNNING
     assert (err.failure.retryable, err.failure.made) == (False, False)
+    # The sentence the tree already shipped, pinned here so a rewrite cannot
+    # quietly replace it again: it says what was observed and where, not a cause.
+    assert str(err) == "ollama did not answer at http://127.0.0.1:11434"
     advice = err.failure.advice()
     assert "start it" in advice
     assert "Try again in a moment" not in advice, "a server that is not running is not a busy server"

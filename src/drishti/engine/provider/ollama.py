@@ -105,10 +105,16 @@ class OllamaProvider:
                 self.timing.mark_headers()
                 if response.status_code >= 400:
                     body = await response.aread()
-                    host = httpx.URL(self.root).host
-                    detail = f"HTTP {response.status_code} from {host}: {_http._safe_error_text(body)}"
+                    # The sentence this adapter has always shipped: the status, the
+                    # word "ollama", and the server's own words. What is new is the
+                    # classification attached to it.
+                    detail = f"HTTP {response.status_code} from ollama: {_http._safe_error_text(body)}"
                     failure = status_failure(
-                        response.status_code, detail, host=host, provider="ollama", model=self.model
+                        response.status_code,
+                        detail,
+                        host=httpx.URL(self.root).host,
+                        provider="ollama",
+                        model=self.model,
                     )
                     raise ProviderError(detail, failure=failure)
                 async for line in response.aiter_lines():
@@ -128,17 +134,15 @@ class OllamaProvider:
                         self.timing.mark_done()
                         return
         except httpx.RequestError as exc:
-            # Nothing is listening: ollama is not running, and asking again asks the
-            # same empty port. The honest answer is to start it.
+            # Nothing answered, so nothing is listening: asking again asks the same
+            # empty port. The sentence stays the one this adapter has always said -
+            # what was observed, not a cause guessed from it - and the advice that
+            # comes with NOT_RUNNING is what tells the person to start it.
+            said = f"ollama did not answer at {self.root}"
             failure = transport_failure(exc, host=httpx.URL(self.root).host, provider="ollama", model=self.model)
             if not failure.made:
-                failure = own_failure(
-                    NOT_RUNNING,
-                    f"ollama is not running at {self.root} ({failure.detail})",
-                    provider="ollama",
-                    model=self.model,
-                )
-            raise ProviderError(failure.detail, failure=failure) from None
+                failure = own_failure(NOT_RUNNING, said, provider="ollama", model=self.model)
+            raise ProviderError(said, failure=failure) from None
         if not done:
             raise _refused(self.model, NO_REPLY, "ollama closed the stream without a done line")
 
