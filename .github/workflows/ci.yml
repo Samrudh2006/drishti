@@ -74,22 +74,24 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
+      # 3.11, because 3.11 is what ships. The packaged brain is built on 3.11.9 and
+      # the zip check prints it: "brain python: ...drishti.exe (Python 3.11.9, not
+      # bundled)". A gating job on an interpreter nobody installs can fail for
+      # reasons that are not in the product, and on 18 December 2026 it did: 3.12.7
+      # aborted at 14% of the suite with "Windows fatal exception: code 0x80000003"
+      # inside a thread start under a live collection, three runs running, while
+      # 3.11 never showed it. 3.12 is still tested, in windows-312 below, without
+      # gating, until that abort is understood.
+      #
       # Tk is needed here: tests/test_overlay.py opens a real Tk window to read its
-      # display affinity back from Windows, which is the check that the pill is kept
-      # out of the model's own view of the screen. The cached 3.12.10 on the image
-      # has Tk without its icons.tcl, so Tk fails to start; check-latest takes the
-      # newest 3.12 build instead of the cached one.
-      # Pinned to an exact patch release on purpose. "3.12" with check-latest let
-      # setup-python resolve to the image's cached 3.12.10, whose Tcl ships without
-      # init.tcl: Tk() still starts, ttk does not, and a Windows-marked overlay test
-      # then skips - which the skip guard correctly turns into a red six steps later.
-      # A pin makes setup-python fetch a real installer instead of the toolcache build.
-      # If you modernise this, run the Tk step below and the overlay test first.
+      # display affinity back from Windows. The image's cached 3.12.10 shipped a Tcl
+      # without init.tcl, which is why every pin below is an exact patch release: a
+      # pin makes setup-python fetch a real installer instead of the toolcache build.
       - uses: actions/setup-python@v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
-          python-version: "3.12.7"
+          python-version: "3.11"
       - name: Tk starts, and ttk loads (the overlay test needs both)
         run: |
           python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
@@ -98,15 +100,43 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-      # Python 3.11 or newer on purpose: the safety gate imports from a tree the box
-      # default Python 3.10 cannot load, so a 3.10 runner fails on the import and not
-      # on the code. -rs names every skip with its reason, which is how a Windows test
-      # that quietly stopped running gets noticed.
+      # The setup page starts a real HTTP server, and that server's tests are the
+      # ones that aborted the interpreter. They run in their own step so a future
+      # abort costs this step's verdict and not the other 5,700 tests'.
+      - name: the setup page's server, on its own
+        timeout-minutes: 10
+        run: pytest -q -rs tests/test_client_setup.py
+      # -rs names every skip with its reason, which is how a Windows test that
+      # quietly stopped running gets noticed.
       - name: pytest (the windows-marked tests run here and only here)
         timeout-minutes: 30
-        run: pytest -q -rs
+        run: pytest -q -rs --ignore=tests/test_client_setup.py
       - name: the client pieces that need a real desktop
         run: pytest -q -m windows -v -rs
+
+  windows-312:
+    # Not a gate. This tracks one thing: the stdlib abort seen on 3.12.7 at 14% of
+    # the suite (Windows fatal exception 0x80000003, thread start under a collection,
+    # 18 December 2026, three consecutive runs). It goes back to gating when the
+    # abort is fixed, in CPython or in our code - not before, because a red here
+    # says nothing about the build people install.
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.12.7"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: pytest on 3.12.7 (tracks the abort, does not gate)
+        timeout-minutes: 30
+        run: pytest -q -rs
 
   wheel:
     runs-on: ubuntu-latest
