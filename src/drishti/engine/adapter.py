@@ -38,9 +38,10 @@ from drishti.engine.types import Message
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
 from .frameage import staleness
-from .loop import EngineLoop, ModelFailed, ModelTimeout, Outcome
+from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
 from .provider.base import ProviderError
 from .provider.errors import ending
+from .textcheck import normalise
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
@@ -913,7 +914,39 @@ class OurBrain:
             # inspect rectangle. Counted as an action it would let a task end done
             # on lines that never touched the app.
             return Outcome(True, verified=False, detail=f"sent {verb} (not an action)")
+        if decision.verb in TYPING_VERBS:
+            return self._outcome_typed(result, decision, f"sent {verb}")
         return self._outcome(result, f"sent {verb}")
+
+    def _outcome_typed(self, result: Any, decision: Decision, detail: str) -> Outcome:
+        """A typed line, judged by the field when the client could read it back.
+
+        Every other action lane has only the client's word for it. A typed field has
+        a value, the client reports it in `observed.text`, and that is an effect the
+        loop can hold: the text is either in the field or it is not. So this is the
+        one action lane that may count.
+
+        Two rules, because the two answers are not symmetric. A field that shows the
+        text is verified - something was observed and it agrees. A field that was read
+        and does not show it is a failure, not an unverified step: the input was
+        posted and the effect is missing, which is what the person needs told. No
+        read-back at all leaves the line sent and unverified, because nothing was
+        observed either way, and the client's ack alone never counts.
+
+        The field's value is compared, never quoted. It can hold a password, and a
+        sentence is not worth putting one in the history.
+        """
+        shown = getattr(result, "shown", None)
+        if not isinstance(shown, str):
+            return self._outcome(result, detail)
+        typed = decision.text or ""
+        if normalise(typed) and normalise(typed) in normalise(shown):
+            return Outcome(True, verified=True, shown=shown, detail=f"{detail}, and the field shows it")
+        return Outcome(
+            False,
+            shown=shown,
+            detail="the field does not show the text that was typed into it, so I did not count it",
+        )
 
     def _execute_ink(self, decision: Decision) -> Outcome:
         """A drawing line: the client's overlay paints it, and nothing on screen changes."""
@@ -942,6 +975,10 @@ class OurBrain:
         error = getattr(result, "error", None)
         if error:
             return Outcome(False, detail=str(error))
+        if decision.verb in TYPING_VERBS:
+            # An element line types into a field too, and the field is read back the
+            # same way: the client reports the element's value in `observed.text`.
+            return self._outcome_typed(result, decision, f"sent {command.verb} #{decision.element}")
         return self._outcome(result, f"sent {command.verb} #{decision.element}")
 
     def _outcome(self, result: Any, detail: str) -> Outcome:

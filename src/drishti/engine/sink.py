@@ -209,6 +209,15 @@ class ClientSink(Executor):
             float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at) else None
         )
         result = ExecResult(cmd, posted_t=s.clock.now(), posted_client_t=client_t)
+        # The client's own observation of the field, when it made one. It travels in
+        # the same reply as the ack and used to be thrown away here, which left the
+        # loop with the ack and nothing else: a typed line could never be more than
+        # "sent", however plainly the field showed the text.
+        observed = reply.get("observed")
+        if isinstance(observed, dict):
+            held = observed.get("text")
+            if isinstance(held, str):
+                result.shown = held
         if s.mode == "dry-run":
             # The client answered ok for a line it only planned: an acknowledgement
             # of a plan is not an effect, so the caller may not count it.

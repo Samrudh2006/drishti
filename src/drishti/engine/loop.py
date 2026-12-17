@@ -351,13 +351,17 @@ def unverified_typing(task: str, steps: list[Step]) -> str | None:
     wanted = requested_text(task)
     if wanted is None:
         return None
-    typed = [step.typed for step in steps if step.typed is not None]
-    if not typed:
+    # Paired with the field's own value, when the client read one back. The typed
+    # text is the model's claim about its own line; the field is what happened. A
+    # step whose field showed something else does not answer for a step whose field
+    # showed the text, so the pairing is kept rather than the texts compared alone.
+    pairs = [(step.typed, step.shown) for step in steps if step.typed is not None]
+    if not pairs:
         return f"nothing was typed, and the request was to type {wanted!r}"
-    for text in typed:
-        if typed_as_asked(wanted, text):
+    for text, shown in pairs:
+        if typed_as_asked(wanted, text, shown):
             return None
-    return f"typed {typed[-1]!r} but the request was {wanted!r}"
+    return f"typed {pairs[-1][0]!r} but the request was {wanted!r}"
 
 
 class EngineLoop:

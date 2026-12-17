@@ -35,6 +35,11 @@ class ExecResult:
     # command with "would run ...", and a client in that mode posts no input. The
     # caller must not count such a result as a verified action.
     planned: bool = False
+    # What the field held afterwards, when the client could read it back. The one
+    # action lane that can see its own effect: a click has only the ack, but a typed
+    # field has a value, and the client already reports it (`observed.text`). None
+    # means nothing read the field, which is not the same as an empty field.
+    shown: str | None = None
 
 
 class Executor:
