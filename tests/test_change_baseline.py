@@ -15,6 +15,7 @@ than.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 from drishti.brain.loop import BrainConfig
@@ -37,7 +38,11 @@ class Raw:
         # arrived: the ring orders by arrival, and a frame captured before the task
         # can be delivered after it.
         self.t = float(seq) if t is None else t
-        self.display = 1
+        # The planner lane reads the display to describe the screen, so a frame it is
+        # given carries the display it came from rather than a bare number.
+        self.display = SimpleNamespace(
+            display_id=1, width_pt=1000.0, height_pt=800.0, scale=1.0, origin=[0, 0]
+        )
         self.meta = {"windows": 3, "changed_rect": changed}
 
 

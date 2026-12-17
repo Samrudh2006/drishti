@@ -587,7 +587,21 @@ class SessionOurBrain(OurBrain):
         # check answered "could not read the ring" in every instant-lane scenario of
         # the first run this landed in. Converted here, the check has what it reads.
         start = _adapter._our_frame(raw) if raw is not None else None
-        check = self._changed_since(start) if start is not None else None
+        # `done_needs_change` is one setting with one meaning. The planner lane reads
+        # it (adapter.run: `changed=... if live else None`); this lane ran the check
+        # whatever it said, so a person who turned the check off still had instant
+        # tasks refused for a screen that did not move.
+        # The brain's own config first: that is where the session puts the setting
+        # (server/session.py builds the brain with done_needs_change=cfg.done_needs_change).
+        # `cfg` is the engine's fallback object and exists on a session that never
+        # called the adapter's post-init, so both names are read rather than assumed.
+        settings = getattr(self, "config", None)
+        if not hasattr(settings, "done_needs_change"):
+            settings = getattr(self, "cfg", None)
+        live = bool(getattr(settings, "done_needs_change", True))
+        check = self._changed_since(start) if (live and start is not None) else None
+        if not live:
+            _adapter._trace("engine: the change check is off (done_needs_change=0), so no verdict is taken")
         try:
             for decision in decisions:
                 try:
@@ -611,6 +625,12 @@ class SessionOurBrain(OurBrain):
             # on a line that did not run: a batch that stopped early still changed the
             # screen, and saying nothing about it is the defect this replaces.
             answer = check() if callable(check) else None
+            if not live:
+                # The check is off: the done is not refused for a screen that did not
+                # move, which is what the setting means in the planner lane too.
+                from .gate import ChangeCheck as _ChangeCheck
+
+                answer = _ChangeCheck(True, "check-off", "the change check is off")
             moved = getattr(answer, "verdict", answer)
             # Kept, not just printed: the caller ends the task on this answer, so a
             # task that changed nothing does not report done. The line's own
