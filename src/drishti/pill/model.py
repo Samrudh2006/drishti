@@ -118,6 +118,20 @@ class PillModel:
         self.queue = []
         return self
 
+    def downloading(self, what: str) -> PillModel:
+        """The speech model is being fetched: something is working, and it is not the task.
+
+        A person who is not listening still needs to see that the wait is a download
+        and not a hang, so this is a state rather than a spinner: the mark moves
+        because something is happening, and the line says what.
+        """
+        self._enter("fetch")
+        self.transcript = clean_transcript(f"Downloading {what}, 186 MB", 60)
+        self.steps = []
+        self.queue = []
+        self.reason = ""
+        return self
+
     def heard(self, transcript: str) -> PillModel:
         """The user let go: show what was heard, before anything is done with it."""
         self._enter("confirm")

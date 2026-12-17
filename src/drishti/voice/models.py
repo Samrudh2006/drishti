@@ -41,6 +41,7 @@ class Language:
     announced: bool = False  # the start line has been said
     said: bool = False  # the outcome has been said
     started: float = 0.0
+    checked: float = 0.0  # when the disk was last asked whether the model is there
 
 
 @dataclass
@@ -53,17 +54,33 @@ class Downloads:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _workers: list[threading.Thread] = field(default_factory=list)
 
+    # How often an absent model is looked for again, in seconds. `status` is asked
+    # on every utterance, and `installed` is five stats; once a model is ready the
+    # answer is cached for good (the worker sets it, and a file that is there does
+    # not stop being there), so the steady state costs nothing.
+    recheck_seconds: float = 5.0
+
     def status(self, language: str) -> str:
-        """For the pill and for the router: absent, downloading, ready or failed."""
+        """For the pill and for the router: absent, downloading, ready or failed.
+
+        Cheap by construction: a ready model is answered from memory, and an absent
+        one is only looked for again every `recheck_seconds`, so the router's
+        per-utterance question is not five disk stats per utterance.
+        """
+        now = time.monotonic()
         with self._lock:
-            known = self.languages.get(language)
-        if known is not None and known.state == DOWNLOADING:
-            return DOWNLOADING
-        if swanada.installed(language):
-            return READY
-        if known is not None:
-            return known.state
-        return ABSENT
+            known = self.languages.setdefault(language, Language())
+            if known.state in (DOWNLOADING, READY):
+                return known.state
+            if known.state == ABSENT and known.checked and now - known.checked < self.recheck_seconds:
+                return known.state
+        found = swanada.installed(language)
+        with self._lock:
+            known = self.languages.setdefault(language, Language())
+            known.checked = now
+            if found:
+                known.state = READY
+            return known.state if not found else READY
 
     def ready(self, language: str) -> bool:
         """Whether the better tier can be used for this language right now."""

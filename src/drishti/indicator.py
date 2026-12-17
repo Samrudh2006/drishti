@@ -17,13 +17,14 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-STATES = ("idle", "listening", "thinking", "acting", "stopped", "error")
+STATES = ("idle", "listening", "thinking", "acting", "downloading", "stopped", "error")
 
 _LABELS = {
     "idle": "ready",
     "listening": "listening",
     "thinking": "thinking",
     "acting": "working",
+    "downloading": "downloading the speech model",
     "stopped": "stopped",
     "error": "error",
 }
@@ -33,6 +34,9 @@ _COLORS = {
     "listening": "#2f8f5b",
     "thinking": "#2f6fbf",
     "acting": "#b7791f",
+    # Marigold, the same live colour the mark takes while it works: a download is
+    # something happening, not a fault.
+    "downloading": "#b7791f",
     "stopped": "#8b3a3a",
     "error": "#8b3a3a",
 }
@@ -99,6 +103,8 @@ class Indicator:
             return self._set("thinking", text[:60])
         if kind in ("computer.commands", "computer.command.results"):
             return self._set("acting", text[:60])
+        if kind in ("model.downloading", "model.fetching"):
+            return self._set("downloading", text[:60] or "the speech model")
         if kind == "task.updated":
             status = str(fields.get("status") or "")
             if status == "active":
@@ -323,6 +329,8 @@ class PillIndicator:
             model.heard(state.detail or "\u2026")
         elif state.state == "acting":
             model.plan([state.detail] if state.detail else ["working"])
+        elif state.state == "downloading":
+            model.downloading(state.detail or "the speech model")
         elif state.state == "stopped":
             model.stopped(state.detail)
         elif state.state == "error":

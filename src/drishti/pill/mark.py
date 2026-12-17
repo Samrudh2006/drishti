@@ -135,6 +135,7 @@ def mark_from_phase(phase: str) -> str:
         "confirm": "thinking",
         "say": "thinking",
         "plan": "acting",
+        "fetch": "thinking",
         "stopped": "idle",
         "error": "error",
     }.get(phase, "idle")

@@ -173,3 +173,27 @@ def test_the_router_uses_the_better_tier_only_when_the_model_is_there(
     downloads.wait(2.0)
     router.transcribe(b"\x00\x00" * 8000)
     assert calls[-1] == "swanada", calls
+
+
+def test_status_does_not_stat_the_disk_on_every_utterance(one_small_file: tuple[str, bytes], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The router asks on every utterance; five stats a turn is not free on a slow disk."""
+    language, payload = one_small_file
+    calls = {"n": 0}
+    real = swanada.installed
+
+    def counted(lang: str) -> bool:
+        calls["n"] += 1
+        return real(lang)
+
+    monkeypatch.setattr(swanada, "installed", counted)
+    downloads = Downloads(say=lambda line: None, stream=stream_of(payload))
+    for _ in range(10):
+        assert downloads.status(language) == "absent"
+    assert calls["n"] == 1, f"the disk was asked {calls['n']} times in ten utterances"
+
+    downloads.request(language)
+    downloads.wait(2.0)
+    before = calls["n"]
+    for _ in range(10):
+        assert downloads.status(language) == READY
+    assert calls["n"] == before, "a ready model was looked for again on disk"

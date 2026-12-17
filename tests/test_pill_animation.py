@@ -202,3 +202,31 @@ def test_the_resting_mark_is_a_crisp_shape() -> None:
             if 8 < alpha < 247:
                 edge += 1
     assert edge < image.size[0] * image.size[1] * 0.03, edge
+
+
+def test_the_download_is_a_state_and_its_mark_moves() -> None:
+    """A person who is not listening still sees that the wait is a download."""
+    from drishti.indicator import Indicator, IndicatorState, PillIndicator
+    from drishti.pill.draw import render
+
+    model = PillModel().downloading("Telugu")
+    assert model.phase == "fetch"
+    assert "Downloading Telugu" in model.transcript
+    assert model.mark().animates() is True, "the fetch state must move: something is working"
+
+    frame = render(model, PillTheme(), at=time.monotonic())
+    assert frame.getbbox() is not None, "the download state drew nothing"
+
+    # The engine event reaches the state, and the pill paints it.
+    seen: list[IndicatorState] = []
+    indicator = Indicator(on_change=seen.append)
+    indicator.feed("model.downloading", text="Telugu")
+    assert seen and seen[-1].state == "downloading"
+    assert "Telugu" in seen[-1].label
+
+    pill = PillIndicator()
+    pill._window = Recorder()
+    pill._theme = PillTheme()
+    pill.show(IndicatorState(state="downloading", detail="Telugu"))
+    assert pill._model.phase == "fetch"
+    pill._stop_clock()
