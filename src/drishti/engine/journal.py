@@ -27,10 +27,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
+
+from drishti.redact import redact
 
 # The first record's `prev` value. A chain has to start somewhere, and a value that
 # cannot be mistaken for a hash of anything is the honest start.
@@ -68,12 +71,12 @@ class Record:
     def body(self) -> dict[str, Any]:
         return {
             "at": round(float(self.at), 3),
-            "line": self.line,
-            "before": self.before,
-            "after": self.after,
+            "line": redact(self.line),
+            "before": redact(self.before),
+            "after": redact(self.after),
             "sent": bool(self.sent),
             "verified": bool(self.verified),
-            "detail": self.detail,
+            "detail": redact(self.detail),
         }
 
 
@@ -126,8 +129,9 @@ class Journal:
         entry = Record(self.clock(), line, before, after, sent, verified, detail).body()
         entry["prev"] = self.prev
         entry["hash"] = digest(entry, self.prev)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as handle:
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(_canonical(entry) + "\n")
         self.prev = entry["hash"]
         return entry

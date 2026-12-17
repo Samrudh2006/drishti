@@ -124,7 +124,7 @@ One scale, in 4px steps: 4, 8, 12, 16, 24, 32, 48, 64, 96, 128 (`--s-1` … `--s
 Two places, both showing the product rather than decorating it:
 
 1. **The hero loop**, 11 seconds: the plan markers go pending → running → done in the product's own three colours, a cursor arrives on the Search button and the button takes a marigold ring, and the pill's line changes from `Got it. …` to `Done. 2 of 2`. It is the actual sequence, played.
-2. **The repair scene** in card 06: the failed route is struck through, the second route lights up, the journal line appears. It plays once when the card first enters the viewport, then rests.
+2. **The repair scene** in card 06: the failed route is struck through, the second route lights up, the journal line appears. It plays once when the card first enters the viewport, then rests. The journal line is illustrative; this scene does not prove a build wrote an action journal.
 
 Both are CSS animations on the elements themselves. `prefers-reduced-motion: reduce` turns them off and leaves the still state, which is the informative one. No parallax, no scroll-jacking, no animation that moves layout.
 

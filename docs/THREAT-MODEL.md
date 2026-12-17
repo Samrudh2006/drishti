@@ -66,3 +66,18 @@ If the task journal is unavailable, the app can continue with an in-memory
 store. That fallback does not keep an audit across restart, so it cannot be
 used to auto-approve an optional prompt. The app asks and says that it could
 not save an audit record.
+
+The hash-chained desktop action journal is separate from the auto-approval
+audit in task history. The action journal was introduced in `2cf5a45`, but the
+served planner did not receive its output directory, so served planner actions
+were not written to it in builds before this fix. The served planner now writes
+`journal.jsonl` only when session logging is enabled. Known secrets are redacted
+before entries are written and hashed. This does not recover past actions.
+
+The chain detects edits and appends between sessions, and it is not reliably
+tamper-evident when two sessions overlap: two writers that open the same journal
+before either appends can both keep the same prior hash, so alternating writes
+can break the chain with no tampering at all. Reproduced with two benign local
+records, break at line 2. Until there is one serialized append path per journal,
+read a chain break as "two writers overlapped or somebody edited this", not as
+proof of the second.

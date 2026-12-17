@@ -164,6 +164,7 @@ class BrainConfig:
     # refused here with feedback, and the rest of that turn is skipped: its
     # typing would land in the target app instead.
     background: bool = False
+    runs_dir: str = ""  # served action journal only when run logging is enabled
 
 
 # Shortcuts the system handles, not the app in front, per platform. Key names

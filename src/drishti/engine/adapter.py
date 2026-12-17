@@ -230,7 +230,7 @@ class OurBrain:
         cannot be read is not a reason to refuse the task - the journal is a record of
         the work, not a condition of it - so this leaves the journal off instead.
         """
-        folder = str(getattr(self.config, "runs_dir", "") or "").strip()
+        folder = str(getattr(self.cfg, "runs_dir", "") or "").strip()
         if not folder:
             return None
         try:

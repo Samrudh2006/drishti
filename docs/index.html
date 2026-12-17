@@ -706,7 +706,7 @@
       <div class="notes">
         <p class="note"><b>If something is missing, read <code>drishti doctor</code> first.</b> It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap instead of a traceback.</p>
 
-        <p class="note"><b>Taking it off again.</b> If you installed an earlier build, delete <code>drishti-client.exe</code> where you saved it and the folder you installed into, which is where <code>.venv</code> lives. Settings sit in <code>%APPDATA%\drishti</code> and the journal of past misses sits in <code>%LOCALAPPDATA%\Drishti</code>; delete both if you want those gone too. Nothing else is written outside those folders.</p>
+        <p class="note"><b>Taking it off again.</b> If you installed an earlier build by hand, delete <code>drishti-client.exe</code> and the folder you installed it into. Settings normally sit in <code>%APPDATA%\drishti</code>. Check your configured data and runs folders separately if you also want to remove task history or logs. The served planner did not write its action journal in earlier builds; with the journal fix, it writes one in the runs folder only if session logging is enabled.</p>
       </div>
     </div>
   </section>

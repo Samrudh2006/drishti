@@ -11,7 +11,7 @@ Status: pre-alpha. The brain runs and is tested; the Windows application has not
 - Error explanations: sixteen common failures get a meaning and the fix; anything else gets an honest "I don't know this one".
 - Drawing on screen while it talks: circles, boxes, arrows and labels on the real rectangle of the control, excluded from its own screen capture.
 - A voice video editor: cut, trim, join, caption, vertical, export, through ffmpeg, with no app window opening.
-- Self-repair: when a route fails it tries the next one, verifies the result, and journals which route worked.
+- Self-repair: an eligible transient failure is retried once; a result is only marked verified when the evidence supports it. A build with the action-journal fix writes served planner actions to the configured runs folder only if session logging is enabled. Earlier served builds did not write that journal.
 
 ## Limits
 

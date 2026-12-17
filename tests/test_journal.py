@@ -153,3 +153,34 @@ def test_the_screen_description_never_carries_the_picture() -> None:
     said = screen_says(moved(7))
     assert said == "seq=7 windows=3 changed=[0, 0, 900, 700]"
     assert screen_says(None) == ""
+
+
+def test_the_served_planner_writes_a_redacted_action_journal_only_when_enabled(tmp_path, monkeypatch) -> None:
+    from drishti.config import Config
+    from drishti.server.session import Session
+    from tests.test_engine_vendored_parity import Provider
+
+    monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
+    key = "fixture-provider-secret-not-real"
+    monkeypatch.setenv("DRISHTI_TEST_API_KEY", key)
+    data = {"line": f'type "{key}"', "detail": f"adapter echoed {key}", "sent": True}
+    for opted_in in (False, True):
+        home = tmp_path / str(opted_in)
+        runs = home / "runs"
+        path = runs / "journal.jsonl"
+        session = Session(Config(data_dir=str(home), runs_dir=str(runs), log_sessions=opted_in, provider="fake:plan"))
+        try:
+            journal = session.brain(model=Provider([]), planning=True)._journal()
+            if opted_in:
+                assert journal is not None
+                journal(data)
+                assert key not in path.read_text(encoding="utf-8")
+                written = list(records(path))
+                assert written[0]["line"] == 'type "[redacted]"'
+                assert written[0]["detail"] == "adapter echoed [redacted]"
+                assert Journal(path).verify() is None
+            else:
+                assert journal is None and not path.exists()
+        finally:
+            if session.telemetry is not None:
+                session.telemetry.close()
