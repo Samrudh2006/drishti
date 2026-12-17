@@ -33,7 +33,7 @@ from drishti.config import _is_loopback
 from drishti.redact import redact
 
 from .base import ProviderError, StreamTiming
-from .errors import Failure, status_failure, transport_failure
+from .errors import status_failure, transport_failure
 
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
 
@@ -294,7 +294,7 @@ async def post_json(
         if resp.status_code < 400:
             return cast("dict[str, Any]", resp.json())
         detail = f"HTTP {resp.status_code} from {host}: {_safe_error_text(resp.content)}"
-        failure: Failure = status_failure(resp.status_code, detail, host=host, provider=provider, model=model)
+        failure = status_failure(resp.status_code, detail, host=host, provider=provider, model=model)
         if not failure.retryable:
             raise ProviderError(detail, failure=failure)
         if attempt + 1 >= MAX_ATTEMPTS:
