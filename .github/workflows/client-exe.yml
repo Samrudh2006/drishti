@@ -307,3 +307,24 @@ jobs:
             client.out
             client.err
             client-screen-check/
+
+      - name: a draw line puts ink on the real screen, and the screenshot shows it
+        # The one thing Guide is for: the client refuses every drawing verb until it has a
+        # drawing layer, and a unit test cannot show that a window appeared. This launches
+        # the built exe, waits for it to print the rectangle it drew, photographs the whole
+        # desktop, and counts ink pixels on that rectangle's edges. The screenshot is kept
+        # so a person can look at the same thing the check looked at.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_ink_check.py --exe dist/drishti-client.exe --ink-out ink-check.png 2>&1 | Tee-Object -FilePath client-ink.log
+          if ($LASTEXITCODE -ne 0) { throw "a draw line did not put ink on the screen (see ink-check.png)" }
+      - name: keep the ink screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ink-check-screenshot
+          path: ink-check.png
+          if-no-files-found: warn
+
