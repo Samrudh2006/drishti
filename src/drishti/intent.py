@@ -302,6 +302,35 @@ def _words(text: str) -> list[str]:
     return _WORD.findall(text.lower())
 
 
+# A refusal is not an instruction. Tenglish puts the negative after the verb
+# ("chrome open chey vaddu"), so a list of leading imperatives alone reads it as
+# a request and acts on the opposite of what was said. Romanised spellings only:
+# Telugu script does not survive `_words` yet, and this list must not pretend it
+# does.
+_NEGATIONS = frozenset(
+    {
+        "vaddu",
+        "vaddhu",
+        "vaddoo",
+        "vadhu",
+        "oddu",
+        "cheyyaku",
+        "cheyaku",
+        "cheyoddu",
+        "cheyakandi",
+        "cheyavaddu",
+        "don't",
+        "dont",
+        "never",
+    }
+)
+
+
+def _negated(words: list[str]) -> str:
+    """The word that turns the sentence into a refusal, or ""."""
+    return next((word for word in words if word in _NEGATIONS), "")
+
+
 def _starts_imperative(words: list[str], lowered: str) -> bool:
     if not words:
         return False
@@ -324,6 +353,12 @@ def classify(text: str) -> Intent:
 
     lowered = raw.lower()
     words = _words(raw)
+    negation = _negated(words)
+    if negation:
+        # Before the imperative check: "chrome open chey vaddu" starts with an
+        # imperative and means the opposite, and acting on it is the one mistake
+        # this gate exists to prevent.
+        return Intent("aside", 0.9, language, f"it is a refusal: '{negation}' negates the request", clarify)
     question_mark = "?" in raw
 
     # A question mark is the strongest signal there is.

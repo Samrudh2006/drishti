@@ -108,7 +108,7 @@ class Pieces:
     """Everything the loop needs, as objects rather than imports."""
 
     transcriber: StreamingTranscriber
-    run_goal: Callable[[str], dict[str, Any]]
+    run_goal: Callable[..., dict[str, Any]]
     on_paint: Callable[[Any], None] | None = None
     on_level: Callable[[float], None] | None = None
     say: Callable[[str], None] | None = None
@@ -144,7 +144,7 @@ def real_pieces(
     transcriber = StreamingTranscriber(backend, vad=EnergyVad(), language=language)
     return Pieces(
         transcriber=transcriber,
-        run_goal=lambda goal: {"ok": False, "summary": f"no runner wired for {goal}", "steps": 0},
+        run_goal=lambda goal, language="": {"ok": False, "summary": f"no runner wired for {goal}", "steps": 0},
         on_paint=None,
         on_level=None,
     )

@@ -60,7 +60,7 @@ class LiveSession:
         self,
         *,
         transcriber: StreamingTranscriber,
-        run_goal: Callable[[str], dict[str, Any]],
+        run_goal: Callable[..., dict[str, Any]],
         pill: PillModel | None = None,
         split: Callable[[str], list[str]] = split_tasks,
         on_paint: Callable[[PillModel], None] | None = None,
@@ -78,6 +78,9 @@ class LiveSession:
         self.policy = policy or RolloverPolicy()
         self.started_at = self._clock()
         self._utterances_since = 0
+        # What the recogniser said this utterance was, for the planner. Empty until
+        # an utterance arrives with an answer; never a guess from the config.
+        self.language = ""
         self.stats = LiveStats()
         self.last_intent: Intent | None = None
         # Every utterance, with what the gate decided and why. When he tests in
@@ -118,6 +121,7 @@ class LiveSession:
         self._held = True
         self._stopped = False
         self._finals = []
+        self.language = ""
         self.pill.set_muted(muted)
         if muted:
             return self.paint()
@@ -205,7 +209,7 @@ class LiveSession:
                 self.stats.blocked += 1
                 break
             try:
-                result = self.run_goal(goal)
+                result = self.run_goal(goal, language=self.language)
             except Exception as exc:  # one failed task must not end the session
                 result = {"ok": False, "summary": f"{type(exc).__name__}: {exc}", "steps": 0}
             results.append(result)
@@ -258,7 +262,9 @@ class LiveSession:
         self._note("stopped", reason)
         return self.paint()
 
-    def run_utterance(self, transcript: str, *, confidence: float = 1.0) -> list[dict[str, Any]]:
+    def run_utterance(
+        self, transcript: str, *, confidence: float = 1.0, language: str = ""
+    ) -> list[dict[str, Any]]:
         """The whole second half in one call: show it, then act on it.
 
         A final the recogniser was not sure about is shown, not acted on: a
@@ -271,6 +277,11 @@ class LiveSession:
             self._note("unsure", f"confidence {confidence:.2f}: {transcript[:80]}")
             self.paint()
             return []
+        # The recogniser's own answer for this utterance, kept so the planner can be
+        # told what language the person is speaking. It is not the config's value:
+        # the config says what was set, this says what was heard.
+        if language:
+            self.language = language
         intent = classify(transcript)
         if not should_act(intent):
             # Nothing is shown as "Got it." when nothing is going to happen.
@@ -291,7 +302,11 @@ class LiveSession:
             self.pill.hold()
             self.paint()
             return []
-        return self.run_utterance(final, confidence=last.confidence if last is not None else 1.0)
+        return self.run_utterance(
+            final,
+            confidence=last.confidence if last is not None else 1.0,
+            language=last.language if last is not None else "",
+        )
 
 
 @dataclass

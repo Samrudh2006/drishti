@@ -13,7 +13,7 @@ def test_build_wires_a_session_from_injected_pieces() -> None:
     painted: list[str] = []
     pieces = Pieces(
         transcriber=StreamingTranscriber(ScriptedBackend(answers=["x"])),
-        run_goal=lambda goal: {"ok": True, "summary": goal},
+        run_goal=lambda goal, language="": {"ok": True, "summary": goal},
         on_paint=lambda model: painted.append(model.phase),
     )
     session = build(pieces)

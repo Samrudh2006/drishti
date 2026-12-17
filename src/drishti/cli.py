@@ -2126,7 +2126,7 @@ def _cmd_live(args: argparse.Namespace) -> int:
         detail = str(getattr(model, "detail", lambda: "")())
         print(f"[pill] {phase}: {headline}" + (f" ({detail})" if detail else ""))
 
-    def dry_runner(goal: str) -> dict[str, Any]:
+    def dry_runner(goal: str, language: str = "") -> dict[str, Any]:
         # A dry run must not touch the machine: it says what it would do.
         kind = route(goal)
         return {"ok": True, "summary": f"would {kind}: {goal}", "steps": 0, "dry_run": True}

@@ -23,7 +23,7 @@ def test_the_audio_lane_keeps_running_while_a_slow_action_runs() -> None:
     started = threading.Event()
     release = threading.Event()
 
-    def slow(goal: str) -> dict[str, object]:
+    def slow(goal: str, language: str = "") -> dict[str, object]:
         started.set()
         release.wait(3.0)
         return {"ok": True, "summary": goal}
@@ -49,7 +49,7 @@ def test_the_audio_lane_keeps_running_while_a_slow_action_runs() -> None:
 
 def test_a_final_transcript_is_queued_for_the_action_lane() -> None:
     goals: list[str] = []
-    session = make_session(lambda goal: goals.append(goal) or {"ok": True})
+    session = make_session(lambda goal, language="": goals.append(goal) or {"ok": True})
     session.hold_started()
     lanes = Lanes(session)
     lanes.start()
@@ -90,7 +90,7 @@ def test_a_failing_action_does_not_stop_the_lane() -> None:
 
 
 def test_stop_ends_both_threads() -> None:
-    session = make_session(lambda goal: {"ok": True})
+    session = make_session(lambda goal, language="": {"ok": True})
     lanes = Lanes(session)
     lanes.start()
     lanes.stop()
@@ -103,7 +103,7 @@ def test_the_action_lane_rolls_over_and_carries_the_queue() -> None:
 
     goals: list[str] = []
 
-    def runner(goal: str) -> dict[str, object]:
+    def runner(goal: str, language: str = "") -> dict[str, object]:
         goals.append(goal)
         return {"ok": True, "summary": goal}
 

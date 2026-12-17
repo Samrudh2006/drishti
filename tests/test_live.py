@@ -23,7 +23,7 @@ def session(answers: list[str], run_goal: Any = None, painted: list[str] | None 
     transcriber = StreamingTranscriber(ScriptedBackend(answers=answers), partial_every_ms=100)
     return LiveSession(
         transcriber=transcriber,
-        run_goal=run_goal or (lambda goal: {"ok": True, "summary": goal}),
+        run_goal=run_goal or (lambda goal, language="": {"ok": True, "summary": goal}),
         on_paint=(lambda model: painted.append(model.phase)) if painted is not None else None,
     )
 
@@ -65,7 +65,7 @@ def test_release_gives_one_final() -> None:
 
 def test_the_transcript_is_shown_before_anything_acts() -> None:
     seen: list[str] = []
-    live = session(["open chrome"], run_goal=lambda goal: seen.append(goal) or {"ok": True})
+    live = session(["open chrome"], run_goal=lambda goal, language="": seen.append(goal) or {"ok": True})
     live.heard("open chrome")
     assert live.pill.phase == "confirm"
     assert live.pill.transcript == "open chrome"
@@ -74,7 +74,7 @@ def test_the_transcript_is_shown_before_anything_acts() -> None:
 
 def test_acting_runs_every_task_the_sentence_named() -> None:
     goals: list[str] = []
-    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True, "summary": goal})
+    live = session(["x"], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True, "summary": goal})
     live.heard("open chrome and search for the weather")
     live.act("open chrome and search for the weather")
     assert goals == ["open chrome", "search for the weather"]
@@ -94,7 +94,7 @@ def test_the_pill_walks_the_plan_and_returns_to_hold() -> None:
 
 
 def test_a_failed_task_is_marked_and_the_rest_still_run() -> None:
-    def run(goal: str) -> dict[str, Any]:
+    def run(goal: str, language: str = "") -> dict[str, Any]:
         if goal.startswith("open"):
             return {"ok": False, "summary": "no such app"}
         return {"ok": True, "summary": goal}
@@ -109,7 +109,7 @@ def test_a_failed_task_is_marked_and_the_rest_still_run() -> None:
 
 
 def test_a_runner_that_raises_is_a_failed_step_not_a_dead_session() -> None:
-    def run(goal: str) -> dict[str, Any]:
+    def run(goal: str, language: str = "") -> dict[str, Any]:
         raise RuntimeError("model down")
 
     live = session(["x"], run_goal=run)
@@ -120,7 +120,7 @@ def test_a_runner_that_raises_is_a_failed_step_not_a_dead_session() -> None:
 
 def test_stop_ends_the_run_and_the_rest_does_not_execute() -> None:
     goals: list[str] = []
-    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True})
     live.heard("open chrome and search for the weather")
     live.pill.plan(["open chrome", "search for the weather"])
     live.stop()
@@ -132,7 +132,7 @@ def test_stop_ends_the_run_and_the_rest_does_not_execute() -> None:
 
 def test_nothing_heard_means_nothing_run() -> None:
     goals: list[str] = []
-    live = session([""], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live = session([""], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True})
     live.hold_started()
     live.push_audio(tone(400))
     live.push_audio(silence(800))
@@ -145,7 +145,7 @@ def test_the_whole_loop_from_audio_to_action() -> None:
     goals: list[str] = []
     live = session(
         ["open chrome", "open chrome and search the weather"],
-        run_goal=lambda goal: goals.append(goal) or {"ok": True, "summary": goal},
+        run_goal=lambda goal, language="": goals.append(goal) or {"ok": True, "summary": goal},
     )
     results = live.handle_audio([tone(400), silence(800)])
     assert goals == ["open chrome", "search the weather"]
@@ -170,7 +170,7 @@ def test_the_waveform_only_moves_while_listening() -> None:
 
 def test_a_rhetorical_question_naming_a_button_never_reaches_the_queue() -> None:
     goals: list[str] = []
-    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True})
     live.run_utterance("why all this OBS?")
     assert goals == []
     assert live.stats.refused == 1
@@ -180,7 +180,7 @@ def test_a_rhetorical_question_naming_a_button_never_reaches_the_queue() -> None
 
 def test_a_tenglish_question_is_refused_too() -> None:
     goals: list[str] = []
-    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True})
     live.run_utterance("enti idi, OBS enduku open ayyindi")
     assert goals == []
     assert live.stats.refused == 1
@@ -188,7 +188,7 @@ def test_a_tenglish_question_is_refused_too() -> None:
 
 def test_more_than_one_task_waits_for_the_end_of_the_utterance() -> None:
     goals: list[str] = []
-    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True})
     live.hold_started()
     live.act("open chrome and search for the weather and take a screenshot")
     assert goals == []  # nothing ran while the user was still talking
@@ -199,7 +199,7 @@ def test_more_than_one_task_waits_for_the_end_of_the_utterance() -> None:
 
 def test_the_same_utterance_runs_once_the_key_comes_up() -> None:
     goals: list[str] = []
-    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True})
     live.hold_started()
     live.act("open chrome and search for the weather")
     live.hold_released()
@@ -209,7 +209,7 @@ def test_the_same_utterance_runs_once_the_key_comes_up() -> None:
 
 def test_one_task_may_run_before_the_key_comes_up() -> None:
     goals: list[str] = []
-    live = session(["x"], run_goal=lambda goal: goals.append(goal) or {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": goals.append(goal) or {"ok": True})
     live.hold_started()
     live.act("open chrome")
     assert goals == ["open chrome"]
@@ -259,7 +259,7 @@ def test_a_rollover_carries_the_queue_and_keeps_the_counts() -> None:
 
     live = LiveSession(
         transcriber=StreamingTranscriber(ScriptedBackend(answers=["x"])),
-        run_goal=lambda goal: {"ok": True},
+        run_goal=lambda goal, language="": {"ok": True},
         transcriber_factory=factory,
     )
     live.pill.plan(["open chrome", "type the search", "press Enter"])
@@ -276,7 +276,7 @@ def test_a_rollover_carries_the_queue_and_keeps_the_counts() -> None:
 
 
 def test_a_finished_session_carries_nothing() -> None:
-    live = session(["x"], run_goal=lambda goal: {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": {"ok": True})
     live.run_utterance("open chrome")
     assert live.pending() == []
     assert live.rollover() == []
@@ -287,7 +287,7 @@ def test_a_finished_session_carries_nothing() -> None:
 
 
 def test_every_utterance_is_logged_with_what_the_gate_decided() -> None:
-    live = session(["x"], run_goal=lambda goal: {"ok": True})
+    live = session(["x"], run_goal=lambda goal, language="": {"ok": True})
     live.run_utterance("open chrome")
     live.run_utterance("why all this OBS?")
     assert len(live.intent_log) == 2
@@ -321,7 +321,7 @@ def test_an_unsure_final_is_shown_and_not_acted_on() -> None:
     failure this layer exists to prevent, so an unsure final says so instead.
     """
     ran: list[str] = []
-    live = session(["open chrome"], run_goal=lambda goal: ran.append(goal) or {"ok": True, "summary": goal})
+    live = session(["open chrome"], run_goal=lambda goal, language="": ran.append(goal) or {"ok": True, "summary": goal})
     results = live.run_utterance("naku chrome open chey", confidence=0.31)
     assert results == []
     assert ran == [], f"it acted on a transcript it was not sure about: {ran}"
@@ -331,6 +331,6 @@ def test_an_unsure_final_is_shown_and_not_acted_on() -> None:
 
 def test_a_confident_final_is_acted_on_as_before() -> None:
     ran: list[str] = []
-    live = session(["open chrome"], run_goal=lambda goal: ran.append(goal) or {"ok": True, "summary": goal})
+    live = session(["open chrome"], run_goal=lambda goal, language="": ran.append(goal) or {"ok": True, "summary": goal})
     live.run_utterance("open chrome", confidence=0.92)
     assert ran == ["open chrome"]
