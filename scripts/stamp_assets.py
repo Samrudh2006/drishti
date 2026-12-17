@@ -44,9 +44,24 @@ HTML_REF = re.compile(r'(?P<pre>\b(?:src|href|content)=")(?P<path>(?:https://[^"
 CSS_REF = re.compile(r'(?P<pre>url\(")(?P<path>[^"?#]+)(?P<q>\?v=[0-9a-f]{8})?(?P<post>"\))')
 
 
+# Only text assets are normalised: a PNG or a woff2 can legitimately contain the two bytes
+# 0d 0a, and rewriting them would change a picture's hash. A stylesheet or a script is text
+# in every checkout, and only a checkout is what varies.
+TEXT_SUFFIXES = {".css", ".js", ".json", ".html", ".webmanifest", ".svg", ".txt"}
+
+
 def digest(path: Path) -> str:
-    """The first eight hex digits of the file's sha256."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+    """The first eight hex digits of the file's sha256, with line endings normalised.
+
+    A checkout that converts LF to CRLF changes the bytes, so a hash over raw bytes is a
+    property of the machine rather than of the file: this test passed on Linux and failed
+    on the Windows runner at the same commit. Normalising first makes the stamp mean the
+    same thing everywhere, and .gitattributes pins these files to LF as well.
+    """
+    data = path.read_bytes()
+    if path.suffix.lower() in TEXT_SUFFIXES:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()[:8]
 
 
 def stamp_css(text: str) -> str:

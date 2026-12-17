@@ -31,9 +31,23 @@ HTML_REF = re.compile(r'(?:src|href|content)="((?:https://[^"/]+/)?assets/[^"?#]
 CSS_REF = re.compile(r'url\("([^"?#]+)(?:\?v=([0-9a-f]{8}))?"\)')
 
 
+# Only text assets are normalised: a PNG or a woff2 can legitimately contain the two bytes
+# 0d 0a, and rewriting them would change a picture's hash. A stylesheet or a script is text
+# in every checkout, and only a checkout is what varies.
+TEXT_SUFFIXES = {".css", ".js", ".json", ".html", ".webmanifest", ".svg", ".txt"}
+
+
 def digest(path: Path) -> str:
-    """The hash the stamp has to be, computed here and not asked of the script."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+    """The hash the stamp has to be, computed here and not asked of the script.
+
+    Line endings are normalised, because a checkout that converts LF to CRLF changes the
+    bytes without changing the file: the same commit hashed differently on the Windows
+    runner and failed this test while Linux passed.
+    """
+    data = path.read_bytes()
+    if path.suffix.lower() in TEXT_SUFFIXES:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()[:8]
 
 
 def stamper() -> ModuleType:

@@ -6,3 +6,14 @@
 clients/** linguist-vendored
 protocol/** linguist-vendored
 src/vendored/** linguist-vendored
+
+# The page's asset URLs carry the first eight hex digits of each file's sha256, and a
+# Windows clone that converts line endings changes the bytes and therefore the hash: the
+# stamping test passed on Linux and failed on the Windows runner at the same commit. Text
+# assets are pinned to LF, and the stamp is computed over normalised bytes as well, so a
+# checkout cannot change what a URL says.
+docs/**/*.html text eol=lf
+docs/**/*.css text eol=lf
+docs/**/*.js text eol=lf
+docs/**/*.json text eol=lf
+docs/**/*.webmanifest text eol=lf
