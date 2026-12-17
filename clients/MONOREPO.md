@@ -20,7 +20,7 @@ clients/
   scripts/fake_brain.py    the real brain with the scripted fake model, for client tests
   Cargo.toml, Cargo.lock   Rust workspace, every dependency pinned
 protocol/
-  freefall-protocol.v1.json   the protocol as JSON Schema (2020-12)
+  drishti-protocol.v1.json   the protocol as JSON Schema (2020-12)
   README.md
 pyproject.toml             builds the brain
 Makefile                   one target per part

@@ -1,4 +1,4 @@
-//! The Rust protocol against protocol/freefall-protocol.v1.json: the same
+//! The Rust protocol against protocol/drishti-protocol.v1.json: the same
 //! events in each direction, client payloads with only spec keys and every
 //! required key, and every brain example parses.
 
@@ -13,11 +13,11 @@ use serde_json::{Value, json};
 fn spec() -> Value {
     let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     loop {
-        let p = dir.join("protocol/freefall-protocol.v1.json");
+        let p = dir.join("protocol/drishti-protocol.v1.json");
         if p.is_file() {
             return serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
         }
-        assert!(dir.pop(), "protocol/freefall-protocol.v1.json not found");
+        assert!(dir.pop(), "protocol/drishti-protocol.v1.json not found");
     }
 }
 

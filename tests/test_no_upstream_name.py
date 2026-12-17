@@ -40,7 +40,6 @@ ALLOWED = (
     '"Freefall" not in',  # a test asserting the prompt does not say it
     'Copyright (c) 2026 Freefall contributors',  # the notice the licence must carry
     'LICENSE-freefall',  # a test asserting that file is gone
-    "protocol/freefall-protocol.v1.json",  # the upstream protocol document's name
 )
 
 # A file with no suffix is skipped by the suffix list, and .gitattributes carried the
