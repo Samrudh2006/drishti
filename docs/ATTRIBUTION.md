@@ -176,9 +176,12 @@ Patched upstream files (our changes, not upstream's)
        tests/test_engine_utterance.py for its shape; tests/test_utterance_characterization.py
        was added first with real sentences rather than invented ones: English, Hindi
        and mixed Telugu-English stops and tasks, the noise tags, the polite words
-       around a stop, and one decision worth knowing - the stop list has no Telugu in
-       it, so "ఆపు" and "రుకో" are treated as ordinary speech while the Hindi "रुको" is
-       a stop. Pinned as it is and reported, not fixed.
+       around a stop, and one decision worth knowing - the stop list had no Telugu in
+       it, so "ఆపు" and "రుకో" were treated as ordinary speech while the Hindi "रुको"
+       was a stop. Pinned as it was and reported rather than fixed by the port; the
+       decision was taken afterwards, and the Telugu words are stops now, with a
+       negative ending ("ఆపకండి", do not stop) still not one
+       (tests/test_stop_words_in_his_languages.py).
    12. src/drishti/clock.py - the session clock and the per-action clocks. Pinned by
        tests/test_engine_clock.py for every clock, the headers fallback, the rounding,
        the dash for a missing mark and the shape of the dict, so no characterization

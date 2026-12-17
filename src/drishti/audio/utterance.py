@@ -98,9 +98,18 @@ _STOP_WORDS = {
     "الغاء",
     "ألغ",
     "الغ",
+    # Telugu, the language this product is for. The imperative and the polite form
+    # are both here: ఆపు and ఆపండి are the same stem with a different ending, and both
+    # are ways a person says stop. The Latin spellings are here for Tenglish, which is
+    # how he actually speaks and how a recogniser often hands it back.
+    "aagandi",
+    "chaalu",
     # Hindi, Chinese, Japanese, Korean, Russian
     "रुको",
+    "रुकिए",
+    "रुकिये",
     "बंद करो",
+    "बंद कीजिए",
     "रुक जाओ",
     "停",
     "停止",
@@ -122,9 +131,48 @@ _STOP_WORDS = {
 
 # The words people put around a command rather than in it: "please stop", "ok stop",
 # "stop please". Stripped from the ends only, so "stop the timer" keeps its verb.
-_POLITE = r"hey|ok|okay|please|drishti|s'il te plait|por favor|bitte|\u0645\u0646 \u0641\u0636\u0644\u0643"
+_POLITE = (
+    r"hey|ok|okay|please|pls|drishti|sir|s'il te plait|por favor|bitte|"
+    r"దయచేసి|సార్|dayachesi|कृपया|\u0645\u0646 \u0641\u0636\u0644\u0643"
+)
 _LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")
 _TRAIL = re.compile(rf"(?:\s+(?:{_POLITE}))+$")
+
+# A negated stop is not a stop: "don't stop" asks for the opposite. Whole words first,
+# then the endings, because Telugu and Hindi build the negative into the verb: ఆపకండి
+# and ఆపవద్దు share the stem of ఆపు, and the ending is what makes them mean "do not".
+# The ending wins over the stem, which is the rule these languages themselves use.
+_NEGATIONS = frozenset(
+    {
+        # English
+        "don't",
+        "dont",
+        "do not",
+        "not",
+        "never",
+        # Hindi
+        "मत",
+        "ना",
+        "नहीं",
+        # Telugu, as separate words
+        "వద్దు",
+        "లేదు",
+        "కాదు",
+        # Tenglish, as separate words
+        "vaddu",
+        "vaddhu",
+        "ledu",
+        "kaadu",
+    }
+)
+_NEGATED_ENDINGS = (
+    # Telugu: ఆపకండి, ఆపవద్దు, ఆపకూడదు
+    "కండి",
+    "కూడదు",
+    # Tenglish spellings of the same endings
+    "kandi",
+    "koodadhu",
+)
 
 # How many times one stop word may be repeated and still be a single utterance:
 # "stop stop", "arrete arrete". Beyond that it is a sentence.
@@ -161,12 +209,28 @@ def clean_transcript(text: str) -> str:
     return " ".join(words.split())
 
 
+def _negated(said: str) -> bool:
+    """Whether a negation scopes the utterance: a whole negative word, or an ending.
+
+    "मत रुको" and "ఆపకండి" are the same request - do not stop - and neither is a stop.
+    An exact stop that carries a negative word of its own is still a stop ("never
+    mind" is one), which is why the exact match is checked before this.
+    """
+    parts = said.split()
+    if any(part in _NEGATIONS for part in parts):
+        return True
+    return any(part.endswith(_NEGATED_ENDINGS) for part in parts)
+
+
 def is_stop(text: str) -> bool:
     """True when the whole utterance is a stop word, in any language we ship."""
     said = _norm(clean_transcript(text))
     said = _TRAIL.sub("", _LEAD.sub("", said)).strip()
     if said in _STOP_WORDS:
         return True
+    # A stop that is negated is a request for the opposite, whatever stem it carries.
+    if _negated(said):
+        return False
     # "stop, stop" / "arrete arrete": the same stop word, said more than once.
     parts = said.split()
     return len(parts) in (2, _MAX_REPEATS) and len(set(parts)) == 1 and parts[0] in _STOP_WORDS

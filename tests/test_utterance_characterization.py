@@ -9,11 +9,16 @@ actually says, mixed with English the way people speak, plus Hindi and English f
 comparison.
 
 Every decision below was measured from the module as it stands, not chosen. One of them
-is worth a decision rather than a test: **Telugu stop words are not recognised** -
-"ఆపు", "ఆపండి" and "రుకో" all come back as ordinary speech, while the Hindi "रुको" is a
-stop. That is the module's behaviour today, it is pinned here so a rewrite cannot
-change it by accident, and it is reported to the parent rather than fixed: adding a
-language is a change in what Drishti hears.
+used to be a pinned gap: **Telugu stop words were not recognised** - "ఆపు", "ఆపండి" and
+"రుకో" all came back as ordinary speech, while the Hindi "रुको" was a stop. That was
+pinned here so a rewrite could not change it by accident, and it was reported to the
+parent as a decision rather than fixed, because adding a language is a change in what
+Drishti hears.
+
+The decision was taken, and the gap is closed: the Telugu words are stops now, and a
+negative ending ("ఆపకండి", "do not stop") is still not one. The matrix for that -
+both languages, both forms, the negatives, and the Latin spellings he actually speaks -
+lives in `tests/test_stop_words_in_his_languages.py`.
 """
 
 from __future__ import annotations
@@ -56,10 +61,9 @@ def test_a_hindi_task_is_not_a_stop(said: str) -> None:
 
 
 @pytest.mark.parametrize("said", TELUGU_STOP)
-def test_a_telugu_stop_is_recognised_now(said: str) -> None:
-    """This test used to pin the gap: the stop list had no Telugu, so a Telugu speaker
-    saying "ఆపు" was treated as ordinary speech. The parent made the fix a decision, so
-    the same words now pin the other direction."""
+def test_a_telugu_stop_is_a_stop(said: str) -> None:
+    """The gap this file used to pin, closed. Drishti is Telugu first, and the word a
+    Telugu speaker says to stop it is the one word that has to work."""
     assert utterance.is_stop(said) is True
 
 
