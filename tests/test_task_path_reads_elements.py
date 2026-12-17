@@ -27,18 +27,35 @@ class Task:
         self.status = "active"
 
 
+_FRAME = object()  # one stand-in frame, so no default is a call
+
+
+class Ring:
+    """The capture ring, holding one frame or none."""
+
+    def __init__(self, frame: Any) -> None:
+        self.frame = frame
+        self.waited = 0
+
+    async def wait_first(self, timeout: float = 5.0) -> Any:
+        self.waited += 1
+        return self.frame
+
+
 class Planned(Session):
     """A session that runs `plan()` with everything but the wiring faked."""
 
-    def __init__(self) -> None:
+    def __init__(self, frame: Any = _FRAME) -> None:
         self.cfg = type("Cfg", (), {"max_seconds": 5, "guide": False})()
         self.tasks = type("Store", (), {"note": lambda *a: None, "done": lambda *a: None})()
         self.guide_history: list[Any] = []
         self.refreshed = 0
         self.planned_after = None
+        self.order: list[str] = []
+        self.ring = Ring(frame)
 
     async def publish_tasks(self, *_a: Any, **_k: Any) -> None:
-        return None
+        self.order.append("publish")
 
     async def label(self, _value: Any) -> None:
         return None
@@ -46,9 +63,13 @@ class Planned(Session):
     async def fresh(self) -> None:
         return None
 
+    def start_capture(self, op: str) -> None:
+        self.order.append(f"capture:{op}")
+
     def refresh_elements(self) -> None:
         # The real one reads the Windows tree. Here it only records that it was asked,
         # and in what order relative to the plan being formed.
+        self.order.append("elements")
         self.refreshed += 1
 
     async def _preview_then_run(self, _b: Any, _t: Any) -> Any:
@@ -56,8 +77,8 @@ class Planned(Session):
         raise RuntimeError("stop here: the plan itself is not what this test is about")
 
 
-def run_plan() -> Planned:
-    session = Planned()
+def run_plan(frame: Any = _FRAME) -> Planned:
+    session = Planned(frame)
     try:
         asyncio.run(session.plan(object(), Task()))
     except Exception:
@@ -106,3 +127,38 @@ def test_what_the_run_said_reaches_the_client_as_say_events() -> None:
         pass
     texts = [text for kind, text in session.emitted if kind == "say"]
     assert "Notepad is open" in texts, f"the run's own words never reached the client: {session.emitted}"
+
+
+def test_a_frame_is_waited_for_before_the_table_is_read() -> None:
+    """Run 50030085292, task 1: `elements: not read (no frame yet)`.
+
+    Capture had started, but `refresh_elements()` ran before the first frame landed,
+    so the first task planned with no names at all and the table only appeared for the
+    second task. The order this pins: capture, then wait for a frame, then the read.
+    """
+    session = run_plan()
+    steps = session.order[session.order.index("capture:run_task") :]
+    assert steps[:2] == ["capture:run_task", "elements"], (
+        f"the table was read before a frame was waited for: {session.order}"
+    )
+    assert session.ring.waited == 1, "no frame was waited for, so the first task can plan blind again"
+
+
+def test_the_plan_sees_a_table_when_a_frame_arrives() -> None:
+    """The first task's plan is formed after the table was read, not before."""
+    session = run_plan()
+    assert session.planned_after == 1
+    assert session.order.index("elements") < session.order.index("publish") or session.order.count("publish") > 1
+
+
+def test_the_element_count_is_sent_again_once_it_is_known() -> None:
+    """The brain said 26 and the client counted 0, each honest about a different
+    question. The count rides `task.updated`, and the first publish went out before
+    the table was read, so the count has to be sent again after it."""
+    session = run_plan()
+    publishes = [i for i, step in enumerate(session.order) if step == "publish"]
+    reads = [i for i, step in enumerate(session.order) if step == "elements"]
+    assert reads, "the table was never read"
+    assert max(publishes) > reads[0], (
+        f"the element count was never sent after the table was read: {session.order}"
+    )

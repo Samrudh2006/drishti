@@ -884,7 +884,7 @@ class Session:
             origin="user" if t.id in self.user_tasks else "model",
         )
 
-    async def publish_tasks(self, completed: Any = None, candidate: Any = None) -> Any:
+    async def publish_tasks(self, completed: Any = None, candidate: Any = None, *, force: bool = False) -> Any:
         if self.ws is None:
             return
         # One connection per session: send each task once, then only when its
@@ -898,7 +898,7 @@ class Session:
             for t in self.tasks.list():
                 version = (t.status, t.id in self.stopped, t.id in self.user_tasks)
                 routine = t.id == completed and candidate is not None
-                if not routine and self._published_tasks.get(t.id) == version:
+                if not force and not routine and self._published_tasks.get(t.id) == version:
                     continue
                 data = self.describe(t)
                 if routine and data["state"] == "done":
@@ -1332,7 +1332,21 @@ class Session:
                 # the client-exe check reported `elements: 0` because nothing had looked.
                 # Read once here, before the plan is formed, and record the count so the
                 # next run's log answers the question instead of leaving it open.
+                # The frame comes first. In run 50030085292 the first task planned with
+                # `elements: not read (no frame yet)`, spent its whole turn budget naming
+                # nothing, and the table only appeared for the second task: capture had
+                # started but no frame had arrived yet. A plan formed before anything is
+                # captured cannot name a control, so the first frame is waited for here,
+                # once, on the path a person's task actually takes.
+                self.start_capture("run_task")
+                if not await self.ring.wait_first():
+                    log("elements: no frame arrived before the plan")
                 self.refresh_elements()
+                # The element count rides `task.updated`, and the publish above went out
+                # before the table was read: the brain said 26 while the client counted
+                # 0, each honest about a different question. Send it again now that the
+                # count is known, so the two numbers answer one question.
+                await self.publish_tasks(force=True)
                 self.planning = b
                 try:
                     if routine is None:
