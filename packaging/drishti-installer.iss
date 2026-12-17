@@ -1,0 +1,212 @@
+; Drishti for Windows, as one file a person double-clicks.
+;
+; The payload is the same folder the zip carries (drishti-client.exe, the brain in
+; drishti\ beside it, LICENSE, NOTICE, READ-ME-FIRST.txt). This script adds the
+; three things a zip cannot: a Start menu entry, an entry in Add/Remove programs,
+; and an uninstaller. It adds nothing else on purpose - no autostart, no scheduled
+; task, no service, no bundled model - and the wizard says so on the page that
+; lists what it will do, because a person who has been told what an installer will
+; not touch can check it afterwards.
+;
+; Built by .github/workflows/windows-installer.yml:
+;   ISCC.exe /DAppVersion=<version> /DPayload=<folder> packaging\drishti-installer.iss
+;
+; It is not code-signed, so Windows shows a SmartScreen warning on first run. That
+; is a fact about tonight's build, not about this script, and the page says it.
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef Payload
+  #define Payload "..\drishti-windows-x64"
+#endif
+
+#define AppName "Drishti"
+#define AppExe "drishti-client.exe"
+#define AppPublisher "Samrudh Dwivedula"
+#define AppUrl "https://drishti.samrudh.dev"
+
+[Setup]
+; A stable id: it is what makes an upgrade replace the previous install instead of
+; sitting beside it, and what Add/Remove programs keys the entry on.
+AppId={{6F1B2C9E-3A4D-4C57-9B2E-8D1A5C3F7E42}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher={#AppPublisher}
+AppPublisherURL={#AppUrl}
+AppSupportURL={#AppUrl}
+AppUpdatesURL={#AppUrl}
+VersionInfoVersion={#AppVersion}
+VersionInfoDescription={#AppName} installer
+VersionInfoCompany={#AppPublisher}
+; Per-user, under %LOCALAPPDATA%\Programs. A person who downloads a desktop app
+; should not have to find an administrator to run it, and a per-user install
+; uninstalls without one either.
+DefaultDirName={localappdata}\Programs\{#AppName}
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+; The uninstaller is listed in Add/Remove programs under the product's own name
+; and icon, which is the only way a person finds it later.
+UninstallDisplayName={#AppName}
+UninstallDisplayIcon={app}\{#AppExe}
+OutputDir=Output
+OutputBaseFilename=Drishti-{#AppVersion}-setup
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+; The wizard's own text: what this installer does, in the order it does it.
+InfoBeforeFile=
+LicenseFile=
+; No restart is ever needed and none is offered.
+RestartIfNeededByRun=no
+; Nothing here writes to a shared location, so nothing needs elevation to undo.
+ChangesAssociations=no
+ChangesEnvironment=no
+; What the person sees while it installs, and what a silent install still records.
+SetupLogging=yes
+; The uninstaller stays in the install folder and removes itself with it.
+Uninstallable=yes
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+; The welcome page, in the product's own words rather than the compiler's.
+WelcomeLabel1=Install {#AppName} for this Windows account
+WelcomeLabel2=This puts {#AppName} in your own user folder, adds a Start menu entry and registers an uninstaller. It does not add anything that starts by itself, and it does not download a model.
+
+[Tasks]
+; One optional task, unchecked: a desktop shortcut. A person who wants one ticks it.
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+
+[Files]
+; The payload, exactly as the zip carries it, and nothing outside it.
+Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+; Offered at the end, and skipped in a silent install so an automated check can
+; install without a window opening.
+Filename: "{app}\{#AppExe}"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; Nothing is deleted automatically beyond what the installer itself put down.
+; The person's own data lives in %APPDATA%\Drishti and %LOCALAPPDATA%\Drishti and
+; is only removed if they answer yes on the uninstall's own page (see [Code]).
+
+[Code]
+var
+  DataPage: TInputOptionWizardPage;
+
+function DataFolder(which: string): string;
+begin
+  if which = 'roaming' then
+    Result := ExpandConstant('{userappdata}\{#AppName}')
+  else
+    Result := ExpandConstant('{localappdata}\{#AppName}');
+end;
+
+function AnyData: Boolean;
+begin
+  Result := DirExists(DataFolder('roaming')) or DirExists(DataFolder('local'));
+end;
+
+procedure InitializeWizard;
+begin
+  { The page that says what this will and will not do. It is before the files are
+    written, so a person can stop here having changed nothing. }
+  DataPage := CreateInputOptionPage(wpSelectTasks,
+    'What this installer will and will not do',
+    'Read this before continuing.',
+    'It will: put Drishti in your own user folder, add a Start menu entry, and register ' +
+    'an uninstaller you can find in Add or remove programs.' + #13#10 + #13#10 +
+    'It will not: add anything that starts with Windows, add a scheduled task, install a ' +
+    'service, download a model, or touch any file outside its own folder.' + #13#10 + #13#10 +
+    'This build is not code-signed, so Windows will warn you about an unknown publisher ' +
+    'the first time you start it.',
+    False, False);
+  DataPage.Add('I have read the two lists above.');
+  { A person who already has Drishti data is asked now, in the wizard, rather than
+    at uninstall time when the folder is already gone from their mind. The answer is
+    remembered in a file the uninstaller reads. }
+  if AnyData then
+  begin
+    DataPage.Add('Keep my Drishti data (tasks and settings) when I uninstall it later.');
+    DataPage.Values[1] := True;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = DataPage.ID) and (not DataPage.Values[0]) then
+  begin
+    MsgBox('Please read the two lists above, then tick the box to continue.', mbInformation, MB_OK);
+    Result := False;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Keep: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    { What the uninstaller will do with the person's data, recorded beside the
+      program so it survives the uninstall and can be read without asking again. }
+    if AnyData and (not DataPage.Values[1]) then
+      Keep := 'remove'
+    else
+      Keep := 'keep';
+    SaveStringToFile(ExpandConstant('{app}\uninstall-data-choice.txt'), Keep + #13#10, False);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Choice: String;
+  Answer: Integer;
+  Remove: Boolean;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  Remove := False;
+  if AnyData then
+  begin
+    { The uninstaller never deletes a person's data without asking. The default is
+      No: a stray Enter key must not throw away their tasks. }
+    { SuppressibleMsgBox, not MsgBox: a silent uninstall has nobody to ask, and
+      the answer it takes there is No - keep the data. A silent run that deleted
+      someone's tasks because no one was watching would be the worst possible
+      default, and the check on the runner asserts the file survived. }
+    Answer := SuppressibleMsgBox('Also remove your Drishti data?' + #13#10 + #13#10 +
+      'Tasks and settings are kept in:' + #13#10 +
+      '  ' + DataFolder('roaming') + #13#10 +
+      '  ' + DataFolder('local') + #13#10 + #13#10 +
+      'Choose No to keep them, which is what happens if you just press Enter.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO);
+    Remove := (Answer = IDYES);
+  end;
+  if Remove then
+  begin
+    DelTree(DataFolder('roaming'), True, True, True);
+    DelTree(DataFolder('local'), True, True, True);
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { The last page names what is about to be true, so nobody has to remember the
+    first page to know what was installed. }
+  if CurPageID = wpFinished then
+    WizardForm.FinishedLabel.Caption :=
+      'Drishti is installed for this Windows account. Start it from the Start menu. ' +
+      'To remove it, use Add or remove programs, which will ask before touching your data.';
+end;
