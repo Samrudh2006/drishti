@@ -611,6 +611,10 @@ class SessionOurBrain(OurBrain):
             # on a line that did not run: a batch that stopped early still changed the
             # screen, and saying nothing about it is the defect this replaces.
             moved = check() if callable(check) else None
+            # Kept, not just printed: the caller ends the task on this answer, so a
+            # task that changed nothing does not report done. The line's own
+            # acknowledgement is what the instant lane used to treat as evidence.
+            self.change_verdict = moved
             _adapter._trace(f"task ended: {self.task!r} lane=direct moved={moved!r}")
 
     # -- the run ------------------------------------------------------------

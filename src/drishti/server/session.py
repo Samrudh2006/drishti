@@ -1400,6 +1400,7 @@ class Session:
     async def run_instant(self, t: Any, intent: Any, decider: Any = None) -> Any:
         """The matched lines go through the same safety gate, mode checks and
         client acknowledgements as a model's lines; no model is called."""
+        b: Any = None
         try:
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh()
@@ -1438,7 +1439,18 @@ class Session:
             await self.emit("error", code="timeout", message=message)
         except Exception as exc:
             await self.task_crashed(t, exc)
-        self.tasks.done(t.id)
+        # What the task's own evidence supports. The planner lane has the same rule:
+        # done needs a screen that changed. Here the verdict comes from the instant
+        # lane's change check, and None means the check could not run at all - which is
+        # not a success either. The line's acknowledgement is not evidence of an effect.
+        verdict = getattr(b, "change_verdict", None)
+        if verdict is True:
+            self.tasks.done(t.id)
+        else:
+            why = "the screen did not change" if verdict is False else "the change could not be read"
+            self.tasks.note(f"unverified: {why}", t.id)
+            self.tasks.unverified(t.id)
+            await self.emit("task.unverified", task=t.id, reason=why)
         self.current = None
         await self.publish_tasks()
         await self.label("Listening")

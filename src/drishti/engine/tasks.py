@@ -22,6 +22,9 @@ from typing import List
 QUEUED = "queued"
 ACTIVE = "active"
 DONE = "done"
+# A task whose own evidence does not support "done": the screen did not change, or the
+# change could not be read. Not a failure - a truthful third state.
+UNVERIFIED = "unverified"
 
 STATUSES = (ACTIVE, QUEUED, DONE)
 
@@ -189,6 +192,23 @@ class TaskStore:
             return None
         task.status = DONE
         self._log("task_done", "", task.id)
+        self.save()
+        return self._copy(task)
+
+    def unverified(self, task_id: int) -> Task | None:
+        """End a task whose evidence does not support "done", and say so as its status.
+
+        A task is done when its own check saw the screen change. When the check saw no
+        change, or could not run at all, the honest end is this one: the line was
+        carried out and nothing proves the effect. Dressing it as done is how a product
+        reports success for work it cannot vouch for.
+        """
+        self._open()
+        task = self._find(task_id)
+        if task is None:
+            return None
+        task.status = UNVERIFIED
+        self._log("task_unverified", "", task.id)
         self.save()
         return self._copy(task)
 
