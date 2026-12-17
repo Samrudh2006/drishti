@@ -151,3 +151,46 @@ def test_the_barge_in_machine_is_not_told_about_our_own_voice():
         wire2.block(mic2[i:i + 2560].tobytes(), now=0.0, at_ms=i // 16)
     assert wire2.started > 0, "a person over us must interrupt us"
     assert machine2.turn.interrupted is True
+
+
+def _tone(seed: int, seconds: float = 1.0) -> np.ndarray:
+    """Noise under a slow envelope: band energy that moves, like speech does.
+
+    A steady tone is useless here - its band pattern is a flat line, so a
+    comparison that only looks at how bands change over time has nothing to
+    correlate and scores zero. That is a property of the test signal, not a
+    failure of the comparison, and it is why the first version of this test
+    proved nothing.
+    """
+    rng = np.random.default_rng(seed)
+    n = int(seconds * 16000)
+    noise = rng.normal(0, 1, n)
+    env = np.abs(np.sin(2 * np.pi * (1.5 + seed) * np.arange(n) / 16000.0)) + 0.2
+    return (noise * env * 3000).astype(np.float32)
+
+
+def _window(source: np.ndarray, delay: int, gain: float, window: int = 8000) -> np.ndarray:
+    """The last half second of what the microphone would hear: a delayed, quieter copy."""
+    echo = np.concatenate([np.zeros(delay, dtype=np.float32), source * gain])
+    return echo[-window:]
+
+
+def test_band_comparison_matches_a_delayed_quieter_copy():
+    """The same sound, late and quieter, leaves almost nothing unexplained."""
+    from drishti.voice.echo import estimate_delay_mel, unexplained_mel
+
+    played = _tone(1, seconds=2.0)
+    mic = _window(played, delay=2880, gain=0.4)
+    lag, score = estimate_delay_mel(mic, played, max_delay=6400)
+    assert score > 0.8, score
+    assert unexplained_mel(mic, played, lag) < 0.25
+
+
+def test_band_comparison_rejects_a_different_voice():
+    """A different sound is not explained by the reference, whatever the gain."""
+    from drishti.voice.echo import estimate_delay_mel, unexplained_mel
+
+    played = _tone(1, seconds=2.0)
+    mic = _window(_tone(7, seconds=2.0), delay=2880, gain=0.4)
+    lag, _ = estimate_delay_mel(mic, played, max_delay=6400)
+    assert unexplained_mel(mic, played, lag) > 0.5

@@ -42,6 +42,9 @@ RESIDUAL = 0.45
 # How much microphone is classified at once. A single 80 ms block is too short to
 # line two signals up; half a second is long enough to find a lag in.
 WINDOW_S = 0.5
+# How well our own band pattern has to line up with what the microphone heard
+# before the block counts as ours. Set from the measured separation, not chosen.
+MEL_MATCH = 0.5
 # Below this much audio there is not enough to line anything up against, and a
 # decision this early cannot barge in anyway: the barge-in machine's own minimum
 # is 250 ms of speech. While we are playing, an early block is our echo until
@@ -188,11 +191,96 @@ def unexplained_env(mic: np.ndarray, ref: np.ndarray, lag: int) -> float:
     return float(np.sqrt(np.mean(residual ** 2))) / base
 
 
+# --- band comparison: the one that can survive a real sound card ---------------
+#
+# The waveform comparison above is exact and dies on a real loopback: the sound
+# card resamples twice and filters, so two signals that are the same sound no
+# longer line up sample for sample. The envelope survives the filter but throws
+# away everything but loudness, which is why our own echo came back as a person.
+# What survives both is the spectrum: which frequencies are loud, and when. It is
+# the same front end the wake word uses, for the same reason.
+
+MEL_BANDS = 16
+MEL_FRAME = 320          # 20 ms
+MEL_HOP = 160            # 10 ms
+MEL_LOW_HZ = 200.0
+MEL_HIGH_HZ = 3400.0
+
+
+def mel_bands(x: np.ndarray) -> np.ndarray:
+    """Log band energies, one row per 20 ms frame, bands spaced by ear not by Hz."""
+    x = np.asarray(x, dtype=np.float32)
+    if x.size < MEL_FRAME:
+        return np.zeros((0, MEL_BANDS), dtype=np.float32)
+    frames = np.lib.stride_tricks.sliding_window_view(x, MEL_FRAME)[::MEL_HOP]
+    spec = np.abs(np.fft.rfft(frames * np.hanning(MEL_FRAME), axis=1))
+    freqs = np.fft.rfftfreq(MEL_FRAME, 1.0 / SAMPLE_RATE)
+    edges = np.geomspace(MEL_LOW_HZ, MEL_HIGH_HZ, MEL_BANDS + 1)
+    out = np.zeros((spec.shape[0], MEL_BANDS), dtype=np.float32)
+    for b in range(MEL_BANDS):
+        mask = (freqs >= edges[b]) & (freqs < edges[b + 1])
+        if mask.any():
+            out[:, b] = spec[:, mask].mean(axis=1)
+    return np.log1p(out)
+
+
+def _band_track(x: np.ndarray) -> np.ndarray:
+    """Total log band energy per frame: the 1-D signal a delay can be found in."""
+    bands = mel_bands(x)
+    return bands.sum(axis=1) if bands.size else np.zeros(0, dtype=np.float32)
+
+
+def estimate_delay_mel(mic: np.ndarray, ref: np.ndarray, *, max_delay: int) -> tuple[int, float]:
+    """Delay in samples, found on band energy over time so a resample cannot hide it."""
+    m = _band_track(mic)
+    r = _band_track(ref)
+    if m.size < 3 or r.size < m.size:
+        return 0, 0.0
+    m = m - m.mean()
+    r = r - r.mean()
+    max_frames = min(r.size - m.size, max(1, max_delay // MEL_HOP))
+    best_lag, best = 0, -1.0
+    for shift in range(0, max_frames + 1):
+        seg = r[r.size - m.size - shift: r.size - shift] if shift else r[r.size - m.size:]
+        den = float(np.linalg.norm(m) * np.linalg.norm(seg)) + 1e-9
+        score = float(np.dot(m, seg) / den)
+        if score > best:
+            best, best_lag = score, shift
+    return best_lag * MEL_HOP, max(best, 0.0)
+
+
+def unexplained_mel(mic: np.ndarray, ref: np.ndarray, lag: int) -> float:
+    """Share of the microphone's band pattern our own output cannot account for.
+
+    Per band the two are compared after removing their own average level, so a
+    quiet echo and a loud one both count as ours, and a gain fit absorbs how much
+    the room and the microphone changed the level.
+    """
+    bm = mel_bands(np.asarray(mic, dtype=np.float32))
+    br = mel_bands(np.asarray(ref, dtype=np.float32))
+    if bm.shape[0] < 4 or br.shape[0] < bm.shape[0]:
+        return 1.0
+    offset = min(max(0, lag // MEL_HOP), br.shape[0] - bm.shape[0])
+    seg = br[br.shape[0] - bm.shape[0] - offset: br.shape[0] - offset]
+    a = bm - bm.mean(axis=0, keepdims=True)
+    b = seg - seg.mean(axis=0, keepdims=True)
+    gain = float(np.sum(a * b) / (np.sum(b * b) + 1e-9))
+    residual = a - gain * b
+    return float(np.linalg.norm(residual) / (np.linalg.norm(a) + 1e-9))
+
+
 class SelfVoiceGate:
     """Classify microphone audio: silence, our own voice, or somebody else."""
 
     def __init__(self, reference: Reference, *, floor_rms: float = FLOOR_RMS,
-                 residual: float = RESIDUAL, max_delay_ms: int = MAX_DELAY_MS) -> None:
+                 residual: float = RESIDUAL, max_delay_ms: int = MAX_DELAY_MS,
+                 comparison: str = "mel") -> None:
+        if comparison not in ("mel", "waveform"):
+            raise ValueError("comparison is 'mel' or 'waveform'")
+        # A caller should use "mel". "waveform" is kept because it is the exact
+        # comparison and it is the one that passes a simulated path; it is not
+        # the one that passes a real sound card, and it must not be turned on.
+        self.comparison = comparison
         self.reference = reference
         self.floor_rms = floor_rms
         self.residual = residual
@@ -230,13 +318,20 @@ class SelfVoiceGate:
         # the waveform is exact but a resample or a room filter wrecks it, and the
         # envelope survives the filter but is coarser. Ours is whichever one can
         # explain the block; it is only somebody else when neither can.
-        lag, score = estimate_delay(mic, ref, max_delay=self.max_delay)
-        share = unexplained(mic, ref, lag)
-        env_lag, env_score = estimate_delay_env(mic, ref, max_delay=self.max_delay)
-        env_share = unexplained_env(mic, ref, env_lag)
-        waveform_explains = score >= 0.8 and share <= self.residual
-        envelope_explains = env_score >= 0.7 and env_share <= self.residual
-        if waveform_explains or envelope_explains:
+        if self.comparison == "mel":
+            mel_lag, mel_score = estimate_delay_mel(mic, ref, max_delay=self.max_delay)
+            mel_share = unexplained_mel(mic, ref, mel_lag)
+            explains = mel_score >= MEL_MATCH and mel_share <= self.residual
+            share = mel_share
+        else:
+            lag, score = estimate_delay(mic, ref, max_delay=self.max_delay)
+            share = unexplained(mic, ref, lag)
+            env_lag, env_score = estimate_delay_env(mic, ref, max_delay=self.max_delay)
+            env_share = unexplained_env(mic, ref, env_lag)
+            waveform_explains = score >= 0.8 and share <= self.residual
+            envelope_explains = env_score >= 0.7 and env_share <= self.residual
+            explains = waveform_explains or envelope_explains
+        if explains:
             verdict = "self"
         elif full_history:
             # Plenty to compare against, and our output still does not line up

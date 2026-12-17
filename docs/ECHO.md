@@ -160,3 +160,33 @@ unfinished - but nothing may turn it on until it handles a filtered path.
 The next thing to try is the comparison the wake word front end already uses: log
 mel bands over a few hundred milliseconds, correlated in time, which is what
 survives a filter and a resample. That is a build, not a tweak.
+
+## The band comparison (built, measured, not yet passing)
+
+The waveform comparison is exact and dies on a real sound card, which resamples
+twice and filters; the envelope survives the filter but keeps only loudness, and
+that is why our own echo came back as a person. The band comparison keeps the
+spectrum: 16 log mel bands, 200-3400 Hz, 20 ms frames, 10 ms hop, delay found on
+band energy over time so a resample cannot hide it, and the leftover measured per
+band after a gain fit. `SelfVoiceGate(comparison="mel")` is the one a caller should
+use; `comparison="waveform"` is kept because it is the exact comparison, and it is
+not the one that passes a real sound card.
+
+Measured with `/tmp/wk/scratch/echo_mel.py`, which scores both comparisons on the
+same audio, with the self-test and the capture-contains-the-probe assertion
+running first:
+
+| path | our own echo called ours | a person over us heard |
+| --- | --- | --- |
+| simulated, echo through a 16k-44.1k-16k resample | mel 12/12, waveform 12/12 | mel 11/12, waveform 2/12 |
+| real PulseAudio loopback, whole probe window | mel correlation 1.00, leftover 0.00 | mel correlation 0.84-0.90, leftover 0.49-0.58 |
+| real PulseAudio loopback, block by block | mel 0/3, waveform 0/3 | mel 3/3, waveform 3/3 |
+
+Read the last two rows together: over the whole probe the band comparison
+separates our echo from a person cleanly, and block by block it still does not,
+because the gate classifies a 0.5 s window at a time. That gap is the open work,
+not a tuning question.
+
+**Nothing turns this on until it passes the real loopback block by block.** No
+call site passes a gate today, the wiring patch defaults it to None, and that
+default stays until the row above reads 3/3 for our own echo.
