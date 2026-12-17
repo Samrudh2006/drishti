@@ -54,3 +54,34 @@ def test_a_full_queue_drops_a_block_rather_than_blocking_the_callback() -> None:
     assert bridge.dropped == 1, bridge.dropped
     session.release.set()
     bridge.close()
+
+
+def test_a_download_sentence_reaches_the_pill_once_the_session_exists() -> None:
+    """The line is painted, not printed: that is the difference this test pins."""
+    from drishti.session_build import PillSay
+
+    printed: list[str] = []
+
+    class Pill:
+        def __init__(self) -> None:
+            self.said: list[str] = []
+
+        def say(self, text: str) -> None:
+            self.said.append(text)
+
+    class Session:
+        def __init__(self) -> None:
+            self.pill = Pill()
+            self.painted = 0
+
+        def paint(self) -> None:
+            self.painted += 1
+
+    say = PillSay(fallback=printed.append)
+    say("Telugu speech needs a one-time 186 MB model. Downloading it now.")
+    assert printed and not say.session, "before the session the line falls back to the console"
+    session = Session()
+    say.session = session
+    say("Telugu speech is ready.")
+    assert session.pill.said == ["Telugu speech is ready."], session.pill.said
+    assert session.painted == 1, "the pill was not repainted, so the sentence is invisible"

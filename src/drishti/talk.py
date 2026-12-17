@@ -107,21 +107,23 @@ def run_talk(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     """Assemble the real pieces and run the loop. Unexecuted on this machine."""
     from .client.hotkey import KeyboardHook, make_hotkey
     from .indicator import PillPainter
-    from .session_build import CannotBuild, build, real_pieces
+    from .session_build import CannotBuild, PillSay, build, real_pieces
     from .voice.mic import MicPump, open_microphone
 
     painter = PillPainter()
     if not painter.available():
         print("the pill needs Windows", file=sys.stderr)
         return 1
+    say = PillSay()
     try:
-        pieces = real_pieces(language=language)
+        pieces = real_pieces(language=language, say=say)
     except CannotBuild as exc:
         # Nothing to paint into yet: this is the one failure that has to be text.
         print(f"cannot start: {exc}", file=sys.stderr)
         return 1
     pieces.on_paint = painter.paint
     session = build(pieces)
+    say.session = session  # from here the download line is painted, not printed
     try:
         source = open_microphone()
     except Exception as exc:
