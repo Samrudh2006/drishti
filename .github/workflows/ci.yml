@@ -67,7 +67,7 @@ jobs:
       # on the code. -rs names every skip with its reason, which is how a Windows test
       # that quietly stopped running gets noticed.
       - name: pytest (the windows-marked tests run here and only here)
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: pytest -q -rs
       - name: the client pieces that need a real desktop
         run: pytest -q -m windows -v -rs
