@@ -74,10 +74,17 @@ def test_a_turn_runs_its_steps_and_stops_on_done() -> None:
 
 
 def test_a_step_that_was_not_verified_does_not_count() -> None:
+    """An accepted line with no check behind it is not a failed step, and not a success.
+
+    It used to end the turn as "step failed", which conflated "the client refused
+    this" with "the client took it and nothing was checked". A dry run is the case
+    that shows the difference: every line is accepted and nothing is carried out, so
+    the plan must still run to the end and the task must end unverified, never done.
+    """
     engine, _ = loop([[decision("click #12")]], verify=False)
     run = engine.run("send the form")
     assert not run.finished
-    assert run.stopped == "step failed"
+    assert run.stopped != "step failed", "an accepted line was reported as a refused one"
     assert run.verified_steps == 0
     assert "[unverified]" in run.render()
 

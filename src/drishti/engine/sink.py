@@ -103,6 +103,9 @@ class ClientSink(Executor):
             # Input runs here, in the brain: nothing to withdraw from a client.
             s.sent_cmd_id = s.cmd_id
             local: ExecResult = await super().execute(cmd, frame)
+            if s.mode == "dry-run":
+                # A dry run never posts input, here or at the client.
+                local.planned = True
             if cmd.verb == "scroll" and local.error is None:
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
             return local
@@ -172,4 +175,9 @@ class ClientSink(Executor):
         client_t = (
             float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at) else None
         )
-        return ExecResult(cmd, posted_t=s.clock.now(), posted_client_t=client_t)
+        result = ExecResult(cmd, posted_t=s.clock.now(), posted_client_t=client_t)
+        if s.mode == "dry-run":
+            # The client answered ok for a line it only planned: an acknowledgement
+            # of a plan is not an effect, so the caller may not count it.
+            result.planned = True
+        return result

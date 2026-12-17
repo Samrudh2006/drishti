@@ -69,6 +69,11 @@ VERB_FOR_SINK = {
 }
 
 
+# Lines the engine can send that change nothing on the screen. They are not
+# actions, whatever the client answers, so they never count as verified.
+NON_ACTING_VERBS = frozenset({"task", "inspect"})
+
+
 @dataclass
 class Result:
     """The vendored result shape, so a caller cannot tell which engine ran."""
@@ -461,9 +466,12 @@ class OurBrain:
         error = getattr(result, "error", None)
         if error:
             return Outcome(False, detail=str(error))
-        # The sink posting events without an error is the client's acknowledgement
-        # that the input went out; that is what "verified" means at this boundary.
-        return Outcome(True, verified=True, detail=f"sent {verb}")
+        if decision.verb in NON_ACTING_VERBS:
+            # Sent, and it changes nothing on the screen: a task list note, an
+            # inspect rectangle. Counted as an action it would let a task end done
+            # on lines that never touched the app.
+            return Outcome(True, verified=False, detail=f"sent {verb} (not an action)")
+        return self._outcome(result, f"sent {verb}")
 
     def _execute_ink(self, decision: Decision) -> Outcome:
         """A drawing line: the client's overlay paints it, and nothing on screen changes."""
@@ -478,7 +486,7 @@ class OurBrain:
         error = getattr(result, "error", None)
         if error:
             return Outcome(False, detail=str(error))
-        return Outcome(True, verified=True, detail=f"sent ink {shape}")
+        return self._outcome(result, f"sent ink {shape}")
 
     def _execute_on_element(self, decision: Decision) -> Outcome:
         """An element line: the client acts on the element itself, not on pixels."""
@@ -492,7 +500,21 @@ class OurBrain:
         error = getattr(result, "error", None)
         if error:
             return Outcome(False, detail=str(error))
-        return Outcome(True, verified=True, detail=f"sent {command.verb} #{decision.element}")
+        return self._outcome(result, f"sent {command.verb} #{decision.element}")
+
+    def _outcome(self, result: Any, detail: str) -> Outcome:
+        """What the sink's answer is worth, which is less than it looks.
+
+        Nothing may be counted as verified by a self-report: not the model's own
+        line, not the client's own words. A dry run answers every line with "would
+        run ..." and posts nothing, so its ack is a plan and not an effect. The
+        action lanes below still rest on the client's acknowledgement, which is
+        why the trace marks them "sent"; only a lane that checks an effect (a file
+        read back, a field read back, a frame that changed) may count.
+        """
+        if getattr(result, "planned", False):
+            return Outcome(True, verified=False, detail=f"planned, not sent ({detail})")
+        return Outcome(True, verified=True, detail=detail)
 
     # -- the vendored shape -------------------------------------------------
 
@@ -548,6 +570,11 @@ class OurBrain:
                 error=f"no line was sent for {task!r}: {run.stopped or 'the loop stopped without acting'}",
             )
         status = STATUS.get(run.stopped, "error")
+        if run.stopped == "done with nothing sent" and run.steps:
+            # Every line went out and none of them was an action that could be
+            # checked: a dry run. Not a success, and not a failure either - the
+            # honest label is the one the CLI already has for this.
+            status = "unverified"
         if run.stopped.startswith("interrupted"):
             status = "stopped"
         return Result(

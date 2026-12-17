@@ -31,6 +31,10 @@ class ExecResult:
     posted_client_t: float | None = None
     injected: bool = False
     error: str | None = None
+    # The line was accepted but nothing was carried out: a dry run answers every
+    # command with "would run ...", and a client in that mode posts no input. The
+    # caller must not count such a result as a verified action.
+    planned: bool = False
 
 
 class Executor:

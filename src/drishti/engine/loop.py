@@ -269,6 +269,12 @@ class EngineLoop:
                         raw=decision.raw or "",
                     )
                 )
+                if outcome.ok and not outcome.verified:
+                    # The line went out and nothing was checked: a dry run's plan, a
+                    # task-list note, a rectangle on the overlay. It is not an action,
+                    # so it does not count, and it does not end the turn either - the
+                    # rest of the plan still runs, and the run can only end unverified.
+                    continue
                 if not outcome.counts:
                     # A model that does the work and then does it again is the ordinary
                     # way a person repeats themselves. When the repeat is of a line that
