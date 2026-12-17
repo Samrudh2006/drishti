@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from drishti.client import selection
 
 
@@ -109,3 +111,45 @@ def test_the_confirmation_rule_itself() -> None:
     assert selection.replacement_landed("old", "new", "old still") is False
     assert selection.replacement_landed("old", "new", None) is False
     assert selection.replacement_landed("old", "new", "nothing") is False
+
+
+class LateAuto(FakeAuto):
+    """A control whose text arrives a read or two after the paste.
+
+    The paste is applied by the target app on its own thread, so the read straight after
+    the keys can land first. That is what made the runner's typed line refuse its own
+    last characters, and the same shape here would report a replacement that happened as
+    one that did not.
+    """
+
+    def __init__(self, control: FakeControl, *, arrives_after: int | None) -> None:
+        super().__init__(control)
+        self.arrives_after = arrives_after
+        self.reads = 0
+
+    def GetFocusedControl(self) -> FakeControl:
+        self.reads += 1
+        if self.arrives_after is not None and self.reads >= self.arrives_after:
+            self.control.text = self.clipboard
+        return self.control
+
+
+@pytest.fixture(autouse=True)
+def short_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same shape, in milliseconds, so a replacement that never lands is quick."""
+    monkeypatch.setattr(selection, "REPLACE_READ_DEADLINE_S", 0.2)
+    monkeypatch.setattr(selection, "REPLACE_READ_STEP_S", 0.01)
+
+
+def test_a_replacement_that_arrives_a_read_late_is_still_reported_as_done() -> None:
+    # `paste=False`: the keys are sent and the control applies them on its own schedule,
+    # which is the race. LateAuto lands the text on the third read.
+    auto = LateAuto(FakeControl("teh cat sat", paste=False), arrives_after=3)
+    assert writer(auto).replace("the cat sat") is True, "a replacement that landed was reported as missing"
+    assert auto.reads >= 3, f"the control was not read again ({auto.reads} reads)"
+
+
+def test_a_replacement_that_never_arrives_is_still_not_reported_as_done() -> None:
+    auto = LateAuto(FakeControl("teh cat sat", paste=False), arrives_after=None)
+    assert writer(auto).replace("the cat sat") is False
+    assert auto.reads > 1, "the control was read once and the answer was taken from that"

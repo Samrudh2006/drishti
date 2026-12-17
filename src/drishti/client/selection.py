@@ -17,12 +17,19 @@ believes a replacement happened when it did not is worse than one that knows it 
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from drishti.engine import selectionwire
 
 MAX_SELECTION = 20_000
+
+# How long a replacement waits for the control to show it, and how often it looks. The
+# paste lands on the app's own thread, so the first read can be early; the deadline keeps
+# a replacement that never happens from turning into a hang.
+REPLACE_READ_DEADLINE_S = 1.5
+REPLACE_READ_STEP_S = 0.05
 
 NO_SELECTION = "no_selection"
 SELECTION_CHANGED = "selection_changed"
@@ -209,6 +216,23 @@ class WindowsSelection:
         except Exception:
             self._restore(auto, saved)
             return False
-        after = self._document_text(auto)
+        after = self._read_until_replaced(auto, before, text)
         self._restore(auto, saved)
         return replacement_landed(before, text, after)
+
+    def _read_until_replaced(self, auto: Any, before: str | None, text: str) -> str | None:
+        """The control's text once it shows the replacement, or its last answer.
+
+        The paste is applied by the target app on its own thread, so one read straight
+        after the keys went out can land before the text arrives - the same race that
+        made a typed line refuse its own last characters. Here it would report a
+        replacement that did happen as one that did not. The predicate is unchanged, the
+        same `replacement_landed` decides every time, and only the reading is repeated
+        inside a deadline: a replacement that never happens still answers False.
+        """
+        deadline = time.monotonic() + REPLACE_READ_DEADLINE_S
+        after = self._document_text(auto)
+        while time.monotonic() < deadline and not replacement_landed(before, text, after):
+            time.sleep(REPLACE_READ_STEP_S)
+            after = self._document_text(auto)
+        return after
