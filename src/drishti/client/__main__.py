@@ -153,6 +153,13 @@ def click_by_name(args: argparse.Namespace) -> int:
         return trouble.EXIT_CLICK_MISSED
     from drishti.client import dpi
 
+    # Where the pointer is before the click, so the trace shows it moved to the
+    # coordinates printed above rather than merely reporting them.
+    try:
+        before = win_input.pointer()
+    except Exception:
+        before = None
+    print(f"click-name: pointer before {before}", flush=True)
     try:
         screen = dpi.desktop()
         win_input.click(x, y, (screen.x, screen.y, screen.width, screen.height))
