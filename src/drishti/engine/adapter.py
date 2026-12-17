@@ -59,6 +59,11 @@ STATUS = {
     # without verification: <reason>", not as a failure and not as a success.
     "done with an unchanged screen": "unverified",
     "done with an unreadable screen": "unverified",
+    # The same answer as the two above, named for the situation that produced it: no
+    # frame captured after the task arrived within the wait. Without this line the new
+    # stop reason fell through to "error", which tells a person something failed when
+    # nothing did.
+    "done with no newer frame": "unverified",
     "done with no verdict": "unverified",
     "done below the verifier's threshold": "unverified",
 }
