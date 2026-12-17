@@ -296,7 +296,7 @@ def run_screen(name: str, case: dict[str, Any], url: str, pump: float) -> dict[s
 
     async def go() -> dict[str, Any]:
         client = bd.Harness(
-            url, mode="background", size=(W, H), actor=Actor(), approve=False, target_app=case.get("app", "")
+            url, mode="background", size=(W, H), actor=Actor(), target_app=case.get("app", "")
         )
         await client.open()
         try:

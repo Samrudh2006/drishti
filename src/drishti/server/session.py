@@ -237,6 +237,7 @@ class Session:
         self.mode = "dry-run"
         self.modes = {"dry-run"}
         self.consent = False
+        self._bad_audio_chunk = False
         self._publish_lock = asyncio.Lock()
         self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
         self._last_note_id = 0
@@ -501,15 +502,18 @@ class Session:
         if not math.isfinite(ts) or ts < 0:
             raise ValueError("invalid timestamp")
         payload = msg[HEADER.size :]
+        if kind == 2 and len(payload) % 2:
+            # One odd chunk is one bad chunk, not a reason to throw the take away:
+            # the rest of the recording is still the person talking, and dropping it
+            # meant a single bad byte anywhere lost everything they said.
+            if not self._bad_audio_chunk:
+                print("audio: dropped a chunk that was not whole PCM16 samples", flush=True)
+                self._bad_audio_chunk = True
+            return
         if kind == 2 and self.live is not None:
-            if len(payload) % 2:
-                raise ValueError("invalid PCM16")
             self.live.feed_audio(payload)
             return
         if kind == 2:
-            if len(payload) % 2:
-                self.audio.clear()
-                raise ValueError("invalid PCM16")
             if self.audio_overflow:
                 return  # past the cap: dropped until input.audio.end, which says so
             if len(self.audio) + len(payload) > 24000 * 2 * MAX_TALK_S:
@@ -1667,9 +1671,12 @@ class Session:
                 self.mode = args["mode"]
                 return dict(mode=self.mode)
             case "plan.reply":
-                if self._plan_reply is not None and not self._plan_reply.done():
-                    self._plan_reply.set_result(args.get("approved") is True)
-                return dict(approved=bool(args.get("approved")))
+                # A yes runs the plan that is waiting. With nothing waiting there is
+                # nothing to approve, and echoing the yes back said otherwise.
+                if self._plan_reply is None or self._plan_reply.done():
+                    return dict(approved=False, error="no plan is waiting for an answer")
+                self._plan_reply.set_result(args.get("approved") is True)
+                return dict(approved=args.get("approved") is True)
             case "stop":
                 await self.stop()
                 return dict(stopped=True)

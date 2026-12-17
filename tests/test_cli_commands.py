@@ -1211,7 +1211,7 @@ def test_the_client_prints_what_the_session_did(
     assert "  done: open notes" in out
     assert "the brain reported: one model call timed out" in out
     assert "session closed: cleanly" in out
-    assert made[0][1]["approve"] is True, "--ask is off, so confirmations are answered yes"
+    assert "approve" not in made[0][1], "no client is constructed able to approve by itself"
 
 
 def test_a_refused_command_makes_the_client_exit_nonzero(

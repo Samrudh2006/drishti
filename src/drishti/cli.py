@@ -2250,7 +2250,6 @@ def _cmd_client(args: argparse.Namespace) -> int:
         seconds=args.seconds,
         utterance=args.utterance,
         exit_when_done=args.exit_when_done,
-        approve=not args.ask,
         frames=args.frames,
         target_app=args.target_app,
     )
@@ -2540,7 +2539,6 @@ def build_parser() -> argparse.ArgumentParser:
     client.add_argument("--exit-when-done", action="store_true", help="leave when the last task finishes")
     client.add_argument("--desktop", action="store_true", help="carry lines out on this machine's desktop")
     client.add_argument("--target-app", default="", help="limit capture and input to this app (background mode)")
-    client.add_argument("--ask", action="store_true", help="refuse confirmations instead of answering yes")
     client.add_argument(
         "--frames",
         default="",

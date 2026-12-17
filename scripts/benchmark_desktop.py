@@ -201,7 +201,7 @@ def final_tasks(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 class DesktopHarness(Harness):
     def __init__(self, url: str, *, mode: str, app: str, fixture: DesktopFixture, followup: str | None) -> None:
-        super().__init__(url, mode=mode, target_app=app, actor=fixture, approve=False)
+        super().__init__(url, mode=mode, target_app=app, actor=fixture)
         self.fixture = fixture
         self.followup = followup
 

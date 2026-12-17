@@ -378,15 +378,15 @@ def test_a_mode_the_product_does_not_have_is_refused_and_the_old_one_stays() -> 
     assert s.mode == "dry-run"
 
 
-def test_a_plan_reply_is_echoed_even_when_no_plan_is_waiting() -> None:
-    """The answer says what the client said, not what the brain did with it.
+def test_a_plan_reply_with_no_plan_waiting_says_so() -> None:
+    """A yes with nothing waiting approves nothing, and the answer says that.
 
-    A plan that was already withdrawn resolves nothing, and the reply still
-    comes back `approved: True` because it echoes the request. Pinned as it
-    behaves: a client that reads this as 'the plan was accepted' would be
-    wrong, and changing the answer is a product decision, not a test's.
+    It used to echo the client's own yes back at it, so a client that read the
+    reply as "the plan was accepted" was told something untrue.
     """
-    assert call(session(), "plan.reply", approved=True) == {"approved": True}
+    answered = call(session(), "plan.reply", approved=True)
+    assert answered["approved"] is False
+    assert answered["error"] == "no plan is waiting for an answer"
 
 
 def test_stop_answers_the_client_that_asked() -> None:
@@ -405,13 +405,17 @@ def audio(s: Session, payload: bytes, seq: int = 1, ts: float = 1.0) -> None:
     s.media(HEADER.pack(2, ts, seq) + payload)
 
 
-def test_a_voice_chunk_that_is_half_a_sample_is_refused_and_the_take_is_dropped() -> None:
-    """PCM16 is two bytes a sample. An odd chunk cannot be played, so the whole
-    take goes rather than a recording with one byte of noise in the middle."""
+def test_a_voice_chunk_that_is_half_a_sample_is_dropped_and_the_take_survives() -> None:
+    """PCM16 is two bytes a sample, so an odd chunk cannot be played.
+
+    It used to take the whole recording with it: one bad byte anywhere in a take
+    lost everything the person said. The bad chunk goes and the rest stays.
+    """
     s = session()
-    with pytest.raises(ValueError, match="invalid PCM16"):
-        audio(s, b"\x01\x02\x03")
-    assert len(s.audio) == 0
+    audio(s, b"\x01\x02" * 5, seq=1)
+    audio(s, b"\x01\x02\x03", seq=2)
+    audio(s, b"\x01\x02" * 5, seq=3)
+    assert len(s.audio) == 20, "the good chunks are still there"
 
 
 def test_a_voice_chunk_is_kept_for_the_transcriber() -> None:

@@ -70,12 +70,12 @@ class Client:
         seconds: float = 30.0,
         utterance: str = "",
         exit_when_done: bool = False,
-        approve: bool = True,
         display: tuple[int, int] = (1920, 1080),
         frames: str | Path | None = None,
         on_event: Callable[[dict[str, Any]], None] | None = None,
         drive_consent: bool | None = None,
         target_app: str = "",
+        on_confirm: Callable[[dict[str, Any]], Any] | None = None,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -94,7 +94,11 @@ class Client:
         self.seconds = seconds
         self.utterance = utterance
         self.exit_when_done = exit_when_done
-        self.approve = approve
+        # Who answers a confirmation. There is no pill to ask in yet, so the
+        # default is nobody: a client with no one to ask refuses. It used to answer
+        # whatever it was constructed with, which made a shipped build approve every
+        # confirmation by itself and click on his screen without him.
+        self.on_confirm = on_confirm
         self.display = display
         # A picture to send as the screen when there is no capture backend: the
         # brain will not plan without a frame, and a box with no desktop still has
@@ -400,10 +404,14 @@ class Client:
             for cmd in data.get("cmds", []) or []:
                 await self._carry(cmd)
         elif kind == "confirm.request":
-            # A person answers this. Until there is a pill to ask in, the client
-            # answers what it was told to answer.
-            self.report.confirms.append(dict(data))
-            await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": bool(self.approve)})
+            # A person answers this, and only a person. With no on_confirm there is
+            # nobody to ask, so the answer is no and the report says the brain asked.
+            asked = dict(data)
+            self.report.confirms.append(asked)
+            approved = False
+            if self.on_confirm is not None:
+                approved = bool(await self.on_confirm(asked))
+            await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": approved})
         elif kind == "say":
             text = str(data.get("text", ""))
             self.report.said.append(text)

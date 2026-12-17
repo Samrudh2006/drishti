@@ -195,3 +195,40 @@ def test_a_declared_target_app_offers_background_and_says_which_app(monkeypatch:
 def test_without_a_declared_app_background_is_not_offered() -> None:
     client = Client("ws://127.0.0.1:1/v1/session", mode="drive", dispatcher=Dispatcher(actor=object()))
     assert "background" not in client.modes(), client.modes()
+
+
+class _RecordingSocket:
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    async def send(self, payload: str) -> None:
+        self.sent.append(json.loads(payload))
+
+
+def test_a_confirmation_with_nobody_to_ask_is_refused() -> None:
+    """The shipped client used to answer every confirmation with its own yes.
+
+    With a real person behind it that is a build that clicks on his screen without
+    him, so with no one to ask the answer is no and the report records the ask.
+    """
+    client = Client("ws://127.0.0.1:1/v1/session", mode="dry-run")
+    socket = _RecordingSocket()
+    client._ws = socket  # type: ignore[assignment]
+    asyncio.run(client._handle({"type": "confirm.request", "data": {"confirm_id": "k1", "summary": "send it"}}))
+    assert socket.sent[-1]["data"] == {"confirm_id": "k1", "approved": False}
+    assert client.report.confirms == [{"confirm_id": "k1", "summary": "send it"}]
+
+
+def test_a_confirmation_goes_to_the_person_when_there_is_one() -> None:
+    asked: list[dict[str, Any]] = []
+
+    async def on_confirm(data: dict[str, Any]) -> bool:
+        asked.append(data)
+        return True
+
+    client = Client("ws://127.0.0.1:1/v1/session", mode="dry-run", on_confirm=on_confirm)
+    socket = _RecordingSocket()
+    client._ws = socket  # type: ignore[assignment]
+    asyncio.run(client._handle({"type": "confirm.request", "data": {"confirm_id": "k2"}}))
+    assert asked == [{"confirm_id": "k2"}]
+    assert socket.sent[-1]["data"]["approved"] is True
