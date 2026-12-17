@@ -152,17 +152,23 @@ Patched upstream files (our changes, not upstream's)
        tolerance, the two second hold, the 6 px JPEG pad, the 60 by 80 px chrome
        margin), the two ways a guard is built, the counters, and the fact that a
        held frame is a question rather than a failure.
+    8. src/drishti/_win32.py - the DPI and input-tag helpers. Only the tag and the
+       off-Windows no-op were pinned; tests/test_win32_characterization.py was added
+       first for the fallback path nobody had ever run in a test, with the platform
+       and the two DLLs faked: v2 tried first, v1 on older builds, a refused change
+       accepted when the host is already per-monitor, and the one case that has to
+       raise instead of carrying on with scaled coordinates.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 75 of the 172 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 29 of those at 90 percent or more. Measured as ten-token
+    * 74 of the 172 Python modules under src/drishti carry upstream code at 50
+      percent or more, and 28 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
