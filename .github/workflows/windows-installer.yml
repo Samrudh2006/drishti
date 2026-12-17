@@ -105,8 +105,8 @@ jobs:
           if (-not $setup) { throw "no installer was produced" }
           Write-Host "installer $($setup.FullName) $($setup.Length) bytes"
 
-      - name: prove the installer on this runner
-        id: pack
+      - name: install it silently, and keep the installer's own log
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -116,19 +116,30 @@ jobs:
           # survives: the uninstaller must never delete this without being asked.
           $dataDir = Join-Path $env:APPDATA "Drishti"
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-          $planted = Join-Path $dataDir "tasks.sqlite"
-          "planted by the installer check" | Out-File -FilePath $planted -Encoding utf8
+          "planted by the installer check" | Out-File -FilePath (Join-Path $dataDir "tasks.sqlite") -Encoding utf8
 
-          Write-Host "== silent install"
-          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
+          # /LOG gives Inno's own account of what it did, so a failure here has the
+          # installer's words rather than a bare exit code.
+          $log = Join-Path $PWD "install.log"
+          Write-Host "== install: $setup"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -PassThru
+          if (-not $p.WaitForExit(600000)) { throw "the installer did not finish in 10 minutes" }
+          if (Test-Path $log) { Write-Host "== the installer said:"; Get-Content $log | Select-Object -Last 40 }
           if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
+          Write-Host "== install finished, exit 0"
+
+      - name: what the install put down
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Drishti"
           if (-not (Test-Path "$installDir\drishti-client.exe")) { throw "the client exe was not installed" }
           if (-not (Test-Path "$installDir\drishti\drishti.exe")) { throw "the brain was not installed beside it" }
           if (-not (Test-Path "$installDir\unins000.exe")) { throw "there is no uninstaller" }
           $files = (Get-ChildItem -Recurse -File $installDir).Count
           Write-Host "installed $files files in $installDir"
 
-          Write-Host "== Add or Remove programs has the entry"
           $keys = @(
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
             "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
@@ -137,27 +148,46 @@ jobs:
           $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
             Where-Object { $_.DisplayName -eq "Drishti" } | Select-Object -First 1
           if (-not $entry) { throw "no uninstall entry named Drishti" }
-          Write-Host "uninstall entry: $($entry.DisplayName) $($entry.DisplayVersion) -> $($entry.UninstallString)"
+          Write-Host "uninstall entry: $($entry.DisplayName) $($entry.DisplayVersion)"
           if (-not $entry.UninstallString) { throw "the uninstall entry has no uninstall command" }
+          Write-Host "== Add or Remove programs has the entry"
 
-          Write-Host "== the installed program starts"
+      - name: the installed program starts
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Drishti"
           $exe = Join-Path $installDir "drishti-client.exe"
           $client = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 6
           if ($client.HasExited) {
-            # It may have exited by itself for a reason it explains; the check is that
-            # it ran, not that it stayed up with no brain configured.
             Write-Host "the client exited with $($client.ExitCode) after starting"
           } else {
             Write-Host "the client was still running after 6 s (pid $($client.Id))"
-            Stop-Process -Id $client.Id -Force
+            Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
           }
-          Get-Process -Name "drishti*" -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process -Name "drishti*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Write-Host "== the installed program ran"
 
-          Write-Host "== silent uninstall"
-          $un = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          if ($un.ExitCode -ne 0) { throw "uninstaller exited $($un.ExitCode)" }
-          Start-Sleep -Seconds 2
+      - name: uninstall it, and check what it left behind
+        id: pack
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = (Get-ChildItem packaging/Output/*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Drishti"
+          $planted = Join-Path $env:APPDATA "Drishti\tasks.sqlite"
+          if (-not (Test-Path $planted)) { throw "the planted user data was gone before the uninstall" }
+
+          Write-Host "== uninstall"
+          $p = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru
+          # The uninstaller copies itself to %TEMP% and the copy does the work, so the
+          # process is waited on with a bound and the folder is then polled: waiting on
+          # the parent alone was the thing that hung for twenty minutes.
+          if (-not $p.WaitForExit(600000)) { throw "the uninstaller did not finish in 10 minutes" }
+          $deadline = (Get-Date).AddMinutes(3)
+          while ((Test-Path $installDir) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Seconds 2 }
           if (Test-Path $installDir) {
             $left = (Get-ChildItem -Recurse -File $installDir -ErrorAction SilentlyContinue).Count
             throw "the install folder is still there with $left files"
