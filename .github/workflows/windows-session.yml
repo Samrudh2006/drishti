@@ -127,3 +127,38 @@ jobs:
             ours-session.txt
             frames/
           if-no-files-found: warn
+
+  # The gap the harness leaves: in the two jobs above a Python harness stands in for
+  # the client. This one builds the packaged client a person downloads and drives our
+  # engine through it - scripts/ci/client_screen_check.py starts the brain with
+  # DRISHTI_ENGINE=ours and hands the exe the address - so the thing that was proven
+  # is the thing that ships. The done check is live in this build.
+  ours-through-the-client:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]" "uiautomation==2.0.29" pyinstaller
+      - name: build the exe a person downloads
+        run: python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+      - name: the packaged client, driven by our engine, on a real desktop
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-ours.log
+          if ($LASTEXITCODE -ne 0) { throw "our engine through the packaged client did not type and click where the frame said" }
+      - name: keep the log and the screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ours-through-the-client
+          path: |
+            client-ours.log
+            client-screen-check/
+          if-no-files-found: warn
