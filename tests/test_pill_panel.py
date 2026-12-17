@@ -28,6 +28,7 @@ from drishti.pill.model import (
     STATE_WORDS,
     VOICE_PROMPT,
     PillModel,
+    Step,
     step_time,
 )
 from drishti.pill.theme import PillTheme
@@ -704,6 +705,72 @@ def test_the_tasks_name_wraps_to_two_lines_and_shows_whole() -> None:
         print(f"{scale}: a {len(long_instruction)}-character name: {long_lines}")
         assert len(long_lines) == 2, "a long name grew a third line"
         assert long_lines[-1].endswith("\u2026"), "a name that cannot fit must be cut on its second line"
+
+def test_a_step_arriving_mid_run_adds_one_row_and_moves_nothing_else() -> None:
+    """A plan that grows grows by exactly one row, and nothing above it reflows.
+
+    The engine can add a step while the run is going. The card's rows are laid out
+    from the top, so the new row is the only thing that changes: the head, the
+    rows above it and the card's own edges above the new row are pixel-identical
+    between the frame before and the frame after. That is the property worth
+    holding - the panel's outer edge moves down by one row because the window is
+    placed by its top edge, and no amount of reserving changes that without
+    leaving an empty band in every plan that never grows.
+    """
+    from drishti.pill.draw import panel_geometry, render
+    from drishti.pill.theme import PillTheme
+
+    theme = dataclasses.replace(PillTheme().scaled(2.0), background_image="")
+    before = PillModel()
+    before.plan(["open Notepad", "type the release notes"])
+    before.title = "open Notepad, paste the release notes, save the file"
+    before.steps[0].state = "done"
+    before.steps[0].took = 1.4
+    before.steps[1].state = "running"
+    before.steps[1].started = 0.0
+
+    after = dataclasses.replace(before)
+    after.steps = list(before.steps) + [Step(text="save the file", state="pending")]
+
+    geo_before = panel_geometry(before, theme)
+    geo_after = panel_geometry(after, theme)
+    grew = geo_after["height"] - geo_before["height"]
+    print(f"rows {len(before.steps)} -> {len(after.steps)}, panel {geo_before['height']:.0f} -> {geo_after['height']:.0f} theme units, grew {grew:.0f}")
+    assert grew == theme.step_h, f"a new row grew the panel by {grew}, not one row of {theme.step_h}"
+
+    # Every row above the new one keeps its y, and the card's head does not move.
+    assert geo_after["step_rows"][0]["y"] == geo_before["step_rows"][0]["y"]
+    assert geo_after["step_rows"][1]["y"] == geo_before["step_rows"][1]["y"]
+    assert geo_after["card"][1] == geo_before["card"][1], "the card's top edge moved"
+    assert geo_after["head_h"] == geo_before["head_h"]
+
+    # And the picture says the same thing: identical above the new row.
+    before.steps[1].started = None
+    after.steps[1].started = None
+    frame_before = render(before, theme, at=1000.0)
+    frame_after = render(after, theme, at=1000.0)
+    cut = frame_before.height - int(theme.step_h * theme.scale)
+    same = frame_before.crop((0, 0, frame_before.width, cut)) == frame_after.crop((0, 0, frame_after.width, cut))
+    print(f"identical above the new row: {same}")
+    assert same, "adding a step changed the picture above it"
+
+    # And the growth is bounded: the fold caps the visible rows, so a plan that
+    # arrives with many steps at once cannot grow the card by all of them.
+    many = PillModel()
+    many.plan([f"step {index}" for index in range(6)])
+    many.title = "open Notepad, paste the release notes, save the file"
+    geo_many = panel_geometry(many, theme)
+    print(
+        f"6 steps -> {len(geo_many['step_rows'])} rows drawn (cap {theme.max_steps}), "
+        f"more line at {geo_many['more_y']}, panel {geo_many['height']:.0f} (ceiling {theme.max_height})"
+    )
+    assert len(geo_many["step_rows"]) <= theme.max_steps, "the fold let more rows through than the cap"
+    assert geo_many["more_y"] is not None, "a folded plan says nothing about the rows it did not draw"
+    assert geo_many["height"] <= theme.max_height, "a long plan pushed the panel past its ceiling"
+    ceiling_growth = geo_many["height"] - geo_before["height"]
+    print(f"the worst case grows the panel {ceiling_growth:.0f} theme units, {(ceiling_growth / theme.step_h):.0f} rows")
+    assert ceiling_growth <= (theme.max_steps - len(before.steps)) * theme.step_h
+
 
 def test_the_title_column_is_measured_in_the_font_it_is_drawn_in() -> None:
     """The name gets the column the card actually has, at every scale it is drawn at.
