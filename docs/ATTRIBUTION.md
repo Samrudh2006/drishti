@@ -275,7 +275,13 @@ Patched upstream files (our changes, not upstream's)
        path, 4 summaries and 2 cursor positions. The rewrite named the median once, said
        why the URL check that names no part of the URL comes first (a URL may carry a key),
        and split the pacing's take() into the two cases it already had instead of one
-       conditional expression. The client class is untouched and is the next pass.
+       conditional expression. The frame path followed: tests/corpus/dexter_frames.json,
+       recorded by scripts/record_dexter_frames.py, holds 25 encodes (three images, two
+       capture rects, four cursor positions, one with the cursor drawing off) with each
+       byte count and SHA-256 - the bytes are the behaviour here - and two decodes, one
+       with a guard that has to see the frame. _encode now says the three things it does
+       (crop, cursor, JPEG) and the arrow is one function; _source says why the guard runs
+       before the decode. The socket and the step loop are untouched and are the next pass.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream

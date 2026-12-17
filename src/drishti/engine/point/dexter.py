@@ -224,22 +224,23 @@ class DexterPointer:
 
     # ------------------------------------------------------------ frames
     def _source(self, frame: Any) -> Image.Image:
-        """Decode one ring frame after the guard passed it."""
+        """One ring frame as an image, after the guard has seen its bytes. The guard runs
+        first on purpose: it is the last place a frame can be refused before it leaves."""
         if self.guard is not None:
             self.guard(frame.jpeg)
-        with Image.open(BytesIO(frame.jpeg), formats=["JPEG"]) as im:
-            im.load()
-            return im.convert("RGB")
+        with Image.open(BytesIO(frame.jpeg), formats=["JPEG"]) as opened:
+            opened.load()
+            return opened.convert("RGB")
 
     def _encode(self, img: Image.Image, capture: Rect, cursor: tuple[int, int] | None) -> bytes:
+        """The capture rect of `img` as the JPEG the server expects, with the cursor drawn
+        in when it is asked for and the server said where it is."""
         crop = img.crop((capture.x, capture.y, capture.x + capture.w, capture.y + capture.h))
         if self.draw_cursor and cursor is not None:
-            cx, cy = cursor[0] - capture.x, cursor[1] - capture.y
-            pts = [(cx + dx, cy + dy) for dx, dy in CURSOR]
-            ImageDraw.Draw(crop).polygon(pts, fill=(255, 255, 255), outline=(0, 0, 0))
-        buf = BytesIO()
-        crop.save(buf, "JPEG", quality=JPEG_QUALITY)
-        return buf.getvalue()
+            _draw_cursor(crop, cursor[0] - capture.x, cursor[1] - capture.y)
+        out = BytesIO()
+        crop.save(out, "JPEG", quality=JPEG_QUALITY)
+        return out.getvalue()
 
     # ------------------------------------------------------------ socket
     async def _open(self) -> Any:
@@ -523,6 +524,13 @@ class DexterPointer:
                 send_task.cancel()
             if failed and result.status not in ("stopped", "error"):
                 result.status, result.detail = "stopped", f"command not run: {failed[0]}"
+
+
+def _draw_cursor(crop: Image.Image, x: int, y: int) -> None:
+    """The pointer, drawn where the server says it is: the same arrow Dexter's client
+    draws, white with a dark outline so it reads on any background."""
+    points = [(x + dx, y + dy) for dx, dy in CURSOR]
+    ImageDraw.Draw(crop).polygon(points, fill=(255, 255, 255), outline=(0, 0, 0))
 
 
 def _cursor_px(state: Any, capture: Rect) -> tuple[int, int]:
