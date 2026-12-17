@@ -106,19 +106,22 @@ class ConsentDesk:
         self.ttl_s = float(ttl_s)
         self._fixed = code
         self._asks: dict[str, Ask] = {}
-        self._by_label: dict[str, str] = {}
         self._misses: list[float] = []
         self._locked_until = 0.0
 
     # ------------------------------------------------------------------ asks
     def ask(self, label: str = "", ask_id: str | None = None) -> Ask:
-        """A code for this phone, retiring whatever that phone was showing."""
-        old = self._by_label.get(label)
-        if old is not None:
-            self._asks.pop(old, None)
+        """A code for this asker.
+
+        Keyed by the asker, not by its address: two phones behind one address, a
+        second tab, or a script asking at the same time all have to keep their own
+        code, because retiring someone else's would invalidate the six digits the
+        person is reading off a screen.
+        """
+        if ask_id:
+            self._asks.pop(ask_id, None)
         ask = Ask(ask_id or secrets.token_urlsafe(12), self._fixed or six_digits(), label, self._clock())
         self._asks[ask.ask_id] = ask
-        self._by_label[label] = ask.ask_id
         while len(self._asks) > MAX_ASKS:
             oldest = min(self._asks.values(), key=lambda a: a.created_at)
             self.forget(oldest.ask_id)
@@ -139,9 +142,7 @@ class ConsentDesk:
         return (self._clock() - ask.created_at) > self.ttl_s
 
     def forget(self, ask_id: str) -> None:
-        ask = self._asks.pop(ask_id, None)
-        if ask is not None and self._by_label.get(ask.label) == ask_id:
-            self._by_label.pop(ask.label, None)
+        self._asks.pop(ask_id, None)
 
     # --------------------------------------------------------------- answers
     def locked(self) -> bool:

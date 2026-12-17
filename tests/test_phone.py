@@ -109,7 +109,7 @@ def test_the_right_code_buys_one_cookie_and_the_state(server):
     port, pairing, calls = server
     cookie = pair(port)
     assert cookie.startswith("drishti_phone=")
-    assert pairing.token in cookie
+    assert cookie.split("=", 1)[1] in pairing.tokens.values(), "the cookie is the one this phone was given"
 
     status, _h, body = request(port, "/api/state", cookie=cookie)
     assert status == 200
@@ -206,7 +206,7 @@ def test_the_code_is_six_digits_and_random():
     a, b = bridge.Pairing(), bridge.Pairing()
     first, second = a.desk.ask(label="a"), b.desk.ask(label="b")
     assert first.code.isdigit() and len(first.code) == 6
-    assert a.token != b.token
+    assert a.tokens == {} and b.tokens == {}, "nothing is admitted until the PC answers a code"
     assert first.code != second.code or True  # a collision is allowed; the cookie is the door
 
 

@@ -172,7 +172,11 @@ async function tick() {
   }
 }
 
+let asking = false;
 async function askForCode() {
+  // One ask at a time: two in flight would retire the code the person is reading.
+  if (asking) return;
+  asking = true;
   try {
     const r = await api("/api/ask", {});
     if (r.state === "paired") { show(true); tick(); return; }
@@ -180,6 +184,7 @@ async function askForCode() {
     if (r.consent) $("consenturl").textContent = r.consent;
     $("pairerr").textContent = "waiting for the PC";
   } catch (e) { $("pairerr").textContent = e.message; }
+  finally { asking = false; }
 }
 
 async function send() {

@@ -37,26 +37,39 @@ MAX_BODY = 8 << 10
 
 
 class Pairing:
-    """Whether a phone has been let in, the cookie it holds, and the codes in play."""
+    """Which phones have been let in, one cookie each, and the codes in play.
+
+    Per phone, not per server. A single token handed to whatever device asked
+    next would mean that the first phone to be let in lets in every other phone
+    on the network, which is the hole the code exists to close: the answer is
+    about the device that asked, so the cookie is too.
+    """
 
     def __init__(self, code: str | None = None) -> None:
         self.desk = consent.ConsentDesk(code=code)
-        self.token = secrets.token_urlsafe(24)
-        self.paired = False
-        # The phone that was admitted, for the sentence the PC shows back.
-        self.admitted: str = ""
+        # ask_id -> the cookie that ask was given when the PC answered it.
+        self.tokens: dict[str, str] = {}
+        # ask_id -> what to call that phone, for the sentence the PC shows back.
+        self.admitted: dict[str, str] = {}
 
-    def admit(self, ask: consent.Ask) -> None:
-        """A person at the PC answered this code: this phone is in, and gets a fresh cookie."""
-        self.paired = True
-        self.admitted = ask.label
-        self.token = secrets.token_urlsafe(24)
+    @property
+    def paired(self) -> bool:
+        return bool(self.tokens)
+
+    def admit(self, ask: consent.Ask) -> str:
+        """A person at the PC answered this code: this phone is in, and gets its own cookie."""
+        token = secrets.token_urlsafe(24)
+        self.tokens[ask.ask_id] = token
+        self.admitted[ask.ask_id] = ask.label
+        return token
+
+    def token_for(self, ask_id: str | None) -> str | None:
+        return self.tokens.get(ask_id or "")
 
     def revoke(self) -> None:
-        """Un-pair for real: the old cookie stops working and a new code has to be answered."""
-        self.paired = False
-        self.admitted = ""
-        self.token = secrets.token_urlsafe(24)
+        """Un-pair for real: every cookie stops working and a new code has to be answered."""
+        self.tokens.clear()
+        self.admitted.clear()
 
 
 def _tasks(value: Any) -> list[dict[str, Any]]:
@@ -170,7 +183,9 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
 
         def _authed(self) -> bool:
             token = self._cookie(COOKIE)
-            return bool(pairing.paired and token and hmac.compare_digest(token, pairing.token))
+            if not token:
+                return False
+            return any(hmac.compare_digest(token, known) for known in pairing.tokens.values())
 
         def _raw_body(self) -> bytes:
             try:
@@ -328,11 +343,14 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             """The phone asks to be let in, and is shown the code it must get typed."""
             body = self._body()
             label = str(body.get("label") or f"a phone on {self._peer()}")[:60]
-            if pairing.paired:
+            # The cookie belongs to the ask that was answered, not to the server:
+            # a phone that was never answered gets a code, not a way in.
+            mine = pairing.token_for(self._cookie(consent.ASK_COOKIE))
+            if mine is not None:
                 self._json(
                     HTTPStatus.OK,
                     {"state": "paired", "code": "", "consent": self._consent_address()},
-                    {"Set-Cookie": f"{COOKIE}={pairing.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200"},
+                    {"Set-Cookie": f"{COOKIE}={mine}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200"},
                 )
                 return
             ask = pairing.desk.look(self._cookie(consent.ASK_COOKIE))

@@ -175,11 +175,17 @@ def test_the_code_expires_and_a_new_one_replaces_the_old():
     now[0] = consent.CODE_TTL_S + 1
     assert desk.approve(first.code) is None, "an expired code must not work"
 
-    fresh = desk.ask(label="a phone")
-    again = desk.ask(label="a phone")
-    assert fresh.code != again.code
+    # The same asker asking again keeps one code, and retires the one it had.
+    fresh = desk.ask(label="a phone", ask_id="phone-a")
+    again = desk.ask(label="a phone", ask_id="phone-a")
     assert desk.approve(fresh.code) is None, "asking again retires the code that was showing"
     assert desk.approve(again.code) is not None
+
+    # A different asker gets its own code, and asking does not retire anyone else's.
+    one = desk.ask(label="a phone", ask_id="phone-b")
+    other = desk.ask(label="a phone", ask_id="phone-c")
+    assert desk.approve(other.code) is not None, "another phone's code still works"
+    assert desk.approve(one.code) is not None, "and the first phone's code was never retired"
 
 
 def test_an_approved_code_is_single_use(server):
@@ -216,3 +222,25 @@ def test_the_page_shows_the_code_and_has_no_box_to_type_it():
     assert 'id="pairgo"' not in PAGE, "there is no place on the phone to type the code"
     assert "/api/ask" in PAGE and "/api/consent" not in PAGE, "the phone never posts the answer"
     assert 'name="code"' in CONSENT
+
+
+def test_the_first_phone_to_pair_does_not_let_in_the_second(server):
+    """The answer is about the device that asked, so the cookie is too."""
+    port, pairing, _calls = server
+    origin = {"Origin": f"http://127.0.0.1:{port}"}
+
+    shown_a, headers_a = ask(port)
+    request(port, "/api/consent", form={"code": shown_a["code"]}, headers=origin)
+    body, headers_a = ask(port, cookie=headers_a["Set-Cookie"])
+    assert body["state"] == "paired"
+    cookie_a = headers_a["Set-Cookie"].split(";")[0]
+    assert request(port, "/api/state", cookie=cookie_a)[0] == 200
+
+    # A second phone opens the page: it gets a code to be answered, not a way in.
+    shown_b, headers_b = ask(port)
+    assert shown_b["state"] == "waiting"
+    assert "drishti_phone" not in (headers_b.get("Set-Cookie") or "")
+    assert request(port, "/api/state", cookie=headers_b["Set-Cookie"].split(";")[0])[0] == 401
+    # And the first phone still works: being asked again is not being let out.
+    assert request(port, "/api/state", cookie=cookie_a)[0] == 200
+    assert pairing.paired is True
