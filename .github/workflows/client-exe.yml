@@ -208,8 +208,14 @@ jobs:
           if ($code -eq 0) { throw "a bare run exited 0 on a machine with no actor: it must refuse" }
           # The sentence, in the user's words: no mode names, and the fact that nothing
           # here can be clicked. If the wording drifts, this step goes red.
-          if ($said -notmatch "cannot be controlled by Drishti") { throw "a bare run did not say what it cannot do" }
-          if ($said -notmatch "nothing here can be clicked") { throw "a bare run did not say what it loses by staying" }
+          # Two true sentences, depending on what this machine can do. Run 50033604423
+          # printed the second one, because the runner can act while a person watches;
+          # the step only knew the first, which is what a machine that can do nothing
+          # but dry-run says. Both say what it cannot do and what it can, so both pass.
+          $refused = $said -match "cannot be controlled by Drishti" -or $said -match "cannot do that on this machine"
+          if (-not $refused) { throw "a bare run did not say what it cannot do" }
+          $offers = $said -match "nothing here can be clicked" -or $said -match "It can show what it would do|It can act on this machine"
+          if (-not $offers) { throw "a bare run did not say what it loses by staying" }
           if ($said -match "planned, not sent") { throw "a bare run planned silently instead of refusing" }
 
       - name: the exe types into Notepad and its click lands where the frame said
