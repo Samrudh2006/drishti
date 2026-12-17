@@ -329,3 +329,45 @@ Our code: what is not upstream's. src/drishti holds our task splitter, the file
 builder, the speech backends, the free-model list, the command line, the install
 and run scripts and the Windows notes, and part of that same tree is still
 derived from upstream as recorded above.
+
+The command grammar: what is still upstream's, and why
+
+src/drishti/engine/commands.py was rewritten against a corpus of the old module's
+own answers rather than against a reading of it: tests/corpus/commands_parse.json,
+recorded by scripts/record_commands_parse.py and replayed by
+tests/test_commands_parse_corpus.py, which covers 99.25 percent of the module's
+statements and 98.5 percent of its branches. Its share of upstream text fell from
+38.4 to 28.7 percent over seven commits, measured by
+scripts/engine_containment.py --upstream <checkout of the pinned commit>.
+
+What is left is not prose. Of the 935 non-blank lines in the file, 304 still
+appear verbatim in the upstream module, and 54 of those are longer than 40
+characters. Those 54 are:
+
+  11  the grammar's own vocabulary - the sets and dicts that name the verbs and
+      their aliases (POINTER, STRING_VERBS, MUTATING, COORD_VERBS, NAME_KEYS and
+      the rest). A verb renamed or respelled is a different language for the
+      model and a different command for the client.
+  12  constructions whose keys are the client protocol - the argument dicts a
+      Command carries ("x", "y", "w", "h", "button", "count", "key", "modifier",
+      "op", "text"). The client reads those names; renaming one is a behaviour
+      change on the other side of the pipe.
+  10  the refusal strings, which the corpus asserts word for word and a person
+      reads on screen, such as "press #N takes no options; use coordinates for
+      right or multiple clicks".
+   5  public signatures other modules call.
+  13  one-line guards and expressions whose shortest correct form is the same
+      statement, such as "return space if space in COORDINATE_SPACES else PIXELS".
+   2  comments and one docstring, rewritten in the last commit of the series.
+   1  a regular expression that is the behaviour it checks.
+
+The other 250 shared lines are shorter than 40 characters: braces, decorators,
+imports, "return None", single-word table rows, and guards of the same shape as
+the thirteen above.
+
+Everything else in the file is ours: the docstrings, the split into helpers, the
+comments, and the reason each line is refused or accepted. Three lines in it are
+unreachable and are kept as they are rather than deleted inside a rewrite - the
+click-count bound, the dispatcher's final "return None", and the circle radius
+conversion in grid_to_frame, which a circle never reaches because a drawing verb
+is converted by draw.to_frame first.

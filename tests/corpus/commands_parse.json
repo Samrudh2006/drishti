@@ -1,0 +1,4550 @@
+{
+"answers": [
+{
+"name": "plain say",
+"text": "say \"hello there\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "hello there"
+},
+"raw": "say \"hello there\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "say with escapes",
+"text": "say \"a \\\"quote\\\" and a \\\\ slash\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "a \"quote\" and a \\ slash"
+},
+"raw": "say \"a \\\"quote\\\" and a \\\\ slash\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "say with a newline escape",
+"text": "say \"one\\ntwo\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "one\ntwo"
+},
+"raw": "say \"one\\ntwo\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "done",
+"text": "done \"finished the task\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "done",
+"args": {
+"text": "finished the task"
+},
+"raw": "done \"finished the task\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "note",
+"text": "note \"remember this\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "note",
+"args": {
+"text": "remember this"
+},
+"raw": "note \"remember this\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "task",
+"text": "task \"the next thing\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "task \"the next thing\"",
+"reason": "a task line needs add, activate or done",
+"index": 0
+}
+]
+},
+{
+"name": "click",
+"text": "click 100 200",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "double",
+"text": "double 100 200",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "double",
+"args": {
+"x": 100,
+"y": 200
+},
+"raw": "double 100 200",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "click with a button",
+"text": "click 100 200 right",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "right",
+"count": 1
+},
+"raw": "click 100 200 right",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "drag",
+"text": "drag 10 20 30 40",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "drag",
+"args": {
+"x1": 10,
+"y1": 20,
+"x2": 30,
+"y2": 40
+},
+"raw": "drag 10 20 30 40",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "scroll",
+"text": "scroll 100 200 0 -300",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "scroll",
+"args": {
+"x": 100,
+"y": 200,
+"dx": 0,
+"dy": -300
+},
+"raw": "scroll 100 200 0 -300",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "move",
+"text": "move 5 6",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "move",
+"args": {
+"x": 5,
+"y": 6
+},
+"raw": "move 5 6",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "type",
+"text": "type \"hello\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "type",
+"args": {
+"text": "hello"
+},
+"raw": "type \"hello\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "type with return",
+"text": "type \"hello\"\npress return",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "type",
+"args": {
+"text": "hello"
+},
+"raw": "type \"hello\"",
+"index": 0,
+"source": null
+},
+{
+"kind": "command",
+"verb": "press",
+"args": {
+"keys": [
+"return"
+]
+},
+"raw": "press return",
+"index": 1,
+"source": null
+}
+]
+},
+{
+"name": "press",
+"text": "press return",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "press",
+"args": {
+"keys": [
+"return"
+]
+},
+"raw": "press return",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "hold",
+"text": "hold mouse left",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "hold",
+"args": {
+"key": "mouse",
+"button": "left",
+"modifier": false
+},
+"raw": "hold mouse left",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "release",
+"text": "release mouse",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "release",
+"args": {
+"key": "mouse",
+"button": "left",
+"modifier": false
+},
+"raw": "release mouse",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "hold a key",
+"text": "hold shift",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "hold",
+"args": {
+"key": "shift",
+"modifier": true
+},
+"raw": "hold shift",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "release all",
+"text": "release all",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "release",
+"args": {
+"key": "all"
+},
+"raw": "release all",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "hold an unknown key",
+"text": "hold frobnicate",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "hold frobnicate",
+"reason": "unknown key 'frobnicate'",
+"index": 0
+}
+]
+},
+{
+"name": "hold a mouse button that is not one",
+"text": "hold mouse back",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "hold mouse back",
+"reason": "unknown mouse button 'back'",
+"index": 0
+}
+]
+},
+{
+"name": "release a mouse button",
+"text": "release mouse right",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "release",
+"args": {
+"key": "mouse",
+"button": "right",
+"modifier": false
+},
+"raw": "release mouse right",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "wait",
+"text": "wait 500",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "wait",
+"args": {
+"ms": 500
+},
+"raw": "wait 500",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "open",
+"text": "open \"Safari\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "open",
+"args": {
+"text": "Safari"
+},
+"raw": "open \"Safari\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "inspect",
+"text": "inspect 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "inspect",
+"args": {
+"x": 10,
+"y": 20,
+"w": 110,
+"h": 120
+},
+"raw": "inspect 10 20 110 120",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "highlight",
+"text": "highlight 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "highlight",
+"args": {
+"x": 10,
+"y": 20,
+"w": 110,
+"h": 120
+},
+"raw": "highlight 10 20 110 120",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "copy",
+"text": "copy 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "copy",
+"args": {
+"x": 10,
+"y": 20,
+"w": 110,
+"h": 120
+},
+"raw": "copy 10 20 110 120",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "point at",
+"text": "point_at 10 20",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point_at 10 20",
+"reason": "unknown verb 'point_at'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+]
+},
+{
+"name": "point",
+"text": "point \"the button\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "point",
+"args": {
+"text": "the button"
+},
+"raw": "point \"the button\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "draw a line",
+"text": "line 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "line",
+"args": {
+"x1": 10,
+"y1": 20,
+"x2": 110,
+"y2": 120
+},
+"raw": "line 10 20 110 120",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "draw a box",
+"text": "box 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 20,
+"w": 110,
+"h": 120
+},
+"raw": "box 10 20 110 120",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "draw a circle",
+"text": "circle 10 20 30",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "circle",
+"args": {
+"x": 10,
+"y": 20,
+"r": 30
+},
+"raw": "circle 10 20 30",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "draw an arrow",
+"text": "arrow 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "arrow",
+"args": {
+"x1": 10,
+"y1": 20,
+"x2": 110,
+"y2": 120
+},
+"raw": "arrow 10 20 110 120",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "draw a label",
+"text": "label 10 20 \"here\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "label",
+"args": {
+"x": 10,
+"y": 20,
+"text": "here"
+},
+"raw": "label 10 20 \"here\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "an element press",
+"text": "el_press #3",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "el_press #3",
+"reason": "unknown verb 'el_press'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+]
+},
+{
+"name": "an element type",
+"text": "el_type #3 \"hi\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "el_type #3 \"hi\"",
+"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+]
+},
+{
+"name": "an element focus",
+"text": "el_focus #3",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "el_focus #3",
+"reason": "unknown verb 'el_focus'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+]
+},
+{
+"name": "an element point",
+"text": "el_point #3",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "el_point #3",
+"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+]
+},
+{
+"name": "an unknown verb",
+"text": "teleport 1 2",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "teleport 1 2",
+"reason": "unknown verb 'teleport'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+]
+},
+{
+"name": "a missing argument",
+"text": "click",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "click",
+"reason": "click needs X Y",
+"index": 0
+}
+]
+},
+{
+"name": "too few numbers",
+"text": "drag 1 2 3",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "drag 1 2 3",
+"reason": "drag needs X1 Y1 X2 Y2",
+"index": 0
+}
+]
+},
+{
+"name": "a non-number",
+"text": "click a b",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "click a b",
+"reason": "click needs X Y as numbers, and got a b",
+"index": 0
+}
+]
+},
+{
+"name": "text too long",
+"text": "type \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "type \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+"reason": "type text longer than 2000 chars",
+"index": 0
+}
+]
+},
+{
+"name": "a wait too long",
+"text": "wait 10001",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "wait 10001",
+"reason": "wait must be 0-10000 ms",
+"index": 0
+}
+]
+},
+{
+"name": "a tiny copy",
+"text": "copy 10 10 12 12",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "copy",
+"args": {
+"x": 10,
+"y": 10,
+"w": 12,
+"h": 12
+},
+"raw": "copy 10 10 12 12",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "a comment",
+"text": "# not a command",
+"options": {},
+"parsed": []
+},
+{
+"name": "a slash comment",
+"text": "// not a command",
+"options": {},
+"parsed": []
+},
+{
+"name": "prose",
+"text": "I will click the button now.",
+"options": {},
+"parsed": []
+},
+{
+"name": "a bullet",
+"text": "- click 100 200",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "a numbered bullet",
+"text": "1. click 100 200",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "a fence",
+"text": "```\nclick 100 200\n```",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "smart quotes",
+"text": "say \u201chi\u201d",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "hi"
+},
+"raw": "say \"hi\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "an alias",
+"text": "tap 100 200",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "tap 100 200",
+"reason": "unknown verb 'tap'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+]
+},
+{
+"name": "a grid click",
+"text": "click 500 500",
+"options": {
+"space": "norm1000",
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 640,
+"y": 400,
+"button": "left",
+"count": 1
+},
+"raw": "click 640 400 left",
+"index": 0,
+"source": "click 500 500"
+}
+]
+},
+{
+"name": "a grid drag",
+"text": "drag 100 100 900 900",
+"options": {
+"space": "norm1000",
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "command",
+"verb": "drag",
+"args": {
+"x1": 128,
+"y1": 80,
+"x2": 1152,
+"y2": 720
+},
+"raw": "drag 128 80 1152 720",
+"index": 0,
+"source": "drag 100 100 900 900"
+}
+]
+},
+{
+"name": "a click past the frame",
+"text": "click 5000 5000",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "click 5000 5000",
+"reason": "point 5000,5000 outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "a negative click",
+"text": "click -5 -5",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "click -5 -5",
+"reason": "point -5,-5 outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "task add",
+"text": "task add \"buy milk\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "task",
+"args": {
+"op": "add",
+"text": "buy milk"
+},
+"raw": "task add \"buy milk\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "task add empty",
+"text": "task add \"\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "task add \"\"",
+"reason": "task add needs text",
+"index": 0
+}
+]
+},
+{
+"name": "task add unterminated",
+"text": "task add \"open",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "task add \"open",
+"reason": "unterminated quoted string",
+"index": 0
+}
+]
+},
+{
+"name": "task activate",
+"text": "task activate 12",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "task",
+"args": {
+"op": "activate",
+"id": 12
+},
+"raw": "task activate 12",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "task done",
+"text": "task done \"7\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "task",
+"args": {
+"op": "done",
+"id": 7
+},
+"raw": "task done \"7\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "task activate a word",
+"text": "task activate seven",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "task activate seven",
+"reason": "task activate needs a numeric ID",
+"index": 0
+}
+]
+},
+{
+"name": "task with no operation",
+"text": "task",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "task",
+"reason": "a task line needs add, activate or done",
+"index": 0
+}
+]
+},
+{
+"name": "task with an unknown operation",
+"text": "task pause 3",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "task pause 3",
+"reason": "a task line needs add, activate or done",
+"index": 0
+}
+]
+},
+{
+"name": "ink a box",
+"text": "ink box 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 20,
+"w": 110,
+"h": 120
+},
+"raw": "box 10 20 110 120",
+"index": 0,
+"source": "ink box 10 20 110 120"
+}
+]
+},
+{
+"name": "ink a circle",
+"text": "ink circle 10 20 30",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "circle",
+"args": {
+"x": 10,
+"y": 20,
+"r": 30
+},
+"raw": "circle 10 20 30",
+"index": 0,
+"source": "ink circle 10 20 30"
+}
+]
+},
+{
+"name": "ink a line",
+"text": "ink line 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "line",
+"args": {
+"x1": 10,
+"y1": 20,
+"x2": 110,
+"y2": 120
+},
+"raw": "line 10 20 110 120",
+"index": 0,
+"source": "ink line 10 20 110 120"
+}
+]
+},
+{
+"name": "ink clear",
+"text": "ink clear",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "clear",
+"args": {},
+"raw": "clear",
+"index": 0,
+"source": "ink clear"
+}
+]
+},
+{
+"name": "ink with no shape",
+"text": "ink",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "ink",
+"reason": "ink needs a shape: box, circle, arrow, line, pen, clear...",
+"index": 0
+}
+]
+},
+{
+"name": "ink with a shape that is not one",
+"text": "ink teleport 1 2",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "ink teleport 1 2",
+"reason": "ink needs a shape: box, circle, arrow, line, pen, clear...",
+"index": 0
+}
+]
+},
+{
+"name": "ink a shape that is an alias",
+"text": "ink rect 10 20 110 120",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 20,
+"w": 110,
+"h": 120
+},
+"raw": "box 10 20 110 120",
+"index": 0,
+"source": "ink rect 10 20 110 120"
+}
+]
+},
+{
+"name": "ink capitalised with no shape",
+"text": "Ink",
+"options": {},
+"parsed": []
+},
+{
+"name": "point #N with a bad label",
+"text": "point #2 here",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point #2 here",
+"reason": "point #N takes an optional quoted label: point #N \"label\"",
+"index": 0
+}
+]
+},
+{
+"name": "type #N with a colon",
+"text": "type #2 : \"x\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "type #2 : \"x\"",
+"reason": "no element table this turn; use coordinates",
+"index": 0
+}
+]
+},
+{
+"name": "type #N with empty text",
+"text": "type #2 \"\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "type #2 \"\"",
+"reason": "type needs text",
+"index": 0
+}
+]
+},
+{
+"name": "hold with no key",
+"text": "hold",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "hold",
+"reason": "hold needs KEY",
+"index": 0
+}
+]
+},
+{
+"name": "say with a colon",
+"text": "say : \"hi\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "hi"
+},
+"raw": "say : \"hi\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "say with an unterminated quote",
+"text": "say \"hi",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "say \"hi",
+"reason": "unterminated quoted string",
+"index": 0
+}
+]
+},
+{
+"name": "open a link that is refused",
+"text": "open \"javascript:alert(1)\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "open \"javascript:alert(1)\"",
+"reason": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft",
+"index": 0
+}
+]
+},
+{
+"name": "drag past the frame",
+"text": "drag 10 20 5000 5000",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "drag 10 20 5000 5000",
+"reason": "drag point outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "scroll past the frame",
+"text": "scroll 5000 5000 0 -300",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "scroll 5000 5000 0 -300",
+"reason": "scroll point outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "inspect with no size",
+"text": "inspect 10 20 0 5",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "inspect 10 20 0 5",
+"reason": "inspect needs positive W H",
+"index": 0
+}
+]
+},
+{
+"name": "copy smaller than a slip",
+"text": "copy 10 20 4 4",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "copy 10 20 4 4",
+"reason": "copy needs W and H of at least 8",
+"index": 0
+}
+]
+},
+{
+"name": "copy starting outside the frame",
+"text": "copy 5000 5000 100 100",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "copy 5000 5000 100 100",
+"reason": "copy region starts outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "type #N with text past the limit",
+"text": "type #2 \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "type #2 \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"",
+"reason": "type text longer than 2000 chars",
+"index": 0
+}
+]
+},
+{
+"name": "type #N with empty quoted text",
+"text": "type #2 \"\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "type #2 \"\"",
+"reason": "type needs text",
+"index": 0
+}
+]
+},
+{
+"name": "point with a number too large to be a coordinate",
+"text": "point 99999999999 1",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point 99999999999 1",
+"reason": "point needs X Y: point X Y \"label\"",
+"index": 0
+}
+]
+},
+{
+"name": "clear with arguments",
+"text": "clear 10 20",
+"options": {},
+"parsed": []
+},
+{
+"name": "a grid circle",
+"text": "circle 500 500 100",
+"options": {
+"space": "norm1000",
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "command",
+"verb": "circle",
+"args": {
+"x": 640,
+"y": 400,
+"r": 104
+},
+"raw": "circle 640 400 104",
+"index": 0,
+"source": "circle 500 500 100"
+}
+]
+},
+{
+"name": "press with no key",
+"text": "press",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "press",
+"reason": "press needs KEY[+KEY]",
+"index": 0
+}
+]
+},
+{
+"name": "press an unknown key",
+"text": "press frobnicate",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "press frobnicate",
+"reason": "unknown key in 'frobnicate'",
+"index": 0
+}
+]
+},
+{
+"name": "wait with no time",
+"text": "wait",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "wait",
+"reason": "wait needs MS",
+"index": 0
+}
+]
+},
+{
+"name": "a line that does not start with a word",
+"text": "123 abc",
+"options": {},
+"parsed": []
+},
+{
+"name": "a grid line refused on the grid",
+"text": "click 5000 5000",
+"options": {
+"space": "norm1000",
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "click 5000 5000",
+"reason": "point 5000,5000 outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "a grid point that is a command",
+"text": "point 500 500",
+"options": {
+"space": "norm1000",
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "command",
+"verb": "point_at",
+"args": {
+"x": 640,
+"y": 400,
+"label": ""
+},
+"raw": "point 640 400",
+"index": 0,
+"source": "point 500 500"
+}
+]
+},
+{
+"name": "point at a place",
+"text": "point 10 20",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "point_at",
+"args": {
+"x": 10,
+"y": 20,
+"label": ""
+},
+"raw": "point 10 20",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "point at a place with a label",
+"text": "point 10 20 \"here\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "point_at",
+"args": {
+"x": 10,
+"y": 20,
+"label": "here"
+},
+"raw": "point 10 20 \"here\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "point at a comma",
+"text": "point 10,20",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "point_at",
+"args": {
+"x": 10,
+"y": 20,
+"label": ""
+},
+"raw": "point 10,20",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "point past the frame",
+"text": "point 5000 5000",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point 5000 5000",
+"reason": "point 5000,5000 outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "point with one number",
+"text": "point 10",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point 10",
+"reason": "point needs X Y: point X Y \"label\"",
+"index": 0
+}
+]
+},
+{
+"name": "point with a bad label",
+"text": "point 10 20 here",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point 10 20 here",
+"reason": "point X Y takes an optional quoted label: point X Y \"label\"",
+"index": 0
+}
+]
+},
+{
+"name": "click with a count that is too high",
+"text": "click 10 20 left x4",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "click 10 20 left x4",
+"reason": "unknown click option 'x4'",
+"index": 0
+}
+]
+},
+{
+"name": "click with two options",
+"text": "click 10 20 right x2",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 10,
+"y": 20,
+"button": "right",
+"count": 2
+},
+"raw": "click 10 20 right x2",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "move past the frame",
+"text": "move 5000 5000",
+"options": {
+"width": 1280,
+"height": 800
+},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "move 5000 5000",
+"reason": "point 5000,5000 outside screenshot",
+"index": 0
+}
+]
+},
+{
+"name": "an empty type",
+"text": "type \"\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "type \"\"",
+"reason": "type needs text",
+"index": 0
+}
+]
+},
+{
+"name": "an empty open",
+"text": "open \"\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "open \"\"",
+"reason": "open needs an app, folder or link (1-200 printable chars)",
+"index": 0
+}
+]
+},
+{
+"name": "an open that is too long",
+"text": "open \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "open \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+"reason": "open needs an app, folder or link (1-200 printable chars)",
+"index": 0
+}
+]
+},
+{
+"name": "an empty point",
+"text": "point \"\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point \"\"",
+"reason": "point needs one short instruction (1-200 printable chars)",
+"index": 0
+}
+]
+},
+{
+"name": "a point that is too long",
+"text": "point \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "point \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"",
+"reason": "point needs one short instruction (1-200 printable chars)",
+"index": 0
+}
+]
+},
+{
+"name": "a point with a control character",
+"text": "point \"a\\u0007b\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "point",
+"args": {
+"text": "a\\u0007b"
+},
+"raw": "point \"a\\u0007b\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "a call spelling",
+"text": "click(100, 200)",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100, 200",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "two lines",
+"text": "say \"one\"\nclick 100 200",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "one"
+},
+"raw": "say \"one\"",
+"index": 0,
+"source": null
+},
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 1,
+"source": null
+}
+]
+},
+{
+"name": "prose between lines",
+"text": "say \"one\"\nthen I will click\nclick 100 200",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "one"
+},
+"raw": "say \"one\"",
+"index": 0,
+"source": null
+},
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 1,
+"source": null
+}
+]
+},
+{
+"name": "an empty answer",
+"text": "",
+"options": {},
+"parsed": []
+},
+{
+"name": "only prose",
+"text": "Nothing to do here.",
+"options": {},
+"parsed": []
+},
+{
+"name": "a stroke",
+"text": "stroke 10 20 30 40 50 60",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "stroke",
+"args": {
+"pts": [
+[
+10,
+20
+],
+[
+30,
+40
+],
+[
+50,
+60
+]
+]
+},
+"raw": "stroke 10 20 30 40 50 60",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "a long stroke",
+"text": "stroke 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "stroke",
+"args": {
+"pts": [
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+],
+[
+10,
+20
+]
+]
+},
+"raw": "stroke 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20 10 20",
+"index": 0,
+"source": null
+}
+]
+}
+],
+"element_lines": [
+{
+"line": "press #2",
+"parsed": {
+"kind": "command",
+"verb": "el_press",
+"args": {
+"el": 2,
+"element": {
+"role": "button",
+"title": "Save",
+"enabled": true
+},
+"table": "t1"
+},
+"raw": "press #2",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "type #3 \"hello\"",
+"parsed": {
+"kind": "command",
+"verb": "el_type",
+"args": {
+"el": 3,
+"element": {
+"role": "textfield",
+"title": "Search",
+"enabled": true
+},
+"table": "t1",
+"text": "hello"
+},
+"raw": "type #3 \"hello\"",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "focus #2",
+"parsed": {
+"kind": "command",
+"verb": "el_focus",
+"args": {
+"el": 2,
+"element": {
+"role": "button",
+"title": "Save",
+"enabled": true
+},
+"table": "t1"
+},
+"raw": "focus #2",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "point #2 \"the button\"",
+"parsed": {
+"kind": "command",
+"verb": "el_point",
+"args": {
+"el": 2,
+"element": {
+"role": "button",
+"title": "Save",
+"enabled": true
+},
+"table": "t1",
+"label": "the button"
+},
+"raw": "point #2 \"the button\"",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "press #9",
+"parsed": {
+"kind": "rejected",
+"raw": "press #9",
+"reason": "no element #9 in the table",
+"index": 0
+}
+},
+{
+"line": "press #999999",
+"parsed": {
+"kind": "rejected",
+"raw": "press #999999",
+"reason": "no element #999999 in the table",
+"index": 0
+}
+},
+{
+"line": "press #0",
+"parsed": {
+"kind": "rejected",
+"raw": "press #0",
+"reason": "no element #0 in the table",
+"index": 0
+}
+},
+{
+"line": "press #",
+"parsed": {
+"kind": "rejected",
+"raw": "press #",
+"reason": "press needs #N (an element id from the table)",
+"index": 0
+}
+},
+{
+"line": "el_press #2",
+"parsed": {
+"kind": "rejected",
+"raw": "el_press #2",
+"reason": "unknown verb 'el_press'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+},
+{
+"line": "el_type #2 \"x\"",
+"parsed": {
+"kind": "rejected",
+"raw": "el_type #2 \"x\"",
+"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+},
+{
+"line": "el_focus #2",
+"parsed": {
+"kind": "rejected",
+"raw": "el_focus #2",
+"reason": "unknown verb 'el_focus'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+},
+{
+"line": "el_point #2",
+"parsed": {
+"kind": "rejected",
+"raw": "el_point #2",
+"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+},
+{
+"line": "click #2",
+"parsed": {
+"kind": "command",
+"verb": "el_press",
+"args": {
+"el": 2,
+"element": {
+"role": "button",
+"title": "Save",
+"enabled": true
+},
+"table": "t1"
+},
+"raw": "press #2",
+"index": 0,
+"source": "click #2"
+}
+},
+{
+"line": "type #4",
+"parsed": {
+"kind": "rejected",
+"raw": "type #4",
+"reason": "type #N needs quoted text: type #N \"text\"",
+"index": 0
+}
+},
+{
+"line": "Press #2",
+"parsed": {
+"kind": "command",
+"verb": "el_press",
+"args": {
+"el": 2,
+"element": {
+"role": "button",
+"title": "Save",
+"enabled": true
+},
+"table": "t1"
+},
+"raw": "press #2",
+"index": 0,
+"source": "Press #2"
+}
+},
+{
+"line": "press #2 right",
+"parsed": {
+"kind": "rejected",
+"raw": "press #2 right",
+"reason": "press #N takes no options; use coordinates for right or multiple clicks",
+"index": 0
+}
+},
+{
+"line": "focus #2 extra",
+"parsed": {
+"kind": "rejected",
+"raw": "focus #2 extra",
+"reason": "focus #N takes no options",
+"index": 0
+}
+},
+{
+"line": "point #2",
+"parsed": {
+"kind": "command",
+"verb": "el_point",
+"args": {
+"el": 2,
+"element": {
+"role": "button",
+"title": "Save",
+"enabled": true
+},
+"table": "t1",
+"label": "Save"
+},
+"raw": "point #2",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "type #2 hello",
+"parsed": {
+"kind": "rejected",
+"raw": "type #2 hello",
+"reason": "type #N needs quoted text: type #N \"text\"",
+"index": 0
+}
+},
+{
+"line": "el_type #2 hello",
+"parsed": {
+"kind": "rejected",
+"raw": "el_type #2 hello",
+"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+},
+{
+"line": "press #4",
+"parsed": {
+"kind": "rejected",
+"raw": "press #4",
+"reason": "element #4 is disabled",
+"index": 0
+}
+},
+{
+"line": "focus #4",
+"parsed": {
+"kind": "command",
+"verb": "el_focus",
+"args": {
+"el": 4,
+"element": {
+"role": "button",
+"title": "Grey",
+"enabled": false
+},
+"table": "t1"
+},
+"raw": "focus #4",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "point #4",
+"parsed": {
+"kind": "command",
+"verb": "el_point",
+"args": {
+"el": 4,
+"element": {
+"role": "button",
+"title": "Grey",
+"enabled": false
+},
+"table": "t1",
+"label": "Grey"
+},
+"raw": "point #4",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "click #4",
+"parsed": {
+"kind": "rejected",
+"raw": "click #4",
+"reason": "element #4 is disabled",
+"index": 0
+}
+},
+{
+"line": "type #3 \"yyyyyyyyyyyyyyyyyyyy\"",
+"parsed": {
+"kind": "command",
+"verb": "el_type",
+"args": {
+"el": 3,
+"element": {
+"role": "textfield",
+"title": "Search",
+"enabled": true
+},
+"table": "t1",
+"text": "yyyyyyyyyyyyyyyyyyyy"
+},
+"raw": "type #3 \"yyyyyyyyyyyyyyyyyyyy\"",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "el_point #2 \"a label\"",
+"parsed": {
+"kind": "rejected",
+"raw": "el_point #2 \"a label\"",
+"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait",
+"index": 0
+}
+},
+{
+"line": "press #2 #3",
+"parsed": {
+"kind": "rejected",
+"raw": "press #2 #3",
+"reason": "press #N takes no options; use coordinates for right or multiple clicks",
+"index": 0
+}
+},
+{
+"line": "type #2",
+"parsed": {
+"kind": "rejected",
+"raw": "type #2",
+"reason": "type #N needs quoted text: type #N \"text\"",
+"index": 0
+}
+},
+{
+"line": "press #2",
+"elements": null,
+"parsed": {
+"kind": "rejected",
+"raw": "press #2",
+"reason": "no element table this turn; use coordinates",
+"index": 0
+}
+},
+{
+"line": "type #2 \"x\"",
+"elements": null,
+"parsed": {
+"kind": "rejected",
+"raw": "type #2 \"x\"",
+"reason": "no element table this turn; use coordinates",
+"index": 0
+}
+},
+{
+"line": "focus #2",
+"elements": null,
+"parsed": {
+"kind": "rejected",
+"raw": "focus #2",
+"reason": "no element table this turn; use coordinates",
+"index": 0
+}
+}
+],
+"element_helpers": [
+{
+"element": {
+"role": "button",
+"title": "Save",
+"enabled": true
+},
+"name": "Save",
+"role": "button",
+"describe": "button \"Save\"",
+"names": [
+"Save"
+],
+"dialog": ""
+},
+{
+"element": {
+"role": "textfield",
+"title": "Search",
+"value": "hello",
+"enabled": true
+},
+"name": "Search",
+"role": "textfield",
+"describe": "textfield \"Search\"",
+"names": [
+"Search"
+],
+"dialog": ""
+},
+{
+"element": {
+"role": "button",
+"title": "Grey",
+"enabled": false
+},
+"name": "Grey",
+"role": "button",
+"describe": "button \"Grey\"",
+"names": [
+"Grey"
+],
+"dialog": ""
+},
+{
+"element": {
+"role": "link",
+"label": "Home",
+"url": "https://example.test/home"
+},
+"name": "Home",
+"role": "link",
+"describe": "link \"Home\"",
+"names": [
+"Home"
+],
+"dialog": ""
+},
+{
+"element": {
+"role": "button",
+"placeholder": "Search the web"
+},
+"name": "Search the web",
+"role": "button",
+"describe": "button \"Search the web\"",
+"names": [
+"Search the web"
+],
+"dialog": ""
+},
+{
+"element": {
+"role": "statictext",
+"help": "a help string"
+},
+"name": "a help string",
+"role": "statictext",
+"describe": "statictext \"a help string\"",
+"names": [
+"a help string"
+],
+"dialog": ""
+},
+{
+"element": {
+"role": "dialog",
+"title": "Are you sure?",
+"id": "dlg-1"
+},
+"name": "Are you sure?",
+"role": "dialog",
+"describe": "dialog \"Are you sure?\"",
+"names": [
+"Are you sure?",
+"dlg-1"
+],
+"dialog": ""
+},
+{
+"element": {
+"role": "button"
+},
+"name": "",
+"role": "button",
+"describe": "button",
+"names": [],
+"dialog": ""
+},
+{
+"element": {
+"title": "no role"
+},
+"name": "no role",
+"role": "element",
+"describe": "element \"no role\"",
+"names": [
+"no role"
+],
+"dialog": ""
+},
+{
+"element": {},
+"name": "",
+"role": "element",
+"describe": "element",
+"names": [],
+"dialog": ""
+}
+],
+"quotes": [
+{
+"text": "",
+"quoted": "\"\""
+},
+{
+"text": "plain",
+"quoted": "\"plain\""
+},
+{
+"text": "with \"quotes\"",
+"quoted": "\"with \\\"quotes\\\"\""
+},
+{
+"text": "back\\slash",
+"quoted": "\"back\\\\slash\""
+},
+{
+"text": "two\nlines",
+"quoted": "\"two\\nlines\""
+},
+{
+"text": "tab\there",
+"quoted": "\"tab\\there\""
+},
+{
+"text": "caf\u00e9 \u2615",
+"quoted": "\"caf\u00e9 \u2615\""
+},
+{
+"text": "already \\\\ escaped",
+"quoted": "\"already \\\\\\\\ escaped\""
+},
+{
+"text": "'single'",
+"quoted": "\"'single'\""
+}
+],
+"describes": [
+{
+"element": {
+"role": "button",
+"title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+},
+"describe": "button \"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\""
+},
+{
+"element": {
+"role": "button",
+"ancestor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+},
+"describe": "button in \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+}
+],
+"command_shaped": [
+{
+"line": "click",
+"shaped": true
+},
+{
+"line": "click 1 2",
+"shaped": true
+},
+{
+"line": "say \"hi\"",
+"shaped": true
+},
+{
+"line": "press #2",
+"shaped": true
+},
+{
+"line": "I will click the button",
+"shaped": false
+},
+{
+"line": "Two words",
+"shaped": false
+},
+{
+"line": "one",
+"shaped": true
+},
+{
+"line": "",
+"shaped": true
+},
+{
+"line": "   ",
+"shaped": true
+},
+{
+"line": "2 apples",
+"shaped": true
+},
+{
+"line": "a,b",
+"shaped": true
+}
+],
+"streams": [
+{
+"name": "one line at a time",
+"chunks": [
+"click 100 200\n",
+"say \"hi\"\n"
+],
+"options": {},
+"per_chunk": [
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+],
+[
+{
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "hi"
+},
+"raw": "say \"hi\"",
+"index": 1,
+"source": null
+}
+]
+],
+"flushed": [],
+"prose": [],
+"count": 2,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a line split across two chunks",
+"chunks": [
+"click 100",
+" 200\n"
+],
+"options": {},
+"per_chunk": [
+[],
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+]
+],
+"flushed": [],
+"prose": [],
+"count": 1,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a trailing line without a newline",
+"chunks": [
+"click 100 200"
+],
+"options": {},
+"per_chunk": [
+[]
+],
+"flushed": [
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+],
+"prose": [],
+"count": 1,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a trailing line that is prose",
+"chunks": [
+"then I clicked"
+],
+"options": {},
+"per_chunk": [
+[]
+],
+"flushed": [],
+"prose": [
+"then I clicked"
+],
+"count": 0,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a fence with a language tag",
+"chunks": [
+"```text\n",
+"click 100 200\n",
+"```\n"
+],
+"options": {},
+"per_chunk": [
+[],
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+],
+[]
+],
+"flushed": [],
+"prose": [
+"```text"
+],
+"count": 1,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a fence around a command",
+"chunks": [
+"```\n",
+"click 100 200\n",
+"```\n"
+],
+"options": {},
+"per_chunk": [
+[],
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+],
+[]
+],
+"flushed": [],
+"prose": [],
+"count": 1,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a fence split across chunks",
+"chunks": [
+"``",
+"`\n",
+"click 100 200\n",
+"`",
+"``\n"
+],
+"options": {},
+"per_chunk": [
+[],
+[],
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+],
+[],
+[]
+],
+"flushed": [],
+"prose": [],
+"count": 1,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "prose between commands",
+"chunks": [
+"hello there\n",
+"click 100 200\n",
+"and then\n"
+],
+"options": {},
+"per_chunk": [
+[],
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+],
+[]
+],
+"flushed": [],
+"prose": [
+"hello there",
+"and then"
+],
+"count": 1,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a refusal between commands",
+"chunks": [
+"click a b\n",
+"click 100 200\n"
+],
+"options": {},
+"per_chunk": [
+[
+{
+"kind": "rejected",
+"raw": "click a b",
+"reason": "click needs X Y as numbers, and got a b",
+"index": 0
+}
+],
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 1,
+"source": null
+}
+]
+],
+"flushed": [],
+"prose": [],
+"count": 2,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "a blank line",
+"chunks": [
+"\n",
+"   \n",
+"click 100 200\n"
+],
+"options": {},
+"per_chunk": [
+[],
+[],
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 100,
+"y": 200,
+"button": "left",
+"count": 1
+},
+"raw": "click 100 200",
+"index": 0,
+"source": null
+}
+]
+],
+"flushed": [],
+"prose": [],
+"count": 1,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "the grid",
+"chunks": [
+"click 500 500\n",
+"drag 100 100 900 900\n"
+],
+"options": {
+"space": "norm1000",
+"width": 1280,
+"height": 800
+},
+"per_chunk": [
+[
+{
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 640,
+"y": 400,
+"button": "left",
+"count": 1
+},
+"raw": "click 640 400 left",
+"index": 0,
+"source": "click 500 500"
+}
+],
+[
+{
+"kind": "command",
+"verb": "drag",
+"args": {
+"x1": 128,
+"y1": 80,
+"x2": 1152,
+"y2": 720
+},
+"raw": "drag 128 80 1152 720",
+"index": 1,
+"source": "drag 100 100 900 900"
+}
+]
+],
+"flushed": [],
+"prose": [],
+"count": 2,
+"in_fence": false,
+"buffer": ""
+},
+{
+"name": "the grid without a frame",
+"chunks": [
+"click 500 500\n"
+],
+"options": {
+"space": "norm1000"
+},
+"error": "ValueError: norm1000 needs the frame width and height, got NonexNone"
+},
+{
+"name": "an unknown space",
+"chunks": [
+"click 1 2\n"
+],
+"options": {
+"space": "inches"
+},
+"error": "ValueError: unknown coordinate space 'inches'; use one of ('pixels', 'norm1000')"
+}
+],
+"model_space": [
+{
+"model": "gemini-4-neon",
+"space": "norm1000"
+},
+{
+"model": "models/gemini-4-neon",
+"space": "norm1000"
+},
+{
+"model": "vertex/gemini-pro",
+"space": "norm1000"
+},
+{
+"model": "qwen3-vl-8b",
+"space": "norm1000"
+},
+{
+"model": "qwen3-vl:32b",
+"space": "norm1000"
+},
+{
+"model": "Qwen3-VL-72B",
+"space": "norm1000"
+},
+{
+"model": "qwen2.5-vl-7b",
+"space": "pixels"
+},
+{
+"model": "claude-3-7-sonnet",
+"space": "pixels"
+},
+{
+"model": "gpt-5",
+"space": "pixels"
+},
+{
+"model": "llama-4-maverick",
+"space": "pixels"
+},
+{
+"model": "GEMINI-4-NEON",
+"space": "norm1000"
+},
+{
+"model": "gemini",
+"space": "norm1000"
+},
+{
+"model": "",
+"space": "pixels"
+},
+{
+"model": "some-org/qwen3-vl-2b",
+"space": "norm1000"
+},
+{
+"model": "qwen3-vl-plus",
+"space": "norm1000"
+},
+{
+"model": "qwen3-vlx",
+"space": "pixels"
+}
+],
+"coordinate_space": [
+{
+"override": null,
+"provider": "pixels",
+"space": "pixels"
+},
+{
+"override": null,
+"provider": "norm1000",
+"space": "norm1000"
+},
+{
+"override": null,
+"provider": "nonsense",
+"space": "pixels"
+},
+{
+"override": null,
+"provider": null,
+"space": "pixels"
+},
+{
+"override": "auto",
+"provider": "pixels",
+"space": "pixels"
+},
+{
+"override": "auto",
+"provider": "norm1000",
+"space": "norm1000"
+},
+{
+"override": "auto",
+"provider": "nonsense",
+"space": "pixels"
+},
+{
+"override": "auto",
+"provider": null,
+"space": "pixels"
+},
+{
+"override": "pixels",
+"provider": "pixels",
+"space": "pixels"
+},
+{
+"override": "pixels",
+"provider": "norm1000",
+"space": "pixels"
+},
+{
+"override": "pixels",
+"provider": "nonsense",
+"space": "pixels"
+},
+{
+"override": "pixels",
+"provider": null,
+"space": "pixels"
+},
+{
+"override": "norm1000",
+"provider": "pixels",
+"space": "norm1000"
+},
+{
+"override": "norm1000",
+"provider": "norm1000",
+"space": "norm1000"
+},
+{
+"override": "norm1000",
+"provider": "nonsense",
+"space": "norm1000"
+},
+{
+"override": "norm1000",
+"provider": null,
+"space": "norm1000"
+},
+{
+"override": "inches",
+"provider": "pixels",
+"error": "ValueError: unknown coordinate space 'inches'; use auto or one of ('pixels', 'norm1000')"
+},
+{
+"override": "inches",
+"provider": "norm1000",
+"error": "ValueError: unknown coordinate space 'inches'; use auto or one of ('pixels', 'norm1000')"
+},
+{
+"override": "inches",
+"provider": "nonsense",
+"error": "ValueError: unknown coordinate space 'inches'; use auto or one of ('pixels', 'norm1000')"
+},
+{
+"override": "inches",
+"provider": null,
+"error": "ValueError: unknown coordinate space 'inches'; use auto or one of ('pixels', 'norm1000')"
+}
+],
+"format": [
+{
+"line": "move 10 20",
+"parsed": {
+"kind": "command",
+"verb": "move",
+"args": {
+"x": 10,
+"y": 20
+},
+"raw": "move 10 20",
+"index": 0,
+"source": null
+},
+"formatted": "move 10 20",
+"converted": {
+"kind": "command",
+"verb": "move",
+"args": {
+"x": 13,
+"y": 16
+},
+"raw": "move 13 16",
+"index": 0,
+"source": "move 10 20"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "move",
+"args": {
+"x": 10,
+"y": 10
+},
+"raw": "move 10 10",
+"index": 0,
+"source": "move 10 20"
+}
+},
+{
+"line": "double 10 20",
+"parsed": {
+"kind": "command",
+"verb": "double",
+"args": {
+"x": 10,
+"y": 20
+},
+"raw": "double 10 20",
+"index": 0,
+"source": null
+},
+"formatted": "double 10 20",
+"converted": {
+"kind": "command",
+"verb": "double",
+"args": {
+"x": 13,
+"y": 16
+},
+"raw": "double 13 16",
+"index": 0,
+"source": "double 10 20"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "double",
+"args": {
+"x": 10,
+"y": 10
+},
+"raw": "double 10 10",
+"index": 0,
+"source": "double 10 20"
+}
+},
+{
+"line": "click 10 20",
+"parsed": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 10,
+"y": 20,
+"button": "left",
+"count": 1
+},
+"raw": "click 10 20",
+"index": 0,
+"source": null
+},
+"formatted": "click 10 20 left",
+"converted": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 13,
+"y": 16,
+"button": "left",
+"count": 1
+},
+"raw": "click 13 16 left",
+"index": 0,
+"source": "click 10 20"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 10,
+"y": 10,
+"button": "left",
+"count": 1
+},
+"raw": "click 10 10 left",
+"index": 0,
+"source": "click 10 20"
+}
+},
+{
+"line": "click 10 20 right",
+"parsed": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 10,
+"y": 20,
+"button": "right",
+"count": 1
+},
+"raw": "click 10 20 right",
+"index": 0,
+"source": null
+},
+"formatted": "click 10 20 right",
+"converted": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 13,
+"y": 16,
+"button": "right",
+"count": 1
+},
+"raw": "click 13 16 right",
+"index": 0,
+"source": "click 10 20 right"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 10,
+"y": 10,
+"button": "right",
+"count": 1
+},
+"raw": "click 10 10 right",
+"index": 0,
+"source": "click 10 20 right"
+}
+},
+{
+"line": "click 10 20 left x3",
+"parsed": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 10,
+"y": 20,
+"button": "left",
+"count": 3
+},
+"raw": "click 10 20 left x3",
+"index": 0,
+"source": null
+},
+"formatted": "click 10 20 left x3",
+"converted": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 13,
+"y": 16,
+"button": "left",
+"count": 3
+},
+"raw": "click 13 16 left x3",
+"index": 0,
+"source": "click 10 20 left x3"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "click",
+"args": {
+"x": 10,
+"y": 10,
+"button": "left",
+"count": 3
+},
+"raw": "click 10 10 left x3",
+"index": 0,
+"source": "click 10 20 left x3"
+}
+},
+{
+"line": "drag 10 20 30 40",
+"parsed": {
+"kind": "command",
+"verb": "drag",
+"args": {
+"x1": 10,
+"y1": 20,
+"x2": 30,
+"y2": 40
+},
+"raw": "drag 10 20 30 40",
+"index": 0,
+"source": null
+},
+"formatted": "drag 10 20 30 40",
+"converted": {
+"kind": "command",
+"verb": "drag",
+"args": {
+"x1": 13,
+"y1": 16,
+"x2": 38,
+"y2": 32
+},
+"raw": "drag 13 16 38 32",
+"index": 0,
+"source": "drag 10 20 30 40"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "drag",
+"args": {
+"x1": 10,
+"y1": 10,
+"x2": 30,
+"y2": 20
+},
+"raw": "drag 10 10 30 20",
+"index": 0,
+"source": "drag 10 20 30 40"
+}
+},
+{
+"line": "scroll 10 20 0 -300",
+"parsed": {
+"kind": "command",
+"verb": "scroll",
+"args": {
+"x": 10,
+"y": 20,
+"dx": 0,
+"dy": -300
+},
+"raw": "scroll 10 20 0 -300",
+"index": 0,
+"source": null
+},
+"formatted": "scroll 10 20 0 -300",
+"converted": {
+"kind": "command",
+"verb": "scroll",
+"args": {
+"x": 13,
+"y": 16,
+"dx": 0,
+"dy": -300
+},
+"raw": "scroll 13 16 0 -300",
+"index": 0,
+"source": "scroll 10 20 0 -300"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "scroll",
+"args": {
+"x": 10,
+"y": 10,
+"dx": 0,
+"dy": -300
+},
+"raw": "scroll 10 10 0 -300",
+"index": 0,
+"source": "scroll 10 20 0 -300"
+}
+},
+{
+"line": "inspect 10 20 100 200",
+"parsed": {
+"kind": "command",
+"verb": "inspect",
+"args": {
+"x": 10,
+"y": 20,
+"w": 100,
+"h": 200
+},
+"raw": "inspect 10 20 100 200",
+"index": 0,
+"source": null
+},
+"formatted": "inspect 10 20 100 200",
+"converted": {
+"kind": "command",
+"verb": "inspect",
+"args": {
+"x": 13,
+"y": 16,
+"w": 128,
+"h": 160
+},
+"raw": "inspect 13 16 128 160",
+"index": 0,
+"source": "inspect 10 20 100 200"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "inspect",
+"args": {
+"x": 10,
+"y": 10,
+"w": 100,
+"h": 100
+},
+"raw": "inspect 10 10 100 100",
+"index": 0,
+"source": "inspect 10 20 100 200"
+}
+},
+{
+"line": "highlight 10 20 100 200",
+"parsed": {
+"kind": "command",
+"verb": "highlight",
+"args": {
+"x": 10,
+"y": 20,
+"w": 100,
+"h": 200
+},
+"raw": "highlight 10 20 100 200",
+"index": 0,
+"source": null
+},
+"formatted": "highlight 10 20 100 200",
+"converted": {
+"kind": "command",
+"verb": "highlight",
+"args": {
+"x": 13,
+"y": 16,
+"w": 128,
+"h": 160
+},
+"raw": "highlight 13 16 128 160",
+"index": 0,
+"source": "highlight 10 20 100 200"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "highlight",
+"args": {
+"x": 10,
+"y": 10,
+"w": 100,
+"h": 100
+},
+"raw": "highlight 10 10 100 100",
+"index": 0,
+"source": "highlight 10 20 100 200"
+}
+},
+{
+"line": "copy 10 20 100 200",
+"parsed": {
+"kind": "command",
+"verb": "copy",
+"args": {
+"x": 10,
+"y": 20,
+"w": 100,
+"h": 200
+},
+"raw": "copy 10 20 100 200",
+"index": 0,
+"source": null
+},
+"formatted": "copy 10 20 100 200",
+"converted": {
+"kind": "command",
+"verb": "copy",
+"args": {
+"x": 13,
+"y": 16,
+"w": 128,
+"h": 160
+},
+"raw": "copy 13 16 128 160",
+"index": 0,
+"source": "copy 10 20 100 200"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "copy",
+"args": {
+"x": 10,
+"y": 10,
+"w": 100,
+"h": 100
+},
+"raw": "copy 10 10 100 100",
+"index": 0,
+"source": "copy 10 20 100 200"
+}
+},
+{
+"line": "point_at 10 20",
+"parsed": null
+},
+{
+"line": "point_at 10 20 \"here\"",
+"parsed": null
+},
+{
+"line": "circle 10 20 30",
+"parsed": {
+"kind": "command",
+"verb": "circle",
+"args": {
+"x": 10,
+"y": 20,
+"r": 30
+},
+"raw": "circle 10 20 30",
+"index": 0,
+"source": null
+},
+"formatted": "circle 10 20 30",
+"converted": {
+"kind": "command",
+"verb": "circle",
+"args": {
+"x": 13,
+"y": 16,
+"r": 31
+},
+"raw": "circle 13 16 31",
+"index": 0,
+"source": "circle 10 20 30"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "circle",
+"args": {
+"x": 10,
+"y": 10,
+"r": 22
+},
+"raw": "circle 10 10 22",
+"index": 0,
+"source": "circle 10 20 30"
+}
+},
+{
+"line": "arrow 10 20 30 40",
+"parsed": {
+"kind": "command",
+"verb": "arrow",
+"args": {
+"x1": 10,
+"y1": 20,
+"x2": 30,
+"y2": 40
+},
+"raw": "arrow 10 20 30 40",
+"index": 0,
+"source": null
+},
+"formatted": "arrow 10 20 30 40",
+"converted": {
+"kind": "command",
+"verb": "arrow",
+"args": {
+"x1": 13,
+"y1": 16,
+"x2": 38,
+"y2": 32
+},
+"raw": "arrow 13 16 38 32",
+"index": 0,
+"source": "arrow 10 20 30 40"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "arrow",
+"args": {
+"x1": 10,
+"y1": 10,
+"x2": 30,
+"y2": 20
+},
+"raw": "arrow 10 10 30 20",
+"index": 0,
+"source": "arrow 10 20 30 40"
+}
+},
+{
+"line": "say \"hello\"",
+"parsed": {
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "hello"
+},
+"raw": "say \"hello\"",
+"index": 0,
+"source": null
+},
+"formatted": "say \"hello\"",
+"converted": {
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "hello"
+},
+"raw": "say \"hello\"",
+"index": 0,
+"source": null
+},
+"converted_odd": {
+"kind": "command",
+"verb": "say",
+"args": {
+"text": "hello"
+},
+"raw": "say \"hello\"",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "done \"finished\"",
+"parsed": {
+"kind": "command",
+"verb": "done",
+"args": {
+"text": "finished"
+},
+"raw": "done \"finished\"",
+"index": 0,
+"source": null
+},
+"formatted": "done \"finished\"",
+"converted": {
+"kind": "command",
+"verb": "done",
+"args": {
+"text": "finished"
+},
+"raw": "done \"finished\"",
+"index": 0,
+"source": null
+},
+"converted_odd": {
+"kind": "command",
+"verb": "done",
+"args": {
+"text": "finished"
+},
+"raw": "done \"finished\"",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "press return",
+"parsed": {
+"kind": "command",
+"verb": "press",
+"args": {
+"keys": [
+"return"
+]
+},
+"raw": "press return",
+"index": 0,
+"source": null
+},
+"formatted": "press return",
+"converted": {
+"kind": "command",
+"verb": "press",
+"args": {
+"keys": [
+"return"
+]
+},
+"raw": "press return",
+"index": 0,
+"source": null
+},
+"converted_odd": {
+"kind": "command",
+"verb": "press",
+"args": {
+"keys": [
+"return"
+]
+},
+"raw": "press return",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "hold shift",
+"parsed": {
+"kind": "command",
+"verb": "hold",
+"args": {
+"key": "shift",
+"modifier": true
+},
+"raw": "hold shift",
+"index": 0,
+"source": null
+},
+"formatted": "hold shift",
+"converted": {
+"kind": "command",
+"verb": "hold",
+"args": {
+"key": "shift",
+"modifier": true
+},
+"raw": "hold shift",
+"index": 0,
+"source": null
+},
+"converted_odd": {
+"kind": "command",
+"verb": "hold",
+"args": {
+"key": "shift",
+"modifier": true
+},
+"raw": "hold shift",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "release all",
+"parsed": {
+"kind": "command",
+"verb": "release",
+"args": {
+"key": "all"
+},
+"raw": "release all",
+"index": 0,
+"source": null
+},
+"formatted": "release all",
+"converted": {
+"kind": "command",
+"verb": "release",
+"args": {
+"key": "all"
+},
+"raw": "release all",
+"index": 0,
+"source": null
+},
+"converted_odd": {
+"kind": "command",
+"verb": "release",
+"args": {
+"key": "all"
+},
+"raw": "release all",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "wait 500",
+"parsed": {
+"kind": "command",
+"verb": "wait",
+"args": {
+"ms": 500
+},
+"raw": "wait 500",
+"index": 0,
+"source": null
+},
+"formatted": "wait 500",
+"converted": {
+"kind": "command",
+"verb": "wait",
+"args": {
+"ms": 500
+},
+"raw": "wait 500",
+"index": 0,
+"source": null
+},
+"converted_odd": {
+"kind": "command",
+"verb": "wait",
+"args": {
+"ms": 500
+},
+"raw": "wait 500",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "open \"Safari\"",
+"parsed": {
+"kind": "command",
+"verb": "open",
+"args": {
+"text": "Safari"
+},
+"raw": "open \"Safari\"",
+"index": 0,
+"source": null
+},
+"formatted": "open \"Safari\"",
+"converted": {
+"kind": "command",
+"verb": "open",
+"args": {
+"text": "Safari"
+},
+"raw": "open \"Safari\"",
+"index": 0,
+"source": null
+},
+"converted_odd": {
+"kind": "command",
+"verb": "open",
+"args": {
+"text": "Safari"
+},
+"raw": "open \"Safari\"",
+"index": 0,
+"source": null
+}
+},
+{
+"line": "el_press #2",
+"parsed": null
+},
+{
+"line": "el_point #2",
+"parsed": null
+},
+{
+"line": "el_type #2 \"hi\"",
+"parsed": null
+},
+{
+"line": "line 10 20 30 40",
+"parsed": {
+"kind": "command",
+"verb": "line",
+"args": {
+"x1": 10,
+"y1": 20,
+"x2": 30,
+"y2": 40
+},
+"raw": "line 10 20 30 40",
+"index": 0,
+"source": null
+},
+"formatted": "line 10 20 30 40",
+"converted": {
+"kind": "command",
+"verb": "line",
+"args": {
+"x1": 13,
+"y1": 16,
+"x2": 38,
+"y2": 32
+},
+"raw": "line 13 16 38 32",
+"index": 0,
+"source": "line 10 20 30 40"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "line",
+"args": {
+"x1": 10,
+"y1": 10,
+"x2": 30,
+"y2": 20
+},
+"raw": "line 10 10 30 20",
+"index": 0,
+"source": "line 10 20 30 40"
+}
+},
+{
+"line": "box 10 20 30 40",
+"parsed": {
+"kind": "command",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 20,
+"w": 30,
+"h": 40
+},
+"raw": "box 10 20 30 40",
+"index": 0,
+"source": null
+},
+"formatted": "box 10 20 30 40",
+"converted": {
+"kind": "command",
+"verb": "box",
+"args": {
+"x": 13,
+"y": 16,
+"w": 38,
+"h": 32
+},
+"raw": "box 13 16 38 32",
+"index": 0,
+"source": "box 10 20 30 40"
+},
+"converted_odd": {
+"kind": "command",
+"verb": "box",
+"args": {
+"x": 10,
+"y": 10,
+"w": 30,
+"h": 20
+},
+"raw": "box 10 10 30 20",
+"index": 0,
+"source": "box 10 20 30 40"
+}
+},
+{
+"line": "label 10 20 \"x\"",
+"parsed": {
+"kind": "command",
+"verb": "label",
+"args": {
+"x": 10,
+"y": 20,
+"text": "x"
+},
+"raw": "label 10 20 \"x\"",
+"index": 0,
+"source": null
+},
+"formatted": "label 10 20 \"x\"",
+"converted": {
+"kind": "command",
+"verb": "label",
+"args": {
+"x": 13,
+"y": 16,
+"text": "x"
+},
+"raw": "label 13 16 \"x\"",
+"index": 0,
+"source": "label 10 20 \"x\""
+},
+"converted_odd": {
+"kind": "command",
+"verb": "label",
+"args": {
+"x": 10,
+"y": 10,
+"text": "x"
+},
+"raw": "label 10 10 \"x\"",
+"index": 0,
+"source": "label 10 20 \"x\""
+}
+}
+],
+"helpers": {
+"unquote": [
+{
+"text": "\"hello\"",
+"unquoted": "hello"
+},
+{
+"text": "'hello'",
+"unquoted": "hello"
+},
+{
+"text": "\"a \\\"quote\\\"\"",
+"unquoted": "a \"quote\""
+},
+{
+"text": "\"one\\ntwo\"",
+"unquoted": "one\ntwo"
+},
+{
+"text": "\"tab\\there\"",
+"unquoted": "tab\there"
+},
+{
+"text": "\"back\\\\slash\"",
+"unquoted": "back\\slash"
+},
+{
+"text": "\"unknown \\q escape\"",
+"unquoted": "unknown \\q escape"
+},
+{
+"text": "unquoted",
+"unquoted": "unquoted"
+},
+{
+"text": "\"",
+"unquoted": "\""
+},
+{
+"text": "\"\"",
+"unquoted": ""
+},
+{
+"text": "  \"padded\"  ",
+"unquoted": "padded"
+}
+],
+"unterminated": [
+{
+"text": "\"open",
+"unterminated": true
+},
+{
+"text": "'open",
+"unterminated": true
+},
+{
+"text": "\"closed\"",
+"unterminated": false
+},
+{
+"text": "'closed'",
+"unterminated": false
+},
+{
+"text": "no quote",
+"unterminated": false
+},
+{
+"text": "",
+"unterminated": false
+},
+{
+"text": "\"",
+"unterminated": true
+},
+{
+"text": "\"a\\\"b\"",
+"unterminated": false
+},
+{
+"text": "\\\"escaped start",
+"unterminated": false
+}
+],
+"clean": [
+{
+"line": "click 10 20",
+"cleaned": "click 10 20"
+},
+{
+"line": "- click 10 20",
+"cleaned": "click 10 20"
+},
+{
+"line": "* click 10 20",
+"cleaned": "click 10 20"
+},
+{
+"line": "1. click 10 20",
+"cleaned": "click 10 20"
+},
+{
+"line": "1) click 10 20",
+"cleaned": "click 10 20"
+},
+{
+"line": "> click 10 20",
+"cleaned": "click 10 20"
+},
+{
+"line": "`click 10 20`",
+"cleaned": "click 10 20"
+},
+{
+"line": "```click 10 20```",
+"cleaned": "click 10 20"
+},
+{
+"line": "click(10, 20)",
+"cleaned": "click 10, 20"
+},
+{
+"line": "  click 10 20  ",
+"cleaned": "click 10 20"
+},
+{
+"line": "\u201cquoted\u201d say",
+"cleaned": "\"quoted\" say"
+},
+{
+"line": "click 10 20;",
+"cleaned": "click 10 20;"
+},
+{
+"line": "\u2022 click 10 20",
+"cleaned": "click 10 20"
+}
+],
+"nums": [
+{
+"tokens": [
+"10",
+"20"
+],
+"count": 2,
+"numbers": [
+10,
+20
+]
+},
+{
+"tokens": [
+"10"
+],
+"count": 2,
+"numbers": null
+},
+{
+"tokens": [
+"10",
+"20",
+"30"
+],
+"count": 2,
+"numbers": [
+10,
+20
+]
+},
+{
+"tokens": [
+"a",
+"20"
+],
+"count": 2,
+"numbers": null
+},
+{
+"tokens": [
+"-5",
+"-6"
+],
+"count": 2,
+"numbers": [
+-5,
+-6
+]
+},
+{
+"tokens": [
+"10.5",
+"20.4"
+],
+"count": 2,
+"numbers": [
+10,
+20
+]
+},
+{
+"tokens": [
+"10.6",
+"20.5"
+],
+"count": 2,
+"numbers": [
+11,
+20
+]
+},
+{
+"tokens": [
+"2147483647",
+"0"
+],
+"count": 2,
+"numbers": [
+2147483647,
+0
+]
+},
+{
+"tokens": [
+"2147483648",
+"0"
+],
+"count": 2,
+"numbers": null
+},
+{
+"tokens": [
+"-2147483648",
+"0"
+],
+"count": 2,
+"numbers": [
+-2147483648,
+0
+]
+},
+{
+"tokens": [
+"-2147483649",
+"0"
+],
+"count": 2,
+"numbers": null
+},
+{
+"tokens": [],
+"count": 1,
+"numbers": null
+}
+],
+"label": [
+{
+"tail": "",
+"label": ""
+},
+{
+"tail": "  ",
+"label": ""
+},
+{
+"tail": "\"a label\"",
+"label": "a label"
+},
+{
+"tail": "'single'",
+"label": "single"
+},
+{
+"tail": ": \"after a colon\"",
+"label": "after a colon"
+},
+{
+"tail": "unquoted",
+"label": null
+},
+{
+"tail": "\"a\" \"b\"",
+"label": "a\" \"b"
+},
+{
+"tail": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+"label": null
+},
+{
+"tail": "\"\"",
+"label": ""
+}
+],
+"combo": [
+{
+"text": "ctrl+a",
+"combo": [
+"control",
+"a"
+]
+},
+{
+"text": "shift+tab",
+"combo": [
+"shift",
+"tab"
+]
+},
+{
+"text": "cmd+shift+t",
+"combo": [
+"cmd",
+"shift",
+"t"
+]
+},
+{
+"text": "return",
+"combo": [
+"return"
+]
+},
+{
+"text": "frobnicate",
+"combo": null
+},
+{
+"text": "",
+"combo": null
+},
+{
+"text": "ctrl+",
+"combo": null
+},
+{
+"text": "ctrl++a",
+"combo": null
+},
+{
+"text": "alt+space",
+"combo": [
+"option",
+"space"
+]
+}
+]
+},
+"properties": [
+{
+"line": "click 10 20",
+"summary": "click 10 20",
+"as_written": "click 10 20",
+"converted_summary": "click 13 16 left",
+"converted_as_written": "click 10 20",
+"element": null,
+"element_text": "",
+"describe": "click 10 20"
+},
+{
+"line": "el_press #2",
+"parsed": null
+},
+{
+"line": "el_type #2 \"hi\"",
+"parsed": null
+},
+{
+"line": "point_at 10 20",
+"parsed": null
+},
+{
+"line": "say \"hi\"",
+"summary": "say \"hi\"",
+"as_written": "say \"hi\"",
+"converted_summary": "say \"hi\"",
+"converted_as_written": "say \"hi\"",
+"element": null,
+"element_text": "",
+"describe": "say \"hi\""
+}
+]
+}
