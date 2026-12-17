@@ -619,6 +619,9 @@ class SessionOurBrain(OurBrain):
             # ... and the sentence that says what was measured, which the pill shows
             # instead of a guess about the screen.
             self.change_reason = str(getattr(answer, "detail", "") or "")
+            # The sentence a person reads on the pill, in the product's voice. The
+            # diagnostic one above stays for the trace.
+            self.change_human = str(getattr(answer, "human", "") or "")
             _adapter._trace(
                 f"task ended: {self.task!r} lane=direct moved={moved!r} "
                 f"state={getattr(answer, 'state', None)!r}"

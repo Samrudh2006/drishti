@@ -154,10 +154,20 @@ def _as_change(value: Any) -> ChangeCheck:
     if isinstance(value, ChangeCheck):
         return value
     if value is None:
-        return ChangeCheck(None, "unreadable", "I could not read the screen, so I did not mark it done")
+        return ChangeCheck(
+            None,
+            "unreadable",
+            "I could not read the screen, so I did not mark it done",
+            "I could not read the screen, so I cannot say it worked",
+        )
     if value:
         return ChangeCheck(True, "changed", "the screen changed")
-    return ChangeCheck(False, "unchanged", "the screen did not change")
+    return ChangeCheck(
+        False,
+        "unchanged",
+        "the screen did not change",
+        "the screen did not change, so I cannot say it worked",
+    )
 
 
 def unverified_typing(task: str, steps: list[Step]) -> str | None:

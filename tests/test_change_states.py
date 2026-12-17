@@ -32,6 +32,8 @@ def test_no_newer_frame_says_no_newer_frame_not_an_unreadable_screen() -> None:
     assert check.state == "no-newer-frame", check.state
     assert "0.3s" in check.detail, check.detail
     assert "unreadable" not in check.detail.lower(), check.detail
+    # The pill's line: the user's words, not our diagnostic one.
+    assert check.human == "I did not see the screen change, so I cannot say it worked", check.human
 
 
 def test_a_frame_that_cannot_be_read_says_so_and_keeps_the_two_apart() -> None:
@@ -46,6 +48,7 @@ def test_a_frame_that_cannot_be_read_says_so_and_keeps_the_two_apart() -> None:
     assert check.verdict is None
     assert check.state == "unreadable", check.state
     assert "could not be read" in check.detail, check.detail
+    assert check.human == "I could not read the screen, so I cannot say it worked", check.human
 
 
 def test_frames_captured_before_the_task_are_named_as_such() -> None:
@@ -58,6 +61,7 @@ def test_frames_captured_before_the_task_are_named_as_such() -> None:
     assert check.verdict is None
     assert check.state == "no-newer-frame", check.state
     assert "before this task" in check.detail, check.detail
+    assert check.human == "I did not see the screen change, so I cannot say it worked", check.human
 
 
 def test_an_unchanged_screen_names_the_window_it_waited() -> None:
@@ -69,6 +73,7 @@ def test_an_unchanged_screen_names_the_window_it_waited() -> None:
     assert check.verdict is False
     assert check.state == "unchanged", check.state
     assert "0.3s" in check.detail, check.detail
+    assert check.human == "the screen did not change, so I cannot say it worked", check.human
 
 
 def loop_with(changed: Any) -> tuple[EngineLoop, list[str]]:

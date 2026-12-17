@@ -39,6 +39,16 @@ from .loop import EngineLoop, Outcome
 # a decider that does not answer becomes "no verdict", which is unverified.
 VERDICT_TIMEOUT_S = 8.0
 
+# What the pill says, in the product's voice, one line per change-check state. The
+# user picked these words himself: "I", and every one keeps the trailing clause.
+# tests/test_change_states.py pins them, so an unapproved edit fails a test. `detail`
+# on the same ChangeCheck stays the diagnostic sentence for the trace.
+HUMAN = {
+    "no-newer-frame": "I did not see the screen change, so I cannot say it worked",
+    "unreadable": "I could not read the screen, so I cannot say it worked",
+    "unchanged": "the screen did not change, so I cannot say it worked",
+}
+
 # What a coroutine driven through _run hands back.
 _T = TypeVar("_T")
 
@@ -320,7 +330,7 @@ class OurBrain:
                     f"change check: start_seq={action_seq!r} newest_seq={newest_seq!r} "
                     f"newer={newer} moved={value!r} state={state} window={window}"
                 )
-                return ChangeCheck(value, state, detail)
+                return ChangeCheck(value, state, detail, HUMAN.get(state, ""))
 
             try:
                 end = time.monotonic() + max(0.0, timeout)

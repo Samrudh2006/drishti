@@ -47,8 +47,10 @@ class Store:
 class Brain:
     """The instant lane's brain: raw() runs the batch and keeps the verdict."""
 
-    def __init__(self, verdict: Any, reason: str = "") -> None:
+    def __init__(self, verdict: Any, reason: str = "", human: str = "") -> None:
         self.change_verdict = verdict
+        # The line the pill shows, in the product's voice.
+        self.change_human = human
         # The sentence the change check measured, when it left one. The real brain
         # has it; a stub without it would be less capable than the real thing and
         # would hide a reason the pill is supposed to show.
@@ -80,7 +82,7 @@ class Ring:
 class Session(Session):
     """A session with the client, the ring and the store replaced."""
 
-    def __init__(self, verdict: Any, reason: str = "") -> None:
+    def __init__(self, verdict: Any, reason: str = "", human: str = "") -> None:
         self.cfg = type("Cfg", (), {"max_seconds": 5, "guide": False})()
         self.ring = Ring()
         self.request_pointer = None
@@ -91,6 +93,7 @@ class Session(Session):
         self.emitted: list[tuple[str, dict[str, Any]]] = []
         self.verdict = verdict
         self.reason = reason
+        self.human = human
 
     async def fresh(self) -> None:
         return None
@@ -99,7 +102,7 @@ class Session(Session):
         return None
 
     def brain(self, **_kwargs: Any) -> Any:
-        return Brain(self.verdict, self.reason)
+        return Brain(self.verdict, self.reason, self.human)
 
     async def publish_tasks(self, *_args: Any, **_kwargs: Any) -> None:
         return None
@@ -114,8 +117,8 @@ class Session(Session):
         return None
 
 
-def run(verdict: Any, *, lines: list[str] | None = None, reason: str = "") -> Session:
-    brain_session = Session(verdict, reason)
+def run(verdict: Any, *, lines: list[str] | None = None, reason: str = "", human: str = "") -> Session:
+    brain_session = Session(verdict, reason, human)
     lines = lines or ['open "Notepad"']
 
     def plan(_intent: Any, *_args: Any) -> list[str]:
@@ -157,9 +160,11 @@ def test_the_unverified_note_says_why_in_words_a_person_can_read() -> None:
     assert "unverified" in notes.lower() or "screen" in notes.lower(), notes
 
 
-def test_the_note_shows_the_sentence_the_check_measured() -> None:
-    """The pill gets the measured fact, not a guess about the screen."""
-    measured = "no frame was captured after this task started within 1.5s, so nothing on screen could be checked"
-    notes = " ".join(run(None, reason=measured).tasks.notes)
-    assert measured in notes, notes
-    assert "could not be read" not in notes, notes
+def test_the_note_shows_the_line_the_check_left_for_the_pill() -> None:
+    """The pill gets the product's sentence, not the diagnostic one."""
+    diagnostic = "no frame was captured after this task started within 1.5s"
+    human = "I did not see the screen change, so I cannot say it worked"
+    notes = " ".join(run(None, reason=diagnostic, human=human).tasks.notes)
+    assert human in notes, notes
+    assert "frame" not in notes, notes
+    assert "1.5s" not in notes, notes

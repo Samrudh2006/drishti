@@ -1447,9 +1447,12 @@ class Session:
         if verdict is True:
             self.tasks.done(t.id)
         else:
-            # The sentence the check measured, when it left one: it names which
-            # situation it was and over what window, instead of diagnosing the screen.
-            why = str(getattr(b, "change_reason", "") or "")
+            # The pill speaks in the product's voice, so it gets the human line the
+            # check left; the diagnostic sentence stays in the trace, where "frame" and
+            # the window belong.
+            why = str(getattr(b, "change_human", "") or "")
+            if not why:
+                why = str(getattr(b, "change_reason", "") or "")
             if not why:
                 why = "the screen did not change" if verdict is False else "the change could not be read"
             self.tasks.note(f"unverified: {why}", t.id)

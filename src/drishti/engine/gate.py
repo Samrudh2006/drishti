@@ -67,6 +67,11 @@ class ChangeCheck:
     verdict: bool | None
     state: str
     detail: str
+    # The same fact in the product's voice, for the pill. `detail` is for the trace
+    # and the tests: it says "frame", "captured" and the window, which is our
+    # vocabulary and not the user's. This is what a person reads, and it is empty
+    # when there is nothing to tell them (a change, or the check turned off).
+    human: str = ""
 
 
 def same_shape(a: Frame, b: Frame) -> bool:
