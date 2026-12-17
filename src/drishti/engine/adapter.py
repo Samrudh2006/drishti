@@ -70,6 +70,10 @@ STATUS = {
     "budget": "max_turns",
     "step failed": "stuck",
     "nothing to do": "stuck",
+    # The repeat guard's own ending: the same actions ran twice, no frame arrived
+    # after them, so the third copy was not sent. A stuck run, with the reason on
+    # the result so the history can say what happened.
+    "stuck": "stuck",
     "no frame": "error",
     "too many refusals": "stopped",
     # The model never answered inside the bound: the task ends, and the sentence in
@@ -945,7 +949,7 @@ class OurBrain:
         # it was not marked done: the client shows that sentence and the History note
         # keeps it as "Not verified: <claim>". A refusal nobody is shown is the same
         # silent drop as a drawing line that vanishes.
-        error = run.detail if status == "unverified" else None
+        error = run.detail if status in ("unverified", "stuck") else None
         return Result(
             status=status,
             summary=run.done_summary,

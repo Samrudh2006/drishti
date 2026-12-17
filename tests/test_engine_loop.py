@@ -108,7 +108,9 @@ def test_the_loop_stops_on_a_failed_step_instead_of_going_on() -> None:
 
 
 def test_the_budget_stops_a_run_that_never_finishes() -> None:
-    engine, _ = loop([[decision("move 10 10")]] * 20, max_steps=3)
+    """Different actions every turn, so it is the budget that ends this, not the
+    repeat guard: the same action three turns running is the guard's business."""
+    engine, _ = loop([[decision(f"move {10 * turn} 10")] for turn in range(1, 21)], max_steps=3)
     run = engine.run("wander")
     assert run.stopped == "budget"
     assert len(run.steps) == 3
@@ -411,14 +413,22 @@ def test_a_failure_on_a_line_that_never_worked_is_still_a_failure() -> None:
 
 
 def test_a_model_that_keeps_repeating_is_stopped_not_looped() -> None:
+    """The third identical turn is skipped and the run says it is stuck.
+
+    The screen did not change after the second turn's actions (one frame object is
+    handed back every time), so a third copy of them cannot be progress.
+    """
     lines = ['press F2', 'type "final.txt"', "press return"]
-    engine, _ = loop_where(
+    engine, executed = loop_where(
         [list(map(decision, lines))] * 4,
         fail={"press return": ("invalid fixture rename destination", False, 1)},
     )
     run = engine.run("rename the document to final.txt")
-    assert run.stopped == "step failed", run.stopped
+    assert run.stopped == "stuck", run.stopped
     assert run.repeats == 2
+    # Two turns of three lines ran; the third turn's first line was not sent.
+    assert len(executed) == 6, executed
+    assert "press F2" in run.detail, run.detail
 
 
 def test_a_slow_screen_is_looked_at_again_instead_of_ending_the_turn_budget() -> None:
@@ -478,3 +488,119 @@ def test_a_slow_screen_is_looked_at_again_instead_of_ending_the_turn_budget() ->
     )
     assert seen[-1] is moved, f"the second look was not the changed frame: {seen[-1]!r}"
     assert run.stopped != "no change in the turn budget", run.detail
+
+
+# -- the repeat guard: a repeat is stuck only when the screen stopped moving -----
+
+
+def guard_loop(script, *, frames, fail=None, **kwargs):  # type: ignore[no-untyped-def]
+    """The guard's own loop: a chosen frame sequence, and every line counted.
+
+    `frames` is handed over as given, so a single frame object means "no new frame
+    ever arrived" and a list of fresh ones means "the screen kept producing frames".
+    """
+    turns = list(script)
+    executed: list[str] = []
+    seen: dict[str, int] = {}
+
+    def decide(frame: Frame, task: str, said, turn: Any = None) -> list:  # type: ignore[no-untyped-def]
+        return turns.pop(0) if turns else [decision('done "finished"')]
+
+    def execute(item) -> Outcome:  # type: ignore[no-untyped-def]
+        raw = item.raw or item.summary()
+        executed.append(raw)
+        seen[raw] = seen.get(raw, 0) + 1
+        hit = (fail or {}).get(raw)
+        if hit is None:
+            return Outcome(True, verified=True)
+        detail, safety, after = hit
+        if seen[raw] <= after:
+            return Outcome(True, verified=True)
+        return Outcome(False, detail=detail, safety=safety)
+
+    engine = EngineLoop(capture=Frames(frames), decide=decide, execute=execute, **kwargs)
+    return engine, executed
+
+
+def fresh(count: int) -> list[Frame]:
+    """`count` separate frames, each reporting a change: the screen keeps moving."""
+    return [changed() for _ in range(count)]
+
+
+def test_the_first_repeat_runs_and_the_model_is_told_it_repeated() -> None:
+    """A person repeating a click is ordinary, so the copy is sent - once."""
+    engine, executed = guard_loop(
+        [[decision("click 10 20")], [decision("click 10 20")], [decision('done "clicked"')]],
+        frames=[changed()],
+    )
+    run = engine.run("press the button")
+    assert run.stopped == "done", run.stopped
+    assert executed == ["click 10 20", "click 10 20"]
+    assert run.repeats == 1
+    assert any("the same actions as last turn" in line for line in run.said), run.said
+
+
+def test_the_same_click_that_changed_the_screen_is_progress_not_stuck() -> None:
+    """A wizard's Next: the same line three times, and the screen moves each time."""
+    engine, executed = guard_loop(
+        [[decision("click 10 20")]] * 3 + [[decision('done "through the wizard"')]],
+        frames=fresh(20),
+    )
+    run = engine.run("go through the wizard")
+    assert run.stopped == "done", run.stopped
+    assert executed.count("click 10 20") == 3, executed
+
+
+def test_the_third_identical_turn_is_skipped_and_the_run_is_stuck() -> None:
+    engine, executed = guard_loop([[decision("click 10 20")]] * 4, frames=[changed()])
+    run = engine.run("press the button")
+    assert run.stopped == "stuck", run.stopped
+    assert executed == ["click 10 20", "click 10 20"], executed
+    assert run.repeats == 2
+    assert "click 10 20" in run.detail, run.detail
+
+
+def test_a_done_in_the_third_identical_turn_does_not_report_it_finished() -> None:
+    """The guard's decision is taken at the top of the turn, before the done is read.
+
+    A model that repeats itself twice and then claims done has not done the work, and
+    a passing verifier must not turn that into a finished task.
+    """
+    engine, executed = guard_loop(
+        [[decision("click 10 20")], [decision("click 10 20")], [decision("click 10 20"), decision('done "clicked it"')]],
+        frames=[changed()],
+        verify=lambda summary: 1.0,
+        changed=lambda: True,
+    )
+    run = engine.run("press the button")
+    assert run.stopped == "stuck", run.stopped
+    assert run.done_summary == "", run.done_summary
+    assert executed == ["click 10 20", "click 10 20"], executed
+
+
+def test_a_press_after_a_click_somewhere_else_is_not_the_same_action() -> None:
+    """The guard keys on the line and where it lands, not on the words alone."""
+    engine, executed = guard_loop(
+        [
+            [decision("click 5 5"), decision("press return")],
+            [decision("click 9 9"), decision("press return")],
+            [decision('done "sent"')],
+        ],
+        frames=[changed()],
+    )
+    run = engine.run("send it")
+    assert run.stopped == "done", run.stopped
+    assert run.repeats == 0, run.repeats
+    assert executed == ["click 5 5", "press return", "click 9 9", "press return"], executed
+
+
+def test_a_typed_line_in_a_stuck_ending_does_not_print_what_was_typed() -> None:
+    """A password typed twice must not be quoted back in the sentence the pill shows."""
+    engine, _ = guard_loop(
+        [[decision('type "hunter2"')]] * 3,
+        frames=[changed()],
+    )
+    run = engine.run('type "hunter2" into the field')
+    assert run.stopped == "stuck", run.stopped
+    assert "hunter2" not in run.detail, run.detail
+    assert "type" in run.detail, run.detail

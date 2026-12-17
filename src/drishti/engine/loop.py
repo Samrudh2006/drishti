@@ -18,6 +18,7 @@ verified it.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Protocol, Sequence
@@ -132,7 +133,7 @@ class Run:
     detail: str = ""
     # How many times a done was refused because the effect did not match the ask.
     unverified_dones: int = 0
-    # How many times a repeat of a step that already worked was ignored.
+    # How many turns wrote the same actions as the turn before them.
     repeats: int = 0
 
     @property
@@ -153,13 +154,51 @@ class Run:
 
 TYPING_VERBS = frozenset({"type", "el_type"})
 
+# The verbs that say where the pointer is when they run, and the ones that act
+# wherever the pointer was left. A repeat is keyed on the line *and* the place it
+# lands: the same `press return` after a click somewhere else is a different
+# action, and a guard that read the line alone called that a repeat.
+POINTING_VERBS = frozenset({"click", "double", "move", "drag", "scroll"})
+PRESSING_VERBS = frozenset({"press", "hold", "release", "type", "el_type", "el_press"})
 
-def _repeats_a_step_that_worked(run: Run, decision: Any) -> bool:
-    """Whether this line is a repeat of one that already counted in this task."""
+
+def landing_of(decision: Any, pointer: tuple[int, int] | None) -> tuple[int, int] | None:
+    """Where this line will land: its own point, or the pointer as it was left."""
+    verb = getattr(decision, "verb", "")
+    if verb in POINTING_VERBS:
+        return int(getattr(decision, "x", 0) or 0), int(getattr(decision, "y", 0) or 0)
+    if verb in PRESSING_VERBS:
+        return pointer
+    return None
+
+
+def action_key(decision: Any, pointer: tuple[int, int] | None) -> str:
+    """What makes this the same action as an earlier line: the line, and where it lands."""
     raw = getattr(decision, "raw", "") or ""
     if not raw:
-        return False
-    return any(step.raw == raw and step.counts for step in run.steps[:-1])
+        summary = getattr(decision, "summary", None)
+        raw = summary() if callable(summary) else ""
+    land = landing_of(decision, pointer)
+    return raw if land is None else f"{raw} @{land[0]},{land[1]}"
+
+
+_QUOTED = re.compile(r'"[^"]*"')
+
+
+def _named(keys: Iterable[str]) -> str:
+    """The repeated actions as a person may read them.
+
+    A typed line is named without its text: the text can be a password, and this
+    sentence is shown in the pill and kept in the history. Only the line and where
+    it landed are named; the words are withheld.
+    """
+    named = []
+    for key in keys:
+        line = key.split(" @", 1)[0]
+        if line.split(" ", 1)[0] in TYPING_VERBS:
+            line = _QUOTED.sub('"[text withheld]"', line)
+        named.append(line)
+    return "; ".join(named[:4]) + (" ..." if len(named) > 4 else "")
 
 
 def _as_change(value: Any) -> ChangeCheck:
@@ -249,9 +288,12 @@ class EngineLoop:
         # A model that says done twice without doing the work is not going to do it
         # on the third try, and a loop that keeps asking is a hang with extra steps.
         self.max_unverified_dones = max(1, max_unverified_dones)
-        # Repeats of a step that already worked are forgiven, but not forever: a model
-        # that keeps repeating itself is stuck, and stuck has to look like stuck.
-        self.max_repeats = 2
+        # How many turns in a row may write the same actions before the run is stuck.
+        # Two: the first repeat runs and the model is told, and the third identical
+        # turn is skipped. It is a turn count, not a line count, because a repeat is
+        # the model saying the same thing again, and a person repeating a click on a
+        # wizard's Next is one action per turn either way.
+        self.max_repeats = 1
         # How long to wait for the screen to change before spending a turn on
         # "nothing moved". A screen that has not changed yet is ordinary: a window
         # opening, a page loading, an app redrawing a second later. Zero is the old
@@ -292,6 +334,12 @@ class EngineLoop:
         base: Frame | None = None
         refusals = 0
         steps = 0
+        # The repeat guard's memory: the actions of the last turn that acted, how
+        # many turns in a row have repeated them, and where the pointer was left by
+        # the last line that moved it.
+        prev_actions: tuple[str, ...] = ()
+        streak = 0
+        pointer: tuple[int, int] | None = None
         # How many turns were skipped because nothing on screen had moved. A run whose
         # turns were all skipped was never asked anything again: the model is not stuck
         # and the budget is not what ended it. The screen did not change, and that is
@@ -323,6 +371,18 @@ class EngineLoop:
                 frame = changed_frame
                 still += 1
             turns += 1
+            # The repeat guard decides at the top of the turn, before the model is
+            # asked anything and before any `done` in the reply is read: two turns
+            # have already written the same actions, and no frame has arrived since
+            # they ran, so a third identical turn is stuck however it ends. A stuck
+            # decision taken anywhere later can be overtaken by a done with a passing
+            # verdict, and the run then reports progress that never happened.
+            #
+            # A frame that arrived after those actions is the only evidence of
+            # progress the loop holds: the same click on a wizard's Next that changed
+            # the screen is progress, and the same click that changed nothing is not.
+            closed = streak >= self.max_repeats and frame is base
+            turn_actions: list[str] = []
             turn = Turn(turn=turns, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
             decisions = self.decide(frame, task, run.said[-3:], turn)
             # A decider may be a list or a generator, and a generator hands each line
@@ -345,6 +405,18 @@ class EngineLoop:
                             run.stopped = "too many refusals"
                             return run
                         continue
+                    if decision.verb != "done":
+                        # Every action this turn, keyed on the line and on where it will
+                        # land, so a stroke that starts somewhere else is not the same
+                        # action as the one before it.
+                        turn_actions.append(action_key(decision, pointer))
+                        if closed and tuple(turn_actions) == prev_actions[: len(turn_actions)]:
+                            run.repeats += 1
+                            run.stopped = "stuck"
+                            run.detail = (
+                                "skipped a third attempt at the same actions: " + _named(turn_actions)
+                            )
+                            return run
                     if decision.verb == "done":
                         # Kept even when the claim is refused: the person is shown
                         # "Not verified: <what it claimed>", which is only possible if the
@@ -466,6 +538,13 @@ class EngineLoop:
                             raw=decision.raw or "",
                         )
                     )
+                    if outcome.ok:
+                        # The pointer's position comes from what actually ran, not from
+                        # what was planned: a line the client refused moved nothing.
+                        if decision.verb in ("click", "double", "move"):
+                            pointer = (decision.x, decision.y)
+                        elif decision.verb == "drag":
+                            pointer = (decision.x2, decision.y2)
                     if outcome.ok and not outcome.verified:
                         # The line went out and nothing was checked: a dry run's plan, a
                         # task-list note, a rectangle on the overlay. It is not an action,
@@ -474,20 +553,17 @@ class EngineLoop:
                         continue
                     if not outcome.counts:
                         # A model that does the work and then does it again is the ordinary
-                        # way a person repeats themselves. When the repeat is of a line that
-                        # already worked, and the refusal is the screen saying "already in
+                        # way a person repeats themselves. When this turn is the same actions
+                        # as the last one, and the refusal is the screen saying "already in
                         # that state" rather than the gate saying "not this", ending the task
                         # as failed tells the person their work did not happen when it did.
-                        if not outcome.safety and _repeats_a_step_that_worked(run, decision):
-                            run.repeats += 1
+                        # The third identical turn is what ends the run, and it is decided at
+                        # the top of the turn, before anything else in it is read.
+                        if not outcome.safety and turn_actions and tuple(turn_actions) == prev_actions[: len(turn_actions)]:
                             run.said.append(
-                                f"That line was already done earlier in this task; the repeat was "
-                                f"ignored ({outcome.detail}). If the work is finished, say done."
+                                f"That line was already done earlier in this task and it did not work "
+                                f"this time ({outcome.detail}). If the work is finished, say done."
                             )
-                            if run.repeats >= self.max_repeats:
-                                run.stopped = "step failed"
-                                run.detail = outcome.detail
-                                return run
                             continue
                         # A step that did not work ends the turn: the retry ladder is the
                         # repair module's job, and inventing a second one here would mean
@@ -515,6 +591,22 @@ class EngineLoop:
             if not taken:
                 run.stopped = "nothing to do"
                 return run
+            if turn_actions and tuple(turn_actions) == prev_actions:
+                # The first repeat runs and the model is told; the second repeat is the
+                # third identical turn, and `closed` at the top of it is what ends the
+                # run. This is the only place the count moves, so the number the ending
+                # prints is the number of repeats that actually happened.
+                streak += 1
+                run.repeats += 1
+                run.said.append(
+                    "You wrote the same actions as last turn: "
+                    + _named(turn_actions)
+                    + ". They are already done earlier in this task, and I ran them again. If the work "
+                    "is finished, say done. The same actions again will be skipped."
+                )
+            else:
+                streak = 0
+            prev_actions = tuple(turn_actions)
             base = frame
         if still and still >= self.max_steps - 1:
             run.stopped = "no change in the turn budget"

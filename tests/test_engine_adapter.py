@@ -105,7 +105,9 @@ def test_both_engines_send_the_same_actions_to_the_client() -> None:
 
 
 def test_our_status_vocabulary_maps_onto_theirs() -> None:
-    ours, _ = make_ours([["click 10 20"]] * 6)
+    # A different action every turn: the same one three times over is the repeat
+    # guard's ending, which has its own test, and this one is about the budget.
+    ours, _ = make_ours([[f"click {10 * turn} 20"] for turn in range(1, 7)])
     result = run(ours)
     # Out of steps is max_turns in the vendored vocabulary, not a crash.
     assert result.status == "max_turns"
