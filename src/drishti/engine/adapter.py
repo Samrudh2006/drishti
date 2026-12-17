@@ -404,7 +404,19 @@ class OurBrain:
                                 seq,
                                 newer,
                             )
-                        if needs_decision(newest, start, min_area=self._min_area()):
+                        # Both pictures are already in hand, so the pixel tier can
+                        # answer for a client that reports no changed region - which
+                        # the shipped Windows client does (changed_rect.py:7). Without
+                        # them the region rule reads "no region reported" as a possible
+                        # change (gate.py:97), and the check can then only ever answer
+                        # "changed", whatever the screen did.
+                        if needs_decision(
+                            newest,
+                            start,
+                            min_area=self._min_area(),
+                            before_image=_image_of(start),
+                            after_image=_image_of(newest),
+                        ):
                             return answer(
                                 True,
                                 "changed",
@@ -1174,6 +1186,29 @@ def _captured_at(raw: Any) -> Any:
         if isinstance(client, (int, float)) and client > 0:
             return client
     return getattr(raw, "t", None)
+
+
+def _image_of(frame: Any) -> Any:
+    """The picture inside a frame, or None when it cannot be read.
+
+    The done check holds both frames' JPEGs, so "did the screen change" can be
+    measured from the pixels instead of from a region the client may never send.
+    None on anything unreadable, so the check falls back to the region rule rather
+    than inventing a verdict from a picture it could not open.
+    """
+    jpeg = getattr(frame, "jpeg", b"") or b""
+    if not jpeg:
+        return None
+    try:
+        from io import BytesIO
+
+        from PIL import Image
+
+        image = Image.open(BytesIO(jpeg))
+        image.load()
+        return image
+    except Exception:
+        return None
 
 
 def _our_frame(raw: Any) -> OurFrame | None:
