@@ -91,6 +91,9 @@
 
   .tablewrap { overflow-x: auto; margin-top: clamp(18px, 2.4vw, 28px); border: 1px solid var(--line); border-radius: 14px; background: var(--bg-raised); }
   table.wide { width: 100%; border-collapse: collapse; font-size: 14.6px; line-height: 1.45; min-width: 700px; }
+  table.wide col.c-q { width: 26%; }
+  table.wide col.c-a { width: 40%; }
+  table.wide col.c-b { width: 34%; }
   table.wide col.c-bench { width: 34%; }
   table.wide col.c-human { width: 9%; }
   table.wide col.c-pub { width: 19%; }
@@ -168,6 +171,7 @@
       <img class="brand__word brand__word--on-dark" src="assets/lockup-word-dark.svg?v=7d5425ba" alt="Drishti" width="99" height="44">
     </a>
     <nav class="nav" aria-label="Sections">
+      <a href="#click" data-nav>A click</a>
       <a href="#ahead" data-nav>Ahead</a>
       <a href="#behind" data-nav>Behind</a>
       <a href="#benchmarks" data-nav>Benchmarks</a>
@@ -196,6 +200,56 @@
         <li><span class="chip chip--r">Read from a source</span><span>A page or a paper said it. The source is named with the day it was read.</span></li>
         <li><span class="chip chip--n">Not run</span><span>No number exists. That is not a zero and not a bad score. It is nothing.</span></li>
       </ul>
+    </div>
+  </section>
+
+  <!-- ============ how a click is found ============ -->
+  <section class="section" id="click">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>How a click is found, two ways.</h2>
+        <p class="sechead__lede">The left column is what this code does, and every row of it is checkable in the files named above. The right column is the approach the code exists to avoid: a coordinate picked from pixels by a vision model.</p>
+      </div>
+
+      <div class="tablewrap">
+        <table class="wide">
+          <colgroup><col class="c-q"><col class="c-a"><col class="c-b"></colgroup>
+          <thead>
+            <tr>
+              <th scope="col">The question</th>
+              <th scope="col">A number from the control list</th>
+              <th scope="col">A coordinate from a vision model</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">What the model chooses</th>
+              <td data-label="A number from the control list">A number from the controls read out of the window this turn</td>
+              <td data-label="A coordinate from a vision model">An x and a y on the image</td>
+            </tr>
+            <tr>
+              <th scope="row">What is checked before it runs</th>
+              <td data-label="A number from the control list">The control&rsquo;s role, its name, whether it is enabled, and whether it is still the control the line was written from</td>
+              <td data-label="A coordinate from a vision model">Nothing beyond the pixel</td>
+            </tr>
+            <tr>
+              <th scope="row">A word heard wrong</th>
+              <td data-label="A number from the control list">Lands on the wrong name, or on nothing, and the action is refused</td>
+              <td data-label="A coordinate from a vision model">Lands wherever the pixel is</td>
+            </tr>
+            <tr>
+              <th scope="row">The window moved since it looked</th>
+              <td data-label="A number from the control list">The identity is re-read, and a line whose control moved, was renamed or lost focus is refused instead of applied to whatever is there now</td>
+              <td data-label="A coordinate from a vision model">The click lands on whatever is there now</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cmp-notes">
+        <p><b>Why the left column is ahead, and where it is not.</b> A name survives a window that moved, a layout that reflowed and a word that was heard wrong, because the line is refused rather than sent somewhere else. What that costs is coverage: a window that publishes no accessibility tree and is not a browser has no names to read, so it falls back to the pixel route, which is the right column. That fallback is written into the limits, and it is why this table is a preference and not a guarantee.</p>
+        <p><b>Where the right column wins.</b> A canvas, a game and a few Electron builds expose nothing to read, and a coordinate is the only route left. A vision model that finds a control by its picture is doing something this code cannot do, and the pixel fallback here is the acknowledgement of it.</p>
+      </div>
     </div>
   </section>
 

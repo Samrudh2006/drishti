@@ -432,41 +432,9 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="mech-h">It clicks a name, not a pixel.</h2>
-        <p class="sechead__lede">Two ways to land a click, side by side. The left column is what this code does; the right is the approach it exists to avoid.</p>
+        <p class="sechead__lede">Four questions decide whether a click is safe to send. They are answered side by side with the pixel approach on <a href="compare.html#click">the comparison page</a>, and this is how the click is carried out once one of those answers says yes.</p>
       </div>
       <div class="mech">
-  <table>
-    <thead>
-      <tr>
-        <th scope="col">The question</th>
-        <th scope="col">A number from the control list</th>
-        <th scope="col">A coordinate from a vision model</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <th scope="row">What the model chooses</th>
-        <td>A number from the controls read out of the window this turn</td>
-        <td>An x and a y on the image</td>
-      </tr>
-      <tr>
-        <th scope="row">What is checked before it runs</th>
-        <td>The control&rsquo;s role, its value, and whether it is enabled</td>
-        <td>Nothing beyond the pixel</td>
-      </tr>
-      <tr>
-        <th scope="row">A word heard wrong</th>
-        <td>Lands on the wrong name, or on nothing, and the action is refused</td>
-        <td>Lands wherever the pixel is</td>
-      </tr>
-      <tr>
-        <th scope="row">The window moved since it looked</th>
-        <td>The snapshot token is stale, so the action is refused instead of resolved against a new tree</td>
-        <td>The click lands on whatever is there now</td>
-      </tr>
-    </tbody>
-  </table>
-
       <h3 class="mech__h">How the click is carried out</h3>
       <p class="mech__lede">Three ways to land the same click, tried in this order.</p>
       <ol class="resolvers">
