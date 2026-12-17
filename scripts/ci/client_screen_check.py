@@ -1,21 +1,20 @@
 """The packaged client, on a real Windows desktop, typing and clicking.
 
-Two things are checked, and neither is a unit test:
+Three things are checked, and none of them is a unit test:
 
-1. The exe opens Notepad, types a known string, and the string is in the window
-   afterwards - read back from the live UI tree, not from our own log.
-2. A click the model writes in FRAME coordinates lands on the SCREEN point that
-   frame corresponds to. The desktop is larger than the frame cap, so the frame
-   the client sends is downscaled, which is the case the defect was in: on a
-   1920x1080 desktop a click at frame (640, 360) must move the pointer to
-   (960, 540), not to (640, 360).
-
-The expected point is computed from the desktop size this run actually has, so a
-runner at a different resolution still checks the right arithmetic.
+1. The exe opens Notepad, types a known string, and the string is in the live UI
+   tree afterwards - read back through the element reader, not from our own log.
+2. A click the brain writes in FRAME coordinates lands on the SCREEN point that
+   frame corresponds to. The expected point is computed from the desktop size
+   this run actually has, so a runner at a different resolution still checks the
+   right arithmetic.
+3. The element reader returns a NON-EMPTY table. That number is the only thing
+   that can prove the model is offered names at all: a table that reads empty
+   means the prompt has no elements in it, whatever the code says.
 
     python scripts/ci/client_screen_check.py --exe dist/drishti-client.exe
 
-Exit code 0 only when both checks pass; each prints PASS or FAIL with what it saw.
+Exit code 0 only when all three pass; each prints PASS or FAIL with what it saw.
 """
 
 from __future__ import annotations
@@ -23,12 +22,11 @@ from __future__ import annotations
 import argparse
 import ctypes
 import os
-
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,6 +37,7 @@ import windows_engine_session as wes  # noqa: E402
 TYPED = "drishti click check"
 FRAME_CENTRE = (640, 360)
 MAX_EDGE = 1280
+COUNT = re.compile(r"#\s*(\d+)\s+elements")
 
 
 def desktop_size() -> tuple[int, int]:
@@ -53,6 +52,10 @@ def cursor() -> tuple[int, int]:
     point = POINT()
     ctypes.windll.user32.GetCursorPos(ctypes.byref(point))
     return int(point.x), int(point.y)
+
+
+def move_cursor(x: int, y: int) -> None:
+    ctypes.windll.user32.SetCursorPos(int(x), int(y))
 
 
 def frame_size(width: int, height: int) -> tuple[int, int]:
@@ -70,21 +73,30 @@ def expected_screen(frame: tuple[int, int], screen: tuple[int, int]) -> tuple[in
     return min(max(x, 0), screen[0] - 1), min(max(y, 0), screen[1] - 1)
 
 
-def element_dump() -> str:
-    out = subprocess.run(
-        [sys.executable, "-m", "drishti", "elements", "--dump"],
-        cwd=str(ROOT), capture_output=True, text=True, timeout=60,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
-    )
-    return (out.stdout or "") + (out.stderr or "")
+def grab(path: Path) -> Path | None:
+    """The desktop as it is, or None when there is nothing to capture.
+
+    A picture of the real screen is the only honest evidence of what the client
+    draws: anything rendered from our own draw code is a drawing of the product,
+    not the product.
+    """
+    try:
+        from PIL import ImageGrab
+
+        ImageGrab.grab().save(path)
+    except Exception as exc:
+        print(f"could not capture the desktop: {type(exc).__name__}: {exc}", flush=True)
+        return None
+    print(f"screenshot {path.name} {path.stat().st_size} bytes", flush=True)
+    return path
 
 
-def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0) -> int | None:
+def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0, shot_after: float = 8.0) -> tuple[int | None, Path | None]:
     """Run the packaged client to its own end; return its exit code or None.
 
     Its stdout and stderr go to files rather than pipes, because the window it
-    opens (Notepad) inherits those handles: a pipe stays open after the client
-    is gone and reading it never returns.
+    opens (Notepad) inherits those handles: a pipe the child holds never reaches
+    EOF, so reading it would hang a run that had already finished.
     """
     out_path, err_path = folder / "client.out", folder / "client.err"
     with out_path.open("wb") as out_f, err_path.open("wb") as err_f:
@@ -95,36 +107,45 @@ def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0) -> int
             cwd=str(ROOT), stdout=out_f, stderr=err_f,
             env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
         )
+        shot: Path | None = None
         try:
-            return client.wait(timeout=seconds)
+            # The window is on screen while the session runs, so the picture is
+            # taken then, not after the client has closed it.
+            until = time.monotonic() + shot_after
+            while time.monotonic() < until and client.poll() is None:
+                time.sleep(0.2)
+            shot = grab(folder / "client-window.png")
+            return client.wait(timeout=seconds), shot
         except subprocess.TimeoutExpired:
             client.kill()
             client.wait(timeout=20)
-            return None
+            return None, shot
 
 
-def element_table() -> list[Any]:
-    """What the accessibility reader returns on this runner, printed as it is.
+def element_dump(folder: Path) -> tuple[str, int]:
+    """The live UI tree as the element reader sees it, and how many it found.
 
-    The brain fills its element store from this reader, so an empty tree here
-    means the model is offered no names at all, whatever the code says.
+    `--dump` writes the tree the brain would be handed and prints the numbered
+    vocabulary the model would be given, so this is the same reader and the same
+    rendering, not a second implementation of either.
     """
-    try:
-        from drishti.structure.uia_win import UiaReader
+    tree = folder / "tree.json"
+    out = subprocess.run(
+        [sys.executable, "-m", "drishti", "elements", "--dump", str(tree),
+         "--title", "Notepad", "--any-token", "--max-lines", "40"],
+        cwd=str(ROOT), capture_output=True, text=True, timeout=90,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+    )
+    text = (out.stdout or "") + (out.stderr or "")
+    (folder / "elements.txt").write_text(text, encoding="utf-8")
+    found = COUNT.search(text)
+    return text, int(found.group(1)) if found else 0
 
-        found = list(UiaReader().read())
-    except Exception as exc:  # a reader that raises is as empty as one that finds nothing
-        print(f"UIA read raised {type(exc).__name__}: {exc}", flush=True)
-        return []
-    print(f"UIA returned {len(found)} elements from Python on this runner", flush=True)
-    for item in found[:5]:
-        print(
-            f"  {getattr(item, 'role', '?')} {str(getattr(item, 'title', ''))[:40]!r} "
-            f"@ {getattr(item, 'x', None)},{getattr(item, 'y', None)} "
-            f"{getattr(item, 'w', None)}x{getattr(item, 'h', None)}",
-            flush=True,
-        )
-    return found
+
+def tail(path: Path, limit: int = 1200) -> str:
+    if not path.exists():
+        return ""
+    return path.read_text(encoding="utf-8", errors="replace")[-limit:]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -148,27 +169,31 @@ def main(argv: list[str] | None = None) -> int:
     try:
         address = wes.wait_for_port(args.port, brain)
         if address is None:
-            print((folder / "brain.log").read_text(encoding="utf-8", errors="replace")[-2000:])
+            print(tail(folder / "brain.log", 2000), flush=True)
             return 1
         print(f"brain listening at {address}", flush=True)
+        # Away from the expected point first, so a pointer that never moved cannot
+        # look like a click that landed correctly.
+        move_cursor(0, 0)
         before = cursor()
-        # The exe's output goes to files, never to pipes: it opens Notepad, the
-        # child inherits the handles, and a pipe then never reaches EOF, so a
-        # run that finished would still hang the read. Files have no such reader.
-        code = run_exe(args.exe, address, folder)
+        code, shot = run_exe(args.exe, address, folder)
         print(f"client exited with {code}", flush=True)
         time.sleep(1.0)
 
-        elements_seen = element_table()
-        if not elements_seen:
-            problems.append("the accessibility tree read empty on this runner")
+        text, count = element_dump(folder)
+        print(f"elements: the reader returned {count} for the front window", flush=True)
+        for line in text.strip().splitlines()[:12]:
+            print(f"  {line}", flush=True)
+        if count <= 0:
+            problems.append("the element reader returned an empty table")
 
-        dump = element_dump()
-        (folder / "elements.txt").write_text(dump, encoding="utf-8")
-        typed = TYPED in dump or TYPED.replace(" ", "") in dump.replace(" ", "")
+        typed = TYPED in text or TYPED.replace(" ", "") in text.replace(" ", "")
         print(("PASS" if typed else "FAIL") + f": the typed line is in the live UI tree ({TYPED!r})", flush=True)
         if not typed:
             problems.append("the typed line never reached the window")
+
+        if shot is None:
+            print("no screenshot: the client drew no window we could capture", flush=True)
 
         landed = cursor()
         ok = landed == want
@@ -184,11 +209,9 @@ def main(argv: list[str] | None = None) -> int:
         handle.close()
 
     if problems:
-        for name in ("client.log", "brain.log", "elements.txt"):
-            path = folder / name
-            if path.exists():
-                print(f"--- {name} (tail) ---")
-                print(path.read_text(encoding="utf-8", errors="replace")[-1500:])
+        for path in (folder / "client.out", folder / "client.err", folder / "brain.log"):
+            print(f"--- {path.name} (tail) ---", flush=True)
+            print(tail(path), flush=True)
         return 1
     return 0
 

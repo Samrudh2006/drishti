@@ -16,6 +16,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -111,6 +114,12 @@ class Client:
     # ------------------------------------------------------------------ running
     # A brain that is a second late is not a failed task, and a brain that never
     GRACE = 5.0  # seconds past the deadline a stuck command may still hold the client
+    # Past that, the process ends whether or not the loop can run again. A wait_for
+    # cannot interrupt a synchronous call: one injection call that never returns
+    # blocks the thread, the loop never sees its own timeout, and the client is
+    # still alive long after its time - which is what a CI runner saw.
+    EXIT_MARGIN = 10.0
+    EXIT_DEADLINE = 3
 
     # answers must not hang. Three attempts over about five seconds, then a message
     # that names the address; a retry that succeeds says so once, so a slow start is
@@ -219,8 +228,28 @@ class Client:
         # treats "" as a target app and refuses what it could have done.
         await self.send("client.state", {"frontmost_app": name or None})
 
+    def arm_deadline(self) -> threading.Timer:
+        """End the process at the deadline even if the loop cannot get there.
+
+        The pump's own bound is an asyncio wait_for, and a wait_for only takes
+        effect when the loop runs. A synchronous command that never returns holds
+        the thread, so the bound is a thread that exits instead.
+        """
+
+        def stop() -> None:
+            print("the client reached its deadline with a command still in flight", flush=True)
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(self.EXIT_DEADLINE)
+
+        timer = threading.Timer(self.seconds + self.GRACE + self.EXIT_MARGIN, stop)
+        timer.daemon = True
+        timer.start()
+        return timer
+
     async def run(self) -> ClientReport:
         """Open, say the thing if there is one, and answer until the time is up."""
+        timer = self.arm_deadline()
         await self.open()
         frames: asyncio.Task[None] | None = None
         try:
@@ -242,6 +271,7 @@ class Client:
             if frames is not None:
                 frames.cancel()
             await self.close()
+            timer.cancel()
         return self.report
 
     async def _send_frames(self) -> None:

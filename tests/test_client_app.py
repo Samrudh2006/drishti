@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -173,3 +174,31 @@ def test_a_hung_command_cannot_keep_the_client_alive(monkeypatch: object) -> Non
     took = time.monotonic() - started
     assert took < 10.0, took
     assert "time" in report.closed, report.closed
+
+
+def test_a_blocked_command_cannot_keep_the_client_alive(tmp_path: Path) -> None:
+    """A synchronous call that never returns cannot hold the process past its time.
+
+    The pump's asyncio bound cannot interrupt a blocking call: one injection call
+    that never returns holds the thread, so the loop never reaches its own timeout.
+    The client arms a thread that ends the process instead, and this is that thread
+    with a command that is a plain sleep, which no cancellation reaches.
+    """
+    script = tmp_path / "blocked.py"
+    script.write_text(
+        "import time\n"
+        "from drishti.client.app import Client\n"
+        "client = Client('ws://127.0.0.1:1/v1/session', mode='dry-run', platform='windows', seconds=0.2)\n"
+        "client.EXIT_MARGIN = 0.3\n"
+        "client.arm_deadline()\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(SRC)
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True, timeout=25)
+    elapsed = time.monotonic() - started
+    assert done.returncode == 3, (done.returncode, done.stdout, done.stderr)
+    assert elapsed < 10, elapsed
+    assert "still in flight" in done.stdout
