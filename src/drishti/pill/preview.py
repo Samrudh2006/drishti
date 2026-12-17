@@ -2,9 +2,12 @@
 
 This is not a screenshot and says so in the image itself: no Windows machine has
 run the widget yet. What it is, is the widget's own `render()` output for each of
-its five states, at 2x, laid out the way it will appear over a desktop - so the
+its seven states, at 2x, laid out the way it will appear over a desktop - so the
 geometry, the colours, the spacing and the wording can be judged before the first
 Windows run, and the first Windows run can be compared against it.
+
+The marks in it are his artwork, opened from the pill's own assets, so the preview
+cannot drift from what the pill draws: it is the same file the panel pastes.
 """
 
 from __future__ import annotations
@@ -13,8 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from .draw import font, render_mark, render_scaled
-from .mark import MarkState
+from .draw import STATE_MARKS, artwork, font, render_scaled
 from .palette import CREAM, INK, MARIGOLD, SHADOW, rgba
 from .model import PillModel
 from .theme import PillTheme
@@ -22,7 +24,7 @@ from .theme import PillTheme
 # Tall enough for the seven states, the mark's own section and the footer under it:
 # the footer used to be placed from the canvas edge and landed on the section above.
 # The panel is a card now rather than a strip, so the seven of them need more room.
-CANVAS = (1500, 2500)
+CANVAS = (1500, 3000)
 # The desktop behind the pills: ink over black, so the gradient is still brand.
 BACKGROUND_TOP = rgba(INK, 255)
 BACKGROUND_BOTTOM = rgba(INK, 120)
@@ -140,30 +142,46 @@ def build_preview(scale: float = 1.5) -> Image.Image:
         )
         y += max(theme.px_height, int(round(theme.height_for(model) * theme.scale))) + 32
 
-    # The mark's own states, large, so the motion can be judged without a machine.
-    draw.text((70, y + 6), "The living mark", font=caption_font, fill=TITLE)
+    # His seven drawings, large, with what each one is. They are still pictures, so
+    # there is no motion here to judge: this row is the whole vocabulary.
+    draw.text((70, y + 6), "His seven marks", font=caption_font, fill=TITLE)
     draw.text(
         (70, y + 30),
-        "a round lens with an iris ring, a dark pupil and a catchlight: idle is still, and the rest follow the real agent state",
+        "his own drawings, one per state: the lid, the iris and the rim carry it, and nothing moves",
         font=detail_font,
         fill=CAPTION,
     )
     marks = [
-        ("idle", "still", MarkState("idle")),
-        ("listening", "looks at the cursor", MarkState("listening", cursor=(0.72, -0.38))),
-        ("thinking", "small circular sweep", MarkState("thinking", t=0.42)),
-        ("acting", "centred, one blink", MarkState("acting", t=0.05, blink_at=0.0)),
-        ("error", "contracted, red", MarkState("error")),
+        ("hold", "at rest, pupil centred"),
+        ("listen", "a marigold ring on the iris"),
+        ("confirm", "the lid lowered"),
+        ("say", "half lid, brighter iris"),
+        ("plan", "an arc above the lid"),
+        ("stopped", "two bars in the pupil"),
+        ("error", "a red-rust rim"),
     ]
     mark_y = y + 62
     mark_x = 420
-    for name, note, state in marks:
-        tile = render_mark(state, PillTheme().scaled(1.0), size=88)
+    for name, note in marks:
+        tile = artwork(STATE_MARKS[name]).resize((88, 88), Image.LANCZOS)
         draw.rounded_rectangle((mark_x - 6, mark_y - 6, mark_x + 94, mark_y + 94), radius=14, fill=rgba(INK, 235))
         canvas.alpha_composite(tile, (mark_x, mark_y))
         draw.text((mark_x, mark_y + 100), name, font=caption_font, fill=TITLE)
-        draw.text((mark_x, mark_y + 122), note, font=detail_font, fill=CAPTION)
-        mark_x += 196
+        # The note wraps inside the column instead of running into its neighbour.
+        words = note.split()
+        line = ""
+        line_y = mark_y + 122
+        for word in words:
+            trial = f"{line} {word}".strip()
+            if draw.textlength(trial, font=detail_font) > 118 and line:
+                draw.text((mark_x, line_y), line, font=detail_font, fill=CAPTION)
+                line_y += 18
+                line = word
+            else:
+                line = trial
+        if line:
+            draw.text((mark_x, line_y), line, font=detail_font, fill=CAPTION)
+        mark_x += 148
 
     draw.text(
         (70, max(height - 54, mark_y + 150)),

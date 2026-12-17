@@ -74,39 +74,52 @@ about to act (`in 3 s`, in the live colour) or how long it has been running when
 does not, and a step nobody has reached shows nothing at all. A countdown on a step
 that has not run is a promise about the future.
 
-More steps than the panel shows are counted (`+4 more`), and instructions waiting
-behind the task get their own line (`then 2 more · next: open the calendar`).
+More steps than the panel shows are counted in steps (`+4 steps`), and the
+instructions waiting behind the task get their own line, which is about what comes
+next rather than another count of steps (`next: open the calendar · 2 more
+queued`).
 
 ## What the panel does not do
 
-- **Nothing animates at rest.** Idle, stopped and error are still pictures: the
-  mark's drawing on those is not a function of the clock, so the frame clock does
-  not run and an error panel is not repainted thirty times a second. Only the
-  thinking sweep, a blink and a catchlight pulse move, and they follow the real
-  state.
+- **Nothing animates, ever.** Every state of the panel is a still picture, because
+  the mark is his artwork and his artwork does not move. The frame clock therefore
+  paints only when something the panel draws has changed: a running task's elapsed
+  time and countdown change once a second, and nothing else does. An idle, stopped
+  or error panel is not repainted at all, and neither is a working one with no task
+  in it.
 - **The controls are readouts.** The window is `WS_EX_TRANSPARENT` with no message
   loop, so Stop and the settings gear are drawn but cannot be clicked. Stopping a
   run is Esc twice, as it has always been. Making them real needs a message pump
   and hit-testing (`WM_NCHITTEST` returning `HTTRANSPARENT` outside the controls),
   which is a change to the window, not to the panel.
 
-## The living mark
+## The marks
 
-A round lens with an iris ring, a dark pupil and a catchlight, driven by the real agent state and
-never by a timer:
+The pill draws Samrudh's own artwork and nothing of ours. The header is his eye on
+his white tile, 36px at 100% and 48px at 125%, which are the sizes he named. The
+step rows are his seven state drawings, one per state:
 
-| Agent state | Mark |
+| Pill state | His drawing |
 |---|---|
-| idle | still. No animation at all |
-| listening | the lens opens a little and the pupil drifts toward the cursor |
-| thinking | the pupil makes a small circular sweep |
-| acting | the pupil centres, and blinks once when the action completes |
-| error | the pupil contracts and the mark takes a red tint |
+| hold | the eye at rest, pupil centred |
+| listen | a marigold ring around the iris |
+| confirm | the lid lowered, the iris to the right |
+| say | the lid half down, the iris brighter |
+| plan | an arc above the lid |
+| stopped | two bars in the pupil |
+| error | a red-rust rim and a broken arc |
 
-Every one of those is a pure function of `(phase, elapsed, cursor)` in
-`pill/mark.py`, which is what lets them be tested without a screen: idle is
-asserted to be identical at t=0 and t=9, thinking is asserted to sweep at a
-constant radius, and a blink is asserted to shut the lens and then reopen it.
+A row shows the drawing for the row's own state: the eye at rest, dimmed to 150 of
+255, while a step waits; the arc above the lid while it runs; the settled lid when
+it finished; the red-rust rim when it failed. The arc is his drawing thickened and
+slightly darkened for the row sizes only, because at 20px his own stroke lands
+under a pixel tall and reads as a smudge; the 36 and 64 art is his, untouched.
+
+Every one of those is a still picture. Nothing in the mark moves, which is why the
+frame clock follows what is drawn rather than the state's name. `pill/mark.py`
+still describes the phases the model reports and still draws the lens it always
+drew; the panel no longer uses it, and those drawings are on their way out in
+favour of his.
 
 ## Colour
 

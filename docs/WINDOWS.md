@@ -106,9 +106,10 @@ done, #2 active, #2 done. `python -m pytest tests/test_harness_protocol.py`.
 
 Not yet proven on a laptop with a person at the keyboard. The indicator window has
 run on a real Windows desktop and been captured there: the `pill-clock` job opens
-the real pill, counts its paints while a thinking mark animates, captures the
-screen twice, and fails if the picture does not change or if it keeps painting when
-idle. On the same kind of runner's desktop, `windows-engine` sends the runner's own
+the real pill and checks the clock in three directions: a running task's timer must
+repaint it, two captures a second apart must then differ, freezing the clock must
+freeze the picture (so the difference cannot be something else on the desktop), and
+a still state must paint nothing at all. On the same kind of runner's desktop, `windows-engine` sends the runner's own
 screen as frames, and `ours-through-the-client` drives the packaged client through
 our engine, failing unless it types and clicks where the frame said. A runner's
 desktop is a runner's desktop, which is why `run.bat` starts in `--mode dry-run`

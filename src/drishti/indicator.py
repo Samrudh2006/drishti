@@ -267,7 +267,7 @@ class PillIndicator:
     # 30 frames a second: fast enough that the sweep reads as movement rather than
     # a sequence of stills, slow enough that the repaint is a few percent of a core
     # (measured: 1.3 ms a frame on this box, see the note on to_premultiplied_bgra).
-    FRAME_SECONDS = 1.0 / 30.0
+    FRAME_SECONDS = 1.0
 
     def __init__(self) -> None:
         self._window: Any = None
@@ -323,15 +323,26 @@ class PillIndicator:
         self._model.pulses = tuple(self._pulses)
         self._window.show(render(self._model, self._theme, at=now))
 
-    def _animate(self) -> None:  # pragma: no cover - needs a window
-        """Repaint while the mark has something to show, and stop when it does not.
+    def _picture_changes_over_time(self, model: Any) -> bool:
+        """Whether anything the panel draws will differ a moment from now.
 
-        Driven by the model's own state, never by the window being open: a session
-        that goes idle leaves the timer stopped, which is the whole difference
-        between a widget that works and a widget that costs battery.
+        The pill's mark is Samrudh's own artwork: seven drawings, every one of them
+        a still picture. So the only thing on the panel that changes on its own is a
+        running task's own clock - the elapsed time and the countdown to the step
+        that is about to act. With no task there is nothing to repaint, and the
+        clock stays off rather than painting one picture thirty times a second.
+        """
+        return bool(model.has_task())
+
+    def _animate(self) -> None:  # pragma: no cover - needs a window
+        """Repaint only while the picture is changing, and stop when it stops.
+
+        Driven by what the panel actually draws, never by the window being open and
+        never by a timer: a still state leaves the clock stopped, which is the whole
+        difference between a widget that works and a widget that costs battery.
         """
         while not self._stopping.is_set():
-            if self._model is None or not self._model.mark().animates():
+            if self._model is None or not self._picture_changes_over_time(self._model):
                 return
             self._paint()
             if self._stopping.wait(self.FRAME_SECONDS):
@@ -379,12 +390,10 @@ class PillIndicator:
             print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
             return
         self._paint()
-        if model.mark().animates():
+        if self._picture_changes_over_time(model):
             self._start_clock()
         else:
             self._stop_clock()
-            return
-        self._paint()
 
     def feed_level(self, rms: float) -> None:  # pragma: no cover - needs Windows
         """One microphone sample: the waveform moves only when the mic hears something."""

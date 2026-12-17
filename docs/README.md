@@ -126,7 +126,7 @@ state exists.
 | `window-hero.png` | a real Windows desktop capture | the hero frame: Notepad with text typed into it, read back out of the window |
 | `favicon.ico`, `favicon.svg`, `favicon-16/24/32/48.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | one drawing, made for 16px: marigold disc, ink pupil, no ring | the icon set |
 | `lockup-word-light.svg`, `lockup-word-dark.svg` | the wordmark, with the borrowed triangle glyph cut out | the wordmark beside the orb |
-| `brand/orb-flat*.svg`, `brand/orb.svg`, `brand/orb-*.svg` | the product's own drawing code | the flat orb for the header and footer, the machined orb for 200px and up, the seven phase marks |
+| `brand/orb-flat*.svg`, `brand/orb.svg`, `brand/orb-*.svg` | the product's own drawing code | the flat orb for the header and footer, the machined orb for 200px and up, and the seven state marks, which are his drawings |
 
 Removed because they were pictures of text we typed rather than captures of anything:
 `cap-elements.png` and `cap-inbox-triage.png`, with the capture strip and the two

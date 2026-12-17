@@ -6,7 +6,7 @@ in this folder: 1200x630 and 1600x800, using the page's own fonts
 from a server rooted at `site/` so those paths resolve.
 
 The mark is `assets/brand/orb.svg`, with one file per product phase in
-`assets/brand/orb-<state>.svg`: hold, listen, confirm, say, plan, stopped, error.
+`assets/brand/state-<state>.png`: hold, listen, confirm, say, plan, stopped, error. His own drawings, one file each, at 128px.
 Those are the phases in `src/drishti/pill/model.py` (`PHASES`), not a list of our
 own. Each SVG is the same object; only the colour, the lens opening, the pupil
 position and the rings around it change.

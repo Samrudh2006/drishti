@@ -369,19 +369,33 @@ class _Recorder:
 
 
 def test_the_clock_still_stops_on_the_resting_panel() -> None:
-    """The panel is bigger, and it still paints nothing while it is waiting."""
+    """The panel is bigger, and it still paints nothing while it is waiting.
+
+    His marks are still pictures, so a working state with no task in it is a still
+    picture too: the clock has nothing to repaint and does not run. What does
+    repaint is a task's own clock, and that is checked here as well so the two
+    cannot collapse into each other.
+    """
     from drishti.indicator import IndicatorState, PillIndicator
 
     pill = PillIndicator()
     pill._window = _Recorder()
     pill._theme = THEME
+    pill.FRAME_SECONDS = 0.02
     pill.show(IndicatorState(state="idle"))
     resting = pill._window.count()
     time.sleep(0.2)
     assert pill._window.count() == resting, "the clock painted on a resting panel"
+
     pill.show(IndicatorState(state="thinking", detail="open Notepad"))
-    time.sleep(0.15)
-    assert pill._window.count() > resting + 2, "the clock did not paint on a working panel"
+    working = pill._window.count()
+    time.sleep(0.2)
+    assert pill._window.count() == working, "the clock painted a working state that has no timer in it"
+
+    pill.show(IndicatorState(state="acting", detail="open Notepad and type the notes"))
+    acting = pill._window.count()
+    time.sleep(0.2)
+    assert pill._window.count() > acting + 2, "the clock did not paint a task's own timer"
     pill._stop_clock()
 
 
@@ -440,7 +454,7 @@ def test_a_finished_task_shows_every_step_ticked_and_none_running(scale: float) 
 
 
 def test_a_plan_taller_than_the_maximum_folds_its_rows_instead_of_clipping() -> None:
-    """The panel has a height it will not pass, and past it rows fold into "+N more".
+    """The panel has a height it will not pass, and past it rows fold into "+N steps".
 
     The panel floats over someone's work. A plan with a long queue should cost
     fewer visible steps than cover the screen, and the rows it keeps have to stay
@@ -460,8 +474,8 @@ def test_a_plan_taller_than_the_maximum_folds_its_rows_instead_of_clipping() -> 
     assert frame.height == int(round(geometry["height"]))
     assert frame.height <= THEME.px_max_height, f"the panel grew to {frame.height}px past its {THEME.px_max_height}px maximum"
     assert len(geometry["step_rows"]) < len(plan.steps), "the rows should have folded below the ordinary row count"
-    assert geometry["more_y"] is not None, "the folded rows are still counted in the +N more line"
-    assert 0 < geometry["more_y"] < geometry["height"], "the +N more line is inside the panel"
+    assert geometry["more_y"] is not None, "the folded rows are still counted in the +N steps line"
+    assert 0 < geometry["more_y"] < geometry["height"], "the +N steps line is inside the panel"
     card = geometry["card"]
     assert card is not None
     assert card[3] + THEME.padding_y <= frame.height, "the card ends inside the frame"
@@ -506,7 +520,7 @@ def test_a_failed_rows_reason_never_starts_over_its_own_mark() -> None:
 
 
 def test_the_more_line_counts_the_folded_rows_and_never_says_zero() -> None:
-    """A card that drew every row it has shows no "+N more" line, and never "+0 more"."""
+    """A card that drew every row it has shows no "+N steps" line, and never "+0 steps"."""
     four = PillModel().heard("go").plan(["a", "b", "c", "d"])
     geometry = panel_geometry(four, THEME)
     assert geometry["more_y"] is None
@@ -516,5 +530,6 @@ def test_the_more_line_counts_the_folded_rows_and_never_says_zero() -> None:
     folded = panel_geometry(five, THEME)
     assert folded["more_y"] is not None
     line = draw.more_line(five, folded["step_rows"])
-    assert line == f"+{len(five.steps) - len(folded['step_rows'])} more"
+    count = len(five.steps) - len(folded["step_rows"])
+    assert line == (f"+{count} step" if count == 1 else f"+{count} steps")
     assert line is not None and not line.startswith("+0 ")

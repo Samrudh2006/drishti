@@ -103,25 +103,38 @@ class Recorder:
             return self.paints
 
 
-def test_the_clock_paints_while_thinking_and_stops_when_idle() -> None:
-    from drishti.indicator import PillIndicator
+def test_the_clock_paints_only_while_a_tasks_own_clock_is_running() -> None:
+    """His marks are still pictures, so the only thing that repaints is a task's timer.
+
+    A working state with no task draws the same picture forever; painting it again
+    would be motion where there is none. A task's elapsed time and the countdown to
+    the next step change once a second, and those are what the clock is for.
+    """
+    from drishti.indicator import IndicatorState, PillIndicator
 
     pill = PillIndicator()
     pill._window = Recorder()
     pill._theme = PillTheme()
-    model = PillModel()
-    model.heard("open Notepad")
-    pill._model = model
-    pill._start_clock()
-    time.sleep(0.15)
-    painting = pill._window.count()
-    assert painting > 2, f"the clock painted {painting} frames in 150 ms"
+    pill.FRAME_SECONDS = 0.02
 
-    pill._model = PillModel().hold()
+    pill.show(IndicatorState(state="thinking", detail="open Notepad"))
+    painted = pill._window.count()
+    assert painted == 1, f"the state was painted {painted} times, not once"
     time.sleep(0.15)
-    stopped = pill._window.count()
+    assert pill._window.count() == painted, "the clock painted a still picture"
+
+    plan = PillModel().heard("open Notepad").plan(["open Notepad", "type the notes"])
+    pill._model = plan
+    pill._start_clock()
+    before = pill._window.count()
+    time.sleep(0.15)
+    assert pill._window.count() > before + 2, "the clock did not paint a running task's timer"
+
+    pill._model = PillModel()
     time.sleep(0.1)
-    assert pill._window.count() == stopped, "the clock kept painting on an idle mark"
+    stopped = pill._window.count()
+    time.sleep(0.15)
+    assert pill._window.count() == stopped, "the clock kept painting after the task ended"
     pill._stop_clock()
 
 

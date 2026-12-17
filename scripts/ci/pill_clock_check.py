@@ -1,10 +1,17 @@
-"""Does the pill's frame clock actually tick in a real window, on a real desktop?
+"""Does the pill repaint only when its picture changes, in a real window?
 
 The renderer frames prove the drawing. They prove nothing about the clock, the
-paint path or the layered window, and that is the gap this closes: it opens the
-real pill, lets the clock paint a thinking mark for a moment, then the download
-state, counts the paints, captures the window twice and fails if the two captures
-are the same picture.
+paint path or the layered window, and that is the gap this closes. It opens the
+real pill on a real desktop and checks three things, in both directions:
+
+* a running task's own clock changes the picture: two screen captures a second
+  apart differ while a task's timer runs;
+* that difference is the pill's painting and nothing else: with the clock frozen
+  the same two captures are the same picture, so a job that passes the first
+  check cannot be passing on a change somewhere else on the desktop;
+* a still state paints nothing: the clock stops, and an idle pill draws no frames
+  at all, because his seven drawings are still pictures and repainting one is
+  motion where there is none.
 
 Run on Windows only, where the pill exists at all.
 """
@@ -23,7 +30,7 @@ os.environ.setdefault("DRISHTI_PILL_CAPTURABLE", "1")
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="pill-clock", help="folder for the captures")
-    parser.add_argument("--seconds", type=float, default=1.2, help="how long to let the clock run")
+    parser.add_argument("--seconds", type=float, default=2.2, help="how long to let the clock run")
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         print("SKIP: the pill is a Windows window; nothing to check here")
@@ -31,8 +38,9 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
+    from PIL import ImageGrab
+
     from drishti.indicator import IndicatorState, PillIndicator
-    from drishti.pill.model import PillModel
 
     pill = PillIndicator()
     if not pill.open():
@@ -47,45 +55,51 @@ def main(argv: list[str] | None = None) -> int:
 
     pill._window.show = counting_show  # type: ignore[method-assign]
     try:
-        pill.show(IndicatorState(state="thinking", detail="open Notepad"))
-        model = PillModel()
-        model.heard("open Notepad")
-        pill._model = model
+        # A task with a timer: the one thing on the panel that changes by itself.
+        pill.show(IndicatorState(state="acting", detail="open Notepad and type the notes"))
         before = paints["n"]
-        pill._start_clock()
         time.sleep(args.seconds)
         ticks = paints["n"] - before
-        # A picture of the real desktop, not of our own draw code: the window is
-        # the thing under test, so the screen is the only honest evidence.
-        from PIL import ImageGrab
-
         first = ImageGrab.grab()
-        first.save(out / "thinking-1.png")
-        time.sleep(0.25)
+        first.save(out / "timer-1.png")
+        time.sleep(1.1)
         second = ImageGrab.grab()
-        second.save(out / "thinking-2.png")
-        print(f"thinking: {ticks} paints in {args.seconds:.1f}s")
-        if ticks < 5:
-            print(f"FAIL: the clock painted {ticks} times in {args.seconds:.1f}s, so it is not ticking")
+        second.save(out / "timer-2.png")
+        print(f"task: {ticks} paints in {args.seconds:.1f}s")
+        if ticks < 2:
+            print(f"FAIL: the clock painted {ticks} times in {args.seconds:.1f}s, so a running task's timer is not repainting")
             return 1
         if first.tobytes() == second.tobytes():
-            print("FAIL: two captures a quarter second apart are the same picture")
+            print("FAIL: two captures a second apart are the same picture, so the timer is not changing the panel")
             return 1
 
-        pill.show(IndicatorState(state="downloading", detail="Telugu"))
-        time.sleep(0.4)
-        ImageGrab.grab().save(out / "downloading.png")
-        print(f"download state painted, capture: {out / 'downloading.png'}")
+        # The same two captures with the clock frozen: if these differ, the first
+        # check was passing on a change that is not ours.
+        pill._stop_clock()
+        time.sleep(0.2)
+        frozen_1 = ImageGrab.grab()
+        time.sleep(1.1)
+        frozen_2 = ImageGrab.grab()
+        frozen_1.save(out / "frozen-1.png")
+        frozen_2.save(out / "frozen-2.png")
+        if frozen_1.tobytes() != frozen_2.tobytes():
+            print("FAIL: the picture changed with the clock frozen, so the timer check proves nothing")
+            return 1
+        print("frozen: the same picture a second apart, so the change above was the pill's own paint")
+
+        # And a still state draws nothing at all.
         pill.show(IndicatorState(state="idle"))
         idle_before = paints["n"]
-        time.sleep(0.4)
-        print(f"idle: {paints['n'] - idle_before} paints in 0.4s (0 means the clock stopped)")
-        if paints["n"] - idle_before != 0:
-            print("FAIL: the clock kept painting on an idle mark")
+        time.sleep(0.6)
+        idle = paints["n"] - idle_before
+        print(f"idle: {idle} paints in 0.6s (0 means the clock stopped)")
+        if idle != 0:
+            print("FAIL: the clock kept painting on a still picture")
             return 1
+        ImageGrab.grab().save(out / "idle.png")
     finally:
         pill.close()
-    print("PASS: the clock ticked while thinking, the picture changed, and it stopped when idle")
+    print("PASS: the timer repainted the panel, freezing the clock froze the picture, and a still state painted nothing")
     return 0
 
 

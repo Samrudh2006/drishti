@@ -179,3 +179,60 @@ def test_a_stopped_row_carries_its_reason_on_its_own_line() -> None:
     plain = feed()
     plain.model.steps[1].reason = ""
     assert img.height > draw.render_scaled(plain.model, 2.0).height
+
+
+INK_GROUND = (21, 27, 43)
+WHITE_GROUND = (255, 255, 255)
+
+
+def _row_mark_on(state: str, ground: tuple[int, int, int], scale: float = 1.0):
+    """One row's mark, at the row's own size, composited on the ground it sits on."""
+    from PIL import ImageDraw
+
+    from drishti.pill.theme import PillTheme
+
+    theme = PillTheme().scaled(scale)
+    size = int(round(40 * scale))
+    mark = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw._draw_row_marker(ImageDraw.Draw(mark), state, size / 2, size / 2, scale, theme)
+    base = Image.new("RGBA", (size, size), (*ground, 255))
+    base.alpha_composite(mark)
+    return base.convert("RGB")
+
+
+def test_a_running_row_differs_from_a_finished_one_at_the_row_size() -> None:
+    """The arc has to survive at 20px, or a running step reads as a finished one.
+
+    His own stroke lands under a pixel tall at 20, so the row uses a thickened and
+    slightly darkened variant of the same drawing, and the difference is measured
+    on the panel's ink and on white, because the page shows the marks on paper too.
+    """
+    for ground in (INK_GROUND, WHITE_GROUND):
+        running = _row_mark_on("running", ground).tobytes()
+        done = _row_mark_on("done", ground).tobytes()
+        pixels = len(running) // 3
+        differing = sum(
+            1
+            for index in range(pixels)
+            if max(abs(running[index * 3 + channel] - done[index * 3 + channel]) for channel in range(3)) > 8
+        )
+        share = differing / pixels
+        assert share >= 0.08, f"running and done differ in only {share:.1%} of the row on {ground}"
+
+
+def test_a_waiting_row_is_dimmer_than_a_resting_one_and_still_visible() -> None:
+    """The 150/255 dimming has to be quieter than a resting mark and not invisible."""
+
+    def contrast(image) -> float:
+        ground = image.getpixel((0, 0))
+        ground_lum = 0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2]
+        return max(
+            abs(0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2] - ground_lum)
+            for pixel in image.getdata()
+        )
+
+    for ground in (INK_GROUND, WHITE_GROUND):
+        waiting = contrast(_row_mark_on("pending", ground))
+        resting = contrast(_row_mark_on("hold", ground))
+        assert waiting >= 25, f"a waiting row is invisible on {ground}: contrast {waiting:.1f}"
+        assert waiting <= resting * 0.5, f"a waiting row is not quieter than a resting one on {ground}"

@@ -3649,8 +3649,10 @@ span.repo__open {
 /* ---------- runs-on strip: one row, every item whole ---------- */
 .platforms__row { row-gap: 8px; }
 
-/* ---------- the seven phases, drifting ---------- */
-.drift {
+/* ---------- the seven states, still ---------- */
+/* His seven drawings are still pictures, so the row is still: nothing drifts,
+   nothing bobs, and there is no motion to pause or reduce. */
+.states {
   display: flex;
   flex-wrap: wrap;
   gap: clamp(10px, 1.4vw, 18px);
@@ -3659,7 +3661,7 @@ span.repo__open {
   padding: 0;
 }
 
-.drift__tile {
+.states__tile {
   flex: 1 1 118px;
   min-width: 112px;
   display: flex;
@@ -3671,38 +3673,17 @@ span.repo__open {
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow-card);
-  animation: drift 9s ease-in-out infinite alternate;
 }
 
-.drift__tile img { display: block; width: 64px; height: 64px; }
+.states__tile img { display: block; width: 64px; height: 64px; }
 
-.drift__tile b { font: 600 13px/1.2 var(--sans); }
+.states__tile b { font: 600 13px/1.2 var(--sans); }
 
-.drift__tile span {
+.states__tile span {
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--fg-faint);
   text-align: center;
-}
-
-.drift__tile:nth-child(1) { animation-delay: -0.4s; --dx: 5px;  --dy: -7px; --rot: -1.1deg; }
-.drift__tile:nth-child(2) { animation-delay: -2.1s; --dx: -4px; --dy: -5px; --rot: 0.9deg; }
-.drift__tile:nth-child(3) { animation-delay: -3.6s; --dx: 6px;  --dy: -4px; --rot: 1.3deg; }
-.drift__tile:nth-child(4) { animation-delay: -1.3s; --dx: -5px; --dy: -8px; --rot: -0.7deg; }
-.drift__tile:nth-child(5) { animation-delay: -4.8s; --dx: 3px;  --dy: -6px; --rot: 1.1deg; }
-.drift__tile:nth-child(6) { animation-delay: -2.7s; --dx: -6px; --dy: -5px; --rot: -1.4deg; }
-.drift__tile:nth-child(7) { animation-delay: -0.9s; --dx: 4px;  --dy: -7px; --rot: 0.8deg; }
-
-@keyframes drift {
-  from { transform: translate3d(0, 0, 0) rotate(0deg); }
-  to   { transform: translate3d(var(--dx, 4px), var(--dy, -6px), 0) rotate(var(--rot, 1deg)); }
-}
-
-.drift:hover .drift__tile,
-.drift:focus-within .drift__tile { animation-play-state: paused; }
-
-@media (prefers-reduced-motion: reduce) {
-  .drift__tile { animation: none; }
 }
 
 /* ---------- four states, each one screen ---------- */
@@ -4570,15 +4551,15 @@ a.skip {
 }
 
 /* ---------- the seven marks: raised tiles ---------- */
-.drift__tile {
+.states__tile {
   background: #fffdfa;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: 0 18px 34px -26px rgba(21, 27, 43, 0.35), var(--ring);
 }
 
-.drift__tile b { color: var(--t1); }
-.drift__tile span { color: var(--t3); }
+.states__tile b { color: var(--t1); }
+.states__tile span { color: var(--t3); }
 
 /* ---------- the repository: a paper card on the deepest paper step ---------- */
 .built { --card: #fffdfa; --card-ink: var(--t1); --card-body: var(--t2); --card-faint: var(--t3); }
@@ -4710,7 +4691,6 @@ a.skip {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-  .drift__tile { animation: none !important; transform: none !important; }
 }
 
 /* ==========================================================================
@@ -5019,8 +4999,8 @@ a.skip {
   font: 400 15px/1.6 var(--sans, system-ui, sans-serif);
 }
 
-/* A state mark picks its file by the ground it sits on, so the tile holds a picture. */
-.drift__tile picture { display: block; }
+/* His state marks are one file each, drawn for either ground. */
+.states__tile img { display: block; }
 
 /* The download block: one button, one terminal line, three steps. */
 .dl__row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 20px; }
