@@ -172,6 +172,13 @@ Patched upstream files (our changes, not upstream's)
        that becomes true on its own, a waiter that returns or times out leaving
        nothing registered, a burst waking once, and a captured stamp of the wrong
        type falling back to session time.
+   11. src/drishti/audio/utterance.py - what a recording asks for. Pinned by
+       tests/test_engine_utterance.py for its shape; tests/test_utterance_characterization.py
+       was added first with real sentences rather than invented ones: English, Hindi
+       and mixed Telugu-English stops and tasks, the noise tags, the polite words
+       around a stop, and one decision worth knowing - the stop list has no Telugu in
+       it, so "ఆపు" and "రుకో" are treated as ordinary speech while the Hindi "रुको" is
+       a stop. Pinned as it is and reported, not fixed.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
