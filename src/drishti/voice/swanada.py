@@ -124,8 +124,18 @@ def folder(language: str) -> Path:
 
 
 def installed(language: str) -> bool:
-    """Sizes only: every file was hash-checked when it was written."""
-    weights = WEIGHTS[language]
+    """Sizes only: every file was hash-checked when it was written.
+
+    A language with no weights has none installed, so this answers False instead
+    of raising. The router asks this for every language it detects, and English
+    is one of them: `WEIGHTS["en"]` raised KeyError on a real English recording,
+    the streaming transcriber swallowed it by design, and the person got no
+    transcript and no error at all. `Downloads.request()` already answers the
+    same question the same way for a language it has no weights for.
+    """
+    weights = WEIGHTS.get(language)
+    if weights is None:
+        return False
     home = folder(language)
     return all((home / f.name).is_file() and (home / f.name).stat().st_size == f.size for f in weights.files)
 
