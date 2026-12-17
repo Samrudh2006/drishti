@@ -1,4 +1,4 @@
-"""The phone server: a page, a pairing code, and the brain's own control channel.
+"""The phone server: a page, a code shown on the phone, and the brain's own control channel.
 
 What it is not: a second brain, a second way to act, or anything reachable from
 outside the network it starts on. Every request the page makes ends up as one
@@ -6,9 +6,10 @@ control call on the session the person's own client is already attached to, so
 the safety gate, the mode and the confirmation path are the ones that were there
 before the phone existed.
 
-The pairing code is printed on the PC and lives as long as this process. Nothing
-on the network is served to a request without the cookie that answering the code
-sets, and the code is the only thing that can set it.
+Pairing runs in the direction that keeps the code off the network. The phone is
+shown six digits; the only thing that can answer them is the consent page on
+this PC, reached at 127.0.0.1, and only from the same origin. Nothing behind the
+page is served without the cookie that answer buys.
 """
 
 from __future__ import annotations
@@ -25,47 +26,37 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
-from drishti.phone import control
-from drishti.phone.page import PAGE
+from drishti.phone import consent, control
+from drishti.phone.page import CONSENT, PAGE
 
 COOKIE = "drishti_phone"
 MAX_TASKS = 8
-# A six-digit code is small enough to guess, so a wrong answer is limited rather
-# than free: this many misses inside the window and the door is shut for a while.
-MISS_LIMIT = 8
-MISS_WINDOW_S = 300.0
-LOCKOUT_S = 60.0
 MAX_BODY = 8 << 10
 
 
 class Pairing:
-    """The code, the cookie it buys, and how many misses are allowed."""
+    """Whether a phone has been let in, the cookie it holds, and the codes in play."""
 
     def __init__(self, code: str | None = None) -> None:
-        self.code = code or f"{secrets.randbelow(1_000_000):06d}"
+        self.desk = consent.ConsentDesk(code=code)
         self.token = secrets.token_urlsafe(24)
-        self._misses: list[float] = []
-        self._locked_until = 0.0
-        self._lock = threading.Lock()
+        self.paired = False
+        # The phone that was admitted, for the sentence the PC shows back.
+        self.admitted: str = ""
 
-    def try_pair(self, code: str) -> bool:
-        now = time.monotonic()
-        with self._lock:
-            if now < self._locked_until:
-                return False
-            if hmac.compare_digest(code.strip(), self.code):
-                self._misses.clear()
-                return True
-            self._misses = [t for t in self._misses if now - t < MISS_WINDOW_S] + [now]
-            if len(self._misses) >= MISS_LIMIT:
-                self._locked_until = now + LOCKOUT_S
-                self._misses.clear()
-            return False
+    def admit(self, ask: consent.Ask) -> None:
+        """A person at the PC answered this code: this phone is in, and gets a fresh cookie."""
+        self.paired = True
+        self.admitted = ask.label
+        self.token = secrets.token_urlsafe(24)
 
-    def locked(self) -> bool:
-        return time.monotonic() < self._locked_until
+    def revoke(self) -> None:
+        """Un-pair for real: the old cookie stops working and a new code has to be answered."""
+        self.paired = False
+        self.admitted = ""
+        self.token = secrets.token_urlsafe(24)
 
 
 def _tasks(value: Any) -> list[dict[str, Any]]:
@@ -119,6 +110,7 @@ class Bridge:
             "tasks": _tasks(seen.get("tasks")),
             "asks": _asks(seen.get("confirms")),
         }
+
     def screen(self) -> bytes:
         import base64
 
@@ -152,6 +144,10 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
+            # The page is never framed, so a page on another host cannot put this
+            # one inside itself and collect a code meant for the phone.
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -160,32 +156,71 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
         def _json(self, code: int, payload: dict[str, Any], extra: dict[str, str] | None = None) -> None:
             self._send(code, json.dumps(payload).encode(), "application/json", extra)
 
-        def _authed(self) -> bool:
+        def _text(self, code: int, words: str) -> None:
+            self._send(code, words.encode(), "text/plain; charset=utf-8")
+
+        def _cookie(self, name: str) -> str | None:
             raw = self.headers.get("Cookie") or ""
             for part in raw.split(";"):
-                name, _, value = part.strip().partition("=")
-                if name == COOKIE and hmac.compare_digest(value, pairing.token):
-                    return True
-            return False
+                key, _, value = part.strip().partition("=")
+                if key == name:
+                    return value
+            return None
 
-        def _body(self) -> dict[str, Any]:
+        def _authed(self) -> bool:
+            token = self._cookie(COOKIE)
+            return bool(pairing.paired and token and hmac.compare_digest(token, pairing.token))
+
+        def _raw_body(self) -> bytes:
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
-                return {}
+                return b""
             if length <= 0 or length > MAX_BODY:
-                return {}
+                return b""
+            return self.rfile.read(length)
+
+        def _body(self, raw: bytes | None = None) -> dict[str, Any]:
+            raw = self._raw_body() if raw is None else raw
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype == "application/x-www-form-urlencoded":
+                return {k: v for k, v in parse_qsl(raw.decode("utf-8", "replace"))}
             try:
-                parsed = json.loads(self.rfile.read(length))
+                parsed = json.loads(raw)
             except ValueError:
                 return {}
             return parsed if isinstance(parsed, dict) else {}
 
+        def _peer(self) -> str:
+            return str(self.client_address[0]) if self.client_address else ""
+
+        def _port(self) -> int:
+            return int(self.server.server_address[1])  # type: ignore[attr-defined]
+
+        def _consent_address(self) -> str:
+            return f"127.0.0.1:{self._port()}/consent"
+
+        def _is_this_pc(self) -> bool:
+            host = (self.headers.get("Host") or "").strip()
+            return host in (f"127.0.0.1:{self._port()}", f"localhost:{self._port()}", f"[::1]:{self._port()}")
+
         # ------------------------------------------------------------ routes
         def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
-            path = urlsplit(self.path).path
+            split = urlsplit(self.path)
+            path = split.path
             if path in ("/", "/index.html"):
                 self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8")
+                return
+            if path == "/consent":
+                if "code" in dict(parse_qsl(split.query)):
+                    # A code in a link is a code that travelled: a chat message, a
+                    # bookmark, a history entry. It is answered by hand or not at all.
+                    self._text(HTTPStatus.BAD_REQUEST, "the pairing code is typed on this PC, never carried in a link")
+                    return
+                if not consent.is_loopback(self._peer()) or not self._is_this_pc():
+                    self._text(HTTPStatus.FORBIDDEN, "the consent page is served to this PC itself, not to another machine")
+                    return
+                self._send(HTTPStatus.OK, CONSENT.encode(), "text/html; charset=utf-8")
                 return
             if path == "/api/state":
                 if not self._authed():
@@ -211,16 +246,11 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
 
         def do_POST(self) -> None:  # noqa: N802
             path = urlsplit(self.path).path
-            if path == "/api/pair":
-                body = self._body()
-                if pairing.locked():
-                    self._json(HTTPStatus.TOO_MANY_REQUESTS, {"error": "too many wrong codes; wait a minute"})
-                    return
-                if not pairing.try_pair(str(body.get("code", ""))):
-                    self._json(HTTPStatus.FORBIDDEN, {"error": "that code is not the one on the PC"})
-                    return
-                cookie = f"{COOKIE}={pairing.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200"
-                self._json(HTTPStatus.OK, {"paired": True}, {"Set-Cookie": cookie})
+            if path == "/api/ask":
+                self._ask()
+                return
+            if path == "/api/consent":
+                self._consent()
                 return
             if not self._authed():
                 self._json(HTTPStatus.UNAUTHORIZED, {"error": "pair this phone first"})
@@ -259,6 +289,68 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
                 self._json(HTTPStatus.OK, {"stopped": True})
                 return
             self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
+
+        # ------------------------------------------------------- the two doors
+        def _ask(self) -> None:
+            """The phone asks to be let in, and is shown the code it must get typed."""
+            body = self._body()
+            label = str(body.get("label") or f"a phone on {self._peer()}")[:60]
+            if pairing.paired:
+                self._json(
+                    HTTPStatus.OK,
+                    {"state": "paired", "code": "", "consent": self._consent_address()},
+                    {"Set-Cookie": f"{COOKIE}={pairing.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200"},
+                )
+                return
+            ask = pairing.desk.look(self._cookie(consent.ASK_COOKIE))
+            if ask is None or ask.label != label:
+                ask = pairing.desk.ask(label=label, ask_id=self._cookie(consent.ASK_COOKIE))
+            extra = {"Set-Cookie": f"{consent.ASK_COOKIE}={ask.ask_id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200"}
+            self._json(
+                HTTPStatus.OK,
+                {
+                    "state": "waiting",
+                    "code": ask.code,
+                    "consent": self._consent_address(),
+                    "expires_in": max(0, int(pairing.desk.ttl_s - (time.monotonic() - ask.created_at))),
+                },
+                extra,
+            )
+
+        def _consent(self) -> None:
+            """The person at the PC answers the code. The only door into the page."""
+            raw = self._raw_body()
+            body = self._body(raw)
+            allowed, why = consent.may_answer(
+                self._peer(),
+                self.headers.get("Origin"),
+                self.headers.get("Host") or "",
+                "http",
+                fetch_site=self.headers.get("Sec-Fetch-Site"),
+                referer=self.headers.get("Referer"),
+            )
+            if not allowed:
+                self._text(HTTPStatus.FORBIDDEN, why)
+                return
+            if pairing.desk.locked():
+                self._text(HTTPStatus.TOO_MANY_REQUESTS, "too many wrong codes; wait a minute and try again")
+                return
+            ask = pairing.desk.approve(str(body.get("code", "")))
+            if ask is None:
+                self._text(HTTPStatus.FORBIDDEN, "that code is not the one on the phone")
+                return
+            pairing.admit(ask)
+            # The browser gets a sentence it can read; the proof script asks for JSON.
+            if "json" in (self.headers.get("Accept") or ""):
+                self._json(HTTPStatus.OK, {"approved": True, "for": ask.label})
+                return
+            self._send(
+                HTTPStatus.OK,
+                f"<!doctype html><meta charset=utf-8><title>Paired</title>"
+                f"<body style='font:16px system-ui;padding:2rem'><h1>This phone is in</h1>"
+                f"<p>{ask.label} was let in. You can close this tab.</p>".encode(),
+                "text/html; charset=utf-8",
+            )
 
     return Handler
 

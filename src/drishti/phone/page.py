@@ -52,17 +52,20 @@ PAGE = """<!doctype html>
   #note { color:var(--warn); font-size:13px; margin-top:10px; white-space:pre-wrap; }
   #note.bad, #senderr { color:var(--bad); font-size:13px; margin-top:10px; white-space:pre-wrap; }
   .hidden { display:none !important; }
-  #pair input { width:100%; background:#0f141b; color:var(--text); border:1px solid var(--line);
-    border-radius:11px; padding:15px; font:inherit; letter-spacing:.42em; text-align:center; font-size:22px; }
-  #pair button { width:100%; margin-top:10px; }
+  #code { font:600 40px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.28em;
+    text-align:center; margin:4px 0 10px; padding:14px 0 14px .28em; border:1px dashed var(--line);
+    border-radius:12px; background:#0f141b; color:var(--text); }
+  #code.waiting { color:var(--dim); }
+  #consentline { text-align:center; }
+  #consenturl { color:var(--accent); font-family:ui-monospace, Menlo, monospace; }
 </style>
 <header><div class="eye"></div><h1>Drishti</h1><span id="word">Not connected</span></header>
 
-<section id="pair" class="card hidden">
-  <p class="muted" style="margin:0 0 10px">Type the code shown on your PC. It changes every time the phone server starts.</p>
-  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
-  <button id="pairgo">Connect</button>
-  <div id="pairerr" class="muted"></div>
+<section id="pair" class="card">
+  <p class="muted" style="margin:0 0 6px">Type this code on the PC to let this phone in. There is nowhere on this page to type it, on purpose.</p>
+  <div id="code" class="waiting" aria-label="pairing code">------</div>
+  <p class="muted" id="consentline">On the PC, open <b id="consenturl">127.0.0.1:8787/consent</b> and type it there.</p>
+  <div id="pairerr" class="muted">waiting for the PC</div>
 </section>
 
 <section id="app" class="hidden">
@@ -153,17 +156,20 @@ async function tick() {
     show(true);
     paint(state);
   } catch (e) {
-    if (String(e.message).includes("pair")) { show(false); }
+    if (String(e.message).includes("pair")) { show(false); askForCode(); }
     else { $("word").textContent = "No brain"; $("note").textContent = e.message; $("note").classList.remove("hidden"); $("note").classList.add("bad"); }
   }
 }
 
-$("pairgo").onclick = async () => {
-  $("pairerr").textContent = "";
-  try { await api("/api/pair", { code: $("code").value.trim() }); show(true); tick(); }
-  catch (e) { $("pairerr").textContent = e.message; }
-};
-$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pairgo").click(); });
+async function askForCode() {
+  try {
+    const r = await api("/api/ask", {});
+    if (r.state === "paired") { show(true); tick(); return; }
+    if (r.code) { $("code").textContent = r.code; $("code").classList.remove("waiting"); }
+    if (r.consent) $("consenturl").textContent = r.consent;
+    $("pairerr").textContent = "waiting for the PC";
+  } catch (e) { $("pairerr").textContent = e.message; }
+}
 
 async function send() {
   const text = $("say").value.trim();
@@ -193,8 +199,44 @@ async function answer(approved) {
 $("allow").onclick = () => answer(true);
 $("deny").onclick = () => answer(false);
 
+askForCode();
 tick();
 setInterval(tick, 900);
+setInterval(() => { if ($("app").classList.contains("hidden")) askForCode(); }, 2000);
 </script>
+</html>
+"""
+
+CONSENT = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drishti - let a phone in</title>
+<style>
+  :root { color-scheme: dark; --ink:#0e1116; --card:#171c24; --line:#242c38; --text:#e8edf4;
+          --dim:#8b97a8; --accent:#5ee0c8; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--ink); color:var(--text);
+    font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding:20px; }
+  main { width:100%; max-width:440px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  p { color:var(--dim); font-size:14px; margin:0 0 14px; }
+  input { width:100%; background:#0f141b; color:var(--text); border:1px solid var(--line); border-radius:12px;
+    padding:16px; font:600 26px/1 ui-monospace, Menlo, monospace; letter-spacing:.4em; text-align:center; }
+  input:focus { outline:2px solid #2f6f66; outline-offset:1px; }
+  button { width:100%; margin-top:12px; font:600 16px/1 inherit; border:0; border-radius:12px; padding:15px;
+    background:var(--accent); color:#06221d; }
+  .foot { color:var(--dim); font-size:12px; margin-top:14px; }
+</style>
+<main>
+  <h1>Let a phone in</h1>
+  <p>Type the six digits the phone is showing. This page is served by this PC to this PC: nothing here
+     is reachable from the network, and the code is never in a link.</p>
+  <form method="post" action="/api/consent">
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" autofocus>
+    <button>Let this phone in</button>
+  </form>
+  <p class="foot">If you did not just open Drishti on a phone, close this tab.</p>
+</main>
 </html>
 """
