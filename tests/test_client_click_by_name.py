@@ -95,3 +95,20 @@ def test_a_missing_control_exits_ten_and_never_clicks(monkeypatch: Any, capsys: 
     assert "no element matched 'Accept all'" in out
     assert "nearest by name" in out, out
     assert clicked == [], "a click was sent for a name that matched nothing"
+
+
+def test_the_count_of_elements_that_carried_the_name_is_the_real_count() -> None:
+    """Three controls called Save, and the sentence must say three.
+
+    The count is what the person reads when the tool names what it hit, so an
+    undercount is a wrong number rather than a cosmetic one.
+    """
+    found = byname.find([el("Save", role="text"), el("Save", role="text"), el("Save")], "Save")
+    assert found.element is not None and found.element.name == "Save"
+    assert found.matches == 3, f"three controls carried the name and the count said {found.matches}"
+
+
+def test_a_single_match_still_counts_one() -> None:
+    """The guard: the ordinary case is unchanged."""
+    found = byname.find([el("Save as"), el("Save")], "Save")
+    assert found.matches == 1, found.matches

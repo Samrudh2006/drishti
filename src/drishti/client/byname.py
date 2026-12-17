@@ -51,6 +51,11 @@ def find(elements: Sequence[Element] | Iterable[Element], name: str) -> Found:
     if not wanted:
         return found
     best = 0
+    # How many elements carried each score, so the count of elements that "carried the
+    # name" is the number that really did. It used to be a running tally reset whenever
+    # a later element won a tie, so three elements with the same title were reported as
+    # one - a wrong number in the sentence a person reads.
+    carried = {1: 0, 2: 0, 3: 0}
     for position, element in enumerate(items, start=1):
         label = _norm(element.label())
         if not label or element.rect is None:
@@ -63,10 +68,13 @@ def find(elements: Sequence[Element] | Iterable[Element], name: str) -> Found:
             score = 1
         else:
             continue
-        if score > best or (score == best and found.element is not None and _actionable(element) and not _actionable(found.element)):
-            best, found.index, found.element, found.matches = score, position, element, 1
-        elif score == best:
-            found.matches += 1
+        carried[score] += 1
+        if score > best or (
+            score == best and found.element is not None and _actionable(element) and not _actionable(found.element)
+        ):
+            best, found.index, found.element = score, position, element
+    if found.element is not None:
+        found.matches = carried[best]
     if found.element is None:
         words = [word for word in wanted.split() if len(word) > 2]
         for position, element in enumerate(items, start=1):
