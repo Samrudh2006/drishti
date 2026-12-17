@@ -33,6 +33,11 @@ EXIT_BRAIN_DIED = 6
 EXIT_NO_TRANSCRIPT = 7
 EXIT_NO_ELEMENTS = 8
 EXIT_CLICK_MISSED = 9
+# The instruction named an action and the run never carried one out. This is the
+# failure a transcript alone cannot see: a brain that keeps saying "Notepad is open"
+# and never types anything returns a transcript, a count and no click, which reads as
+# a pass on every other line of the check.
+EXIT_NO_ACTION = 10
 # A click asked for by name that the reader could not find: the trace names the
 # name, the count searched and the nearest titles, so a miss is never silent.
 EXIT_NO_MATCH = 10

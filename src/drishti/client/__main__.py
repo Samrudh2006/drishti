@@ -64,6 +64,14 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "control carries that name",
     )
     parser.add_argument(
+        "--require",
+        action="append",
+        default=[],
+        metavar="VERB",
+        help="a line the instruction asked for and the run must carry out (repeatable, e.g. type); "
+        "the check exits 10 when no such line was carried",
+    )
+    parser.add_argument(
         "--no-spawn",
         action="store_true",
         help="never start a brain, even when one ships beside this program",
@@ -265,6 +273,19 @@ def check_instruction(args: argparse.Namespace) -> int:
             # pointer that never moved is the failure this catches.
             print(f"check: fail, the click aimed at {aimed} and the pointer was at {landed}", flush=True)
             return trouble.EXIT_CLICK_MISSED
+    # A transcript and a count are not the same as doing the work. An instruction with
+    # two halves - open this, then type that - can come back with a clean transcript, a
+    # real element count and no click, while the model only ever reports the first half.
+    # `--require type` makes that a red check instead of a green one.
+    for verb in args.require:
+        carried = [c for c in report.commands if str(c.get("line", "")).split()[:1] == [verb] and c.get("ok")]
+        if not carried:
+            print(
+                f"check: fail, the instruction asked for a {verb!r} line and none was carried out "
+                f"({len(report.commands)} lines were carried in all)",
+                flush=True,
+            )
+            return trouble.EXIT_NO_ACTION
     print("check: pass", flush=True)
     return trouble.EXIT_OK
 

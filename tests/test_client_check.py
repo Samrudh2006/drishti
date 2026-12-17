@@ -135,3 +135,34 @@ def test_a_click_that_never_landed_is_its_own_status(
     # fails rather than claiming a click it cannot see.
     assert code == trouble.EXIT_CLICK_MISSED == 9, out
     assert "aimed=(640, 360)" in out
+
+
+def test_an_instruction_that_asks_for_typing_must_carry_a_type_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The failure a transcript alone cannot see.
+
+    A brain that opens the app and then only ever says "Notepad is open" returns a
+    transcript and a real element count and no click. Without --require that reads as a
+    pass, which is exactly what happened on the runner at 19:00.
+    """
+    said = '{"type": "say", "data": {"text": "Notepad is open"}}'
+    code, out = run_check(
+        monkeypatch, capsys, [CREATED, said, updated("done", elements=26)], "--require", "type"
+    )
+    assert code == trouble.EXIT_NO_ACTION == 10, out
+    assert "asked for a 'type' line and none was carried" in out
+
+
+def test_a_carried_type_line_satisfies_the_requirement(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    said = '{"type": "say", "data": {"text": "typed it"}}'
+    cmds = (
+        '{"type": "computer.commands", "data": {"cmds": [{"cmd_id": "1", "line": "type \\"drishti check\\""}]}}'
+    )
+    code, out = run_check(
+        monkeypatch, capsys, [CREATED, cmds, said, updated("done", elements=26)], "--require", "type"
+    )
+    assert code == trouble.EXIT_OK, out
+    assert "check: pass" in out
