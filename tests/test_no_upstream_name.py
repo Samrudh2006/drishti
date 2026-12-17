@@ -35,9 +35,6 @@ EXEMPT_PATHS = (
 ALLOWED = (
     "freefall-windows",  # the installed client's executable name
     '"freefall"',  # a saved engine choice meaning the vendored engine
-    "Freefall-windows-x64.msi",  # the upstream release asset the installer fetches
-    "releases/download/v0.2.0",  # that asset's URL, which the installer must use
-    "walidboulanouar/freefall",  # the upstream repository the asset comes from
     "cargo test -p freefall-client-core",  # an upstream crate name, not ours
     '"Freefall" not in',  # a test asserting the prompt does not say it
     'Copyright (c) 2026 Freefall contributors',  # the notice the licence must carry

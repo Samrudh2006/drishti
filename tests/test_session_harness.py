@@ -690,7 +690,7 @@ def test_the_hidden_serve_takes_a_free_port_and_says_how_to_start_the_client(
     assert cli._cmd_serve(serve_args(port=0)) == 0
     out = capsys.readouterr().out
     assert "brain listening on ws://127.0.0.1:4321/v1/session" in out
-    assert "start Drishti with: freefall-windows --brain ws://127.0.0.1:4321/v1/session" in out
+    assert "start Drishti with: drishti-client --url ws://127.0.0.1:4321/v1/session" in out
 
 
 # --------------------------------------------------------- cmd_speech_model

@@ -32,33 +32,39 @@ echo Installing the multilingual speech model support ...
 python -m pip install faster-whisper --quiet
 
 echo.
-echo Windows client: the upstream one, pinned and hash-checked
-set "MSI=%TEMP%\Freefall-windows-x64.msi"
-set "WANT=2ffaef857ce97a0719af6f79349a1a11cac9f1d2ec482842788fdda46cc37ab4"
-where freefall-windows >nul 2>nul
-if not errorlevel 1 (
-  echo Already installed: the Windows client is on PATH.
+echo Windows client: ours, from this project's release, hash-checked
+set "CLIENT=%~dp0drishti-client.exe"
+if exist "%CLIENT%" (
+  echo Already here: %CLIENT%
   goto engine_done
 )
-echo Downloading the official Windows client ...
+if not exist "%~dp0packaging\client.sha256" (
+  echo The published SHA256 is missing ^(packaging\client.sha256^), so nothing is downloaded.
+  echo Get the client by hand from:
+  echo   https://github.com/Samrudh2006/drishti/releases
+  goto engine_done
+)
+set "WANT="
+for /f "usebackq tokens=1" %%H in ("%~dp0packaging\client.sha256") do if not defined WANT set "WANT=%%H"
+echo Downloading drishti-client.exe ...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$u='https://github.com/walidboulanouar/freefall/releases/download/v0.2.0/Freefall-windows-x64.msi';" ^
-  "Invoke-WebRequest -Uri $u -OutFile '%MSI%' -UseBasicParsing"
-if not exist "%MSI%" (
-  echo Could not download the client. Install it by hand from:
-  echo   https://github.com/walidboulanouar/freefall/releases/tag/v0.2.0
+  "$u='https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe';" ^
+  "Invoke-WebRequest -Uri $u -OutFile '%CLIENT%' -UseBasicParsing"
+if not exist "%CLIENT%" (
+  echo Could not download the client. Get it by hand from:
+  echo   https://github.com/Samrudh2006/drishti/releases
   goto engine_done
 )
-for /f "skip=1 tokens=*" %%H in ('powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 '%MSI%').Hash"') do set "GOT=%%H"
-if /I not "!GOT!"=="%WANT%" (
-  echo The download does not match the published SHA256. Not installing it.
-  echo   expected %WANT%
+set "GOT="
+for /f "skip=1 tokens=*" %%H in ('powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 '%CLIENT%').Hash"') do if not defined GOT set "GOT=%%H"
+if /I not "!GOT!"=="!WANT!" (
+  echo The download does not match the published SHA256. Not keeping it.
+  echo   expected !WANT!
   echo   got      !GOT!
-  del "%MSI%" >nul 2>nul
+  del "%CLIENT%" >nul 2>nul
   goto engine_done
 )
-echo Checksum matches. Installing ...
-msiexec /i "%MSI%" /qn /norestart
+echo Checksum matches: %CLIENT%
 :engine_done
 
 echo.

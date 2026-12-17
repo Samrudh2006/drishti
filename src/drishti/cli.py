@@ -1581,8 +1581,8 @@ def _machine_checks() -> list[tuple[str, bool, str]]:
         engine = False
         detail = str(exc)
     checks.append(("engine", engine, detail))
-    client = shutil.which("freefall-windows") or shutil.which("freefall-windows.exe")
-    checks.append(("windows client", bool(client), client or "not on PATH; install the MSI"))
+    client = shutil.which("drishti-client") or shutil.which("drishti-client.exe")
+    checks.append(("windows client", bool(client), client or "not on PATH; run install.bat"))
     checks.append(("ffmpeg (mp4)", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "optional"))
     try:
         import faster_whisper  # noqa: F401
@@ -1645,7 +1645,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         f"brain listening on ws://{args.host}:{port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
         flush=True,
     )
-    print(f"start Drishti with: freefall-windows --brain ws://{args.host}:{port}/v1/session", flush=True)
+    print(f"start Drishti with: drishti-client --url ws://{args.host}:{port}/v1/session", flush=True)
     try:
         asyncio.run(serve(args.host, port, cfg))
     except OSError as exc:

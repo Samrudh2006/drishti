@@ -476,3 +476,74 @@ def test_reading_the_element_table_with_no_frame_keeps_the_old_one() -> None:
     s.platform = "windows"
     s.refresh_elements()  # no frame yet: nothing is invented
     assert len(getattr(s.elements, "table", []) or []) == 0
+
+
+# ----------------------------------------------------------------- the indicator
+
+
+class Indicator:
+    def __init__(self) -> None:
+        self.fed: list[tuple[str, dict[str, Any]]] = []
+
+    def feed(self, kind: str, **state: Any) -> None:
+        self.fed.append((kind, state))
+
+
+def test_an_indicator_that_cannot_be_built_does_not_take_the_session_with_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import drishti.indicator as indicator_pkg
+
+    def explode(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("no display here")
+
+    monkeypatch.setattr(indicator_pkg, "build", explode)
+    s = session()
+    s.enable_indicator()
+    assert s.indicator is None
+    s._feed_indicator("Working")  # nothing to feed, and nothing raised
+
+
+def test_the_indicator_is_fed_the_state_word_it_understands() -> None:
+    s = session()
+    s.indicator = Indicator()
+    s._feed_indicator("Working")
+    s._feed_indicator("Listening")
+    s._feed_indicator("something else")
+    assert [state for _, state in s.indicator.fed] == [
+        {"state": "acting"},
+        {"state": "listening"},
+        {"state": "idle"},
+    ]
+
+
+# --------------------------------------------------------- failing and closing
+
+
+class Task:
+    id = 7
+    title = "open it"
+
+
+def test_a_task_that_crashed_is_named_not_just_failed() -> None:
+    """An unexpected exception becomes a sentence with the reason in it, because
+    "Task failed" tells the person nothing they can act on."""
+    s = session()
+    asyncio.run(s.task_crashed(Task(), RuntimeError("the window went away")))
+    errors = s.ws.of_kind("error")
+    assert errors and errors[-1]["data"]["code"] == "task"
+    assert "the window went away" in errors[-1]["data"]["message"]
+    assert 7 in s.stopped
+
+
+def test_stopping_a_live_take_that_never_started_says_nothing() -> None:
+    s = session()
+    asyncio.run(s.live_stop())
+    assert s.live is None
+    assert not s.ws.of_kind("live.state")
+
+
+def test_closing_a_session_that_started_nothing_is_quiet() -> None:
+    s = session()
+    asyncio.run(s.close())
+    assert s.ws.of_kind("error") == []
