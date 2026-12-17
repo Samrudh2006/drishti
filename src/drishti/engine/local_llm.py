@@ -31,7 +31,7 @@ from dataclasses import dataclass
 import httpx
 
 from drishti.config import DEFAULT_BASE_URLS, Config, split_spec
-from drishti.engine.provider import llamacpp, ollama
+from drishti.engine.provider import get_provider, llamacpp, ollama
 from drishti.engine.provider.base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
 
 __all__ = [
@@ -48,6 +48,7 @@ __all__ = [
     "choose",
     "device",
     "handover",
+    "pair",
     "probe",
     "report",
     "suggest",
@@ -288,8 +289,15 @@ _WHY = {
 
 
 def handover(local: str, reason: str, hosted: str) -> str:
-    """One sentence for the moment a local model hands the turn to the hosted one."""
-    return f"Local model {local} {_WHY.get(reason, 'did not answer')}; answering with {hosted} instead."
+    """One sentence for the moment a local model hands the turn to the hosted one.
+
+    With no hosted provider behind it there is nothing to hand to, and the
+    sentence says that rather than promising a fallback that does not exist.
+    """
+    what = _WHY.get(reason, "did not answer")
+    if not hosted:
+        return f"Local model {local} {what}, and there is no hosted provider behind it."
+    return f"Local model {local} {what}; answering with {hosted} instead."
 
 
 def _timing_of(provider: Provider, fallback: StreamTiming) -> StreamTiming:
@@ -360,6 +368,26 @@ class LocalFirst:
         self.timing = _timing_of(self.hosted, self.timing)
         async for text in self.hosted.stream(messages, images=images, tools=tools, max_tokens=max_tokens):
             yield text
+
+
+def pair(
+    config: Config,
+    hosted: Provider,
+    *,
+    tell: Callable[[str], Awaitable[None]] | None = None,
+    state: LocalState | None = None,
+) -> Provider:
+    """`hosted` with the configured local model in front of it, or `hosted` alone.
+
+    The one call a session makes. With `local_llm` empty - the default - the
+    provider it was given comes back untouched, so a machine with no local model
+    behaves exactly as it did before this existed.
+    """
+    choice = choose(config, state=state)
+    if not choice.local:
+        return hosted
+    budget = float(getattr(config, "local_first_token_s", 4.0) or 4.0)
+    return LocalFirst(get_provider(choice.spec, config), hosted, budget=budget, tell=tell)
 
 
 def report(

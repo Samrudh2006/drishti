@@ -1760,7 +1760,12 @@ def _cmd_serve(args: argparse.Namespace) -> int:
                 return 2
             cfg.status_tts = make_tts_backend({"backend": "command", "command": argv})
         budget = probe()
-        chains = configured_chains(groq=groq, openrouter=openrouter)
+        chains = configured_chains(
+            groq=groq,
+            openrouter=openrouter,
+            local=cfg.local_llm,
+            local_first_seconds=cfg.local_first_token_s,
+        )
         cfg.adaptive_chains = chains
         cfg.decider = "local"
         cfg.risk_fast_path = False
@@ -1769,6 +1774,17 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         cfg.provider = "roles:adaptive"
         route = " → ".join(rung.name for rung in chains.rungs["vision"]) or "no authorized free host"
         print(budget.line(f"screen model route: {route} → stop if none answer"), flush=True)
+    if cfg.local_llm.strip() and not getattr(args, "adaptive_brains", False):
+        # Said once, at the start, so the person knows which model answers and why
+        # it may not be the local one. The per-turn handover says it again in the
+        # session, only when it actually happens.
+        from drishti.engine import local_llm
+
+        choice = local_llm.choose(cfg)
+        print(
+            f"note: {choice.sentence or f'local model: using {choice.spec} ahead of {cfg.provider}.'}",
+            flush=True,
+        )
     if getattr(args, "no_confirm", False):
         # Only a check with nobody to ask runs this way, and the check says so in its
         # own output: the confirmation path is not exercised when it is off.

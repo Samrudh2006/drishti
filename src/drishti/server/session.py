@@ -1019,9 +1019,25 @@ class Session:
             async def responding() -> None:
                 await self.label("Working")  # visible only; no raw model text or action
 
+            async def handover_sentence(sentence: str) -> None:
+                await self.emit("say", text=sentence)
+
+            chains.on_handover = handover_sentence
             model = RolePlanner(chains, local_notice, responding)
+
+        async def say(sentence: str) -> None:
+            await self.emit("say", text=sentence)
+
+        # A local model named in config goes in front of the hosted provider, and
+        # the sentence above is what a person hears when it hands the turn over.
+        # No local model in config, or a provider the client asked for by name:
+        # the provider is exactly what it was before this existed.
+        from drishti.engine.local_llm import pair
+
+        hosted = get_provider(provider or cfg.provider, cfg)
+        chosen = model or (hosted if provider else pair(cfg, hosted, tell=say))
         b = brain_cls(
-            provider=model or get_provider(provider or cfg.provider, cfg),
+            provider=chosen,
             decider=decision,
             ring=self.ring,
             executor=sink,

@@ -19,6 +19,7 @@ from PIL import Image
 from drishti.engine.commands import Command, LineParser, Rejected
 
 from .brain_budget import OLLAMA, SMALL
+from .local_llm import LOCAL_VENDORS, handover
 from .provider._http import _events, client
 from .provider.base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 from .provider.openai_compatible import build_payload
@@ -255,9 +256,19 @@ def checked_plan(text: str, *, frame: Frame, table: Any, space: str, on_first_tu
 
 
 class RoleChains:
-    def __init__(self, rungs: dict[str, tuple[Rung, ...]], *, call: Transport = transport) -> None:
+    def __init__(
+        self,
+        rungs: dict[str, tuple[Rung, ...]],
+        *,
+        call: Transport = transport,
+        on_handover: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
         self.rungs = rungs
         self.call = call
+        # Called once, when a local rung hands the turn to a hosted one, with the
+        # sentence a person reads. A local model that fails silently is the thing
+        # this exists to prevent.
+        self.on_handover = on_handover
         self.cooldown: dict[tuple[str, str], float] = {}
         self.headroom: dict[tuple[str, str], Headroom] = {}
         self.local_lane = asyncio.Lock()
@@ -277,7 +288,12 @@ class RoleChains:
     ) -> T:
         role_start = time.monotonic()
         fell_back = False
+        handed: tuple[Rung, str] | None = None
         for rung in self.rungs.get(role, ()):
+            if handed is not None and rung.vendor not in LOCAL_VENDORS:
+                if self.on_handover is not None:
+                    await self.on_handover(handover(handed[0].name, handed[1], rung.name))
+                handed = None
             started = time.monotonic()
             key = (rung.vendor, rung.model)
             if self.cooldown.get(key, 0) > started:
@@ -389,7 +405,14 @@ class RoleChains:
                 elapsed_ms=round((now - started) * 1000),
                 **quota_fields,
             )
+            if rung.vendor in LOCAL_VENDORS:
+                handed = (rung, reason)
             fell_back = True
+        if handed is not None and self.on_handover is not None:
+            # The local model failed and nothing behind it answered. The sentence
+            # still has to be said: the person chose that model, and "no model
+            # answered" would hide which one was theirs.
+            await self.on_handover(handover(handed[0].name, handed[1], ""))
         raise Exhausted(f"No usable free {role} model answered")
 
     async def prewarm(self, log: Event) -> None:
@@ -467,14 +490,42 @@ class RoleChains:
         return check("".join(parts).strip()), first
 
 
-def configured_chains(*, groq: str | None = None, openrouter: str | None = None) -> RoleChains:
-    """No local model is eligible for live requests until it passes quality and latency gates."""
+def configured_chains(
+    *,
+    groq: str | None = None,
+    openrouter: str | None = None,
+    local: str = "",
+    local_first_seconds: float = 4.0,
+    on_handover: Callable[[str], Awaitable[None]] | None = None,
+) -> RoleChains:
+    """The rungs each role may answer from: the person's own local model first, then free hosts.
+
+    A local model is eligible only because the person named one in `local` (the
+    `local_llm` config key), and it is first in the chain: it is their machine,
+    their model and their privacy, and the hosted hosts stay behind it. It is not
+    eligible on its own merits - a small local model that answers badly is caught
+    by the same checks as any other rung, and hands the turn on with a sentence
+    rather than a silent stall.
+    """
     cloud: tuple[Rung, ...] = ()
     if groq:
         cloud += (Rung("groq", "qwen/qwen3.8-27b", 4, groq, first_seconds=1.4),)
     if openrouter:
         cloud += (Rung("openrouter", "google/gemma-4-26b-a4b-it:free", 5, openrouter, first_seconds=1.6),)
-    return RoleChains({role: cloud for role in ("router", "vision", "planner")})
+    rungs = cloud
+    if local.strip():
+        vendor, _, model = local.partition(":")
+        vendor, model = vendor.strip().lower(), model.strip()
+        if vendor not in LOCAL_VENDORS or not model:
+            raise ValueError(
+                f"local spec {local!r} is not a local backend with a model; "
+                f"use one of: {', '.join(sorted(LOCAL_VENDORS))}"
+            )
+        # A local model is allowed the same first-token budget the person set for
+        # it, and a whole-turn timeout well above that: the second bound is what
+        # stops a model that started fast and then crawled.
+        rungs = (Rung(vendor, model, max(20.0, local_first_seconds * 6), first_seconds=local_first_seconds),) + cloud
+    return RoleChains({role: rungs for role in ("router", "vision", "planner")}, on_handover=on_handover)
 
 
 def checked_bundle(

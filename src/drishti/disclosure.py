@@ -52,6 +52,10 @@ ROLES: dict[str, tuple[str, str]] = {
     "app_notes": ("planner", "the notes you wrote for that app, in the prompt"),
     "reasoning_effort": ("planner", ""),
     "pointer_guard_box": ("this machine", ""),
+    # A local model is a provider too: when it answers, the screen and the words go
+    # to it instead of the planner. It runs on this machine, and the hosted planner
+    # stays behind it, which is why it is not a second address line of its own.
+    "local_llm": ("this machine", "the screen and the words you said, when it answers instead of the planner"),
 }
 
 # The fields whose value is an address, so the only ones that can be a destination.
