@@ -115,6 +115,7 @@ drishti = "drishti.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"drishti.pill" = ["assets/*.png", "assets/README.md"]
 # tested_models.json: the providers catalog. update_keys.json: public keys that
 # sign the update manifest (design: src/drishti/update.py), and the providers catalog.
 # py.typed: marks the package as typed, so mypy analyzes it instead of calling it

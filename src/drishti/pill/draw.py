@@ -28,11 +28,12 @@ from __future__ import annotations
 
 import math
 from functools import lru_cache
+from pathlib import Path
 
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .mark import MarkState, eye, mark_tint, pulse_lift, pulse_progress, step_mark
+from .mark import MarkState, eye, mark_tint, pulse_lift, pulse_progress
 from .model import KEY_CAPS, MODES, PillModel, step_time
 from .theme import PillTheme
 
@@ -159,6 +160,59 @@ def _draw_mic(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
     draw.line((x0 + w * 0.3, y0 + h * 0.96, x0 + w * 0.7, y0 + h * 0.96), fill=colour, width=width)
     if muted:
         draw.line((x0 + w * 0.06, y0 + h * 0.08, x1 - w * 0.06, y1 - h * 0.08), fill=theme.icon_muted, width=width + 1)
+
+
+# His artwork, placed rather than drawn. The eye on its white tile is the app
+# icon he made; the seven state marks are the set he generated for the pill's
+# states. Nothing here redraws, recolours, reshapes or animates them: they are
+# opened once and pasted into the box the layout gives them.
+ASSETS = Path(__file__).with_name("assets")
+TILE = "drishti-tile.png"
+STATE_MARKS: dict[str, str] = {
+    "hold": "state-hold.png",
+    "listen": "state-listen.png",
+    "confirm": "state-confirm.png",
+    "say": "state-say.png",
+    "plan": "state-plan.png",
+    "stopped": "state-stopped.png",
+    "error": "state-error.png",
+}
+# Which of his drawings a step row shows. A step that has not run is his eye at
+# rest, dimmed; one that is running is the arc above the lid; one that finished
+# is the settled lid; one that failed is the red-rust rim.
+STEP_ART: dict[str, str] = {"pending": "hold", "running": "plan", "done": "confirm", "failed": "error"}
+
+
+@lru_cache(maxsize=16)
+def artwork(name: str) -> Image.Image:
+    """One of his images, opened once. The alpha is his; nothing is keyed again here."""
+    return Image.open(ASSETS / name).convert("RGBA")
+
+
+def _draw_artwork(draw: ImageDraw.ImageDraw, name: str, box: tuple[float, float, float, float], alpha: int = 255) -> None:
+    """Place his artwork in a box, keeping its proportions and its own colours.
+
+    The box is square for every mark, so the drawing is fitted to it rather than
+    stretched: his eye is wider than it is tall, and pasting it into a square
+    would either distort it or crop the lid.
+    """
+    x0, y0, x1, y1 = box
+    width = max(1, int(round(x1 - x0)))
+    height = max(1, int(round(y1 - y0)))
+    source = artwork(name)
+    factor = min(width / source.width, height / source.height)
+    size = (max(1, round(source.width * factor)), max(1, round(source.height * factor)))
+    image = source.resize(size, Image.LANCZOS) if size != source.size else source
+    if alpha < 255:
+        faded = image.copy()
+        faded.putalpha(faded.getchannel("A").point(lambda value: value * alpha // 255))
+        image = faded
+    left = int(round(x0 + (width - size[0]) / 2))
+    top = int(round(y0 + (height - size[1]) / 2))
+    canvas = getattr(draw, "_image", None) or getattr(draw, "im", None)
+    if canvas is None:  # pragma: no cover - an ImageDraw from somewhere else
+        raise RuntimeError("the artwork needs the image the draw was made on")
+    canvas.paste(image, (left, top), image)
 
 
 def _draw_mark(
@@ -341,29 +395,16 @@ def more_line(model: PillModel, rows: list[dict[str, float]]) -> str | None:
 
 
 def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
-    """A row shows the eye, in the phase that matches the row.
+    """A row shows his drawing for the row's state, and nothing moves.
 
-    done is the thinking eye, running the acting eye, failed the error eye, and a
-    pending step is the HOLD eye dimmed, because a step that has not run is waiting
-    on the user. No row gets a shape of its own: the widget has one vocabulary.
+    A row is a line of a list, not a second place for the mark to live: it is a
+    still picture, chosen by the state, and the pill's own phases never reach it.
+    A step that has not run is the same eye dimmed rather than a different glyph,
+    because "waiting" is quieter, not another drawing.
     """
     size = theme.px_row_mark()
-    phase = step_mark(state)
     box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
-    if phase is None:
-        draw.ellipse(box, outline=theme.text_dim, width=max(1, round(1.2 * scale)))
-        return
-    if state == "pending":
-        _draw_mark(draw, box, theme, MarkState(phase), colour=theme.text_dim)
-        return
-    if state == "running":
-        # The live marigold the listening mark already uses. The acting eye and the
-        # thinking eye differ only in what the pupil does over time, so at rest a
-        # finished step and a running one would look the same; the live colour is
-        # the brand's own and separates them without inventing a shape.
-        _draw_mark(draw, box, theme, MarkState(phase), tint=theme.wave_colour)
-        return
-    _draw_mark(draw, box, theme, MarkState(phase))
+    _draw_artwork(draw, STATE_MARKS[STEP_ART.get(state, "hold")], box, 150 if state == "pending" else 255)
 
 
 # --- where every row sits ----------------------------------------------------
@@ -501,13 +542,10 @@ def _draw_header(
     cy = top + height / 2
     pad = theme.padding_x * scale
 
-    mark_size = theme.px_mark() * 0.87  # 26 px at 100%: the mark has to be big enough that its sweep reads
-    _draw_mark(
-        draw,
-        (pad, cy - mark_size / 2, pad + mark_size, cy + mark_size / 2),
-        theme,
-        model.mark(now),
-    )
+    # His eye on his white tile, at the size he named, used as drawn: the header
+    # is where the product is named, so it carries his icon and nothing of ours.
+    mark_size = theme.px_mark()
+    _draw_artwork(draw, TILE, (pad, cy - mark_size / 2, pad + mark_size, cy + mark_size / 2))
     name_font = font(theme.size("name"), bold=True)
     name_x = pad + mark_size + 8 * scale
     draw.text((name_x, cy), "Drishti", font=name_font, fill=theme.text, anchor="lm")

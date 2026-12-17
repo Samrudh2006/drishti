@@ -25,7 +25,14 @@ def test_idle_does_not_animate() -> None:
     assert pulse_progress(model.mark(), PillTheme()) is None
 
 
-def test_thinking_animates_and_its_pupil_moves() -> None:
+def test_the_thinking_state_is_a_still_picture_of_his_own_mark() -> None:
+    """The panel draws his seven drawings, so a working run is a still picture.
+
+    The model still knows which phase it is in, and mark.py still describes the
+    motion that phase used to have; the panel no longer draws that motion, because
+    the mark in the panel is his artwork. Two frames a third of a second apart are
+    the same pixels, and that is the truth the clock has to follow.
+    """
     from drishti.pill.draw import render
 
     model = PillModel()
@@ -34,7 +41,7 @@ def test_thinking_animates_and_its_pupil_moves() -> None:
     first = render(model, PillTheme(), at=now)
     later = render(model, PillTheme(), at=now + 0.4)
     assert model.mark(now).animates() is True
-    assert first.tobytes() != later.tobytes(), "the thinking mark drew the same frame twice"
+    assert first.tobytes() == later.tobytes(), "his marks are still pictures"
 
 
 def test_two_actions_inside_one_frame_both_pulse() -> None:

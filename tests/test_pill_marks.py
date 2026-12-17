@@ -135,31 +135,39 @@ def test_the_pending_mark_is_dim_on_a_light_desktop_too() -> None:
         assert max(sum(p) for p in pending.getdata()) < max(sum(p) for p in done.getdata()), name
 
 
-def test_a_running_row_takes_the_live_marigold_and_a_done_row_does_not() -> None:
-    """Done and running are the same eye at rest, so running carries the live colour.
+def test_every_row_state_draws_his_own_mark_for_that_state() -> None:
+    """The rows use his seven drawings, one per state, and nothing is recoloured.
 
-    The acting eye and the thinking eye differ only in what the pupil does over
-    time, so a still frame of the two is the same drawing. Running takes the
-    marigold the listening mark already wears, which is the brand's live colour and
-    is already in the palette, and keeps its leaf pupil.
+    A finished row is the settled lid, a running row the arc above the lid, a
+    waiting row the eye at rest dimmed, and a failed row the red-rust rim. The
+    four are four different pictures, and the waiting one is quieter than the
+    finished one rather than a different shape.
     """
     from PIL import ImageDraw
 
-    from drishti.pill import palette
     from drishti.pill.theme import PillTheme
 
     theme = PillTheme().scaled(2.0)
-    marigold = palette.rgb(palette.MARIGOLD)[:3]
-    leaf = palette.rgb(palette.LEAF)[:3]
 
-    def marker(state: str) -> set[tuple[int, int, int]]:
+    def marker(state: str) -> Image.Image:
         img = Image.new("RGBA", (80, 80), (0, 0, 0, 0))
         draw._draw_row_marker(ImageDraw.Draw(img), state, 40, 40, 2.0, theme)
-        return {p[:3] for p in img.getdata() if p[3]}
+        return img
 
-    assert marigold in marker("running"), "a running step wears the live lens"
-    assert leaf in marker("running"), "and keeps its leaf pupil"
-    assert marigold not in marker("done"), "a finished step is cream"
+    shots = {state: marker(state) for state in ("pending", "running", "done", "failed")}
+    seen: dict[bytes, str] = {}
+    for state, image in shots.items():
+        assert any(pixel[3] for pixel in image.getdata()), f"the {state} row has no mark"
+        digest = image.tobytes()
+        assert digest not in seen, f"{state} draws the same mark as {seen[digest]}"
+        seen[digest] = state
+
+    def ink(image: Image.Image) -> int:
+        return sum(pixel[3] for pixel in image.getdata())
+
+    assert ink(shots["pending"]) < ink(shots["done"]), "a waiting row is dimmer than a finished one"
+    reds = [p for p in shots["failed"].getdata() if p[3] > 200 and p[0] > p[1] + 40]
+    assert len(reds) > 20, "the failed row keeps his red-rust rim"
 
 
 def test_a_stopped_row_carries_its_reason_on_its_own_line() -> None:

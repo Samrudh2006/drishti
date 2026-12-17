@@ -85,18 +85,24 @@ def test_the_header_has_the_mark_the_state_and_a_settings_affordance() -> None:
     assert len(ink) > 20, f"the settings affordance is not drawn: {len(ink)} pixels"
 
 
-def test_the_mark_in_the_header_still_animates_while_it_thinks() -> None:
-    """A still header mark would make a working run read as a logo.
+def test_the_header_mark_is_his_tile_and_it_does_not_move() -> None:
+    """The header carries his eye on his white tile, as drawn, at 36px.
 
-    The times are real monotonic ones: the model measures its own phase from the
-    moment it entered it, so a made-up timestamp before that moment is clamped to
-    zero and every frame would be the first frame.
+    It is a picture of his artwork, not a drawing of ours, so it has no phases to
+    run: the same model at two different moments gives the same header, and the
+    tile's own white ground is in the header where the tile is.
     """
     model = PillModel().heard("open Notepad")
-    now = time.monotonic()
-    first = render(model, THEME, at=now)
-    later = render(model, THEME, at=now + 0.4)
-    assert first.tobytes() != later.tobytes(), "the thinking mark drew the same frame twice"
+    first = render(model, THEME, at=0.0)
+    later = render(model, THEME, at=4.0)
+    header = (0, 0, THEME.width, THEME.padding_y + THEME.header_h)
+    assert first.crop(header).tobytes() == later.crop(header).tobytes(), "the header mark moved"
+
+    mark = first.crop((THEME.padding_x, THEME.padding_y, THEME.padding_x + THEME.px_mark(), THEME.padding_y + THEME.px_mark()))
+    whites = [pixel for pixel in mark.getdata() if pixel[3] > 200 and min(pixel[:3]) > 235]
+    assert len(whites) > 100, "his white tile is not in the header"
+    greens = [pixel for pixel in mark.getdata() if pixel[3] > 200 and pixel[1] > pixel[0] + 25]
+    assert len(greens) > 100, "his eye is not in the header"
 
 
 # --- the rows -----------------------------------------------------------------
@@ -306,7 +312,7 @@ def test_a_task_with_a_queue_has_room_for_the_sentence_that_says_so() -> None:
 def test_the_panel_is_the_same_drawing_at_125_percent() -> None:
     """A 125% display gets the same rows, scaled, with nothing cut off."""
     theme = PillTheme().scaled(1.25)
-    assert (theme.px_width, theme.px_height) == (525, 199)
+    assert (theme.px_width, theme.px_height) == (525, 219)
     model = PillModel().heard("open chrome and search the timetable").set_mode("drive")
     image = render(model, theme, at=100.0)
     assert image.size[0] == 525
@@ -333,22 +339,17 @@ def test_a_still_state_draws_the_same_frame_however_long_it_has_been_shown() -> 
         assert model.mark_animates() is False, model.phase
 
 
-def test_the_panels_own_rows_never_move_even_while_the_mark_does() -> None:
-    """Only the mark animates. No row of the panel moves on its own.
+def test_nothing_in_the_panel_moves_because_every_state_is_a_still_picture() -> None:
+    """His seven drawings are still pictures, so no part of the panel animates.
 
-    `say` is a question back to the person, and the mark keeps its thinking sweep
-    because the seven marks are not this task's to redraw. What the panel itself
-    must not do is add a second thing that moves: the words, the rows and the mode
-    stay exactly where they are from one frame to the next.
+    The header is his tile, the rows are his state marks, and neither has a phase
+    to run. A frame drawn now and a frame drawn four seconds later are the same
+    pixels, which is what lets the pill stop repainting a still state at all.
     """
-    model = PillModel().say("I need a window first.")
-    now = time.monotonic()
-    first = render(model, THEME, at=now)
-    later = render(model, THEME, at=now + 0.4)
-    assert first.tobytes() != later.tobytes(), "the mark should still be moving here"
-    below_header = THEME.padding_y + THEME.header_h
-    strip = (0, below_header, first.width, first.height)
-    assert first.crop(strip).tobytes() == later.crop(strip).tobytes(), "a row of the panel moved"
+    for model in (PillModel(), PillModel().say("I need a window first."), PillModel().heard("open Notepad")):
+        first = render(model, THEME, at=0.0)
+        later = render(model, THEME, at=4.0)
+        assert first.tobytes() == later.tobytes(), f"{model.phase} moved while it is a still picture"
 
 
 class _Recorder:

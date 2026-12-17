@@ -37,7 +37,7 @@ class PillTheme:
     # task and its steps. `height` is the resting panel - the one with no task -
     # and `height_for` grows it by the task's own rows.
     width: int = 420
-    height: int = 159
+    height: int = 175
     # Square corners, on the panel and on every grouping inside it: the spacing
     # does the separating, not a radius. He asked for a square box plainly.
     radius: int = 0
@@ -56,7 +56,7 @@ class PillTheme:
     # laid out top to bottom in `draw.panel_geometry`, which is the one place
     # that decides where anything sits, so a test can assert the panel's shape
     # without a screen and the drawing code cannot invent a second answer.
-    header_h: int = 30
+    header_h: int = 46
     voice_h: int = 38
     mode_h: int = 26
     note_h: int = 15
@@ -107,7 +107,8 @@ class PillTheme:
     # preview cannot drift apart, and every one of them is a fraction of the box
     # the mark is drawn in, so the same lens keeps its structure at 18 px and at
     # 280 px.
-    mark_size: int = 30
+    mark_size: int = 36
+    mark_size_125: int = 48
     mark_lens: tuple[int, int, int, int] = CREAM_RGBA
     mark_acting: tuple[int, int, int, int] = CREAM_RGBA
     mark_error: tuple[int, int, int, int] = KUMKUM_RGBA
@@ -153,7 +154,7 @@ class PillTheme:
 
     # A step row's icon. The row is 24 px tall, so 18 is as large as the mark can
     # be without one row's icon touching the next.
-    row_mark_size: int = 18
+    row_mark_size: int = 20
     # The camera indicator: on screen exactly while the lens is open.
     camera_size: int = 20
     camera_colour: tuple[int, int, int, int] = MARIGOLD_RGBA
@@ -249,6 +250,14 @@ class PillTheme:
         return int(round(self.padding_x * self.scale))
 
     def px_mark(self) -> int:
+        """The header mark: 36 at 100%, and the 48 he named for a 125% display.
+
+        36 x 1.25 is 45, and he asked for 48 at 125%, which is the size that keeps
+        his artwork crisp on a scaled display, so the scaled size follows his
+        number rather than the arithmetic.
+        """
+        if self.scale >= 1.25:
+            return int(round(self.mark_size_125 * (self.scale / 1.25)))
         return int(round(self.mark_size * self.scale))
 
     def px_row_mark(self) -> int:
