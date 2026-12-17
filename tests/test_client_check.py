@@ -70,8 +70,21 @@ def updated(state: str, elements: Any = None) -> str:
 
 def run_check(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], says: list[str], *extra: str) -> tuple[int, str]:
     install(monkeypatch, says)
+    # The check reports what came back over a session; it is not an acting test, and
+    # the client's default mode now acts (background), which a machine with no desktop
+    # actor refuses. Asked for by name here, so these tests stay about the statuses.
     code = entry.main(
-        ["--check-instruction", "type the check line", "--url", url(free_port()), "--seconds", "5", *extra]
+        [
+            "--check-instruction",
+            "type the check line",
+            "--mode",
+            "dry-run",
+            "--url",
+            url(free_port()),
+            "--seconds",
+            "5",
+            *extra,
+        ]
     )
     out = capsys.readouterr().out
     return code, out
