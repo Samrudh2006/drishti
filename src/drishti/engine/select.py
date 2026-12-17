@@ -1,9 +1,10 @@
 """Which engine runs a session: the vendored one, ours, or a named one.
 
 The selection point exists before the switch does, so the default is explicit and a
-mistake is a one-line diff rather than a hunt. Today the answer is always the vendored
-loop: ours does not yet implement the hooks the server's session brain needs, and
-listing them here is more useful than pretending they are done.
+mistake is a one-line diff rather than a hunt. The default is ours: our engine drove a
+packaged client on a real Windows desktop with the done check live, and the vendored
+loop is still reachable by name for a run that wants the behaviour it had. Which one ran
+is never a guess - `resolve` answers it and `report` prints it.
 
 `choice` is the string a command line or a config carries: "", "default" or "vendored"
 for the default engine; "ours" for our own loop. A config saved before the rename may
