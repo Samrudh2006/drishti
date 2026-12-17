@@ -479,6 +479,15 @@ class OurBrain:
         """Run one task, and return a result the caller can compare with the default."""
         frame = self._next_frame()
         if frame is None:
+            # The capture starts when the task starts, so the first frame is not
+            # there yet: reading the ring once and giving up is why a run reported
+            # "no frames captured" a few milliseconds after it started capturing.
+            waiter = getattr(self.ring, "wait_first", None)
+            if waiter is not None:
+                first = await waiter(timeout=5.0)
+                if first is not None:
+                    frame = self._next_frame()
+        if frame is None:
             return Result("error", error="no frames captured")
         loop = EngineLoop(
             capture=_OneFrame(frame),

@@ -245,3 +245,38 @@ def test_a_task_that_sends_nothing_and_says_nothing_is_not_done() -> None:
     result = run(brain)
     assert result.status == "error"
     assert "no line was sent" in (result.error or "")
+
+
+def test_a_task_waits_for_the_first_frame_instead_of_giving_up_at_once() -> None:
+    """The capture starts when the task starts, so the ring is empty for a moment.
+
+    Reading it once and returning "no frames captured" a few milliseconds after
+    the capture began is what a Windows run reported twice: the brain was
+    photographing the screen, and the task never looked.
+    """
+    brain, _ = make_ours([["done"]])
+
+    class LateRing:
+        """Empty until someone waits on it, then one frame - like a real capture."""
+
+        def __init__(self) -> None:
+            self.waited = 0
+            self.frame: Any = None
+
+        def newest(self) -> Any:
+            return self.frame
+
+        def latest(self, n: int) -> list[Any]:
+            return [self.frame] if self.frame else []
+
+        async def wait_first(self, timeout: float = 5.0) -> Any:
+            self.waited += 1
+            frame = Ring().newest()
+            self.frame = frame
+            return frame
+
+    late = LateRing()
+    brain.ring = late
+    result = asyncio.run(brain.run("open notepad"))
+    assert late.waited == 1, "the task has to wait for a frame rather than read once"
+    assert result.error != "no frames captured", result.error
