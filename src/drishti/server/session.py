@@ -882,7 +882,10 @@ class Session:
                 if routine and data["state"] == "done":
                     # Always sent, even when "done" already went out without it.
                     data["routine"] = candidate.payload()
-                await self.emit("task.updated", **data)
+                # The element count rides a message the brain already sends, so a
+                # check can see whether the model was offered names at all. Additive:
+                # anything in `data` wins, and a client that ignores it is unaffected.
+                await self.emit("task.updated", **{"elements": self.elements.count, **data})
                 self._published_tasks[t.id] = version
 
     @property

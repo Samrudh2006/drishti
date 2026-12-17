@@ -157,6 +157,23 @@ def press_keys(codes: list[int]) -> int:
 # ---------------------------------------------------------------------------
 
 
+def pointer() -> tuple[int, int] | None:
+    """Where the mouse is now, in screen pixels. None when this box cannot say.
+
+    Used by the check that proves a click landed: the aimed point is in the line the
+    brain wrote, and the landed point is read back here rather than assumed.
+    """
+    try:
+        from ctypes import wintypes
+
+        point = wintypes.POINT()
+        if not _windll().user32.GetCursorPos(ctypes.byref(point)):
+            return None
+        return int(point.x), int(point.y)
+    except Exception:
+        return None
+
+
 def app_name_from_path(path: str) -> str:
     """`C:\\Program Files\\Notepad\\notepad.exe` -> `notepad`.
 

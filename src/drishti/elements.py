@@ -188,6 +188,16 @@ class ElementStore:
         self._replaced = asyncio.Event()  # Live lookups wait for new contents only
         self.received = 0
 
+    @property
+    def count(self) -> int:
+        """How many elements the newest table holds. 0 when there is no table at all.
+
+        The number the client is told each turn, so a check can prove the model was
+        offered names rather than reading a log and hoping.
+        """
+        table = self.latest
+        return len(getattr(table, "elements", []) or [])
+
     def put(self, table: ElementTable) -> None:
         self.latest = table
         self.received += 1

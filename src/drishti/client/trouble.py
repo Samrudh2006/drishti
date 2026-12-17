@@ -27,6 +27,11 @@ EXIT_OTHER = 1
 EXIT_NO_BRAIN = 4
 EXIT_BRAIN_SILENT = 5
 EXIT_BRAIN_DIED = 6
+# The check's own failures, each its own number so a workflow can name the failure
+# instead of printing an integer. See `--check-instruction`.
+EXIT_NO_TRANSCRIPT = 7
+EXIT_NO_ELEMENTS = 8
+EXIT_CLICK_MISSED = 9
 
 STATUS = {
     "missing": EXIT_NO_BRAIN,

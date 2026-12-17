@@ -38,6 +38,14 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--log", default="", help="write what the client says to this file as well")
     parser.add_argument(
+        "--check-instruction",
+        default="",
+        metavar="TEXT",
+        help="submit TEXT over the session, print the transcript, the element count and any "
+        "click, and exit non-zero if any of them is missing (7 no transcript, 8 no elements, "
+        "9 a click that did not land)",
+    )
+    parser.add_argument(
         "--no-spawn",
         action="store_true",
         help="never start a brain, even when one ships beside this program",
@@ -92,6 +100,73 @@ def self_test(args: argparse.Namespace) -> int:
     return 0
 
 
+def check_instruction(args: argparse.Namespace) -> int:
+    """Submit one instruction over the session, print what came back, and judge it.
+
+    This exists because every green check we had proved a handshake and nothing more:
+    no instruction had ever gone from the packaged client into a brain and come back.
+    It submits the instruction the way a person does (`input.text.append`), waits for
+    the task to settle, and prints the three things that can be checked rather than
+    inferred: the transcript the brain returned, the element count it read, and - in a
+    mode that acts - where a click aimed and where the pointer was afterwards.
+
+    The exit code names the failure, so a workflow step can say which one it was:
+    0 everything came back, 7 no transcript, 8 no element count (or zero), 9 a click
+    that did not land where the line aimed.
+    """
+    from drishti.client import trouble
+    from drishti.client.app import Client
+
+    client = Client(
+        args.url,
+        mode=args.mode,
+        dispatcher=build_dispatcher(args.mode),
+        platform="windows",
+        seconds=args.seconds,
+        utterance=args.check_instruction,
+        exit_when_done=True,
+        target_app=args.target_app,
+    )
+    client.arm_deadline()
+    try:
+        report = asyncio.run(client.run())
+    except trouble.BrainTrouble as exc:
+        trouble.say(exc.sentence)
+        return exc.status
+    except Exception as exc:
+        trouble.say(f"the check could not run: {type(exc).__name__}: {exc}")
+        return trouble.EXIT_OTHER
+
+    transcript = " | ".join(report.said) if report.said else "(none)"
+    print(f"transcript: {transcript}", flush=True)
+    if report.elements is None:
+        print("elements: unknown (the brain reported no count on this session)", flush=True)
+    else:
+        print(f"elements: {report.elements}", flush=True)
+    if report.clicks:
+        for click in report.clicks:
+            print(f"click: aimed={click['aimed']} landed={click['landed']} ok={click['ok']}", flush=True)
+    else:
+        print("click: none", flush=True)
+
+    if not report.said:
+        print("check: fail, the brain returned no transcript", flush=True)
+        return trouble.EXIT_NO_TRANSCRIPT
+    if not report.elements:
+        print("check: fail, the brain reported no elements for the turn", flush=True)
+        return trouble.EXIT_NO_ELEMENTS
+    for click in report.clicks:
+        aimed, landed = click["aimed"], click["landed"]
+        if landed is None or abs(landed[0] - aimed[0]) > 8 or abs(landed[1] - aimed[1]) > 8:
+            # The client is handed frame coordinates and the screen may be smaller than
+            # the frame, so a landing is judged against the aim within a few pixels; a
+            # pointer that never moved is the failure this catches.
+            print(f"check: fail, the click aimed at {aimed} and the pointer was at {landed}", flush=True)
+            return trouble.EXIT_CLICK_MISSED
+    print("check: pass", flush=True)
+    return trouble.EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
     if args.log:
@@ -108,6 +183,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return notices.show()
     if args.self_test:
         return self_test(args)
+    if args.check_instruction:
+        return check_instruction(args)
     from drishti.client import brainhost, firstrun, trouble
     from drishti.client.app import Client
 

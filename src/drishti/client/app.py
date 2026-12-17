@@ -32,6 +32,17 @@ FRAME_HEADER = ">BdI"
 FRAME_KIND = 1
 DONE_STATES = ("done", "stopped", "failed", "error", "planned")
 
+
+def _click_point(line: str) -> tuple[int, int] | None:
+    """The frame point a `click x y` line aimed at, or None for any other line."""
+    parts = line.split()
+    if len(parts) != 3 or parts[0] != "click":
+        return None
+    try:
+        return int(float(parts[1])), int(float(parts[2]))
+    except ValueError:
+        return None
+
 # How a session can end without anything being wrong. Every other way out of the
 # pump loop means the run did not finish what it set out to do, and the exit code
 # follows that distinction - not whether a session was ever established. A brain
@@ -67,6 +78,12 @@ class ClientReport:
     errors: list[dict[str, Any]] = field(default_factory=list)
     frames: int = 0
     closed: str = ""
+    # What the brain said it read, when it says it. None means it did not say, which
+    # is not the same as zero and must never be reported as zero.
+    elements: int | None = None
+    # One entry per click: the point the line aimed at, and where the pointer was
+    # afterwards. Windows only for the second half.
+    clicks: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def refused(self) -> list[dict[str, Any]]:
@@ -361,12 +378,20 @@ class Client:
         timer = self.arm_deadline()
         started = time.monotonic()
         frames: asyncio.Task[None] | None = None
+        front: asyncio.Task[None] | None = None
         try:
             # Inside the try on purpose: open() can fail on all three of its paths, and
             # the deadline armed above must be cancelled on every one of them or a
             # process that hosts the client gets os._exit'd by a timer for a session
             # that never opened.
             await self.open()
+            # Tell the brain what is in front before the first line. Background mode
+            # types into one named app and asks this question before it acts, and until
+            # now nothing in the client ever called state(), so the answer was always
+            # "unknown" and every line was refused with a reason the model could not fix.
+            if sys.platform == "win32":
+                await self.state()
+                front = asyncio.create_task(self._watch_front())
             if self.frames is not None:
                 frames = asyncio.create_task(self._send_frames())
                 await asyncio.sleep(0.2)  # the first frame before the words
@@ -385,6 +410,8 @@ class Client:
         finally:
             if frames is not None:
                 frames.cancel()
+            if front is not None:
+                front.cancel()
             await self.close()
             timer.cancel()
         return self.report
@@ -415,6 +442,23 @@ class Client:
             self.report.closed = "done (the brain closed the session after the last task finished)"
             return
         raise trouble.died(self.url, time.monotonic() - started, detail)
+
+    FRONT_INTERVAL = 1.0
+
+    async def _watch_front(self) -> None:
+        """Keep telling the brain what is in front, while it changes.
+
+        A person switching windows is the event this exists for: background mode acts
+        in one named app, and the brain refuses a line whose app is not the one in
+        front. `state()` already sends nothing when the answer has not changed, so the
+        cost of asking once a second is one local call and no traffic.
+        """
+        while True:
+            try:
+                await self.state()
+            except Exception:
+                return  # a closed socket ends the watcher, not the session
+            await asyncio.sleep(self.FRONT_INTERVAL)
 
     async def _send_frames(self) -> None:
         """Send the same picture as the screen, as a client with a camera would."""
@@ -492,6 +536,11 @@ class Client:
         data = event.get("data") or {}
         if self.on_event is not None:
             self.on_event(event)
+        # Any message may carry the count of elements the brain read for this turn.
+        # Read wherever it appears so the client does not depend on which message the
+        # brain chose to put it in.
+        if isinstance(data.get("elements"), int):
+            self.report.elements = int(data["elements"])
         if kind == "computer.commands":
             for cmd in data.get("cmds", []) or []:
                 await self._carry(cmd)
@@ -547,6 +596,11 @@ class Client:
             "error": outcome.error,
         }
         self.report.commands.append(entry)
+        aimed = _click_point(str(entry["line"]))
+        if aimed is not None:
+            from .win_input import pointer
+
+            self.report.clicks.append({"aimed": aimed, "landed": pointer(), "ok": outcome.ok})
         result: dict[str, Any] = {
             "cmd_id": cmd.get("cmd_id", str(self._cmds)),
             "ok": outcome.ok,
