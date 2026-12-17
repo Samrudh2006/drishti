@@ -56,6 +56,11 @@ class Applied:
     hwnd: int
     style: int
     excluded: bool
+    # How the window is kept out of capture: "excluded" (removed from the frame),
+    # "blanked" (a black rectangle where it was), "cleared" (a caller asked for a
+    # capturable window and the affinity was cleared), or "none" (exclusion was asked
+    # for and Windows refused both mechanisms, so the window is still in the frame).
+    exclusion: str = "excluded"
 
     @property
     def click_through(self) -> bool:
@@ -84,9 +89,27 @@ def apply(hwnd: int, *, exclude: bool = True) -> Applied:  # pragma: no cover - 
     # for with False - a capturable window - silently did not happen. The clear is
     # what the evidence path uses, and it is always followed by setting the exclusion
     # again: the model must never be able to photograph our own overlay.
-    affinity = WDA_EXCLUDEFROMCAPTURE if exclude else WDA_NONE
-    excluded = bool(user32.SetWindowDisplayAffinity(hwnd, affinity)) and exclude
-    return Applied(hwnd=hwnd, style=int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE)), excluded=excluded)
+    if exclude:
+        # WDA_EXCLUDEFROMCAPTURE is the one that takes the window out of the frame, and
+        # Windows refuses it on 10 before 2004, on 8.1, and in some virtual and remote
+        # sessions. WDA_MONITOR is the older mechanism: it leaves a black rectangle
+        # where the window was instead of its pixels, which still keeps our status text
+        # out of the frame the model decides on. Falling back to it is the difference
+        # between an overlay that is out of the frame and one that is silently in it,
+        # because nothing checked this return value at either call site.
+        exclusion = "none"
+        if user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE):
+            exclusion = "excluded"
+        elif user32.SetWindowDisplayAffinity(hwnd, WDA_MONITOR):
+            exclusion = "blanked"
+    else:
+        exclusion = "cleared" if user32.SetWindowDisplayAffinity(hwnd, WDA_NONE) else "none"
+    return Applied(
+        hwnd=hwnd,
+        style=int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE)),
+        excluded=exclusion in ("excluded", "blanked"),
+        exclusion=exclusion,
+    )
 
 
 def top_level(hwnd: int) -> int:  # pragma: no cover - Windows API

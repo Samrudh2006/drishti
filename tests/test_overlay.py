@@ -145,3 +145,47 @@ def test_a_real_excluded_window_reports_itself_capturable_after_a_clear() -> Non
         assert reading.value == overlay.WDA_NONE
     finally:
         root.destroy()
+
+
+def test_a_windows_that_refuses_the_strong_exclusion_falls_back_to_blanking(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows 10 before 2004, 8.1 and some remote sessions refuse 0x11.
+
+    The overlay then stayed in the frame with nothing said about it, so the model could
+    read our own status text off the screen it was deciding on. WDA_MONITOR still keeps
+    the pixels out of the capture, and the result says which mechanism is in force.
+    """
+    user32 = _fake_windows(monkeypatch)
+    real = user32.SetWindowDisplayAffinity
+
+    def refuse_the_strong_one(hwnd: int, affinity: int) -> int:
+        if affinity == overlay.WDA_EXCLUDEFROMCAPTURE:
+            user32.calls.append(affinity)
+            return 0  # refused, as it is on those builds
+        return real(hwnd, affinity)
+
+    user32.SetWindowDisplayAffinity = refuse_the_strong_one  # type: ignore[method-assign]
+
+    applied = overlay.apply(1234, exclude=True)
+    assert applied.exclusion == "blanked", (
+        "the strong exclusion was refused and nothing fell back to the older one, so the "
+        f"overlay is still in the frame (exclusion={applied.exclusion!r})"
+    )
+    assert applied.excluded is True
+    assert applied.ok is True
+    assert user32.affinity == overlay.WDA_MONITOR
+
+
+def test_a_windows_that_refuses_both_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When nothing works the result must not read as success."""
+    user32 = _fake_windows(monkeypatch)
+
+    def refuse(hwnd: int, affinity: int) -> int:
+        user32.calls.append(affinity)
+        return 0
+
+    user32.SetWindowDisplayAffinity = refuse  # type: ignore[method-assign]
+    applied = overlay.apply(1234, exclude=True)
+    assert applied.excluded is False
+    assert applied.exclusion == "none"
+    assert applied.ok is False
+    assert user32.calls == [overlay.WDA_EXCLUDEFROMCAPTURE, overlay.WDA_MONITOR]
