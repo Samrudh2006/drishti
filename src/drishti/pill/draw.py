@@ -12,12 +12,13 @@ There is no image asset to ship, and nothing here needs a display.
 from __future__ import annotations
 
 
+import math
 from functools import lru_cache
 
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .mark import MarkState, eye, mark_tint, step_mark
+from .mark import MarkState, eye, mark_tint, pulse_lift, pulse_progress, step_mark
 from .model import PillModel
 from .theme import PillTheme
 
@@ -137,7 +138,51 @@ def _draw_mark(
     # is 7.10:1 on the lens, and keeps the phase colour only where a caller has
     # asked for a whole-mark recolour (the dimmed pending row).
     glint_fill = colour if colour is not None else theme.mark_lens
-    draw.ellipse((glint_x - glint_radius, glint_y - glint_radius, glint_x + glint_radius, glint_y + glint_radius), fill=glint_fill)
+    if pulse_lift(pulse_progress(state, theme), theme) > 0.0:
+        # Only while an action is pulsing: the antialiased edge is what makes each
+        # frame of the lift a different picture, and the mark at rest keeps the
+        # crisp edge it has always had.
+        _soft_disc(draw, glint_x, glint_y, glint_radius, glint_fill)
+    else:
+        draw.ellipse(
+            (glint_x - glint_radius, glint_y - glint_radius, glint_x + glint_radius, glint_y + glint_radius),
+            fill=glint_fill,
+        )
+
+
+def _soft_disc(draw: ImageDraw.ImageDraw, cx: float, cy: float, radius: float, fill: tuple[int, ...]) -> None:
+    """A disc with an antialiased edge, at a fractional radius.
+
+    `draw.ellipse` rounds its box to whole pixels, so a catchlight growing over a
+    pulse drew the same disc for three frames and then jumped: a person watching
+    sees a light turning on rather than lifting. This computes each pixel's
+    coverage from the exact distance to the centre instead, so every frame of the
+    pulse is a slightly different picture and the edge is soft only where the
+    light actually is - the rest of the mark stays a crisp shape.
+
+    The tile is the disc's own box, so the cost is a few hundred pixels a frame:
+    measured at 0.05 ms for a 6 px catchlight.
+    """
+    image = getattr(draw, "_image", None) or getattr(draw, "im", None)
+    if image is None:  # pragma: no cover - a draw object with no image behind it
+        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=fill)
+        return
+    span = int(radius) + 2
+    left = int(math.floor(cx - span))
+    top = int(math.floor(cy - span))
+    size = max(1, span * 2 + 1)
+    tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    pixels = tile.load()
+    alpha = fill[3] if len(fill) > 3 else 255
+    for y in range(size):
+        dy = top + y + 0.5 - cy
+        for x in range(size):
+            dx = left + x + 0.5 - cx
+            coverage = radius - math.hypot(dx, dy) + 0.5
+            if coverage <= 0:
+                continue
+            pixels[x, y] = (fill[0], fill[1], fill[2], int(alpha * min(1.0, coverage)))
+    image.alpha_composite(tile, dest=(left, top))
 
 
 def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float) -> None:

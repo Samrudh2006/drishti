@@ -167,3 +167,38 @@ def test_the_premultiplied_buffer_is_premultiplied_and_matches_the_loop() -> Non
     for i in range(0, len(got), 4):
         b, g, r, a = got[i], got[i + 1], got[i + 2], got[i + 3]
         assert max(b, g, r) <= a, (b, g, r, a)
+
+
+def test_every_frame_of_a_pulse_is_a_different_picture() -> None:
+    """A hard-edged disc rounded to whole pixels, so three of five frames matched.
+
+    A person watching that sees a light turning on rather than lifting. The
+    catchlight is drawn with per-pixel coverage now, so every frame of the pulse is
+    a different picture even where the radius rounds to the same whole number.
+    """
+    from drishti.pill.draw import render_mark
+
+    theme = PillTheme()
+    model = PillModel()
+    model.plan(["click 640 360"])
+    now = time.monotonic()
+    model.pulse(at=now)
+    frames = [render_mark(model.mark(now + index * 0.03), theme, size=160) for index in range(7)]
+    distinct = {frame.tobytes() for frame in frames}
+    assert len(distinct) == len(frames), f"{len(distinct)} distinct frames of {len(frames)}"
+
+
+def test_the_resting_mark_is_a_crisp_shape() -> None:
+    """Only the catchlight is soft; the lens and its rim stay hard-edged."""
+    from drishti.pill.draw import render_mark
+
+    theme = PillTheme()
+    image = render_mark(MarkState(phase="idle"), theme, size=160)
+    pixels = image.load()
+    edge = 0
+    for y in range(image.size[1]):
+        for x in range(image.size[0]):
+            alpha = pixels[x, y][3]
+            if 8 < alpha < 247:
+                edge += 1
+    assert edge < image.size[0] * image.size[1] * 0.03, edge
