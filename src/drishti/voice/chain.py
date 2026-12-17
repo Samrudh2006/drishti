@@ -1,0 +1,175 @@
+"""A speech-to-text chain: tiers in order, each one validated before its text
+is believed, and the next tier taking over when one fails, hangs or returns
+something that is not a transcript.
+
+Why: one recogniser is a single point of failure, and the measured failure is
+not "slightly worse words" - whisper-small on Telugu returns invented text at
+3.8x realtime. A tier that is slow, silent, or obviously wrong must not be the
+answer the user sees.
+
+Each tier is (name, callable). The callable takes (pcm, rate, language) and
+returns text. A tier is rejected when it raises, runs past its deadline, comes
+back empty on audio that had speech, or returns text that fails `looks_wrong`
+(repetition loops, far more words than were spoken, or the wrong script).
+"""
+from __future__ import annotations
+
+import re
+import threading
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Callable
+
+SCRIPT_RANGES = {"te": (0x0C00, 0x0C7F), "hi": (0x0900, 0x097F)}
+
+
+def _letters(text: str) -> list[str]:
+    return [c for c in text if unicodedata.category(c).startswith("L")]
+
+
+def own_script_share(language: str, text: str) -> float | None:
+    """Share of the output's letters in the language's own script.
+    None when the language has no range we check (English, code-mixed)."""
+    rng = SCRIPT_RANGES.get(language)
+    letters = _letters(text)
+    if rng is None or not letters:
+        return None
+    lo, hi = rng
+    return sum(1 for c in letters if lo <= ord(c) <= hi) / len(letters)
+
+
+def looks_wrong(language: str, text: str, seconds: float) -> str:
+    """Why this text cannot be what was said, or "" when it can."""
+    words = text.split()
+    if not words:
+        return "empty"
+    # A person says at most ~5 words a second; 8x that is a decoding loop.
+    if seconds > 0.5 and len(words) > max(12, 8 * seconds):
+        return f"too many words ({len(words)} in {seconds:.1f}s)"
+    # The same 3-gram three or more times is a whisper loop, not a sentence.
+    grams = [" ".join(words[i:i + 3]) for i in range(len(words) - 2)]
+    if grams and max(grams.count(g) for g in set(grams)) >= 3:
+        return "repetition loop"
+    share = own_script_share(language, text)
+    if share is not None and share < 0.5:
+        return f"wrong script ({share:.0%} {language})"
+    return ""
+
+
+@dataclass
+class TierResult:
+    name: str
+    text: str
+    ok: bool
+    reason: str = ""
+    ms: float = 0.0
+
+
+@dataclass
+class Chain:
+    tiers: list[tuple[str, Callable[..., str]]]
+    timeouts_s: dict[str, float] = field(default_factory=dict)
+    default_timeout_s: float = 20.0
+    attempts: list[TierResult] = field(default_factory=list)
+
+    def _call(self, fn: Callable[..., str], pcm: bytes, rate: int, language: str, timeout: float) -> str:
+        box: dict[str, object] = {}
+
+        def run() -> None:
+            try:
+                box["text"] = fn(pcm, rate, language)
+            except BaseException as exc:  # noqa: BLE001 - a tier must never end the chain
+                box["error"] = exc
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        t.join(timeout)
+        if t.is_alive():
+            raise TimeoutError(f"no answer in {timeout:.0f}s")
+        if "error" in box:
+            raise box["error"]  # type: ignore[misc]
+        return str(box.get("text") or "")
+
+    def transcribe(self, pcm: bytes, rate: int = 16000, language: str = "") -> tuple[str, str]:
+        """(text, tier name). Text is "" only when every tier failed."""
+        self.attempts = []
+        seconds = len(pcm) / 2 / rate
+        for name, fn in self.tiers:
+            timeout = self.timeouts_s.get(name, self.default_timeout_s)
+            import time
+            t0 = time.perf_counter()
+            try:
+                text = self._call(fn, pcm, rate, language, timeout)
+            except BaseException as exc:  # noqa: BLE001
+                self.attempts.append(TierResult(name, "", False, f"{type(exc).__name__}: {exc}",
+                                                (time.perf_counter() - t0) * 1000))
+                continue
+            ms = (time.perf_counter() - t0) * 1000
+            why = looks_wrong(language, text, seconds)
+            self.attempts.append(TierResult(name, text, not why, why, ms))
+            if not why:
+                return text, name
+        return "", ""
+
+
+# ---------------------------------------------------------------- language routing
+#
+# Measured on 17 Dec 2026 (see Drishti-speech-measured.md): the same 6 Telugu
+# clips gave WER 1.02 at RTF 4.5 on whisper-small and 0.236 at RTF 0.03 on
+# Swanada; English is the other way round (0.306 vs ~0.05). So the tier that
+# runs has to follow the language that is being spoken, not a default.
+#
+# Nothing set the language before this: `drishti talk` called run_real() with
+# no language and config.stt_language defaults to "", so every call detected.
+
+TIER_ORDER = {
+    "te": ("swanada", "whisper"),
+    "hi": ("swanada", "whisper"),
+    "en": ("whisper", "swanada"),
+}
+DEFAULT_ORDER = ("swanada", "whisper")
+
+
+@dataclass
+class Routed:
+    text: str
+    tier: str
+    language: str
+    detected: str
+    confidence: float
+    attempts: list[TierResult] = field(default_factory=list)
+
+
+class Router:
+    """Detect the language, then run the chain ordered for that language.
+
+    `detector` takes (pcm, rate) and returns (language code, confidence).
+    faster-whisper's detect_language is the one measured here: on Telugu it
+    named `te` at p 0.73-0.90 even when the transcription itself was useless,
+    so it is a usable router signal. When detection is uncertain the chain
+    still tries the Indic tier first, then English.
+    """
+
+    def __init__(
+        self,
+        tiers: dict[str, Callable[..., str]],
+        detector: Callable[[bytes, int], tuple[str, float]],
+        timeouts_s: dict[str, float] | None = None,
+    ) -> None:
+        self.tiers = tiers
+        self.detector = detector
+        self.timeouts_s = timeouts_s or {}
+
+    def order(self, language: str) -> tuple[str, ...]:
+        return TIER_ORDER.get(language, DEFAULT_ORDER)
+
+    def transcribe(self, pcm: bytes, rate: int = 16000) -> Routed:
+        try:
+            detected, confidence = self.detector(pcm, rate)
+        except Exception:  # noqa: BLE001 - a detector that fails must not end the turn
+            detected, confidence = "", 0.0
+        order = self.order(detected)
+        chain = Chain([(name, self.tiers[name]) for name in order if name in self.tiers],
+                      timeouts_s=self.timeouts_s)
+        text, tier = chain.transcribe(pcm, rate, detected)
+        return Routed(text, tier, detected, detected, confidence, chain.attempts)
