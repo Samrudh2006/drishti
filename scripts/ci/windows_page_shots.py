@@ -702,7 +702,10 @@ def place_notepad(hwnd: int, screen: tuple[int, int], explorer: tuple[int, int, 
     placed_w, placed_h = min(natural_w, max_w), min(natural_h, max_h)
     note = f"natural size {natural_w}x{natural_h}"
     if (placed_w, placed_h) != (natural_w, natural_h):
-        note += f", reduced to {placed_w}x{placed_h} to keep clear of the Explorer window"
+        note += (
+            f", narrowed to {placed_w}x{placed_h} on purpose so the Explorer window can have its corner: "
+            "a slightly smaller Notepad reads better than one a window is cutting into"
+        )
     return f"{place_window(hwnd, (x, y, x + placed_w, y + placed_h))} ({note})"
 
 
@@ -924,16 +927,24 @@ def watermark_check(
     baseline: bytes,
     box: tuple[int, int, int, int] | None,
     path: Path,
-    desktop_rgb: tuple[int, int, int] | None,
-    window: str = "",
+    window: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Whether the runner's watermark is really gone from the saved frame.
 
-    Two questions, and the second is the one the old check could not ask. Is the
-    block covered by something that is not the desktop, and is any of the
-    watermark's own text still legible in it. Both are read from the file that was
-    saved, and both are measured against the frame's own background rather than
-    the baseline's, so a desktop that changed colour cannot read as covered.
+    Two questions, and each is answered by the thing that can answer it.
+
+    Is a real window in front of the block? That is window_covers(), read from
+    Windows at shutter time. It is not inferred from pixels. The colour test that
+    used to stand here called run 126's frame 80% covered and failed it, because a
+    dark-themed Explorer window and a dark desktop are the same colour: a proxy
+    signal standing in for the fact, which is the same defect as the baseline
+    comparison one layer in.
+
+    Is any of the watermark's own text still legible? That is the block re-read
+    from the saved frame, with the watermark's own letters - the pixels that are
+    clearly brighter than the baseline block's background - compared against the
+    frame's own background. Colour is the right signal for that question, and only
+    that question.
     """
     from PIL import Image
 
@@ -944,16 +955,11 @@ def watermark_check(
     letters, _ = watermark_text_pixels(baseline, box)
     if not letters:
         return {"clean": True, "verdict": "the block held no text brighter than its own background"}
-    block = Image.open(path).convert("RGB").crop(box)
-    grey = list(block.convert("L").getdata())
+    grey = list(Image.open(path).convert("L").crop(box).getdata())
     ordered = sorted(grey)
     background = ordered[len(ordered) // 2]
     still = sum(1 for index in letters if grey[index] >= background + 30)
     share = 100.0 * still / len(letters)
-    pixels = list(block.getdata())
-    base = desktop_rgb or (0, 0, 0)
-    off_desktop = sum(1 for p in pixels if sum(abs(p[i] - base[i]) for i in range(3)) > 24)
-    covered = 100.0 * off_desktop / len(pixels)
     if share >= 5.0:
         return {
             "clean": False,
@@ -962,19 +968,18 @@ def watermark_check(
                 f"still read as text ({share:.1f}%)"
             ),
         }
-    if covered < 90.0:
+    if window is None:
+        return {"clean": False, "verdict": "no window was placed over the block, so nothing is known to cover it"}
+    if not window.get("ok"):
         return {
             "clean": False,
-            "verdict": (
-                f"no window is in front of the block: only {covered:.0f}% of it differs from the "
-                f"desktop colour, and {share:.1f}% of the watermark's own pixels read as text"
-            ),
+            "verdict": f"no window is in front of the block: {window.get('note', 'no answer from Windows')}",
         }
     return {
         "clean": True,
         "verdict": (
-            f"clean: {covered:.0f}% of the block is a window rather than desktop, and {share:.1f}% "
-            f"of the watermark's own pixels read as text" + (f"; in front of it: {window!r}" if window else "")
+            f"clean: {window.get('note', 'a window covers the block')}, and {share:.1f}% of the "
+            "watermark's own pixels still read as text"
         ),
     }
 
@@ -1168,6 +1173,10 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
             "shot-05-hero.png",
             keep=(getattr(actor, "title", ""), "Drishti", explorer_title),
         )
+        # Read at the shutter: the window the block was given to has to still be on
+        # screen and still over it. This, not a colour measurement, is the fact that
+        # a window is in front of the watermark.
+        over = window_covers(explorer_hwnd, box) if box is not None else {"ok": True, "note": "no block to cover"}
         result = harness.result
         return {
             **shot,
@@ -1186,10 +1195,10 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
             },
             "desktop": {**desktop, "read_back": plain, "colour": desktop_rgb, "icons": icons_note},
             "icons": icons_state,
-            "explorer_window": window_covers(explorer_hwnd, box) if box is not None else {"ok": True, "note": "no block to cover"},
+            "explorer_window": over,
             "watermark": {
                 "box": box,
-                **watermark_check(baseline, box, out / "shot-05-hero.png", desktop_rgb, explorer_title),
+                **watermark_check(baseline, box, out / "shot-05-hero.png", over),
             },
             "stale": stale,
             "notes": list(getattr(actor, "notes", []) or []),

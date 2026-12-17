@@ -219,41 +219,54 @@ def _desktop_with_watermark(path: Path, desktop: tuple[int, int, int], text: boo
 def test_the_watermark_check_reads_the_letters_not_the_desktop_colour(tmp_path: Path) -> None:
     """A desktop that changed colour is not a covered watermark.
 
-    The frame this check was written for had the words "Test Mode / Windows Server
-    2022" legible in the corner, and the old check passed anyway because every
-    pixel in the block had changed when the desktop colour moved from (38,40,44) to
+    The frame this check was written for had "Test Mode / Windows Server 2022"
+    legible in the corner, and the old check passed anyway because every pixel in
+    the block had changed when the desktop colour moved from (38,40,44) to
     (50,52,56). The letters are what has to be gone, so the letters are compared.
     """
-
-    from PIL import Image, ImageDraw
-
     shots = load()
     box = (960, 650, 1330, 710)
     baseline = _desktop_with_watermark(tmp_path / "baseline.png", (38, 40, 44), text=True)
+    covered = {"ok": True, "note": "on screen at (900, 600)-(1366, 768), over the block"}
 
     shifted = tmp_path / "shifted.png"
     shifted.write_bytes(_desktop_with_watermark(tmp_path / "s.png", (50, 52, 56), text=True))
-    verdict = shots.watermark_check(baseline, box, shifted, (50, 52, 56))
+    verdict = shots.watermark_check(baseline, box, shifted, covered)
     assert verdict["clean"] is False
     assert "still legible" in verdict["verdict"]
 
-    covered = tmp_path / "covered.png"
-    covered.write_bytes(_desktop_with_watermark(tmp_path / "c.png", (38, 40, 44), text=False))
-    image = Image.open(covered).convert("RGB")
-    ImageDraw.Draw(image).rectangle((900, 600, 1366, 768), fill=(244, 244, 244))
-    image.save(covered)
-    verdict = shots.watermark_check(baseline, box, covered, (38, 40, 44), "runneradmin")
+    clean = tmp_path / "clean.png"
+    clean.write_bytes(_desktop_with_watermark(tmp_path / "c.png", (38, 40, 44), text=False))
+    verdict = shots.watermark_check(baseline, box, clean, covered)
     assert verdict["clean"] is True, verdict["verdict"]
 
 
-def test_a_block_that_is_still_desktop_is_not_clean(tmp_path: Path) -> None:
-    """No window in front of it, and no text either: still not a covered block."""
+def test_a_dark_window_on_a_dark_desktop_is_still_a_window(tmp_path: Path) -> None:
+    """Run 126's frame: a dark Explorer window over a dark desktop is covered.
+
+    The colour test called that frame 80% covered and failed it. Whether a window
+    is in front of the block is a fact Windows can be asked for, and this is the
+    frame that proves a proxy for it cannot answer.
+    """
+    shots = load()
+    box = (960, 650, 1330, 710)
+    baseline = _desktop_with_watermark(tmp_path / "baseline.png", (38, 40, 44), text=True)
+    dark_window = tmp_path / "dark.png"
+    dark_window.write_bytes(_desktop_with_watermark(tmp_path / "d.png", (40, 41, 46), text=False))
+    verdict = shots.watermark_check(
+        baseline, box, dark_window, {"ok": True, "note": "on screen at (992, 522)-(1600, 900), over the block"}
+    )
+    assert verdict["clean"] is True, verdict["verdict"]
+
+
+def test_no_window_in_front_of_the_block_is_not_clean(tmp_path: Path) -> None:
+    """The letters are gone and there is no window: that is still not covered."""
     shots = load()
     box = (960, 650, 1330, 710)
     baseline = _desktop_with_watermark(tmp_path / "baseline.png", (38, 40, 44), text=True)
     plain = tmp_path / "plain.png"
     plain.write_bytes(_desktop_with_watermark(tmp_path / "p.png", (38, 40, 44), text=False))
-    verdict = shots.watermark_check(baseline, box, plain, (38, 40, 44))
+    verdict = shots.watermark_check(baseline, box, plain, {"ok": False, "note": "the window no longer exists"})
     assert verdict["clean"] is False
     assert "no window is in front of the block" in verdict["verdict"]
 
