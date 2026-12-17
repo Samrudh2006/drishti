@@ -107,7 +107,7 @@ jobs:
           $err = "client.err"
           Remove-Item $out, $err -ErrorAction SilentlyContinue
           $c = Start-Process -FilePath python `
-                 -ArgumentList "-m", "drishti.client", "--self-test", "--url", "ws://127.0.0.1:$port/v1/session" `
+                 -ArgumentList "-m", "drishti.client", "--self-test", "--mode", "dry-run", "--url", "ws://127.0.0.1:$port/v1/session" `
                  -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
           $finished = $c.WaitForExit(90000)
           if (-not $finished) {
