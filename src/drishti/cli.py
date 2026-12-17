@@ -774,12 +774,26 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     mode = "LIVE" if live else "dry-run (nothing is injected)"
     out(f"drishti {__version__} | mode={mode} | session {tele.session_id}")
 
-    provider = get_provider(cfg.provider, cfg)
+    # A provider or decider spec that names nothing used to reach the user as a
+    # Python traceback: `drishti run --provider bogus:x` printed ValueError and
+    # twenty frames of the interpreter. It is a mistyped argument, so it gets the
+    # same treatment as any other: one sentence naming what is wrong and exit 2.
+    try:
+        provider = get_provider(cfg.provider, cfg)
+    except ValueError as exc:
+        out(f"provider: {exc}")
+        tele.close()
+        return 2
     decider_spec = cfg.decider
     if not _vendor_has_key(cfg, decider_spec):
         out(f"decider {decider_spec}: key missing, using offline 'local' decider")
         decider_spec = "local"
-    decider = get_decider(decider_spec, cfg)
+    try:
+        decider = get_decider(decider_spec, cfg)
+    except ValueError as exc:
+        out(f"decider: {exc}")
+        tele.close()
+        return 2
     out(f"provider={provider.name} decider={getattr(decider, 'name', decider_spec)}")
     tele.event(
         "session",
