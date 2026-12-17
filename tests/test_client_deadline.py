@@ -65,9 +65,10 @@ def test_a_client_that_closes_disarms_its_watchdog() -> None:
     timer = one.arm_deadline()
     assert timer.is_alive(), "the watchdog should be counting before the close"
     asyncio.run(one.close())
-    assert one._deadline_timer is None
+    assert one._deadline_timer is timer, "the client should still own the timer it was armed with"
     # A cancelled Timer finishes its thread rather than firing; give it a moment to
     # unwind so the assertion is about the timer, not about thread scheduling.
+    assert timer.finished.is_set(), "the timer was not cancelled by the close"
     timer.join(timeout=1.0)
     assert not timer.is_alive(), "the watchdog thread outlived the client that armed it"
 
