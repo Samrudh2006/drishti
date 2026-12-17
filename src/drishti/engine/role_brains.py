@@ -243,6 +243,7 @@ def checked_plan(text: str, *, frame: Frame, table: Any, space: str, on_first_tu
         matches = [i for i, item in table.elements.items() if str(item.get("name", "")).strip().casefold() == target]
         if matches and (len(matches) != 1 or cmds[0].args.get("el") != matches[0]):
             raise Unusable("wrong or ambiguous named control")
+    # Cached visual labels are evidence only and never input selectors.
     # This is a text planner. The vision model's label is advice, not a verified
     # selector. Only real accessibility IDs may ground element-targeting actions.
     for cmd in cmds:
