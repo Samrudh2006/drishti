@@ -115,14 +115,14 @@ Total page weight on a cold load at 1440: about 300 KB, images and fonts include
 ## Images
 
 Every picture on the page is a file in `assets/`, and each one carries its own
-honesty line in the figure caption. Nothing on the page is an illustration of a
-widget: each of the four widget frames is one state drawn by the product's own
-drawing code at 2x over the same real Windows capture, and the console captures
-are the modules' own output, photographed in a real terminal.
+honesty line in the figure caption. The page carries no picture of the widget
+itself. The three widget states it shows are the run's own record instead - the
+element the brain found, the box it occupied and the line it posted - because the
+harness that produces them sends a single frame, so no second picture of the same
+state exists.
 
 | File | Where it comes from | What it is |
 | --- | --- | --- |
-| `band-pill-plan.png`, `band-pill-confirm.png`, `band-pill-listen.png`, `band-pill-error.png` | one real Windows capture, with `render_scaled(model, 2.0)` in `src/drishti/pill/draw.py` drawing one state over it | a widget state drawn over a real Windows capture. Every caption, aria label and alt text says exactly that |
 | `window-hero.png` | a real Windows desktop capture | the hero frame: Notepad with text typed into it, read back out of the window |
 | `favicon.ico`, `favicon.svg`, `favicon-16/24/32/48.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | one drawing, made for 16px: marigold disc, ink pupil, no ring | the icon set |
 | `lockup-word-light.svg`, `lockup-word-dark.svg` | the wordmark, with the borrowed triangle glyph cut out | the wordmark beside the orb |
@@ -133,6 +133,12 @@ Removed because they were pictures of text we typed rather than captures of anyt
 console figures that carried them. They come back only as captures of real output.
 
 Files the page no longer requests, kept only until someone is sure nothing points at
-them: `pill-plan.png`, `pill-error.png`, `mark-eye.png`, `peak-mark-ink.svg`,
-`grain.png`, `tokens.css`, `tokens.json`.
+them: `band-pill-plan.png`, `band-pill-confirm.png`, `band-pill-listen.png`,
+`band-pill-error.png`, `pill-plan.png`, `pill-error.png`, `mark-eye.png`,
+`peak-mark-ink.svg`, `grain.png`, `tokens.css`, `tokens.json`.
+
+The four drawn widget frames the page used to show are deleted, not kept:
+`pill-plan-2x.png`, `pill-listening-2x.png`, `pill-transcript-2x.png` and
+`pill-error-2x.png`. Nothing references them, and a drawing of a state is the same
+lie as a stale screenshot of it.
 
