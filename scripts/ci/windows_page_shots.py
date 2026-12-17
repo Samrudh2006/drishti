@@ -92,6 +92,8 @@ def _user32() -> Any:
     user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.IsWindow.argtypes = [wintypes.HWND]
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     return user32
 
 
@@ -473,12 +475,11 @@ def neutral_desktop(out: Path) -> dict[str, str]:
         with key:
             was, _ = winreg.QueryValueEx(key, "HideIcons")
             winreg.SetValueEx(key, "HideIcons", 0, winreg.REG_DWORD, 1)
-        # The shell reads that value at start; the toggle is what takes effect now.
-        if int(was) != 1:
-            progman = user32.FindWindowW("Progman", None)
-            user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
-            user32.SendMessageW(progman, 0x0111, 0x7402, 0)  # WM_COMMAND, toggle desktop icons
-        notes["icons"] = f"HideIcons was {int(was)}, now 1; shell toggled"
+        # The shell reads that value at start, so it covers the next session; the
+        # toggle for this one is sent by hide_desktop_icons(), which also reads the
+        # result back out of a frame. The toggle is a flip, not a set, so there is
+        # exactly one place that sends it.
+        notes["icons"] = f"HideIcons was {int(was)}, now 1; the toggle is sent and checked separately"
     except Exception as exc:
         notes["icons"] = f"could not be set ({type(exc).__name__}: {exc})"
     return notes
@@ -644,9 +645,15 @@ def explorer_rect(box: tuple[int, int, int, int], screen: tuple[int, int], work_
     is a window with a shape rather than a strip along the bottom edge.
     """
     width, height = screen
-    left = max(box[0] - 24, int(width * 0.52))
-    top = min(box[1] - 60, int(height * 0.5))
-    return (left, top, width, max(work_bottom, height))
+    # A window that covers the block and is still a window: wide enough to hold a
+    # folder view, tall enough to have a title bar and a list in it. Anchoring its
+    # left edge to the block alone made a 210px sliver, because the watermark sits
+    # in the far corner, and a sliver is not what a file window looks like.
+    want_w = max(int(width * 0.38), (box[2] - box[0]) + 120)
+    want_h = max(int(height * 0.42), (box[3] - box[1]) + 120)
+    left = min(box[0] - 24, width - want_w)
+    top = min(box[1] - 60, height - want_h)
+    return (max(0, left), max(0, top), width, max(work_bottom, height))
 
 
 def place_notepad(hwnd: int, screen: tuple[int, int], explorer: tuple[int, int, int, int]) -> str:
@@ -692,34 +699,256 @@ def _work_bottom(screen_height: int) -> int:
     return int(screen_height)
 
 
-def watermark_gone(
-    baseline: bytes, box: tuple[int, int, int, int] | None, path: Path | None = None
-) -> str:
-    """Read the saved frame back and say whether the watermark's block is covered.
+def make_process_dpi_aware() -> str:
+    """Draw in real pixels, whatever scale the runner runs at.
 
-    The check is not "the picture looks clean". It is the block that held the
-    watermark text, re-read from the file that was saved, compared pixel for pixel
-    with the same block in the baseline frame taken before any window was opened.
-    A window in front of it replaces every one of those pixels; anything left
-    unchanged is a corner of the watermark still showing, including at the edge.
+    A DPI-unaware process is handed logical pixels and Windows stretches them to
+    the desktop's scale, which softens the pill's text and puts the frame's
+    coordinates in a different space from the window's. Setting awareness before
+    any window exists removes the whole class of problem; at 96 dpi it changes
+    nothing at all.
+    """
+    import ctypes
+
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+            return "per-monitor v2"
+    except Exception:
+        pass
+    try:
+        ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)  # type: ignore[attr-defined]
+        return "per-monitor"
+    except Exception:
+        pass
+    return "could not be set, so Windows will scale this process"
+
+
+def hide_desktop_icons() -> str:
+    """Turn the desktop's icons off, on the window that actually owns them.
+
+    HideIcons is the stored setting, which the shell reads when it starts, so it is
+    written for the next session. The toggle is what changes this one, and it has
+    to reach the window that owns the icon view: Progman on some builds, a WorkerW
+    on others. Sending it to Progman alone is why the icons were still on screen
+    in the last frame while the registry said they were hidden.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    notes: list[str] = []
+    try:
+        import winreg
+
+        key = winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            0,
+            winreg.KEY_READ | winreg.KEY_SET_VALUE,
+        )
+        with key:
+            was, _ = winreg.QueryValueEx(key, "HideIcons")
+            winreg.SetValueEx(key, "HideIcons", 0, winreg.REG_DWORD, 1)
+        notes.append(f"HideIcons was {int(was)}, now 1")
+    except Exception as exc:
+        notes.append(f"HideIcons could not be written ({type(exc).__name__}: {exc})")
+
+    user32 = _user32()
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowExW.restype = wintypes.HWND
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.SendMessageW.argtypes = [wintypes.HWND, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+
+    progman = user32.FindWindowW("Progman", None)
+    target = progman
+    if not user32.FindWindowExW(progman, None, "SHELLDLL_DefView", None):
+        found: list[int] = []
+        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def callback(hwnd: Any, _param: Any, found: list[int] = found) -> bool:
+            if user32.FindWindowExW(hwnd, None, "SHELLDLL_DefView", None):
+                found.append(int(hwnd))
+                return False
+            return True
+
+        user32.EnumWindows(enum_proc(callback), 0)
+        if found:
+            target = wintypes.HWND(found[0])
+            notes.append("the icon view is hosted on a WorkerW window")
+    if not target:
+        notes.append("no window owns the desktop icons, so the toggle was not sent")
+        return "; ".join(notes)
+    user32.SendMessageW(target, 0x0111, 0x7402, 0)  # WM_COMMAND, toggle desktop icons
+    notes.append("toggle sent")
+    return "; ".join(notes)
+
+
+def desktop_colour(frame: bytes, screen: tuple[int, int]) -> tuple[int, int, int]:
+    """The desktop's own colour, read from a strip no window is in yet.
+
+    The colour that was asked for is not the colour that lands - the last run set
+    (38,40,44) and the desktop rendered (50,52,56) - so the checks compare against
+    what the desktop really is rather than what it was told to be.
     """
     from io import BytesIO
 
     from PIL import Image
 
+    image = Image.open(BytesIO(frame)).convert("RGB")
+    strip = image.crop((120, 0, max(200, screen[0] - 120), 60))
+    pixels = list(strip.getdata())
+    ordered = sorted(pixels, key=lambda p: sum(p))
+    return ordered[len(ordered) // 2]
+
+
+def icons_hidden(frame: bytes, screen: tuple[int, int]) -> str:
+    """Whether the desktop's left column is empty, read from the frame itself.
+
+    The icons are the runner's own clutter - a borrowed machine's browsers and
+    game launchers down the left edge - and a frame that ships them advertises the
+    machine that took the photo. Read from the pixels, not from the registry: the
+    last run's registry said hidden and the frame showed them.
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    image = Image.open(BytesIO(frame)).convert("RGB")
+    strip = image.crop((0, 0, 38, max(1, screen[1] - 140)))
+    pixels = list(strip.getdata())
+    ordered = sorted(sum(p) / 3.0 for p in pixels)
+    background = ordered[len(ordered) // 2]
+    busy = sum(1 for p in pixels if sum(p) / 3.0 > background + 12)
+    share = 100.0 * busy / max(1, len(pixels))
+    verdict = "hidden" if share < 6.0 else "still on the desktop"
+    return f"left column: {share:.1f}% of it is not wallpaper, so the icons are {verdict}"
+
+
+def close_notepad() -> str:
+    """Close a Notepad an earlier scenario left open, so the hero starts clean.
+
+    The last run's hero typed its first line into the window the typing scenario
+    had left behind, so the frame read "release notes, first draftrelease notes,
+    draft": two scenarios' text in one document, and a line no single task typed.
+    taskkill rather than WM_CLOSE, because Notepad asks about unsaved text and a
+    modal dialog in front of the frame would be worse than the stale window.
+    """
+    try:
+        done = subprocess.run(
+            ["taskkill", "/F", "/IM", "notepad.exe"], capture_output=True, text=True, timeout=30
+        )
+    except Exception as exc:
+        return f"notepad could not be closed ({type(exc).__name__}: {exc})"
+    time.sleep(1.0)
+    return (
+        "closed the Notepad an earlier scenario left open"
+        if done.returncode == 0
+        else "no Notepad was open from an earlier scenario"
+    )
+
+
+def watermark_text_pixels(baseline: bytes, box: tuple[int, int, int, int]) -> tuple[list[int], int]:
+    """Where the watermark's own letters are, found by looking at the text.
+
+    The block is light text on a plain desktop, so the letters are the pixels that
+    are clearly brighter than the block's own background. That mask is the thing a
+    check has to carry into the frame. The desktop colour is not: it changed
+    between the baseline and the frame of the last run, from (38,40,44) to
+    (50,52,56), and a comparison of every pixel passed on that change while every
+    word of the watermark was still on screen.
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    values = list(Image.open(BytesIO(baseline)).convert("L").crop(box).getdata())
+    ordered = sorted(values)
+    background = ordered[len(ordered) // 2]
+    return [index for index, value in enumerate(values) if value >= background + 30], background
+
+
+def watermark_check(
+    baseline: bytes,
+    box: tuple[int, int, int, int] | None,
+    path: Path,
+    desktop_rgb: tuple[int, int, int] | None,
+    window: str = "",
+) -> dict[str, Any]:
+    """Whether the runner's watermark is really gone from the saved frame.
+
+    Two questions, and the second is the one the old check could not ask. Is the
+    block covered by something that is not the desktop, and is any of the
+    watermark's own text still legible in it. Both are read from the file that was
+    saved, and both are measured against the frame's own background rather than
+    the baseline's, so a desktop that changed colour cannot read as covered.
+    """
+    from PIL import Image
+
     if box is None:
-        return "no watermark text was found in the baseline frame, so there was nothing to cover"
-    target = path or Path("shot-05-hero.png")
-    if not target.exists():
-        return f"the frame was not saved at {target}, so the block could not be re-read"
-    before = list(Image.open(BytesIO(baseline)).convert("RGB").crop(box).getdata())
-    after = list(Image.open(target).convert("RGB").crop(box).getdata())
-    if len(before) != len(after):
-        return f"the frame is not the size of the baseline: {len(after)} pixels against {len(before)}"
-    changed = sum(1 for a, b in zip(before, after, strict=True) if a != b)
-    share = 100.0 * changed / max(1, len(before))
-    verdict = "clean" if share >= 99.0 else "watermark block still partly visible"
-    return f"block {box} re-read from {target.name}: {changed} of {len(before)} pixels changed ({share:.1f}%), {verdict}"
+        return {"clean": True, "verdict": "no watermark text was found in the baseline frame"}
+    if not path.exists():
+        return {"clean": False, "verdict": f"the frame was not saved at {path.name}, so the block could not be re-read"}
+    letters, _ = watermark_text_pixels(baseline, box)
+    if not letters:
+        return {"clean": True, "verdict": "the block held no text brighter than its own background"}
+    block = Image.open(path).convert("RGB").crop(box)
+    grey = list(block.convert("L").getdata())
+    ordered = sorted(grey)
+    background = ordered[len(ordered) // 2]
+    still = sum(1 for index in letters if grey[index] >= background + 30)
+    share = 100.0 * still / len(letters)
+    pixels = list(block.getdata())
+    base = desktop_rgb or (0, 0, 0)
+    off_desktop = sum(1 for p in pixels if sum(abs(p[i] - base[i]) for i in range(3)) > 24)
+    covered = 100.0 * off_desktop / len(pixels)
+    if share >= 5.0:
+        return {
+            "clean": False,
+            "verdict": (
+                f"the watermark is still legible: {still} of {len(letters)} of its own pixels "
+                f"still read as text ({share:.1f}%)"
+            ),
+        }
+    if covered < 90.0:
+        return {
+            "clean": False,
+            "verdict": (
+                f"no window is in front of the block: only {covered:.0f}% of it differs from the "
+                f"desktop colour, and {share:.1f}% of the watermark's own pixels read as text"
+            ),
+        }
+    return {
+        "clean": True,
+        "verdict": (
+            f"clean: {covered:.0f}% of the block is a window rather than desktop, and {share:.1f}% "
+            f"of the watermark's own pixels read as text" + (f"; in front of it: {window!r}" if window else "")
+        ),
+    }
+
+
+def window_covers(hwnd: int, box: tuple[int, int, int, int]) -> dict[str, Any]:
+    """Whether the window we placed is still on screen and still over the block.
+
+    The report can say a window was placed and the frame can show wallpaper: that
+    is exactly what the last run did. So the answer is read back from Windows at
+    shutter time, and the pixels are checked separately by watermark_check.
+    """
+    if not hwnd:
+        return {"ok": False, "note": "no window was placed"}
+    user32 = _user32()
+    if not user32.IsWindow(hwnd):
+        return {"ok": False, "note": "the window no longer exists"}
+    if not user32.IsWindowVisible(hwnd):
+        return {"ok": False, "note": "the window exists but is hidden or minimised"}
+    rect = window_rect(hwnd)
+    if rect is None:
+        return {"ok": False, "note": "the window's rectangle could not be read"}
+    over = rect[0] <= box[0] and rect[1] <= box[1] and rect[2] >= box[2] and rect[3] >= box[3]
+    if not over:
+        return {"ok": False, "note": f"the window is at {rect}, which does not cover the block {box}"}
+    return {"ok": True, "note": f"on screen at {rect}, over the block {box}"}
 
 
 async def report_front(harness: Any, app: str) -> None:
@@ -786,25 +1015,37 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
         return bool(text) and HERO_LINES[-1] in str(text)
 
     try:
+        # A Notepad left open by the typing scenario is the document the product's
+        # "open Notepad" would type into, which is how the last frame came to read
+        # "release notes, first draftrelease notes, draft": two scenarios in one
+        # document, and a line no single task typed.
+        stale = close_notepad()
         frame = base.capture_desktop()
         # Before anything opens: where the runner's desktop watermark is, measured
         # on this desktop rather than assumed.
         baseline = base.capture_desktop(size=None)
         box = watermark_box(baseline)
         desktop = neutral_desktop(out)
-        time.sleep(1.5)  # the shell repaints the wallpaper and the icons away
+        time.sleep(1.5)  # the shell repaints the wallpaper
         plain = desktop_is_plain(base.capture_desktop(size=None))
+        screen = _desktop_size()
+        desktop_rgb = desktop_colour(base.capture_desktop(size=None), screen)
+        icons_note = hide_desktop_icons()
+        time.sleep(1.2)  # the shell repaints the desktop without them
+        icons_state = icons_hidden(base.capture_desktop(size=None), screen)
         # The desktop's composition is settled before anything of the product is on
         # screen: the Explorer window goes down first, so that the Notepad the
         # product opens afterwards is the window Windows gives focus to, which is
         # where the typing has to land.
-        screen = _desktop_size()
         work_bottom = _work_bottom(screen[1])
         corner = explorer_rect(box, screen, work_bottom) if box is not None else None
         explorer_note = "no watermark block was found, so no Explorer window was opened"
+        explorer_hwnd = 0
+        explorer_title = ""
         if corner is not None:
             explorer_hwnd, explorer_note = open_explorer(Path.home())
             if explorer_hwnd:
+                explorer_title = _window_text(_user32(), explorer_hwnd)
                 explorer_note = place_window(explorer_hwnd, corner)
                 time.sleep(0.5)
         for _ in range(3):
@@ -823,7 +1064,16 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
         await pump_with_go(harness, 120.0, typed)
         live.paint()
         time.sleep(0.05)
-        shot = capture(out, "shot-05-hero.png", keep=(getattr(actor, "title", ""), "Drishti"))
+        # The Explorer window has to survive the shutter: hide_foreign_windows
+        # minimises every window whose title is not in this list, and the window the
+        # watermark block was given to was minimised out of the picture it was
+        # placed for, which is why the last frame showed wallpaper in that corner
+        # while the report said a window was there.
+        shot = capture(
+            out,
+            "shot-05-hero.png",
+            keep=(getattr(actor, "title", ""), "Drishti", explorer_title),
+        )
         result = harness.result
         return {
             **shot,
@@ -840,12 +1090,16 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
                 "explorer_rect": corner,
                 "pill": "the product's own position: centred, one margin above the taskbar",
             },
-            "desktop": {**desktop, "read_back": plain},
+            "desktop": {**desktop, "read_back": plain, "colour": desktop_rgb, "icons": icons_note},
+            "icons": icons_state,
+            "explorer_window": window_covers(explorer_hwnd, box) if box is not None else {"ok": True, "note": "no block to cover"},
             "watermark": {
                 "box": box,
-                "placement": placement,
-                "check": watermark_gone(baseline, box, out / "shot-05-hero.png"),
+                "check": watermark_check(
+                    baseline, box, out / "shot-05-hero.png", desktop_rgb, explorer_title
+                ),
             },
+            "stale": stale,
             "notes": list(getattr(actor, "notes", []) or []),
         }
     finally:
@@ -925,6 +1179,10 @@ def main(argv: list[str] | None = None) -> int:
         print("this script drives a real Windows desktop; it does nothing anywhere else")
         return 2
 
+    # The frame's coordinates and the windows' coordinates have to be one space, and
+    # the pill has to be drawn at the size it lands at. Set before any window opens.
+    awareness = make_process_dpi_aware()
+
     # Evidence only: the pill keeps itself out of every capture path in use, and
     # a frame that is meant to show the product's own interface has to be the
     # one exception. Nothing else sets this.
@@ -948,7 +1206,9 @@ def main(argv: list[str] | None = None) -> int:
     screen = base.capture_desktop(size=None)
     screen_width, screen_height = Image.open(BytesIO(screen)).size
     plan_height = theme.plan_height(len(plan_module_steps(HERO_PLAN)), queued=2)
-    report.append(display_scale(theme.px_width))
+    scale_line = display_scale(theme.px_width)
+    report.append(scale_line)
+    report.append(f"process dpi awareness: set to {awareness}")
     report.append(
         f"desktop: {screen_width}x{screen_height}; the pill is {theme.px_width}px wide at 100% scale "
         f"({100 * theme.px_width / screen_width:.1f}% of the frame's width), "
@@ -1022,6 +1282,12 @@ def main(argv: list[str] | None = None) -> int:
             hero_shot["why"] = "the engine showed no plan, so the pill has none to show"
         elif len(hero_run["queue"]) < 2:
             hero_shot["why"] = f"nothing was queued behind the task: {hero_run['states']}"
+        elif not hero_run["watermark"]["clean"]:
+            hero_shot["why"] = hero_run["watermark"]["verdict"]
+        elif "hidden" not in hero_run["icons"]:
+            hero_shot["why"] = f"the runner's own desktop icons are in the frame: {hero_run['icons']}"
+        elif not hero_run["explorer_window"]["ok"]:
+            hero_shot["why"] = f"the window that was meant to cover the watermark block: {hero_run['explorer_window']['note']}"
         shots.append(hero_shot)
 
         searched = asyncio.run(drive(url, plan_file, (f"open chrome {SEARCH_URL}",), (SEARCH_PLAN,), "chrome", out, live))
@@ -1125,6 +1391,9 @@ def main(argv: list[str] | None = None) -> int:
             ok = False
         else:
             seen[digest] = name
+    if "scaled by Windows" in scale_line:
+        print(f"FAIL: the pill was stretched by the display scale instead of drawn at it: {scale_line}")
+        ok = False
     if live.window is None:
         print(f"FAIL: the pill never opened on this machine: {live.notes}")
         ok = False

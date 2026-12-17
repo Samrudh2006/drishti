@@ -143,8 +143,9 @@ def test_the_explorer_rect_covers_the_watermark_and_still_shows_desktop() -> Non
     assert bottom >= 720 and bottom >= box[3]
     # A window with a shape, not a strip along the bottom edge: it starts high
     # enough to hold a folder view, and no further right than half the desktop.
-    assert top <= 768 // 2
+    assert top <= box[1] - 40  # it starts above the block, not on top of it
     assert right - left >= 1366 // 4  # a window with room in it, not a sliver
+    assert bottom - top >= 768 // 4
 
 
 def test_the_composition_leaves_notepad_the_upper_left_and_the_corner_to_explorer() -> None:
@@ -159,15 +160,80 @@ def test_the_composition_leaves_notepad_the_upper_left_and_the_corner_to_explore
     assert rect[1] > 40 + 240  # there is room for a real Notepad above it
 
 
-def test_a_covered_block_reads_back_as_clean_and_an_uncovered_one_does_not(tmp_path: Path) -> None:
-    """The check is the block re-read from the saved frame, not a claim."""
-    shots = load()
-    box = (980, 655, 1310, 700)
-    baseline = _frame(tmp_path / "b.png", box, (250, 250, 250))
-    covered = tmp_path / "covered.png"
-    covered.write_bytes(_frame(tmp_path / "c.png", (0, 0, 1366, 720), (255, 255, 255)))
-    assert "clean" in shots.watermark_gone(baseline, box, covered)
+def _desktop_with_watermark(path: Path, desktop: tuple[int, int, int], text: bool) -> bytes:
+    """A desktop of one colour, with the runner's watermark as thin bright lines."""
+    from io import BytesIO
 
-    uncovered = tmp_path / "uncovered.png"
-    uncovered.write_bytes(_frame(tmp_path / "d.png", box, (250, 250, 250)))
-    assert "still partly visible" in shots.watermark_gone(baseline, box, uncovered)
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (1366, 768), desktop)
+    if text:
+        draw = ImageDraw.Draw(image)
+        for row in range(660, 700, 8):
+            draw.line([(980, row), (1310, row)], fill=(250, 250, 250), width=2)
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_the_watermark_check_reads_the_letters_not_the_desktop_colour(tmp_path: Path) -> None:
+    """A desktop that changed colour is not a covered watermark.
+
+    The frame this check was written for had the words "Test Mode / Windows Server
+    2022" legible in the corner, and the old check passed anyway because every
+    pixel in the block had changed when the desktop colour moved from (38,40,44) to
+    (50,52,56). The letters are what has to be gone, so the letters are compared.
+    """
+
+    from PIL import Image, ImageDraw
+
+    shots = load()
+    box = (960, 650, 1330, 710)
+    baseline = _desktop_with_watermark(tmp_path / "baseline.png", (38, 40, 44), text=True)
+
+    shifted = tmp_path / "shifted.png"
+    shifted.write_bytes(_desktop_with_watermark(tmp_path / "s.png", (50, 52, 56), text=True))
+    verdict = shots.watermark_check(baseline, box, shifted, (50, 52, 56))
+    assert verdict["clean"] is False
+    assert "still legible" in verdict["verdict"]
+
+    covered = tmp_path / "covered.png"
+    covered.write_bytes(_desktop_with_watermark(tmp_path / "c.png", (38, 40, 44), text=False))
+    image = Image.open(covered).convert("RGB")
+    ImageDraw.Draw(image).rectangle((900, 600, 1366, 768), fill=(244, 244, 244))
+    image.save(covered)
+    verdict = shots.watermark_check(baseline, box, covered, (38, 40, 44), "runneradmin")
+    assert verdict["clean"] is True, verdict["verdict"]
+
+
+def test_a_block_that_is_still_desktop_is_not_clean(tmp_path: Path) -> None:
+    """No window in front of it, and no text either: still not a covered block."""
+    shots = load()
+    box = (960, 650, 1330, 710)
+    baseline = _desktop_with_watermark(tmp_path / "baseline.png", (38, 40, 44), text=True)
+    plain = tmp_path / "plain.png"
+    plain.write_bytes(_desktop_with_watermark(tmp_path / "p.png", (38, 40, 44), text=False))
+    verdict = shots.watermark_check(baseline, box, plain, (38, 40, 44))
+    assert verdict["clean"] is False
+    assert "no window is in front of the block" in verdict["verdict"]
+
+
+def test_the_icons_are_judged_from_the_frame_and_not_the_registry(tmp_path: Path) -> None:
+    """A left column full of launchers is a frame that advertises the runner."""
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    shots = load()
+    clear = Image.new("RGB", (1600, 900), (40, 41, 46))
+    buffer = BytesIO()
+    clear.save(buffer, format="PNG")
+    assert "hidden" in shots.icons_hidden(buffer.getvalue(), (1600, 900))
+
+    busy = Image.new("RGB", (1600, 900), (40, 41, 46))
+    draw = ImageDraw.Draw(busy)
+    for row in range(20, 700, 90):
+        draw.rectangle((4, row, 34, row + 40), fill=(200, 90, 60))
+    buffer = BytesIO()
+    busy.save(buffer, format="PNG")
+    assert "still on the desktop" in shots.icons_hidden(buffer.getvalue(), (1600, 900))
