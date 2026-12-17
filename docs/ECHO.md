@@ -180,13 +180,34 @@ running first:
 | --- | --- | --- |
 | simulated, echo through a 16k-44.1k-16k resample | mel 12/12, waveform 12/12 | mel 11/12, waveform 2/12 |
 | real PulseAudio loopback, whole probe window | mel correlation 1.00, leftover 0.00 | mel correlation 0.84-0.90, leftover 0.49-0.58 |
-| real PulseAudio loopback, block by block | mel 0/3, waveform 0/3 | mel 3/3, waveform 3/3 |
+| real PulseAudio loopback, block by block | mel 3/3, waveform 3/3 | mel 3/3, waveform 1/3 |
 
-Read the last two rows together: over the whole probe the band comparison
-separates our echo from a person cleanly, and block by block it still does not,
-because the gate classifies a 0.5 s window at a time. That gap is the open work,
-not a tuning question.
+The block row was zero for our own echo until the harness fed the reference
+correctly. The gate compares the microphone's last half second against the
+reference's last half second plus a delay, so the reference has to include the
+block being classified, the way a live engine hands it over as it plays. The
+harness fed only the block before, which made the two half seconds cover
+different audio; that is why our own echo was a person in every clip. With the
+feeding fixed, per clip:
 
-**Nothing turns this on until it passes the real loopback block by block.** No
-call site passes a gate today, the wiring patch defaults it to None, and that
-default stays until the row above reads 3/3 for our own echo.
+| clip | our own echo called a person, mel | waveform |
+| --- | --- | --- |
+| alone 1 | 3 of 16 audio blocks | 2 of 16 |
+| alone 2 | 2 of 19 audio blocks | 1 of 19 |
+| alone 3 | 3 of 16 audio blocks | 2 of 16 |
+| a person over us, 1 | heard 31 of 35 blocks | 14 of 35 |
+| a person over us, 2 | heard 24 of 28 blocks | 12 of 28 |
+| a person over us, 3 | heard 68 of 73 blocks | 49 of 73 |
+
+Two things to read there. The band comparison hears a person over us roughly
+twice as often as the waveform one, and it is right about our own echo in the
+large majority of blocks. It is not clean: every clip has two or three blocks
+called a person, and almost all of them sit in the one or two blocks right after
+playback stops, when our echo is still arriving and the reference has stopped.
+One of the ten was mid-speech. A barge-in decision needs sustained speech, so
+whether those blocks matter depends on the barge-in machine's own minimum, and
+that check has not been run.
+
+**Nothing turns this on until the real-loopback false blocks are gone, not just
+outnumbered.** No call site passes a gate today, the wiring patch defaults it to
+None, and that default stays until the row above reads zero for our own echo.
