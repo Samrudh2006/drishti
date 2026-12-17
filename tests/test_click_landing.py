@@ -32,12 +32,15 @@ def start(tmp_path: Path, plan_text: str) -> tuple[subprocess.Popen[bytes], Path
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_ARTIFACTS"] = str(tmp_path / "out")
     env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
-    # The harness sends the same picture for the whole run, so the frame-change done
-    # check would refuse every done here - it would be right to: nothing moved. This
-    # file is about where a click lands, so it runs with the check off and says so
-    # rather than passing for the wrong reason. The check itself is covered in
-    # tests/test_done_needs_a_change.py, which drives a screen that moves.
-    env["DRISHTI_DONE_NEEDS_CHANGE"] = "0"
+    # The done check runs as it ships. This file used to turn it off here, with a
+    # comment saying the harness sends one picture for the whole run and the check
+    # would therefore refuse every done. Measured, that is backwards: with the check
+    # on the run ends done and the trace carries its verdict. The override was
+    # switching off a check that was never going to fire, so the file tested a path
+    # it did not mean to test and told the next reader the opposite of the truth.
+    # `drive` now photographs the screen again after each command, so the picture
+    # really does change and the done is one the check can support, and
+    # `test_the_numbers_...` asserts the check ran so this cannot drift back.
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
@@ -70,8 +73,21 @@ def url_from(log: Path, seconds: float = 45.0) -> str | None:
 def drive(url: str, utterance: str, seconds: float = 30.0, size: tuple[int, int] = (640, 360)) -> Any:
     from drishti.harness import Harness
 
+    from drishti.harness import jpeg_bytes
+
     async def run() -> Any:
-        harness = Harness(url, mode="background", platform="windows", target_app="Notepad", size=size)
+        # A screen that reacts: after each command the client photographs it again, the
+        # way the shipped client's capture thread does. One picture for the whole run
+        # leaves the done check nothing to measure, which is the state this file was
+        # written around rather than in.
+        harness = Harness(
+            url,
+            mode="background",
+            platform="windows",
+            target_app="Notepad",
+            size=size,
+            recapture=lambda: jpeg_bytes(120, size=size),
+        )
         await harness.open()
         try:
             await harness.frame()
@@ -91,12 +107,16 @@ def lines_sent(result: Any) -> list[str]:
     return [str(command.get("line", "")) for command in result.commands]
 
 
-def run_plan(tmp_path: Path, plan_text: str, utterance: str, size: tuple[int, int] = (640, 360)) -> Any:
+def run_plan(
+    tmp_path: Path, plan_text: str, utterance: str, size: tuple[int, int] = (640, 360)
+) -> tuple[Any, str]:
+    """The run, and the brain's log: the log is where the check says what it measured."""
     proc, log, handle = start(tmp_path, plan_text)
     try:
         url = url_from(log)
         assert url is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
-        return drive(url, utterance, size=size)
+        result = drive(url, utterance, size=size)
+        return result, log.read_text(encoding="utf-8", errors="replace")
     finally:
         proc.terminate()
         try:
@@ -108,16 +128,20 @@ def run_plan(tmp_path: Path, plan_text: str, utterance: str, size: tuple[int, in
 
 def test_the_numbers_a_model_writes_are_the_numbers_the_client_is_given(tmp_path: Path) -> None:
     """Frame 640x360, the model says 122 82, the client is handed 122 82."""
-    result = run_plan(tmp_path, 'click 122 82\ndone "clicked the switch"\n', "turn the switch on")
+    result, log = run_plan(tmp_path, 'click 122 82\ndone "clicked the switch"\n', "turn the switch on")
     sent = lines_sent(result)
     assert sent == ["click 122 82"], sent
     assert [str(t.get("state")) for t in result.tasks][-1] == "done", result.tasks
+    # This file runs with the done check as it ships, so the check has to be in the
+    # log: a run that skips it would end "done" for a reason this file does not test.
+    checks = [line for line in log.splitlines() if "change check:" in line]
+    assert checks, f"the done check never ran in this run: {log[-2000:]}"
 
 
 def test_a_named_control_does_not_change_where_the_click_lands(tmp_path: Path) -> None:
     """`click 607 578 "Cancel"` is accepted and lands at 607 578."""
     # A dialog-sized screen: 607 578 is inside it, which is where the model saw Cancel.
-    result = run_plan(
+    result, _ = run_plan(
         tmp_path, 'click 607 578 "Cancel"\ndone "cancelled"\n', "cancel the dialog", size=(1280, 720)
     )
     sent = lines_sent(result)
