@@ -10,14 +10,11 @@ The language here is the recogniser's own answer for this utterance, not the
 configured `--language`: the config says what was asked for, the transcript says
 what was heard.
 
-Two of the three non-English cases reach the runner now. They did not until the
-tokeniser that reads Telugu and Devanagari landed: `intent._words` split on `[a-z']+`,
-so a sentence in either script yielded no words and the gate refused it as
-"uncertain" before any language could be carried. The Telugu cases pass and are not
-marked. The Hindi case still does not reach the runner, and its strict xfail says
-what it needs rather than which patch was supposed to supply it: recognition needs
-the Hindi imperative stems. When they land, that mark fails and whoever merges them
-deletes it.
+All three non-English cases reach the runner now. None did until two things landed:
+the tokeniser that reads Telugu and Devanagari (`intent._words` split on `[a-z']+`, so
+a sentence in either script yielded no words and the gate refused it as "uncertain"),
+and then the imperative stems for each language. Telugu and Hindi are both commands
+now, and no case here is marked xfail.
 """
 
 from __future__ import annotations
@@ -39,10 +36,11 @@ UTTERANCES = [
     ("te-en", "file open చేయండి please"),
 ]
 
-# What the remaining case needs, not which commit was meant to supply it: a reason
-# that names a commit goes stale the moment the commit lands, and a skip that names
-# the wrong reason tells the next person where not to look.
-NEEDS_HINDI_STEMS = "recognition needs the Hindi imperative stems"
+# The Hindi mark is gone: its stems landed and the case passes. If a language ever
+# needs marking again, the reason must say what the test needs rather than which
+# commit was meant to supply it - a reason that names a commit goes stale the moment
+# the commit lands, and a skip that names the wrong reason tells the next person where
+# not to look.
 
 
 def _session(seen: list[tuple[str, str]]) -> LiveSession:
@@ -66,13 +64,7 @@ def test_the_planner_is_told_what_language_the_recogniser_heard() -> None:
 @pytest.mark.parametrize(
     ("language", "utterance"),
     [
-        pytest.param(
-            language,
-            utterance,
-            marks=(
-                [pytest.mark.xfail(strict=True, reason=NEEDS_HINDI_STEMS)] if language == "hi" else []
-            ),
-        )
+        pytest.param(language, utterance)
         for language, utterance in UTTERANCES
         if language != "en"
     ],
@@ -85,7 +77,7 @@ def test_every_language_the_recogniser_names_reaches_the_planner(language: str, 
     assert seen[0][1] == language
 
 
-def test_script_words_reach_the_gate_and_telugu_is_recognised_there() -> None:
+def test_script_words_reach_the_gate_and_both_scripts_are_recognised() -> None:
     """The premise this file used to assert has changed, so it is asserted the new way.
 
     It used to say the gate drops every script language because `_words` cannot split
@@ -99,9 +91,7 @@ def test_script_words_reach_the_gate_and_telugu_is_recognised_there() -> None:
     assert _words(telugu), "the tokeniser still cannot split Telugu script"
     assert _words(hindi), "the tokeniser still cannot split Devanagari script"
     assert classify(telugu).kind == "instruction", "Telugu script no longer reaches the planner"
-    assert classify(hindi).kind == "uncertain", (
-        "Hindi script started being recognised: delete the Hindi xfail and say so"
-    )
+    assert classify(hindi).kind == "instruction", "Hindi script no longer reaches the planner"
 
 
 def test_an_utterance_with_no_language_does_not_inherit_the_last_one() -> None:

@@ -110,7 +110,75 @@ _TELUGU_IMPERATIVES = (
     "kottu",
     "marchu",
 )
-_HINDI_IMPERATIVES = ("karo", "kijiye", "kariye", "banao", "kholo", "band", "chalao", "dikhao")
+_HINDI_IMPERATIVES = (
+    "karo",
+    "kijiye",
+    "kariye",
+    "banao",
+    "kholo",
+    "band",
+    "chalao",
+    "dikhao",
+    "bhejo",
+    "bhejiye",
+    "badlo",
+    "badliye",
+    "dabao",
+    "dabaiye",
+    "dekho",
+    "dekhiye",
+    "khojo",
+    "khojiye",
+    "hatao",
+    "hataiye",
+    "roko",
+    "rokiye",
+    "daalo",
+    "daaliye",
+    "maro",
+    "shuru",
+    "saaf",
+)
+
+_HINDI_SCRIPT_IMPERATIVES = frozenset(
+    {
+        "\u0915\u0930\u094b",
+        "\u0915\u0930",
+        "\u0915\u0940\u091c\u093f\u090f",
+        "\u0915\u0930\u093f\u090f",
+        "\u0915\u0930\u0928\u093e",
+        "\u0916\u094b\u0932\u094b",
+        "\u0916\u094b\u0932\u093f\u090f",
+        "\u092c\u0902\u0926",
+        "\u092d\u0947\u091c\u094b",
+        "\u092d\u0947\u091c\u093f\u090f",
+        "\u0932\u094b",
+        "\u0932\u0940\u091c\u093f\u090f",
+        "\u0926\u0947\u0916\u094b",
+        "\u0926\u0947\u0916\u093f\u090f",
+        "\u0926\u093f\u0916\u093e\u0913",
+        "\u0926\u093f\u0916\u093e\u0907\u090f",
+        "\u0916\u094b\u091c\u094b",
+        "\u0916\u094b\u091c\u093f\u090f",
+        "\u0926\u092c\u093e\u0913",
+        "\u0926\u092c\u093e\u0907\u090f",
+        "\u092e\u093e\u0930\u094b",
+        "\u092c\u0926\u0932\u094b",
+        "\u092c\u0926\u0932\u093f\u090f",
+        "\u0921\u093e\u0932\u094b",
+        "\u0921\u093e\u0932\u093f\u090f",
+        "\u0936\u0941\u0930\u0942",
+        "\u0930\u094b\u0915\u094b",
+        "\u0930\u094b\u0915\u093f\u090f",
+        "\u0930\u0941\u0915\u094b",
+        "\u0930\u0941\u0915\u093f\u090f",
+        "\u0939\u091f\u093e\u0913",
+        "\u0939\u091f\u093e\u0907\u090f",
+        "\u0938\u093e\u092b\u093c",
+        "\u091a\u0932\u093e\u0913",
+        "\u091a\u0932\u093e\u0907\u090f",
+    }
+)
 
 # Telugu in its own script. Telugu is verb-final and marks the instruction in the verb's
 # ending rather than in a particle, so these are the imperative forms a person says, stem
@@ -196,6 +264,9 @@ _NEGATIONS = frozenset(
         "పంపకు",
         "మార్చకు",
         "వద్దు",
+        # Hindi: \u092e\u0924 before the verb is the prohibition, not a suffix
+        "\u092e\u0924",
+        "mat",
         # Latin letters
         "cheyyaku",
         "cheyakku",
@@ -441,8 +512,13 @@ def _words(text: str) -> list[str]:
 
 
 def _telugu_imperative(word: str) -> bool:
-    """A Telugu imperative, in script or in Latin letters."""
-    return word in _TELUGU_SCRIPT_IMPERATIVES or word in _TELUGU_IMPERATIVES or word in _TELUGU_ROMAN_EXTRA
+    """A Telugu or Hindi imperative, in script or in Latin letters."""
+    return (
+        word in _TELUGU_SCRIPT_IMPERATIVES
+        or word in _TELUGU_IMPERATIVES
+        or word in _TELUGU_ROMAN_EXTRA
+        or word in _HINDI_SCRIPT_IMPERATIVES
+    )
 
 
 def _negated(words: list[str]) -> str:

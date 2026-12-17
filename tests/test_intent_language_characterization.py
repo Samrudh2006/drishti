@@ -96,7 +96,7 @@ def test_an_english_command_is_an_instruction() -> None:
 
 
 @pytest.mark.parametrize("said", ["స్క్రీన్ షాట్ తీసుకో", "स्क्रीनशॉट लो", "screenshot తీసుకో"])
-def test_a_telugu_or_hindi_command_is_an_instruction_now(said: str) -> None:
+def test_a_telugu_or_hindi_script_command_is_an_instruction_now(said: str) -> None:
     """This test used to pin the gap: the imperative test knew English and romanised
     Telugu verbs only, and a command written in Telugu script came back uncertain at
     0.25 because the tokenizer dropped script words before any list was consulted. The
@@ -104,10 +104,8 @@ def test_a_telugu_or_hindi_command_is_an_instruction_now(said: str) -> None:
     pin the other direction: a Telugu-script command is an instruction. The Hindi script
     case is still open and is asserted where it stands."""
     intent = classify(said)
-    if intent.language == "hi":
-        assert (intent.kind, intent.confidence) == ("uncertain", 0.25)
-    else:
-        assert intent.kind == "instruction", intent.line()
+    assert intent.kind == "instruction", intent.line()
+    assert intent.confidence >= 0.85, intent.line()
 
 
 def test_a_romanised_telugu_question_is_a_question() -> None:
