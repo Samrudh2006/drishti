@@ -222,7 +222,13 @@ def test_a_confirmation_resolves_by_its_id(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(s, "resolve", lambda key, value: resolved.append((key, value)))
     s.cmd_id = "c1"
     send(s, "confirm.reply", {"confirm_id": "c2", "approved": True})
-    assert resolved == [("c2", True)]
+    # The whole reply reaches the gate: who answered and when are part of the
+    # answer, and the gate refuses a yes that cannot have come from a person.
+    assert len(resolved) == 1
+    key, value = resolved[0]
+    assert key == "c2"
+    assert value["approved"] is True
+    assert isinstance(value["answered_at"], float)
 
 
 def test_a_stop_message_stops_the_running_task(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -806,7 +806,11 @@ class Session:
                         self.resolve(r["cmd_id"], r)
             case "confirm.reply":
                 if d["confirm_id"] != getattr(self, "cmd_id", None):
-                    self.resolve(d["confirm_id"], d["approved"] is True)
+                    # The whole reply, not just its yes: who answered and when are
+                    # part of the answer, and a bool cannot carry either. The gate
+                    # decides what it is worth (engine.confirmation), so a reply that
+                    # cannot have come from a person is refused there and not here.
+                    self.resolve(d["confirm_id"], {**d, "answered_at": self.clock.now()})
             case "computer.input.nack":
                 await self.stop()
                 if d.get("scope") == "escape":

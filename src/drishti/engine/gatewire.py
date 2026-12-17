@@ -13,10 +13,12 @@ finished event.
 
 from __future__ import annotations
 
+import sys
 import uuid
 from typing import Any
 
 from drishti.engine.commands import describe_command
+from drishti.engine.confirmation import Confirmation
 from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, target_of
 
 __all__ = ["ClientGate", "reported_keys"]
@@ -77,17 +79,29 @@ class ClientGate(SafetyGate):
         # `press space (button "Delete selected")`, `press #2 (button "OK" in ...)`.
         target = target_of(verdict)
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
-        approved = await s.request(
+        question = Confirmation(
+            opened_at=s.clock.now(),
+            # A client that reported no display cannot show the question, so its
+            # silence is a no rather than a wait.
+            client_has_screen=bool(getattr(s, "displays", None)) or bool(getattr(s, "display", None)),
+            answer_s=CONFIRM_TIMEOUT_S,
+        )
+        reply = await s.request(
             key,
             "confirm.request",
-            CONFIRM_TIMEOUT_S,
+            question.window(),
             confirm_id=key,
             cmd_id=s.cmd_id,
             summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
             countdown_s=CONFIRM_TIMEOUT_S,
         )
         await s.label("Working")
-        return approved is True
+        approved, why = question.answer(reply, now=s.clock.now())
+        if not approved:
+            # On the brain's log, not in the pill: the pill already shows the
+            # gate's own sentence for a line that did not run.
+            print(f"confirmation not taken: {why}", file=sys.stderr, flush=True)
+        return approved
 
     async def finalize(self, cmd: Any, verdict: Any) -> Any:
         ordered = self.ordered_verdict(cmd, verdict)

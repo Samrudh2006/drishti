@@ -2,6 +2,7 @@
 
 import base64
 import math
+import sys
 import uuid
 from contextlib import suppress
 from io import BytesIO
@@ -24,6 +25,8 @@ from drishti.engine.commands import (
     parse_line,
 )
 from drishti.elements import _clean_text
+from drishti.engine.confirmation import ANSWER_S as CONFIRM_TIMEOUT_S
+from drishti.engine.confirmation import Confirmation
 from drishti.engine.framespace import scaled_command
 from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, target_of
 from drishti.engine.routines import Recording
@@ -138,17 +141,25 @@ class WireGate(SafetyGate):
         # (button "Delete selected")`, `press #2 (button "OK" in dialog ...)`.
         target = target_of(verdict)
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
-        approved = await s.request(
+        question = Confirmation(
+            opened_at=s.clock.now(),
+            client_has_screen=bool(getattr(s, "displays", None)) or bool(getattr(s, "display", None)),
+            answer_s=CONFIRM_TIMEOUT_S,
+        )
+        reply = await s.request(
             key,
             "confirm.request",
-            60,
+            question.window(),
             confirm_id=key,
             cmd_id=s.cmd_id,
             summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
-            countdown_s=60,
+            countdown_s=CONFIRM_TIMEOUT_S,
         )
         await s.label("Working")
-        return approved is True
+        approved, why = question.answer(reply, now=s.clock.now())
+        if not approved:
+            print(f"confirmation not taken: {why}", file=sys.stderr, flush=True)
+        return approved
 
     async def finalize(self, cmd: Any, v: Any) -> Any:
         v = self.ordered_verdict(cmd, v)

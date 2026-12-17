@@ -28,6 +28,10 @@ from . import trouble
 from .dispatch import Dispatcher
 
 CLIENT_NAME = "drishti-client/0.1"
+# The bound on our own read of a confirmation, when the question does not carry
+# one. The brain sends its countdown with every question; this is the floor under
+# a question that arrived without it.
+CONFIRM_ANSWER_S = 60.0
 FRAME_HEADER = ">BdI"
 FRAME_KIND = 1
 DONE_STATES = ("done", "stopped", "failed", "error", "planned")
@@ -577,6 +581,34 @@ class Client:
                 return None
             return dict(json.loads(message))
 
+    async def _answered(self, asked: dict[str, Any]) -> bool:
+        """The person's answer, with the bound owned by this read.
+
+        The brain bounds the whole round trip, but a bound above a blocking read
+        is not a bound on the read: when the wait expires up there, the read here
+        stays alive, eats the keys typed for the next question, and keeps the
+        client in the confirmation it was in. So the read is bounded here too, by
+        the question's own countdown, and a wait that runs out cancels it - a
+        question nobody answered is a no.
+        """
+        if self.on_confirm is None:
+            # Nobody to ask. A client with no prompt refuses; it does not approve.
+            return False
+        window = asked.get("countdown_s")
+        try:
+            timeout = float(window) if window is not None else CONFIRM_ANSWER_S
+        except (TypeError, ValueError):
+            timeout = CONFIRM_ANSWER_S
+        if timeout <= 0:
+            timeout = CONFIRM_ANSWER_S
+        try:
+            answer = self.on_confirm(asked)
+            if asyncio.iscoroutine(answer) or isinstance(answer, asyncio.Future):
+                answer = await asyncio.wait_for(answer, timeout)
+            return bool(answer)
+        except (asyncio.TimeoutError, TimeoutError):
+            return False
+
     async def _handle(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
         data = event.get("data") or {}
@@ -597,7 +629,7 @@ class Client:
             self.report.confirms.append(asked)
             approved = False
             if self.on_confirm is not None:
-                approved = bool(await self.on_confirm(asked))
+                approved = await self._answered(asked)
             await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": approved})
         elif kind == "say":
             text = str(data.get("text", ""))

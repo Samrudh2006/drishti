@@ -18,6 +18,25 @@ from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, Verdict
 from drishti.server.dispatch import WireGate
 
 
+class Clock:
+    """A session clock a test moves by hand.
+
+    A production session always has one - the confirmation records when the
+    question was put, and a client's answer is judged against that moment - so the
+    double models the interface rather than the gate growing a fallback for a
+    session that has no clock.
+    """
+
+    def __init__(self, at: float = 0.0) -> None:
+        self.at = at
+
+    def now(self) -> float:
+        return self.at
+
+    def advance(self, seconds: float) -> None:
+        self.at += seconds
+
+
 class FakeSession:
     def __init__(self, *, state: dict[str, Any] | None = None, mode: str = "background") -> None:
         self.cfg = SimpleNamespace(risk_threshold=0.6, risk_timeout_s=2.5, risk_check="off", risk_fast_path=True)
@@ -31,6 +50,12 @@ class FakeSession:
         self.labels: list[str] = []
         self.requests: list[tuple[str, str, int, dict[str, Any]]] = []
         self.reply: Any = True
+        self.clock = Clock()
+        # A client that can show the question. A session with no display cannot ask
+        # anyone anything, and the gate answers no - a fact about that client, not
+        # about the round trip these tests compare.
+        self.displays = {0: {"id": 0}}
+        self.display = 0
 
     async def emit(self, kind: str, **data: Any) -> None:
         self.emitted.append((kind, data))
@@ -105,12 +130,39 @@ def test_the_confirmation_round_trip_matches() -> None:
         assert shape == theirs_shape
 
 
+def test_a_key_pressed_before_the_question_opened_is_not_an_answer() -> None:
+    """Type-ahead, driven by the clock rather than by sleeping.
+
+    Both gates read the moment the question was put from the session's own clock,
+    so moving that clock is how a key pressed too early is made to happen.
+    """
+    cmd = Command(verb="click", args={"x": 10, "y": 20}, raw="click 10 20")
+    verdict = Verdict("confirm", 'target is button "Delete"', risk=0.8)
+    ours, our_session = build(True, FakeSession())
+    theirs, their_session = build(False, FakeSession())
+    for session in (our_session, their_session):
+        session.clock.advance(30.0)  # the question is put at 30.0 s
+        # The key that arrives was pressed at 29.5 s, before it was asked.
+        session.reply = {"approved": True, "source": "client", "typed_at": 29.5, "answered_at": 30.2}
+    assert asyncio.run(ours.ask(cmd, verdict)) is False
+    assert asyncio.run(theirs.ask(cmd, verdict)) is False
+
+    # The same key, pressed after the question opened, is an answer on both sides.
+    for session in (our_session, their_session):
+        session.reply = {"approved": True, "source": "client", "typed_at": 30.4, "answered_at": 30.5}
+    assert asyncio.run(ours.ask(cmd, verdict)) is True
+    assert asyncio.run(theirs.ask(cmd, verdict)) is True
+
+
 def test_a_held_key_is_named_in_the_question() -> None:
     cmd = Command(verb="press", args={"keys": ["delete"]}, raw="press delete")
     verdict = Verdict("confirm", "deletes: cmd+delete", risk=0.9)
     ours, our_session = build(True, FakeSession())
     ours.held = {"cmd"}
-    asyncio.run(ours.ask(cmd, verdict))
+    our_session.clock.advance(12.0)
+    # An answer that arrives after the question was put, stamped by the same clock.
+    our_session.reply = {"approved": True, "source": "client", "typed_at": 12.4, "answered_at": 12.5}
+    assert asyncio.run(ours.ask(cmd, verdict)) is True
     assert "(held: cmd)" in our_session.requests[0][3]["summary"]
 
 
