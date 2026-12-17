@@ -1,0 +1,186 @@
+# One Windows download that installs itself.
+#
+# The zip is still built (windows-zip.yml) as the portable copy. This job builds
+# the same folder, wraps it in an Inno Setup installer, and then proves the
+# installer on the same runner instead of assuming it works:
+#
+#   install silently -> the files are there -> Add/Remove has the entry ->
+#   the installed exe starts -> uninstall silently -> the folder is gone and a
+#   planted user-data file is still there.
+#
+# Inno Setup rather than NSIS because the payload is already a PyInstaller folder:
+# Inno takes a folder as its files, its per-user mode is one directive, and its
+# uninstaller is declarative. Nothing here needs a plugin.
+#
+# Code signing is out of scope, so the artifact is unsigned and Windows will show
+# a SmartScreen warning. The wizard says so, and so do the release notes.
+
+name: windows-installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packaging/**"
+      - ".github/workflows/windows-installer.yml"
+      - "src/drishti/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ASSET_NAME: Drishti-windows-x64-setup.exe
+  FOLDER: drishti-windows-x64
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      bytes: ${{ steps.pack.outputs.bytes }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11"
+
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . "uiautomation==2.0.29" pyinstaller
+
+      - name: build both programs
+        run: |
+          python -m PyInstaller --noconfirm --clean packaging/drishti.spec
+          python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+
+      - name: lay them out exactly as the zip does
+        shell: pwsh
+        run: |
+          # The same layout the client looks for (src/drishti/client/brainhost.py,
+          # FOLDERS). Asserted here rather than assumed, because the installer's
+          # payload is this folder and a layout change would ship a broken install.
+          $root = $env:FOLDER
+          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          Copy-Item -Force dist/drishti-client.exe $root
+          Copy-Item -Recurse -Force dist/drishti "$root/drishti"
+          Copy-Item -Force LICENSE, NOTICE $root
+          if (-not (Test-Path "$root/drishti-client.exe")) { throw "the folder has no client exe" }
+          if (-not (Test-Path "$root/drishti/drishti.exe")) { throw "the folder has no brain exe beside the client" }
+          $count = (Get-ChildItem -Recurse -File $root).Count
+          Write-Host "$count files in $root"
+
+      - name: install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found after installing Inno Setup" }
+          Write-Host "ISCC at $iscc"
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: build the installer
+        shell: pwsh
+        run: |
+          # The version comes from the package, so the installer and the program it
+          # installs cannot disagree about which build this is.
+          $version = (python -c "import drishti, sys; print(drishti.__version__)").Trim()
+          Write-Host "version $version"
+          & "$env:ISCC" /DAppVersion=$version /DPayload="$PWD\$env:FOLDER" packaging\drishti-installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC exited $LASTEXITCODE" }
+          $setup = Get-ChildItem packaging/Output/*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
+          if (-not $setup) { throw "no installer was produced" }
+          Write-Host "installer $($setup.FullName) $($setup.Length) bytes"
+
+      - name: prove the installer on this runner
+        id: pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = (Get-ChildItem packaging/Output/*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Drishti"
+          # A person's data, planted before the uninstall so the check can prove it
+          # survives: the uninstaller must never delete this without being asked.
+          $dataDir = Join-Path $env:APPDATA "Drishti"
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+          $planted = Join-Path $dataDir "tasks.sqlite"
+          "planted by the installer check" | Out-File -FilePath $planted -Encoding utf8
+
+          Write-Host "== silent install"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
+          if (-not (Test-Path "$installDir\drishti-client.exe")) { throw "the client exe was not installed" }
+          if (-not (Test-Path "$installDir\drishti\drishti.exe")) { throw "the brain was not installed beside it" }
+          if (-not (Test-Path "$installDir\unins000.exe")) { throw "there is no uninstaller" }
+          $files = (Get-ChildItem -Recurse -File $installDir).Count
+          Write-Host "installed $files files in $installDir"
+
+          Write-Host "== Add or Remove programs has the entry"
+          $keys = @(
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+          )
+          $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -eq "Drishti" } | Select-Object -First 1
+          if (-not $entry) { throw "no uninstall entry named Drishti" }
+          Write-Host "uninstall entry: $($entry.DisplayName) $($entry.DisplayVersion) -> $($entry.UninstallString)"
+          if (-not $entry.UninstallString) { throw "the uninstall entry has no uninstall command" }
+
+          Write-Host "== the installed program starts"
+          $exe = Join-Path $installDir "drishti-client.exe"
+          $client = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 6
+          if ($client.HasExited) {
+            # It may have exited by itself for a reason it explains; the check is that
+            # it ran, not that it stayed up with no brain configured.
+            Write-Host "the client exited with $($client.ExitCode) after starting"
+          } else {
+            Write-Host "the client was still running after 6 s (pid $($client.Id))"
+            Stop-Process -Id $client.Id -Force
+          }
+          Get-Process -Name "drishti*" -ErrorAction SilentlyContinue | Stop-Process -Force
+
+          Write-Host "== silent uninstall"
+          $un = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($un.ExitCode -ne 0) { throw "uninstaller exited $($un.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path $installDir) {
+            $left = (Get-ChildItem -Recurse -File $installDir -ErrorAction SilentlyContinue).Count
+            throw "the install folder is still there with $left files"
+          }
+          Write-Host "install folder removed"
+          if (-not (Test-Path $planted)) { throw "the uninstaller deleted the person's data without being asked" }
+          Write-Host "planted user data survived: $planted"
+
+          $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          $bytes = (Get-Item $setup).Length
+          Write-Host "installer sha256 $sha $bytes bytes"
+          "sha256=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "bytes=$bytes" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item $setup "out/$env:ASSET_NAME"
+
+      - name: keep the installer and its hash
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: windows-installer
+          path: |
+            out/${{ env.ASSET_NAME }}
+            packaging/Output/*.exe
+          if-no-files-found: warn
