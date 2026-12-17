@@ -168,6 +168,8 @@ def plain_line(text: str) -> bool:
 FOCUS, TARGET = "focus", "target"
 SOFT_CONFIRM = "soft_confirm"
 PROVENANCE_CONFIRM = "provenance_confirm"
+AUDIT_REQUIRED = "audit_required"
+AUDIT_REASON = "I could not save an audit record, so I need your confirmation for this action."
 HIGH_RISK = 0.6
 AUTO_APPROVAL = "auto_approval"
 PREFERENCE_REASON = "confirmation skipped by the local confirmations-off preference"
@@ -662,12 +664,16 @@ class SafetyGate:
                 return Verdict("allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend)
             if (
                 verdict.code == SOFT_CONFIRM and verdict.risk is not None and 0 <= verdict.risk < HIGH_RISK
-                and self._ordinary_ax_action(cmd) and self.audit_preference is not None
+                and self._ordinary_ax_action(cmd)
             ):
                 try:
+                    if self.audit_preference is None:
+                        raise OSError("no persistent audit writer")
                     self.audit_preference(PREFERENCE_REASON)
                 except Exception:
-                    return verdict  # no durable audit, no auto-approval
+                    return Verdict(
+                        "confirm", AUDIT_REASON, verdict.risk, verdict.decision_ms, verdict.backend, code=AUDIT_REQUIRED,
+                    )
                 return Verdict(
                     "allow", PREFERENCE_REASON, verdict.risk, verdict.decision_ms, verdict.backend,
                     fast=True, code=AUTO_APPROVAL,

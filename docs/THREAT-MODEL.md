@@ -61,3 +61,8 @@ fallbacks. This is not a billing meter: provider-side reasoning, input tokens,
 vision tokens, and separate auxiliary/live model paths are not priced or counted
 by it. A backend that does not implement the requested output limit can exceed
 it internally; the desktop action cap is independent.
+
+If the task journal is unavailable, the app can continue with an in-memory
+store. That fallback does not keep an audit across restart, so it cannot be
+used to auto-approve an optional prompt. The app asks and says that it could
+not save an audit record.

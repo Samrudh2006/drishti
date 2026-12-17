@@ -19,7 +19,7 @@ from typing import Any
 
 from drishti.engine.commands import describe_command
 from drishti.engine.confirmation import Confirmation
-from drishti.engine.safety import AUTO_APPROVAL, MODIFIER_KEYS, PROVENANCE_CONFIRM, SafetyGate, target_of
+from drishti.engine.safety import AUDIT_REQUIRED, MODIFIER_KEYS, PROVENANCE_CONFIRM, SafetyGate, target_of
 
 __all__ = ["ClientGate", "reported_keys"]
 
@@ -65,8 +65,8 @@ class ClientGate(SafetyGate):
             or session.state.get("frontmost_app") or ""
         )
         if getattr(session, "tasks", None) is not None:
-            self.audit_preference = lambda reason: session.tasks.log(
-                AUTO_APPROVAL, reason, getattr(session, "line_task", None)
+            self.audit_preference = lambda reason: session.tasks.audit_approval(
+                reason, getattr(session, "line_task", None)
             )
 
     def reported_held(self) -> set[str]:
@@ -86,8 +86,8 @@ class ClientGate(SafetyGate):
         # `press space (button "Delete selected")`, `press #2 (button "OK" in ...)`.
         target = target_of(verdict)
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
-        if verdict.code == PROVENANCE_CONFIRM:
-            what = f"{verdict.reason}. {what}"
+        if verdict.code in {AUDIT_REQUIRED, PROVENANCE_CONFIRM}:
+            what = f"{verdict.reason.rstrip('.')}. {what}"
         question = Confirmation(
             opened_at=s.clock.now(),
             # A client that reported no display cannot show the question, so its

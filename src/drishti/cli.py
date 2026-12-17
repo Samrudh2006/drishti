@@ -902,7 +902,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         fast_path=cfg.risk_fast_path,
     )
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
-    gate.audit_preference = lambda reason: tasks.log("auto_approval", reason)
+    gate.audit_preference = tasks.audit_approval
     from .act.ax import element_chain
 
     brain = Brain(

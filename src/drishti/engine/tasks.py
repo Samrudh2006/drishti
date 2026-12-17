@@ -539,6 +539,19 @@ class TaskStore:
         self._log(kind, text, task_id)
         self.save()
 
+    def audit_approval(self, reason: str, task_id: int | None = None) -> None:
+        """An automatic approval is valid only if its record survives a restart."""
+        self._open()
+        if self.path == ":memory:":
+            raise OSError("the audit journal is not persistent")
+        before = len(self.history)
+        self._log("auto_approval", reason, task_id)
+        try:
+            self.save()
+        except Exception:
+            del self.history[before:]
+            raise
+
     def _log(self, kind: str, text: str, task_id: int | None) -> None:
         self.history.append((redact(kind), redact(text), task_id))
 
