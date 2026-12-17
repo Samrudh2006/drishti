@@ -106,7 +106,10 @@ jobs:
           Write-Host "installer $($setup.FullName) $($setup.Length) bytes"
 
       - name: install it silently, and keep the installer's own log
-        timeout-minutes: 10
+        # The bound inside the step is shorter than the step's own timeout on purpose:
+        # at ten minutes each, the step timeout fired first and Inno's log was never
+        # printed, so a hang and a slow install looked the same from outside.
+        timeout-minutes: 25
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -118,13 +121,43 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
           "planted by the installer check" | Out-File -FilePath (Join-Path $dataDir "tasks.sqlite") -Encoding utf8
 
-          # /LOG gives Inno's own account of what it did, so a failure here has the
-          # installer's words rather than a bare exit code.
+          # How much there is to write, and how fast: 1,169 files went past ten minutes
+          # on the last run, and the numbers say whether that is a slow scan or a hang.
+          $payload = (Get-ChildItem -Recurse -File $env:FOLDER)
+          $payloadBytes = ($payload | Measure-Object -Property Length -Sum).Sum
+          Write-Host "payload: $($payload.Count) files, $payloadBytes bytes"
+          # Where the bytes actually are, biggest folder first. A silent install that
+          # runs past ten minutes is a product problem whatever the runner does, and
+          # the first thing to know is which folder carries it.
+          $payload | Group-Object { ($_.FullName.Substring((Resolve-Path $env:FOLDER).Path.Length).TrimStart('\\') -split '\\')[0] } |
+            ForEach-Object {
+              [pscustomobject]@{
+                folder = $_.Name
+                files  = $_.Count
+                bytes  = ($_.Group | Measure-Object -Property Length -Sum).Sum
+              }
+            } | Sort-Object bytes -Descending | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          $payload | Sort-Object Length -Descending | Select-Object -First 10 |
+            ForEach-Object { Write-Host ("  biggest: {0,12} {1}" -f $_.Length, $_.FullName.Substring((Resolve-Path $env:FOLDER).Path.Length)) }
+
           $log = Join-Path $PWD "install.log"
           Write-Host "== install: $setup"
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -PassThru
-          if (-not $p.WaitForExit(600000)) { throw "the installer did not finish in 10 minutes" }
-          if (Test-Path $log) { Write-Host "== the installer said:"; Get-Content $log | Select-Object -Last 40 }
+          $finished = $p.WaitForExit(480000)
+          $clock.Stop()
+          Write-Host "== install ran $([int]$clock.Elapsed.TotalSeconds)s, finished=$finished"
+          if (Test-Path $log) {
+            Write-Host "== the installer said (last 60 lines):"
+            Get-Content $log | Select-Object -Last 60
+            Write-Host "== installer log lines: $((Get-Content $log).Count)"
+          } else {
+            Write-Host "== the installer wrote no log at $log"
+          }
+          if (Test-Path $installDir) {
+            Write-Host "== files in the install folder so far: $((Get-ChildItem -Recurse -File $installDir -ErrorAction SilentlyContinue).Count)"
+          }
+          if (-not $finished) { throw "the installer did not finish in 8 minutes (payload $($payload.Count) files, $payloadBytes bytes)" }
           if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
           Write-Host "== install finished, exit 0"
 
