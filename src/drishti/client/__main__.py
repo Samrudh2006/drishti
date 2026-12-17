@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from pathlib import Path
 from typing import Any, Sequence
@@ -49,6 +50,12 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="submit TEXT over the session, print the transcript, the element count and any "
         "click, and exit non-zero if any of them is missing (7 no transcript, 8 no elements, "
         "9 a click that did not land)",
+    )
+    parser.add_argument(
+        "--ink-check",
+        action="store_true",
+        help="draw one box on the real screen (capture exclusion off), print where it went, "
+        "and exit 0; the check that runs it photographs the desktop",
     )
     parser.add_argument(
         "--click-table",
@@ -120,6 +127,46 @@ def self_test(args: argparse.Namespace) -> int:
             pass
     print(f"self-test ok: {client.report.session.get('brain', 'a brain')} answered")
     return 0
+
+
+def ink_check() -> int:
+    """Draw one box on the real screen and say where it went.
+
+    The proof that the drawing layer works is a picture of ink over a real window, and a
+    picture cannot be taken of a window excluded from capture. So this opens the ink
+    window with exclusion off, draws a box at known screen pixels, prints the rectangle
+    it drew, and leaves the ink up for a moment: the check that runs it photographs the
+    desktop and looks for ink there.
+    """
+    from drishti.client import paint, trouble
+
+    window = paint.InkWindow(exclude_from_capture=False)
+    if not window.open():
+        print("ink-check: the ink window could not be opened on this machine", flush=True)
+        print("check: fail, no ink window", flush=True)
+        return trouble.EXIT_OTHER
+    x, y, width, height = window.desktop()
+    box = (max(x + 200, x), max(y + 200, y), min(400, width - 400), min(200, height - 400))
+    line = f'box {box[0]} {box[1]} {box[2]} {box[3]} "ink check"'
+    layer = paint.Ink(window, frame=(width, height))
+    try:
+        done = layer.draw(line)
+    except Exception as exc:
+        print(f"ink-check: the ink layer refused ({type(exc).__name__}: {exc})", flush=True)
+        print("check: fail, the ink layer refused", flush=True)
+        return trouble.EXIT_OTHER
+    print(f"ink-check: desktop at ({x},{y}) {width}x{height}", flush=True)
+    print(f"ink-check: drew {done['drawn']} at ({box[0]},{box[1]}) {box[2]}x{box[3]}", flush=True)
+    print(f"ink-check: box edges x={box[0]}..{box[0] + box[2]} y={box[1]}..{box[1] + box[3]}", flush=True)
+    print("check: pass, ink is on the screen", flush=True)
+    # The ink lives in this process's window, so it dies when the process does. Hold it up
+    # while the check that launched us photographs the desktop.
+    import time
+
+    hold = float(os.environ.get("DRISHTI_INK_HOLD", "25"))
+    print(f"ink-check: holding the ink for {hold:.0f}s while it is photographed", flush=True)
+    time.sleep(hold)
+    return trouble.EXIT_OK
 
 
 def click_table() -> int:
@@ -289,6 +336,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return notices.show()
     if args.self_test:
         return self_test(args)
+    if getattr(args, "ink_check", False):
+        return ink_check()
     if getattr(args, "click_table", False):
         return click_table()
     if getattr(args, "click_name", ""):
