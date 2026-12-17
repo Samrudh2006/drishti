@@ -97,7 +97,18 @@ def main(argv: list[str] | None = None) -> int:
 
     # ---- 02: a browser, and the element tree read out of it
     chrome = subprocess.Popen(
-        [find_chrome(args.chrome), "--new-window", args.url],
+        [
+            find_chrome(args.chrome),
+            # Without this Chrome hands UIA a window and a few panes and nothing else: the
+            # first run read 9 elements, all of them panes, which would have made the
+            # caption "it reads named controls out of a browser" a claim the picture
+            # contradicts.
+            "--force-renderer-accessibility",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--new-window",
+            args.url,
+        ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -119,9 +130,16 @@ def main(argv: list[str] | None = None) -> int:
     # ---- 03: a click that lands on a named control in a real application
     calc = subprocess.Popen(["calc.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(6)
-    pill = pill_over(f"click {args.calc_name} in Calculator")
+    pill = pill_over("click a named button in Calculator")
     time.sleep(2)
-    code, said = run_client(args.exe, ["--click-name", args.calc_name], out / "03-calculator-click.log")
+    table_code, table = run_client(args.exe, ["--click-table"], out / "03-calculator-tree.log")
+    (out / "03-calculator-tree.txt").write_text(table, encoding="utf-8")
+    names = [line.split("title=", 1)[1].strip("'\"") for line in table.splitlines() if " role=button" in line]
+    wanted = [args.calc_name, "Seven", "7", "Equals", "Backspace", "Clear", "Clear entry"]
+    chosen = next((name for name in wanted if name in names), names[0] if names else "")
+    print(f"step-captures: 03 calculator buttons the reader found: {names[:12]}", flush=True)
+    print(f"step-captures: 03 clicking {chosen!r}", flush=True)
+    code, said = run_client(args.exe, ["--click-name", chosen], out / "03-calculator-click.log")
     width, height = capture(out, "03-calculator-click.png")
     (out / "03-calculator-click.txt").write_text(said, encoding="utf-8")
     matched = [line for line in said.splitlines() if line.startswith("click-name: matched")]
