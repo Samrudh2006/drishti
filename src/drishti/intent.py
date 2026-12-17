@@ -215,8 +215,6 @@ _NEGATIONS = frozenset(
         "vaddoo",
         "vadhu",
         "cheyaku",
-        "cheyakandi",
-        "cheyavaddu",
         "don't",
         "dont",
         "never",
