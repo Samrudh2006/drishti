@@ -1891,11 +1891,28 @@ class Session:
             await self.label("Paused")
             await self.publish_tasks()
 
+    def _close_store(self) -> None:
+        """Save and close the task store, and never raise out of a shutdown.
+
+        A save that fails here is worth saying - the person's tasks did not reach the
+        disk - but raising it out of `close()` turns a shutdown into a traceback and
+        stops the caller from doing whatever it does after closing. It is said once, on
+        stderr, and the rest of the cleanup still runs.
+        """
+        try:
+            self.tasks.close()
+        except Exception as exc:
+            print(
+                f"[drishti] tasks: could not save ({type(exc).__name__}: {exc})",
+                file=sys.stderr,
+                flush=True,
+            )
+
     async def close(self) -> Any:
         async with AsyncExitStack() as cleanup:
             if self.telemetry:
                 cleanup.callback(self.telemetry.close)
-            cleanup.callback(self.tasks.close)
+            cleanup.callback(self._close_store)
             if (indicator := getattr(self, "indicator", None)) is not None and callable(
                 getattr(indicator, "close", None)
             ):
