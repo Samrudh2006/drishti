@@ -36,7 +36,7 @@ from drishti.engine.types import Message
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
 from .frameage import staleness
-from .loop import EngineLoop, ModelTimeout, Outcome
+from .loop import EngineLoop, ModelFailed, ModelTimeout, Outcome
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
@@ -75,6 +75,8 @@ STATUS = {
     # after them, so the third copy was not sent. A stuck run, with the reason on
     # the result so the history can say what happened.
     "stuck": "stuck",
+    # The call itself could not be made. An error, and the ending names the model.
+    "model failed": "error",
     "no frame": "error",
     "too many refusals": "stopped",
     # The model never answered inside the bound: the task ends, and the sentence in
@@ -136,6 +138,9 @@ class Result:
     commands: int = 0
     error: str | None = None
     failed_model: str = ""
+    # Lines refused before they reached the client, with the reason. A refusal that
+    # is not on the result is one the history cannot show.
+    refusals: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -167,6 +172,8 @@ class OurBrain:
     # posted: None means no frame has been shown, so no frame can be too old.
     _shown: Any = None
     _shown_at: float | None = None
+    # The model whose call failed, when one did: the ending names it.
+    _failed_model: str = ""
 
     def __post_init__(self) -> None:
         if self.cfg is None:
@@ -517,7 +524,10 @@ class OurBrain:
             heartbeat = getattr(self, "heartbeat", None)
             if callable(heartbeat):
                 heartbeat("waiting on the model")
-            stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+            try:
+                stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+            except Exception as exc:  # noqa: BLE001 - every provider failure is the same fact here
+                raise self._model_failed(exc) from exc
             feed = _LineFeed(stream, first_s=first, total_s=total)
             produced = 0
             try:
@@ -742,6 +752,15 @@ class OurBrain:
                 payload[key] = value
         return payload
 
+    def _model_failed(self, exc: BaseException) -> ModelFailed:
+        """The model call could not be made, said in a sentence a person can act on."""
+        name = self._model_name()
+        self._failed_model = name
+        reason = " ".join(str(exc).split())[:200]
+        sentence = f"the model call to {name or 'the provider'} failed" + (f": {reason}" if reason else "")
+        _trace(sentence)
+        return ModelFailed(sentence, model=name)
+
     def _stream(self, messages: Sequence[Message]) -> list[str]:
         """Read the provider's stream to the end, collecting whole lines.
 
@@ -761,6 +780,15 @@ class OurBrain:
                     raise
         return []
 
+    def _model_name(self) -> str:
+        """The model this run is calling, as the config names it."""
+        for source in (self.config, self.cfg):
+            spec = getattr(source, "provider", "") if source is not None else ""
+            if spec:
+                return str(spec)
+        spec = getattr(self.provider, "spec", "") or getattr(self.provider, "name", "")
+        return str(spec)
+
     def _model_bounds(self) -> tuple[float, float]:
         """The two bounds on one model call, in seconds, read from config.
 
@@ -776,7 +804,10 @@ class OurBrain:
         heartbeat = getattr(self, "heartbeat", None)
         if callable(heartbeat):
             heartbeat("waiting on the model")
-        stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+        try:
+            stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+        except Exception as exc:  # noqa: BLE001 - every provider failure is the same fact here
+            raise self._model_failed(exc) from exc
         lines: list[str] = []
         buffer = ""
         for chunk in _bounded(stream, first_s=first, total_s=total):
@@ -819,7 +850,7 @@ class OurBrain:
             # Not a failure of the app and not a refusal by the gate: the plan was
             # written from a screen that is no longer the screen. The model is told
             # in those words, which is what makes it look again instead of repeating.
-            return Outcome(False, detail=stale)
+            return Outcome(False, detail=stale, refused=True)
         if decision.verb == "ink":
             return self._execute_ink(decision)
         if decision.on_element:
@@ -955,6 +986,16 @@ class OurBrain:
             f"loop ended: stopped={run.stopped!r} detail={run.detail!r} "
             f"steps={[st.line() for st in run.steps]} said={run.said!r}"
         )
+        if run.stopped == "model failed":
+            # The call could not be made. Before the "nothing happened" check below,
+            # because nothing happened for a reason and that reason names the model.
+            return Result(
+                "error",
+                error=run.detail or "the model call failed",
+                turns=run.turns,
+                failed_model=run.model or self._failed_model,
+                refusals=list(run.refusals),
+            )
         if run.stopped == "no answer from the model":
             # Before the "nothing happened" check below: nothing happened because
             # nothing came back, and that is what the person has to read.
@@ -985,9 +1026,13 @@ class OurBrain:
         return Result(
             status=status,
             summary=run.done_summary,
-            turns=len({step.index for step in run.steps}) or 0,
+            # Turns the model was asked, not steps it sent: one turn can send four
+            # lines, and "stopped after 4 turns" has to be a number a person can check.
+            turns=run.turns,
             commands=len(run.steps),
             error=error,
+            failed_model=run.model or self._failed_model,
+            refusals=list(run.refusals),
         )
 
 

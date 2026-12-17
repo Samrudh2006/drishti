@@ -202,6 +202,13 @@ def failure_message(result: Any) -> str:
         text = "Task stopped" + (f": {result.summary}" if result.summary and result.summary != "stopped" else "")
     else:
         text = "Task ended without verification" + (f": {reason}" if reason else "")
+    # A line the gate refused, or one the frame check refused, never reached the
+    # client: nothing else on this run knows it happened, so the ending says it. It
+    # is recorded where the refusal happened and read here, rather than inferred
+    # from an empty trace.
+    refused = [line for line in (getattr(result, "refusals", None) or []) if line]
+    if refused:
+        text = f"{text}. Refused before it was sent: {refused[0]}"
     return text[:300]
 
 

@@ -332,3 +332,41 @@ def test_a_line_read_from_a_fresh_frame_is_sent() -> None:
     result = run(ours)
     assert result.status == "done", result.status
     assert "click 10 20" in sink.seen, sink.seen
+
+
+# -- the ending, and what it is built from ------------------------------------
+
+
+class Failing:
+    """A provider whose call cannot be made at all: a bad key, no network."""
+
+    spec = "openai:gpt-6-luna"
+
+    def stream(self, messages, images=None, max_tokens=600):  # type: ignore[no-untyped-def]
+        raise ConnectionError("all connection attempts failed")
+
+
+def test_a_failed_call_ends_as_an_error_naming_the_model() -> None:
+    ours, _ = make_ours([])
+    ours.provider = Failing()
+    ours.config.provider = "openai:gpt-6-luna"
+    result = run(ours)
+    assert result.status == "error", result.status
+    assert result.failed_model == "openai:gpt-6-luna", result.failed_model
+    assert "gpt-6-luna" in (result.error or ""), result.error
+
+
+def test_a_refused_line_is_recorded_on_the_result() -> None:
+    """The gate refuses before the client sees the line, so the run has to carry it."""
+    ours, sink = make_ours([['type "rm -rf /"', 'done "typed it"']])
+    # A live session installs a gate that refuses shell text; the bare engine does
+    # not decide what is safe, so this test supplies the refusal it is about.
+    ours._gate = lambda command, frame: (
+        "that text would run commands in a shell, which could damage the machine, so it was refused"
+        if getattr(command, "verb", "") == "type"
+        else None
+    )
+    result = run(ours)
+    assert sink.seen == [], "nothing reached the client"
+    assert result.refusals, "the refusal is on the result"
+    assert "type" in result.refusals[0], result.refusals

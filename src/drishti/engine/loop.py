@@ -46,6 +46,21 @@ class ModelTimeout(Exception):
         self.which = which
 
 
+class ModelFailed(Exception):
+    """The model call itself failed: a bad key, a refused request, no network.
+
+    Separate from ModelTimeout because the two are different facts for the person
+    reading the ending: nothing came back in time, or the call could not be made at
+    all. It carries the model's own name, because "Task failed" with no model named
+    leaves someone checking three providers by hand.
+    """
+
+    def __init__(self, sentence: str, *, model: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+        self.model = model
+
+
 class Capture(Protocol):
     def newest(self) -> Frame | None: ...
 
@@ -83,6 +98,10 @@ class Outcome:
     # The safety gate refused this line, rather than the screen or the wire failing it.
     # A refusal like that is never treated as "already done", however often it repeats.
     safety: bool = False
+    # Refused before the client saw it, for a reason that is not the gate's: the frame
+    # the line was read from was too old, for instance. Recorded on the run, because a
+    # line that never reaches the client leaves no other trace.
+    refused: bool = False
 
     @property
     def counts(self) -> bool:
@@ -135,6 +154,16 @@ class Run:
     unverified_dones: int = 0
     # How many turns wrote the same actions as the turn before them.
     repeats: int = 0
+    # How many turns the model was actually asked. Not the number of steps: a turn
+    # can send four lines, and "stopped after 4 turns" when it was one turn is a
+    # number a person cannot check and should not have to.
+    turns: int = 0
+    # Lines the gate or the frame check refused before they reached the client, with
+    # the reason. A refusal that is not on the run is a refusal nobody can see: the
+    # history would show a task that failed for no stated cause.
+    refusals: list[str] = field(default_factory=list)
+    # The model's name when the model call itself failed.
+    model: str = ""
 
     @property
     def finished(self) -> bool:
@@ -371,6 +400,7 @@ class EngineLoop:
                 frame = changed_frame
                 still += 1
             turns += 1
+            run.turns = turns
             # The repeat guard decides at the top of the turn, before the model is
             # asked anything and before any `done` in the reply is read: two turns
             # have already written the same actions, and no frame has arrived since
@@ -538,6 +568,13 @@ class EngineLoop:
                             raw=decision.raw or "",
                         )
                     )
+                    if outcome.safety or outcome.refused:
+                        # Refused before the client ever saw it: by the gate, or by the
+                        # frame check. Recorded on the run, because this is the only
+                        # place that knows - a line that never reaches the client leaves
+                        # no other trace, and history then shows a task that failed for
+                        # no stated cause.
+                        run.refusals.append(f"{decision.summary()}: {outcome.detail}")
                     if outcome.ok:
                         # The pointer's position comes from what actually ran, not from
                         # what was planned: a line the client refused moved nothing.
@@ -567,9 +604,19 @@ class EngineLoop:
                             continue
                         # A step that did not work ends the turn: the retry ladder is the
                         # repair module's job, and inventing a second one here would mean
-                        # two places that decide what "another route" means.
+                        # two places that decide what "another route" means. The reason
+                        # travels with the ending, not only on the step.
                         run.stopped = "step failed"
+                        run.detail = outcome.detail
                         return run
+            except ModelFailed as exc:
+                # The call could not be made: a bad key, a refused request, no network.
+                # The ending names the model, because that is the one fact a person
+                # needs to fix it.
+                run.stopped = "model failed"
+                run.detail = exc.sentence
+                run.model = exc.model
+                return run
             except ModelTimeout as exc:
                 # Nothing came back from the model inside the bound. The task ends
                 # here with the sentence the person is shown, rather than staying

@@ -305,8 +305,21 @@ def test_the_adapter_asks_for_the_change_check_by_default(monkeypatch: Any) -> N
             seen.update(kwargs)
 
         def run(self, task: str) -> Any:
+            # Every field the adapter reads off a run: the turns the model was
+            # asked, the model's name when a call failed, and the refusals that
+            # never reached the client. A production run always carries them, so
+            # the double models the interface rather than the adapter growing
+            # defaults for a run that does not exist.
             return SimpleNamespace(
-                stopped="done", steps=[], said=["looked"], done_summary="looked", index=0, detail=""
+                stopped="done",
+                steps=[],
+                said=["looked"],
+                done_summary="looked",
+                index=0,
+                detail="",
+                turns=1,
+                model="",
+                refusals=[],
             )
 
     monkeypatch.setattr(adapter_module, "EngineLoop", Captured)
