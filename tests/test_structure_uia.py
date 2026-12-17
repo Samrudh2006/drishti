@@ -8,6 +8,7 @@ control types into roles the vocabulary understands.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -193,7 +194,14 @@ def test_the_window_can_be_picked_by_title() -> None:
         reader.window("Excel")
 
 
-def test_without_the_client_it_says_so_instead_of_crashing() -> None:
+def test_without_the_client_it_says_so_instead_of_crashing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Absence of the client is simulated, not assumed from the platform.
+
+    This test passed on Linux and failed on Windows, where the [uia] extra really
+    does install uiautomation: it asserted a raise that only happens where the
+    module is missing, so it was testing the machine rather than the code.
+    """
+    monkeypatch.setitem(sys.modules, "uiautomation", None)
     with pytest.raises(UiaUnavailable, match="uiautomation is not available"):
         UiaReader().auto()
 
