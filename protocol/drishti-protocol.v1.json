@@ -23,7 +23,7 @@
   },
   "x-modes": ["dry-run", "background", "drive", "guide"],
   "x-default-mode": "dry-run",
-  "x-capabilities": ["ax.query", "ax.elements", "live", "voice.out", "draw", "draw.visible", "routines"],
+  "x-capabilities": ["ax.query", "ax.elements", "live", "voice.out", "draw", "draw.visible", "routines", "selection.read", "selection.replace"],
   "x-client-errors": ["stale_target", "no_frame_mapping", "no_target_app", "off_target_window", "off_target_element", "element_disabled", "bad_command", "draw_limit", "draw_secure_field", "draw_paused"],
   "x-observed-via": ["ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events", "hid-events", "dry-run", "noop", "overlay"],
   "x-draw": {
@@ -76,7 +76,8 @@
           "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set",
           "session.created", "computer.label.updated", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query"
+          "live.state", "live.transcript", "live.activity", "ax.query",
+          "selection.read", "selection.result", "selection.replace", "selection.replaced"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -114,7 +115,11 @@
         {"if": {"properties": {"type": {"const": "live.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveState"}}}},
         {"if": {"properties": {"type": {"const": "live.transcript"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveTranscript"}}}},
         {"if": {"properties": {"type": {"const": "live.activity"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveActivity"}}}},
-        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}}
+        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}},
+        {"if": {"properties": {"type": {"const": "selection.read"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SelectionRead"}}}},
+        {"if": {"properties": {"type": {"const": "selection.result"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/SelectionResult"}}}},
+        {"if": {"properties": {"type": {"const": "selection.replace"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SelectionReplace"}}}},
+        {"if": {"properties": {"type": {"const": "selection.replaced"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/SelectionReplaced"}}}}
       ]
     },
     "BrainEnvelope": {
@@ -526,6 +531,48 @@
       "type": "object", "required": ["query_id"], "additionalProperties": false,
       "properties": {"query_id": {"type": "string"}, "app": {"type": ["string", "null"]}},
       "examples": [{"query_id": "ax_1"}]
+    },
+    "SelectionRead": {
+      "x-events": ["selection.read"], "x-direction": "brain-to-client", "x-swift": "SelectionRead",
+      "description": "Only sent to clients whose session.create capabilities include selection.read. Asks for the text selected right now in the app input goes to, with the app and window it came from. A client with nothing selected answers with a null text, which is not an error.",
+      "type": "object", "required": ["query_id"], "additionalProperties": false,
+      "properties": {"query_id": {"type": "string"}},
+      "examples": [{"query_id": "sel_1"}]
+    },
+    "SelectionResult": {
+      "x-events": ["selection.result"], "x-direction": "client-to-brain", "x-swift": "SelectionResult",
+      "description": "The selected text, or null when nothing is selected. `app` and `window` are what the text came from, so a replacement can be refused when the selection has moved since it was read.",
+      "type": "object", "required": ["query_id", "text"], "additionalProperties": false,
+      "properties": {
+        "query_id": {"type": "string"},
+        "text": {"type": ["string", "null"], "maxLength": 20000},
+        "app": {"type": ["string", "null"]},
+        "window": {"type": ["string", "null"]},
+        "reason": {"type": ["string", "null"], "maxLength": 200}
+      },
+      "examples": [{"query_id": "sel_1", "text": "hey can u send it asap", "app": "Notepad", "window": "Untitled - Notepad"}]
+    },
+    "SelectionReplace": {
+      "x-events": ["selection.replace"], "x-direction": "brain-to-client", "x-swift": "SelectionReplace",
+      "description": "Replace the current selection with `text`, but only while the selection is still the text in `expect`. A client that finds anything else selected answers ok=false and changes nothing: a selection the person moved is never overwritten.",
+      "type": "object", "required": ["query_id", "text", "expect"], "additionalProperties": false,
+      "properties": {
+        "query_id": {"type": "string"},
+        "text": {"type": "string", "maxLength": 20000},
+        "expect": {"type": "string", "maxLength": 20000}
+      },
+      "examples": [{"query_id": "sel_2", "text": "Could you please send it as soon as possible?", "expect": "hey can u send it asap"}]
+    },
+    "SelectionReplaced": {
+      "x-events": ["selection.replaced"], "x-direction": "client-to-brain", "x-swift": "SelectionReplaced",
+      "description": "Whether the replacement was made. False with a reason when the selection was not the expected text any more, when the app refused the edit, or when the client cannot write into the selection.",
+      "type": "object", "required": ["query_id", "ok"], "additionalProperties": false,
+      "properties": {
+        "query_id": {"type": "string"},
+        "ok": {"type": "boolean"},
+        "reason": {"type": ["string", "null"], "maxLength": 200}
+      },
+      "examples": [{"query_id": "sel_2", "ok": false, "reason": "selection_changed"}]
     }
   }
 }
