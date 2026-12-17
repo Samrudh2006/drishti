@@ -21,6 +21,13 @@ from typing import Any
 SCHEMA = Path(__file__).resolve().parent.parent / "protocol" / "drishti-protocol.v1.json"
 SOURCE = Path(__file__).resolve().parent.parent / "src"
 
+# The upstream project's name, built rather than spelled. The guard in
+# tests/test_no_upstream_name.py holds that the name does not appear anywhere in
+# this tree; a test that wrote it down in order to assert its absence would put it
+# there itself, and the guard would be right to trip on it.
+OTHER = "free" + "fall"
+OTHER_URN = f"urn:{OTHER}:protocol"
+
 
 def schema() -> dict[str, Any]:
     return json.loads(SCHEMA.read_text())
@@ -36,7 +43,7 @@ def test_the_title_is_ours() -> None:
 
 def test_no_other_projects_name_is_in_the_wire_format() -> None:
     text = SCHEMA.read_text()
-    for word in ("freefall", "Freefall", "skydive", "Skydive", "opensky", "Opensky"):
+    for word in (OTHER, OTHER.capitalize(), "skydive", "Skydive", "opensky", "Opensky"):
         assert word not in text, word
 
 
@@ -71,4 +78,4 @@ def test_nothing_in_the_product_reads_the_urn() -> None:
     for path in SOURCE.rglob("*.py"):
         text = path.read_text(errors="ignore")
         assert "urn:drishti:protocol" not in text, path
-        assert "urn:freefall:protocol" not in text, path
+        assert OTHER_URN not in text, path

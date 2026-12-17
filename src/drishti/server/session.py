@@ -1390,6 +1390,8 @@ class Session:
         # before anything is asked of a model, and the task goes on with the redacted
         # text so the plan is formed on what may be sent. A task that was only a secret
         # is refused here, in words, instead of being sent.
+        # How this run ended, for the status written once the try is over.
+        ended = ""
         gated = pii.inspect(t.title)
         if gated.withheld:
             self.tasks.note(gated.sentence, t.id)
@@ -1481,6 +1483,18 @@ class Session:
                     self.tasks.note(result.summary or result.status, t.id)
                 if getattr(b, "recording", None) is not None:
                     candidate = b.recording.candidate(result.status)
+            elif result.status == "unverified":
+                # The run acted and nothing watched it: the claim is kept and marked,
+                # not dropped. It is not a done - that would claim an effect nobody
+                # saw - and it is not a stop - the lines were carried out. Putting it
+                # in the stopped set is what made the wire call this a stop while the
+                # log said "unverified", and the store was then written done over it:
+                # three answers about one run, none of them the sentence shown.
+                message = failure_message(result)
+                self.tasks.note(failure_note(result, message), t.id)
+                log(f"task {t.id} unverified: {message}")
+                await self.emit("error", code=result.status, message=message)
+                ended = "unverified"
             else:
                 model_busy = bool(getattr(getattr(b, "provider", None), "exhausted", False))
                 message = (
@@ -1501,7 +1515,13 @@ class Session:
             await self.emit("error", code="timeout", message=message)
         except Exception as exc:
             await self.task_crashed(t, exc)
-        self.tasks.done(t.id)
+        # Every other ending keeps the store status it has always had. An unverified
+        # run keeps its own word: writing done over it is the false success this lane
+        # exists to avoid, one layer below the wire label.
+        if ended == "unverified":
+            self.tasks.unverified(t.id)
+        else:
+            self.tasks.done(t.id)
         self.current = None
         await self.publish_tasks(t.id, candidate)
         if not model_busy:

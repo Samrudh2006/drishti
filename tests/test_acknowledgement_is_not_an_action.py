@@ -184,12 +184,18 @@ def test_a_lane_that_observes_nothing_never_ends_done() -> None:
     assert result.status != "done", f"a lane that observed nothing reported the work as done: {result}"
     assert result.status == "planned", result
 
-def test_a_lane_that_observed_nothing_never_marks_carried_out_work_done() -> None:
+def test_a_lane_with_the_check_off_takes_the_done() -> None:
     """The other half: lines really were carried out, but nothing watched the screen.
 
-    A sink that answers ok and did the work, in a lane with no frame check and no
-    verdict, is exactly the shape that used to report done on the acknowledgement
-    alone. Carried out is not verified: the run ends unverified and keeps the claim.
+    With `done_needs_change` off the person has chosen the old behaviour: the client
+    carried the lines out, and that acknowledgement is the evidence the setting
+    chooses, so the run finishes as done. What it must not do is claim a verdict it
+    never took - the default has the check on, and tests/test_done_needs_a_change.py
+    holds that side, where a done the screen does not support is refused.
+
+    An earlier version of this rule renamed every carried-out run in this lane
+    "unverified", which made the setting mean "no task can ever finish". A setting a
+    person chooses means what it says.
     """
     sink = Sink()
     engine = OurBrain(
@@ -209,6 +215,5 @@ def test_a_lane_that_observed_nothing_never_marks_carried_out_work_done() -> Non
     result = asyncio.run(engine.run("click the button"))
 
     assert sink.seen == ["click 10 20"], "the line was sent"
-    assert result.status != "done", f"an unobserved lane reported the work as done: {result}"
-    assert result.status == "unverified", result
-    assert result.summary == "clicked it", "the claim is kept, marked as unverified"
+    assert result.status == "done", result
+    assert result.summary == "clicked it"

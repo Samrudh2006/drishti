@@ -1048,13 +1048,27 @@ class OurBrain:
             status = "unverified"
         if run.stopped.startswith("interrupted"):
             status = "stopped"
-        if not live and status in ("done", "unverified"):
-            # Nothing observed this run: with the frame check and the table verdict
-            # both uninstalled, the only thing behind the claim is the client's
-            # acknowledgement of the lines. A run that was never permitted to act
-            # planned; a run that acted with nothing watching is unverified. Neither
-            # is a done, because a done here would claim an effect nobody saw.
-            status = "unverified" if any(getattr(step, "counts", False) for step in run.steps) else "planned"
+        # A lane that observes nothing does not get to invent a verdict, and it does
+        # not get to invent a refusal either. What it may not do - and what an
+        # earlier version of this file did - is turn a carried-out run into
+        # "unverified" because the change check is off.
+        #
+        # `done_needs_change` is a setting a person chooses. Its contract, in
+        # config.py, is that off means the old behaviour: a done is taken on the
+        # client carrying the lines out, with no screen verdict behind it. Renaming
+        # that ending would make the setting mean "no task can ever finish", which is
+        # not what it says and not what somebody who turned it off asked for. The
+        # honest default is that the check is on; turning it off is choosing the
+        # weaker evidence, knowingly.
+        #
+        if not live and run.stopped == "done with nothing sent" and not any(
+            getattr(step, "counts", False) for step in run.steps
+        ):
+            # A dry run's done is a plan, not a verification: every line it wrote was
+            # planned and none was sent, so nothing could have been observed either.
+            # The result says "planned", the product's own word for a run that planned
+            # and did not act.
+            status = "planned"
         # An unverified run keeps the claim as its summary and says in plain words why
         # it was not marked done: the client shows that sentence and the History note
         # keeps it as "Not verified: <claim>". A refusal nobody is shown is the same
