@@ -23,8 +23,23 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 os.environ.setdefault("DRISHTI_PILL_CAPTURABLE", "1")
+
+
+def _difference_box(a: Any, b: Any) -> tuple[int, int, int, int] | None:
+    """The rectangle where two captures differ, or None when they are identical.
+
+    The pill is a full-screen layered window, so cropping to the window would compare
+    the whole desktop again. Cropping to the difference compares the part of the
+    screen the timer actually changed - which is the pill's own clock - and leaves
+    everything else out of the check.
+    """
+    from PIL import ImageChops
+
+    diff: Any = ImageChops.difference(a, b)
+    return diff.getbbox()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -73,19 +88,42 @@ def main(argv: list[str] | None = None) -> int:
             print("FAIL: two captures a second apart are the same picture, so the timer is not changing the panel")
             return 1
 
-        # The same two captures with the clock frozen: if these differ, the first
-        # check was passing on a change that is not ours.
+        # Where the change was, and then the same place with the clock frozen.
+        #
+        # The first version compared two whole-desktop captures and demanded they be
+        # byte-identical, which made this a check about the desktop rather than about
+        # the pill: a taskbar minute, a caret in another window or a console line
+        # behind the pill failed a check whose subject is the pill's own clock. It
+        # fired that way on the runner at 34ec392 with "3 paints in 2.2s" and nothing
+        # wrong with the pill.
+        #
+        # The rectangle compared here is the one the timer itself changed, so the
+        # subject is exactly the pixels this check is about, and anything else
+        # repainting elsewhere on the screen is not evidence either way.
+        box = _difference_box(first, second)
+        if box is None:
+            print("FAIL: the two captures differ nowhere, so there is no clock change to freeze")
+            return 1
+        left, top, right, bottom = box
         pill._stop_clock()
         time.sleep(0.2)
-        frozen_1 = ImageGrab.grab()
+        frozen_before = paints["n"]
+        frozen_1 = ImageGrab.grab(bbox=box)
         time.sleep(1.1)
-        frozen_2 = ImageGrab.grab()
+        frozen_2 = ImageGrab.grab(bbox=box)
+        frozen_repaints = paints["n"] - frozen_before
         frozen_1.save(out / "frozen-1.png")
         frozen_2.save(out / "frozen-2.png")
         if frozen_1.tobytes() != frozen_2.tobytes():
-            print("FAIL: the picture changed with the clock frozen, so the timer check proves nothing")
+            print(
+                "FAIL: the clock's own area changed with the clock frozen, so the timer check proves nothing "
+                f"(box {left},{top},{right},{bottom}, {frozen_repaints} repaints while frozen)"
+            )
             return 1
-        print("frozen: the same picture a second apart, so the change above was the pill's own paint")
+        print(
+            f"frozen: the clock's own area {left},{top}-{right},{bottom} is the same picture a second apart "
+            f"with {frozen_repaints} repaints, so the change above was the pill's own paint"
+        )
 
         # And a still state draws nothing at all.
         pill.show(IndicatorState(state="idle"))
