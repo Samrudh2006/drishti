@@ -26,6 +26,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from io import BytesIO
@@ -381,6 +382,7 @@ def start_brain(
     port: int, log_path: Path, plan_path: Path, provider: str = PROVIDER
 ) -> tuple[subprocess.Popen[bytes], Any]:
     """Start the brain with our engine and the scripted planner."""
+    home = Path(tempfile.mkdtemp(prefix="drishti-brain-home-")).resolve()
     return spawn(
         # --no-confirm: nobody is on a runner to answer a confirmation, and the check
         # says so in its own output. It proves the frame arithmetic, the typing and the
@@ -393,8 +395,16 @@ def start_brain(
             # The brain keeps its task store in the data folder. Left to the runner's
             # own profile, one run's queue is still there for the next one, and a task
             # left active makes this run's task queue behind it. Each run gets its own.
-            "DRISHTI_HOME": str(log_path.parent),
-            "DRISHTI_DATA_DIR": str(log_path.parent / "data"),
+            #
+            # It is an absolute folder of its own under the temp directory, not the log's
+            # directory. The report lives inside the checkout, so a home there put the
+            # config root around the whole working tree - and the protected-target guard
+            # refuses any path that resolves inside the config root, which made every
+            # relative target in this harness private state, including a program that
+            # does not exist. The guard is right; the harness was arranging the folders
+            # so that its own test could not run.
+            "DRISHTI_HOME": str(home),
+            "DRISHTI_DATA_DIR": str(home / "data"),
         },
     )
 
