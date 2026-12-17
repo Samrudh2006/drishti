@@ -426,6 +426,10 @@ class SessionOurBrain(OurBrain):
             element["is_password"] = True
         if isinstance(focus.get("subrole"), str):
             element["subrole"] = focus["subrole"][:64]
+        if focus.get("native_focus") is True:
+            element["native_focus"] = True
+        if isinstance(token := focus.get("native_focus_id"), str) and len(token) == 32:
+            element["native_focus_id"] = token
         return element
 
     def frontmost_app(self) -> str | None:

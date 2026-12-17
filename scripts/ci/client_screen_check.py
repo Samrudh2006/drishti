@@ -111,7 +111,7 @@ def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0, shot_a
             # 0 having done nothing, which is why the element count was 0.
             [str(ROOT / exe), "--url", address, "--mode", "background", "--target-app", "Notepad",
              "--utterance", "open Notepad, type the check line, then click the middle of the screen",
-             "--seconds", "25", "--log", str(folder / "client.log")],
+             "--seconds", "25", "--unattended", "--log", str(folder / "client.log")],
             cwd=str(ROOT), stdout=out_f, stderr=err_f,
             env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
         )

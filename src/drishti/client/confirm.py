@@ -8,11 +8,12 @@ import time
 from contextlib import suppress
 from typing import Any
 
+from drishti.engine.confirmtarget import NoConfirmationWindow
 from drishti.killswitch import KillSwitch
 from drishti.pill.draw import decision_boxes, render, text_width, voice_line_width, voice_lines
 from drishti.pill.model import PillModel
 from drishti.pill.theme import PillTheme
-from drishti.pill.win import PillWindow
+from drishti.pill.win import PillWindow, has_input_desktop
 
 
 class DesktopConfirmation:
@@ -21,8 +22,10 @@ class DesktopConfirmation:
         self.stop = stop
 
     async def ask(self, data: dict[str, Any]) -> bool:
-        if sys.platform != "win32" or self.stop.stopped:
+        if self.stop.stopped:
             return False
+        if sys.platform != "win32" or not has_input_desktop():
+            raise NoConfirmationWindow("no interactive desktop")
         deadline = float(data["deadline"])
         summary = data.get("summary")
         if not isinstance(summary, str) or not summary.strip() or not summary.isprintable():
@@ -53,9 +56,9 @@ class DesktopConfirmation:
                     window.show(render(model, theme, at=now))
                     shown = left
                 await asyncio.sleep(0.02)
-        except Exception:
-            # No window, no visible question, or no way to take input. None is a yes.
-            return False
+        except Exception as exc:
+            # No window, no visible question, or no way to take input.
+            raise NoConfirmationWindow("the confirmation window could not be shown") from exc
         finally:
             with suppress(Exception):
                 window.close()

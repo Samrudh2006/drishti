@@ -187,6 +187,7 @@ class Verdict:
     # on the code and the sentence stays free to be rewritten. Last on purpose: the
     # positional calls above predate it and must keep meaning what they meant.
     code: str = ""
+    confirmation_unavailable: str = ""
 
 
 def restrict_approved_command(cmd: Command, verdict: Verdict) -> None:
@@ -513,6 +514,12 @@ class SafetyGate:
     ) -> Verdict:
         """Rules and score, with no user interaction, so several streamed commands
         can be assessed concurrently while the model is still writing."""
+        if cmd.verb == "type":
+            cmd.args.pop("_native_focus_id", None)
+            if len(targets) == 1 and isinstance(token := targets[0].get("native_focus_id"), str):
+                # This token only comes from the packaged client's writable field
+                # report. Echo it to the client so it can recheck just before input.
+                cmd.args["_native_focus_id"] = token
         blocked = command_refusal(cmd, self.desktop_app(), self._elements(cmd, targets))
         if blocked:
             return Verdict("deny", blocked)
@@ -565,6 +572,10 @@ class SafetyGate:
                     assumed_focus = True
                 else:
                     floor_code, floor = FOCUS, "the focused element is unknown"
+            if not floor and cmd.verb == "type" and presses_focus(cmd) and any(
+                el.get("native_focus") is True and not el.get("native_focus_id") for el in targets
+            ):
+                floor_code, floor = FOCUS, "the focused control is not a verified writable text field"
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                 # Tab moves focus mid-text, and the space or line break after it
                 # presses whatever took the focus.
@@ -698,6 +709,11 @@ class SafetyGate:
             # happened to the action, not which internal state it landed in.
             if approved:
                 verdict.action, verdict.reason = "allow", verdict.reason + " - you confirmed it"
+            elif verdict.confirmation_unavailable:
+                why = verdict.reason.rstrip(".")
+                context = f"{why[:1].upper()}{why[1:]}. " if why else ""
+                verdict.action = "deny"
+                verdict.reason = f"{context}{verdict.confirmation_unavailable} Nothing was done."
             else:
                 verdict.action, verdict.reason = "deny", verdict.reason + " - you did not confirm it, so nothing was done"
         if verdict.action != "deny":

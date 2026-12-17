@@ -240,6 +240,8 @@ class WireSink(Executor):
             frame_seq=frame.seq,
             mode=s.mode,
         )
+        if cmd.verb == "type" and (focus_id := cmd.args.get("_native_focus_id")):
+            item["native_focus_id"] = focus_id
         if point := target(cmd, frame):
             item["target"] = point
         if cmd.verb == "copy":
@@ -407,6 +409,10 @@ class SessionBrain(Brain):
             el["is_password"] = True
         if isinstance(f.get("subrole"), str):
             el["subrole"] = f["subrole"][:64]
+        if f.get("native_focus") is True:
+            el["native_focus"] = True
+        if isinstance(token := f.get("native_focus_id"), str) and len(token) == 32:
+            el["native_focus_id"] = token
         return el
 
     async def _dispatch(self, cmd: Any, timing: Any, frame: Any, assessment: Any = None, plan: Any = None) -> Any:

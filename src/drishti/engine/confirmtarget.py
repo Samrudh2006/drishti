@@ -12,7 +12,12 @@ from typing import Any
 from .controlguard import Control
 
 CAPABILITY = "confirm.target.windows"
+UNAVAILABLE = "confirm.unavailable"
 READ_SECONDS = 2.0
+
+
+class NoConfirmationWindow(RuntimeError):
+    """The client could not put a confirmation on an interactive desktop."""
 
 
 @dataclass(frozen=True)
@@ -20,6 +25,12 @@ class Target:
     control: Control
     runtime_id: tuple[int, ...]
     focus_id: tuple[int, ...]
+    editable: bool = False
+    is_password: bool = False
+
+    @property
+    def text_field(self) -> bool:
+        return self.control.enabled and self.editable and not self.is_password
 
     def binding(self, point: tuple[int, int] | None) -> dict[str, Any]:
         return {
@@ -72,10 +83,13 @@ def _read_standard_edit(user32: Any, hwnd: int, thread: int, pid: int) -> Target
     if min(box[2:]) <= 0 or user32.GetForegroundWindow() != hwnd:
         return None
     identity = (int(info.focus),)
+    style = int(user32.GetWindowLongW(focus, -16))  # GWL_STYLE
     return Target(
         Control(0, "edit", name.value, box, bool(user32.IsWindowEnabled(focus)), f"win32:{hwnd}:{pid}"),
         identity,
         identity,
+        editable=bool(style) and not bool(style & 0x0800),  # ES_READONLY
+        is_password=bool(style & 0x0020),  # ES_PASSWORD
     )
 
 
@@ -119,7 +133,14 @@ def _read(point: tuple[int, int] | None) -> Target | None:
             return None
         if user32.GetForegroundWindow() != hwnd:
             return None
-        return Target(Control(0, role, name, box, bool(control.IsEnabled), f"{hwnd}:{pid.value}"), identity, focus_id)
+        password = bool(control.IsPassword)
+        editable = False
+        if point is None and role in {"edit", "document"} and not password:
+            # Edit role alone is not evidence of a writable or non-password field.
+            pattern = control.GetPattern(auto.PatternId.ValuePattern)
+            editable = pattern is not None and pattern.IsReadOnly is False
+        return Target(Control(0, role, name, box, bool(control.IsEnabled), f"{hwnd}:{pid.value}"),
+                      identity, focus_id, editable=editable, is_password=password)
 
 
 async def read_target(point: tuple[int, int] | None) -> Target | None:
@@ -158,3 +179,8 @@ async def matches_binding(binding: Any) -> bool:
     xy = None if point is None else (point[0], point[1])
     target = await read_target(xy)
     return bool(target and target.control.enabled and target.binding(xy) == binding)
+
+
+async def matches_text_focus(binding: Any) -> bool:
+    target = await read_target(None)
+    return bool(target and target.text_field and target.binding(None) == binding)

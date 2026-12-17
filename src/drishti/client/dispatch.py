@@ -195,6 +195,11 @@ class Dispatcher:
 
     async def _run_actor(self, cmd: dict[str, Any], line: Line) -> Outcome:
         assert self.actor is not None
+        if "expected_text_focus" in cmd:
+            from drishti.engine.confirmtarget import matches_text_focus
+
+            if line.verb != "type" or not await matches_text_focus(cmd["expected_text_focus"]):
+                return _refused(STALE_TARGET, "the focused text field changed before typing")
         if "confirmed_target" in cmd:
             from drishti.engine.confirmtarget import matches_binding
 
@@ -205,7 +210,7 @@ class Dispatcher:
         item = {"line": line.text, "mode": cmd.get("mode") or self.mode}
         if "element" in cmd:
             item["element"] = cmd["element"]
-        if "confirmed_target" in cmd:
+        if "confirmed_target" in cmd or "expected_text_focus" in cmd:
             item["preserve_focus"] = True
         try:
             done = self.actor.run(item)

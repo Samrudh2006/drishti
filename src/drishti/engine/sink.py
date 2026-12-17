@@ -152,6 +152,8 @@ class ClientSink(Executor):
             # cannot be placed draws nothing rather than a plausible guess.
             self.marker.flash(bridge.aim_point(cmd, frame))
         item: dict[str, Any] = dict(cmd_id=s.cmd_id, line=cmd.raw, seq=frame.seq, frame_seq=frame.seq, mode=s.mode)
+        if cmd.verb == "type" and (focus_id := cmd.args.get("_native_focus_id")):
+            item["native_focus_id"] = focus_id
         if point := bridge.aim_point(cmd, frame):
             item["target"] = point
         if cmd.verb == "copy":

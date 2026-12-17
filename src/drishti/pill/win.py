@@ -124,6 +124,38 @@ def _dll(name: str) -> Any:
     return _DLLS[name]
 
 
+
+def has_input_desktop() -> bool:
+    """Whether this thread is on the desktop that can receive the person's input."""
+    if not _on_windows():
+        return False
+    try:
+        user32, kernel32 = _dll("user32"), _dll("kernel32")
+        session = wintypes.DWORD()
+        if not kernel32.ProcessIdToSessionId(kernel32.GetCurrentProcessId(), ctypes.byref(session)) or not session.value:
+            return False  # services in session 0 cannot show a person a window
+        user32.OpenInputDesktop.restype = wintypes.HANDLE
+        user32.GetThreadDesktop.restype = wintypes.HANDLE
+        opened = user32.OpenInputDesktop(0, False, 0x0001)  # DESKTOP_READOBJECTS
+        if not opened:
+            return False
+
+        def name(handle: Any) -> str:
+            buffer = ctypes.create_unicode_buffer(256)
+            if user32.GetUserObjectInformationW(ctypes.c_void_p(handle), 2, buffer, ctypes.sizeof(buffer), None):
+                return str(buffer.value)
+            return ""
+
+        try:
+            thread = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())
+            active = name(opened)
+            return bool(thread and active and active.casefold() == name(thread).casefold())
+        finally:
+            user32.CloseDesktop(ctypes.c_void_p(opened))
+    except (OSError, AttributeError, WindowUnavailable):
+        return False
+
+
 def to_premultiplied_bgra(image: Image.Image) -> bytes:
     """The byte order UpdateLayeredWindow wants: premultiplied BGRA, top-down.
 

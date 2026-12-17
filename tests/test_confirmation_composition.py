@@ -63,6 +63,7 @@ def native_reader(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(confirmtarget, "read_target", read_target)
     monkeypatch.setattr(desktop, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(desktop, "has_input_desktop", lambda: True)
 
 
 @pytest.mark.parametrize("gate_cls", [ClientGate, WireGate])

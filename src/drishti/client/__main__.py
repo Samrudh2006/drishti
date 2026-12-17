@@ -35,6 +35,7 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--utterance", default="", help="say this instead of waiting for the microphone")
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=None, help="how long to stay open")
+    parser.add_argument("--unattended", action="store_true", help="do not show prompts; refuse actions that still require an answer")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
     parser.add_argument(
         "--licence",
@@ -351,7 +352,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         platform="windows",
         seconds=args.seconds if args.seconds is not None else 120.0,
         utterance=args.utterance,
-        desktop_confirmations=True,
+        desktop_confirmations=not getattr(args, "unattended", False),
+        report_windows_focus=True,
         frames=args.frames or None,
         target_app=args.target_app,
     )

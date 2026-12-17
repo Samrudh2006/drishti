@@ -13,22 +13,30 @@ from .safety import AUDIT_REQUIRED, PROVENANCE_CONFIRM, target_of
 
 
 async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
-    if getattr(session, "ws", None) is None:
-        return False  # nothing can put the question to a person
-    if not (getattr(session, "displays", None) or getattr(session, "display", None)):
+    def unavailable(reason: str) -> bool:
+        verdict.confirmation_unavailable = reason
+        print(f"confirmation not shown: {reason}", file=sys.stderr, flush=True)
         return False
+
+    if getattr(session, "ws", None) is None:
+        return unavailable("No client is attached to show the confirmation.")
+    if not (getattr(session, "displays", None) or getattr(session, "display", None)):
+        return unavailable("The client has no display to show the confirmation.")
+    capabilities = getattr(session, "capabilities", ())
+    if confirmtarget.UNAVAILABLE in capabilities:
+        return unavailable("The client has no interactive confirmation window.")
 
     key = uuid.uuid4().hex
     cmd_id = session.cmd_id
     what = describe_command(cmd)
     point: tuple[int, int] | None = None
     before: confirmtarget.Target | None = None
-    bound_client = confirmtarget.CAPABILITY in getattr(session, "capabilities", ())
+    bound_client = confirmtarget.CAPABILITY in capabilities
     required = verdict.code in {AUDIT_REQUIRED, PROVENANCE_CONFIRM}
     if required and not bound_client:
         # A mandatory approval belongs to the bound desktop pill. Neither a
         # legacy client nor a phone can serve as a fallback for that question.
-        return False
+        return unavailable("The client cannot show the required desktop confirmation.")
     named = command_element(cmd)
     targets_control = named is not None or cmd.verb in {"click", "double", "drag", "press", "hold", "release", "type"}
     if bound_client and targets_control:
@@ -82,6 +90,7 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
         extra["line"] = cmd.raw
         if before is not None:
             extra["binding"] = before.binding(point)
+    print(f"confirmation: waiting for a reply to {cmd_id} (up to {question.window():.0f} s)", file=sys.stderr, flush=True)
     reply = await session.request(
         key,
         "confirm.request",
@@ -92,6 +101,9 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
         countdown_s=question.window(),
         **extra,
     )
+    if isinstance(reply, dict) and reply.get("unavailable") is True:
+        await session.label("Working")
+        return unavailable("The client could not show an interactive confirmation window.")
     after: confirmtarget.Target | None = None
     positive = reply is True or (isinstance(reply, dict) and reply.get("approved") is True)
     if before is not None and positive:

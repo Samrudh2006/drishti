@@ -1000,9 +1000,11 @@ class OurBrain:
         command = _command_for(decision, verb, frame)
         if getattr(self._screen_planner, "active", False):
             command.origin = Source.SCREEN_PROPOSAL
+        _trace(f"line safety check: verb={decision.verb}")
         refused = self._refused(command, frame)
         if refused:
             return Outcome(False, detail=refused, safety=True)
+        _trace(f"line passed safety; waiting for execution result: verb={decision.verb}")
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:

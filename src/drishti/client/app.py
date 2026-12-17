@@ -21,6 +21,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +32,8 @@ from . import trouble
 from .dispatch import Dispatcher
 from drishti.engine import selectionwire
 from drishti.engine.confirmtarget import CAPABILITY as CONFIRM_TARGET_CAPABILITY
+from drishti.engine.confirmtarget import UNAVAILABLE as CONFIRM_UNAVAILABLE
+from drishti.engine.confirmtarget import NoConfirmationWindow
 from drishti.killswitch import KillSwitch
 
 CLIENT_NAME = "drishti-client/0.1"
@@ -176,6 +179,7 @@ class Client:
         on_confirm: Callable[[dict[str, Any]], Any] | None = None,
         selection: Any = None,
         desktop_confirmations: bool = False,
+        report_windows_focus: bool = False,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -252,6 +256,11 @@ class Client:
         self._seq = 0
         self._cmds = 0
         self._reported_app: str | None = None
+        self.report_windows_focus = report_windows_focus and sys.platform == "win32"
+        self._state_lock = asyncio.Lock()
+        self._focus_report: dict[str, Any] | None = None
+        self._focus_binding: dict[str, Any] | None = None
+        self._focus_after_cmd = ""
         self._deadline_timer: threading.Timer | None = None
 
     # ------------------------------------------------------------- what we offer
@@ -269,7 +278,9 @@ class Client:
     def capabilities(self) -> list[str]:
         """What this client can do beyond acting: only what it really has."""
         offered: list[str] = []
-        if self.desktop_confirmations:
+        if self.on_confirm is None and self.mode != "dry-run":
+            offered.append(CONFIRM_UNAVAILABLE)
+        elif self.on_confirm is not None and self.desktop_confirmations:
             offered.append(CONFIRM_TARGET_CAPABILITY)
         if getattr(self.dispatcher, "drawings", None) is not None:
             offered.append("draw")
@@ -451,21 +462,34 @@ class Client:
         self.report.frames += 1
 
     async def state(self, *, force: bool = False) -> None:
-        """Report what is in front, when it has changed.
-
-        Empty when the query fails - the brain omits the line and refuses with a
-        reason, which is better than a confident wrong answer.
-        """
+        """Report the actual foreground app and its focused control, never its value."""
         from .win_input import foreground_app
+        from drishti.engine.confirmtarget import read_target
 
-        name = foreground_app()
-        if not force and name == self._reported_app:
-            return
-        self._reported_app = name
-        # None, not "": the brain reads a string as the app in front, and an empty
-        # string is a string. Unknown has to look unknown, or the instant lane
-        # treats "" as a target app and refuses what it could have done.
-        await self.send("client.state", {"frontmost_app": name or None})
+        async with self._state_lock:
+            name = foreground_app()
+            focus: dict[str, Any] | None = None
+            binding: dict[str, Any] | None = None
+            in_scope = not self.target_app or name.casefold() == self.target_app.casefold().removesuffix(".exe")
+            if self.report_windows_focus and name and in_scope:
+                target = await read_target(None)
+                if target is not None and name == foreground_app():
+                    focus = {"role": target.control.role, "title": target.control.name[:200], "native_focus": True}
+                    if target.is_password:
+                        focus["is_password"] = True
+                    if target.text_field:
+                        binding = target.binding(None)
+                        previous = (self._focus_report or {}).get("native_focus_id")
+                        focus["native_focus_id"] = previous if binding == self._focus_binding and previous else uuid.uuid4().hex
+                    if self._focus_after_cmd:
+                        focus["after_cmd"] = self._focus_after_cmd
+            if not force and name == self._reported_app and focus == self._focus_report:
+                return
+            await self.send("client.state", {
+                "frontmost_app": name or None,
+                **({"ax_focus": focus} if focus is not None else {}),
+            })
+            self._reported_app, self._focus_report, self._focus_binding = name, focus, binding
 
     def arm_deadline(self) -> threading.Timer:
         """End the process at the deadline even if the loop cannot get there.
@@ -515,9 +539,9 @@ class Client:
             # the deadline armed above must be cancelled on every one of them or a
             # process that hosts the client gets os._exit'd by a timer for a session
             # that never opened.
-            await self.open()
             if self.desktop_confirmations:
                 self._start_desktop()
+            await self.open()
             # Tell the brain what is in front before the first line. Background mode
             # types into one named app and asks this question before it acts, and until
             # now nothing in the client ever called state(), so the answer was always
@@ -669,8 +693,11 @@ class Client:
 
     def _start_desktop(self) -> None:
         from drishti.act.interrupt import UserInputMonitor
+        from drishti.pill.win import has_input_desktop
         from .confirm import DesktopConfirmation
 
+        if not has_input_desktop():
+            return
         loop = asyncio.get_running_loop()
 
         def on_kill() -> None:
@@ -702,13 +729,20 @@ class Client:
 
     async def _reply_to_ask(self, event: dict[str, Any]) -> None:
         try:
-            approved = await self._answered(event)
+            unavailable = False
+            try:
+                approved = await self._answered(event)
+            except NoConfirmationWindow:
+                approved, unavailable = False, True
             if approved and self.desktop_confirmations:
                 # The same question ID cannot grant consent to a different dispatch.
                 approved = all(isinstance(event.get(k), str) and event[k] for k in ("cmd_id", "line"))
                 self._approved_ask = event if approved else None
             if not self._kill.stopped:
-                await self.send("confirm.reply", {"confirm_id": event["confirm_id"], "approved": approved})
+                await self.send("confirm.reply", {
+                    "confirm_id": event["confirm_id"], "approved": approved,
+                    **({"unavailable": True} if unavailable else {}),
+                })
         finally:
             # One task owns one ID. A prior task cannot clear the next prompt.
             if self._ask_task is asyncio.current_task():
@@ -742,6 +776,8 @@ class Client:
             if asyncio.iscoroutine(answer) or isinstance(answer, asyncio.Future):
                 answer = await asyncio.wait_for(answer, timeout)
             return answer is True and time.monotonic() < deadline
+        except NoConfirmationWindow:
+            raise
         except Exception:
             return False
 
@@ -822,7 +858,7 @@ class Client:
         approved = self._approved_ask
         reason = ""
         # This field is local state only; the wire cannot supply it to Dispatcher.
-        cmd = {k: v for k, v in cmd.items() if k != "confirmed_target"}
+        cmd = {k: v for k, v in cmd.items() if k not in {"confirmed_target", "expected_text_focus"}}
         if self._kill.stopped:
             reason = "Esc pressed twice"
         elif self._ask_task is not None:
@@ -833,6 +869,12 @@ class Client:
                 reason = "confirmation was for a different command"
             elif "binding" in approved:
                 cmd["confirmed_target"] = approved["binding"]
+        elif "native_focus_id" in cmd:
+            reported = (self._focus_report or {}).get("native_focus_id")
+            if self._focus_binding is None or reported is None or cmd["native_focus_id"] != reported:
+                reason = "stale_target: the focused text field changed before typing"
+            else:
+                cmd["expected_text_focus"] = self._focus_binding
         outcome = Outcome(False, error=reason) if reason else await self.dispatcher.run(cmd)
         entry = {
             "line": str(cmd.get("line", "")),
@@ -855,6 +897,13 @@ class Client:
         }
         if not outcome.ok and outcome.error:
             result["error"] = outcome.error
+        if outcome.ok and self.report_windows_focus:
+            verb = str(entry["line"]).partition(" ")[0]
+            if verb in {"open", "press", "click", "double", "type", "focus"}:
+                self._focus_after_cmd = str(result["cmd_id"])
+                # The very next line may type. Send the result of the focus read
+                # before acknowledging the line that moved it.
+                await self.state(force=True)
         await self.send("computer.command.results", {"results": [result]})
 
 
