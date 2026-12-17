@@ -49,10 +49,14 @@ import windows_engine_session as base  # noqa: E402 - the CI script next door
 WANT = (1920, 1080)
 FLOOR = (1440, 900)
 PLAY_BUTTON_NAME = "Play"
-# A real clip first, because a moving test pattern is a real video that reads as a
-# test card. Big Buck Bunny is CC-BY 3.0 (Blender Foundation), so a screenshot of it
-# on a product page is not a brand problem, and this URL is the long-lived sample copy
-# Google serves for exactly this purpose.
+# What to play, in order of preference. The first is YouTube's own search for Telugu
+# songs with its Creative Commons filter applied (`sp=EgIwAQ%3D%3D`), so whatever is on
+# screen came through that filter rather than from a guess about a licence. A specific
+# watch URL can be passed with --youtube when he wants one particular song; this script
+# does not verify a licence it cannot read, and says so in the report.
+YOUTUBE_SEARCH_CC = "https://www.youtube.com/results?search_query=telugu+song&sp=EgIwAQ%3D%3D"
+# The licence-clean fallback: a real clip with picture and sound that a screenshot may
+# legally show, so a failure on YouTube still leaves a real capture of something.
 NETWORK_CLIP = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
 NETWORK_LICENSE = "CC-BY 3.0, Blender Foundation"
 
@@ -216,6 +220,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="frames-video", help="folder for the picture and the report")
     parser.add_argument("--name", default="hero-video.png", help="the capture's file name")
     parser.add_argument("--press-play", action="store_true", help="ask the product to press play by name")
+    parser.add_argument(
+        "--youtube",
+        action="append",
+        default=[],
+        help="a YouTube page to try first; repeatable. Default: YouTube's Telugu search with its "
+        "Creative Commons filter applied",
+    )
     parser.add_argument("--seconds", type=float, default=45.0, help="how long the session may take")
     args = parser.parse_args(argv)
 
@@ -223,44 +234,62 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"scaling": "100 percent, set by the caller"}
 
-    # First attempt: the real clip over the network, in a page of its own.
-    network_page = make_page(out, NETWORK_CLIP, "hero-network.html")
-    network_browser = open_chrome(network_page, (desktop()[0], max(200, desktop()[1] - 40)))
-    network_motion: dict[str, Any] = {}
-    if network_browser is not None:
-        time.sleep(8.0)  # the clip has to come down the wire and start
-        first_n, second_n = out / "before-network.png", out / "after-network.png"
+    # What to try, in order: the YouTube pages first, then the licence-clean clip.
+    # Each attempt is judged by the same motion check, so nothing is claimed to be
+    # playing because it was opened.
+    attempts: list[dict[str, Any]] = []
+    candidates: list[tuple[str, str]] = [(url, "youtube") for url in (args.youtube or [YOUTUBE_SEARCH_CC])]
+    candidates.append((NETWORK_CLIP, "network"))
+    window = (desktop()[0], max(200, desktop()[1] - 40))
+    for target_url, kind in candidates:
+        if kind == "network":
+            page = make_page(out, target_url, "hero-network.html")
+        else:
+            page = make_page(out, target_url, "hero-youtube.html")
+        browser = open_chrome(page, window)
+        attempt: dict[str, Any] = {"url": target_url, "kind": kind}
+        if browser is None:
+            attempt["why"] = "no Chrome on this machine"
+            attempts.append(attempt)
+            break
+        time.sleep(10.0 if kind == "youtube" else 8.0)  # the page, the consent, the first frames
+        first_n, second_n = out / f"before-{kind}.png", out / f"after-{kind}.png"
         base.save_frame(base.capture_desktop(size=None), first_n)
         time.sleep(1.5)
         base.save_frame(base.capture_desktop(size=None), second_n)
-        network_motion = playing(first_n, second_n)
-        if network_motion.get("changed_fraction", 0) >= 0.01:
-            report["video"] = {
-                "source": "network",
-                "url": NETWORK_CLIP,
-                "license": NETWORK_LICENSE,
-                "playback": network_motion,
-            }
+        attempt["playback"] = playing(first_n, second_n)
+        attempt["pictures"] = [first_n.name, second_n.name]
         try:
-            network_browser.terminate()
+            browser.terminate()
         except Exception:
             pass
+        attempts.append(attempt)
+        if attempt["playback"].get("changed_fraction", 0) >= 0.01:
+            report["video"] = {
+                "source": kind,
+                "url": target_url,
+                "license": NETWORK_LICENSE if kind == "network" else (
+                    "found through YouTube's Creative Commons filter; this script does not read the "
+                    "video's own licence field, so the page is the source of truth"
+                ),
+                "playback": attempt["playback"],
+            }
+            break
+    report["attempts"] = attempts
     if "video" not in report:
-        report["network_attempt"] = {
-            "url": NETWORK_CLIP,
-            "motion": network_motion or "no browser",
-            "why_it_did_not_play": "the picture did not change, so the clip did not start",
-        }
-
-    exe = ffmpeg()
-    if exe is None:
-        report["failed"] = "no ffmpeg on this machine, so there is no video and no picture"
-        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(json.dumps(report, indent=2))
-        return 2
-    video = make_video(exe, out / "hero-video.webm")
-    page = make_page(out, video)
-    if "video" not in report:
+        report["why_nothing_played"] = (
+            "no candidate showed a moving picture: a consent wall, a sign-in prompt or a refusal to "
+            "autoplay all look the same from here, and the captures above are what was on screen"
+        )
+        # The last resort is a real video this script made itself. It is named as a test
+        # pattern in the report, because that is what a viewer would see.
+        exe = ffmpeg()
+        if exe is None:
+            report["failed"] = "no candidate played and there is no ffmpeg here to make one"
+            (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+            print(json.dumps(report, indent=2))
+            return 2
+        video = make_video(exe, out / "hero-video.webm")
         report["video"] = {
             "source": "generated",
             "file": video.name,
@@ -270,8 +299,6 @@ def main(argv: list[str] | None = None) -> int:
         }
 
     size = desktop()
-    # The browser fills the screen down to the taskbar, so the frame is the screen's
-    # contents: no bezel, no keyboard, nothing drawn around it.
     window = (size[0], max(200, size[1] - 40))
     report["desktop"] = {"size": list(size), "shape": shape(size), "window": list(window)}
     if size[0] < FLOOR[0] or size[1] < FLOOR[1]:
@@ -279,6 +306,16 @@ def main(argv: list[str] | None = None) -> int:
             f"{size[0]}x{size[1]} is under the {FLOOR[0]}x{FLOOR[1]} the slot needs at 2x; "
             "the caller should set the resolution before this runs"
         )
+
+    # The winning page is opened again for the frame itself, so the picture that ships
+    # is of the thing that played rather than of whatever was left on screen.
+    source = str(report["video"].get("source"))
+    if source == "generated":
+        page = make_page(out, out / "hero-video.webm")
+    elif source == "network":
+        page = make_page(out, NETWORK_CLIP, "hero-network.html")
+    else:
+        page = make_page(out, str(report["video"].get("url")), "hero-youtube.html")
     browser = open_chrome(page, window)
     if browser is None:
         report["failed"] = "no Chrome on this machine, so there is no browser window to photograph"
@@ -286,27 +323,14 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2))
         return 2
     report["browser"] = {"pid": browser.pid, "window": list(window)}
-    time.sleep(6.0)  # the window, the page and the first frames of the video
-
-    first = out / "before.png"
-    second = out / "after.png"
-    base.save_frame(base.capture_desktop(size=None), first)
-    time.sleep(1.5)
-    base.save_frame(base.capture_desktop(size=None), second)
-    motion = playing(first, second)
-    report["playback"] = motion
-    if report["video"].get("source") == "generated":
-        report["video"]["playback"] = motion
-    if motion.get("changed_fraction", 0) < 0.01:
-        report["failed"] = (
-            "the picture did not change between two captures 1.5 s apart, so the video is not "
-            "playing and this frame is not the one to use"
-        )
+    time.sleep(10.0 if source == "youtube" else 8.0)
 
     if args.press_play:
-        # The product's own press, through the same path a person uses. It runs after the
-        # playback proof so a failure to press cannot be mistaken for a failure to play.
-        report["press"] = press_play(f"ws://127.0.0.1:{os.environ.get('DRISHTI_PORT', '8765')}/v1/session", args.seconds)
+        # The product's own press, through the same path a person uses. It runs while the
+        # page is open, before the frame is taken, and its status is the product's own.
+        report["press"] = press_play(
+            f"ws://127.0.0.1:{os.environ.get('DRISHTI_PORT', '8765')}/v1/session", args.seconds
+        )
 
     pill_note = "not opened"
     try:
@@ -319,6 +343,18 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # a pill that cannot open is reported, never drawn in
         pill_note = f"could not be opened here: {type(exc).__name__}: {exc}"
     report["pill"] = pill_note
+
+    first = out / "before.png"
+    second = out / "after.png"
+    base.save_frame(base.capture_desktop(size=None), first)
+    time.sleep(1.5)
+    base.save_frame(base.capture_desktop(size=None), second)
+    report["playback"] = playing(first, second)
+    if report["playback"].get("changed_fraction", 0) < 0.01:
+        report["failed"] = (
+            "the picture did not change between two captures 1.5 s apart on the frame that was about "
+            "to ship, so the video is not playing and this frame is not the one to use"
+        )
 
     frame = base.capture_desktop(size=None)
     target = out / args.name
