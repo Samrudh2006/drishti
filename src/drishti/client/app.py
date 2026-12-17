@@ -31,6 +31,23 @@ FRAME_HEADER = ">BdI"
 FRAME_KIND = 1
 DONE_STATES = ("done", "stopped", "failed", "error")
 
+# How a session can end without anything being wrong. Every other way out of the
+# pump loop means the run did not finish what it set out to do, and the exit code
+# follows that distinction - not whether a session was ever established. A brain
+# that dies mid-session leaves a session behind, and for a while that exited 0,
+# so a dead window and a finished run were the same number.
+CLEAN_ENDINGS = ("done", "time")
+
+# Every ending the pump can record. A new one has to be added here on purpose:
+# `tests/test_client_exit_code.py` reads this list against the assignments in
+# this file, so a path that is added without deciding its exit code fails there
+# rather than shipping as a success.
+UNCLEAN_ENDINGS = (
+    "closed",
+    "the brain closed the session",
+    "time (a command was still in flight)",
+)
+
 
 @dataclass
 class ClientReport:
@@ -53,7 +70,22 @@ class ClientReport:
 
     @property
     def done_titles(self) -> list[str]:
-        return [str(task.get("title", "")) for task in self.tasks if task.get("state") == "done"]
+        return [str(task.get("title", "")) for task in self.tasks if str(task.get("state")) == "done"]
+
+    @property
+    def ended_cleanly(self) -> bool:
+        """Whether the session ended the way the run intended.
+
+        Read by the entry point for the exit code and by the window for whether to
+        show the stopped sentence. A session that is still open when the report is
+        read (nothing recorded yet) did not end cleanly: it has no ending.
+        """
+        return self.closed in CLEAN_ENDINGS
+
+    @property
+    def stopped_early(self) -> bool:
+        """Whether the session ended by the brain going away, rather than by us."""
+        return self.closed.startswith("closed") or self.closed == "the brain closed the session"
 
 
 class Client:

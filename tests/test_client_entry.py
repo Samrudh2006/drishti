@@ -75,7 +75,9 @@ def test_the_entry_point_builds_a_dispatcher_and_arms_before_running(monkeypatch
 
         async def run(self) -> Any:
             seen["ran"] = True
-            return type("Report", (), {"session": {"brain": "a brain"}})()
+            # The entry point decides its exit code from how the session ended, so a
+            # stand-in report has to answer that the way a real one does.
+            return type("Report", (), {"session": {"brain": "a brain"}, "ended_cleanly": True})()
 
     monkeypatch.setattr("drishti.client.app.Client", FakeClient)
     code = entry.main(["--url", "ws://127.0.0.1:1/v1/session", "--mode", "drive", "--seconds", "1"])

@@ -119,7 +119,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         # point did not, and that is what a runner saw at 120 s.
         print(f"the session ended early: {type(exc).__name__}: {exc}", flush=True)
         return 1
-    return 0 if report.session else 1
+    # The exit code follows how the session ended, not whether one was ever made.
+    # A brain that goes away mid-session used to exit 0, because a session had
+    # existed: the window was dead and the number said the run was fine.
+    return 0 if report.ended_cleanly else 1
 
 
 if __name__ == "__main__":
