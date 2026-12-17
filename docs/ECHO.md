@@ -1,0 +1,87 @@
+# Self-voice rejection
+
+Drishti speaks through the same room its microphone is in. Barge-in stops an
+action the moment speech starts, so without this the first thing a talking
+assistant does is interrupt itself. This is the gate that decides whether the
+speech the microphone heard is a person or our own voice coming back.
+
+## What was there before
+
+Nothing. On 17 Dec the tree had:
+
+- `voice/turns.py` `BargeIn`, a pure state machine for cancel-versus-resume,
+  well tested, and **not constructed anywhere in `src/`**. Grep for `BargeIn`
+  outside its module and its test: no hits.
+- `audio/vad.py` and `voice/stream.py`: level detectors. `EnergyVad` answers
+  "speech started" from loudness alone and knows nothing about what the machine
+  is playing.
+- No reference signal, no self-voice rejection, no half-duplex guard.
+  `media.now_playing` is the user's own media player; `PillModel.muted` is a
+  person closing the microphone by hand.
+
+So the honest statement of the day before this: any energy was speech, whoever
+made it.
+
+## The gate
+
+`voice/echo.py`.
+
+- `Reference` keeps the PCM we actually handed to the speaker. Nothing guesses
+  what we said; the reference is the bytes.
+- `SelfVoiceGate.classify(pcm)` answers `silence`, `self` or `other` for the last
+  half second of microphone:
+  1. below the floor: silence;
+  2. not playing: other;
+  3. find the loopback delay that best lines the microphone up with our own
+     output (searched, not assumed, up to 400 ms, on the signal decimated by 8 -
+     the waveform survives a room, the loudness envelope barely moves);
+  4. if our output explains the block, the leftover decides: a small residual is
+     our echo, a large one is a person over it.
+- `PersonVoice` is the single place that answers "is this a person": callers pass
+  blocks and get the verdict, and `on_person` fires only for `other`.
+
+Measured separation, 354 echo blocks and 108 person-over blocks:
+
+| | alignment score | unexplained share |
+|---|---|---|
+| our own echo | 1.00 | 0.00 |
+| a person over us | 0.51 - 0.78 | 0.63 - 0.75 |
+
+## Measured before and after
+
+Sixty of our own utterances played through a simulated echo path (delay 80-300 ms,
+gain 0.2-0.4), then sixty real human utterances mixed over them. Both signals
+streamed in 80 ms blocks with the reference growing as it plays.
+
+| | before (energy) | after (gate) |
+|---|---|---|
+| our own voice falsely barging in | 60 of 60 | 0 of 60 |
+| a person over us still heard | - | 60 of 60 |
+
+This is a measurement of the gate, not of a laptop: the echo path is simulated
+and the voice on our side is synthesized. Nobody has run this with a real speaker
+and a real microphone yet.
+
+## What it costs, stated plainly
+
+- **The first half second of our own speech is not judged.** There is not yet a
+  delay's worth of our audio behind the block to compare against, so the answer
+  is "ours". A person who interrupts in that window is heard from the half-second
+  mark, not before.
+- **A room with a delay longer than 400 ms** is outside the search and will read
+  as a person.
+- **Music or noise we did not play** is a person as far as this gate is
+  concerned, which is the safe direction: it interrupts rather than ignores.
+
+## Which callers must use it
+
+One execution path that verifies is the rule. Speech may start a turn only when
+`PersonVoice` says `other`:
+
+1. the barge-in machine, `voice/turns.py` `BargeIn.user_starts_speaking`;
+2. the barge-in patch that cancels an in-flight action;
+3. any future live path that starts a turn on a speech onset.
+
+`BargeIn` having no caller is worth saying out loud: there are now two
+speech-starts-an-interruption paths in the tree, the pure machine nothing
+constructs and the live patch. Both must go through this gate.

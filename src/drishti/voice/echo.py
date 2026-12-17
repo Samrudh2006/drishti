@@ -1,0 +1,220 @@
+"""Whose voice is that: ours coming back, or a person talking over us.
+
+The problem this solves is a correctness bug, not a polish item. Barge-in stops an
+action the moment speech starts. Drishti speaks through the same room its
+microphone is in, so its own voice arrives back a few hundred milliseconds later
+and quieter, and an energy detector cannot tell the difference. Without this, the
+first thing a talking assistant does is interrupt itself.
+
+How it decides, and why this way:
+
+* It keeps the audio we actually played. A gate that guesses what we said is a
+  gate that will one day guess wrong; the reference is the bytes handed to the
+  speaker, so there is nothing to guess.
+* It searches the delay instead of assuming one. The loopback delay depends on the
+  audio stack and the room, and it moves; a fixed delay is right for one laptop
+  and wrong for the next.
+* It measures what is left over. If our own output, delayed and scaled, explains
+  the microphone, there is nobody else in the room. If there is a residual, a
+  person is talking over us, and that residual is the thing that must still be
+  able to interrupt.
+
+Nothing here needs a sound card: the reference and the microphone are arrays, and
+the tests build both.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+
+import numpy as np
+
+SAMPLE_RATE = 16000
+# A loopback delay longer than this is not a speaker and a microphone in the same
+# room, it is something else, and searching beyond it costs accuracy everywhere.
+MAX_DELAY_MS = 400
+# Below this the microphone is hearing nothing worth classifying.
+FLOOR_RMS = 0.004
+# The share of the microphone signal our own output may leave unexplained before
+# it counts as somebody else.
+RESIDUAL = 0.45
+# How much microphone is classified at once. A single 80 ms block is too short to
+# line two signals up; half a second is long enough to find a lag in.
+WINDOW_S = 0.5
+# Below this much audio there is not enough to line anything up against, and a
+# decision this early cannot barge in anyway: the barge-in machine's own minimum
+# is 250 ms of speech. While we are playing, an early block is our echo until
+# something says otherwise.
+MIN_EVIDENCE_S = 0.5
+
+
+class Reference:
+    """The audio we have played, kept for a few seconds so it can be compared."""
+
+    def __init__(self, history_s: float = 4.0, sample_rate: int = SAMPLE_RATE) -> None:
+        self.sample_rate = sample_rate
+        self._history: deque[int] = deque(maxlen=int(history_s * sample_rate))
+        self._playing_until = 0.0
+        self.played_samples = 0
+
+    def play(self, pcm: bytes, *, now: float = 0.0, duration_s: float | None = None) -> None:
+        """Our own output, as handed to the speaker."""
+        x = np.frombuffer(pcm, dtype=np.int16)
+        self._history.extend(int(v) for v in x)
+        self.played_samples += int(x.size)
+        if duration_s is not None:
+            self._playing_until = now + duration_s
+
+    def playing(self, now: float = 0.0) -> bool:
+        return now < self._playing_until or len(self._history) > 0
+
+    def tail(self, samples: int) -> np.ndarray | None:
+        if samples <= 0 or not self._history:
+            return None
+        n = min(samples, len(self._history))
+        return np.array(list(self._history)[-n:], dtype=np.float32)
+
+    def clear(self) -> None:
+        self._history.clear()
+        self._playing_until = 0.0
+
+
+def estimate_delay(mic: np.ndarray, ref: np.ndarray, *, max_delay: int) -> tuple[int, float]:
+    """The delay, and how well our output explains the microphone at that delay.
+
+    Both arrays end at "now": the reference is longer by `max_delay`, because the
+    echo of our newest samples has not come back yet. So the reference segment
+    that matches the microphone sits at `max_delay - lag` past the start.
+
+    The search runs on the signal decimated by 8, not on its envelope: a speaker
+    and a microphone in the same room keep the waveform, and a waveform is a far
+    sharper thing to correlate than loudness, which barely moves inside a word.
+    """
+    step = 8
+    m = mic[::step].astype(np.float64)
+    r = ref[::step].astype(np.float64)
+    if m.size < 8 or r.size <= m.size:
+        return 0, 0.0
+    max_lag = min(r.size - m.size, max_delay // step)
+    m = m - m.mean()
+    m_norm = float(np.linalg.norm(m)) + 1e-12
+    best_lag, best_score = 0, -1.0
+    for lag in range(0, max_lag + 1):
+        seg = r[r.size - m.size - lag: r.size - lag]
+        if seg.size != m.size:
+            continue
+        seg = seg - seg.mean()
+        denom = m_norm * (float(np.linalg.norm(seg)) + 1e-12)
+        if denom <= 1e-12:
+            continue
+        score = float(np.dot(m, seg) / denom)
+        if score > best_score:
+            best_lag, best_score = lag * step, score
+    return best_lag, best_score
+
+
+def unexplained(mic: np.ndarray, ref: np.ndarray, lag: int) -> float:
+    """What share of the microphone our own output, at that lag, cannot explain."""
+    offset = max(0, ref.size - mic.size - lag)
+    seg = ref[offset:offset + mic.size]
+    if seg.size != mic.size:
+        return 1.0
+    denom = float(np.dot(seg, seg))
+    if denom <= 1e-9:
+        return 1.0
+    gain = float(np.dot(mic, seg) / denom)
+    residual = mic - gain * seg
+    mic_rms = float(np.sqrt(np.mean(mic ** 2))) + 1e-9
+    return float(np.sqrt(np.mean(residual ** 2))) / mic_rms
+
+
+class SelfVoiceGate:
+    """Classify microphone audio: silence, our own voice, or somebody else."""
+
+    def __init__(self, reference: Reference, *, floor_rms: float = FLOOR_RMS,
+                 residual: float = RESIDUAL, max_delay_ms: int = MAX_DELAY_MS) -> None:
+        self.reference = reference
+        self.floor_rms = floor_rms
+        self.residual = residual
+        self.max_delay = int(max_delay_ms * SAMPLE_RATE / 1000)
+        self.log: list[tuple[str, float]] = []
+        self._mic: deque[int] = deque(maxlen=int(WINDOW_S * SAMPLE_RATE))
+
+    def classify(self, pcm: bytes, *, now: float = 0.0) -> str:
+        block = np.frombuffer(pcm, dtype=np.int16)
+        if block.size == 0:
+            return "silence"
+        self._mic.extend(int(v) for v in block)
+        mic = np.array(self._mic, dtype=np.float32)
+        rms = float(np.sqrt(np.mean(mic ** 2)))
+        if rms < self.floor_rms * 32768:
+            self.log.append(("silence", rms))
+            return "silence"
+        if not self.reference.playing(now):
+            self.log.append(("other", rms))
+            return "other"
+        if mic.size < int(MIN_EVIDENCE_S * SAMPLE_RATE):
+            # Too short to line anything up against, and a verdict this early
+            # cannot barge in anyway: the barge-in machine wants 250 ms of speech.
+            self.log.append(("self", 0.0))
+            return "self"
+        ref = self.reference.tail(mic.size + self.max_delay)
+        if ref is None:
+            self.log.append(("self", rms))
+            return "self"
+        # Is there a whole delay's worth of our own audio behind this block? If
+        # not, we have only just started speaking and the search has less room
+        # than the delay it is looking for.
+        full_history = ref.size >= mic.size + self.max_delay
+        lag, score = estimate_delay(mic, ref, max_delay=self.max_delay)
+        share = unexplained(mic, ref, lag)
+        if score >= 0.8:
+            # Our output explains the block: decide on what is left over.
+            verdict = "self" if share <= self.residual else "other"
+        elif full_history:
+            # Plenty to compare against, and our output still does not line up
+            # with what was heard, so this is somebody else.
+            verdict = "other"
+        else:
+            # Not enough history to compare yet. While we speak, the answer that
+            # does not cancel our own action is ours.
+            verdict = "self"
+        self.log.append((verdict, share))
+        return verdict
+
+
+class PersonVoice:
+    """The single place that answers "is this a person talking?".
+
+    Everything that reacts to speech starting goes through this, so there is one
+    answer in the tree and not two:
+
+    * the barge-in machine (`voice/turns.py`, `BargeIn.user_starts_speaking`);
+    * any live path that starts a turn on a speech onset, including the barge-in
+      patch that cancels an in-flight action;
+    * the follow-up window in `wake/session.py`, if it ever needs to tell a
+      person from our own playback.
+
+    A caller that skips this and listens to the energy detector directly will
+    interrupt Drishti with Drishti's own voice. That is the bug this exists to
+    prevent, so the rule is: speech starts a turn only when this says so.
+    """
+
+    def __init__(self, gate: SelfVoiceGate, on_person=None) -> None:
+        self.gate = gate
+        self.on_person = on_person
+        self.heard_person = 0
+        self.heard_self = 0
+        self.verdicts: list[str] = []
+
+    def heard(self, pcm: bytes, *, now: float = 0.0) -> str:
+        """One block: 'self', 'other' or 'silence'. `on_person` fires on 'other'."""
+        verdict = self.gate.classify(pcm, now=now)
+        self.verdicts.append(verdict)
+        if verdict == "other":
+            self.heard_person += 1
+            if self.on_person is not None:
+                self.on_person()
+        elif verdict == "self":
+            self.heard_self += 1
+        return verdict
