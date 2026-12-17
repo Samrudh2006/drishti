@@ -1881,7 +1881,9 @@ class Session:
             await asyncio.gather(*cancelled, return_exceptions=True)
             if self.current:
                 self.stopped.add(self.current)
-                self.tasks.done(self.current)
+                # Stopped, not done: the person cancelled it, and a done in the store
+                # is a completion nothing about this task supports.
+                self.tasks.stop(self.current)
                 self.current = None
         finally:
             # Never leave the session busy for good, even when the caller is

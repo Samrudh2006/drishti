@@ -26,8 +26,13 @@ DONE = "done"
 # A task whose own evidence does not support "done": the screen did not change, or the
 # change could not be read. Not a failure - a truthful third state.
 UNVERIFIED = "unverified"
+# A task the person cancelled. Not done: nothing about it finished, and recording it as
+# done puts a completion in the store and in the history that nothing supports. Not
+# unfinished either: the summary the model reads leaves it out, so a cancelled task
+# cannot come back as work still to do.
+STOPPED = "stopped"
 
-STATUSES = (ACTIVE, QUEUED, DONE)
+STATUSES = (ACTIVE, QUEUED, DONE, STOPPED)
 
 
 @dataclass
@@ -245,6 +250,22 @@ class TaskStore:
         self.save()
         return self._copy(task)
 
+    def stop(self, task_id: int) -> Task | None:
+        """End a task the person cancelled, as stopped rather than done.
+
+        The session used to call `done` here, so a cancelled task landed in the store
+        and the history as a completion, while the client was told "stopped" - two
+        records of the same task disagreeing about whether anything finished.
+        """
+        self._open()
+        task = self._find(task_id)
+        if task is None:
+            return None
+        task.status = STOPPED
+        self._log("task_stopped", "", task.id)
+        self.save()
+        return self._copy(task)
+
     def unverified(self, task_id: int) -> Task | None:
         """End a task whose evidence does not support "done", and say so as its status.
 
@@ -353,7 +374,7 @@ class TaskStore:
     def summary(self) -> str:
         """One line per unfinished task, which is what the model is shown."""
         self._open()
-        rows = [task.line() for task in self.tasks if task.status != DONE]
+        rows = [task.line() for task in self.tasks if task.status not in (DONE, STOPPED)]
         return "\n".join(rows) if rows else "none"
 
 
