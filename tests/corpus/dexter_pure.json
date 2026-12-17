@@ -1,0 +1,303 @@
+{
+"check_url": [
+{
+"url": "ws://127.0.0.1:8765/ws",
+"ok": "ws://127.0.0.1:8765/ws"
+},
+{
+"url": "wss://dexter.example.com/ws",
+"ok": "wss://dexter.example.com/ws"
+},
+{
+"url": "ws://localhost:8765/ws",
+"ok": "ws://localhost:8765/ws"
+},
+{
+"url": "ws://user:pass@127.0.0.1:8765/ws",
+"error": "dexter url must not carry a user or password; set DRISHTI_DEXTER_KEY instead"
+},
+{
+"url": "ws://user@127.0.0.1:8765/ws",
+"error": "dexter url must not carry a user or password; set DRISHTI_DEXTER_KEY instead"
+},
+{
+"url": "ws://127.0.0.1:8765/ws?key=secret",
+"error": "dexter-server speaks on the /ws path only"
+},
+{
+"url": "ws://127.0.0.1:8765/ws#frag",
+"error": "dexter-server speaks on the /ws path only"
+},
+{
+"url": "ws://127.0.0.1:8765/other",
+"error": "dexter-server speaks on the /ws path only"
+},
+{
+"url": "http://127.0.0.1:8765/ws",
+"error": "dexter url must be ws:// or wss://host:port/ws (got scheme 'http')"
+},
+{
+"url": "127.0.0.1:8765/ws",
+"error": "dexter url must be ws:// or wss://host:port/ws (got scheme 'none')"
+},
+{
+"url": "",
+"error": "dexter url must be ws:// or wss://host:port/ws (got scheme 'none')"
+},
+{
+"url": "not a url at all",
+"error": "dexter url must be ws:// or wss://host:port/ws (got scheme 'none')"
+},
+{
+"url": "ws://127.0.0.1:8765",
+"error": "dexter-server speaks on the /ws path only"
+},
+{
+"url": "ws:///ws",
+"error": "dexter url must be ws:// or wss://host:port/ws (got scheme 'ws')"
+},
+{
+"url": "wss://[::1]:8765/ws",
+"ok": "wss://[::1]:8765/ws"
+},
+{
+"url": "ws://127.0.0.1:8765/ws/extra",
+"error": "dexter-server speaks on the /ws path only"
+}
+],
+"is_loopback": [
+{
+"host": "localhost",
+"loopback": true
+},
+{
+"host": "LOCALHOST",
+"loopback": true
+},
+{
+"host": "127.0.0.1",
+"loopback": true
+},
+{
+"host": "::1",
+"loopback": true
+},
+{
+"host": "10.0.0.1",
+"loopback": false
+},
+{
+"host": "example.com",
+"loopback": false
+},
+{
+"host": "",
+"loopback": false
+},
+{
+"host": null,
+"loopback": false
+},
+{
+"host": "127.1.2.3",
+"loopback": true
+}
+],
+"cleartext_remote": [
+{
+"url": "ws://127.0.0.1:8765/ws",
+"cleartext": false
+},
+{
+"url": "ws://example.com/ws",
+"cleartext": true
+},
+{
+"url": "wss://example.com/ws",
+"cleartext": false
+},
+{
+"url": "http://example.com/ws",
+"cleartext": false
+},
+{
+"url": "ws://localhost/ws",
+"cleartext": false
+}
+],
+"lit_bbox": [
+{
+"name": "black",
+"bbox": null
+},
+{
+"name": "white",
+"bbox": [
+0,
+0,
+2,
+2
+]
+},
+{
+"name": "dot",
+"bbox": [
+0,
+1,
+1,
+2
+]
+},
+{
+"name": "dim",
+"bbox": null
+}
+],
+"steps": [
+[
+{
+"frame": 0,
+"due": true
+},
+{
+"frame": 1,
+"due": true
+},
+{
+"frame": 4,
+"due": true
+},
+{
+"frame": 8,
+"due": true
+},
+{
+"frame": 8,
+"after_request": true,
+"due_8": false,
+"due_11": false,
+"due_12": false
+},
+{
+"after_take": true,
+"due_12": false,
+"due_13": false,
+"due_14": true,
+"request_after": 14,
+"steps_end": 14,
+"rows": [
+[
+12,
+[
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+[
+13,
+[
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+]
+]
+}
+],
+[
+{
+"after_take": true,
+"request_after": 1,
+"steps_end": 2,
+"due_0": true,
+"due_1": true,
+"due_2": true
+}
+]
+],
+"summary": [
+{
+"kwargs": {
+"status": "done"
+},
+"summary": "pointer done, setup 0 ms"
+},
+{
+"kwargs": {
+"status": "done",
+"detail": "clicked 2",
+"steps": 2,
+"step_ms": [
+120.0,
+80.0,
+200.0
+],
+"inference_ms": [
+30.0,
+10.0
+],
+"setup_ms": 1500.0,
+"first_press_ms": 640.0
+},
+"summary": "pointer done (clicked 2), 2 steps, step median 120 ms, max 200 ms, inference median 30 ms, setup 1500 ms, first press 640 ms"
+},
+{
+"kwargs": {
+"status": "timeout",
+"detail": "no frame",
+"steps": 0,
+"setup_ms": 250.0
+},
+"summary": "pointer timeout (no frame), setup 250 ms"
+},
+{
+"kwargs": {
+"status": "impossible",
+"step_ms": [],
+"inference_ms": [
+12.0
+]
+},
+"summary": "pointer impossible, inference median 12 ms, setup 0 ms"
+}
+],
+"cursor_px": [
+{
+"state": [
+0.5,
+0.5
+],
+"rect": [
+0,
+0,
+100,
+200
+],
+"px": [
+50,
+100
+]
+},
+{
+"state": [
+0.0,
+0.0
+],
+"rect": [
+10,
+20,
+50,
+60
+],
+"px": [
+10,
+20
+]
+}
+]
+}
