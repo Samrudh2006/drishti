@@ -53,14 +53,27 @@ jobs:
             "drishti.structure.uia_win"
           )
           $cov = ($modules | ForEach-Object { "--cov=$_" }) -join " "
+          # The tests that actually reach these modules, not the ones that happen to
+          # be near them. The first version of this job listed five suites that
+          # import none of them, passed, and reported "No data was collected" - a
+          # green job measuring nothing, which is the failure this file exists to
+          # avoid. The guard below fails the job if the report is empty.
           python -m pytest -q `
-            tests/test_client_lines.py `
-            tests/test_client_dispatch.py `
-            tests/test_pill_marks.py `
-            tests/test_structure_elements.py `
-            tests/test_engine_gate.py `
+            tests/test_client_win_input.py `
+            tests/test_hotkey.py `
+            tests/test_win_capture.py `
+            tests/test_windows_client.py `
+            tests/test_structure_uia.py `
+            tests/test_everything_imports.py `
             $cov --cov-report=term --cov-report=xml:windows-coverage.xml 2>&1 | Tee-Object -FilePath windows-coverage.txt
           if ($LASTEXITCODE -ne 0) { throw "the platform tests failed on Windows" }
+          $report = Get-Content windows-coverage.xml -Raw -ErrorAction SilentlyContinue
+          if (-not $report -or $report -notmatch 'line-rate="([0-9.]+)"') {
+            throw "the coverage report is empty: these modules were never imported, so this job proved nothing"
+          }
+          if ($report -match '<coverage[^>]*line-rate="([0-9.]+)"') {
+            Write-Host "platform modules line rate: $($Matches[1])"
+          }
       - name: keep the coverage report
         if: always()
         uses: actions/upload-artifact@v4
