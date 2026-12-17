@@ -1,0 +1,76 @@
+# Code scanning, for the two languages this repository is written in.
+#
+# Why a workflow and not "default setup": default setup's language list does not
+# include rust, so the clients/ tree (the Rust client and the gate it runs) would be
+# unscanned. Advanced setup accepts a language list, which is what this file is.
+#
+# Both languages run in `build-mode: none`. CodeQL builds a database for Python, and
+# for Rust, C/C++, C# and Java, directly from the source without a build; there is no
+# compile step to get wrong and no toolchain to install on the runner. If a language
+# here ever needs a build, the job fails and the fix is to add the build step, not to
+# make this continue on error: a scan that cannot fail is decoration.
+#
+# What it costs: one ubuntu job per language, a few minutes, on a public repository
+# where standard runners are free. The path filters keep it off pushes that cannot
+# change an analysis (docs, the site, an image).
+name: codeql
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "clients/**"
+      - "scripts/**"
+      - "packaging/**"
+      - ".github/workflows/codeql.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "clients/**"
+      - "scripts/**"
+      - "packaging/**"
+      - ".github/workflows/codeql.yml"
+  schedule:
+    # A weekly sweep, so an advisory published against a pinned dependency is found
+    # even in a week nobody pushed.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      # The only write this needs: uploading the results to code scanning.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            build-mode: none
+          - language: rust
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+      - name: initialize
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - name: analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
