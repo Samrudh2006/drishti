@@ -113,8 +113,14 @@ jobs:
       - name: the exe carries its licence and notices
         shell: pwsh
         run: |
-          .\dist\drishti-client.exe --licence --log licence.txt
-          if ($LASTEXITCODE -ne 0) { throw "the exe could not read its own notices (exit $LASTEXITCODE)" }
+          # A windowed exe launched straight from PowerShell does not set
+          # $LASTEXITCODE: the shell does not wait for a GUI process, so the check
+          # read an empty status and an empty file. Start-Process -Wait -PassThru is
+          # the way to get a status out of a console-less binary.
+          $proc = Start-Process -FilePath .\dist\drishti-client.exe `
+            -ArgumentList "--licence", "--log", "licence.txt" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "the exe could not read its own notices (exit $($proc.ExitCode))" }
+          if (-not (Test-Path licence.txt)) { throw "the exe wrote no licence file at all" }
           $body = Get-Content licence.txt -Raw
           if ($body -notmatch "MIT License") { throw "the bundled licence is not in the exe's output" }
           if ($body -notmatch "Permission is hereby granted") { throw "the permission notice is missing from the exe's output" }
