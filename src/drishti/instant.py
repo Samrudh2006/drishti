@@ -5,7 +5,7 @@
     scroll down a page | page down  -> scroll X Y 0 DY   (a page is 85% of the frame height)
     next tab | previous tab         -> press control+tab | press control+shift+tab
     zoom in | zoom out              -> press cmd+= | press cmd+-   (ctrl on Windows and Linux)
-    find | go back | go forward | reload | new tab | undo, and the Spanish phrasings
+    find | go back | go forward | reload | new tab | undo
                                     -> the browser's own shortcut, but only in a known browser
                                        (undo works everywhere: it means the same thing)
     press <chord>                   -> press <chord>
@@ -128,16 +128,12 @@ _SHORTCUT_PHRASES = {
     "find": (
         r"find|find\s+(?:on|in)\s+(?:this\s+|the\s+)?page|(?:open|show)\s+(?:the\s+)?find(?:\s+bar)?"
         r"|search\s+(?:on\s+)?(?:this|the)\s+page"
-        r"|abr[ea]\s+(?:la\s+)?barra\s+de\s+b[uú]squeda|buscar\s+en\s+(?:la|esta)\s+p[aá]gina"
     ),
-    "back": r"(?:go\s+)?back|go\s+back\s+a\s+page|(?:ir\s+)?atr[aá]s|vuelve\s+atr[aá]s|volver(?:\s+atr[aá]s)?|regresar",
-    "forward": r"go\s+forward|(?:ir\s+)?adelante|avanzar",  # a bare "forward" could mean an email
-    "reload": (
-        r"(?:reload|refresh)(?:\s+(?:the|this)\s+page)?"
-        r"|(?:recarga|recargar|actualiza|actualizar)(?:\s+(?:la|esta)\s+p[aá]gina)?"
-    ),
-    "new_tab": r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a",
-    "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?",
+    "back": r"(?:go\s+)?back|go\s+back\s+a\s+page",
+    "forward": r"go\s+forward",  # a bare "forward" could mean an email
+    "reload": r"(?:reload|refresh)(?:\s+(?:the|this)\s+page)?",
+    "new_tab": r"(?:open\s+)?(?:a\s+)?new\s+tab",
+    "undo": r"undo(?:\s+(?:that|it|this))?",
 }
 _SHORTCUT = re.compile("^(?:" + "|".join(f"(?P<{name}>{rx})" for name, rx in _SHORTCUT_PHRASES.items()) + ")$", re.I)
 
