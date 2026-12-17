@@ -340,9 +340,19 @@ def _win_dll(name: str) -> Any:
     return dll
 
 
+# An HRESULT a person can act on, for the ones a probe will actually meet. A bare
+# code sends the next reader into our COM binding looking for a bug, when the answer
+# is that this Windows image does not carry the interface at all.
+_HRESULT_SENTENCES = {
+    0x80004002: "this Windows image has no Graphics Capture interface (E_NOINTERFACE)",
+}
+
+
 def _check(hr: int, what: str) -> None:
     if hr != 0:
-        raise CaptureUnavailable(f"{what} failed: 0x{hr & 0xFFFFFFFF:08X}")
+        code = hr & 0xFFFFFFFF
+        said = _HRESULT_SENTENCES.get(code)
+        raise CaptureUnavailable(f"{what} failed: 0x{code:08X}" + (f" - {said}" if said else ""))
 
 
 def _method(pointer: int, index: int, *argtypes: Any) -> Any:

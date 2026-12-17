@@ -281,6 +281,14 @@ class DxgiRung:
     def available(self) -> bool:
         return _on_windows() and self._find() is not None
 
+    def note(self) -> str:
+        """Why this rung is unavailable, in a sentence the probe can print."""
+        if not _on_windows():
+            return "not a Windows machine"
+        if self._find() is None:
+            return "no Desktop Duplication binding installed (dxcam or bettercam); the ladder skips this rung"
+        return ""
+
     def grab(self, display: Display, max_edge: int) -> Image.Image:
         if self._camera is None:
             self._binding = self._find()
