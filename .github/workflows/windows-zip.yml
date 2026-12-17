@@ -134,3 +134,95 @@ jobs:
             drishti-windows-x64.zip
             drishti-windows-x64.zip.sha256
           if-no-files-found: error
+
+  check:
+    # The half that decides whether this goes on the Download: the artifact, unpacked
+    # and run on a Windows box, once with the check script and once with Python taken
+    # off PATH - because "one download that runs by itself" means a machine with no
+    # Python on it, and a check that needs Python proves something weaker.
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: one-download-asset
+          path: asset
+
+      - name: check the artifact as a person's download
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $PWD "asset"
+          $zip = Get-ChildItem -Path $root -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw "no zip in the artifact" }
+          $bytes = $zip.Length
+          $sha = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLower()
+          Write-Host "artifact zip: $($zip.Name) $bytes bytes sha256 $sha"
+          $server = Start-Process -FilePath "python" -ArgumentList "-m","http.server","8731","--bind","127.0.0.1","--directory",$root -PassThru -WindowStyle Hidden
+          try {
+            Start-Sleep -Seconds 2
+            python scripts/ci/client_release_check.py --url "http://127.0.0.1:8731/$($zip.Name)" --expect-bytes $bytes --expect-sha256 $sha --out release-check
+            if ($LASTEXITCODE -ne 0) { throw "the release check refused this artifact" }
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: the same client with no Python on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $PWD "asset"
+          $zip = Get-ChildItem -Path $root -Filter *.zip | Select-Object -First 1
+          $unpacked = Join-Path $PWD "unpacked"
+          Remove-Item -Recurse -Force $unpacked -ErrorAction SilentlyContinue
+          Expand-Archive -Path $zip.FullName -DestinationPath $unpacked -Force
+          $base = Get-ChildItem -Path $unpacked -Directory | Select-Object -First 1
+          if (-not $base) { $base = Get-Item $unpacked }
+          $client = Join-Path $base.FullName "drishti-client.exe"
+          if (-not (Test-Path $client)) { throw "no client exe after unzipping" }
+
+          # Python off PATH, the way it is on his laptop. Everything else stays: the
+          # packaged client needs the Windows runtime, not a Python install.
+          $kept = @()
+          foreach ($entry in ($env:PATH -split ";")) {
+            if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+            if ($entry -match "python|hostedtoolcache|WindowsApps") { continue }
+            $kept += $entry
+          }
+          $env:PATH = ($kept -join ";")
+          Write-Host "PATH now: $env:PATH"
+          foreach ($name in @("python", "python3", "py")) {
+            $found = Get-Command $name -ErrorAction SilentlyContinue
+            if ($found) { throw "$name is still reachable at $($found.Source), so this would not prove anything" }
+          }
+
+          $port = 8732
+          $log = Join-Path $base.FullName "no-python.log"
+          $process = Start-Process -FilePath $client -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "25", "--log", $log -WorkingDirectory $base.FullName -PassThru
+          $up = $false
+          for ($i = 0; $i -lt 90; $i++) {
+            Start-Sleep -Milliseconds 500
+            $c = New-Object System.Net.Sockets.TcpClient
+            try {
+              $iar = $c.BeginConnect("127.0.0.1", $port, $null, $null)
+              if ($iar.AsyncWaitHandle.WaitOne(300) -and $c.Connected) { $up = $true; break }
+            } catch { } finally { $c.Close() }
+          }
+          if (-not $up) { throw "the client did not bring a brain up within 45 s with no Python on PATH" }
+          Write-Host "port $port came up with no Python on PATH"
+          $process.WaitForExit(60000) | Out-Null
+          $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
+          if ($text -notmatch "planned: this run plans and does not act") { throw "the first-run line never appeared: $text" }
+          Write-Host "the first-run line says the run is planned"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-check-report
+          path: release-check/report.json
