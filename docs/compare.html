@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drishti compared: what is measured, what is not</title>
+<meta name="description" content="The only page in Drishti that compares it with anything else: where it is ahead with the measurement that proves it, where it is behind, and the three benchmarks it has not run, each with a source and a date.">
+<meta name="theme-color" content="#FAFBFC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C1119" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.ico?v=92a75050" sizes="any">
+<link rel="stylesheet" href="assets/site.css?v=bd44f935">
+<link rel="canonical" href="https://drishti-windows.pages.dev/compare.html">
+<meta property="og:url" content="https://drishti-windows.pages.dev/compare.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Drishti">
+<meta property="og:title" content="Drishti compared: what is measured, what is not">
+<meta property="og:description" content="Where Drishti is ahead, with the measurement that proves it. Where it is behind. And the three benchmarks it has not run, with a source and a date for every number.">
+<style>
+  /* This page borrows the site's type, colour and spacing, and adds only what a
+     comparison needs: a claim card, a verdict chip, and two wide tables. */
+  .cmp-head { padding-block: clamp(40px, 6vw, 76px) clamp(24px, 3vw, 40px); }
+  .cmp-head h1 {
+    font-size: clamp(30px, 4.6vw, 52px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    max-width: 22ch;
+    margin-bottom: var(--s-4, 16px);
+  }
+  .cmp-eyebrow {
+    font: 500 12px/1 var(--sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+    margin-bottom: var(--s-4, 16px);
+  }
+  .cmp-lede { font-size: clamp(17px, 1.5vw, 19.5px); line-height: 1.58; max-width: 66ch; color: var(--fg); }
+  .cmp-stamp { margin-top: var(--s-4, 18px); font-size: 14.5px; color: var(--fg-faint); }
+
+  .legend { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; max-width: 78ch; }
+  .legend li { display: grid; grid-template-columns: 172px 1fr; gap: 14px; align-items: baseline; }
+  @media (max-width: 620px) { .legend li { grid-template-columns: 1fr; gap: 2px; } }
+
+  .chip {
+    display: inline-block;
+    font: 500 11.5px/1 var(--sans);
+    letter-spacing: 0.02em;
+    padding: 5px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .chip--m { border-color: var(--ok); color: var(--ok); }
+  .chip--r { border-color: var(--status-wait); color: var(--status-wait); }
+  .chip--n { border-color: var(--line-strong); color: var(--fg-faint); }
+
+  .claim {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--bg-raised);
+    padding: clamp(20px, 3vw, 30px);
+    box-shadow: var(--shadow-card);
+    margin-bottom: clamp(16px, 2vw, 24px);
+  }
+  .claim h3 { font-size: clamp(19px, 2vw, 23px); line-height: 1.24; margin-bottom: 10px; }
+  .claim p { max-width: 74ch; }
+  .claim p + p { margin-top: 10px; }
+  .claim__meta {
+    margin: 18px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: 10px;
+  }
+  .claim__meta div { display: grid; grid-template-columns: 128px 1fr; gap: 14px; }
+  @media (max-width: 620px) { .claim__meta div { grid-template-columns: 1fr; gap: 2px; } }
+  .claim__meta dt { font: 500 12.5px/1.4 var(--sans); color: var(--fg-faint); padding-top: 2px; }
+  .claim__meta dd { margin: 0; font-size: 15.5px; color: var(--fg-muted); }
+
+  .figs { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+  .figs li { display: grid; grid-template-columns: 1fr auto; gap: 12px; font-size: 15.5px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .figs li:last-child { border-bottom: 0; }
+  .figs b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 620px) { .figs li { grid-template-columns: 1fr; gap: 2px; } }
+
+  .behind { display: grid; gap: clamp(18px, 2.4vw, 28px); }
+  .behind__item h3 { font-size: 18.5px; margin-bottom: 8px; }
+  .behind__item p { max-width: 74ch; color: var(--fg-muted); }
+  .behind__item p + p { margin-top: 8px; }
+
+  .tablewrap { overflow-x: auto; margin-top: clamp(18px, 2.4vw, 28px); border: 1px solid var(--line); border-radius: 14px; background: var(--bg-raised); }
+  table.wide { width: 100%; border-collapse: collapse; font-size: 14.6px; line-height: 1.45; min-width: 700px; }
+  table.wide col.c-bench { width: 34%; }
+  table.wide col.c-human { width: 9%; }
+  table.wide col.c-pub { width: 19%; }
+  table.wide col.c-now { width: 26%; }
+  table.wide col.c-us { width: 12%; }
+  table.wide tbody th span { display: block; font-weight: 400; font-size: 13px; line-height: 1.42; color: var(--fg-faint); margin-top: 4px; }
+  table.wide .sub { display: block; font-weight: 400; font-size: 12.5px; line-height: 1.4; color: var(--fg-faint); margin-top: 3px; white-space: normal; }
+  table.wide th, table.wide td { text-align: left; vertical-align: top; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+  table.wide thead th { font: 500 12px/1.3 var(--sans); letter-spacing: 0.03em; text-transform: uppercase; color: var(--fg-faint); background: var(--sunk); border-bottom: 1px solid var(--line-strong); }
+  table.wide tbody tr:last-child th, table.wide tbody tr:last-child td { border-bottom: 0; }
+  table.wide tbody th { font-weight: 600; }
+  table.wide .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.wide .none { color: var(--bad); font-weight: 600; }
+  table.wide caption { text-align: left; padding: 13px 15px 0; font-size: 14px; color: var(--fg-faint); }
+
+  .cmp-notes { display: grid; gap: 14px; margin-top: clamp(18px, 2.4vw, 26px); max-width: 78ch; }
+  .cmp-notes p { font-size: 15.5px; color: var(--fg-muted); }
+  .cmp-notes b { color: var(--fg); }
+
+  .sources { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; max-width: 86ch; }
+  .sources li { font-size: 15px; color: var(--fg-muted); padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .sources li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .sources a { word-break: break-word; }
+  .sources .src-date { color: var(--fg-faint); }
+
+  .rule { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; max-width: 80ch; counter-reset: r; }
+  .rule li { position: relative; padding-left: 34px; font-size: 15.5px; color: var(--fg-muted); }
+  .rule li::before {
+    counter-increment: r;
+    content: counter(r);
+    position: absolute;
+    left: 0; top: 1px;
+    width: 22px; height: 22px;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    font: 500 12px/22px var(--sans);
+    text-align: center;
+    color: var(--fg-faint);
+  }
+
+  /* On a phone a five-column table is a scrollbar, not a table. Each row
+     becomes a card with its own labels, so nothing is hidden off the edge. */
+  @media (max-width: 760px) {
+    .tablewrap { overflow-x: visible; }
+    table.wide { min-width: 0; }
+    table.wide thead { display: none; }
+    table.wide, table.wide tbody, table.wide tr, table.wide th, table.wide td { display: block; width: auto; }
+    table.wide tr { padding: 15px 16px; border-bottom: 1px solid var(--line-strong); }
+    table.wide tbody tr:last-child { border-bottom: 0; }
+    table.wide th, table.wide td { padding: 0; border: 0; }
+    table.wide tbody th { margin-bottom: 10px; }
+    table.wide td[data-label] { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 4px 12px; padding: 5px 0; }
+    table.wide td[data-label] > .sub { grid-column: 2; margin-top: 0; }
+    table.wide td[data-label]::before {
+      content: attr(data-label);
+      font: 500 11.5px/1.5 var(--sans);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--fg-faint);
+    }
+    table.wide .num, table.wide .none { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#ahead">Skip to the comparison</a>
+
+<header class="masthead" id="masthead">
+  <div class="wrap masthead__row">
+    <a class="brand" href="index.html" aria-label="Drishti, back to the product page">
+      <img class="brand__eye brand__eye--on-light" src="assets/brand/drishti-eye.png?v=e5462e70" alt="" width="446" height="326" decoding="async">
+      <img class="brand__eye brand__eye--on-dark" src="assets/brand/drishti-eye.png?v=e5462e70" alt="" width="446" height="326" decoding="async">
+      <img class="brand__word brand__word--on-light" src="assets/lockup-word-light.svg?v=d968902d" alt="Drishti" width="99" height="44">
+      <img class="brand__word brand__word--on-dark" src="assets/lockup-word-dark.svg?v=7d5425ba" alt="Drishti" width="99" height="44">
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#ahead" data-nav>Ahead</a>
+      <a href="#behind" data-nav>Behind</a>
+      <a href="#benchmarks" data-nav>Benchmarks</a>
+      <a href="#neighbours" data-nav>Neighbours</a>
+      <a href="#sources" data-nav>Sources</a>
+      <a class="nav__gh nav__gh-in" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
+    </nav>
+    <div class="masthead__end">
+      <a class="btn btn--nav" href="index.html">Back to Drishti</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============ head ============ -->
+  <section class="cmp-head">
+    <div class="wrap">
+      <p class="cmp-eyebrow">Comparison</p>
+      <h1>What is measured, what is not, and who is ahead.</h1>
+      <p class="cmp-lede">This is the only page in Drishti that compares it with anything else. The rule is his: a comparison claim lives here, and nowhere in the README, the hero, the release notes or a docstring. Every number below carries what produced it and the day it was true.</p>
+      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd. Where a number has moved since, the date beside it says how far behind this page is.</p>
+
+      <ul class="legend" style="margin-top: clamp(24px, 3vw, 36px)">
+        <li><span class="chip chip--m">Measured here</span><span>A command, a test or a run in this repository produced it, and the file that holds it is named.</span></li>
+        <li><span class="chip chip--r">Read from a source</span><span>A page or a paper said it. The source is named with the day it was read.</span></li>
+        <li><span class="chip chip--n">Not run</span><span>No number exists. That is not a zero and not a bad score. It is nothing.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ ahead ============ -->
+  <section class="section" id="ahead">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>Where Drishti is ahead.</h2>
+        <p class="sechead__lede">Four things here are ahead of what the field does by default, and each one is stated with the measurement that proves it rather than an adjective that does not.</p>
+      </div>
+
+      <article class="claim">
+        <h3>A step counts only when the screen says it happened.</h3>
+        <p>The loop keeps two facts apart. <code>sent</code> means the client accepted the input. <code>verified</code> means something on the screen changed. <code>Step.counts</code> is <code>ok and verified</code>, so an acknowledged click is not a finished step, and a run cannot report work it did not see.</p>
+        <p>When nothing visibly changed, the model is handed a sentence that says what was measured, forbids resending the same input, and forbids calling it done. A screen it could not read is never marked done either: unreadable is its own answer, not a pass.</p>
+        <p>Typing follows the same rule. The text is read back out of the field and compared; a mismatch clears the field and retries by another route, and the route is chosen by the text itself, because a value set through the accessibility layer mangles anything outside ASCII.</p>
+        <dl class="claim__meta">
+          <div><dt>Where it lives</dt><dd><code>src/drishti/engine/loop.py</code> (<code>Step.counts</code>, <code>nothing_changed</code>, <code>_as_change</code>) and <code>src/drishti/typing.py</code>.</dd></div>
+          <div><dt>The measurement</dt><dd>33 typing tests: <code>tests/test_typing.py</code> 20, <code>tests/test_typing_read_back.py</code> 8, <code>tests/test_typing_cdp.py</code> 5. The last one drives a real headless Chromium and reads the value back out of it.</dd></div>
+          <div><dt>What it does not prove</dt><dd>The module's own docstring labels the Windows keystroke injection unexecuted. The only Windows evidence is the CI job that types into Notepad and reads the line back out of the window.</dd></div>
+        </dl>
+      </article>
+
+      <article class="claim">
+        <h3>The control a line names is checked again before the line is sent.</h3>
+        <p>A control's identity is what a person would use to point at it: its role, its name, where it sits, whether it is greyed out, the dialog around it and the window it is in. Every line that names one is checked against a fresh read of that identity before it goes out, and a yes to a question is bound to the control it was asked about, so a bare yes names nothing and is refused.</p>
+        <p>A refusal says which fact made the line wrong: gone, moved, renamed, disabled, other window, focus moved, not named. The words are written for a person, because the next thing that happens is that person reads them.</p>
+        <dl class="claim__meta">
+          <div><dt>Where it lives</dt><dd><code>src/drishti/engine/controlguard.py</code>, landed in 404dfd0 on 17 December 2026 at 21:51.</dd></div>
+          <div><dt>The measurement</dt><dd>21 tests in <code>tests/test_control_identity.py</code>.</dd></div>
+          <div><dt>What it does not prove</dt><dd>It answers whether a line may run, not what to do instead. And a window that publishes no accessibility tree has no identity to check, which is the pixel fallback named in the limits.</dd></div>
+        </dl>
+      </article>
+
+      <article class="claim">
+        <h3>Telugu, Hindi and Tenglish commands that never reach a model.</h3>
+        <p>The phrases a person repeats all day are an exact, full-match grammar: open, scroll, next tab, zoom, find, press, click, type, again. Telugu and Hindi put the verb last, so a sentence like <i>kindha scroll chey</i> is rewritten into the English phrase the same families already match, whether it was typed in Telugu script, in Devanagari, or in the romanised Telugu-English he actually talks in. A refusal (<i>scroll chey vaddu</i>) is never rewritten. A sentence it cannot rewrite whole goes to the planner, exactly as an unknown English one does.</p>
+        <p>Nothing on that path needs a model, a network or a key, so the common commands keep working when the model is slow, rate limited or absent.</p>
+        <dl class="claim__meta">
+          <div><dt>Where it lives</dt><dd><code>src/drishti/instant.py</code>.</dd></div>
+          <div><dt>The measurement</dt><dd>136 tests in nine files: <code>test_engine_instant</code> 39, <code>test_instant_telugu</code> 27, <code>test_instant_hindi</code> 27, <code>test_instant_characterization</code> 15, <code>test_instant_numbers</code> 12, <code>test_instant_verdict</code> 7, <code>test_instant_lane_trace</code> 4, <code>test_instant_scope</code> 3, <code>test_queued_instant</code> 2.</dd></div>
+          <div><dt>What it does not prove</dt><dd>A grammar is not understanding. A phrase it does not match costs one model call, and a phrase it matches wrongly types into whatever has focus, which is why every family is an exact full match and anything with a joining word is left to the planner.</dd></div>
+        </dl>
+      </article>
+
+      <article class="claim">
+        <h3>A gate that keeps our own voice from cancelling our own action.</h3>
+        <p>The reference is the PCM we actually handed to the speaker, not a guess at what we said. The gate classifies the last half second of microphone as silence, ours, or a person: it searches the loopback delay up to 400 ms and compares 16 log mel bands between 200 and 3400 Hz, which is the comparison that survives a resample. A person is declared only after 480 ms of consecutive unexplained speech, so one stray block cannot cancel an action.</p>
+        <ul class="figs">
+          <li><span>Simulated echo path: our own voice falsely barging in, before the gate</span><b>60 of 60</b></li>
+          <li><span>The same 60 clips, after the gate</span><b>0 of 60</b></li>
+          <li><span>A person speaking over us, after the gate</span><b>60 of 60 heard</b></li>
+          <li><span>Real PulseAudio loopback, our own echo called a person (mel, per clip)</span><b>2 of 16, 2 of 19, 2 of 16 blocks</b></li>
+          <li><span>Real loopback, a person over us heard</span><b>31 of 35, 24 of 28, 68 of 73 blocks</b></li>
+          <li><span>Through the real barge-in machine, with the 480 ms rule: false interrupts</span><b>0 of 3 clips</b></li>
+          <li><span>The same rule, a person over us</span><b>3 of 3 clips</b></li>
+          <li><span>What the rule costs</span><b>320 ms later (2720 ms, was 2400 ms)</b></li>
+        </ul>
+        <dl class="claim__meta">
+          <div><dt>Where it lives</dt><dd><code>src/drishti/voice/echo.py</code>, measured and written up in <code>docs/ECHO.md</code> on 17 December 2026. Tests: <code>tests/test_echo.py</code> 11, <code>tests/test_live_echo_gate.py</code> 4.</dd></div>
+          <div><dt>What it does not prove</dt><dd>The loopback is a null sink on one laptop, not a room with a speaker and a microphone in it. The waveform comparison fails a real sound card: our own voice read as a person in 3 of 3 clips, which is why the mel comparison is the one a caller uses. The two false blocks are still underneath the rule, at quiet moments where our echo arrives at about half the level we played. The gate is on for the barge-in path and nowhere else.</dd></div>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ behind ============ -->
+  <section class="section section--sunk" id="behind">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>Where Drishti is behind.</h2>
+        <p class="sechead__lede">Stated the way the repository states it. These are not small print, and none of them is fixed by a sentence on a page.</p>
+      </div>
+
+      <div class="behind">
+        <div class="behind__item">
+          <h3>The installer is a preview and looks like one.</h3>
+          <p>The download is unsigned, so Windows shows a SmartScreen warning, and only a signed build clears it. There is no rollback path in <code>src/drishti/update.py</code> and no document describes one. Typing and the direct file tools work with no key, but anything that needs a model fails with a sentence naming the missing one.</p>
+          <p>The workflow that builds the Windows installer landed on main today (5a217dd), and whether the published asset matches a build of this tree is still unmeasured, because matching it needs the Windows builder.</p>
+        </div>
+        <div class="behind__item">
+          <h3>The model is the weak part, and the weakest language is the one the product is named in.</h3>
+          <p>The default is a hosted model, <code>openrouter:google/gemini-3.1-flash-lite</code>, read from a key. The shipped recogniser is exact for English, correct for Hindi, and fails on Telugu alone. The downloaded exe carries no on-device recogniser, so a source install is the only way to keep the audio on the machine.</p>
+          <p>Capture-to-plan latency has never been measured on a Windows desktop (scorecard row G4), so this page makes no latency claim of any kind. The timing numbers the repository can defend are import time, doctor startup and typing speed, and none of them is the time from a request to a plan.</p>
+        </div>
+        <div class="behind__item">
+          <h3>Drishti has no row on any shared benchmark.</h3>
+          <p>Not a low score. No score. Nothing has been run against Windows Agent Arena, OSWorld or ScreenSpot-Pro, and until someone runs a harness, any sentence about how Drishti compares on a shared benchmark is a guess with a chart drawn around it.</p>
+        </div>
+        <div class="behind__item">
+          <h3>The project's own scorecard is mostly gaps.</h3>
+          <p>Measured against main at 96b00bb on 17 December 2026 at 22:37: of 45 rows, 20 pass, 8 part, 6 fail and 11 unmeasured. The failures are branch protection, <code>ruff format</code> (172 files would be reformatted), 24 dangling documentation paths, an architecture map that describes a folder not in the tree, a missing changelog and no rollback story.</p>
+          <p>The changelog row is no longer true: <code>CHANGELOG.md</code> exists at HEAD. The rest stands as measured, and the unmeasured rows include coverage percentage, flaky rate and whether any test fails when its fix is removed.</p>
+        </div>
+        <div class="behind__item">
+          <h3>Nobody has used it by hand.</h3>
+          <p>Every Windows number on this page and on the product page comes from a CI runner. No person has driven the client on a laptop, no confirmation has been answered by a person, and voice has never met a real microphone in this build.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ benchmarks ============ -->
+  <section class="section" id="benchmarks">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>The three benchmarks, with both numbers.</h2>
+        <p class="sechead__lede">Each has a number from the paper that introduced it and a number from the board today, and the two are far apart. Both are here, because quoting only the first flatters us and quoting only the second would be a claim we have not earned.</p>
+      </div>
+
+      <div class="tablewrap">
+        <table class="wide">
+          <caption>Human figures are the ones each paper reports. Where a paper reports none, the cell says so.</caption>
+          <colgroup>
+            <col class="c-bench"><col class="c-human"><col class="c-pub"><col class="c-now"><col class="c-us">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Benchmark</th>
+              <th scope="col">Human</th>
+              <th scope="col">Best at publication</th>
+              <th scope="col">Best on the board today</th>
+              <th scope="col">Drishti</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Windows Agent Arena<span>150+ Windows desktop tasks across Office, browser, system, coding, media and utilities, each with its own state check</span></th>
+              <td class="num" data-label="Human">74.5%</td>
+              <td class="num" data-label="Best at publication">19.5%<span class="sub">Navi, 13 Sep 2024</span></td>
+              <td class="num" data-label="Best on the board today">63.5%<span class="sub">OS-Symphony with GPT-5, 50 steps, Jan 2026</span></td>
+              <td class="none" data-label="Drishti">not run</td>
+            </tr>
+            <tr>
+              <th scope="row">OSWorld<span>369 real desktop and web tasks, execution-based checkers, real applications in open domains</span></th>
+              <td class="num" data-label="Human">72.36%</td>
+              <td class="num" data-label="Best at publication">12.24%<span class="sub">best model at launch, 2024</span></td>
+              <td class="num" data-label="Best on the board today">86.0%<span class="sub">verified general model, run 1 Aug 2026</span></td>
+              <td class="none" data-label="Drishti">not run</td>
+            </tr>
+            <tr>
+              <th scope="row">ScreenSpot-Pro<span>GUI grounding only: find one named element in 23 professional applications at high resolution, across three operating systems</span></th>
+              <td class="num" data-label="Human">not reported</td>
+              <td class="num" data-label="Best at publication">18.9%<span class="sub">OS-Atlas-7B, 4 Apr 2025</span></td>
+              <td class="num" data-label="Best on the board today">85.7%<span class="sub">GAMA-Cascade, board updated 10 Nov 2026</span></td>
+              <td class="none" data-label="Drishti">not run</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cmp-notes">
+        <p><b>Windows Agent Arena.</b> The paper's headline is 19.5% for its best agent against 74.5% for an unassisted human, on 150+ tasks, with a full run parallelised in about twenty minutes. The field moved since: the current state of the art, self-reported in January 2026, is 63.5% at a 50-step budget, which is 6.9 points over the previous 100-step baseline and still under the human number.</p>
+        <p><b>OSWorld.</b> The 12.24% against 72.36% is the pair usually quoted, and it is from the 2024 paper. On the official OSWorld-Verified board, read on 17 December 2026, the best verified general model is 86.0% (a run from 1 August 2026), which is above the human baseline the paper measured. Two independent readings of the board's agentic view put the top agentic entry at 90.19% (run 25 July 2026), read on 18 November and 14 December 2026. Either way, the honest statement is that the frontier is past the human number now, and a 2024 quote would understate it.</p>
+        <p><b>ScreenSpot-Pro.</b> 18.9% is the paper's number for the best model at publication. The official leaderboard, last updated 10 November 2026, tops out at 85.7%. Two trackers list 92.7% and 93.3% for entries the official board does not carry, and this page quotes the board rather than the highest number it can find.</p>
+      </div>
+
+      <div class="cmp-notes" style="margin-top: clamp(26px, 3vw, 38px)">
+        <p><b>What a Drishti row would cost.</b> Windows Agent Arena is the one that matters and the one that would be easiest: the harness is public and MIT, the tasks are already written, and the paper's own claim is a full run in about twenty minutes on parallel Azure machines. What it needs that this project does not have is a Windows image, a model budget and an adapter from the harness to the client. OSWorld's Windows half would apply for the same reasons, with 369 tasks. ScreenSpot-Pro measures grounding alone, with no agent loop, which is exactly the layer the control-identity guard depends on, so a row there would say something narrow and true about element naming.</p>
+        <p><b>What none of them measures.</b> All three score a finished task. None of them scores the thing this page claims above: whether the agent knew its step landed, or whether it would have stopped instead of clicking something else.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ neighbours ============ -->
+  <section class="section section--sunk" id="neighbours">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>What the neighbours do better.</h2>
+        <p class="sechead__lede">Read on 16 December 2026 from each project's own repository and pages. The rule for that pass was: read the code, understand the approach, write our own, credit the idea. Nothing was copied, and no GPL or AGPL code, table or constant is in this tree.</p>
+      </div>
+
+      <div class="tablewrap">
+        <table class="wide">
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              <th scope="col">What it does that we do not</th>
+              <th scope="col">Where the idea landed here</th>
+              <th scope="col">What we still do not have</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">microsoft/CUAWright<br><span style="font-weight:400;color:var(--fg-faint)">MIT</span></th>
+              <td data-label="What it does that we do not">A job that will happen again leaves behind a script the model wrote, ran and kept, not a transcript of clicks.</td>
+              <td data-label="Where the idea landed here">The recorder and the skill draft (<code>drishti skills</code>), which keep a <code>replay.json</code>.</td>
+              <td data-label="What we still do not have">The runnable file beside it. A draft skill has no script yet, and the draft stays in review mode until it is accepted once.</td>
+            </tr>
+            <tr>
+              <th scope="row">microsoft/Hybrid-Computer-Use<br><span style="font-weight:400;color:var(--fg-faint)">MIT</span></th>
+              <td data-label="What it does that we do not">Three ordered tiers, programmatic then accessibility then pixels, with one adapter per app family that has a real API, exposed to coding agents over MCP.</td>
+              <td data-label="Where the idea landed here"><code>repair.ROUTES</code> already has that order, and <code>docs/STRUCTURE-AND-SKILLS.md</code> documents it as a coverage table.</td>
+              <td data-label="What we still do not have">The adapter-per-app registry. It is planned and not built.</td>
+            </tr>
+            <tr>
+              <th scope="row">pipecat-ai/pipecat<br><span style="font-weight:400;color:var(--fg-faint)">BSD-2-Clause</span></th>
+              <td data-label="What it does that we do not">Every frame carries its own timestamp, so a slowdown is attributed to a stage instead of guessed at the end of a turn.</td>
+              <td data-label="Where the idea landed here"><code>src/drishti/timing.py</code> measures each phase per step and feeds the CLI's <code>--timing</code> output.</td>
+              <td data-label="What we still do not have">A published voice-turn latency budget to compare against, so our numbers can be checked against someone else's and not only against our own.</td>
+            </tr>
+            <tr>
+              <th scope="row">livekit/agents<br><span style="font-weight:400;color:var(--fg-faint)">Apache-2.0</span></th>
+              <td data-label="What it does that we do not">False-interruption recovery: a cough resumes the sentence and keeps the plan instead of starting over, and generation starts before the speaker finishes.</td>
+              <td data-label="Where the idea landed here"><code>src/drishti/voice/turns.py</code>, a pure cancel-versus-resume machine, tested without a microphone. On 17 December its only call site was the echo gate.</td>
+              <td data-label="What we still do not have">Preemptive generation, and a recovery path that resumes the sentence rather than only declining to cancel.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cmp-notes">
+        <p><b>Deliberately not taken:</b> anything under GPL or AGPL, including tables of constants; any design that needs the other project's hosted model or account; and one-action-per-step agent loops as the primary design, because the latency lands on the person using it.</p>
+        <p><b>Still to read:</b> the top Windows automation projects for a per-app adapter list, permissively licensed local speech models for the offline path, and any published latency budget for a voice turn.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ cannot say ============ -->
+  <section class="section" id="cannot">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>What this page cannot say yet.</h2>
+        <p class="sechead__lede">The gaps that would matter most to someone deciding whether to use this, written down so that their absence is not mistaken for a result.</p>
+      </div>
+
+      <div class="behind">
+        <div class="behind__item">
+          <h3>No latency comparison.</h3>
+          <p>There is no published voice-turn budget in this tree to compare against, and capture-to-plan has never been measured on a Windows desktop. The only timing figure the repository can defend is typing, which is character-by-character with a read-back after it.</p>
+        </div>
+        <div class="behind__item">
+          <h3>No cost comparison.</h3>
+          <p>Drishti is MIT and free. Every product it would sensibly be compared with has its own pricing and its own free tier, and none of those prices was read for this page, so none is quoted here.</p>
+        </div>
+        <div class="behind__item">
+          <h3>No shared benchmark.</h3>
+          <p>Three benchmarks, three empty cells. A number that does not exist cannot be compared, and inventing one would make every other number on this page worthless.</p>
+        </div>
+        <div class="behind__item">
+          <h3>No human session.</h3>
+          <p>Every Windows figure comes from a runner. A person at a laptop will find things no runner can: a second monitor, 150% scaling, a real microphone, a real confirmation.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ sources ============ -->
+  <section class="section section--sunk" id="sources">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>Sources, with the day each was read.</h2>
+        <p class="sechead__lede">Every external number on this page comes from one of these. The internal ones name a file, and the file is in the repository.</p>
+      </div>
+
+      <ul class="sources">
+        <li><b>Windows Agent Arena</b>, Bonatti et al., arXiv:2409.08264 (v2, 13 September 2024), and the ICML 2025 proceedings. 150+ tasks; Navi at 19.5%; human at 74.5%. <a href="https://arxiv.org/abs/2409.08264" rel="noopener">arxiv.org/abs/2409.08264</a>. <span class="src-date">Read 17 December 2026.</span></li>
+        <li><b>OS-Symphony</b>, arXiv:2601.07779 (January 2026). 63.5% on Windows Agent Arena with GPT-5 at a 50-step budget. <a href="https://arxiv.org/abs/2601.07779" rel="noopener">arxiv.org/abs/2601.07779</a>. <span class="src-date">Read 17 December 2026.</span></li>
+        <li><b>OSWorld</b>, official site: 369 tasks, human 72.36%, best model at launch 12.24%. <a href="https://os-world.github.io/" rel="noopener">os-world.github.io</a>. The OSWorld-Verified results table on that site, read 17 December 2026, tops at 86.0% for a verified general model run on 1 August 2026. <span class="src-date">Read 17 December 2026.</span></li>
+        <li><b>The 90.19% agentic entry</b> on the same board (run 25 July 2026) is reported by two independent readings of it: <a href="https://benchmarkingagents.com/osworld/" rel="noopener">benchmarkingagents.com/osworld</a> read on 18 November 2026, and <a href="https://www.benchmarkalmanac.com/benchmarks/osworld-verified/" rel="noopener">benchmarkalmanac.com</a> read on 14 December 2026. This page quotes it as their reading, not as its own.</li>
+        <li><b>ScreenSpot-Pro</b>, arXiv:2504.07981 (4 April 2025), where OS-Atlas-7B leads with 18.9%. <a href="https://arxiv.org/abs/2504.07981" rel="noopener">arxiv.org/abs/2504.07981</a>. <span class="src-date">Read 17 December 2026.</span></li>
+        <li><b>The ScreenSpot-Pro leaderboard</b>, last updated 10 November 2026, top entry GAMA-Cascade at 85.7%. <a href="https://gui-agent.github.io/grounding-leaderboard/" rel="noopener">gui-agent.github.io/grounding-leaderboard</a>. <span class="src-date">Read 17 December 2026.</span></li>
+        <li><b>The repository</b>: <code>docs/ECHO.md</code> for the echo gate measurements, <code>docs/SCORECARD.md</code> for the 45 rows, <code>docs/RESEARCH-NOTES.md</code> for the neighbour readings and their licences, and the source files named beside each claim. <span class="src-date">Measured at main 5a217dd, 17 December 2026.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ the rule ============ -->
+  <section class="section" id="rule">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>How this page stays honest.</h2>
+      </div>
+      <ol class="rule">
+        <li>Every number names what produced it: a file, a command, a run, or a page with the day it was read.</li>
+        <li>A number that could not be produced is written as not run. It is never written as zero, and never left out to make the table look finished.</li>
+        <li>Where the field has moved past the number that flatters us, both numbers are here, with their dates.</li>
+        <li>This page is the only place in the product where a comparison is allowed. If you find one in the README, the hero, the release notes or a docstring, it is a bug: open an issue.</li>
+      </ol>
+      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 17 December 2026. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot__cols">
+      <div class="foot__col foot__col--brand">
+        <a class="brand" href="index.html">
+          <img class="brand__eye brand__eye--foot" src="assets/brand/drishti-eye.png?v=e5462e70" alt="" width="446" height="326" decoding="async">
+          <img class="brand__word brand__word--foot" src="assets/lockup-word-dark.svg?v=7d5425ba" alt="Drishti" width="104" height="46">
+        </a>
+        <p class="foot__tag" lang="te">చూస్తుంది. చేస్తుంది.<span>it sees. it does.</span></p>
+      </div>
+      <div class="foot__col">
+        <h3 class="foot__h">This page</h3>
+        <ul>
+          <li><a href="#ahead">Where we are ahead</a></li>
+          <li><a href="#behind">Where we are behind</a></li>
+          <li><a href="#benchmarks">The benchmarks</a></li>
+          <li><a href="#sources">Sources</a></li>
+        </ul>
+      </div>
+      <div class="foot__col">
+        <h3 class="foot__h">Drishti</h3>
+        <ul>
+          <li><a href="index.html">The product page</a></li>
+          <li><a href="https://github.com/Samrudh2006/drishti" rel="noopener">Source (MIT)</a></li>
+          <li><a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.0" rel="noopener">The preview build</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
