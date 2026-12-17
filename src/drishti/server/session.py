@@ -306,7 +306,7 @@ def _is_loopback(ws: Any) -> bool:
 
 
 class Session:
-    def __init__(self, cfg: Any, ws: Any = None, controls: Any = None) -> None:
+    def __init__(self, cfg: Any, ws: Any = None, controls: Any = None, *, scripted_no_confirm: bool = False) -> None:
         self.ws = ws
         # Pause and Revoke All are standing answers that outlive this session, so
         # they live in a file rather than in this object.
@@ -321,6 +321,7 @@ class Session:
         # the same question as `local`, and deliberately not used anywhere else.
         self.same_machine = _is_loopback(ws)
         self.cfg = cfg
+        self.scripted_no_confirm = scripted_no_confirm
         self.id = "s_" + uuid.uuid4().hex
         self.clock = SessionClock()
         self.ring = FrameRing(cfg.ring_size)
@@ -1106,6 +1107,14 @@ class Session:
         from drishti.engine.adapter import OurBrain
 
         look = {"look": self._look_at_screen} if issubclass(brain_cls, OurBrain) else {}
+        gate = _gate_class(_engine_choice())(self, decision)
+        # Only the explicitly selected fixed planner has this exemption. A
+        # direct/tool command, a provider override, or a remote client cannot use it.
+        gate.scripted_no_confirm = bool(
+            self.scripted_no_confirm and planning and model is None and provider is None
+            and self.same_machine and not self.local and self.mode == "background" and self.target_app
+            and scripted(cfg.provider) and not cfg.local_llm.strip()
+        )
         b = brain_cls(
             provider=chosen,
             decider=decision,
@@ -1113,7 +1122,7 @@ class Session:
             executor=sink,
             clock=self.clock,
             tasks=self.tasks,
-            gate=_gate_class(_engine_choice())(self, decision),
+            gate=gate,
             printer=log if planning and getattr(cfg, "adaptive_chains", None) and provider is None else lambda _: None,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             # The store, always: it is empty until something fills it, and an empty

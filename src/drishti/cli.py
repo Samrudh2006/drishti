@@ -1545,14 +1545,28 @@ def runs_dir_problem(runs_dir: str) -> str:
     return ""
 
 
+def _scripted_no_confirm(args: argparse.Namespace, cfg: Config) -> bool:
+    """The switch is for fixed, local fixtures, never a live model's consent."""
+    from drishti.server.dispatch import scripted
+
+    if not getattr(args, "no_confirm", False):
+        return False
+    if not scripted(cfg.provider) or cfg.local_llm.strip() or args.host not in {"127.0.0.1", "::1", "localhost"}:
+        raise ValueError("--no-confirm is only for a loopback server with a fixed fake: script and no local model.")
+    return True
+
+
 def cmd_serve(args: argparse.Namespace) -> int | None:
     from drishti.server import serve
 
     cfg = _config_from_args(args)
-    if getattr(args, "no_confirm", False):
-        # Only a check with nobody to ask runs this way, and the check says so in its
-        # own output: the confirmation path is not exercised when it is off.
-        cfg.confirmations = False
+    try:
+        scripted_no_confirm = _scripted_no_confirm(args, cfg)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if scripted_no_confirm:
+        print("Confirmation prompts are off only for this fixed script in a declared background app; hard denials still apply.", flush=True)
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
     if cfg.log_sessions:
@@ -1592,7 +1606,7 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
         flush=True,
     )
     try:
-        asyncio.run(serve(args.host, args.port, cfg))
+        asyncio.run(serve(args.host, args.port, cfg, scripted_no_confirm=scripted_no_confirm))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):
@@ -1792,10 +1806,13 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             f"note: {choice.sentence or f'local model: using {choice.spec} ahead of {cfg.provider}.'}",
             flush=True,
         )
-    if getattr(args, "no_confirm", False):
-        # Only a check with nobody to ask runs this way, and the check says so in its
-        # own output: the confirmation path is not exercised when it is off.
-        cfg.confirmations = False
+    try:
+        scripted_no_confirm = _scripted_no_confirm(args, cfg)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if scripted_no_confirm:
+        print("Confirmation prompts are off only for this fixed script in a declared background app; hard denials still apply.", flush=True)
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
     if cfg.log_sessions:
@@ -1837,7 +1854,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     )
     print(f"start Drishti with: drishti-client --url ws://{args.host}:{port}/v1/session", flush=True)
     try:
-        asyncio.run(serve(args.host, port, cfg))
+        asyncio.run(serve(args.host, port, cfg, scripted_no_confirm=scripted_no_confirm))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):
@@ -2694,7 +2711,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument(
-        "--no-confirm", action="store_true", help="skip eligible low-risk prompts; required confirmations still ask in live modes"
+        "--no-confirm", action="store_true", help="skip prompts for an explicitly fixed fake: script in a declared background app on loopback"
     )
     for key in ("provider", "decider", "stt", "config", "pointer"):
         serve.add_argument("--" + key)

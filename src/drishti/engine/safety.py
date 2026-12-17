@@ -265,6 +265,7 @@ class SafetyGate:
         self.confirm = confirm
         self.live = live
         self.confirmations = confirmations
+        self.scripted_no_confirm = False
         self.audit_preference: Callable[[str], None] | None = None
         self.held: set[str] = set()
         not_mac = self.platform != "macos"
@@ -659,6 +660,9 @@ class SafetyGate:
             verdict = Verdict(
                 "confirm", "a key or mouse button is held (fast path withdrawn)", None, verdict.decision_ms, verdict.backend
             )
+        if verdict.action == "confirm" and self.scripted_no_confirm:
+            return Verdict("allow", verdict.reason + " (fixed local script; prompts off)", verdict.risk,
+                           verdict.decision_ms, verdict.backend)
         if verdict.action == "confirm" and not self.confirmations:
             if not self.live:
                 return Verdict("allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend)

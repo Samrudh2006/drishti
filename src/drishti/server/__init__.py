@@ -43,15 +43,16 @@ def socket_path(port: Any) -> Any:
 
 
 class Hub:
-    def __init__(self, cfg: Any) -> None:
+    def __init__(self, cfg: Any, *, scripted_no_confirm: bool = False) -> None:
         self.cfg = cfg
+        self.scripted_no_confirm = scripted_no_confirm
         self.sessions: set[Any] = set()
 
     async def websocket(self, ws: Any) -> Any:
         if ws.request.path != "/v1/session":
             await ws.close(1008, "expected /v1/session")
             return
-        s = Session(self.cfg, ws)
+        s = Session(self.cfg, ws, scripted_no_confirm=self.scripted_no_confirm)
         s.revoke_hook = self.revoke_all
         try:
             raw = await asyncio.wait_for(ws.recv(), 10)
@@ -192,8 +193,8 @@ def ws_logger() -> logging.Logger:
     return log
 
 
-async def serve(host: Any, port: Any, cfg: Any) -> Any:
-    hub = Hub(cfg)
+async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = False) -> Any:
+    hub = Hub(cfg, scripted_no_confirm=scripted_no_confirm)
     path = socket_path(port)
     chains = getattr(cfg, "adaptive_chains", None)
     warmup = None
