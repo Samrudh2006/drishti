@@ -107,12 +107,25 @@ jobs:
           name: drishti-client-exe
           path: dist/drishti-client.exe
           if-no-files-found: error
+      # The licence obligation, checked on the artefact rather than the tree: the
+      # windowed exe is told to write its notices to a file, and the job fails if the
+      # file does not carry them. MIT requires the notice in every copy distributed.
+      - name: the exe carries its licence and notices
+        shell: pwsh
+        run: |
+          .\dist\drishti-client.exe --licence --log licence.txt
+          if ($LASTEXITCODE -ne 0) { throw "the exe could not read its own notices (exit $LASTEXITCODE)" }
+          $body = Get-Content licence.txt -Raw
+          if ($body -notmatch "MIT License") { throw "the bundled licence is not in the exe's output" }
+          if ($body -notmatch "Permission is hereby granted") { throw "the permission notice is missing from the exe's output" }
+          Write-Host "the exe printed its licence and notices, $($body.Length) characters"
       - name: keep the logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: client-exe-logs
           path: |
+            licence.txt
             brain.log
             brain.err
             client.out
