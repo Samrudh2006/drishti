@@ -114,3 +114,32 @@ most likely to weaken there.
 Until a harness that proves its own alignment says otherwise, the honest claim is
 narrow: the gate separates our echo from a person on a path where the echo is a
 delayed, attenuated copy, and it is unproven on a path that also filters.
+
+## The risk, named
+
+**The waveform comparison is the part a filtered or resampled path is most likely
+to break.** A caller on a real sound card is therefore not covered by the
+simulated measurement above: the simulation keeps the waveform intact, and a
+sound card does not.
+
+So the gate now also compares loudness envelopes (`estimate_delay_env`,
+`unexplained_env`), which a filter leaves almost untouched, and calls a block
+ours when either comparison explains it. On the simulated set the envelope
+changes nothing - 0 of 60 false, 60 of 60 person - because there the waveform
+already explained everything.
+
+## Where the real-path measurement stands
+
+Two attempts on 17 Dec, both against a real PulseAudio loopback (44.1 kHz sink,
+16 kHz capture):
+
+1. reference advanced by wall clock: our voice read as a person 5 of 5;
+2. reference aligned to a click injected in front of the utterance, and the click
+   included in the reference: our voice read as a person 5 of 5.
+
+The second attempt was meant to settle whether the first was a harness artefact.
+It did not: every clip produces the same fixed pattern - five `other`, four
+`self`, two `silence` - regardless of content, which is the signature of a
+harness measuring itself rather than the gate. Until that pattern is explained,
+**there is no real-path number for this gate**, and none is claimed here. What
+stands is the simulation, with its risk named above.

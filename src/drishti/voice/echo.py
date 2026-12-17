@@ -129,6 +129,65 @@ def unexplained(mic: np.ndarray, ref: np.ndarray, lag: int) -> float:
     return float(np.sqrt(np.mean(residual ** 2))) / mic_rms
 
 
+def _envelope(x: np.ndarray, frame: int = 160) -> np.ndarray:
+    """Loudness per 10 ms: the shape a filter leaves alone."""
+    if x.size < frame:
+        return np.abs(x)
+    trimmed = x[: x.size // frame * frame].reshape(-1, frame)
+    return np.abs(trimmed).mean(axis=1)
+
+
+def estimate_delay_env(mic: np.ndarray, ref: np.ndarray, *, max_delay: int) -> tuple[int, float]:
+    """The delay that best lines the loudness up, and how well it lines up.
+
+    Why this exists next to the waveform search: measured on 17 Dec, playing our
+    own voice through a 44.1 kHz sink and capturing it at 16 kHz - two resamples,
+    which is what a sound card does - took the waveform match from 1.00 to below
+    the threshold, and the gate then read our own echo as a person 5 times out of
+    5. A filter changes phase and fine structure; it barely touches how loud the
+    signal is from one 10 ms to the next. So the envelope is the comparison that
+    survives the path a laptop actually has.
+    """
+    em, er = _envelope(mic), _envelope(ref)
+    if em.size < 4 or er.size <= em.size:
+        return 0, 0.0
+    d_frames = er.size - em.size
+    best_lag, best_score = 0, -1.0
+    for lag_frames in range(0, d_frames + 1):
+        window = er[d_frames - lag_frames: d_frames - lag_frames + em.size]
+        if window.size != em.size:
+            continue
+        a = em - em.mean()
+        b = window - window.mean()
+        denom = float(np.linalg.norm(a) * np.linalg.norm(b))
+        if denom <= 1e-12:
+            continue
+        score = float(np.dot(a, b) / denom)
+        if score > best_score:
+            best_lag, best_score = lag_frames * 160, score
+    return best_lag, best_score
+
+
+def unexplained_env(mic: np.ndarray, ref: np.ndarray, lag: int) -> float:
+    """What share of the loudness our own output cannot explain, 0..1."""
+    em = _envelope(mic)
+    er = _envelope(ref)
+    d_frames = er.size - em.size
+    if d_frames < 0:
+        return 1.0
+    frames = max(0, lag // 160)
+    seg = er[d_frames - frames: d_frames - frames + em.size]
+    if seg.size != em.size:
+        return 1.0
+    denom = float(np.dot(seg, seg))
+    if denom <= 1e-9:
+        return 1.0
+    gain = float(np.dot(em, seg) / denom)
+    residual = em - gain * seg
+    base = float(np.sqrt(np.mean(em ** 2))) + 1e-9
+    return float(np.sqrt(np.mean(residual ** 2))) / base
+
+
 class SelfVoiceGate:
     """Classify microphone audio: silence, our own voice, or somebody else."""
 
@@ -167,11 +226,18 @@ class SelfVoiceGate:
         # not, we have only just started speaking and the search has less room
         # than the delay it is looking for.
         full_history = ref.size >= mic.size + self.max_delay
+        # Two comparisons, because a path can break one of them and not the other:
+        # the waveform is exact but a resample or a room filter wrecks it, and the
+        # envelope survives the filter but is coarser. Ours is whichever one can
+        # explain the block; it is only somebody else when neither can.
         lag, score = estimate_delay(mic, ref, max_delay=self.max_delay)
         share = unexplained(mic, ref, lag)
-        if score >= 0.8:
-            # Our output explains the block: decide on what is left over.
-            verdict = "self" if share <= self.residual else "other"
+        env_lag, env_score = estimate_delay_env(mic, ref, max_delay=self.max_delay)
+        env_share = unexplained_env(mic, ref, env_lag)
+        waveform_explains = score >= 0.8 and share <= self.residual
+        envelope_explains = env_score >= 0.7 and env_share <= self.residual
+        if waveform_explains or envelope_explains:
+            verdict = "self"
         elif full_history:
             # Plenty to compare against, and our output still does not line up
             # with what was heard, so this is somebody else.
