@@ -143,7 +143,15 @@ def main(argv: list[str] | None = None) -> int:
         failures.append(f"02: the reader printed {len(named)} rows (exit {code})")
     if pill is not None:
         pill.close()
+    # Closed and waited for, so the next frame's subject is not sharing the screen with
+    # the previous one: five frames, five applications means the app behind the subject
+    # should not be the last step's app.
     chrome.terminate()
+    try:
+        chrome.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        chrome.kill()
+    time.sleep(1.5)
 
     # ---- 03: a click that lands on a named control in a real application
     calc = subprocess.Popen(["calc.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
