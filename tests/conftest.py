@@ -11,11 +11,28 @@ Off Windows this does nothing at all, which is why it is safe in every run.
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 
 import pytest
 
 SKIPPED_WINDOWS_TESTS: list[str] = []
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Keep every brain a test starts out of the person's own data folder.
+
+    The brain keeps its task store in the data folder, so a test that starts one without
+    saying where that folder is reads and writes the real ~/.drishti: the person's queue
+    would collect a task per test run, and a later test would start with an earlier
+    test's active task already in the store, so its own task queued behind it instead of
+    taking the slot. Every subprocess inherits this environment, so one setting covers
+    them all; a test that wants its own folder still sets one.
+    """
+    home = tempfile.mkdtemp(prefix="drishti-tests-")
+    os.environ.setdefault("DRISHTI_HOME", home)
+    os.environ.setdefault("DRISHTI_DATA_DIR", os.path.join(home, "data"))
 
 
 def is_windows_only(report: pytest.TestReport) -> bool:

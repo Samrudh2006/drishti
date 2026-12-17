@@ -5,6 +5,7 @@ import json
 import math
 import struct
 import sys
+from pathlib import Path
 import time
 import unicodedata
 import uuid
@@ -160,6 +161,49 @@ def _point(value: Any) -> dict[str, float] | None:
     return {"x": fx, "y": fy}
 
 
+# One task store per file, per process. A served session is built per connection
+# (server/__init__.py:54) and closed when its client goes away (:90), so a store built
+# per session would take the person's queue and history with it every time a client
+# dropped, and two paths in one process could hold two stores that never see each
+# other's tasks.
+_TASK_STORES: dict[str, Any] = {}
+
+
+def _is_shared(store: Any) -> bool:
+    return any(store is held for held in _TASK_STORES.values())
+
+
+def _shared_task_store(cfg: Any) -> Any:
+    """The task store for a served session: one file-backed store per process.
+
+    The file is the one the CLI already uses, so a session, a `drishti local` run and
+    the next brain to start all read the same queue. A data folder that cannot be
+    opened falls back to memory with a line on stderr rather than refusing to serve.
+    """
+    from drishti.engine.select import engine_from_env as _engine, task_store_class as _task_store
+
+    cls = _task_store(_engine())
+    folder = str(getattr(cfg, "data_dir", "") or "").strip()
+    if not folder:
+        return cls(":memory:")
+    path = Path(folder) / "tasks.sqlite"
+    held = _TASK_STORES.get(str(path))
+    if held is not None:
+        return held
+    try:
+        store = cls(path)
+    except OSError as exc:
+        print(
+            f"[drishti] tasks: could not open {path} ({exc.strerror or exc}); keeping them in memory",
+            file=sys.stderr,
+            flush=True,
+        )
+        store = cls(":memory:")
+    else:
+        _TASK_STORES[str(path)] = store
+    return store
+
+
 def log(line: str) -> None:
     """One line on stderr: the app keeps the brain's stderr as brain.log."""
     print(line, file=sys.stderr, flush=True)
@@ -281,10 +325,9 @@ class Session:
         self.clock = SessionClock()
         self.ring = FrameRing(cfg.ring_size)
         self._validated_jpeg: tuple[bytes, int, int] | None = None
-        # Drishti: our task store when DRISHTI_ENGINE=ours, the vendored one otherwise.
-        from drishti.engine.select import engine_from_env as _engine, task_store_class as _task_store
-
-        self.tasks = _task_store(_engine())()
+        # Drishti: our task store when DRISHTI_ENGINE=ours, the vendored one otherwise,
+        # opened once per process on the file the CLI already uses.
+        self.tasks = _shared_task_store(self.cfg)
         self.mode = "dry-run"
         self.modes = {"dry-run"}
         self.consent = False
@@ -1952,7 +1995,12 @@ class Session:
         stderr, and the rest of the cleanup still runs.
         """
         try:
-            self.tasks.close()
+            # A shared store outlives this session, so closing it here would leave the
+            # next session in this process with a closed store: it is saved instead.
+            if _is_shared(self.tasks):
+                self.tasks.save()
+            else:
+                self.tasks.close()
         except Exception as exc:
             print(
                 f"[drishti] tasks: could not save ({type(exc).__name__}: {exc})",

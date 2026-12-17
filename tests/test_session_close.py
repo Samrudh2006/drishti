@@ -55,10 +55,15 @@ def test_a_save_that_fails_at_close_is_reported_and_does_not_raise(
 
 
 def test_a_normal_close_still_saves_and_says_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """The guard: the ordinary shutdown is unchanged and quiet."""
+    """The guard: the ordinary shutdown saves, says nothing, and leaves the store usable.
+
+    The store is shared by every session in the process now, so closing one session
+    saves it rather than closing it: a closed store would break the next connection.
+    What has to be true is that the save happened.
+    """
     s = session(tmp_path)
     s.tasks.add("buy milk")
     asyncio.run(s.close())
     assert "could not save" not in capsys.readouterr().err
-    with pytest.raises(RuntimeError):
-        s.tasks.add("after close")  # the store really was closed, not left open
+    again = Session(s.cfg, ws=Ws())
+    assert [t.title for t in again.tasks.list()] == ["buy milk"]

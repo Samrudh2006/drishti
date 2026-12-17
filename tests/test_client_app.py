@@ -39,6 +39,13 @@ def start(tmp_path: Path) -> tuple[subprocess.Popen[bytes], Path, object]:
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_FAKE_SCRIPT_FILE"] = str(script)
+    # The brain now keeps its task store in the data folder, so a run that does not say
+    # where that is reads and writes the person's own ~/.drishti: this file would leave
+    # its "open Notepad" in his queue, and the next test would start with it already
+    # there (an active task from the previous test makes the new one queue instead of
+    # take the slot). Each test gets its own folder.
+    env["DRISHTI_DATA_DIR"] = str(tmp_path / "data")
+    env["DRISHTI_HOME"] = str(tmp_path / "home")
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
