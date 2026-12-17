@@ -184,8 +184,13 @@ def _perm_checks() -> list[tuple[str, str, str]]:
         return _perm_checks_macos()
     # Linux has no TCC panes. Reporting them made `doctor` tell a Linux user to open
     # System Settings, so the rows describe what this host actually needs.
-    rows = [("Screen capture", "X display" if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") else "none",
-             "capture (needs DISPLAY or WAYLAND_DISPLAY)")]
+    rows = [
+        (
+            "Screen capture",
+            "X display" if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") else "none",
+            "capture (needs DISPLAY or WAYLAND_DISPLAY)",
+        )
+    ]
     try:
         import uiautomation  # type: ignore[import-not-found]  # noqa: F401
 
@@ -775,9 +780,23 @@ def watch_user_input(brain: Any, executor: Any, loop: Any) -> Any:
     on_user_input hook: each event goes to brain.interrupt on the loop. A
     type line stops only on a takeover the brain did not ignore (not on the
     keys that answer a terminal confirmation, which the raw monitor count
-    would include)."""
+    would include).
+
+    Our own injected input comes back through the same monitor, so a hook that
+    forwarded everything would stop the run on the agent's own typing. The monitor
+    passes the event's `extra` where the platform has one (the Windows hook reads it
+    back as dwExtraInfo); an event carrying our signature is ignored, and an event
+    without it is the person's however close it arrives to ours."""
+    from .engine import inputtag
+
     executor.user_event_count = lambda: brain.takeovers
-    return lambda kind, keycode=None: loop.call_soon_threadsafe(brain.interrupt, f"user {kind}", keycode)
+
+    def on_user_input(kind: str, keycode: int | None = None, extra: int | None = None) -> None:
+        if inputtag.marked(extra):
+            return
+        loop.call_soon_threadsafe(brain.interrupt, f"user {kind}", keycode)
+
+    return on_user_input
 
 
 async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
@@ -1709,7 +1728,10 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         # says which one it needs. Only an explicit --adaptive-brains can be refused
         # here: a plain `serve` never is, whatever engine is the default.
         if resolve(engine_from_env()) != VENDORED:
-            print("--adaptive-brains needs the vendored screen loop: run it with DRISHTI_ENGINE=vendored.", file=sys.stderr)
+            print(
+                "--adaptive-brains needs the vendored screen loop: run it with DRISHTI_ENGINE=vendored.",
+                file=sys.stderr,
+            )
             return 2
         if args.provider:
             print("--adaptive-brains chooses its own providers: drop --provider.", file=sys.stderr)
@@ -1731,7 +1753,10 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             except ValueError:
                 argv = None
             if not isinstance(argv, list) or not argv or not all(isinstance(part, str) and part for part in argv):
-                print("--status-tts-command needs a JSON array of arguments for the existing voice backend", file=sys.stderr)
+                print(
+                    "--status-tts-command needs a JSON array of arguments for the existing voice backend",
+                    file=sys.stderr,
+                )
                 return 2
             cfg.status_tts = make_tts_backend({"backend": "command", "command": argv})
         budget = probe()
@@ -2617,10 +2642,26 @@ def build_parser() -> argparse.ArgumentParser:
         serve.add_argument("--" + key)
     serve.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
-    serve.add_argument("--adaptive-brains", action="store_true", help="probe this machine and use separate router, vision and planner roles")
-    serve.add_argument("--confirm-groq-free", action="store_true", help="allow Groq only after confirming this key belongs to a Free org and approving cloud input")
-    serve.add_argument("--enable-openrouter-free", action="store_true", help="allow zero-price :free OpenRouter endpoints to receive cloud input")
-    serve.add_argument("--status-tts-command", metavar="JSON_ARGV", help="existing TTS command that accepts one status sentence on stdin and plays it")
+    serve.add_argument(
+        "--adaptive-brains",
+        action="store_true",
+        help="probe this machine and use separate router, vision and planner roles",
+    )
+    serve.add_argument(
+        "--confirm-groq-free",
+        action="store_true",
+        help="allow Groq only after confirming this key belongs to a Free org and approving cloud input",
+    )
+    serve.add_argument(
+        "--enable-openrouter-free",
+        action="store_true",
+        help="allow zero-price :free OpenRouter endpoints to receive cloud input",
+    )
+    serve.add_argument(
+        "--status-tts-command",
+        metavar="JSON_ARGV",
+        help="existing TTS command that accepts one status sentence on stdin and plays it",
+    )
     serve.set_defaults(func=_cmd_serve)
     speech = sub.add_parser("speech-model", help="on-device speech-to-text: download, check or remove the model")
     speech.add_argument("action", choices=["install", "status", "remove"])
