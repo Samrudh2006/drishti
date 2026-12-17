@@ -1256,6 +1256,27 @@ class Session:
         if not queued:
             return
         candidate = queued[0]
+        # A queued instruction that is an instant command runs instantly when its turn
+        # comes, exactly as it would have if it had been said while nothing was
+        # running. This asked the model every time, so "open Calculator" given during
+        # another task was planned while the same words given to an idle app were a
+        # local action - two lanes for one sentence, and a person feels the difference.
+        front = self.state.get("frontmost_app")
+        app = self.target_app or (front if isinstance(front, str) else None)
+        intent = instant.match(
+            candidate.title, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app
+        )
+        if intent is not None:
+            nxt = self.tasks.activate(candidate.id)
+            if nxt is None:
+                return
+            self.current = nxt.id
+            self.stopped.discard(nxt.id)
+            if self.telemetry:
+                self.telemetry.event("task_start", task_id=nxt.id, mode=self.mode, instant=intent.kind)
+            self.job = asyncio.create_task(self.run_instant(nxt, intent, None))
+            await self.label("Working")
+            return
         try:
             b = self.brain(None, None, planning=True)
         except Exception as exc:
