@@ -197,11 +197,15 @@ class DriveBorder:
         # Windows: click-through, never focus, and out of every capture path, so
         # the model never sees the border in the frame it is deciding on.
         try:
-            from .client.overlay import prepare_tk_window
+            from .client.overlay import failure_note, prepare_tk_window
 
-            prepare_tk_window(root)
-        except Exception:
-            pass
+            applied = prepare_tk_window(root)
+            self.overlay = applied
+            note = failure_note(applied, "driving border")
+            if note and sys.platform == "win32":
+                print(f"[drishti] {note}", file=sys.stderr, flush=True)
+        except Exception as exc:
+            print(f"[drishti] driving border: the overlay could not be applied ({exc})", file=sys.stderr, flush=True)
         return True
 
     def show(self, words: str = DRIVING_WORDS) -> None:  # pragma: no cover - needs a display

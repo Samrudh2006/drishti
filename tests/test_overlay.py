@@ -189,3 +189,40 @@ def test_a_windows_that_refuses_both_says_so(monkeypatch: pytest.MonkeyPatch) ->
     assert applied.exclusion == "none"
     assert applied.ok is False
     assert user32.calls == [overlay.WDA_EXCLUDEFROMCAPTURE, overlay.WDA_MONITOR]
+
+
+def test_a_window_that_is_still_in_the_frame_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The line a caller logs when the exclusion did not take."""
+    user32 = _fake_windows(monkeypatch)
+
+    def refuse(hwnd: int, affinity: int) -> int:
+        user32.calls.append(affinity)
+        return 0
+
+    user32.SetWindowDisplayAffinity = refuse  # type: ignore[method-assign]
+    applied = overlay.apply(1234, exclude=True)
+    note = overlay.failure_note(applied, "indicator")
+    assert "not out of capture" in note and "indicator" in note, note
+
+
+def test_a_failed_result_reads_as_a_failure_and_a_good_one_says_nothing() -> None:
+    failed = overlay.Applied(hwnd=0, style=0, excluded=False, exclusion="failed: OSError: refused")
+    assert "could not be applied" in overlay.failure_note(failed, "indicator")
+    good = overlay.Applied(hwnd=1, style=overlay.overlay_style(0), excluded=True)
+    assert overlay.failure_note(good, "indicator") == ""
+    assert overlay.failure_note(None, "indicator") == ""
+
+
+def test_a_window_that_could_not_be_prepared_is_a_failed_result_not_a_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`None` means "does not apply here", so a real failure must not come back as None."""
+    monkeypatch.setattr(overlay, "IS_WIN", True)
+
+    class NoWindow:
+        def update_idletasks(self) -> None:
+            raise RuntimeError("no such window")
+
+    applied = overlay.prepare_tk_window(NoWindow())
+    assert applied is not None, "a window that could not be prepared came back as 'not applicable'"
+    assert applied.ok is False
+    assert applied.exclusion.startswith("failed")
+    assert "could not be applied" in overlay.failure_note(applied, "indicator")

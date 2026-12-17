@@ -160,6 +160,10 @@ class TkIndicator:
         self._root: Any = None
         self._label: Any = None
         self._frame: Any = None
+        # What the overlay ended up as: None when it does not apply here, and a result
+        # with `ok` false when the window could not be made click-through or kept out of
+        # capture. The log line says which; this keeps it for a check.
+        self.overlay: Any = None
 
     def available(self) -> bool:
         try:
@@ -195,11 +199,15 @@ class TkIndicator:
         # Windows: click-through, never focus, and out of every capture path, so
         # the model never sees its own status text in the frame.
         try:
-            from .client.overlay import prepare_tk_window
+            from .client.overlay import failure_note, prepare_tk_window
 
-            prepare_tk_window(root)
-        except Exception:
-            pass
+            applied = prepare_tk_window(root)
+            self.overlay = applied
+            note = failure_note(applied, "indicator")
+            if note and sys.platform == "win32":
+                print(f"[drishti] {note}", file=sys.stderr, flush=True)
+        except Exception as exc:
+            print(f"[drishti] indicator: the overlay could not be applied ({exc})", file=sys.stderr, flush=True)
         return True
 
     def show(self, state: IndicatorState) -> None:  # pragma: no cover - needs a display

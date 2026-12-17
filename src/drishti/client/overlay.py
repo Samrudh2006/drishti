@@ -120,13 +120,36 @@ def top_level(hwnd: int) -> int:  # pragma: no cover - Windows API
     return parent or hwnd
 
 
+def failure_note(applied: Applied | None, who: str) -> str:
+    """One line for the log when the overlay is not what it has to be. Empty when it is.
+
+    None means the overlay was never applicable here (not Windows), which is not a
+    failure and says nothing. Anything else that is not `ok` means the window is in the
+    frame the model decides on, or swallowing clicks meant for the app under it, and a
+    person should be able to find that out from the log instead of from the model
+    reading its own status text back to them.
+    """
+    if applied is None or applied.ok:
+        return ""
+    if applied.exclusion.startswith("failed"):
+        return f"{who}: the overlay could not be applied ({applied.exclusion[7:].strip() or 'unknown'})"
+    if not applied.excluded:
+        return f"{who}: the window is not out of capture (exclusion={applied.exclusion}), so the model can see it"
+    return f"{who}: the window is not click-through, so it can swallow a click meant for the app under it"
+
+
 def prepare_tk_window(root: Any, *, exclude: bool = True) -> Applied | None:
-    """Call after the Tk window exists. Returns None when it could not be applied."""
+    """Call after the Tk window exists.
+
+    None when the overlay does not apply here (not Windows). A window that could not be
+    prepared comes back as a result with `ok` false and the reason in `exclusion`, so a
+    caller can say so instead of reporting the same silence as "nothing to do".
+    """
     if not IS_WIN:
         return None
     try:
         root.update_idletasks()
         hwnd = top_level(int(root.winfo_id()))
         return apply(hwnd, exclude=exclude)
-    except Exception:
-        return None
+    except Exception as exc:
+        return Applied(hwnd=0, style=0, excluded=False, exclusion=f"failed: {type(exc).__name__}: {exc}"[:200])
