@@ -117,3 +117,4 @@ jobs:
             brain.err
             client.out
             client.err
+            client-screen-check/
