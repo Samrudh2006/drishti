@@ -763,7 +763,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from drishti.engine.provider import get_provider
     from drishti.engine.provider._http import aclose_all
     from drishti.engine.safety import SafetyGate, terminal_confirm
-    from vendored.safety import KillSwitch
+    from drishti.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
     from vendored.telemetry import Telemetry
 

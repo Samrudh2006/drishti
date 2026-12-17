@@ -28,12 +28,15 @@ import pytest
 from PIL import Image
 
 import drishti.brain as drishti_brain
+import drishti.server as drishti_server
 
 from drishti import cli
 from drishti.config import Config
 
 # The real planner loop, captured before any test swaps it out.
 REAL_BRAIN = drishti_brain.Brain
+# The real listener: session_fakes stubs serve out, and one test below needs it back.
+REAL_SERVE = drishti_server.serve
 
 
 # --------------------------------------------------------------------- helpers
@@ -64,9 +67,14 @@ class FakeInput:
 
     def __init__(self) -> None:
         self.released = 0
+        self.events: list[Any] = []
 
     def release_all(self) -> None:
         self.released += 1
+
+    def post(self, event: Any) -> None:
+        """What the executor hands the OS: a key or a button, in order."""
+        self.events.append(event)
 
 
 class FakeDecider:
@@ -870,7 +878,7 @@ def test_ctrl_c_triggers_the_kill_switch_and_keeps_going_up(
     session_cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     session_fakes(monkeypatch)
-    import vendored.safety as vendored_safety
+    import drishti.killswitch as killswitch_module
 
     triggered: list[str] = []
 
@@ -878,7 +886,9 @@ def test_ctrl_c_triggers_the_kill_switch_and_keeps_going_up(
         def trigger(self, why: str) -> None:
             triggered.append(why)
 
-    monkeypatch.setattr(vendored_safety, "KillSwitch", Switch)
+    # The stop key is ours now: the vendored safety package this used to patch is
+    # gone, and drishti.killswitch is what the executor and the loop construct.
+    monkeypatch.setattr(killswitch_module, "KillSwitch", Switch)
 
     async def interrupted(text: str) -> Any:
         raise KeyboardInterrupt
@@ -1020,7 +1030,7 @@ def test_port_open_is_true_only_for_a_listening_socket() -> None:
 SCRIPT = 'say "here we go"\nclick 100 100\npress return\ndone "opened the folder"\n'
 
 
-def real_brain_fakes(monkeypatch: pytest.MonkeyPatch, script: str = SCRIPT) -> Any:
+def real_brain_fakes(monkeypatch: pytest.MonkeyPatch, script: str | list[str] = SCRIPT) -> Any:
     """Everything the session builds is real except the camera, the mouse, the
     model and the decider: the planner loop, the safety gate, the executor, the
     task store and the frame ring all run for real."""
@@ -1136,4 +1146,167 @@ def test_a_point_line_with_no_pointer_lane_is_refused_not_guessed(
     out = capsys.readouterr().out
     assert "point" in out.lower()
     assert "result:" in out
+    assert code in (0, 1)
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def test_the_client_and_the_server_meet_over_a_real_socket(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The pair, not each half: the real client opens a session against the real
+    listener, on a real socket, and both promises are kept - the server answers
+    session.create and the client reads it."""
+    from drishti.client.app import Client
+
+    picture = tmp_path / "screen.png"
+    Image.new("RGB", (64, 48), (10, 20, 30)).save(picture)
+    real_brain_fakes(monkeypatch)
+    monkeypatch.setattr(drishti_server, "serve", REAL_SERVE)
+    port = _free_port()
+
+    async def go() -> Any:
+        serving = asyncio.create_task(drishti_server.serve("127.0.0.1", port, session_cfg))
+        await asyncio.sleep(0.5)
+        try:
+            client = Client(
+                f"ws://127.0.0.1:{port}/v1/session",
+                mode="dry-run",
+                seconds=1.5,
+                utterance="look around",
+                frames=picture,
+            )
+            return await client.run()
+        finally:
+            serving.cancel()
+            try:
+                await serving
+            except (asyncio.CancelledError, Exception):
+                pass
+
+    report = asyncio.run(go())
+    assert report.session, f"the server answered session.create: {report}"
+    assert report.url.endswith("/v1/session")
+    assert report.closed, "the client stopped for a reason it can name"
+    assert report.frames >= 1, f"the picture went as a frame: {report.frames}"
+
+
+def test_the_third_identical_click_is_skipped_and_the_run_calls_itself_stuck(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two turns may repeat an action while the screen catches up; a third is a
+    loop, so the line does not run and the run says why it stopped."""
+    provider = real_brain_fakes(monkeypatch, script=["click 10 10\n", "click 10 10\n", "click 10 10\n", 'done "x"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "press the button", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert len(provider.calls) == 3, f"three turns were planned: {len(provider.calls)}"
+    assert "SKIPPED click 10 10: repeated" in out, out[-1200:]
+    assert "stuck after 3 turn(s)" in out, out[-1200:]
+    assert code in (0, 1)
+
+
+def test_an_inspect_line_hands_the_next_turn_a_crop(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A model that cannot read a small region asks for a crop instead of guessing
+    at coordinates, and the turn after it is planned with that crop in hand."""
+    real_brain_fakes(monkeypatch, script=["inspect 2 2 20 20\n", 'done "read it"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "read the toolbar", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert "cmd 1.1  inspect 2 2 20 20" in out, out[-1200:]
+    assert "result: done after 2 turn(s)" in out, out[-1200:]
+    assert code in (0, 1)
+
+
+def test_a_turn_that_draws_past_the_stroke_limit_is_cut_short(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A drawing is bounded by the turn, not by the model's goodwill: the seventh
+    stroke of one turn is skipped and the run is told to finish next turn."""
+    from drishti.engine.commands import MAX_STROKES_PER_TURN
+
+    # One turn, many strokes: the limit is per turn, not per reply.
+    strokes = "drag 5 5 20 20\n" * (MAX_STROKES_PER_TURN + 1)
+    real_brain_fakes(monkeypatch, script=[strokes, 'done "drew it"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "draw a line", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert "SKIPPED drag 5 5 20 20: more than" in out, out[-1500:]
+    assert f"{MAX_STROKES_PER_TURN} strokes" in out
+    assert code in (0, 1)
+
+
+def test_a_drawing_line_reaches_the_executor_in_a_dry_run(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A circle is a drawing, not a click: it goes through the draw path and the
+    turn after it still gets planned."""
+    real_brain_fakes(monkeypatch, script=["circle 10 10 6\n", 'done "drew it"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "circle the icon", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert "cmd 1.1  circle 10 10 6" in out, out[-1200:]
+    assert "result: done after 2 turn(s)" in out, out[-1200:]
+    assert code in (0, 1)
+
+
+def test_a_task_line_adds_to_the_list_the_session_keeps(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The model can file work for later without acting: the line is recorded as
+    a task the run carries, and it does not stop the turn."""
+    real_brain_fakes(monkeypatch, script=['task add "open the settings page"\n', 'done "filed it"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "start", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert 'cmd 1.1  task add "open the settings page"' in out, out[-1200:]
+    assert "result: done after 2 turn(s), 2 command(s)" in out, out[-1200:]
+    assert code in (0, 1)
+
+
+def test_a_key_held_and_released_is_two_lines_the_executor_sees(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Hold and release are separate lines, in order, and the release is not
+    refused for being the same key the hold already pressed."""
+    real_brain_fakes(monkeypatch, script=["hold shift\n", "release shift\n", 'done "released"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "hold shift", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert "cmd 1.1  hold shift" in out, out[-1200:]
+    assert "cmd 2.1  release shift" in out, out[-1200:]
+    assert "result: done after 3 turn(s), 3 command(s)" in out, out[-1200:]
+    assert code in (0, 1)
+
+
+def test_typing_and_then_pressing_enter_are_two_turns_of_the_same_task(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real_brain_fakes(monkeypatch, script=['type "hello"\n', "press enter\n", 'done "sent"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "type hello and send it", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert 'cmd 1.1  type "hello"' in out, out[-1200:]
+    assert "cmd 2.1  press enter" in out, out[-1200:]
+    assert "result: done after 3 turn(s), 3 command(s)" in out, out[-1200:]
+    assert code in (0, 1)
+
+
+def test_opening_a_url_is_a_line_the_dry_run_accepts(
+    session_cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real_brain_fakes(monkeypatch, script=['open "https://example.com"\n', 'done "opened"\n'])
+    session_cfg.risk_check = "off"
+    code = run_session(["run", "--text", "open example.com", "--no-tap"], session_cfg)
+    out = capsys.readouterr().out
+    assert 'cmd 1.1  open "https://example.com"' in out, out[-1200:]
+    assert "result: done after 2 turn(s), 2 command(s)" in out, out[-1200:]
     assert code in (0, 1)

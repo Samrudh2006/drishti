@@ -19,7 +19,8 @@ from typing import Any
 import pytest
 
 from drishti.config import Config
-from drishti.server.session import Session
+from drishti.engine.commands import MAX_TYPE_CHARS
+from drishti.server.session import HEADER, MAX_TALK_S, Session
 
 
 class Ws:
@@ -351,3 +352,123 @@ def test_a_live_start_that_fails_keeps_the_session_open(monkeypatch: pytest.Monk
 
     monkeypatch.setattr(s, "live_start", refuse)
     send(s, "live.start", {"provider": "gemini-live:x"})  # does not raise
+
+
+# ------------------------------------------------------- the control-plane calls
+
+
+def call(s: Session, op: str, **args: Any) -> Any:
+    return asyncio.run(s.call(op, **args))
+
+
+def test_the_task_list_is_asked_for_by_name_and_comes_back_a_list() -> None:
+    assert call(session(), "tasks") == []
+
+
+def test_setting_the_mode_answers_with_the_mode_it_now_is() -> None:
+    s = session()
+    assert call(s, "set_mode", mode="dry-run") == {"mode": "dry-run"}
+    assert s.mode == "dry-run"
+
+
+def test_a_mode_the_product_does_not_have_is_refused_and_the_old_one_stays() -> None:
+    s = session()
+    with pytest.raises(ValueError):
+        call(s, "set_mode", mode="teleport")
+    assert s.mode == "dry-run"
+
+
+def test_a_plan_reply_is_echoed_even_when_no_plan_is_waiting() -> None:
+    """The answer says what the client said, not what the brain did with it.
+
+    A plan that was already withdrawn resolves nothing, and the reply still
+    comes back `approved: True` because it echoes the request. Pinned as it
+    behaves: a client that reads this as 'the plan was accepted' would be
+    wrong, and changing the answer is a product decision, not a test's.
+    """
+    assert call(session(), "plan.reply", approved=True) == {"approved": True}
+
+
+def test_stop_answers_the_client_that_asked() -> None:
+    assert call(session(), "stop") == {"stopped": True}
+
+
+def test_observe_with_no_frame_says_so_instead_of_returning_a_picture_of_nothing() -> None:
+    with pytest.raises(ValueError, match="no screen frame"):
+        call(session(), "observe")
+
+
+# ------------------------------------------------------------ a voice recording
+
+
+def audio(s: Session, payload: bytes, seq: int = 1, ts: float = 1.0) -> None:
+    s.media(HEADER.pack(2, ts, seq) + payload)
+
+
+def test_a_voice_chunk_that_is_half_a_sample_is_refused_and_the_take_is_dropped() -> None:
+    """PCM16 is two bytes a sample. An odd chunk cannot be played, so the whole
+    take goes rather than a recording with one byte of noise in the middle."""
+    s = session()
+    with pytest.raises(ValueError, match="invalid PCM16"):
+        audio(s, b"\x01\x02\x03")
+    assert len(s.audio) == 0
+
+
+def test_a_voice_chunk_is_kept_for_the_transcriber() -> None:
+    s = session()
+    audio(s, b"\x01\x02" * 10)
+    assert len(s.audio) == 20
+
+
+def test_talking_past_the_cap_drops_the_take_instead_of_sending_it() -> None:
+    """A very long recording is not an error the user sees: it is dropped, and
+    the end of the take is what tells them nothing was sent."""
+    s = session()
+    audio(s, b"\x00\x00" * (24000 * MAX_TALK_S + 1))
+    assert s.audio_overflow is True
+    assert len(s.audio) == 0
+    audio(s, b"\x00\x00" * 10)  # the rest of the take is dropped silently
+    assert len(s.audio) == 0
+
+
+def test_a_media_message_with_an_impossible_timestamp_is_refused() -> None:
+    s = session()
+    with pytest.raises(ValueError, match="invalid timestamp"):
+        s.media(HEADER.pack(2, float("nan"), 1) + b"\x00\x00")
+    with pytest.raises(ValueError, match="invalid timestamp"):
+        s.media(HEADER.pack(2, -1.0, 1) + b"\x00\x00")
+
+
+# ------------------------------------------------------------- inserting an answer
+
+
+def test_inserting_something_that_is_not_text_is_refused_before_anything_runs() -> None:
+    s = session()
+    with pytest.raises(ValueError, match="invalid answer"):
+        asyncio.run(s.insert_answer(42))
+    with pytest.raises(ValueError, match="invalid answer"):
+        asyncio.run(s.insert_answer("   "))
+    with pytest.raises(ValueError, match="invalid answer"):
+        asyncio.run(s.insert_answer("x" * (MAX_TYPE_CHARS + 1)))
+
+
+def test_private_mode_refuses_to_type_into_an_app_that_is_not_the_shared_one() -> None:
+    """Private mode's whole promise is that the words go into one app. If that
+    app is not in front, the answer is refused with a reason, not typed blind."""
+    s = session()
+    s.modes = ["dry-run", "drive"]
+    s.consent = True
+    s.target_app = "Slack"
+    s.mode = "drive"
+    s.state["frontmost_app"] = "Terminal"
+    assert asyncio.run(s.insert_answer("hello")) is None
+    errors = s.ws.of_kind("error")
+    assert errors and errors[-1]["data"]["code"] == "insert", s.ws.sent
+
+
+def test_reading_the_element_table_with_no_frame_keeps_the_old_one() -> None:
+    s = session()
+    s.local = True
+    s.platform = "windows"
+    s.refresh_elements()  # no frame yet: nothing is invented
+    assert len(getattr(s.elements, "table", []) or []) == 0

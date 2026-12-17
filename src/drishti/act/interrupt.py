@@ -14,7 +14,7 @@ import time
 from typing import Any, Callable
 
 from drishti._win32 import OUR_TAG  # the mark our own injected events carry
-from vendored.safety.killswitch import KillSwitch
+from drishti.killswitch import KillSwitch
 
 ESC_KEYCODE = 0x1B if sys.platform == "win32" else 53
 
@@ -42,7 +42,7 @@ class UserInputMonitor:
             return
         now = time.monotonic() if now is None else now
         if kind == "key_down" and keycode == ESC_KEYCODE:
-            if self.killswitch.on_escape(now) and self.on_kill:
+            if self.killswitch.press_at(now) and self.on_kill:
                 self.on_kill()
                 return
         self.last_user_input = now

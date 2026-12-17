@@ -31,11 +31,12 @@ replaced before the engine is ours.
 | Task store and queue | **ours, live** | 25 cases pinned against the vendored store before it was deleted, then run against ours (`tests/test_task_store_characterization.py`) |
 | Providers | ours, live | every adapter is ours; `src/vendored/providers/` is deleted |
 | Command line (`cli.py`) | ours, live | 87 cases pinned against the vendored CLI, then run against ours (`tests/test_cli_characterization.py`); `src/vendored/cli.py` is deleted |
+| Stop key (`killswitch.py`) | **ours, live** | 6 cases pinned against the vendored switch before it was deleted, then run against ours, plus 5 for what ours does differently (`tests/test_killswitch.py`); `src/vendored/safety/` is deleted |
 | Windows client | vendored (Rust) | not started; plan in `docs/OWN-WINDOWS-CLIENT.md` |
 
 "Not live" means exactly that: nothing in the product calls it yet. Three pieces are
-live and their vendored files are deleted: the task store, the provider adapters and
-the command line. The zip still runs the vendored loop for everything else.
+live and their vendored files are deleted: the task store, the provider adapters, the
+command line and the stop key. The zip still runs the vendored loop for everything else.
 
 ## The vendored-loop harness
 

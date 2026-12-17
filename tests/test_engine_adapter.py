@@ -12,7 +12,7 @@ from drishti.engine.adapter import OurBrain, Result
 vendored_brain = pytest.importorskip("drishti.brain.loop")
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402
-from vendored.safety.killswitch import KillSwitch  # noqa: E402
+from drishti.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402
 
 from tests.test_engine_vendored_parity import (  # noqa: E402

@@ -30,7 +30,7 @@ from drishti.act.events import HeldState  # noqa: E402
 from drishti.act.executor import ExecResult  # noqa: E402
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402
-from vendored.safety.killswitch import KillSwitch  # noqa: E402
+from drishti.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402
 from drishti.engine.types import Frame as VendoredFrame  # noqa: E402
 

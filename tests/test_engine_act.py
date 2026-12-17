@@ -23,6 +23,7 @@ from drishti.engine.commands import Command
 from drishti.engine.keys import KEY_CODES, MODIFIERS
 from drishti.engine.mapping import Mapping
 from drishti.engine.types import Frame
+from drishti.killswitch import KillSwitch
 
 ACT = os.environ.get("DRISHTI_ACT_PACKAGE", "drishti.act")
 
@@ -331,7 +332,7 @@ def test_a_pointer_command_with_no_frame_is_an_error_not_a_crash() -> None:
 
 
 def test_the_kill_switch_stops_the_line_partway_and_drops_the_unsent_tail() -> None:
-    killswitch = importlib.import_module("vendored.safety.killswitch").KillSwitch()
+    killswitch = KillSwitch()
     ex, backend = executor(live=True, killswitch=killswitch)
 
     class StopsAfterOne(Recording):
@@ -347,7 +348,7 @@ def test_the_kill_switch_stops_the_line_partway_and_drops_the_unsent_tail() -> N
 
 def test_a_dry_run_does_not_report_events_that_were_never_posted() -> None:
     """The result is what the CLI is told was posted, in dry-run as in live."""
-    killswitch = importlib.import_module("vendored.safety.killswitch").KillSwitch()
+    killswitch = KillSwitch()
     ex, _backend = executor(killswitch=killswitch)
 
     class StopsAfterOne(Recording):
@@ -363,7 +364,7 @@ def test_a_dry_run_does_not_report_events_that_were_never_posted() -> None:
 
 def test_a_release_lets_go_even_after_the_kill_switch() -> None:
     """It only lets go: a stop must never leave a key or button held."""
-    killswitch = importlib.import_module("vendored.safety.killswitch").KillSwitch()
+    killswitch = KillSwitch()
     ex, backend = executor(killswitch=killswitch)
     ex.held.keys = ["shift"]
     ex.held.button = "left"
@@ -518,7 +519,7 @@ def test_an_unknown_button_is_refused_rather_than_sent_as_something_else() -> No
 
 def monitor(monkeypatch: pytest.MonkeyPatch) -> Any:
     interrupt = sub("interrupt")
-    killswitch = importlib.import_module("vendored.safety.killswitch").KillSwitch()
+    killswitch = KillSwitch()
     return interrupt.UserInputMonitor(killswitch)
 
 

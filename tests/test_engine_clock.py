@@ -15,6 +15,8 @@ import sys
 import time
 from typing import Any
 
+import pytest
+
 CLOCK = os.environ.get("DRISHTI_CLOCK_MODULE", "drishti.clock")
 WIN32 = os.environ.get("DRISHTI_WIN32_MODULE", "drishti._win32")
 
@@ -47,7 +49,11 @@ def test_the_clock_only_moves_forward_and_never_goes_back() -> None:
 def test_a_monotonic_reading_maps_into_session_time() -> None:
     clock = mod().SessionClock()
     later = clock.t0_mono + 12.5
-    assert clock.from_mono(later) == 12.5
+    # Adding 12.5 to the monotonic reading and taking it back off is not exact in
+    # binary floating point; the clock is a difference of two readings, so it is
+    # compared as one. On a machine up for about 254 s this came back as
+    # 12.500000000000028.
+    assert clock.from_mono(later) == pytest.approx(12.5, abs=1e-9)
     assert clock.from_mono(clock.t0_mono) == 0.0
 
 
