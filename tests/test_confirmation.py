@@ -220,3 +220,42 @@ def test_a_question_without_a_usable_countdown_uses_the_floor(window: object) ->
     client = App("ws://127.0.0.1:1/ws", on_confirm=asked, dispatcher=object())  # type: ignore[arg-type]
     assert asyncio.run(client._answered({"countdown_s": window})) is True
     assert CONFIRM_ANSWER_S == 60.0
+
+
+def test_live_gate_cannot_skip_a_required_pill_when_confirmations_are_off() -> None:
+    from drishti.engine.commands import Command
+    from drishti.engine.safety import Verdict
+
+    # Exercise the final decision, without sending input or using a real desktop.
+    session = Session(False)
+    session.confirmations = False
+    command = Command("click", {"x": 1, "y": 1}, "click 1 1")
+    result = asyncio.run(gate(session).finalize(command, Verdict("confirm", "required by policy")))
+    assert session.asked is not None and session.asked["kind"] == "confirm.request"
+    assert result.action == "deny"
+
+
+def test_live_gate_records_an_eligible_preference_approval(tmp_path) -> None:
+    from drishti.engine.commands import Command
+    from drishti.decide.base import Answer
+    from drishti.engine.tasks import TaskStore
+
+    session = Session(False)
+    session.confirmations = False
+    path = tmp_path / "task-history.json"
+    session.tasks = TaskStore(path)
+    command = Command("el_press", {"el": 3, "element": {"role": "AXTextField", "title": "Search"}}, "press #3")
+    class MediumRisk:
+        async def decide(self, questions, *, text, images):
+            return [Answer("risk", "score", score=2)]  # 2 of 4, or 0.5
+
+    built = gate(session)
+    built.fast_path = False  # make the otherwise safe focus path go through the score
+    built.threshold = 0.3
+    built.decider = MediumRisk()
+    result = asyncio.run(built.check(command))
+    assert result.action == "allow" and session.asked is None
+    assert TaskStore(path).history == [
+        ("auto_approval", "confirmation skipped by the local confirmations-off preference", None)
+    ]
+    assert result.fast  # do not fall back to raw click

@@ -285,8 +285,8 @@ class Config:
     # False: every mutating command waits for the decider.
     risk_fast_path: bool = True
     # Ask before irreversible, high-risk actions (send, delete, pay,
-    # credentials). False: never ask; deny rules still apply. A client can
-    # turn it off per session (session.create `confirmations: false`).
+    # credentials). False lets a live session skip eligible low/medium prompts
+    # only; required confirmations and hard denies still apply.
     confirmations: bool = True
 
     # pointer lane: the planner writes `point "Click the Apply button"` and a

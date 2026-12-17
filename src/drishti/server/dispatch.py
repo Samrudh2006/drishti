@@ -28,7 +28,7 @@ from drishti.elements import _clean_text
 from drishti.engine.confirmation import ANSWER_S as CONFIRM_TIMEOUT_S
 from drishti.engine.confirmation import Confirmation
 from drishti.engine.framespace import scaled_command
-from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, target_of
+from drishti.engine.safety import AUTO_APPROVAL, MODIFIER_KEYS, SafetyGate, target_of
 from drishti.engine.routines import Recording
 
 
@@ -103,8 +103,7 @@ class WireGate(SafetyGate):
             timeout_s=cfg.risk_timeout_s,
             # risk_check = "off" only applies to dry runs. In background and
             # drive mode, sends, deletes, purchases, payments and credentials
-            # are always risk-checked, whatever the config file says; they ask
-            # first unless the user turned confirmations off in the app.
+            # are always risk-checked, whatever the config file says.
             mode=cfg.risk_check if not live else "mutating",
             confirmations=getattr(session, "confirmations", True),
             platform=getattr(session, "platform", None),
@@ -112,6 +111,10 @@ class WireGate(SafetyGate):
         )
 
         self.held = session.held
+        if getattr(session, "tasks", None) is not None:
+            self.audit_preference = lambda reason: session.tasks.log(
+                AUTO_APPROVAL, reason, getattr(session, "line_task", None)
+            )
 
     def reported_held(self) -> set[str]:
         """Keys the client says are down (client.state `held`), named as the

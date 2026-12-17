@@ -895,13 +895,14 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         decider,
         threshold=cfg.risk_threshold,
         timeout_s=cfg.risk_timeout_s,
-        mode=cfg.risk_check,
+        mode=cfg.risk_check if not live else "mutating",
         confirm=terminal_confirm,
         live=live,
         confirmations=cfg.confirmations and not getattr(args, "no_confirm", False),
         fast_path=cfg.risk_fast_path,
     )
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
+    gate.audit_preference = lambda reason: tasks.log("auto_approval", reason)
     from .act.ax import element_chain
 
     brain = Brain(
@@ -2621,7 +2622,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--runs-dir")
     r.add_argument("--no-tap", action="store_true", help="disable the input monitor (dry-run only on Windows)")
     r.add_argument(
-        "--no-confirm", action="store_true", help="never ask before sending, deleting, paying or entering credentials"
+        "--no-confirm", action="store_true", help="skip eligible low-risk prompts; required confirmations still ask"
     )
     r.add_argument("--quiet", action="store_true", help="hide mapped OS events")
     r.set_defaults(func=cmd_run)
@@ -2679,7 +2680,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument(
-        "--no-confirm", action="store_true", help="never ask before acting; only for a check with nobody to ask"
+        "--no-confirm", action="store_true", help="skip eligible low-risk prompts; required confirmations still ask in live modes"
     )
     for key in ("provider", "decider", "stt", "config", "pointer"):
         serve.add_argument("--" + key)

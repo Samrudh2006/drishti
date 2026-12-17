@@ -19,7 +19,7 @@ from typing import Any
 
 from drishti.engine.commands import describe_command
 from drishti.engine.confirmation import Confirmation
-from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, target_of
+from drishti.engine.safety import AUTO_APPROVAL, MODIFIER_KEYS, SafetyGate, target_of
 
 __all__ = ["ClientGate", "reported_keys"]
 
@@ -53,14 +53,17 @@ class ClientGate(SafetyGate):
             timeout_s=cfg.risk_timeout_s,
             # risk_check = "off" applies to dry runs only. In background and
             # drive mode a send, delete, purchase, payment or credential is
-            # always risk-checked, whatever the config file says; it asks unless
-            # the user turned confirmations off in the app.
+            # always risk-checked, whatever the config file says.
             mode=cfg.risk_check if not live else "mutating",
             confirmations=getattr(session, "confirmations", True),
             platform=getattr(session, "platform", None),
             fast_path=cfg.risk_fast_path,
         )
         self.held = session.held
+        if getattr(session, "tasks", None) is not None:
+            self.audit_preference = lambda reason: session.tasks.log(
+                AUTO_APPROVAL, reason, getattr(session, "line_task", None)
+            )
 
     def reported_held(self) -> set[str]:
         return reported_keys(self.s.state)

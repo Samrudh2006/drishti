@@ -22,7 +22,8 @@ ordinary named text field of the element table, and nothing else. It fails close
 name with a digit, one letter, no name, a script the lists do not cover, or any risk
 word takes the normal path.
 
-`confirmations=False` turns every ask into an allow. Deny rules still apply.
+In a live run, disabling confirmations can skip only a scored low/medium prompt
+for a named ordinary text field, and only after it is journalled.
 """
 
 from __future__ import annotations
@@ -161,6 +162,10 @@ def plain_line(text: str) -> bool:
 # sentence is for a person to read, and reading one to decide what to do is how a
 # wording fix turns into a behaviour change.
 FOCUS, TARGET = "focus", "target"
+SOFT_CONFIRM = "soft_confirm"
+HIGH_RISK = 0.6
+AUTO_APPROVAL = "auto_approval"
+PREFERENCE_REASON = "confirmation skipped by the local confirmations-off preference"
 
 
 @dataclass
@@ -242,6 +247,7 @@ class SafetyGate:
         self.confirm = confirm
         self.live = live
         self.confirmations = confirmations
+        self.audit_preference: Callable[[str], None] | None = None
         self.held: set[str] = set()
         not_mac = self.platform != "macos"
         self.confirm_combos = rules.CONFIRM_COMBOS + rules.WINDOWS_CONFIRM_COMBOS if not_mac else rules.CONFIRM_COMBOS
@@ -524,12 +530,17 @@ class SafetyGate:
             elif score >= self.threshold:
                 # The score stays on the verdict, where the log and the wire read it; a
                 # person gets the sentence. Our threshold arithmetic is not their news.
+                soft = (
+                    allow_fast and not floor and score < HIGH_RISK and self._ordinary_ax_action(cmd, held)
+                )
                 verdict = Verdict(
                     "confirm",
-                    "this can change something that is hard to undo, so I am asking first",
+                    ("the risk threshold asks for a check" if soft
+                     else "this can change something that is hard to undo, so I am asking first"),
                     score,
                     milliseconds,
                     backend,
+                    code=SOFT_CONFIRM if soft else "",
                 )
             elif floor:
                 verdict = Verdict("confirm", floor, score, milliseconds, backend, code=floor_code)
@@ -578,6 +589,14 @@ class SafetyGate:
         """
         return await self.finalize(cmd, await self.assess(cmd, frame, context, under=under, targets=targets, held=held))
 
+    def _ordinary_ax_action(self, cmd: Command, held: Iterable[str] = ()) -> bool:
+        # No coordinates, unknown focus, modifier chords, or typing into a
+        # field under an opt-out. Only focus a named ordinary AX field.
+        return (
+            cmd.verb == "el_press" and self.fast_field(command_element(cmd))
+            and not self.floor(cmd)[1] and not self.held_keys(held) and not self.mouse_held(held)
+        )
+
     def ordered_verdict(self, cmd: Command, verdict: Verdict) -> Verdict:
         """Re-check an allowed line against what is held now, in command order.
 
@@ -596,7 +615,20 @@ class SafetyGate:
                 "confirm", "a key or mouse button is held (fast path withdrawn)", None, verdict.decision_ms, verdict.backend
             )
         if verdict.action == "confirm" and not self.confirmations:
-            return Verdict("allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend)
+            if not self.live:
+                return Verdict("allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend)
+            if (
+                verdict.code == SOFT_CONFIRM and verdict.risk is not None and 0 <= verdict.risk < HIGH_RISK
+                and self._ordinary_ax_action(cmd) and self.audit_preference is not None
+            ):
+                try:
+                    self.audit_preference(PREFERENCE_REASON)
+                except Exception:
+                    return verdict  # no durable audit, no auto-approval
+                return Verdict(
+                    "allow", PREFERENCE_REASON, verdict.risk, verdict.decision_ms, verdict.backend,
+                    fast=True, code=AUTO_APPROVAL,
+                )
         return verdict
 
     async def finalize(self, cmd: Command, verdict: Verdict) -> Verdict:

@@ -54,8 +54,10 @@ A low score never overrides 1, 2 or 4. A broken decider, meaning no answer, a
 score that is NaN or out of range, asks rather than reading as no risk. The fast
 path that skips the decider for a plain line into an ordinary named field also
 fails closed: a name with a digit, a one-letter name, no name, an uncovered
-script or any risk word takes the normal path. `confirmations=False` turns every
-ask into an allow; the deny rules still apply.
+script or any risk word takes the normal path. In a live session, turning
+confirmations off only skips an eligible low/medium-risk prompt to focus an
+ordinary named accessibility text field, and only if the decision is recorded
+in task history. Required confirmations and hard denies still apply.
 
 ### A provider that cannot be locked down is refused
 
