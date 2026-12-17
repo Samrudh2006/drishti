@@ -61,39 +61,50 @@ class PointResult:
     capture: Rect | None = None
 
     def summary(self) -> str:
-        s = f"pointer {self.status}"
+        """One line for the report: what happened, how many steps, how long each took."""
+        line = f"pointer {self.status}"
         if self.detail:
-            s += f" ({self.detail})"
+            line += f" ({self.detail})"
         if self.step_ms:
-            ordered = sorted(self.step_ms)
-            s += f", {self.steps} steps, step median {ordered[len(ordered) // 2]:.0f} ms, max {ordered[-1]:.0f} ms"
+            line += f", {self.steps} steps, step median {_median(self.step_ms):.0f} ms, max {max(self.step_ms):.0f} ms"
         if self.inference_ms:
-            ordered = sorted(self.inference_ms)
-            s += f", inference median {ordered[len(ordered) // 2]:.0f} ms"
-        s += f", setup {self.setup_ms:.0f} ms"
+            line += f", inference median {_median(self.inference_ms):.0f} ms"
+        line += f", setup {self.setup_ms:.0f} ms"
         if self.first_press_ms is not None:
-            s += f", first press {self.first_press_ms:.0f} ms"
-        return s
+            line += f", first press {self.first_press_ms:.0f} ms"
+        return line
+
+
+def _median(values: list[float]) -> float:
+    """The middle of a sorted copy, the upper middle when there are two."""
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
 
 
 def check_url(url: str) -> str:
-    """Validate a dexter-server URL. Errors never echo the URL: it may hold a secret."""
+    """A dexter-server URL, or the reason it is not one.
+
+    No refusal echoes the URL: it may carry a key, so the check that names no part of it
+    comes first."""
     try:
         parts = urlsplit(url)
-        has_userinfo = parts.username is not None or parts.password is not None or "@" in parts.netloc
+        carries_user = parts.username is not None or parts.password is not None or "@" in parts.netloc
     except ValueError:
         raise PointerError("dexter url is not a valid URL") from None
-    # First, so no later error can print a URL that carries a key.
-    if has_userinfo or "@" in url.split("/ws", 1)[0]:
+    # Asked before any other check, so no later refusal can print a URL with a key in it.
+    if carries_user or "@" in url.split("/ws", 1)[0]:
         raise PointerError("dexter url must not carry a user or password; set DRISHTI_DEXTER_KEY instead")
+    scheme = parts.scheme or "none"
     if parts.scheme not in ("ws", "wss") or not parts.hostname:
-        raise PointerError(f"dexter url must be ws:// or wss://host:port/ws (got scheme {parts.scheme or 'none'!r})")
+        raise PointerError(f"dexter url must be ws:// or wss://host:port/ws (got scheme {scheme!r})")
     if parts.path != "/ws" or parts.query or parts.fragment:
         raise PointerError("dexter-server speaks on the /ws path only")
     return url
 
 
 def is_loopback(host: str | None) -> bool:
+    """Whether `host` is this machine: the loopback addresses and the name localhost. Any
+    other name may resolve somewhere else, so it is not this machine."""
     if not host:
         return False
     if host.lower() == "localhost":
@@ -101,7 +112,7 @@ def is_loopback(host: str | None) -> bool:
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
-        return False  # any other name may resolve off this Mac
+        return False
 
 
 async def probe(
@@ -133,13 +144,17 @@ async def probe(
 
 
 def cleartext_remote(url: str) -> bool:
-    """ws:// to a host other than this Mac: frames would cross the network unencrypted."""
+    """ws:// to a host other than this machine: the frames would cross the network in
+    clear, so the caller has to say so before connecting."""
     parts = urlsplit(url)
     return parts.scheme == "ws" and not is_loopback(parts.hostname)
 
 
 def lit_bbox(img: Image.Image) -> tuple[int, int, int, int] | None:
-    return img.convert("L").point(lambda v: 255 if v > LIT else 0).getbbox()
+    """Where the bright pixels are: the box around everything brighter than LIT, or None
+    when nothing is."""
+    lit = img.convert("L").point(lambda value: 255 if value > LIT else 0)
+    return lit.getbbox()
 
 
 @dataclass
@@ -154,22 +169,31 @@ class _Steps:
     rows: deque[tuple[int, tuple[float, ...]]] = field(default_factory=deque)  # (frame_id, row) to report as state
 
     def due(self, frame: int) -> bool:
+        """Whether this frame should carry a new request: nothing sent yet, nothing in
+        flight, past the frame the last answer asked for, and a full stride since."""
         if self.last_request is None:
             return True
-        return not self.awaiting and frame >= self.request_after and frame - self.last_request >= self.stride
+        if self.awaiting:
+            return False
+        return frame >= self.request_after and frame - self.last_request >= self.stride
 
     def requested(self, frame: int) -> None:
         self.last_request = frame
         self.awaiting = True
 
     def take(self, actions: wire.Actions, frame: int) -> None:
+        """Book a server answer: its steps run from the frame they land on, and the next
+        request is due when the answer's own rows ask for it - at the end of the steps
+        when one of them presses twice, because a repeat waits for the second press."""
         start = max(frame, self.steps_end)
-        end = start + len(actions.rows)
-        self.steps_end = end
+        self.steps_end = start + len(actions.rows)
         self.awaiting = False
-        offset = actions.first_frame_id - actions.read_frame_id
-        self.request_after = end if presses_twice(actions.rows) else start + max(1, len(actions.rows) - offset)
-        self.rows.extend((start + i, row) for i, row in enumerate(actions.rows))
+        if presses_twice(actions.rows):
+            self.request_after = self.steps_end
+        else:
+            offset = actions.first_frame_id - actions.read_frame_id
+            self.request_after = start + max(1, len(actions.rows) - offset)
+        self.rows.extend((start + index, row) for index, row in enumerate(actions.rows))
 
 
 class DexterPointer:
@@ -502,4 +526,5 @@ class DexterPointer:
 
 
 def _cursor_px(state: Any, capture: Rect) -> tuple[int, int]:
+    """The cursor the server reports, as pixels inside the captured frame."""
     return to_px(state[0], state[1], capture)

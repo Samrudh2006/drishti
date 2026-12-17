@@ -267,17 +267,26 @@ Patched upstream files (our changes, not upstream's)
        function that says why a set of numbers does not fit the screenshot, and to_frame
        names the two scalings it does, places and ink moves, the second one keeping the
        endpoint-by-endpoint rule that stops a path drifting outside the frame.
+   20. src/drishti/engine/point/dexter.py, first pass - the pure answers under the client.
+       tests/corpus/dexter_pure.json was recorded first, by scripts/record_dexter_pure.py,
+       and is replayed by tests/test_dexter_pure_corpus.py: 16 server URLs (userinfo, a
+       query, a fragment, the wrong path, the wrong scheme, no scheme, IPv6), 9 hosts, 5
+       cleartext checks, 4 lit-region images, two pacing traces including the press-twice
+       path, 4 summaries and 2 cursor positions. The rewrite named the median once, said
+       why the URL check that names no part of the URL comes first (a URL may carry a key),
+       and split the pacing's take() into the two cases it already had instead of one
+       conditional expression. The client class is untouched and is the next pass.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 71 of the 176 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 19 of those at 90 percent or more. Measured as ten-token
+    * 70 of the 176 Python modules under src/drishti carry upstream code at 50
+      percent or more, and 18 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 52.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 52, engine/point/dexter.py was at 93 and is at 84.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
