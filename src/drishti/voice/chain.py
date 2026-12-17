@@ -185,3 +185,31 @@ class Router:
                       timeouts_s=self.timeouts_s)
         text, tier = chain.transcribe(pcm, rate, detected)
         return Routed(text, tier, detected, detected, confidence, chain.attempts)
+
+
+class ChainBackend:
+    """StreamingTranscriber's backend protocol on top of Router.
+
+    `StreamingTranscriber` calls `transcribe(pcm, *, sample_rate, final, language)`
+    and `Router.transcribe(pcm, rate)` has a different shape, so the two cannot be
+    connected without this. Partials are answered with "" rather than paying for a
+    detection and a model call on every 400 ms of speech: the chain decides on the
+    final utterance.
+    """
+
+    def __init__(self, router: Router) -> None:
+        self.router = router
+        self.last_language = ""
+        self.last_language_probability = 1.0
+        self.last_route: Routed | None = None
+
+    def transcribe(
+        self, pcm: bytes, *, sample_rate: int = 16000, final: bool = True, language: str = ""
+    ) -> str:
+        if not final:
+            return ""
+        routed = self.router.transcribe(pcm, sample_rate)
+        self.last_language = routed.detected
+        self.last_language_probability = routed.confidence
+        self.last_route = routed
+        return routed.text

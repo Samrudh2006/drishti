@@ -279,3 +279,41 @@ def ensure(
     if not online:
         raise SwanadaUnavailable(absent_line(language))
     return fetch(language, stream=stream)
+
+
+class IndicTier:
+    """The router's swanada tier: one model per language, loaded on first use.
+
+    Loading is 0.4-0.9 s and happens on the first utterance in that language, on
+    the worker the session transcriber already runs on, not in the audio callback.
+    """
+
+    def __init__(self, threads: int = 1) -> None:
+        self.threads = threads
+        self.models: dict[str, Any] = {}
+
+    def model(self, language: str) -> Any:
+        loaded = self.models.get(language)
+        if loaded is None:
+            import importlib
+
+            engine = importlib.import_module("swanada")
+            loaded = engine.Swanada.create(
+                language=language,
+                model_dir=str(folder(language)),
+                num_threads=self.threads,
+                tier="studio",
+            )
+            self.models[language] = loaded
+        return loaded
+
+    def __call__(self, pcm: bytes, rate: int, language: str = "") -> str:
+        import numpy as np
+
+        lang = language if language in WEIGHTS else "te"
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
+        return str(self.model(lang).transcribe(audio).text or "").strip()
+
+
+def tier(threads: int = 1) -> IndicTier:
+    return IndicTier(threads=threads)

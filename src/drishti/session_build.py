@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import os
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -108,13 +109,64 @@ def real_pieces(*, language: str = "") -> Pieces:  # pragma: no cover - needs Wi
     from .voice.stream import EnergyVad
 
     require_ready()
-    backend = make_stt_backend()
+    backend: Any = make_stt_backend()
+    if os.environ.get("DRISHTI_STT_CHAIN") == "1":
+        backend = _chain_backend(backend)
     transcriber = StreamingTranscriber(backend, vad=EnergyVad(), language=language)
     return Pieces(
         transcriber=transcriber,
         run_goal=lambda goal: {"ok": False, "summary": f"no runner wired for {goal}", "steps": 0},
         on_paint=None,
         on_level=None,
+    )
+
+
+def _say(line: str) -> None:
+    """Where a download sentence goes until the pill is wired to it."""
+    print(f"[voice] {line}", flush=True)
+
+
+def _detector(backend: Any) -> Callable[[bytes, int], tuple[str, float]]:
+    """faster-whisper's own detector, on the model the English tier already holds.
+
+    Sharing the instance matters: a second whisper-small would be another ~500 MB.
+    """
+
+    def detect(pcm: bytes, rate: int) -> tuple[str, float]:
+        import numpy as np
+
+        model = backend._load()
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
+        language, probability, _ = model.detect_language(audio)
+        return str(language), float(probability)
+
+    return detect
+
+
+def _chain_backend(whisper: Any) -> Any:
+    """The chain: Swanada first for Telugu and Hindi, whisper for English.
+
+    DRISHTI_STT_CHAIN=1 turns it on; the default is the single backend, so a
+    build that has not measured the chain behaves exactly as it did.
+    """
+    from .voice import swanada as indic
+    from .voice.chain import ChainBackend, Router
+    from .voice.models import Downloads
+
+    def whisper_tier(pcm: bytes, rate: int, language: str) -> str:
+        # Chain calls a tier as fn(pcm, rate, language); WhisperSTT's own method is
+        # transcribe(pcm, sample_rate, *, final, language), so the object is not
+        # callable as a tier. Measured: English returned no transcript at all with
+        # "TypeError: 'WhisperSTT' object is not callable".
+        return whisper.transcribe(pcm, rate, final=True, language=language or "")
+
+    return ChainBackend(
+        Router(
+            {"swanada": indic.tier(), "whisper": whisper_tier},
+            detector=_detector(whisper),
+            timeouts_s={"swanada": 20.0, "whisper": 60.0},
+            downloads=Downloads(say=_say),
+        )
     )
 
 
