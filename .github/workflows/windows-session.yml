@@ -267,6 +267,48 @@ jobs:
             pill-clock/
           if-no-files-found: warn
 
+  # The first-run page is the only surface a stranger meets before they have used
+  # anything, and it had never been looked at on a machine other than a Linux box
+  # with no browser profile. This photographs it, in a real browser, on a real
+  # Windows runner, in the three states the page itself reaches: nothing set up,
+  # a local server answering, and the phone card after the pairing press.
+  #
+  # What it proves: the page loads, its own fetch lands, and the readings it shows
+  # are the readings this machine really produced. What it does not prove: that the
+  # person's own browser looks the same, or that the browser opened by itself when
+  # the client started - that step needs a person at the keyboard, and it is not
+  # claimed here.
+  first-run:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: the first-run page, photographed in a real browser
+        shell: pwsh
+        run: |
+          $env:DRISHTI_HOME = Join-Path $env:RUNNER_TEMP "drishti-home"
+          python -u scripts/ci/first_run_shots.py --out first-run-shots 2>&1 | Tee-Object -FilePath first-run.log
+          if ($LASTEXITCODE -ne 0) { throw "the first-run page did not photograph" }
+      - name: keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: first-run-shots
+          path: |
+            first-run.log
+            first-run-shots/
+          if-no-files-found: warn
+
   ours-through-the-client:
     runs-on: windows-latest
     timeout-minutes: 20

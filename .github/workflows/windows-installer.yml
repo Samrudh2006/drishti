@@ -197,22 +197,29 @@ jobs:
           if (-not $entry.UninstallString) { throw "the uninstall entry has no uninstall command" }
           Write-Host "== Add or Remove programs has the entry"
 
-      - name: the installed program starts
+      # The step this replaces started the exe, slept six seconds and printed
+      # whether it had exited, and passed either way. A process existing is not a
+      # person seeing anything: a bare launch used to end in a modal error box and
+      # exit 1. This launches the Start menu shortcut itself, requires a window
+      # titled with the first-run page to appear, requires the client to still be
+      # running, and keeps the screen before and after as the evidence.
+      - name: what a person sees when they click Start Drishti
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Drishti"
-          $exe = Join-Path $installDir "drishti-client.exe"
-          $client = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 6
-          if ($client.HasExited) {
-            Write-Host "the client exited with $($client.ExitCode) after starting"
-          } else {
-            Write-Host "the client was still running after 6 s (pid $($client.Id))"
-            Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
-          }
-          Get-Process -Name "drishti*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Write-Host "== the installed program ran"
+          python -u scripts/ci/installed_start_check.py --out installed-start 2>&1 | Tee-Object -FilePath installed-start.log
+          if ($LASTEXITCODE -ne 0) { throw "the installed program did not come up to the first-run page" }
+
+      - name: keep what the person would have seen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: installed-start
+          path: |
+            installed-start.log
+            installed-start/
+          if-no-files-found: warn
 
       - name: uninstall it, and check what it left behind
         id: pack
