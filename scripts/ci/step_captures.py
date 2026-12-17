@@ -27,6 +27,23 @@ import time
 from pathlib import Path
 
 
+def find_edge(given: str | None) -> str:
+    """Edge, because Chrome is the hero's application and no app appears twice."""
+    if given:
+        return given
+    for path in (
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ):
+        if Path(path).exists():
+            return path
+    for name in ("msedge", "microsoft-edge", "firefox"):
+        found = shutil.which(name)
+        if found:
+            return found
+    raise SystemExit("step-captures: no Edge or Firefox on this machine; pass --browser")
+
+
 def find_chrome(given: str | None) -> str:
     if given:
         return given
@@ -82,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="photograph steps 02 and 03 on a real desktop")
     parser.add_argument("--exe", required=True)
     parser.add_argument("--out", default="shots")
-    parser.add_argument("--chrome", default=None)
+    parser.add_argument("--browser", default=None, help="Edge (or Firefox) for step 02; Chrome is the hero's")
     parser.add_argument("--url", default="https://example.com")
     parser.add_argument("--calc-name", default="Seven", help="the calculator control to click")
     args = parser.parse_args(argv)
@@ -95,10 +112,11 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     failures: list[str] = []
 
-    # ---- 02: a browser, and the element tree read out of it
+    # ---- 02: Edge, and the element tree read out of it. Chrome is the hero's app, so the
+    # browser whose tree is printed here has to be the other one.
     chrome = subprocess.Popen(
         [
-            find_chrome(args.chrome),
+            find_edge(args.browser),
             # Without this Chrome hands UIA a window and a few panes and nothing else: the
             # first run read 9 elements, all of them panes, which would have made the
             # caption "it reads named controls out of a browser" a claim the picture

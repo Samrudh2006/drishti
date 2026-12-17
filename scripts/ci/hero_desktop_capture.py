@@ -64,7 +64,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="a real desktop capture with the pill on it")
     parser.add_argument("--out", default="hero-desktop.png")
     parser.add_argument("--report", default="hero/report.json")
-    parser.add_argument("--scenario", default="typing", choices=("typing", "typing-into", "drafting", "searching"))
+    # The hero is a browser, not Notepad: Notepad is step 01's picture, and no application
+    # may appear twice across the five frames. "searching" opens Chrome on a real page.
+    parser.add_argument("--scenario", default="searching", choices=("searching", "typing", "typing-into", "drafting"))
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--settle", type=float, default=6.0, help="seconds of real work before the shutter")
     args = parser.parse_args(argv)
