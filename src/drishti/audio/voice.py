@@ -35,7 +35,7 @@ INTENT_COMPLETE = dq.Question(
 
 @dataclass
 class VoiceEvent:
-    kind: str  # partial | intent | final | ignored | stt_error
+    kind: str  # partial | intent | held | final | ignored | stt_error
     text: str
     t: float  # seconds since pipeline start
     probability: float | None = None
@@ -84,6 +84,11 @@ class VoicePipeline:
     had_final_decision_failure: bool = field(default=False, init=False)
     on_intent: Callable[[str], Awaitable[None] | None] | None = None
     on_final: Callable[[str], Awaitable[None] | None] | None = None
+    # Which partials may start their action before the sentence ends. None uses our
+    # own list (engine.early): a partial that resolves to a kind on it starts, and
+    # anything else waits for the final transcript. A caller with a session's
+    # platform and app passes `early.gate(...)` instead.
+    early_gate: Callable[[str], tuple[bool, str]] | None = None
 
     async def _addressed(self, text: str, partial: bool = False) -> tuple[float | None, float]:
         """P(addressed to agent). For partials, batch `intent_complete` in the
@@ -101,6 +106,15 @@ class VoicePipeline:
             return (min(probs) if probs else None), (time.perf_counter() - t0) * 1000
         except Exception:
             return None, (time.perf_counter() - t0) * 1000
+
+    def _may_start(self, text: str) -> tuple[bool, str]:
+        """Whether this partial may start its action now, and why not when it may not."""
+        if self.early_gate is not None:
+            return self.early_gate(text)
+        from drishti.engine import early
+
+        verdict = early.may_start_early(text)
+        return verdict.ok, verdict.why
 
     async def _emit(self, cb: Callable[[str], Awaitable[None] | None] | None, text: str) -> None:
         if cb is None:
@@ -135,6 +149,13 @@ class VoicePipeline:
                 return
             p, dms = await self._addressed(text, partial=True)
             if accept_partials and p is not None and p >= self.act_threshold and not self._fired:
+                # Addressed and complete is not the same as safe to start: only the
+                # action kinds on our own list may begin before the sentence ends, and
+                # a held partial is recorded so the trace says why nothing happened yet.
+                allowed, why = self._may_start(text)
+                if not allowed:
+                    self.events.append(VoiceEvent("held", text, time.monotonic() - start, p, stt_ms, dms))
+                    return
                 self._fired = True
                 pending_fired = True
                 self.events.append(VoiceEvent("intent", text, time.monotonic() - start, p, stt_ms, dms))
