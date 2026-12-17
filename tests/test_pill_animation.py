@@ -77,14 +77,23 @@ def test_the_pulse_is_a_press_and_not_a_glow() -> None:
     assert pulse_lift(0.999, theme) < 0.05
 
 
-def test_the_catchlight_changes_size_with_the_pulse() -> None:
-    from drishti.pill.mark import eye
+def test_a_pulse_on_his_drawing_is_still_a_still_picture() -> None:
+    """The pulse is a record that an action landed, not a glow on his artwork.
+
+    It used to move a catchlight that this code drew. The mark is his drawing now,
+    and his drawings do not animate, so a pulse in flight and a pulse that has
+    finished are the same pixels: what a pulse still does is measure time, and
+    that is what the two assertions on progress check.
+    """
+    from drishti.pill.draw import render_mark
 
     theme = PillTheme()
-    box = (0.0, 0.0, 96.0, 96.0)
-    calm = eye(box, MarkState(phase="acting"), theme)
-    lit = eye(box, MarkState(phase="acting", pulses=(100.0,), now=100.0 + theme.pulse_rise * theme.pulse_seconds), theme)
-    assert lit.glint[2] > calm.glint[2], (calm.glint, lit.glint)
+    at = 100.0
+    during = MarkState(phase="plan", pulses=(at,), now=at + theme.pulse_rise * theme.pulse_seconds)
+    after = MarkState(phase="plan", pulses=(at,), now=at + theme.pulse_seconds * 2)
+    assert pulse_progress(during, theme) is not None
+    assert pulse_progress(after, theme) is None
+    assert render_mark(during, theme, size=160).tobytes() == render_mark(after, theme, size=160).tobytes()
 
 
 class Recorder:
@@ -229,12 +238,13 @@ def test_the_premultiplied_buffer_is_premultiplied_and_matches_the_loop() -> Non
         assert max(b, g, r) <= a, (b, g, r, a)
 
 
-def test_every_frame_of_a_pulse_is_a_different_picture() -> None:
-    """A hard-edged disc rounded to whole pixels, so three of five frames matched.
+def test_every_frame_of_a_pulse_is_the_same_picture() -> None:
+    """Seven frames through a pulse, one picture: his drawings do not animate.
 
-    A person watching that sees a light turning on rather than lifting. The
-    catchlight is drawn with per-pixel coverage now, so every frame of the pulse is
-    a different picture even where the radius rounds to the same whole number.
+    This test used to assert the opposite, because the catchlight was a disc this
+    code drew and a pulse moved it. The mark is his drawing now, and a still
+    picture that changes between frames would be a picture of something happening
+    that is not.
     """
     from drishti.pill.draw import render_mark
 
@@ -244,16 +254,15 @@ def test_every_frame_of_a_pulse_is_a_different_picture() -> None:
     now = time.monotonic()
     model.pulse(at=now)
     frames = [render_mark(model.mark(now + index * 0.03), theme, size=160) for index in range(7)]
-    distinct = {frame.tobytes() for frame in frames}
-    assert len(distinct) == len(frames), f"{len(distinct)} distinct frames of {len(frames)}"
+    assert len({frame.tobytes() for frame in frames}) == 1, "a pulse moved his mark"
 
 
-def test_the_resting_mark_is_a_crisp_shape() -> None:
-    """Only the catchlight is soft; the lens and its rim stay hard-edged."""
+def test_the_resting_mark_is_his_drawing_and_not_a_shape_of_ours() -> None:
+    """The resting mark is his artwork, scaled down: no shape of ours is left."""
     from drishti.pill.draw import render_mark
 
     theme = PillTheme()
-    image = render_mark(MarkState(phase="idle"), theme, size=160)
+    image = render_mark(MarkState(phase="hold"), theme, size=160)
     pixels = image.load()
     edge = 0
     for y in range(image.size[1]):

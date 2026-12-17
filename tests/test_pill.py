@@ -104,64 +104,20 @@ def test_the_waveform_bar_count_is_fixed() -> None:
 # --- the living mark ----------------------------------------------------------
 
 
-def test_idle_does_not_animate_at_all() -> None:
-    model = PillModel()
-    assert model.mark_animates() is False
-    theme = PillTheme()
-    early, late = model.mark(0.0), model.mark(9.0)
-    assert (mark.pupil_offset(early, theme), mark.lens_openness(early, theme)) == (
-        mark.pupil_offset(late, theme),
-        mark.lens_openness(late, theme),
-    )
-    assert mark.pupil_offset(model.mark(5.0), theme) == (0.0, 0.0)
+def test_every_pill_phase_maps_onto_his_seven_drawings_one_to_one() -> None:
+    """Seven states, seven drawings, and no two pill phases share one.
 
-
-def test_listening_looks_toward_the_cursor() -> None:
-    model = PillModel().listening().set_cursor(1.0, 0.0)
-    dx, dy = mark.pupil_offset(model.mark(1.0), PillTheme())
-    assert dx > 0.2 and abs(dy) < 0.01
-    model.set_cursor(-1.0, 1.0)
-    dx, dy = mark.pupil_offset(model.mark(1.0), PillTheme())
-    assert dx < -0.2 and dy > 0.2
-
-
-def test_listening_opens_the_lens_a_little() -> None:
-    theme = PillTheme()
-    listening = mark.lens_openness(mark.MarkState("listening"), theme)
-    idle = mark.lens_openness(mark.MarkState("idle"), theme)
-    assert listening > idle
-
-
-def test_thinking_sweeps_in_a_circle() -> None:
-    theme = PillTheme()
-    positions = [mark.pupil_offset(mark.MarkState("thinking", t=t), theme) for t in (0.0, 0.42, 0.85)]
-    radii = [round((x * x + y * y) ** 0.5, 3) for x, y in positions]
-    assert all(r == pytest.approx(theme.sweep, abs=0.01) for r in radii)
-    assert len({(round(x, 2), round(y, 2)) for x, y in positions}) == 3
-
-
-def test_acting_centres_the_pupil_and_blinks_once() -> None:
-    theme = PillTheme()
-    acting = mark.MarkState("acting", t=1.0 + theme.blink_seconds / 2, blink_at=1.0)
-    assert mark.pupil_offset(acting, theme) == (0.0, 0.0)
-    assert mark.lens_openness(acting, theme) < 0.2  # mid-blink: the lens is shut
-    later = mark.MarkState("acting", t=1.0 + theme.blink_seconds * 2, blink_at=1.0)
-    assert mark.lens_openness(later, theme) == pytest.approx(1.0)
-
-
-def test_error_contracts_the_pupil_and_tints_red() -> None:
-    theme = PillTheme()
-    error = mark.MarkState("error")
-    assert mark.pupil_scale(error, theme) < mark.pupil_scale(mark.MarkState("idle"), theme)
-    assert mark.mark_tint(error, theme) == theme.mark_error
-
-
-def test_the_phase_mapping_is_the_one_the_spec_asks_for() -> None:
-    assert mark.mark_from_phase("hold") == "idle"
-    assert mark.mark_from_phase("listen") == "listening"
-    assert mark.mark_from_phase("confirm") == "thinking"
-    assert mark.mark_from_phase("plan") == "acting"
-    assert mark.mark_from_phase("error") == "error"
+    The mapping used to collapse eight phases onto five moods of a single ellipse:
+    confirm, say and fetch were all "thinking", and hold and stopped were both
+    "idle". His drawings are one per state, so the mapping is the identity, and
+    `fetch` is the only phase that borrows a drawing because it has none of its
+    own - a download is work in flight and shows the arc.
+    """
+    assert mark.PHASES == ("hold", "listen", "confirm", "say", "plan", "stopped", "error")
+    for phase in ("hold", "listen", "confirm", "say", "plan", "stopped", "error"):
+        assert mark.mark_from_phase(phase) == phase
+    assert mark.mark_from_phase("fetch") == "plan"
+    assert mark.mark_from_phase("nothing at all") == "hold"
 
 
 # --- drawing ------------------------------------------------------------------
@@ -503,10 +459,9 @@ def test_error_is_kumkum_and_thinking_and_blink_are_cream() -> None:
     theme = PillTheme()
     assert theme.mark_error[:3] == palette.rgb(palette.KUMKUM)
     assert theme.mark_acting[:3] == palette.rgb(palette.CREAM)
-    error = mark.MarkState("error")
-    assert mark.mark_tint(error, theme) == theme.mark_error
-    thinking = mark.MarkState("thinking", t=0.2)
-    assert mark.mark_tint(thinking, theme) == theme.mark_lens
+    # The mark itself is his drawing now, so the only colours left to check here
+    # are the ones the theme still owns: the error's ink and the working state's.
+    assert theme.mark_error[:3] == palette.rgb(palette.KUMKUM)
 
 
 def test_the_error_reason_appears_exactly_once() -> None:

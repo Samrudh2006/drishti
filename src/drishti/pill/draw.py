@@ -33,7 +33,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .mark import MarkState, eye, mark_tint, pulse_lift, pulse_progress
+from .mark import MarkState
 from .model import KEY_CAPS, MODES, PillModel, step_time
 from .theme import PillTheme
 
@@ -251,93 +251,16 @@ def _draw_mark(
     box: tuple[float, float, float, float],
     theme: PillTheme,
     state: MarkState,
-    colour: tuple[int, int, int, int] | None = None,
-    tint: tuple[int, int, int, int] | None = None,
 ) -> None:
-    """The living mark: a round lens with an iris ring, a dark pupil and a catchlight.
+    """His drawing for the state, placed in the box and scaled down to it.
 
-    Every length comes from `mark.eye()`, which builds the shape out of fractions
-    of this box, so the same mark keeps its rim, its iris ring and its catchlight at
-    any size it is drawn at. The strokes are part of that: a fixed two pixels reads
-    as a heavy rim at 30 px and disappears at 280 px, which is exactly how a lens
-    turns into a green disc.
-
-    Two overrides, for the two step rows that need one. `tint` recolours the rim,
-    the iris ring and the catchlight, which is how a running row takes the live
-    marigold. `colour` recolours the whole mark, pupil included, which is how a
-    pending row draws the HOLD mark dimmed.
+    There is no shape drawn here. The seven states are his seven drawings, they
+    are still pictures, and the only thing this function decides is which file
+    and how big: the drawing keeps its own proportions and its own colours, and
+    it is never stretched, recoloured or reshaped to fit.
     """
-    if colour is not None:
-        tint = colour
-    elif tint is None:
-        tint = mark_tint(state, theme)
-    shape = eye(box, state, theme)
-    draw.ellipse(shape.lens, fill=theme.mark_lens_fill)
-    draw.ellipse(shape.lens, outline=tint, width=shape.rim)
-    iris_x, iris_y, iris_radius = shape.iris
-    draw.ellipse(
-        (iris_x - iris_radius, iris_y - iris_radius, iris_x + iris_radius, iris_y + iris_radius),
-        outline=tint,
-        width=shape.inner,
-    )
-    pupil_x, pupil_y, pupil_radius = shape.pupil
-    pupil = colour if colour is not None else theme.pupil_fill
-    draw.ellipse((pupil_x - pupil_radius, pupil_y - pupil_radius, pupil_x + pupil_radius, pupil_y + pupil_radius), fill=pupil)
-    glint_x, glint_y, glint_radius = shape.glint
-    # The catchlight is the light, not the phase. Drawn in the phase colour it
-    # vanished where that colour sits on the leaf lens: kumkum is 1.54:1 against
-    # the lens and marigold 3.65:1, so at 18 px the error and listen marks lost the
-    # one highlight that tells them apart from a flat disc. It stays cream, which
-    # is 7.10:1 on the lens, and keeps the phase colour only where a caller has
-    # asked for a whole-mark recolour (the dimmed pending row).
-    glint_fill = colour if colour is not None else theme.mark_lens
-    if pulse_lift(pulse_progress(state, theme), theme) > 0.0:
-        # Only while an action is pulsing: the antialiased edge is what makes each
-        # frame of the lift a different picture, and the mark at rest keeps the
-        # crisp edge it has always had.
-        _soft_disc(draw, glint_x, glint_y, glint_radius, glint_fill)
-    else:
-        draw.ellipse(
-            (glint_x - glint_radius, glint_y - glint_radius, glint_x + glint_radius, glint_y + glint_radius),
-            fill=glint_fill,
-        )
+    _draw_artwork(draw, STATE_MARKS.get(state.phase, STATE_MARKS["hold"]), box, fit="box")
 
-
-def _soft_disc(draw: ImageDraw.ImageDraw, cx: float, cy: float, radius: float, fill: tuple[int, ...]) -> None:
-    """A disc with an antialiased edge, at a fractional radius.
-
-    `draw.ellipse` rounds its box to whole pixels, so a catchlight growing over a
-    pulse drew the same disc for three frames and then jumped: a person watching
-    sees a light turning on rather than lifting. This computes each pixel's
-    coverage from the exact distance to the centre instead, so every frame of the
-    pulse is a slightly different picture and the edge is soft only where the
-    light actually is - the rest of the mark stays a crisp shape.
-
-    The tile is the disc's own box, so the cost is a few hundred pixels a frame:
-    measured at 0.05 ms for a 6 px catchlight.
-    """
-    image = getattr(draw, "_image", None) or getattr(draw, "im", None)
-    if image is None:  # pragma: no cover - a draw object with no image behind it
-        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=fill)
-        return
-    span = int(radius) + 2
-    left = int(math.floor(cx - span))
-    top = int(math.floor(cy - span))
-    size = max(1, span * 2 + 1)
-    tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    pixels = tile.load()
-    if pixels is None:  # pragma: no cover - a fresh image always has its pixels
-        raise ValueError("the catchlight's tile has no pixels")
-    alpha = fill[3] if len(fill) > 3 else 255
-    for y in range(size):
-        dy = top + y + 0.5 - cy
-        for x in range(size):
-            dx = left + x + 0.5 - cx
-            coverage = radius - math.hypot(dx, dy) + 0.5
-            if coverage <= 0:
-                continue
-            pixels[x, y] = (fill[0], fill[1], fill[2], int(alpha * min(1.0, coverage)))
-    image.alpha_composite(tile, dest=(left, top))
 
 
 def _draw_wave(

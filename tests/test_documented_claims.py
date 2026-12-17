@@ -88,22 +88,20 @@ def test_the_regenerate_command_the_readme_gives_still_resolves() -> None:
             ).exists(), f"{relative} imports {module}, which is not in this tree"
 
 
-def test_the_mark_keeps_its_structure_at_every_size_it_claims() -> None:
-    """README: every length is a fraction of the box, so the mark "keeps its
-    structure at every size: at 18 px ... and at 280 px". A catchlight that only
-    exists at the large size is that claim being false."""
-    from drishti.pill.draw import render_mark
-    from drishti.pill.mark import MarkState
+def test_the_mark_is_his_drawing_at_every_size_the_page_and_the_pill_use() -> None:
+    """The mark is his artwork at every size it is drawn at, never a redraw.
 
-    for phase in ("idle", "listening", "error"):
-        counts = []
-        for size in (18, 26, 64, 280):
+    It used to be one ellipse built from fractions of its box, and this test
+    asserted that its catchlight survived at 18 px and at 280. The mark is his
+    drawing now, so what has to survive is the drawing itself: ink at every size,
+    and never so small that it flattens into one colour.
+    """
+    from drishti.pill.draw import render_mark
+    from drishti.pill.mark import PHASES, MarkState
+
+    for phase in PHASES:
+        for size in (18, 26, 36, 48, 64, 96, 280):
             image = render_mark(MarkState(phase=phase), size=size).convert("RGBA")
             opaque = [pixel for pixel in image.getdata() if pixel[3] > 8]
-            counts.append(len({pixel[:3] for pixel in opaque}))
-        assert min(counts) >= 3, (phase, counts)
-        bright = []
-        for size in (18, 280):
-            image = render_mark(MarkState(phase=phase), size=size).convert("RGBA")
-            bright.append(sum(1 for pixel in image.getdata() if pixel[3] > 8 and min(pixel[:3]) > 200))
-        assert bright[0] > 0 and bright[1] > 0, f"{phase} lost its catchlight at one of the sizes: {bright}"
+            assert opaque, f"{phase} drew nothing at {size}px"
+            assert len({pixel[:3] for pixel in opaque}) >= 3, (phase, size)

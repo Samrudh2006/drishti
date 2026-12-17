@@ -1,8 +1,8 @@
-"""The pill's step marks are shapes, at every scale, and a finished task shows as finished."""
+"""The pill's step marks are his drawings, at every scale, and a finished task shows as finished."""
 
 from __future__ import annotations
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from drishti.pill import draw
 from drishti.pill.feed import PillFeed
@@ -110,7 +110,7 @@ def test_the_row_marks_are_the_eye_and_need_no_image_asset() -> None:
 
     assert set(mark.STEP_MARKS) == {"done", "running", "failed", "pending"}
     assert set(mark.STEP_MARKS.values()) <= set(mark.PHASES)
-    assert mark.step_mark("pending") == "idle"  # a step waiting on the user is HOLD
+    assert mark.step_mark("pending") == "hold"  # a step waiting on the user is HOLD
     assert mark.step_mark("nothing") is None
     root = Path(__file__).resolve().parents[1]
     assert not (root / "src" / "drishti" / "pill" / "marks").exists(), "the orb PNGs are gone"
@@ -277,3 +277,45 @@ def test_a_waiting_row_is_dimmer_than_a_resting_one_and_still_visible() -> None:
         print(f"waiting {waiting:.1f} against resting {resting:.1f} on {name}")
         assert waiting >= PENDING_CONTRAST_BASELINE[name], f"a waiting row faded on {name}: {waiting:.1f}"
         assert waiting <= resting * 0.5, f"a waiting row is not quieter than a resting one on {name}"
+
+def test_all_seven_states_are_drawn_from_his_seven_files() -> None:
+    """Seven states, seven drawings, at the sizes the pill actually draws.
+
+    A missing state cannot pass this: the seven names are written out here, and a
+    state whose file is gone, or whose drawing is blank, or which quietly borrows
+    another state's drawing, fails on its own name rather than on a count.
+
+    The sizes are the ones a person sees first - 44x26 is the step row's mark,
+    36 and 48 are the pill header's at 100% and 125% - and then the two the design
+    preview uses.
+    """
+    from drishti.pill import draw as pill_draw
+    from drishti.pill.mark import PHASES
+
+    seven = ("hold", "listen", "confirm", "say", "plan", "stopped", "error")
+    assert PHASES == seven
+    assert set(pill_draw.STATE_MARKS) == set(seven)
+
+    drawn: dict[tuple[str, str], bytes] = {}
+    for phase in seven:
+        name = pill_draw.STATE_MARKS[phase]
+        assert (pill_draw.ASSETS / name).is_file(), f"{phase} has no drawing: {name}"
+        for label, box in (
+            ("row", (0.0, 0.0, 44.0, 26.0)),
+            ("header", (0.0, 0.0, 36.0, 36.0)),
+            ("header125", (0.0, 0.0, 48.0, 48.0)),
+            ("preview", (0.0, 0.0, 96.0, 96.0)),
+            ("large", (0.0, 0.0, 280.0, 280.0)),
+        ):
+            layer = Image.new("RGBA", (int(box[2]) or 1, int(box[3]) or 1), (0, 0, 0, 0))
+            pill_draw._draw_artwork(ImageDraw.Draw(layer), name, box, fit="ink" if label == "row" else "box")
+            ink = [p for p in layer.convert("RGBA").getdata() if p[3] > 8]
+            assert ink, f"{phase} drew nothing at {label}"
+            drawn[(phase, label)] = layer.tobytes()
+
+    for label in ("row", "header", "header125", "preview", "large"):
+        seen: dict[bytes, str] = {}
+        for phase in seven:
+            picture = drawn[(phase, label)]
+            assert picture not in seen, f"{phase} and {seen[picture]} are the same drawing at {label}"
+            seen[picture] = phase

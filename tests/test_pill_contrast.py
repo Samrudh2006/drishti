@@ -81,15 +81,23 @@ def test_the_plan_panels_row_marks_are_drawn_from_palette_colours_only() -> None
     from drishti.pill import palette
     from drishti.pill.mark import STEP_MARKS, MarkState
 
-    allowed = {palette.rgb(colour) for colour in palette.PALETTE.values()}
     theme = PillTheme()
     for state, phase in STEP_MARKS.items():
-        for colour in (None, theme.text_dim):
-            layer = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
-            pill_draw._draw_mark(ImageDraw.Draw(layer), (4, 4, 68, 68), theme, MarkState(phase), colour=colour)
-            raw = layer.tobytes()
-            used = {(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw), 4) if raw[i + 3]}
-            assert used <= allowed, (state, colour, used - allowed)
+        layer = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
+        pill_draw._draw_mark(ImageDraw.Draw(layer), (4, 4, 68, 68), theme, MarkState(phase))
+        raw = layer.tobytes()
+        used = [(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw), 4) if raw[i + 3]]
+        assert used, state
+        # The mark is his drawing now, so its colours are his and not the pill's
+        # palette: what this checks is that the drawing arrived unaltered, by
+        # finding his cream and his leaf in it rather than our token values.
+        source = pill_draw.artwork(pill_draw.STATE_MARKS[phase])
+        inks = {pixel[:3] for pixel in source.getdata() if pixel[3] > 200}
+        cream = min(inks, key=lambda c: c[0] + c[1] + c[2])
+        leaf = max(inks, key=lambda c: c[1] - c[0])
+        for want in (cream, leaf):
+            near = min(max(abs(a - b) for a, b in zip(colour, want)) for colour in used)
+            assert near <= 24, (state, want, near)
 
 
 def _the_skys_worst_point(scrim: tuple[int, int, int, int]) -> tuple[int, int, int]:

@@ -119,10 +119,11 @@ which draws it 44 by 24 (the arc 44 by 28), and the row is 30 px tall so the arc
 has a pixel clear above and below.
 
 Every one of those is a still picture. Nothing in the mark moves, which is why the
-frame clock follows what is drawn rather than the state's name. `pill/mark.py` still
-describes the phases the model reports and the geometry of the lens the pill used to
-draw; the panel does not use it for the mark any more, and the marks it shows are
-his files.
+frame clock follows what is drawn rather than the state's name. `pill/mark.py` names
+the seven states, maps the pill's phases onto them one to one (`fetch` borrows the
+working arc, because a download is work in flight) and draws nothing: the geometry
+of the lens the pill used to draw - five moods of one ellipse - is deleted, so
+there is no second vocabulary left for anything to fall back to.
 
 ## Colour
 
