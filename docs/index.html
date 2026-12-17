@@ -495,30 +495,6 @@
     </div>
   </section>
 
-  <!-- ============ 03b comparison ============ -->
-  <section class="section" id="compare" aria-labelledby="compare-h">
-    <div class="wrap">
-      <div class="sechead">
-        <h2 id="compare-h">Two ways to click the same button.</h2>
-        <p class="sechead__lede">Each row is a claim you can check against the repository. The right column describes the approach that works from pixel coordinates, which is what a screenshot-only agent has to do.</p>
-      </div>
-      <div class="cmp">
-        <table>
-          <thead>
-            <tr><th scope="col">Question</th><th scope="col">Drishti</th><th scope="col">Coordinate-based agent</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row">How it finds a control</th><td>By name, from the numbered element list the window exposes (<code>src/drishti</code> reads it through the client).</td><td>By guessing a position from the pixels.</td></tr>
-            <tr><th scope="row">What it does when the control is missing</th><td>Names the one it could not find and stops the plan there.</td><td>Has no name to report, so the click lands somewhere or nowhere.</td></tr>
-            <tr><th scope="row">When it checks the click</th><td>The action is checked against the control before anything is clicked.</td><td>Only after the fact, by comparing two screenshots.</td></tr>
-            <tr><th scope="row">Can it send email</th><td>No. There is no send function; <code>refuse_to_send</code> exists so the refusal is a code path.</td><td>Depends on what it was told to click.</td></tr>
-            <tr><th scope="row">Licence and cost</th><td>MIT, the whole repository. No account, no subscription.</td><td>Varies by product.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
   <!-- ============ 04 limits ============ -->
   <section class="section" id="limits">
     <div class="wrap">
