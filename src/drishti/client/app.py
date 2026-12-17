@@ -24,8 +24,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from . import selection as selection_client
 from . import trouble
 from .dispatch import Dispatcher
+from drishti.engine import selectionwire
 
 CLIENT_NAME = "drishti-client/0.1"
 # The bound on our own read of a confirmation, when the question does not carry
@@ -46,6 +48,7 @@ def _click_point(line: str) -> tuple[int, int] | None:
         return int(float(parts[1])), int(float(parts[2]))
     except ValueError:
         return None
+
 
 # How a session can end without anything being wrong. Every other way out of the
 # pump loop means the run did not finish what it set out to do, and the exit code
@@ -167,6 +170,7 @@ class Client:
         drive_consent: bool | None = None,
         target_app: str = "",
         on_confirm: Callable[[dict[str, Any]], Any] | None = None,
+        selection: Any = None,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -190,6 +194,16 @@ class Client:
         # whatever it was constructed with, which made a shipped build approve every
         # confirmation by itself and click on his screen without him.
         self.on_confirm = on_confirm
+        # Where the selection comes from. Windows reads it through the accessibility
+        # layer the client already uses; anywhere else, and in a test, the source is
+        # whatever the caller injected, and a client with none says so rather than
+        # pretending a replacement happened.
+        if selection is not None:
+            self.selection = selection
+        elif sys.platform == "win32":
+            self.selection = selection_client.WindowsSelection()
+        else:
+            self.selection = selection_client.NoSource()
         self.display = display
         # A picture to send as the screen when there is no capture backend: the
         # brain will not plan without a frame, and a box with no desktop still has
@@ -230,6 +244,12 @@ class Client:
         offered: list[str] = []
         if getattr(self.dispatcher, "drawings", None) is not None:
             offered.append("draw")
+        # The selection is answered by every client that has a source for it. A client
+        # with none advertises nothing, so the brain refuses a transform in words
+        # instead of asking a question nobody will answer.
+        if not isinstance(self.selection, selection_client.NoSource):
+            offered.append(selectionwire.CAPABILITY_READ)
+            offered.append(selectionwire.CAPABILITY_REPLACE)
         return offered
 
     # ------------------------------------------------------------------ running
@@ -291,9 +311,7 @@ class Client:
                     "this machine cannot be controlled by Drishti, so nothing here can be clicked: "
                     "it can only show what it would do. Run it on the Windows desktop you want it to act on."
                 )
-            raise trouble.Refused(
-                "Drishti cannot do that on this machine. It can " + _in_plain_words(can) + "."
-            )
+            raise trouble.Refused("Drishti cannot do that on this machine. It can " + _in_plain_words(can) + ".")
         self._ws = await self._connect(websockets, timeout)
         await self.send(
             "session.create",
@@ -480,7 +498,7 @@ class Client:
             went_away = True
         elif closed.startswith("closed: "):
             went_away = True
-            detail = closed[len("closed: "):]
+            detail = closed[len("closed: ") :]
         else:
             went_away = False
         if not went_away:
@@ -631,6 +649,10 @@ class Client:
             if self.on_confirm is not None:
                 approved = await self._answered(asked)
             await self.send("confirm.reply", {"confirm_id": data.get("confirm_id"), "approved": approved})
+        elif kind in (selectionwire.READ, selectionwire.REPLACE):
+            reply = selection_client.answer(kind, dict(data), self.selection)
+            if reply is not None:
+                await self.send(reply[0], reply[1])
         elif kind == "say":
             text = str(data.get("text", ""))
             self.report.said.append(text)
@@ -652,7 +674,7 @@ class Client:
                 # costs trust the first time it clicks the wrong thing.
                 print(
                     "this was a dry run: it planned and did not act. "
-                    'Say the same thing in drive mode to run it: drishti-client --mode drive',
+                    "Say the same thing in drive mode to run it: drishti-client --mode drive",
                     flush=True,
                 )
         elif kind == "computer.plan":
