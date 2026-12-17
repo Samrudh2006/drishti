@@ -3,6 +3,10 @@
 The mark is pure drawing. It never decides where it goes, so these tests are about
 what it looks like and what it refuses, not about coordinates - those are the aim
 point's business and are tested there.
+
+The mark is the pointer alone: a cream arrow with an ink keyline. There is no ring
+around it, because the only marks the product has are the seven state marks and a
+ring around the pointer would be an eighth.
 """
 
 from __future__ import annotations
@@ -14,7 +18,6 @@ from drishti.pill.point import (
     CLICK_FADE_MS,
     CLICK_HOLD_MS,
     INK,
-    MARIGOLD,
     click_geometry,
     click_mark,
     fade_alpha,
@@ -47,39 +50,44 @@ def test_every_pixel_is_a_palette_colour() -> None:
         assert colours(click_mark(scale).image) <= PALETTE_RGBS
 
 
-def test_the_three_colours_are_the_ones_we_chose() -> None:
+def test_the_two_colours_are_the_ones_we_chose() -> None:
     used = colours(click_mark(1.0).image)
-    assert used == {CREAM_RGB, palette.rgb(palette.INK), palette.rgb(palette.MARIGOLD)}
+    assert used == {CREAM_RGB, palette.rgb(palette.INK)}
     assert CREAM_RGB == (251, 241, 222)
     assert INK[:3] == palette.rgb(palette.INK)
-    assert MARIGOLD[:3] == palette.rgb(palette.MARIGOLD)
 
 
-def test_the_tip_stands_on_the_aim_point_inside_a_ring_that_clears_it() -> None:
-    """The grammar: the ring is where, the arrow is what, and the tip is on the spot.
+def test_no_marigold_is_drawn_anywhere() -> None:
+    """The accent belongs to one state mark, not to the pointer."""
+    for scale in (1.0, 1.5, 2.0):
+        assert palette.rgb(palette.MARIGOLD) not in colours(click_mark(scale).image)
 
-    The tip pixel is the ring's centre and it is cream, so the arrow's point is
-    exactly on the point the click uses. Half a radius out to the right is empty -
-    the ring clears the arrow - and a full radius out is the marigold band. A ring
-    that hugged the tip read as a lollipop; this reads as a target with a cursor in
-    it.
+
+def test_the_tip_stands_on_the_aim_point() -> None:
+    """The grammar: the arrow is the whole mark, and its point is the place.
+
+    The tip pixel is cream and it is the only thing at the top of the mark apart
+    from its own ink keyline, so the point the click uses is the arrow's own point.
+    Nothing else is drawn above it: no ring, no halo, no badge.
     """
     for scale in (1.0, 1.5, 2.0):
         mark = click_mark(scale)
-        ring = click_geometry(scale)["ring"]
+        geometry = click_geometry(scale)
+        key, length = geometry["keyline"], geometry["length"]
         x, y = mark.tip
         assert mark.image.getpixel((x, y))[:3] == CREAM_RGB, "the tip is the arrow's point"
-        assert mark.image.getpixel((x + ring // 2, y))[3] == 0, "there is empty space around the tip"
-        assert mark.image.getpixel((x + ring, y))[:3] == palette.rgb(palette.MARIGOLD), "the band is out here"
+        assert y == key, "the tip sits inside the keyline and at the top of the mark"
+        assert mark.image.getpixel((x, 0))[:3] == palette.rgb(palette.INK), "the keyline is the top of the mark"
+        assert mark.image.size[1] == length + 2 * key + 1, "and nothing is drawn above it"
 
 
-def test_the_tip_is_the_ring_centre_not_its_edge() -> None:
-    """Symmetric in every direction: the same distance to the band left and right."""
+def test_the_shaft_hangs_below_the_tip() -> None:
+    """A pointer leans one way: the body runs down from the point, not up."""
     mark = click_mark(1.0)
-    ring = click_geometry(1.0)["ring"]
     x, y = mark.tip
-    assert mark.image.getpixel((x - ring, y))[:3] == palette.rgb(palette.MARIGOLD)
-    assert mark.image.getpixel((x, y - ring))[:3] == palette.rgb(palette.MARIGOLD)
+    length = click_geometry(1.0)["length"]
+    assert mark.image.getpixel((x, y + length - 1))[:3] == CREAM_RGB
+    assert y == click_geometry(1.0)["keyline"], "the point is at the top, not in the middle"
 
 
 def test_the_outline_does_not_thicken_with_the_monitor_scale() -> None:
@@ -88,17 +96,11 @@ def test_the_outline_does_not_thicken_with_the_monitor_scale() -> None:
     assert click_geometry(0.5)["keyline"] >= 1
 
 
-def test_the_ring_band_does_scale_because_it_is_a_shape_not_a_line() -> None:
-    assert click_geometry(2.0)["band"] > click_geometry(1.0)["band"]
-    assert click_geometry(0.4)["band"] >= 2
-
-
 @pytest.mark.parametrize("scale", [1.0, 1.25, 1.5, 2.0])
 def test_a_bigger_scale_draws_a_bigger_mark(scale: float) -> None:
     small = click_geometry(1.0)
     big = click_geometry(scale)
     assert big["length"] >= small["length"]
-    assert big["ring"] >= small["ring"]
     assert click_mark(scale).image.size[0] >= click_mark(1.0).image.size[0]
 
 
@@ -106,7 +108,6 @@ def test_the_geometry_never_rounds_away_to_nothing() -> None:
     tiny = click_geometry(0.01)
     assert tiny["length"] >= 6
     assert tiny["half_width"] >= 3
-    assert tiny["ring"] >= 4
     assert tiny["keyline"] >= 1
 
 

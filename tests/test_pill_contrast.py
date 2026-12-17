@@ -65,3 +65,28 @@ def test_the_steps_and_the_waveform_are_not_the_thing_that_fails_aa() -> None:
             light, dark = sorted((_luminance(painted), _luminance(pill_bg)), reverse=True)
             measured = (light + 0.05) / (dark + 0.05)
             assert measured >= floor, f"{name} desktop: {what} is {measured:.2f}:1, under {floor}:1"
+
+
+def test_the_plan_panels_row_marks_are_drawn_from_palette_colours_only() -> None:
+    """A rasterised orb could smuggle a colour family in. A drawn mark cannot.
+
+    The rows used to paste three brand-orb PNGs, which carried a violet, a teal and
+    a pink into a widget whose palette is five colours. Every colour the drawn marks
+    use comes from the theme, so this walks all four row states and the dimmed
+    variant and fails on any RGB that is not in the palette.
+    """
+    from PIL import Image, ImageDraw
+
+    from drishti.pill import draw as pill_draw
+    from drishti.pill import palette
+    from drishti.pill.mark import STEP_MARKS, MarkState
+
+    allowed = {palette.rgb(colour) for colour in palette.PALETTE.values()}
+    theme = PillTheme()
+    for state, phase in STEP_MARKS.items():
+        for colour in (None, theme.text_dim):
+            layer = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
+            pill_draw._draw_mark(ImageDraw.Draw(layer), (4, 4, 68, 68), theme, MarkState(phase), colour=colour)
+            raw = layer.tobytes()
+            used = {(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw), 4) if raw[i + 3]}
+            assert used <= allowed, (state, colour, used - allowed)

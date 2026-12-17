@@ -1,8 +1,9 @@
 """The click mark: the pointer that says where a click is about to land.
 
 It lives beside the pill because it is the brand, not an annotation of the screen:
-the same cream on ink, the same marigold for live action, drawn from the palette
-sheet so no colour can drift in by eye. `annotate.py` is deliberately kept free of
+the same cream on ink, drawn from the palette sheet so no colour can drift in by
+eye. It is the pointer and nothing else: no ring, no badge, no state mark, because
+the marks the product has are the seven states. `annotate.py` is deliberately kept free of
 the brand - ink over someone's screen is about the thing being explained - and a
 test holds that line, so the mark is here instead.
 
@@ -22,13 +23,10 @@ from . import palette
 
 INK = (*palette.rgb(palette.INK), 255)
 CREAM = (*palette.rgb(palette.CREAM), 255)
-MARIGOLD = (*palette.rgb(palette.MARIGOLD), 255)
 
 CLICK_BASE = 22  # the arrow's length at scale 1.0, in physical pixels
 CLICK_HALF_WIDTH = 7
-CLICK_RING = 18  # ring radius: twice the arrow's head, so the tip sits inside it
 CLICK_KEYLINE = 2  # the ink outline that keeps cream legible on a light page
-CLICK_BAND = 3  # the ring's marigold band, which may scale where the keyline may not
 CLICK_HOLD_MS = 300.0  # fully opaque while the click goes in
 CLICK_FADE_MS = 450.0  # then out, long enough to follow with the eye
 
@@ -43,16 +41,12 @@ def click_geometry(scale: float = 1.0) -> dict[str, int]:
     if scale <= 0:
         raise ValueError("scale must be positive")
     # The outline does not scale: a 2px ink line at 100% becomes a black band at
-    # 200% if it does, and the mark stops looking crisp. The body and the ring's
-    # band do scale, because they are shapes rather than lines.
-    keyline = min(2, max(1, round(CLICK_KEYLINE)))
-    ring = max(6, round(CLICK_RING * scale))
+    # 200% if it does, and the mark stops looking crisp. The body does scale,
+    # because it is a shape rather than a line.
     return {
         "length": max(6, round(CLICK_BASE * scale)),
         "half_width": max(3, round(CLICK_HALF_WIDTH * scale)),
-        "ring": ring,
-        "band": max(2, round(CLICK_BAND * scale)),
-        "keyline": keyline,
+        "keyline": min(2, max(1, round(CLICK_KEYLINE))),
     }
 
 
@@ -60,9 +54,8 @@ def click_geometry(scale: float = 1.0) -> dict[str, int]:
 class ClickMark:
     """The arrow, and the pixel in it that must sit on the aim point.
 
-    `tip` is both: the arrow's point and the ring's centre, because the ring marks
-    the place and the arrow is standing in it. The caller places the image at the
-    point the click uses minus `tip`.
+    `tip` is the arrow's own point, so the caller places the image at the point the
+    click uses minus `tip`.
     """
 
     image: Image.Image
@@ -71,19 +64,18 @@ class ClickMark:
 
 
 def click_mark(scale: float = 1.0) -> ClickMark:
-    """Cream arrow, ink keyline, marigold ring around the same pixel.
+    """Cream arrow with an ink keyline, and the tip is the aim point.
 
-    The ring marks the place and the arrow stands in it: the tip is exactly on the
-    aim point, and the ring is twice the arrow's head, so the tip sits inside a
-    circle with empty space around it rather than filling it. A ring that hugs the
-    tip reads as a lollipop; a ring that clears it reads as a target.
+    One shape, two palette colours. The tip is exactly on the aim point, so the
+    place a click is about to land is the arrow's own point and nothing else: no
+    ring around it, because a ring is a second mark and the product has seven.
 
     Drawn aliased on purpose, so every pixel is exactly a palette colour and a test
     can say so. The returned `tip` is the pixel that must sit on the point the
     click uses; the caller places the image at that point minus `tip`.
     """
     g = click_geometry(scale)
-    length, half, key, ring, band = g["length"], g["half_width"], g["keyline"], g["ring"], g["band"]
+    length, half, key = g["length"], g["half_width"], g["keyline"]
 
     # A classic pointer, relative to its own tip: the tip, down the left edge, a
     # notch for the tail, and back up the right edge.
@@ -100,19 +92,10 @@ def click_mark(scale: float = 1.0) -> ClickMark:
     # Draw on a generous canvas with the aim point well inside it, then crop to the
     # ink: the tip pixel is read back from the crop instead of being assumed, which
     # is what keeps the ring exactly on the point at every scale.
-    margin = ring + key + length + 6
+    margin = key + length + 6
     image = Image.new("RGBA", (margin * 2, margin * 2), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     centre = (margin, margin)
-
-    # The ring: an ink disc, a marigold disc inside it, and the hole punched out, so
-    # the band's width is exact and the halo is one shape rather than two arcs.
-    outer = ring + key
-    for radius, colour in ((outer, INK), (ring, MARIGOLD), (ring - band, (0, 0, 0, 0))):
-        if radius > 0:
-            draw.ellipse(
-                (centre[0] - radius, centre[1] - radius, centre[0] + radius, centre[1] + radius), fill=colour
-            )
 
     def at(points: list[tuple[int, int]], dx: int = 0, dy: int = 0) -> list[tuple[int, int]]:
         return [(centre[0] + x + dx, centre[1] + y + dy) for x, y in points]

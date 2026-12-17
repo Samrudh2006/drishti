@@ -11,14 +11,13 @@ There is no image asset to ship, and nothing here needs a display.
 
 from __future__ import annotations
 
-import math
 
 from functools import lru_cache
-from typing import Any
+
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .mark import GRID, MARKS, STROKE, MarkState, icon_for, step_icon
+from .mark import MarkState, eye, mark_tint, step_mark
 from .model import PillModel
 from .theme import PillTheme
 
@@ -93,55 +92,45 @@ def _draw_mic(draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
         draw.line((x0 + w * 0.06, y0 + h * 0.08, x1 - w * 0.06, y1 - h * 0.08), fill=theme.icon_muted, width=width + 1)
 
 
-def _cap(draw: ImageDraw.ImageDraw, x: float, y: float, colour: Any, width: int) -> None:
-    """A round end on a stroke, so a mark does not end in a squared-off cut."""
-    r = width / 2
-    draw.ellipse((x - r, y - r, x + r, y + r), fill=colour)
-
-
-def _draw_icon(draw: ImageDraw.ImageDraw, name: str, cx: float, cy: float, size: float, theme: PillTheme) -> None:
-    """One state mark, drawn from its geometry on the 24 unit grid.
-
-    The grid is scaled to `size`, so the stroke keeps its weight relative to the
-    mark at every size instead of thinning out as the mark gets bigger.
-    """
-    u = size / GRID
-    width = max(1, int(round(STROKE * u)))
-    left = cx - size / 2
-    top = cy - size / 2
-    geom = MARKS[name]
-    stroke = theme.mark_stroke
-    for points in geom["strokes"]:
-        px = [(left + x * u, top + y * u) for x, y in points]
-        draw.line(px, fill=stroke, width=width, joint="curve")
-        _cap(draw, px[0][0], px[0][1], stroke, width)
-        _cap(draw, px[-1][0], px[-1][1], stroke, width)
-    for gx, gy, r, start_angle, end_angle in geom["arcs"]:
-        draw.arc(
-            (left + (gx - r) * u, top + (gy - r) * u, left + (gx + r) * u, top + (gy + r) * u),
-            start=start_angle,
-            end=end_angle,
-            fill=stroke,
-            width=width,
-        )
-        for angle in (start_angle, end_angle):
-            rad = math.radians(angle)
-            _cap(draw, left + (gx + r * math.cos(rad)) * u, top + (gy + r * math.sin(rad)) * u, stroke, width)
-    for gx, gy, r, accent in geom["dots"]:
-        colour = theme.mark_accent if accent else stroke
-        draw.ellipse(
-            (left + (gx - r) * u, top + (gy - r) * u, left + (gx + r) * u, top + (gy + r) * u),
-            fill=colour,
-        )
-
-
 def _draw_mark(
-    draw: ImageDraw.ImageDraw, box: tuple[float, float, float, float], theme: PillTheme, state: MarkState
+    draw: ImageDraw.ImageDraw,
+    box: tuple[float, float, float, float],
+    theme: PillTheme,
+    state: MarkState,
+    colour: tuple[int, int, int, int] | None = None,
+    tint: tuple[int, int, int, int] | None = None,
 ) -> None:
-    """The state's own mark, drawn at the size the box gives it."""
-    x0, y0, x1, y1 = box
-    size = min(x1 - x0, y1 - y0)
-    _draw_icon(draw, icon_for(state.phase), (x0 + x1) / 2, (y0 + y1) / 2, size, theme)
+    """The living mark: a round lens with an iris ring, a dark pupil and a catchlight.
+
+    Every length comes from `mark.eye()`, which builds the shape out of fractions
+    of this box, so the same mark keeps its rim, its iris ring and its catchlight at
+    any size it is drawn at. The strokes are part of that: a fixed two pixels reads
+    as a heavy rim at 30 px and disappears at 280 px, which is exactly how a lens
+    turns into a green disc.
+
+    Two overrides, for the two step rows that need one. `tint` recolours the rim,
+    the iris ring and the catchlight, which is how a running row takes the live
+    marigold. `colour` recolours the whole mark, pupil included, which is how a
+    pending row draws the HOLD mark dimmed.
+    """
+    if colour is not None:
+        tint = colour
+    elif tint is None:
+        tint = mark_tint(state, theme)
+    shape = eye(box, state, theme)
+    draw.ellipse(shape.lens, fill=theme.mark_lens_fill)
+    draw.ellipse(shape.lens, outline=tint, width=shape.rim)
+    iris_x, iris_y, iris_radius = shape.iris
+    draw.ellipse(
+        (iris_x - iris_radius, iris_y - iris_radius, iris_x + iris_radius, iris_y + iris_radius),
+        outline=tint,
+        width=shape.inner,
+    )
+    pupil_x, pupil_y, pupil_radius = shape.pupil
+    pupil = colour if colour is not None else theme.pupil_fill
+    draw.ellipse((pupil_x - pupil_radius, pupil_y - pupil_radius, pupil_x + pupil_radius, pupil_y + pupil_radius), fill=pupil)
+    glint_x, glint_y, glint_radius = shape.glint
+    draw.ellipse((glint_x - glint_radius, glint_y - glint_radius, glint_x + glint_radius, glint_y + glint_radius), fill=tint)
 
 
 def _draw_wave(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, mid_y: float) -> None:
@@ -207,65 +196,6 @@ def _draw_stop(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float
     )
 
 
-def _draw_step_mark(draw: ImageDraw.ImageDraw, state: str, x: float, y: float, scale: float, colour: Any) -> None:
-    """A step's mark, drawn as shapes: no font has to contain it.
-
-    The marks used to be characters (a tick, a chevron), and the chevron came out as
-    an empty box on Windows because the font had no glyph for it. A shape cannot be
-    missing from a font, and it scales with the pill.
-    """
-    u = scale
-    width = max(1, round(1.6 * u))
-    cx = x + 4 * u  # the mark sits in a 9px column; the step text starts 16px in
-    if state == "done":
-        draw.line([(cx - 3.5 * u, y), (cx - 1 * u, y + 3 * u), (cx + 4 * u, y - 3.5 * u)], fill=colour, width=width, joint="curve")
-    elif state == "running":
-        draw.line([(cx - 2 * u, y - 4 * u), (cx + 2.5 * u, y), (cx - 2 * u, y + 4 * u)], fill=colour, width=width, joint="curve")
-    elif state == "failed":
-        draw.line([(cx - 3 * u, y - 3 * u), (cx + 3 * u, y + 3 * u)], fill=colour, width=width)
-        draw.line([(cx - 3 * u, y + 3 * u), (cx + 3 * u, y - 3 * u)], fill=colour, width=width)
-    else:
-        r = 1.4 * u
-        draw.ellipse([(cx - r, y - r), (cx + r, y + r)], fill=colour)
-
-
-def _draw_steps(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_limit: float) -> None:
-    """The plan as a list under a small heading: done, running, pending, each marked."""
-    scale = theme.scale
-    size = int(theme.font_small * scale)
-    line_font = font(size)
-    draw.text(
-        (left, 22 * scale),
-        "Running your plan",
-        font=font(int(theme.font_small * scale)),
-        fill=theme.text_dim,
-        anchor="lm",
-    )
-    top = 46 * scale
-    shown = model.steps[: theme.max_steps]
-    for index, step in enumerate(shown):
-        y = top + index * 22 * scale
-        if step.state == "done":
-            colour = theme.step_done
-        elif step.state == "running":
-            colour = theme.step_running
-        elif step.state == "failed":
-            colour = theme.stop_hover
-        else:
-            colour = theme.step_pending
-        _draw_step_mark(draw, step.state, left, y, scale, colour)
-        text = fit_text(draw, step.text, line_font, right_limit - left - 16 * scale)
-        draw.text((left + 16 * scale, y), text, font=line_font, fill=colour, anchor="lm")
-    if len(model.steps) > len(shown):
-        draw.text(
-            (left, top + len(shown) * 22 * scale),
-            f"+{len(model.steps) - len(shown)} more",
-            font=line_font,
-            fill=theme.text_dim,
-            anchor="lm",
-        )
-
-
 def _clock(seconds: float) -> str:
     seconds = max(0, int(seconds))
     return f"{seconds // 60}:{seconds % 60:02d}"
@@ -276,16 +206,29 @@ def _took(seconds: float) -> str:
 
 
 def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
-    """Done, running and failed draw their own mark. Pending is a quiet ring."""
+    """A row shows the eye, in the phase that matches the row.
+
+    done is the thinking eye, running the acting eye, failed the error eye, and a
+    pending step is the HOLD eye dimmed, because a step that has not run is waiting
+    on the user. No row gets a shape of its own: the widget has one vocabulary.
+    """
     size = theme.px_row_mark()
-    r = size / 2
-    name = step_icon(state)
-    if name is None:
-        # No mark of its own: a pending step says "not yet" with a ring that does
-        # not ask to be read, and nothing else.
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=theme.text_dim, width=max(1, round(1.2 * scale)))
+    phase = step_mark(state)
+    box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
+    if phase is None:
+        draw.ellipse(box, outline=theme.text_dim, width=max(1, round(1.2 * scale)))
         return
-    _draw_icon(draw, name, cx, cy, size, theme)
+    if state == "pending":
+        _draw_mark(draw, box, theme, MarkState(phase), colour=theme.text_dim)
+        return
+    if state == "running":
+        # The live marigold the listening mark already uses. The acting eye and the
+        # thinking eye differ only in what the pupil does over time, so at rest a
+        # finished step and a running one would look the same; the live colour is
+        # the brand's own and separates them without inventing a shape.
+        _draw_mark(draw, box, theme, MarkState(phase), tint=theme.wave_colour)
+        return
+    _draw_mark(draw, box, theme, MarkState(phase))
 
 
 def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, left: float, right_edge: float, now: float) -> None:
@@ -390,17 +333,29 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
         (0, 0, width - 1, height - 1),
         radius=theme.px_radius,
         fill=theme.background,
-        outline=theme.border,
         width=max(1, int(scale)),
     )
     image.alpha_composite(body)
 
-    draw = ImageDraw.Draw(image)
+    # The content is drawn on its own transparent layer and composited over the
+    # body. Drawn straight onto the body, a colour carrying an alpha would REPLACE
+    # the pixel it lands on, so every dim element in the pill - all of the dim text,
+    # the quiet row marks, the border - would let the desktop through and read
+    # lighter instead of dimmer on a light desktop. On a layer, the alpha survives
+    # to the composite and dim means dim on every desktop.
+    content = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(content)
+    draw.rounded_rectangle(
+        (int(round(0.5 * scale)), int(round(0.5 * scale)), width - int(round(0.5 * scale)), height - int(round(0.5 * scale))),
+        radius=theme.px_radius,
+        outline=theme.border,
+        width=max(1, int(scale)),
+    )
     mid_y = height / 2
     pad = theme.px_padding
     cursor = float(pad)
 
-    mark_size = theme.px_mark_plan() if model.phase == "plan" else theme.px_mark()
+    mark_size = theme.px_mark()
     # In the plan the pill is taller, so the mark sits on the heading line and
     # the steps run beside it instead of underneath it.
     mark_cy = 22 * scale if model.phase == "plan" else mid_y
@@ -472,6 +427,7 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
         _draw_camera(draw, theme, width - pad - (theme.camera_size * scale) / 2, camera_y)
     if model.shows_stop() and model.phase != "plan":
         _draw_stop(draw, theme, width - pad - (theme.stop_size * scale) / 2, theme.px_height / 2)
+    image.alpha_composite(content)
     return image
 
 
@@ -484,5 +440,9 @@ def render_mark(state: MarkState, theme: PillTheme | None = None, *, size: int =
     """The mark alone, large: how the design preview shows each animation state."""
     theme = theme or PillTheme().scaled(1.0)
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    _draw_mark(ImageDraw.Draw(image), (4, 4, size - 4, size - 4), theme, state)
+    # The box leaves room for the rim's outer half, and it is a fraction of the
+    # size for the same reason every other length is: the mark is the same drawing
+    # at 96 and at 192.
+    pad = max(1, int(round(size * 0.06)))
+    _draw_mark(ImageDraw.Draw(image), (pad, pad, size - pad, size - pad), theme, state)
     return image

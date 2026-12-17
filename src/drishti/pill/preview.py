@@ -129,21 +129,19 @@ def build_preview(scale: float = 1.5) -> Image.Image:
         y += max(theme.px_height, int(round(theme.height_for(model) * theme.scale))) + 32
 
     # The mark's own states, large, so the motion can be judged without a machine.
-    draw.text((70, y + 6), "The seven marks", font=caption_font, fill=TITLE)
+    draw.text((70, y + 6), "The living mark", font=caption_font, fill=TITLE)
     draw.text(
         (70, y + 30),
-        "one shape per state, so no state borrows another's: the same grid at 18 px in a row and at 48 px here",
+        "a round lens with an iris ring, a dark pupil and a catchlight: idle is still, and the rest follow the real agent state",
         font=detail_font,
         fill=CAPTION,
     )
     marks = [
-        ("hold", "waiting on you", MarkState("hold")),
-        ("listen", "hearing you", MarkState("listen")),
-        ("confirm", "asking you", MarkState("confirm")),
-        ("say", "speaking", MarkState("say")),
-        ("plan", "working it out", MarkState("plan")),
-        ("stopped", "paused by choice", MarkState("stopped")),
-        ("error", "failed", MarkState("error")),
+        ("idle", "still", MarkState("idle")),
+        ("listening", "looks at the cursor", MarkState("listening", cursor=(0.72, -0.38))),
+        ("thinking", "small circular sweep", MarkState("thinking", t=0.42)),
+        ("acting", "centred, one blink", MarkState("acting", t=0.05, blink_at=0.0)),
+        ("error", "contracted, red", MarkState("error")),
     ]
     mark_y = y + 62
     mark_x = 420
@@ -153,7 +151,7 @@ def build_preview(scale: float = 1.5) -> Image.Image:
         canvas.alpha_composite(tile, (mark_x, mark_y))
         draw.text((mark_x, mark_y + 100), name, font=caption_font, fill=TITLE)
         draw.text((mark_x, mark_y + 122), note, font=detail_font, fill=CAPTION)
-        mark_x += 148
+        mark_x += 196
 
     draw.text(
         (70, height - 54),

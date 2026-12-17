@@ -23,8 +23,8 @@ exactly how the user sees it.
 
 ## The living mark
 
-An eye whose lens is the pupil, driven by the real agent state and never by a
-timer:
+A round lens with an iris ring, a dark pupil and a catchlight, driven by the real agent state and
+never by a timer:
 
 | Agent state | Mark |
 |---|---|
@@ -44,7 +44,7 @@ constant radius, and a blink is asserted to shut the lens and then reopen it.
 Every colour comes from the brand sheet through `pill/palette.py`: ink `#151B2B`
 (the pill body), cream `#FBF1DE` (text and the marks that must stay legible),
 marigold `#E9A13B` (the live listening state), kumkum `#C2402E` (error) and leaf
-`#1E5B45` (the pupil's fill). Nothing is picked by eye, and a test walks every
+`#1E5B45` (the lens fill). Nothing is picked by eye, and a test walks every
 colour field on the theme and every constant in the preview and fails if one is
 not in the palette.
 
@@ -59,8 +59,10 @@ Two of those choices are measured rather than felt, against the ink body:
 
 So the listening waveform and the listening mark are **marigold**, not leaf: a
 3 px bar at 2.16:1 is not readable, and the waveform is information, not
-decoration. Leaf keeps the pupil, where a cream lens bounds it and leaf against
-cream is 7.10:1. Thinking and the acting blink are cream, and error is kumkum.
+decoration. Leaf keeps the lens, where the cream rim bounds it and leaf against
+cream is 7.10:1; the pupil inside it is ink, and the cream iris ring and the
+catchlight are the edges that make it read at every size. Thinking and the acting
+blink are cream, and error is kumkum.
 A test asserts the ratios, so a later "nicer green" cannot quietly come back.
 
 ## The window

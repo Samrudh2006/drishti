@@ -7,11 +7,11 @@ reaches the screen.
 
 The sheet:
 
-* ink       #151B2B  - the pill's body
+* ink       #151B2B  - the pill's body, and the pupil's fill
 * cream     #FBF1DE  - text, and the marks that must stay legible
 * marigold  #E9A13B  - live listening state
 * kumkum    #C2402E  - error
-* leaf      #1E5B45  - the pupil's fill
+* leaf      #1E5B45  - the lens fill
 """
 
 from __future__ import annotations

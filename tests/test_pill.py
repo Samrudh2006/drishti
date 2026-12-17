@@ -101,50 +101,67 @@ def test_the_waveform_bar_count_is_fixed() -> None:
     assert len(model.levels) == model.bars
 
 
-# --- the state marks ----------------------------------------------------------
+# --- the living mark ----------------------------------------------------------
 
 
-def test_every_state_has_its_own_mark_and_no_two_share_one() -> None:
-    """The mapping the product depends on: seven states, seven shapes, no borrowing."""
-    marks = [mark.icon_for(state) for state in mark.STATES]
-    assert marks == list(mark.STATES)
-    assert len(set(marks)) == len(marks) == 7
-    for state in mark.STATES:
-        assert mark.icon_for(state) in mark.MARKS
+def test_idle_does_not_animate_at_all() -> None:
+    model = PillModel()
+    assert model.mark_animates() is False
+    theme = PillTheme()
+    early, late = model.mark(0.0), model.mark(9.0)
+    assert (mark.pupil_offset(early, theme), mark.lens_openness(early, theme)) == (
+        mark.pupil_offset(late, theme),
+        mark.lens_openness(late, theme),
+    )
+    assert mark.pupil_offset(model.mark(5.0), theme) == (0.0, 0.0)
 
 
-def test_the_pill_states_and_the_marks_states_are_the_same_seven_names() -> None:
-    from drishti.pill.model import PHASES
-
-    assert tuple(PHASES) == mark.STATES
-    for phase in PHASES:
-        geometry = mark.geometry(phase)
-        assert geometry["strokes"] or geometry["arcs"], phase
-
-
-def test_no_mark_animates() -> None:
-    """The shape is the state. Nothing in the mark moves, so it cannot imply work."""
-    for phase in mark.STATES:
-        assert mark.MarkState(phase).animates() is False
-    assert PillModel().mark_animates() is False
-    assert PillModel().listening().mark_animates() is False
+def test_listening_looks_toward_the_cursor() -> None:
+    model = PillModel().listening().set_cursor(1.0, 0.0)
+    dx, dy = mark.pupil_offset(model.mark(1.0), PillTheme())
+    assert dx > 0.2 and abs(dy) < 0.01
+    model.set_cursor(-1.0, 1.0)
+    dx, dy = mark.pupil_offset(model.mark(1.0), PillTheme())
+    assert dx < -0.2 and dy > 0.2
 
 
-def test_only_confirm_carries_the_accent_dot() -> None:
-    """Marigold is the set's one accent, and it belongs to the state that asks."""
-    accent = {state for state in mark.STATES if any(dot[3] for dot in mark.geometry(state)["dots"])}
-    assert accent == {"confirm"}
+def test_listening_opens_the_lens_a_little() -> None:
+    theme = PillTheme()
+    listening = mark.lens_openness(mark.MarkState("listening"), theme)
+    idle = mark.lens_openness(mark.MarkState("idle"), theme)
+    assert listening > idle
 
 
-def test_an_unknown_state_still_gets_a_mark() -> None:
-    assert mark.icon_for("no-such-state") == "hold"
+def test_thinking_sweeps_in_a_circle() -> None:
+    theme = PillTheme()
+    positions = [mark.pupil_offset(mark.MarkState("thinking", t=t), theme) for t in (0.0, 0.42, 0.85)]
+    radii = [round((x * x + y * y) ** 0.5, 3) for x, y in positions]
+    assert all(r == pytest.approx(theme.sweep, abs=0.01) for r in radii)
+    assert len({(round(x, 2), round(y, 2)) for x, y in positions}) == 3
 
 
-def test_a_step_row_maps_onto_the_marks_it_names() -> None:
-    assert mark.step_icon("done") == "confirm"
-    assert mark.step_icon("running") == "plan"
-    assert mark.step_icon("failed") == "error"
-    assert mark.step_icon("pending") is None
+def test_acting_centres_the_pupil_and_blinks_once() -> None:
+    theme = PillTheme()
+    acting = mark.MarkState("acting", t=1.0 + theme.blink_seconds / 2, blink_at=1.0)
+    assert mark.pupil_offset(acting, theme) == (0.0, 0.0)
+    assert mark.lens_openness(acting, theme) < 0.2  # mid-blink: the lens is shut
+    later = mark.MarkState("acting", t=1.0 + theme.blink_seconds * 2, blink_at=1.0)
+    assert mark.lens_openness(later, theme) == pytest.approx(1.0)
+
+
+def test_error_contracts_the_pupil_and_tints_red() -> None:
+    theme = PillTheme()
+    error = mark.MarkState("error")
+    assert mark.pupil_scale(error, theme) < mark.pupil_scale(mark.MarkState("idle"), theme)
+    assert mark.mark_tint(error, theme) == theme.mark_error
+
+
+def test_the_phase_mapping_is_the_one_the_spec_asks_for() -> None:
+    assert mark.mark_from_phase("hold") == "idle"
+    assert mark.mark_from_phase("listen") == "listening"
+    assert mark.mark_from_phase("confirm") == "thinking"
+    assert mark.mark_from_phase("plan") == "acting"
+    assert mark.mark_from_phase("error") == "error"
 
 
 # --- drawing ------------------------------------------------------------------
@@ -457,7 +474,7 @@ def test_colours_that_carry_information_are_legible_on_the_pill() -> None:
 
     ink = palette.rgb(palette.INK)
     theme = PillTheme()
-    for name in ("text", "confirm", "wave_colour", "mark_stroke", "mark_accent", "icon_body", "stop_colour", "step_done"):
+    for name in ("text", "confirm", "wave_colour", "mark_lens", "icon_body", "stop_colour", "step_done"):
         ratio = palette.contrast(getattr(theme, name)[:3], ink)
         assert ratio >= 3.0, f"{name} is {ratio:.2f}:1 against the pill"
 
@@ -471,14 +488,16 @@ def test_listening_is_marigold_because_leaf_is_too_dark_on_ink() -> None:
     assert PillTheme().wave_colour[:3] == palette.rgb(palette.MARIGOLD)
 
 
-def test_the_marks_are_cream_and_the_one_accent_is_marigold() -> None:
-    """Two colours, both from the palette, and the accent on one state only."""
+def test_error_is_kumkum_and_thinking_and_blink_are_cream() -> None:
     from drishti.pill import palette
 
     theme = PillTheme()
-    assert theme.mark_stroke[:3] == palette.rgb(palette.CREAM)
-    assert theme.mark_accent[:3] == palette.rgb(palette.MARIGOLD)
-    assert theme.mark_stroke[:3] != theme.mark_accent[:3]
+    assert theme.mark_error[:3] == palette.rgb(palette.KUMKUM)
+    assert theme.mark_acting[:3] == palette.rgb(palette.CREAM)
+    error = mark.MarkState("error")
+    assert mark.mark_tint(error, theme) == theme.mark_error
+    thinking = mark.MarkState("thinking", t=0.2)
+    assert mark.mark_tint(thinking, theme) == theme.mark_lens
 
 
 def test_the_error_reason_appears_exactly_once() -> None:

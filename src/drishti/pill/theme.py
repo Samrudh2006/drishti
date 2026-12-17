@@ -18,12 +18,13 @@ if TYPE_CHECKING:
 
 # Every colour below is a brand colour with an alpha, or a shadow. Nothing is
 # picked by eye: `pill/palette.py` is the only source, and a test asserts it.
-from .palette import CREAM, INK, KUMKUM, MARIGOLD, rgba
+from .palette import CREAM, INK, KUMKUM, LEAF, MARIGOLD, rgba
 
 INK_RGBA = rgba(INK, 255)
 CREAM_RGBA = rgba(CREAM, 255)
 MARIGOLD_RGBA = rgba(MARIGOLD, 255)
 KUMKUM_RGBA = rgba(KUMKUM, 255)
+LEAF_RGBA = rgba(LEAF, 255)
 DIM = rgba(CREAM, 150)
 
 
@@ -40,19 +41,52 @@ class PillTheme:
     border: tuple[int, int, int, int] = rgba(CREAM, 30)
     shadow: tuple[int, int, int, int] = (0, 0, 0, 90)
 
-    # The state marks: one shape per state, drawn from `pill/mark.py`. 48 px beside
-    # the prompt is the size the user asked for; the plan panel is denser and its
-    # heading line sets the limit at 26.
-    mark_size: int = 48
-    mark_size_plan: int = 26
-    # A step row is 24 px tall, so its mark is 18: as large as the row allows
-    # without one row's mark touching the next.
-    row_mark_size: int = 18
-    mark_stroke: tuple[int, int, int, int] = CREAM_RGBA
-    # The one accent in the set, on CONFIRM's dot. Marigold is the brand's live
-    # colour, and it marks the one state that is asking the user for an answer.
-    mark_accent: tuple[int, int, int, int] = MARIGOLD_RGBA
+    # The living mark: a round lens with an iris ring, a dark pupil and a
+    # catchlight. Every number the mark uses lives here, so the widget and the
+    # preview cannot drift apart, and every one of them is a fraction of the box
+    # the mark is drawn in, so the same lens keeps its structure at 18 px and at
+    # 280 px.
+    mark_size: int = 30
+    mark_lens: tuple[int, int, int, int] = CREAM_RGBA
+    mark_acting: tuple[int, int, int, int] = CREAM_RGBA
+    mark_error: tuple[int, int, int, int] = KUMKUM_RGBA
+    # The lens is leaf and the pupil is ink. The cream iris ring and the catchlight
+    # are what separate them, so both are fractions of the mark and not fixed
+    # pixels: at 30 px they are one or two pixels and read, and at 280 px they have
+    # to grow with the lens or the whole mark flattens into one green disc. Cream
+    # against leaf is 7.10:1, which is the edge the shape is carried by.
+    mark_lens_fill: tuple[int, int, int, int] = LEAF_RGBA
+    pupil_fill: tuple[int, int, int, int] = INK_RGBA
+    # The lens: a circle, a little flatter than one when it closes and a little
+    # taller when it opens.
+    mark_aspect: float = 0.94
+    # The iris ring and the pupil inside it, as fractions of the lens's radius.
+    mark_iris: float = 0.44
+    mark_pupil: float = 0.62
+    # The catchlight: where it sits on the lens, up and to the left, and how big it
+    # is. It sits in the gap between the iris ring and the rim, which is the only
+    # place it can be a separate cluster at 30 px: further out, its own edge lands
+    # inside the rim's band and it reads as a notch in the rim at every size. Its
+    # radius never goes below one pixel.
+    mark_glint_x: float = 0.50
+    mark_glint_y: float = 0.46
+    mark_glint: float = 0.13
+    # The rim and the iris ring, as a fraction of the mark's width. This is the
+    # number that keeps the mark reading the same at every size.
+    mark_rim: float = 0.075
+    pupil_scale: float = 1.0
+    pupil_error: float = 0.62
+    pupil_listening: float = 1.06
+    lens_listening: float = 1.12
+    lens_error: float = 0.86
+    drift: float = 0.42
+    sweep: float = 0.34
+    sweep_seconds: float = 1.7
+    blink_seconds: float = 0.18
 
+    # A step row's icon. The row is 24 px tall, so 18 is as large as the mark can
+    # be without one row's icon touching the next.
+    row_mark_size: int = 18
     # The camera indicator: on screen exactly while the lens is open.
     camera_size: int = 20
     camera_colour: tuple[int, int, int, int] = MARIGOLD_RGBA
@@ -120,9 +154,6 @@ class PillTheme:
 
     def px_mark(self) -> int:
         return int(round(self.mark_size * self.scale))
-
-    def px_mark_plan(self) -> int:
-        return int(round(self.mark_size_plan * self.scale))
 
     def px_row_mark(self) -> int:
         return int(round(self.row_mark_size * self.scale))

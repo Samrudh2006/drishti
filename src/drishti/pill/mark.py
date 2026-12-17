@@ -1,123 +1,176 @@
-"""The seven state marks: one shape per state, drawn from geometry.
+"""The living mark: a round lens with an iris ring and a catchlight, driven by real agent state.
 
-Every state the pill can be in has its own mark, so no state borrows another's
-shape. Each mark is a stroke on a 24 unit grid with at most one dot, and every
-number below is in those units: the drawing code scales that grid to whatever box
-the pill gives it, which is how the same shape reads at 18 px in a task row and at
-48 px beside the prompt.
+The mark is not decoration and it is not on a timer. Every position it takes is a
+function of the state the agent is actually in, so it can never suggest that
+something is happening when nothing is:
 
-Nothing here animates, on purpose. The pill used to carry a living mark, an eye
-whose lens was the pupil, and its motion was a function of the real agent state.
-These marks say the same thing with their shape instead, so there is no timer to
-get wrong and no way for the mark to suggest that work is happening when it is
-not. The states that need to show life already have real data to show it with:
-the waveform is microphone level and the steps tick on the client's own
-acknowledgements.
+* `idle`   - still. No animation at all, because an idle animation is what makes
+             a desktop widget annoying within a day.
+* `listening` - the lens opens a little and the pupil drifts toward the cursor,
+             so the user can see what it is attending to.
+* `thinking` - the pupil makes a small circular sweep, the one motion that reads
+             as "working" without claiming progress.
+* `acting` - the pupil centres, and blinks once when the action completes.
+* `error`  - the pupil contracts and the mark takes a red tint.
 
-One mapping lives here, in `MARK_ICONS`, and a test asserts that all seven states
-resolve to their own mark and that no two states share one.
+`MarkState` carries the time and the cursor, so the whole thing is a pure
+function of (phase, elapsed, cursor) and is tested without a screen.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Any
 
-# The pill's states, in the order the user meets them. These are the names in
-# `pill/model.py`; the marks are named for the states they draw.
-STATES = ("hold", "listen", "confirm", "say", "plan", "stopped", "error")
+from .theme import PillTheme
 
-# The grid every mark is drawn on, and the stroke weight on it. The weight is part
-# of the drawing, not a scaling artefact: at every size the stroke is 2.2/24 of the
-# mark's own width, so a mark is the same drawing at 18 px and at 200 px.
-GRID = 24.0
-STROKE = 2.2
-
-# One mark per state. This is the only place a state is paired with a shape.
-MARK_ICONS: dict[str, str] = {state: state for state in STATES}
-
-# A step row is a different axis: it reports what one step did, not what the agent
-# is doing, so it maps onto the marks rather than having marks of its own. A
-# pending step has no mark and is drawn as a quiet ring.
-STEP_ICONS: dict[str, str] = {"done": "confirm", "running": "plan", "failed": "error"}
-
-# Geometry in grid units. `strokes` are polylines, `arcs` are
-# (cx, cy, radius, start_deg, end_deg) drawn clockwise from 3 o'clock the way PIL
-# draws them, and `dots` are (cx, cy, radius, accent) where accent means the one
-# marigold dot the set allows.
-MARKS: dict[str, dict[str, Any]] = {
-    # Waiting on you: an open cup with the dot resting in it.
-    "hold": {
-        "strokes": [[(5.8, 5.6), (5.8, 11.4)], [(18.2, 11.4), (18.2, 5.6)]],
-        "arcs": [(12.0, 11.4, 6.2, 0.0, 180.0)],
-        "dots": [(12.0, 14.2, 1.9, False)],
-    },
-    # Hearing you: one arc catching the dot at its mouth.
-    "listen": {
-        "strokes": [],
-        "arcs": [(9.6, 12.0, 7.2, -90.0, 90.0)],
-        "dots": [(5.9, 12.0, 1.9, False)],
-    },
-    # Asking you: the decision point, and the marigold dot is the answer.
-    "confirm": {
-        "strokes": [[(12.0, 4.4), (19.6, 12.0), (12.0, 19.6), (4.4, 12.0), (12.0, 4.4)]],
-        "arcs": [],
-        "dots": [(12.0, 12.0, 1.9, True)],
-    },
-    # Speaking: a speech bubble, its tail cut into the bottom left.
-    "say": {
-        "strokes": [
-            [
-                (7.6, 5.4), (16.4, 5.4), (19.0, 8.0), (19.0, 12.4), (16.4, 15.0),
-                (11.0, 15.0), (7.6, 18.6), (7.6, 15.0), (5.0, 12.4), (5.0, 8.0),
-                (7.6, 5.4),
-            ]
-        ],
-        "arcs": [],
-        "dots": [],
-    },
-    # Working it out: a route with two turns in it.
-    "plan": {
-        "strokes": [[(4.6, 18.6), (10.6, 18.6), (10.6, 12.6), (15.8, 12.6), (15.8, 6.4), (19.6, 6.4)]],
-        "arcs": [],
-        "dots": [],
-    },
-    # Paused by choice: the two bars, and nothing moving through them.
-    "stopped": {
-        "strokes": [[(9.2, 4.8), (9.2, 19.2)], [(14.8, 4.8), (14.8, 19.2)]],
-        "arcs": [],
-        "dots": [],
-    },
-    # Failed: the line crossed out.
-    "error": {
-        "strokes": [[(6.2, 6.2), (17.8, 17.8)], [(17.8, 6.2), (6.2, 17.8)]],
-        "arcs": [],
-        "dots": [],
-    },
-}
+PHASES = ("idle", "listening", "thinking", "acting", "error")
 
 
 @dataclass(frozen=True)
 class MarkState:
-    """Which mark the pill is showing. The phase is one of `STATES`."""
-
-    phase: str = "hold"
+    phase: str = "idle"
+    t: float = 0.0
+    cursor: tuple[float, float] = (0.0, 0.0)
+    blink_at: float | None = None
 
     def animates(self) -> bool:
-        """Whether the mark changes over time. None of them do: the shape is the state."""
-        return False
+        """Whether anything about this mark changes over time."""
+        return self.phase != "idle"
 
 
-def icon_for(phase: str) -> str:
-    """The mark for a pill state. An unknown state gets the hold mark, never a blank."""
-    return MARK_ICONS.get(phase, "hold")
+def blink_progress(state: MarkState, theme: PillTheme) -> float | None:
+    """0..1 through a single blink, or None when no blink is running."""
+    if state.blink_at is None:
+        return None
+    elapsed = state.t - state.blink_at
+    if elapsed < 0 or elapsed > theme.blink_seconds:
+        return None
+    return elapsed / theme.blink_seconds
 
 
-def geometry(phase: str) -> dict[str, Any]:
-    """The drawing for a pill state."""
-    return MARKS[icon_for(phase)]
+def lens_openness(state: MarkState, theme: PillTheme) -> float:
+    """How open the lens is, 0..1.2. A blink closes it briefly."""
+    base = theme.lens_listening if state.phase == "listening" else 1.0
+    if state.phase == "error":
+        base *= theme.lens_error
+    progress = blink_progress(state, theme)
+    if progress is not None:
+        base *= 1.0 - math.sin(math.pi * progress) * 0.92
+    return base
 
 
-def step_icon(state: str) -> str | None:
-    """The mark for a step row, or None when the row has no mark of its own."""
-    return STEP_ICONS.get(state)
+def pupil_offset(state: MarkState, theme: PillTheme) -> tuple[float, float]:
+    """The pupil's offset inside the lens, in lens radii (-1..1)."""
+    if state.phase == "listening":
+        dx = max(-1.0, min(1.0, state.cursor[0])) * theme.drift
+        dy = max(-1.0, min(1.0, state.cursor[1])) * theme.drift
+        return (dx, dy)
+    if state.phase == "thinking":
+        angle = 2.0 * math.pi * (state.t / theme.sweep_seconds)
+        return (math.cos(angle) * theme.sweep, math.sin(angle) * theme.sweep)
+    return (0.0, 0.0)
+
+
+def pupil_scale(state: MarkState, theme: PillTheme) -> float:
+    """How big the pupil and its iris ring are, as a multiple of the resting size."""
+    if state.phase == "error":
+        return theme.pupil_error
+    if state.phase == "listening":
+        return theme.pupil_listening
+    return theme.pupil_scale
+
+
+def mark_tint(state: MarkState, theme: PillTheme) -> tuple[int, int, int, int]:
+    """The mark's colour: the normal ink, or the error tint."""
+    if state.phase == "error":
+        return theme.mark_error
+    if state.phase == "acting":
+        return theme.mark_acting
+    if state.phase == "listening":
+        return theme.wave_colour  # marigold: the live state, in the brand's live colour
+    return theme.mark_lens
+
+
+def mark_from_phase(phase: str) -> str:
+    """The pill's phase, mapped onto the mark's five states."""
+    return {
+        "hold": "idle",
+        "listen": "listening",
+        "confirm": "thinking",
+        "say": "thinking",
+        "plan": "acting",
+        "stopped": "idle",
+        "error": "error",
+    }.get(phase, "idle")
+
+
+# --- the mark's geometry ------------------------------------------------------
+# One shape, made of the theme's fractions: the lens, the iris ring inside it, the
+# pupil and the catchlight. It lives here rather than in `draw.py` because the
+# widget, the preview and the assets all have to draw the same mark, and because a
+# shape built from fractions of its own box can be asserted without a screen.
+
+
+@dataclass(frozen=True)
+class Eye:
+    """The mark's geometry for one state, in the box it is drawn in."""
+
+    lens: tuple[float, float, float, float]  # x0, y0, x1, y1
+    iris: tuple[float, float, float]  # centre x, centre y, radius
+    pupil: tuple[float, float, float]
+    glint: tuple[float, float, float]
+    rim: int  # the outline's stroke width, in pixels
+    inner: int  # the iris ring's stroke width, in pixels
+
+
+def eye(box: tuple[float, float, float, float], state: MarkState, theme: PillTheme) -> Eye:
+    """The mark for this state, sized by the box it is drawn in.
+
+    Every length below is a fraction of that box, which is the whole reason the
+    mark reads the same at 18 px in a step row and at 280 px in a film end card: a
+    fixed two-pixel rim and a one-pixel ring are heavy at 30 px and gone at 280.
+    """
+    x0, y0, x1, y1 = box
+    width = x1 - x0
+    cx = (x0 + x1) / 2
+    cy = (y0 + y1) / 2
+    rx = width / 2
+    ry = rx * theme.mark_aspect * max(0.05, min(1.2, lens_openness(state, theme)))
+    lens = (cx - rx, cy - ry, cx + rx, cy + ry)
+
+    iris_radius = rx * theme.mark_iris * pupil_scale(state, theme)
+    dx, dy = pupil_offset(state, theme)
+    iris_x = cx + dx * max(0.0, rx - iris_radius)
+    iris_y = cy + dy * max(0.0, ry - iris_radius)
+    pupil_radius = iris_radius * theme.mark_pupil
+    # The catchlight sits on the lens, up and to the left, and its radius has a
+    # floor of one pixel: at 30 px it has to be a cluster that says "lens" rather
+    # than a dot that antialiases away.
+    glint_radius = max(1.0, rx * theme.mark_glint)
+    glint = (cx - rx * theme.mark_glint_x, cy - ry * theme.mark_glint_y, glint_radius)
+    rim = max(1, int(round(width * theme.mark_rim)))
+    return Eye(
+        lens=lens,
+        iris=(iris_x, iris_y, iris_radius),
+        pupil=(iris_x, iris_y, pupil_radius),
+        glint=glint,
+        rim=rim,
+        inner=max(1, rim - 1),
+    )
+
+
+# A step row reports what one step did, so it shows the same eye in the phase that
+# matches it rather than a shape of its own. There is one vocabulary in the widget
+# and this is the whole of the second mapping it needs.
+STEP_MARKS: dict[str, str] = {
+    "done": "thinking",
+    "running": "acting",
+    "failed": "error",
+    "pending": "idle",
+}
+
+
+def step_mark(state: str) -> str | None:
+    """The mark phase for a step row, or None when the row has no mark."""
+    return STEP_MARKS.get(state)

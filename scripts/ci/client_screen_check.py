@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import json
 import os
 import re
 import subprocess
@@ -37,7 +38,10 @@ import windows_engine_session as wes  # noqa: E402
 TYPED = "drishti click check"
 FRAME_CENTRE = (640, 360)
 MAX_EDGE = 1280
-COUNT = re.compile(r"#\s*(\d+)\s+elements")
+# The reader says "wrote 26 elements to <file>" when it dumps, and "# 26 elements"
+# when it prints the vocabulary. Matching only the second read a successful dump as
+# zero, and the check reported an empty table for a tree it had just written.
+COUNT = re.compile(r"(?:#\s*|wrote\s+)(\d+)\s+elements")
 
 
 def desktop_size() -> tuple[int, int]:
@@ -143,7 +147,21 @@ def element_dump(folder: Path) -> tuple[str, int]:
     text = (out.stdout or "") + (out.stderr or "")
     (folder / "elements.txt").write_text(text, encoding="utf-8")
     found = COUNT.search(text)
-    return text, int(found.group(1)) if found else 0
+    count = int(found.group(1)) if found else 0
+    # What the model was actually given is the tree, not the summary line: read the
+    # dump back so the typed line is looked for in the elements themselves.
+    if tree.is_file():
+        try:
+            dumped = json.loads(tree.read_text(encoding="utf-8"))
+        except ValueError:
+            dumped = {}
+        elements = dumped.get("elements") or []
+        if elements:
+            count = max(count, len(elements))
+            lines = [f"{e.get('role', '')} {str(e.get('name', ''))!r} value={str(e.get('value', ''))!r}" for e in elements]
+            text += "\n".join(lines[:40])
+            (folder / "elements.txt").write_text(text, encoding="utf-8")
+    return text, count
 
 
 def tail(path: Path, limit: int = 1200) -> str:
@@ -191,7 +209,12 @@ def main(argv: list[str] | None = None) -> int:
 
         text, count = element_dump(folder)
         print(f"elements: the reader returned {count} for the front window", flush=True)
-        for line in text.strip().splitlines()[:12]:
+        # The first three element lines the model was given, then the rest of the
+        # reader's output, so a count with no names behind it is visible as such.
+        element_lines = [ln for ln in text.splitlines() if " value=" in ln]
+        for line in element_lines[:3]:
+            print(f"  {line}", flush=True)
+        for line in text.strip().splitlines()[:8]:
             print(f"  {line}", flush=True)
         if count <= 0:
             problems.append("the element reader returned an empty table")
