@@ -8,6 +8,7 @@ from typing import Any, Sequence, cast
 from drishti.engine.types import Frame, Message
 
 from .base import ProviderError
+from .errors import CONFIG, own_failure
 from .openai_compatible import OpenAICompatibleProvider
 
 
@@ -16,7 +17,12 @@ class OpenRouterProvider(OpenAICompatibleProvider):
 
     def headers(self) -> dict[str, str]:
         if not self._key:
-            raise ProviderError("no OpenRouter API key (set OPENROUTER_API_KEY)")
+            raise ProviderError(
+                "no OpenRouter API key (set OPENROUTER_API_KEY)",
+                failure=own_failure(
+                    CONFIG, "no OpenRouter API key (set OPENROUTER_API_KEY)", provider=self.vendor, model=self.model
+                ),
+            )
         h = super().headers()
         h["x-title"] = "Drishti"
         return h

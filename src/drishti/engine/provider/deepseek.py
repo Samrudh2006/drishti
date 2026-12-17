@@ -10,6 +10,7 @@ from typing import Any, Sequence
 
 from drishti.engine.commands import NORM1000
 from .base import Frame, Message, ProviderError
+from .errors import CONFIG, own_failure
 from .openai_compatible import OpenAICompatibleProvider
 
 
@@ -24,7 +25,12 @@ class DeepSeekProvider(OpenAICompatibleProvider):
 
     def headers(self) -> dict[str, str]:
         if not self._key:
-            raise ProviderError("no DeepSeek API key (set DEEPSEEK_API_KEY)")
+            raise ProviderError(
+                "no DeepSeek API key (set DEEPSEEK_API_KEY)",
+                failure=own_failure(
+                    CONFIG, "no DeepSeek API key (set DEEPSEEK_API_KEY)", provider=self.vendor, model=self.model
+                ),
+            )
         return super().headers()
 
     def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict[str, Any]:

@@ -17,6 +17,7 @@ from drishti.engine.types import Frame, Message, ToolSpec
 from drishti.redact import redact
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
+from .errors import CONFIG, SERVER, own_failure
 from .openai_compatible import OpenAICompatibleProvider
 
 BASE_URL = "https://ai-gateway.vercel.sh/v1"
@@ -61,7 +62,12 @@ class VercelProvider(OpenAICompatibleProvider):
 
     def headers(self) -> dict[str, str]:
         if not self._key:
-            raise ProviderError(f"no Vercel AI Gateway key (set {KEY_ENV})")
+            raise ProviderError(
+                f"no Vercel AI Gateway key (set {KEY_ENV})",
+                failure=own_failure(
+                    CONFIG, f"no Vercel AI Gateway key (set {KEY_ENV})", provider=self.vendor, model=self.model
+                ),
+            )
         return super().headers()
 
     def request(
@@ -92,7 +98,10 @@ class VercelProvider(OpenAICompatibleProvider):
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
         if not self.base_url:
-            raise ProviderError("no base URL for vercel")
+            raise ProviderError(
+                "no base URL for vercel",
+                failure=own_failure(CONFIG, "no base URL for vercel", provider=self.vendor, model=self.model),
+            )
         self.timing = StreamTiming()
         calls: dict[int, dict[str, str]] = {}  # index -> {"name", "arguments"}
         async for ev in sse_json(
@@ -101,11 +110,16 @@ class VercelProvider(OpenAICompatibleProvider):
             payload=self.request(messages, images, tools, max_tokens),
             timing=self.timing,
             base_url=self.base_url,
+            provider=self.vendor,
+            model=self.model,
         ):
             if "error" in ev:
                 err = ev["error"]
                 msg = err.get("message", "") if isinstance(err, dict) else str(err)
-                raise ProviderError(f"vercel error: {redact(msg)[:200]}")
+                said = f"vercel error: {redact(msg)[:200]}"
+                raise ProviderError(
+                    said, failure=own_failure(SERVER, said, provider=self.vendor, model=self.model)
+                )
             for choice in ev.get("choices") or []:
                 delta = choice.get("delta") or {}
                 text = delta.get("content")

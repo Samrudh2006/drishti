@@ -16,6 +16,7 @@ from drishti.engine.types import Frame, Message, ToolSpec
 from drishti.redact import redact
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
+from .errors import CONFIG, SERVER, own_failure
 
 OLLAMA_PORT = 11434
 # Ollama reads `reasoning_effort` on /v1/chat/completions ("none" turns thinking
@@ -95,7 +96,12 @@ class OpenAICompatibleProvider:
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
         if not self.base_url:
-            raise ProviderError(f"no base URL for {self.vendor}")
+            raise ProviderError(
+                f"no base URL for {self.vendor}",
+                failure=own_failure(
+                    CONFIG, f"no base URL for {self.vendor}", provider=self.vendor, model=self.model
+                ),
+            )
         self.timing = StreamTiming()
         async for ev in sse_json(
             f"{self.base_url}/chat/completions",
@@ -103,11 +109,16 @@ class OpenAICompatibleProvider:
             payload=self.payload(messages, images, max_tokens),
             timing=self.timing,
             base_url=self.base_url,
+            provider=self.vendor,
+            model=self.model,
         ):
             if "error" in ev:
                 err = ev["error"]
                 msg = err.get("message", "") if isinstance(err, dict) else str(err)
-                raise ProviderError(f"{self.vendor} error: {redact(msg)[:200]}")
+                said = f"{self.vendor} error: {redact(msg)[:200]}"
+                raise ProviderError(
+                    said, failure=own_failure(SERVER, said, provider=self.vendor, model=self.model)
+                )
             for choice in ev.get("choices") or []:
                 text = (choice.get("delta") or {}).get("content")
                 if text:

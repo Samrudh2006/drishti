@@ -10,6 +10,7 @@ from drishti.engine.types import Frame, Message, ToolSpec
 
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
+from .errors import CONFIG, SERVER, own_failure
 
 
 def default_thinking(model: str) -> dict[str, Any] | None:
@@ -98,7 +99,12 @@ class GeminiProvider:
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
         if not self._key:
-            raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
+            raise ProviderError(
+                "no Gemini API key (set GEMINI_API_KEY)",
+                failure=own_failure(
+                    CONFIG, "no Gemini API key (set GEMINI_API_KEY)", provider="gemini", model=self.model
+                ),
+            )
         url = f"{self.base_url}/models/{self.model}:streamGenerateContent?alt=sse"
         headers = {"x-goog-api-key": self._key, "content-type": "application/json"}
         self.timing = StreamTiming()
@@ -108,13 +114,22 @@ class GeminiProvider:
             yielded = False
             try:
                 async for ev in sse_json(
-                    url, headers=headers, payload=payload, timing=self.timing, base_url=self.base_url
+                    url,
+                    headers=headers,
+                    payload=payload,
+                    timing=self.timing,
+                    base_url=self.base_url,
+                    provider="gemini",
+                    model=self.model,
                 ):
                     if "error" in ev:
                         err = ev["error"] if isinstance(ev["error"], dict) else {}
                         status = err.get("status", "unknown")
                         detail = redact(str(err.get("message") or ""))[:200]
-                        raise ProviderError(f"Gemini error: {status}" + (f": {detail}" if detail else ""))
+                        said = f"Gemini error: {status}" + (f": {detail}" if detail else "")
+                        raise ProviderError(
+                            said, failure=own_failure(SERVER, said, provider="gemini", model=self.model)
+                        )
                     for cand in ev.get("candidates", []):
                         for part in cand.get("content", {}).get("parts", []):
                             text = part.get("text")
