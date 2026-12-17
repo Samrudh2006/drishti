@@ -14,8 +14,10 @@ the screen; its function calls become Drishti line commands.
 
 from __future__ import annotations
 
+import array
 import asyncio
 import json
+import math
 import re
 import sys
 import time
@@ -31,6 +33,13 @@ from drishti.decide.base import Question
 from drishti.engine.types import Frame, ToolSpec
 from .base import LiveBackend, LiveEvent, Usage
 from .resolve import Found, Resolver
+
+# How much of a chunk of audio is measured for voice, and how thinly it is sampled.
+VOICE_SCAN_BYTES = 4800  # the first 100 ms of PCM16LE
+VOICE_SAMPLE_STRIDE = 4
+
+# How wide the gray copy a frame comparison runs on is.
+BOX_WIDTH = 160
 
 LIVE_PROMPT = f"""You are Drishti, a voice and screen assistant on the user's {"Windows PC" if sys.platform == "win32" else "Mac"}. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
 
@@ -131,97 +140,130 @@ class LiveMetrics:
 
 
 def voiced(pcm: bytes, threshold: float = 0.01) -> bool:
-    """Cheap energy check on PCM16LE (RMS over full scale)."""
-    import array
-    import math
+    """Whether a chunk of PCM16LE carries a voice, by its energy.
 
-    a = array.array("h")
-    a.frombytes(pcm[: len(pcm) // 2 * 2][:4800])  # first 100 ms is plenty
-    if not a:
+    Cheap on purpose: the first 100 ms are plenty to tell speech from a quiet room,
+    and every fourth sample is enough to measure it. Full scale is 32768.
+    """
+    samples = array.array("h")
+    samples.frombytes(pcm[: len(pcm) // 2 * 2][:VOICE_SCAN_BYTES])
+    if not samples:
         return False
-    return math.sqrt(sum(x * x for x in a[::4]) / len(a[::4])) / 32768 > threshold
+    every_fourth = samples[::VOICE_SAMPLE_STRIDE]
+    return math.sqrt(sum(value * value for value in every_fourth) / len(every_fourth)) / 32768 > threshold
 
 
 def diff_box(
     prev: Image.Image | None, cur: Image.Image, threshold: int = 24
 ) -> tuple[float, tuple[int, int, int, int] | None]:
-    """(changed fraction 0..1, bounding box in `cur` pixels) between frames."""
+    """How much of `cur` changed, and where, against `prev`.
+
+    The comparison runs on a narrow gray copy (`BOX_WIDTH` wide), because the answer
+    is a box for a person to see and a fraction for a decision, not a pixel diff. A
+    first frame, or a frame of a different size, is all change.
+    """
     if prev is None or prev.size != cur.size:
         return 1.0, (0, 0, cur.width, cur.height)
-    w = 160
-    h = max(1, round(cur.height * w / cur.width))
-    a = prev.convert("L").resize((w, h))
-    b = cur.convert("L").resize((w, h))
-    d = ImageChops.difference(a, b).point(lambda v: 255 if v > threshold else 0)
-    box = d.getbbox()
+    width = BOX_WIDTH
+    height = max(1, round(cur.height * width / cur.width))
+    before = prev.convert("L").resize((width, height))
+    after = cur.convert("L").resize((width, height))
+    moved = ImageChops.difference(before, after).point(lambda level: 255 if level > threshold else 0)
+    box = moved.getbbox()
     if box is None:
         return 0.0, None
-    sx, sy = cur.width / w, cur.height / h
-    full = (int(box[0] * sx), int(box[1] * sy), int(box[2] * sx) + 1, int(box[3] * sy) + 1)
-    frac = (box[2] - box[0]) * (box[3] - box[1]) / (w * h)
-    return frac, full
+    scale_x, scale_y = cur.width / width, cur.height / height
+    # Back to the pixels of `cur`, and one pixel wider than the box itself, so a
+    # single changed pixel is still a rectangle a person can see.
+    full = (int(box[0] * scale_x), int(box[1] * scale_y), int(box[2] * scale_x) + 1, int(box[3] * scale_y) + 1)
+    fraction = (box[2] - box[0]) * (box[3] - box[1]) / (width * height)
+    return fraction, full
 
 
-# Outcome words that mean the line did not run. They also appear inside text
-# the user asked to type, so only the outcome is inspected, never the command.
+# The outcome words that mean a line did not run. They also appear inside text the
+# user asked to type, so only the brain's own outcome is ever inspected, never the
+# command.
 _ACT_FAIL = ("denied", "error", "skipped", "busy", "refused")
+# The outcomes that mean it did, and the pointer outcomes that mean it did not.
+_ACT_OK = "ok"
+_ACT_POINTER = "pointer "
+_POINTER_DONE = frozenset({"done", "pressed"})
+# A result that never came back at all.
+_NO_RESULT = "no result"
 
 
 def _escaped(text: str, i: int) -> bool:
-    """Whether the quote at text[i] is escaped: an odd run of backslashes
-    before it. quote() writes a name ending in a backslash as two backslashes
-    and then the closing quote, which is not escaped."""
-    n = 0
-    while i - n - 1 >= 0 and text[i - n - 1] == "\\":
-        n += 1
-    return n % 2 == 1
+    """Whether the character at `text[i]` is escaped: an odd run of backslashes
+    before it.
+
+    `quote()` writes a name that ends in a backslash as two backslashes and then the
+    closing quote, which is not escaped, so counting the run is the only way to tell.
+    """
+    run = 0
+    while i - run - 1 >= 0 and text[i - run - 1] == "\\":
+        run += 1
+    return run % 2 == 1
 
 
 def _trailing_group(text: str) -> str | None:
-    """The text inside the last balanced parenthesis group at the end of
-    `text`, or None. Parentheses inside double-quoted text (element names,
-    typed text; inner quotes are backslash-escaped) do not count."""
+    """The text inside the last balanced parenthesis group at the end of `text`.
+
+    Parentheses inside double-quoted text - an element name, typed text - do not
+    count, and an inner quote is backslash-escaped, so the quote test comes first.
+    """
     if not text.endswith(")"):
         return None
-    depth, quoted = 0, False
+    depth = 0
+    quoted = False
     for i in range(len(text) - 1, -1, -1):
-        c = text[i]
-        if c == '"' and not _escaped(text, i):
+        char = text[i]
+        if char == '"' and not _escaped(text, i):
             quoted = not quoted
         elif quoted:
             continue
-        elif c == ")":
+        elif char == ")":
             depth += 1
-        elif c == "(":
+        elif char == "(":
             depth -= 1
             if depth == 0:
                 return text[i + 1 : -1]
     return None
 
 
+def _is_outcome(outcome: str) -> bool:
+    """Whether a trailing group is one the brain wrote, rather than text a person
+    asked to type that happens to end in brackets."""
+    return outcome.startswith((*_ACT_FAIL, _ACT_OK, _ACT_POINTER))
+
+
+def _pointer_outcome(outcome: str) -> str:
+    """The word after `pointer `, without the comma a reason may follow it with."""
+    words = outcome.split()
+    return words[1].rstrip(",") if len(words) > 1 else ""
+
+
 def act_failed(status: str) -> bool:
     """True when one `act` result says that line did not run.
 
-    A result is either a bare outcome (`busy: ...`, `denied: ...`) or a command
-    plus the outcome the brain appends (`type "busy" (ok)`,
-    `click 1 2 (denied: risk 1.00 (not confirmed))`).
+    A result is either a bare outcome (`busy: ...`, `denied: ...`) or the command
+    plus the outcome the brain appends (`type "busy" (ok)`, `click 1 2 (denied: risk
+    1.00 (not confirmed))`). Anything unreadable fails closed: a batch that cannot
+    tell whether a step ran must not carry on as if it had.
     """
     text = (status or "").strip()
-    if not text or text == "no result":
+    if not text or text == _NO_RESULT:
         return True
-    # Only the brain's own trailing group counts: a reason can quote an
-    # element name such as button "Send (ok)", which must never read as ok.
     outcome = _trailing_group(text)
-    if outcome is None or not outcome.startswith((*_ACT_FAIL, "ok", "pointer ")):
-        # No outcome group the brain wrote (bare "busy: ...", or a status
-        # that cannot be read): fail closed, so it never lets a batch go on.
+    if outcome is None or not _is_outcome(outcome):
+        # No outcome group the brain wrote, or one that cannot be read: the only
+        # thing left to trust is the literal "(ok)" ending, which a quoted element
+        # name such as button "Send (ok)" can also produce - so it is checked last.
         return not text.endswith("(ok)")
-    if outcome.startswith("ok"):
+    if outcome.startswith(_ACT_OK):
         return False
-    if outcome.startswith("pointer "):
-        kind = outcome.split()[1].rstrip(",") if len(outcome.split()) > 1 else ""
-        return kind not in {"done", "pressed"}
-    return outcome.startswith(_ACT_FAIL)
+    if outcome.startswith(_ACT_POINTER):
+        return _pointer_outcome(outcome) not in _POINTER_DONE
+    return True
 
 
 class LiveAgent:
