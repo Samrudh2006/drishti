@@ -261,8 +261,12 @@ Patched upstream files (our changes, not upstream's)
        named, the number bounds named, the text check split into a card path and a one-line
        path, and the options check with the colour rules as one function that says what it
        refuses. format_line came next and is now built from its parts: the geometry the
-       client reads, the words, and the options in a fixed order. parse and to_frame are
-       untouched and are the last pass.
+       client reads, the words, and the options in a fixed order. The last pass took parse
+       and to_frame: parse is now the sequence it always was (the step count, the leading
+       ref or numbers, the text, the options, then the shape) with the geometry as its own
+       function that says why a set of numbers does not fit the screenshot, and to_frame
+       names the two scalings it does, places and ink moves, the second one keeping the
+       endpoint-by-endpoint rule that stops a path drifting outside the frame.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
@@ -273,7 +277,7 @@ Patched upstream files (our changes, not upstream's)
       percent or more, and 19 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 81.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 52.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.

@@ -367,122 +367,55 @@ def parse(
         toks, starts = ['"' + body + '"'], True
     if not starts:
         return None
+
     args: dict[str, Any] = {}
-    i = 0
-    element = None
-    nums: list[int] = []
+    at = 0
     if verb == "step":
-        k = _number(first)
-        if k is None:
+        step = _number(first)
+        if step is None:
             return bad(_NEEDS["step"])
-        if not 1 <= k <= MAX_STEP:
+        if not 1 <= step <= MAX_STEP:
             return bad(f"step number must be 1-{MAX_STEP}")
-        args["n"] = k
-        i = 1
-    if i < len(toks) and (m := _ELEM.fullmatch(toks[i])):
-        if verb not in ELEMENT_SHAPES:
-            return bad(f"{verb} takes coordinates, not #N")
-        element = int(m.group(1))
-        i += 1
-    else:
-        while i < len(toks) and (v := _number(toks[i])) is not None:
-            nums.append(v)
-            i += 1
-    text = None
-    if i < len(toks) and _quoted(toks[i]):
-        text = _text(toks[i], verb)
-        if isinstance(text, Bad):
-            return bad(text.reason)
+        args["n"] = step
+        at = 1
+    leading = _leading_geometry(verb, toks, at)
+    if isinstance(leading, str):
+        return bad(leading)
+    element, nums, at = leading
+
+    text: str | None = None
+    if at < len(toks) and _quoted(toks[at]):
+        written = _text(toks[at], verb)
+        if isinstance(written, Bad):
+            return bad(written.reason)
         if verb not in LABELED | NEEDS_TEXT:
             return bad(f"{verb} takes no text")
-        i += 1
-    opts = _options(verb, toks[i:])
+        text = written
+        at += 1
+    opts = _options(verb, toks[at:])
     if isinstance(opts, Bad):
         return bad(opts.reason)
     if verb in NEEDS_TEXT and text is None:
         return bad(_NEEDS[verb])
-    w, h = size
-
-    def inside(x: int, y: int) -> bool:
-        return in_bounds(x, y)
 
     if element is not None:
         if elements is None:
             return bad("no element table this turn; use coordinates")
-        el = elements.get(element)
-        if not isinstance(el, dict):
+        found = elements.get(element)
+        if not isinstance(found, dict):
             return bad(f"no element #{element} in the table")
-        args.update(el=element, element=el, table=getattr(elements, "table", None))
+        args.update(el=element, element=found, table=getattr(elements, "table", None))
         kind = f"el_{verb}"
     else:
         kind = verb
-        n = len(nums)
-        if verb in _NUM_COUNT:
-            if n != _NUM_COUNT[verb]:
-                return bad(_NEEDS[verb])
-        elif verb == "step":
-            if n != 2:
-                return bad(_NEEDS["step"])
-        elif verb == "stroke":
-            if n % 2 or not 4 <= n <= 2 * MAX_STROKE_POINTS:
-                return bad(_NEEDS["stroke"])
-        elif verb in ("pen", "marker"):
-            if n % 2 or not 4 <= n <= 2 + 2 * MAX_INK_MOVES:
-                return bad(f"{verb} needs X Y then 1-{MAX_INK_MOVES} moves DX DY")
-        elif verb == "erase":
-            if n == 0 and "id" in opts and len(opts) == 1:
-                pass
-            elif n != 4 or len(opts) != 0:
-                return bad(_NEEDS["erase"])
-        elif verb == "answer":
-            if n not in (0, 2):
-                return bad(_NEEDS["answer"])
-        if verb in ("box", "highlight", "ellipse") or verb == "erase" and n == 4:
-            x, y, bw, bh = nums
-            if not inside(x, y):
-                return bad(f"{verb} corner {x},{y} outside screenshot")
-            if bw <= 0 or bh <= 0:
-                return bad(f"{verb} needs positive W H")
-            if w is not None and h is not None and (x + bw > w or y + bh > h):
-                return bad(f"{verb} {x},{y} {bw}x{bh} runs outside screenshot")
-            args.update(x=x, y=y, w=bw, h=bh)
-        elif verb == "circle":
-            x, y, r = nums
-            if not inside(x, y):
-                return bad(f"circle centre {x},{y} outside screenshot")
-            if r <= 0:
-                return bad("circle needs a positive R")
-            if w is not None and h is not None and r > max(w, h):
-                return bad("circle R larger than the screenshot")
-            args.update(x=x, y=y, r=r)
-        elif verb in ("line", "arrow"):
-            x1, y1, x2, y2 = nums
-            if not (inside(x1, y1) and inside(x2, y2)):
-                return bad(f"{verb} point outside screenshot")
-            if (x1, y1) == (x2, y2):
-                return bad(f"{verb} needs two different points")
-            args.update(x1=x1, y1=y1, x2=x2, y2=y2)
-        elif verb == "stroke":
-            pts = [[nums[j], nums[j + 1]] for j in range(0, n, 2)]
-            if not all(inside(x, y) for x, y in pts):
-                return bad("stroke point outside screenshot")
-            args["pts"] = pts
-        elif verb in ("pen", "marker"):
-            x, y = nums[0], nums[1]
-            moves = [[nums[j], nums[j + 1]] for j in range(2, n, 2)]
-            cx, cy = x, y
-            if not inside(cx, cy):
-                return bad(f"{verb} start {x},{y} outside screenshot")
-            for dx, dy in moves:
-                cx, cy = cx + dx, cy + dy
-                if not inside(cx, cy):
-                    return bad(f"{verb} runs outside screenshot at {cx},{cy}")
-            args.update(x=x, y=y, moves=moves)
-        elif n == 2:  # step, label, card, text, answer at a place
-            x, y = nums
-            if not inside(x, y):
-                return bad(f"{verb} {x},{y} outside screenshot")
-            args.update(x=x, y=y)
+        wrong = _wrong_count(verb, len(nums), opts)
+        if wrong is not None:
+            return bad(wrong)
+        geometry = _geometry(verb, nums, size, in_bounds)
+        if isinstance(geometry, str):
+            return bad(geometry)
+        args.update(geometry)
+
     if text is not None:
         args["text" if verb in NEEDS_TEXT else "label"] = text
     args.update(opts)
@@ -491,6 +424,111 @@ def parse(
     if cmd.raw != raw:
         cmd.source = raw
     return cmd
+
+
+def _leading_geometry(verb: str, toks: list[str], at: int) -> tuple[int | None, list[int], int] | str:
+    """The element ref the line names, or the run of numbers after the verb, and where
+
+    the numbers stop. A ref where the verb takes coordinates is an error, said as the
+    line would say it."""
+    if at < len(toks) and (ref := _ELEM.fullmatch(toks[at])):
+        if verb not in ELEMENT_SHAPES:
+            return f"{verb} takes coordinates, not #N"
+        return int(ref.group(1)), [], at + 1
+    nums: list[int] = []
+    while at < len(toks) and (value := _number(toks[at])) is not None:
+        nums.append(value)
+        at += 1
+    return None, nums, at
+
+
+def _wrong_count(verb: str, n: int, opts: dict[str, Any]) -> str | None:
+    """Why this many numbers will not do for `verb`, or None when the count is one the
+
+    verb takes."""
+    if verb in _NUM_COUNT:
+        if n != _NUM_COUNT[verb]:
+            return _NEEDS[verb]
+    elif verb == "step":
+        if n != 2:
+            return _NEEDS["step"]
+    elif verb == "stroke":
+        if n % 2 or not 4 <= n <= 2 * MAX_STROKE_POINTS:
+            return _NEEDS["stroke"]
+    elif verb in ("pen", "marker"):
+        if n % 2 or not 4 <= n <= 2 + 2 * MAX_INK_MOVES:
+            return f"{verb} needs X Y then 1-{MAX_INK_MOVES} moves DX DY"
+    elif verb == "erase":
+        if n == 0 and "id" in opts and len(opts) == 1:
+            pass
+        elif n != 4 or len(opts) != 0:
+            return _NEEDS["erase"]
+    elif verb == "answer":
+        if n not in (0, 2):
+            return _NEEDS["answer"]
+    return None
+
+
+def _geometry(
+    verb: str, nums: list[int], size: tuple[int | None, int | None], in_bounds: Callable[[int, int], bool]
+) -> dict[str, Any] | str:
+    """The arguments the numbers give, checked against the screenshot, or why they do not
+
+    fit: a corner off the screen, a size that is not positive, a line that never moves."""
+    w, h = size
+    n = len(nums)
+
+    def inside(x: int, y: int) -> bool:
+        return in_bounds(x, y)
+
+    args: dict[str, Any] = {}
+    if verb in ("box", "highlight", "ellipse") or verb == "erase" and n == 4:
+        x, y, bw, bh = nums
+        if not inside(x, y):
+            return f"{verb} corner {x},{y} outside screenshot"
+        if bw <= 0 or bh <= 0:
+            return f"{verb} needs positive W H"
+        if w is not None and h is not None and (x + bw > w or y + bh > h):
+            return f"{verb} {x},{y} {bw}x{bh} runs outside screenshot"
+        args.update(x=x, y=y, w=bw, h=bh)
+    elif verb == "circle":
+        x, y, r = nums
+        if not inside(x, y):
+            return f"circle centre {x},{y} outside screenshot"
+        if r <= 0:
+            return "circle needs a positive R"
+        if w is not None and h is not None and r > max(w, h):
+            return "circle R larger than the screenshot"
+        args.update(x=x, y=y, r=r)
+    elif verb in ("line", "arrow"):
+        x1, y1, x2, y2 = nums
+        if not (inside(x1, y1) and inside(x2, y2)):
+            return f"{verb} point outside screenshot"
+        if (x1, y1) == (x2, y2):
+            return f"{verb} needs two different points"
+        args.update(x1=x1, y1=y1, x2=x2, y2=y2)
+    elif verb == "stroke":
+        pts = [[nums[j], nums[j + 1]] for j in range(0, n, 2)]
+        if not all(inside(x, y) for x, y in pts):
+            return "stroke point outside screenshot"
+        args["pts"] = pts
+    elif verb in ("pen", "marker"):
+        x, y = nums[0], nums[1]
+        moves = [[nums[j], nums[j + 1]] for j in range(2, n, 2)]
+        cx, cy = x, y
+        if not inside(cx, cy):
+            return f"{verb} start {x},{y} outside screenshot"
+        for dx, dy in moves:
+            cx, cy = cx + dx, cy + dy
+            if not inside(cx, cy):
+                return f"{verb} runs outside screenshot at {cx},{cy}"
+        args.update(x=x, y=y, moves=moves)
+    elif n == 2:  # step, label, card, text, answer at a place
+        x, y = nums
+        if not inside(x, y):
+            return f"{verb} {x},{y} outside screenshot"
+        args.update(x=x, y=y)
+    return args
 
 
 def base_verb(verb: str) -> str:
@@ -557,38 +595,54 @@ def to_frame(cmd: Command, width: int, height: int) -> Command | Rejected:
 
     if cmd.verb not in DRAW_VERBS:
         return cmd  # element shapes carry no coordinates
-    a = dict(cmd.args)
-    for kx, ky in (("x", "y"), ("x1", "y1"), ("x2", "y2")):
-        if kx in a:
-            a[kx], a[ky] = grid_to_px(a[kx], width), grid_to_px(a[ky], height)
-    if cmd.verb in ("line", "arrow") and (a["x1"], a["y1"]) == (a["x2"], a["y2"]):
+    args = dict(cmd.args)
+    args.update(_scaled_places(args, width, height))
+    if cmd.verb in ("line", "arrow") and (args["x1"], args["y1"]) == (args["x2"], args["y2"]):
         return Rejected(cmd.as_written, f"{cmd.verb} needs two different points in pixels", cmd.index)
-    if "w" in a:
+    if "w" in args:
         # The grid includes 1000. A rounded extent can reach past the last pixel.
-        a["w"] = min(grid_len_to_px(a["w"], width), width - a["x"])
-        a["h"] = min(grid_len_to_px(a["h"], height), height - a["y"])
-    if "r" in a:
-        a["r"] = grid_len_to_px(a["r"], round((width + height) / 2))
-    if "pts" in a:
-        a["pts"] = [[grid_to_px(x, width), grid_to_px(y, height)] for x, y in a["pts"]]
-    if "moves" in a:
-        # Scale each endpoint before taking differences. Rounding individual
-        # steps loses small moves and lets the path drift outside the frame.
-        gx, gy = cmd.args["x"], cmd.args["y"]
-        x, y = a["x"], a["y"]
-        moves = []
-        for dx, dy in a["moves"]:
-            gx, gy = gx + dx, gy + dy
-            nx, ny = grid_to_px(gx, width), grid_to_px(gy, height)
-            moves.append([nx - x, ny - y])
-            x, y = nx, ny
-        if not any(dx or dy for dx, dy in moves):
-            # A tiny frame (1x1, say) or tiny moves: the stroke would be a dot.
+        args["w"] = min(grid_len_to_px(args["w"], width), width - args["x"])
+        args["h"] = min(grid_len_to_px(args["h"], height), height - args["y"])
+    if "r" in args:
+        args["r"] = grid_len_to_px(args["r"], round((width + height) / 2))
+    if "pts" in args:
+        args["pts"] = [[grid_to_px(x, width), grid_to_px(y, height)] for x, y in args["pts"]]
+    if "moves" in args:
+        moves = _scaled_moves(cmd, args, width, height)
+        if moves is None:
             return Rejected(cmd.as_written, f"{cmd.verb} needs a path longer than one pixel", cmd.index)
-        a["moves"] = moves
-    out = Command(cmd.verb, a, cmd.raw, cmd.index, source=cmd.source or cmd.raw)
+        args["moves"] = moves
+    out = Command(cmd.verb, args, cmd.raw, cmd.index, source=cmd.source or cmd.raw)
     out.raw = format_line(out)
     return out
+
+
+def _scaled_places(args: dict[str, Any], width: int, height: int) -> dict[str, Any]:
+    """Every place a line names, from the 0-1000 grid to frame pixels."""
+    from drishti.engine.commands import grid_to_px
+
+    scaled: dict[str, Any] = {}
+    for kx, ky in (("x", "y"), ("x1", "y1"), ("x2", "y2")):
+        if kx in args:
+            scaled[kx], scaled[ky] = grid_to_px(args[kx], width), grid_to_px(args[ky], height)
+    return scaled
+
+
+def _scaled_moves(cmd: Command, args: dict[str, Any], width: int, height: int) -> list[list[int]] | None:
+    """Ink moves in pixels, each endpoint scaled before the difference is taken: rounding
+    step by step loses small moves and lets the path drift outside the frame. None when
+    the whole path collapses to a dot (a 1x1 frame, say)."""
+    from drishti.engine.commands import grid_to_px
+
+    gx, gy = cmd.args["x"], cmd.args["y"]
+    x, y = args["x"], args["y"]
+    moves: list[list[int]] = []
+    for dx, dy in args["moves"]:
+        gx, gy = gx + dx, gy + dy
+        nx, ny = grid_to_px(gx, width), grid_to_px(gy, height)
+        moves.append([nx - x, ny - y])
+        x, y = nx, ny
+    return None if not any(dx or dy for dx, dy in moves) else moves
 
 
 def is_legacy(cmd: Command) -> bool:
