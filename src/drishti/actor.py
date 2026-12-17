@@ -25,7 +25,7 @@ import time
 from ctypes import wintypes
 from typing import Any
 
-__all__ = ["DesktopActor", "INPUT", "Unsupported", "actor_for_platform"]
+__all__ = ["DesktopActor", "INPUT", "Unsupported"]
 
 SUPPORTED = ("open", "type", "press", "move", "click")
 
@@ -468,10 +468,3 @@ class DesktopActor:
         if not self._user32().GetWindowRect(self.window, ctypes.byref(rect)):
             return None
         return (rect.left, rect.top, rect.right, rect.bottom)
-
-
-def actor_for_platform(platform: str) -> DesktopActor | None:
-    """An actor on a Windows desktop, None anywhere else."""
-    if platform == "win32":
-        return DesktopActor()
-    return None

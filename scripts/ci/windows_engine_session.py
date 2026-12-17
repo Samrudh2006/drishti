@@ -453,7 +453,7 @@ async def pump_and_answer(harness: Any, seen: dict[str, Any], seconds: float, st
 async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "typing") -> dict[str, object]:
     spec = SCENARIOS[scenario]
     """Drive one task through the brain and collect what came back."""
-    from drishti.actor import actor_for_platform
+    from drishti.client.dispatch import desktop_actor
     from drishti.harness import Harness
 
     seen: dict[str, object] = {"events": [], "frames": 0, "session": {}, "states": []}
@@ -461,7 +461,7 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     # every line to the client: the protocol path is the thing being proved here.
     # Background, not dry-run: this run is meant to act on the desktop. The
     # actor is what carries the commands out; without it the harness only acks.
-    actor = actor_for_platform(sys.platform)
+    actor = desktop_actor(sys.platform)
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=str(spec["target"]))
     await harness.open()
     seen["session"] = harness.result.session

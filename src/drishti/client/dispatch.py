@@ -65,6 +65,32 @@ def _refused(code: str, words: str) -> Outcome:
     return Outcome(ok=False, observed={"via": "client", "notes": [words]}, error=f"{code}: {words}")
 
 
+def desktop_actor(platform: str | None = None) -> Any:
+    """The actor this client drives the desktop with, or None when it cannot.
+
+    One function answers "can this client drive?", and the packaged entry point,
+    the `client` subcommand and Client's own default all call it. A second copy of
+    this decision is how the packaged exe came to build its Dispatcher with no
+    actor at all: it offered dry-run only and open() refused a drive session
+    before the socket was ever opened, on every run it ever made.
+
+    None is not a failure to start. A box that is not Windows, or a Windows
+    session with no desktop to drive, still runs a dry-run session; it just
+    cannot claim it will carry a line out.
+    """
+    import sys
+
+    if (platform or sys.platform) != "win32":
+        return None
+    from drishti.actor import DesktopActor
+
+    try:
+        return DesktopActor()
+    except Exception as exc:  # a Windows session with no desktop is still a client
+        print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
+        return None
+
+
 class Dispatcher:
     """Reads the brain's lines and hands each to whoever can carry it out."""
 

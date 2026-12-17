@@ -1,0 +1,101 @@
+"""The packaged client offers what the machine can do, and arms its deadline first."""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+import pytest
+
+from drishti.client.app import Client
+from drishti.client.dispatch import Dispatcher, desktop_actor
+
+
+def test_the_factory_answers_for_this_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert desktop_actor("linux") is None
+    assert desktop_actor("darwin") is None
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert desktop_actor() is None
+
+
+def test_a_client_with_an_actor_offers_drive() -> None:
+    """The test that would have caught the packaged exe refusing to start."""
+    actor = object()  # what the actor does with a command is tested elsewhere
+    client = Client("ws://127.0.0.1:1/v1/session", mode="drive", dispatcher=Dispatcher(actor=actor))
+    assert client.modes() == ["dry-run", "drive"], client.modes()
+
+
+def test_a_client_with_no_actor_offers_only_dry_run() -> None:
+    client = Client("ws://127.0.0.1:1/v1/session", mode="dry-run", dispatcher=Dispatcher(actor=None))
+    assert client.modes() == ["dry-run"], client.modes()
+
+
+def test_forgetting_the_dispatcher_asks_the_factory_instead_of_downgrading(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The default is the real one, so no caller can silently lose drive."""
+    from drishti.client import dispatch as dispatch_module
+
+    monkeypatch.setattr(dispatch_module, "desktop_actor", lambda platform=None: object())
+    client = Client("ws://127.0.0.1:1/v1/session", mode="drive")
+    assert "drive" in client.modes(), client.modes()
+
+
+def test_a_client_built_without_a_dispatcher_still_starts_off_windows() -> None:
+    """Not being Windows is not a reason to refuse to start; it is a reason to say dry-run."""
+    client = Client("ws://127.0.0.1:1/v1/session", mode="drive")
+    assert client.modes() == ["dry-run"], client.modes()
+    assert client.dispatcher.actor is None
+
+
+def test_the_deadline_is_armed_once_and_can_be_armed_before_open() -> None:
+    """Armed in the entry point, so nothing that raises before run() outlives it."""
+    client = Client("ws://127.0.0.1:1/v1/session", mode="drive", seconds=1)
+    first = client.arm_deadline()
+    try:
+        second = client.arm_deadline()
+        assert first is second, "a second arm must not start a second timer"
+    finally:
+        first.cancel()
+
+
+def test_the_entry_point_builds_a_dispatcher_and_arms_before_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    """main() hands the client a dispatcher and arms the deadline before run()."""
+    from drishti.client import __main__ as entry
+
+    seen: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            seen["dispatcher"] = kwargs.get("dispatcher")
+            seen["armed"] = False
+
+        def arm_deadline(self) -> None:
+            seen["armed"] = True
+
+        async def run(self) -> Any:
+            seen["ran"] = True
+            return type("Report", (), {"session": {"brain": "a brain"}})()
+
+    monkeypatch.setattr("drishti.client.app.Client", FakeClient)
+    code = entry.main(["--url", "ws://127.0.0.1:1/v1/session", "--mode", "drive", "--seconds", "1"])
+    assert code == 0
+    assert isinstance(seen.get("dispatcher"), Dispatcher), seen
+    assert seen["armed"] is True, "the deadline has to be armed before run()"
+    assert seen["ran"] is True
+
+
+def test_a_windows_desktop_that_cannot_be_driven_is_none_and_says_why(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A Windows session with no desktop to drive is a dry-run client, not a crash."""
+    import types
+
+    stub = types.ModuleType("drishti.actor")
+
+    def no_display() -> None:
+        raise RuntimeError("no display")
+
+    stub.DesktopActor = no_display  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "drishti.actor", stub)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert desktop_actor() is None
+    assert "cannot drive this desktop: RuntimeError: no display" in capsys.readouterr().out

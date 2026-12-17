@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from drishti.actor import DesktopActor, Unsupported, actor_for_platform
+from drishti.actor import DesktopActor, Unsupported
+from drishti.client.dispatch import desktop_actor
 
 
 class Recorder(DesktopActor):
@@ -68,7 +69,7 @@ def test_a_point_it_cannot_read_is_refused() -> None:
 
 
 def test_it_does_not_exist_off_windows() -> None:
-    assert actor_for_platform("linux") is None
+    assert desktop_actor("linux") is None
     with pytest.raises(RuntimeError, match="real Windows desktop"):
         DesktopActor(platform="linux")
 

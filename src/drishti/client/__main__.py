@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
-from typing import Sequence
+from typing import Any, Sequence
 
 DEFAULT_URL = "ws://127.0.0.1:8765/v1/session"
 
@@ -34,6 +34,19 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def build_dispatcher(mode: str) -> Any:
+    """The dispatcher this machine can carry lines out with.
+
+    `desktop_actor` is the one function that answers "can this client drive?", the
+    same one the `client` subcommand asks. Without an actor the client offers
+    dry-run only and open() refuses a drive session, which is what the packaged exe
+    did on every run it ever made: it built Dispatcher(mode=...) with no actor.
+    """
+    from drishti.client.dispatch import Dispatcher, desktop_actor
+
+    return Dispatcher(actor=desktop_actor(), mode=mode)
+
+
 def self_test(args: argparse.Namespace) -> int:
     """Connect, confirm the brain answered with a session, and close. Exit 0 or 1."""
     # Absolute, not relative: PyInstaller runs this file as __main__ with no
@@ -42,7 +55,13 @@ def self_test(args: argparse.Namespace) -> int:
     # the self-test never reached the network.
     from drishti.client.app import Client
 
-    client = Client(args.url, mode=args.mode, platform="windows", seconds=min(args.seconds, 20.0))
+    client = Client(
+        args.url,
+        mode=args.mode,
+        platform="windows",
+        seconds=min(args.seconds, 20.0),
+        dispatcher=build_dispatcher(args.mode),
+    )
     try:
         asyncio.run(client.open())
     except Exception as exc:  # a brain that is not there is the failure this checks for
@@ -74,11 +93,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     client = Client(
         args.url,
         mode=args.mode,
+        dispatcher=build_dispatcher(args.mode),
         platform="windows",
         seconds=args.seconds,
         utterance=args.utterance,
         frames=args.frames or None,
     )
+    # Armed before run() and before anything else that can raise: a windowed build
+    # that dies on an exception shows a dialog and waits for a person, and the
+    # process then outlives a deadline that was only ever armed inside run().
+    client.arm_deadline()
     report = asyncio.run(client.run())
     return 0 if report.session else 1
 

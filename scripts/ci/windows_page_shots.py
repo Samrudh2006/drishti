@@ -687,10 +687,10 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
     taken here, with the harness still open, because the queue is only in the pill
     for as long as the first task is the running one.
     """
-    from drishti.actor import actor_for_platform
+    from drishti.client.dispatch import desktop_actor
     from drishti.harness import Harness
 
-    actor = actor_for_platform(sys.platform)
+    actor = desktop_actor(sys.platform)
     live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app="Notepad")
     await harness.open()
@@ -765,10 +765,10 @@ async def drive(
     out: Path,
     live: Any,
 ) -> dict[str, Any]:
-    from drishti.actor import actor_for_platform
+    from drishti.client.dispatch import desktop_actor
     from drishti.harness import Harness
 
-    actor = actor_for_platform(sys.platform)
+    actor = desktop_actor(sys.platform)
     live.reset()
     harness = Harness(url, mode="background", platform="windows", actor=actor, target_app=target)
     await harness.open()

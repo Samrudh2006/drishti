@@ -1241,15 +1241,32 @@ def test_a_client_session_that_ends_early_is_a_line_not_a_traceback(
     assert "the session ended early: RuntimeError: the brain went away" in capsys.readouterr().out
 
 
-def test_a_desktop_that_cannot_be_driven_is_refused(
+def test_a_desktop_that_cannot_be_driven_still_runs_a_dry_run_session(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import drishti.actor as actor
+    """Asking for the desktop where there is none is not a refusal to start.
+
+    It used to print "cannot drive this desktop" and exit 1, which made a laptop
+    with no desktop session unusable. The client now starts, offers dry-run only,
+    and open() names the mode it cannot offer.
+    """
+    import drishti.client.dispatch as dispatch
 
     client_module(monkeypatch, FakeReport())
-    monkeypatch.setattr(actor, "DesktopActor", lambda: (_ for _ in ()).throw(RuntimeError("no display")))
-    assert cli._cmd_client(client_args(desktop=True)) == 1
-    assert "cannot drive this desktop: no display" in capsys.readouterr().out
+    monkeypatch.setattr(dispatch, "desktop_actor", lambda platform=None: None)
+    assert cli._cmd_client(client_args(desktop=True)) == 0
+    assert "connected to ws://127.0.0.1:8765/v1/session" in capsys.readouterr().out
+
+
+def test_drive_asks_for_the_desktop_without_the_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--mode drive` used to need --desktop as well, and refused to open without it."""
+    import drishti.client.dispatch as dispatch
+
+    asked: list[Any] = []
+    client_module(monkeypatch, FakeReport())
+    monkeypatch.setattr(dispatch, "desktop_actor", lambda platform=None: asked.append(platform) or object())
+    assert cli._cmd_client(client_args(mode="drive")) == 0
+    assert asked, "drive mode has to ask for an actor"
 
 
 def test_a_report_with_nothing_in_it_still_says_the_session_closed(capsys: pytest.CaptureFixture[str]) -> None:

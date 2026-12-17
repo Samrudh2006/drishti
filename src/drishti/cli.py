@@ -2236,17 +2236,12 @@ def _cmd_media(args: argparse.Namespace) -> int:
 def _cmd_client(args: argparse.Namespace) -> int:
     """Run our client against a brain: the executable a person launches."""
     from .client.app import Client
-    from .client.dispatch import Dispatcher
+    from .client.dispatch import Dispatcher, desktop_actor
 
-    actor = None
-    if args.desktop:
-        from .actor import DesktopActor
-
-        try:
-            actor = DesktopActor()
-        except RuntimeError as exc:
-            print(f"cannot drive this desktop: {exc}")
-            return 1
+    # --desktop used to be the only way to get an actor, so `drishti client --mode
+    # drive` offered dry-run and then refused to open. Asking to drive implies the
+    # desktop, and both this and the packaged entry point ask the same function.
+    actor = desktop_actor() if (args.desktop or args.mode != "dry-run") else None
     dispatcher = Dispatcher(actor=actor, mode=args.mode)
     client = Client(
         args.url,

@@ -78,7 +78,16 @@ class Client:
         self.url = url
         self.mode = mode
         self.platform = platform
-        self.dispatcher = dispatcher or Dispatcher(mode=mode)
+        if dispatcher is not None:
+            self.dispatcher = dispatcher
+        else:
+            # A caller that forgets this argument must not silently get a client
+            # that cannot drive: the default asks the one function that knows what
+            # this platform can do. Forgetting it is exactly how the packaged exe
+            # shipped offering dry-run only.
+            from .dispatch import desktop_actor
+
+            self.dispatcher = Dispatcher(actor=desktop_actor(sys.platform), mode=mode)
         self.client_name = client_name
         self.seconds = seconds
         self.utterance = utterance
@@ -95,6 +104,7 @@ class Client:
         self._seq = 0
         self._cmds = 0
         self._reported_app: str | None = None
+        self._deadline_timer: threading.Timer | None = None
 
     # ------------------------------------------------------------- what we offer
     def modes(self) -> list[str]:
@@ -231,6 +241,11 @@ class Client:
     def arm_deadline(self) -> threading.Timer:
         """End the process at the deadline even if the loop cannot get there.
 
+        Armed once. The entry point arms it before the first thing that can raise
+        and run() arms it again; the second call returns the timer already armed
+        rather than starting a second one, so a client cannot end early on a
+        deadline it did not mean.
+
         The pump's own bound is an asyncio wait_for, and a wait_for only takes
         effect when the loop runs. A synchronous command that never returns holds
         the thread, so the bound is a thread that exits instead.
@@ -252,9 +267,12 @@ class Client:
             finally:
                 os._exit(self.EXIT_DEADLINE)
 
+        if self._deadline_timer is not None:
+            return self._deadline_timer
         timer = threading.Timer(self.seconds + self.GRACE + self.EXIT_MARGIN, stop)
         timer.daemon = True
         timer.start()
+        self._deadline_timer = timer
         return timer
 
     async def run(self) -> ClientReport:
