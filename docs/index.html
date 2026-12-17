@@ -108,9 +108,10 @@
           <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
           <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you and clicks the control by <b>name</b>.</p>
           <div class="actions hero__actions">
-            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe" download="drishti-client.exe">Download for Windows</a>
+            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip" download="drishti-windows-x64.zip">Download for Windows</a>
             <a class="btn btn--ghost" href="#limits">Read the limits</a>
           </div>
+          <p class="hero__get">A zip you unzip and run: nothing is installed, and it needs a model key before it can answer. <a href="#download">What it needs</a></p>
           <ul class="hero__checks">
             <li><svg aria-hidden="true"><use href="#i-check"/></svg>Open Source (MIT)</li>
             <li><svg aria-hidden="true"><use href="#i-check"/></svg>Windows desktop</li>
@@ -168,21 +169,26 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="download-h">Download</h2>
-        <p class="sechead__lede">One file, published from this repository, with the hash of that exact file beside it. Nothing is bundled with it and nothing phones home.</p>
+        <p class="sechead__lede">One zip, published from this repository, with the hash of that exact file beside it. It starts its own brain, so there is nothing else to start, and nothing phones home.</p>
       </div>
       <div class="dl__row">
-        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe" download="drishti-client.exe">Download drishti-client.exe</a>
-        <p class="dl__meta">Windows &middot; 17,456,498 bytes &middot; the click starts the file, it does not open a page.</p>
+        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip" download="drishti-windows-x64.zip">Download drishti-windows-x64.zip</a>
+        <p class="dl__meta">Windows &middot; 67,280,602 bytes &middot; the click starts the download, it does not open a page.</p>
       </div>
 
       <p class="dl__or">Or in a terminal, which downloads the same file. It is <code>curl.exe</code> and not <code>curl</code> because in PowerShell <code>curl</code> is an alias for <code>Invoke-WebRequest</code>, which takes different flags:</p>
-      <div class="cmd cmd--dl"><code>curl.exe -L -o drishti-client.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe</code><button class="copy" type="button" aria-label="Copy the download command">Copy</button></div>
+      <div class="cmd cmd--dl"><code>curl.exe -L -o drishti-windows-x64.zip https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip</code><button class="copy" type="button" aria-label="Copy the download command">Copy</button></div>
 
       <ol class="dl__steps">
-        <li>Run <code>drishti-client.exe</code>.</li>
-        <li>Windows will warn, because the file is not code-signed. Press <b>More info</b>, then <b>Run anyway</b>. If Explorer blocked the download instead, right-click the file, choose <b>Properties</b>, tick <b>Unblock</b>, then <b>OK</b>.</li>
-        <li>Check the file first if you want to: the SHA-256 of the published file is <code class="dl__hash">a00c1ceb9a2b71189d930f2c82151670141c918b300bbd777ace127725ea70b5</code>, and <code>certutil -hashfile drishti-client.exe SHA256</code> prints the same line.</li>
+        <li>Unzip it and run <code>drishti-windows-x64\drishti-client.exe</code>. Nothing is installed and there is no shortcut: deleting the folder removes the program, and its settings stay in <code>%APPDATA%\drishti</code>.</li>
+        <li>Windows will warn, because the file is not code-signed: <b>Windows protected your PC</b> appears, and the way past is <b>More info</b>, then <b>Run anyway</b>. If Explorer blocked the download instead, right-click the file, choose <b>Properties</b>, tick <b>Unblock</b>, then <b>OK</b>.</li>
+        <li>Check the zip first if you want to: its SHA-256 is <code class="dl__hash">e865222ae095ad4b8efc71ce0eb68565598e5276fd6536f16bab81399791de13</code>, and <code>certutil -hashfile drishti-windows-x64.zip SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.proof.txt" rel="noopener">The run that downloaded this zip back and started it</a> is the proof file, published beside it.</li>
       </ol>
+
+      <p class="dl__or">It cannot answer a request until a model key is set. The brain says so itself, in these words:</p>
+      <p class="dl__say"><code>note: model openrouter:google/gemini-3.1-flash-lite needs OPENROUTER_API_KEY, which is not set: tasks will fail until you export OPENROUTER_API_KEY=... before starting this brain, or pick another model. Keys saved in Drishti.app reach only the brain the app starts</code></p>
+
+      <p class="dl__or">Two limits belong to this download. The client and its brain run on one machine, because they talk over loopback at <code>127.0.0.1</code>: there is no remote brain, and no account carries a key from one machine to another. And every Windows picture on this page is 1024x768 at 100% scaling on a CI runner, so nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling. Both are written in full under <a href="#limits">the limits</a>.</p>
     </div>
   </section>
 
@@ -473,8 +479,16 @@
       <div class="limits__coda">
       <dl class="limits limits--coda">
         <div>
+          <dt><span class="dot dot--wait"></span> One machine, both halves</dt>
+          <dd>The window talks to its brain over loopback, at 127.0.0.1, so the brain and the client run on the same Windows machine. There is no remote brain, and no account that carries a key or a setting from one machine to another.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> A runner's desktop is not a laptop</dt>
+          <dd>Every Windows picture on this page is 1024x768 at 100% scaling, on a CI runner, and the panel has been rendered by the widget's own code but no Windows machine has put it on a screen yet. Nothing here claims the window or the panel looks right on a real screen, and nothing has measured 150% scaling.</dd>
+        </div>
+        <div>
           <dt><span class="dot dot--wait"></span> The installer is unsigned</dt>
-          <dd>The Windows client it installs is built from this repository and published from it, and the download section links to that exact file with its SHA-256 beside it. Windows will still show a SmartScreen warning, because the file is not code-signed. Only a signed build clears it.</dd>
+          <dd>The download is built from this repository and published from it, and the button at the top links to that exact file with its SHA-256 beside it. Windows will still show a SmartScreen warning, because the file is not code-signed. Only a signed build clears it.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> The client is not ours</dt>

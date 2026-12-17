@@ -4789,6 +4789,73 @@ a.skip {
   color: var(--ink-800);
 }
 
+/* One line under the download button, and a link to the detail: the hero is for
+   looking at, and everything a person needs before running it is written out in
+   full at the top of the install section. */
+.hero__get {
+  max-width: 44ch;
+  margin: clamp(14px, 1.6vw, 18px) 0 0;
+  font: 400 13.5px/1.55 var(--sans);
+  color: var(--fg-muted);
+}
+
+.hero__get a {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dl {
+  margin: 0 0 clamp(30px, 3.4vw, 44px);
+  padding: clamp(18px, 2vw, 24px) clamp(18px, 2vw, 26px);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--marigold);
+  background: var(--surface, #fff);
+  max-width: 78ch;
+}
+
+.dl__h {
+  font-family: var(--display);
+  font-size: clamp(20px, 2vw, 24px);
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+}
+
+.dl p { margin: 0 0 10px; font-size: 14px; line-height: 1.6; }
+.dl p:last-child { margin-bottom: 0; }
+
+.dl code {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  background: rgba(29, 27, 25, 0.06);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
+.dl__say {
+  padding-left: 12px;
+  border-left: 2px solid var(--marigold);
+}
+
+.dl__say code {
+  display: block;
+  max-width: 96ch;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  background: rgba(29, 27, 25, 0.06);
+}
+
+.dl__hash {
+  font-size: 13px;
+  color: var(--fg-muted);
+  word-break: break-all;
+}
+
+.dl__hash code { font-size: 12px; }
+
+.dl__hash a { color: var(--fg); }
+
 .hero__checks {
   display: flex;
   flex-wrap: wrap;
@@ -5033,11 +5100,11 @@ a.skip {
 .dl__row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 20px; }
 .btn--dl { font-weight: 600; }
 .dl__meta { margin: 0; font: 400 13px/1.5 var(--sans, system-ui, sans-serif); color: var(--fg-muted, #453f3c); }
-.dl__or { margin: 26px 0 10px; font: 400 14px/1.5 var(--sans, system-ui, sans-serif); }
+.dl__or { margin: 26px 0 10px; font: 400 14px/1.5 var(--sans, system-ui, sans-serif); max-width: 92ch; }
 .cmd--dl { display: flex; align-items: flex-start; gap: 10px; }
 .cmd--dl { overflow-x: auto; }
 .cmd--dl code { white-space: pre; overflow-wrap: normal; word-break: normal; }
 .cmd--dl .copy { flex: 0 0 auto; }
-.dl__steps { margin: 22px 0 0; padding-left: 22px; font: 400 15px/1.7 var(--sans, system-ui, sans-serif); }
+.dl__steps { margin: 22px 0 0; padding-left: 22px; font: 400 15px/1.7 var(--sans, system-ui, sans-serif); max-width: 92ch; }
 .dl__steps li { margin-bottom: 8px; }
 .dl__hash { overflow-wrap: anywhere; word-break: break-all; }
