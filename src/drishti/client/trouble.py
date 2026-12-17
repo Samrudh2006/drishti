@@ -20,6 +20,7 @@ is not reused here.
 from __future__ import annotations
 
 import os
+import re
 import sys
 
 EXIT_OK = 0
@@ -70,9 +71,24 @@ class BrainTrouble(RuntimeError):
         self.status = STATUS[kind]
 
 
+def _plain_detail(last: BaseException) -> str:
+    """What the exception meant, without its class name.
+
+    A person quoting a failure to someone helping them needs the code and the meaning:
+    "(the remote computer refused the network connection, WinError 1225)". The Python
+    class is noise to them, and it makes a message look like a crash.
+    """
+    text = str(last) or ""
+    found = re.search(r"\[(WinError|Errno) (\d+)\]\s*(.*)", text)
+    if found:
+        kind, number, meaning = found.group(1), found.group(2), found.group(3).strip().rstrip(".")
+        return f"{meaning}, {kind} {number}" if meaning else f"{kind} {number}"
+    return text.strip().rstrip(".") or "no further detail"
+
+
 def missing(url: str, attempts: int, last: BaseException | None) -> BrainTrouble:
     """Nothing is listening at the address."""
-    detail = f" ({type(last).__name__}: {last})" if last is not None else ""
+    detail = f" ({_plain_detail(last)})" if last is not None else ""
     return BrainTrouble(
         "missing",
         f"the brain did not answer at {url} after {attempts} attempts{detail}; "

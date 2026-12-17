@@ -274,3 +274,20 @@ def test_the_same_sentence_twice_is_one_box_not_two(monkeypatch: pytest.MonkeyPa
     assert boxes == ["the brain is not there"]
     trouble.say("a different sentence")
     assert boxes == ["the brain is not there", "a different sentence"]
+
+
+def test_the_sentence_carries_the_code_and_the_meaning_and_no_class_name() -> None:
+    """A person quoting a failure needs the code, not the Python class.
+
+    Run 50036665589 put "ConnectionRefusedError: [WinError 1225] The remote computer
+    refused the network connection" in the box: the meaning and the code are what
+    help, the class name is what makes a message look like a crash.
+    """
+    from drishti.client import trouble
+
+    refused = OSError("[WinError 1225] The remote computer refused the network connection")
+    said = trouble.missing("ws://127.0.0.1:9/v1/session", 3, refused).sentence
+    assert "ConnectionRefusedError" not in said and "OSError" not in said, said
+    assert "WinError 1225" in said, said
+    assert "remote computer refused the network connection" in said.lower(), said
+    assert "ws://127.0.0.1:9/v1/session" in said and "drishti serve" in said, said

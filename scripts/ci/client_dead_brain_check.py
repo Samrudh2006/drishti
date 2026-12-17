@@ -26,6 +26,7 @@ import argparse
 import ctypes
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -203,8 +204,11 @@ def main(argv: list[str] | None = None) -> int:
             problems.append("the sentence did not name the address")
         if "drishti serve" not in text:
             problems.append("the sentence did not say what to try")
-        if "RuntimeError" in text or "Traceback" in text:
-            problems.append("the sentence carried a type name or a traceback")
+        # Any exception class name, not only the two we have seen: a box that reads
+        # like a stack trace is not a sentence, and "RuntimeError or Traceback" let
+        # "ConnectionRefusedError" through on run 50036665589.
+        if re.search(r"\b[A-Z][A-Za-z]*(Error|Exception)\b", text) or "Traceback" in text:
+            problems.append("the sentence carried an exception class name or a traceback")
 
     for hwnd, _ in seen:
         dismiss(hwnd)
