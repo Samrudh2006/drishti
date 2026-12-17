@@ -96,6 +96,7 @@ class Harness:
         self.recapture = recapture
         self._ws: Any = None
         self._seq = 0
+        self._standin: tuple[bytes, float] | None = None
         self._cmd_seq = 0
 
     # ------------------------------------------------------------- lifecycle
@@ -144,10 +145,27 @@ class Harness:
     async def send(self, kind: str, data: dict[str, Any]) -> None:
         await self._ws.send(json.dumps({"type": kind, "data": data}))
 
-    async def frame(self, jpeg: bytes | None = None, *, changed_rect: Iterable[int] | None = None) -> int:
-        jpeg = jpeg if jpeg is not None else jpeg_bytes()
+    async def frame(
+        self,
+        jpeg: bytes | None = None,
+        *,
+        changed_rect: Iterable[int] | None = None,
+        captured: float | None = None,
+    ) -> int:
+        """Send one frame, stamped with when the picture was taken.
+
+        The stand-in screen is made once and resent; a fresh stamp on every resend made
+        the same picture look like a new capture each time, which is the one thing the
+        brain must not be told when it is ordering frames by capture time.
+        """
+        if jpeg is None:
+            if self._standin is None:
+                self._standin = (jpeg_bytes(), time.time())
+            jpeg, made_at = self._standin
+            ts = made_at if captured is None else float(captured)
+        else:
+            ts = time.time() if captured is None else float(captured)
         self._seq += 1
-        ts = time.time()
         await self._ws.send(HEADER.pack(FRAME_KIND, ts, self._seq) + jpeg)
         meta: dict[str, Any] = {
             "seq": self._seq,

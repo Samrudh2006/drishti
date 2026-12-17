@@ -338,12 +338,18 @@ class Client:
     async def say(self, text: str) -> None:
         await self.send("input.text.append", {"text": text})
 
-    async def frame(self, jpeg: bytes, *, width: int, height: int) -> None:
-        """Hand over one captured frame, in the protocol's own framing."""
+    async def frame(self, jpeg: bytes, *, width: int, height: int, captured: float | None = None) -> None:
+        """Hand over one captured frame, in the protocol's own framing.
+
+        `captured` is when the picture was taken, and it goes in the header and in the
+        meta line as the same number. Stamping here instead made the header carry the
+        send time, so a frame captured before a task but delivered after it could look
+        newer than the task - and the brain had nothing else to order by.
+        """
         import struct
 
         self._seq += 1
-        stamp = time.time()
+        stamp = time.time() if captured is None else float(captured)
         await self._ws.send(struct.pack(FRAME_HEADER, FRAME_KIND, stamp, self._seq) + jpeg)
         await self.send(
             "media.frame.meta",
@@ -510,8 +516,11 @@ class Client:
             buffer = BytesIO()
             image.convert("RGB").save(buffer, format="JPEG", quality=80)
         jpeg = buffer.getvalue()
+        # The picture is made once, so its capture time is when it was made: resending it
+        # must not invent a new one, or every resend would look like a fresh screen.
+        captured = time.time()
         while True:
-            await self.frame(jpeg, width=width, height=height)
+            await self.frame(jpeg, width=width, height=height, captured=captured)
             await asyncio.sleep(1.0)
 
     async def _pump(self) -> None:
