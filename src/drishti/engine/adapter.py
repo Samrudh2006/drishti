@@ -210,6 +210,7 @@ class OurBrain:
         frames: list[OurFrame] = []
         for frame in latest:
             rect = (frame.meta or {}).get("changed_rect")
+            client = _client_ts(frame)
             frames.append(
                 OurFrame(
                     width=frame.width,
@@ -221,6 +222,12 @@ class OurBrain:
                     meta={
                         "windows": (frame.meta or {}).get("windows"),
                         **({"changed_rect": rect} if isinstance(rect, list) else {}),
+                        # The client's own capture time, which is what orders two
+                        # frames. Dropping it here left the frame a task starts from
+                        # ordered by the brain's arrival clock while the evidence
+                        # frame was ordered by the client's, and the check compared
+                        # the two as if they were one scale.
+                        **({"client_ts": client} if client is not None else {}),
                     },
                     seq=getattr(frame, "seq", None),
                 )
@@ -235,17 +242,6 @@ class OurBrain:
         if newest is None:
             return None
         return _our_frame(newest)
-        return OurFrame(
-            width=newest.width,
-            height=newest.height,
-            jpeg=getattr(newest, "jpeg", b"") or b"",
-            t=float(getattr(newest, "t", 0.0) or 0.0),
-            display=getattr(newest, "display", None),
-            meta={
-                "windows": (newest.meta or {}).get("windows"),
-                "changed_rect": (newest.meta or {}).get("changed_rect"),
-            },
-        )
 
     def preview(self, task: str, *, screen: str = "") -> list[str]:
         """The steps this brain intends to run, before any of them runs.
@@ -345,6 +341,12 @@ class OurBrain:
         # alone, that stale picture was accepted as the task's evidence, which is a
         # done nothing on screen supports.
         action_t = _captured_at(start)
+        # Which clock `action_t` is on. Two frames may only be ordered by time when
+        # both times come from the same clock: the client's capture time and the
+        # brain's arrival clock are different scales, and comparing one against the
+        # other made every frame look newer than the task - including a picture
+        # captured before it, which is the one case this ordering exists to reject.
+        action_clock = "client" if _client_ts(start) is not None else "arrival"
 
         def changed() -> ChangeCheck:
             # Every answer is written to the trace with the numbers it was made
@@ -363,7 +365,8 @@ class OurBrain:
             ) -> ChangeCheck:
                 _trace(
                     f"change check: start_seq={action_seq!r} newest_seq={newest_seq!r} "
-                    f"newer={newer} moved={value!r} state={state} window={window}"
+                    f"newer={newer} moved={value!r} state={state} window={window} "
+                    f"clock={action_clock if action_clock == frame_clock else f'{action_clock}-vs-{frame_clock}'}"
                 )
                 return ChangeCheck(value, state, detail, HUMAN.get(state, ""))
 
@@ -381,17 +384,19 @@ class OurBrain:
                         )
                     seq = getattr(raw, "seq", None)
                     captured = _captured_at(raw)
+                    frame_clock = "client" if _client_ts(raw) is not None else "arrival"
                     if (
-                        isinstance(captured, (int, float))
+                        frame_clock == action_clock
+                        and isinstance(captured, (int, float))
                         and isinstance(action_t, (int, float))
                         and captured > 0
                         and action_t > 0
                     ):
                         newer = float(captured) > float(action_t)
                     else:
-                        # No capture times to order by: fall back to the sequence,
-                        # and say so in the trace rather than pretending the order is
-                        # known.
+                        # No capture times on one clock to order by: fall back to the
+                        # sequence, and say in the trace which clock was missing rather
+                        # than pretending the order is known.
                         newer = not (seq is not None and action_seq is not None and seq <= action_seq)
                     if newer:
                         saw_newer = True
@@ -1169,6 +1174,20 @@ def _bounded(stream: Any, *, first_s: float, total_s: float) -> Any:
             raise item
         saw_first = True
         yield item
+def _client_ts(raw: Any) -> Any:
+    """The client's own capture time for a frame, when it sent one.
+
+    This is the only clock two frames may be ordered on, so the check has to be able
+    to ask whether a frame carries it before it compares anything.
+    """
+    meta = getattr(raw, "meta", None)
+    if isinstance(meta, dict):
+        client = meta.get("client_ts")
+        if isinstance(client, (int, float)) and client > 0:
+            return client
+    return None
+
+
 def _captured_at(raw: Any) -> Any:
     """When the screen was photographed, not when the picture reached the brain.
 
@@ -1177,14 +1196,14 @@ def _captured_at(raw: Any) -> Any:
     arrival order wearing a timestamp: a frame captured before the task and delivered
     after it has the later `t`, and ordering on it accepts a stale picture as the
     task's evidence. The client's own capture time travels in the frame's meta as
-    `client_ts`, and that is what orders two frames. Without it, `t` is the fallback,
-    and without that the check falls back to the sequence number and says so.
+    `client_ts`, and that is what orders two frames. `t` is what a frame without one
+    has instead, and the check only compares two `t`s when neither frame carries a
+    client time: a `t` against a `client_ts` is two clocks, and the sequence number is
+    the fallback there.
     """
-    meta = getattr(raw, "meta", None)
-    if isinstance(meta, dict):
-        client = meta.get("client_ts")
-        if isinstance(client, (int, float)) and client > 0:
-            return client
+    client = _client_ts(raw)
+    if client is not None:
+        return client
     return getattr(raw, "t", None)
 
 
