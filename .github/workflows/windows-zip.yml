@@ -145,10 +145,9 @@ jobs:
           if-no-files-found: error
 
   check:
-    # The half that decides whether this goes on the Download: the artifact, unpacked
-    # and run on a Windows box, once with the check script and once with Python taken
-    # off PATH - because "one download that runs by itself" means a machine with no
-    # Python on it, and a check that needs Python proves something weaker.
+    # The half that decides whether this goes on the Download: the artifact, downloaded
+    # the way a person's browser would, hashed, unpacked, and run through
+    # scripts/ci/client_release_check.py.
     needs: build
     runs-on: windows-latest
     timeout-minutes: 25
@@ -185,38 +184,86 @@ jobs:
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           }
 
-      - name: the same client with no Python on PATH
+      - uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: release-check-report
+          path: release-check/report.json
+
+  no-python:
+    # "One download that runs by itself" means it does not need a Python on the machine.
+    # This job never installs Python: no setup-python, no toolcache on PATH.
+    #
+    # The proof is a property of the artifact, not of the runner, because the runner
+    # changes under us: the Windows image ships a launcher at C:\Windows\py.exe that
+    # cannot be removed, so "there is no py.exe here" is not something a hosted runner
+    # can show. What it can show, and what a person actually cares about, is that this
+    # build never reaches for an interpreter: the brain answers its own version with
+    # nothing but the Windows runtime on PATH, the client brings that brain up, and
+    # nothing in the process tree under the client is a Python. That assertion survives
+    # the next image change, and it would catch a real regression - a build that quietly
+    # started shelling out to a system interpreter.
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: one-download-asset
+          path: asset
+
+      - name: the brain answers its own version with no Python on the machine
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $root = Join-Path $PWD "asset"
           $zip = Get-ChildItem -Path $root -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw "no zip in the artifact" }
           $unpacked = Join-Path $PWD "unpacked"
           Remove-Item -Recurse -Force $unpacked -ErrorAction SilentlyContinue
           Expand-Archive -Path $zip.FullName -DestinationPath $unpacked -Force
           $base = Get-ChildItem -Path $unpacked -Directory | Select-Object -First 1
           if (-not $base) { $base = Get-Item $unpacked }
+
+          # Everything the packaged client needs is the Windows runtime. Nothing else on
+          # PATH, and no Python settings inherited from this shell.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($name in @("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONSAFEPATH")) {
+            Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+          }
+          Write-Host "PATH: $env:PATH"
+          foreach ($name in @("python", "python3", "py")) {
+            $found = Get-Command $name -ErrorAction SilentlyContinue
+            Write-Host "$name resolves to: $(if ($found) { $found.Source } else { 'nothing' })"
+          }
+
+          $brain = Join-Path (Join-Path $base.FullName "drishti") "drishti.exe"
+          if (-not (Test-Path $brain)) { throw "no brain at $brain after unzipping" }
+          $version = (& $brain --version 2>&1 | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "the brain refused --version: $version" }
+          if ($version -notmatch "^Drishti \d+\.\d+\.\d+") { throw "the brain did not name its version: $version" }
+          Write-Host "the brain says: $version"
+
+      - name: the client brings that brain up, and no interpreter is in the tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $unpacked = Join-Path $PWD "unpacked"
+          $base = Get-ChildItem -Path $unpacked -Directory | Select-Object -First 1
+          if (-not $base) { $base = Get-Item $unpacked }
           $client = Join-Path $base.FullName "drishti-client.exe"
           if (-not (Test-Path $client)) { throw "no client exe after unzipping" }
 
-          # Python off PATH, the way it is on his laptop. Everything else stays: the
-          # packaged client needs the Windows runtime, not a Python install.
-          $kept = @()
-          foreach ($entry in ($env:PATH -split ";")) {
-            if ([string]::IsNullOrWhiteSpace($entry)) { continue }
-            if ($entry -match "python|hostedtoolcache|WindowsApps") { continue }
-            $kept += $entry
-          }
-          $env:PATH = ($kept -join ";")
-          Write-Host "PATH now: $env:PATH"
-          foreach ($name in @("python", "python3", "py")) {
-            $found = Get-Command $name -ErrorAction SilentlyContinue
-            if ($found) { throw "$name is still reachable at $($found.Source), so this would not prove anything" }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($name in @("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONSAFEPATH")) {
+            Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
           }
 
           $port = 8732
           $log = Join-Path $base.FullName "no-python.log"
-          $process = Start-Process -FilePath $client -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "25", "--log", $log -WorkingDirectory $base.FullName -PassThru
+          $clientProcess = Start-Process -FilePath $client -ArgumentList "--url", "ws://127.0.0.1:$port/v1/session", "--seconds", "25", "--log", $log -WorkingDirectory $base.FullName -PassThru
           $up = $false
           for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 500
@@ -226,15 +273,30 @@ jobs:
               if ($iar.AsyncWaitHandle.WaitOne(300) -and $c.Connected) { $up = $true; break }
             } catch { } finally { $c.Close() }
           }
-          if (-not $up) { throw "the client did not bring a brain up within 45 s with no Python on PATH" }
+          if (-not $up) { throw "the client did not bring a brain up within 45 s on a machine with no Python" }
           Write-Host "port $port came up with no Python on PATH"
-          $process.WaitForExit(60000) | Out-Null
+
+          # The whole tree under the client, while it is running: the brain it started is
+          # expected, a Python is not.
+          $seen = @()
+          $interpreter = @()
+          $queue = New-Object System.Collections.Queue
+          $queue.Enqueue($clientProcess.Id)
+          while ($queue.Count -gt 0) {
+            $parent = $queue.Dequeue()
+            foreach ($child in (Get-CimInstance Win32_Process -Filter "ParentProcessId = $parent" -ErrorAction SilentlyContinue)) {
+              $seen += "$($child.Name) ($($child.ProcessId))"
+              if ($child.Name -match "^(python|pythonw|python3|py)\.exe$") {
+                $interpreter += "$($child.Name) ($($child.ProcessId)) under pid $parent"
+              }
+              $queue.Enqueue($child.ProcessId)
+            }
+          }
+          Write-Host "process tree under the client: $($seen -join ', ')"
+          if ($seen.Count -eq 0) { throw "the client started nothing, so it did not bring a brain up by itself" }
+          if ($interpreter.Count -gt 0) { throw ("a Python interpreter is in the client's process tree: " + ($interpreter -join ", ") + " - this download does not run by itself") }
+
+          $clientProcess.WaitForExit(60000) | Out-Null
           $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
           if ($text -notmatch "planned: this run plans and does not act") { throw "the first-run line never appeared: $text" }
           Write-Host "the first-run line says the run is planned"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          retention-days: 7
-          name: release-check-report
-          path: release-check/report.json
