@@ -25,6 +25,8 @@ one lifetime.
 
 from __future__ import annotations
 
+import time
+
 import hmac
 import json
 import os
@@ -322,6 +324,48 @@ def mark_seen() -> None:
         pass
 
 
+class _ThreadedServer(ThreadingHTTPServer):
+    """A threaded server that keeps its handler threads, so a stop can wait for them.
+
+    `daemon_threads = True` is what made the teardown unsafe: the standard library then
+    neither tracks nor joins the threads answering requests, so a server could be closed
+    and dropped while a handler was still reading from its socket. Here the threads are
+    kept, and `drain` joins them with a deadline instead of waiting for ever.
+    """
+
+    daemon_threads = False
+    block_on_close = False  # the join happens in `drain`, with a deadline
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.handlers: list[threading.Thread] = []
+        self._lock = threading.Lock()
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        with self._lock:
+            self.handlers.append(threading.current_thread())
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._lock:
+                if threading.current_thread() in self.handlers:
+                    self.handlers.remove(threading.current_thread())
+
+    def drain(self, timeout_s: float) -> None:
+        """Wait for the handler threads to finish, and say which ones did not."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            with self._lock:
+                alive = [thread for thread in self.handlers if thread.is_alive()]
+            if not alive:
+                return
+            time.sleep(0.01)
+        with self._lock:
+            stuck = [thread.name for thread in self.handlers if thread.is_alive()]
+        if stuck:
+            print(f"[setup] {len(stuck)} request(s) still running after {timeout_s:.1f}s: {stuck}", flush=True)
+
+
 class SetupServer:
     """The page, its JSON, and the loopback door it is served behind."""
 
@@ -350,7 +394,7 @@ class SetupServer:
         self.token = token or secrets.token_urlsafe(16)
         self.host = host
         self.port = port
-        self._httpd: ThreadingHTTPServer | None = None
+        self._httpd: _ThreadedServer | None = None
         self._thread: threading.Thread | None = None
         self._model: Model | None = None
         self.done = False
@@ -378,8 +422,7 @@ class SetupServer:
     # -- lifetime
     def start(self) -> str:
         handler = self._handler()
-        self._httpd = ThreadingHTTPServer((self.host, self.port), handler)
-        self._httpd.daemon_threads = True
+        self._httpd = _ThreadedServer((self.host, self.port), handler)
         self.port = int(self._httpd.server_address[1])
         self._thread = threading.Thread(target=self._httpd.serve_forever, name="drishti-setup", daemon=True)
         self._thread.start()
@@ -388,15 +431,34 @@ class SetupServer:
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/s/{self.token}/"
 
-    def stop(self) -> None:
+    def stop(self, *, drain_s: float = 3.0) -> None:
+        """Stop accepting, let the requests in flight finish, then let the threads go.
+
+        The order is the whole point. This used to shut the server down and close it
+        while a request was still being answered, with the handler threads marked daemons
+        so nothing joined them: the objects those threads were reading through could be
+        collected underneath them, and on the Windows runner that surfaced as the
+        interpreter aborting inside a garbage collection on the server's own thread -
+        `Windows fatal exception: code 0x80000003`, with the test's request still waiting
+        for its answer. Nothing to read, no failing test, the whole job red.
+
+        So: `shutdown()` stops the accept loop and waits for it to leave its select,
+        `server_close()` closes the socket, and the handler threads are joined with a
+        deadline - a client that never finishes is reported rather than waited on for
+        ever. The requests already accepted get their answer first.
+        """
         httpd = self._httpd
         self._httpd = None
         if httpd is not None:
             try:
                 httpd.shutdown()
                 httpd.server_close()
+                httpd.drain(drain_s)
             except Exception:
                 pass
+        if self._thread is not None:
+            self._thread.join(drain_s)
+            self._thread = None
         if self.phones is not None:
             self.phones.stop()
 

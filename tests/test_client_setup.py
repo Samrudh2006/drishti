@@ -431,3 +431,63 @@ def test_a_local_check_that_could_not_run_says_so_instead_of_no_model() -> None:
     found = setup.detect(config_module.Config(), probe=broken)
     assert not found.ready
     assert "could not run" in found.detail and "ImportError" in found.detail
+
+
+def test_a_server_stopped_with_a_request_in_flight_answers_it_and_leaves_no_thread() -> None:
+    """The teardown that aborted a release build: a live request, then stop().
+
+    On the Windows runner the interpreter aborted inside a garbage collection on the
+    setup server's own thread, with a test's request still waiting for its answer:
+    `Windows fatal exception: code 0x80000003`, no failing test, the whole job red. The
+    server was closed and dropped while the thread answering that request was still
+    reading from its socket, because the handler threads were daemons that nothing joined.
+
+    This is that shape, made deterministic. The handler holds the request open for a
+    moment; stop() is called while it is in flight. Two assertions decide it: when stop()
+    returns, the request has been answered rather than cut off, and no server thread is
+    still running. The old code returned from stop() while the handler was still holding
+    the connection, so both failed.
+    """
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler
+
+    holding = threading.Event()
+    entered = threading.Event()
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+            entered.set()
+            holding.wait(5.0)
+            body = b"answered"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: Any) -> None:
+            return None
+
+    page = setup.SetupServer(cfg=config_module.Config(), token="t", probe=lambda *_a, **_k: None)
+    page._handler = lambda: Slow  # type: ignore[method-assign]
+    url = page.start()
+    answer: list[tuple[int, str]] = []
+
+    client = threading.Thread(target=lambda: answer.append(get(url)), name="test-client")
+    client.start()
+    assert entered.wait(5.0), "the request never reached the handler"
+
+    # The request is answered 0.6 s from now; stop() is called straight away.
+    timer = threading.Timer(0.6, holding.set)
+    timer.start()
+    began = time.monotonic()
+    page.stop()
+    took = time.monotonic() - began
+    timer.cancel()
+
+    assert answer and answer[0][0] == 200 and answer[0][1] == "answered", (
+        f"stop() returned after {took:.2f}s with the request unanswered: {answer}"
+    )
+    left = [thread.name for thread in threading.enumerate() if thread.name.startswith("drishti-setup")]
+    assert not left, f"a server thread outlived the stop: {left}"
+    client.join(5.0)
