@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Protocol, Sequence
+from typing import Any, Callable, Iterable, Protocol, Sequence
 
 from .decide import Decision, Refusal
 from .gate import ChangeCheck, Frame, needs_decision
@@ -49,7 +49,9 @@ class Turn:
     feedback: tuple[str, ...] = ()
 
 
-Decide = Callable[[Frame, str, Sequence[str], Turn], Sequence[Decision | Refusal]]
+# A list or a generator: a decider may hand each line over as the model writes it,
+# and the loop carries it out before asking for the next one.
+Decide = Callable[[Frame, str, Sequence[str], Turn], Iterable[Decision | Refusal]]
 Execute = Callable[[Decision], "Outcome"]
 
 
@@ -306,168 +308,187 @@ class EngineLoop:
                 still += 1
             turns += 1
             turn = Turn(turn=turns, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
-            decisions = list(self.decide(frame, task, run.said[-3:], turn))
-            if not decisions:
+            decisions = self.decide(frame, task, run.said[-3:], turn)
+            # A decider may be a list or a generator, and a generator hands each line
+            # over as the model writes it. That is the point: the first action runs
+            # while the rest of the plan is still coming, which is what the shipped
+            # loop does and what this one used to undo by draining the reply first.
+            # The wait above decides when a turn starts; this decides when, inside the
+            # turn, a line may run - the two do not touch each other.
+            # `taken` is what "nothing to do" is counted on, because a generator that
+            # yielded nothing is not an empty list and does not look like one.
+            taken = 0
+            try:
+                for decision in decisions:
+                    taken += 1
+                    if isinstance(decision, Refusal):
+                        refusals += 1
+                        steps += 1
+                        run.steps.append(Step(steps, decision.summary(), False, False, decision.reason))
+                        if refusals >= self.max_refusals:
+                            run.stopped = "too many refusals"
+                            return run
+                        continue
+                    if decision.verb == "done":
+                        # Kept even when the claim is refused: the person is shown
+                        # "Not verified: <what it claimed>", which is only possible if the
+                        # claim is on the run.
+                        run.done_summary = decision.text
+                        mismatch = unverified_typing(task, run.steps)
+                        if mismatch is not None:
+                            # The work is not what was asked for. Refusing the done is
+                            # right, but refusing it and ending there would leave the
+                            # person with a half-done task and no chance to fix it, so
+                            # the refusal goes back to the model as feedback first. A
+                            # model that keeps claiming done without doing it is stopped
+                            # rather than looped.
+                            run.unverified_dones += 1
+                            if run.unverified_dones >= self.max_unverified_dones:
+                                run.stopped = "done with unverified text"
+                                run.detail = mismatch
+                                return run
+                            run.said.append(f"Not done: {mismatch}. Do that, then say done.")
+                            continue
+                        # A task that says it is done without one line having gone
+                        # out is a false success, and a false success is worse than
+                        # a failure: it makes every other result untrustworthy.
+                        if not any(step.counts for step in run.steps) and not run.said:
+                            run.stopped = "done with nothing sent"
+                            return run
+                        if run.steps and not any(step.counts for step in run.steps):
+                            # Every line this run sent was planned rather than posted, so
+                            # the screen could not have changed because of it. The run
+                            # planned what it was asked to plan and was never permitted to
+                            # act: that is neither a success nor a failure, and it does not
+                            # become done however the screen looks. The change check is not
+                            # skipped - it simply cannot be evidence either way here, and
+                            # this branch is what the check's answer means in a dry run.
+                            run.stopped = "planned"
+                            run.detail = "planned and did not act: nothing was sent, so the screen could not change"
+                            return run
+                        if self.changed is not None:
+                            moved = _as_change(self.changed())
+                            if moved.verdict is None:
+                                # Nothing could tell whether the screen changed, and the
+                                # sentence says which of the situations it was: no frame
+                                # captured after the task arrived within the wait, or one
+                                # that arrived and could not be read. Either way it is
+                                # unverified, not a pass.
+                                run.stopped = (
+                                    "done with no newer frame"
+                                    if moved.state == "no-newer-frame"
+                                    else "done with an unreadable screen"
+                                )
+                                run.detail = moved.detail
+                                return run
+                            if moved.verdict is False:
+                                if not any(step.counts for step in run.steps):
+                                    # Nothing this run sent could have changed the screen:
+                                    # a dry run's lines are planned, not posted. The check
+                                    # still ran and still answered "the screen did not
+                                    # change", which is correct. What changes is the name
+                                    # of the outcome, because a run that was never
+                                    # permitted to act did not fail and did not succeed -
+                                    # it planned. The check is not skipped here; its
+                                    # answer is simply not evidence against a claim that
+                                    # nothing was allowed to make true.
+                                    run.stopped = "planned"
+                                    run.detail = "planned and did not act: nothing was sent, so the screen could not change"
+                                    return run
+                                # Nothing on screen changed since the last action, so the
+                                # claimed effect is not there. Refused with the reason,
+                                # and after two refusals the run ends unverified rather
+                                # than asking a model that is not going to do it.
+                                run.unverified_dones += 1
+                                if run.unverified_dones >= self.max_unverified_dones:
+                                    run.stopped = "done with an unchanged screen"
+                                    run.detail = f"{moved.detail}, so I did not mark it done"
+                                    return run
+                                run.said.append(
+                                    "Not done: the screen has not changed since your last action. "
+                                    "Do the work, then say done."
+                                )
+                                continue
+                        if self.verify is not None:
+                            verdict = self.verify(decision.text)
+                            if verdict is None:
+                                # No verdict: nothing could judge the claim. The work may
+                                # have happened, but nothing says so, and "nothing says so"
+                                # is unverified rather than done.
+                                run.stopped = "done with no verdict"
+                                run.detail = "I could not check whether the screen shows it, so I did not mark it done"
+                                return run
+                            if verdict < self.done_threshold:
+                                run.unverified_dones += 1
+                                if run.unverified_dones >= self.max_unverified_dones:
+                                    run.stopped = "done below the verifier's threshold"
+                                    run.detail = "the screen does not show it yet, so I did not mark it done"
+                                    return run
+                                run.said.append(
+                                    f"Not done: the screen scored {verdict:.2f}, so the effect is not there yet. "
+                                    "Do the work, then say done."
+                                )
+                                continue
+                        run.done_summary = decision.text
+                        run.stopped = "done"
+                        return run
+                    if decision.verb in ("say", "note"):
+                        run.said.append(decision.text)
+                        continue
+                    outcome = self.execute(decision)
+                    run.confirmed.append(decision.raw or decision.summary())
+                    steps += 1
+                    run.steps.append(
+                        Step(
+                            steps,
+                            decision.summary(),
+                            outcome.ok,
+                            outcome.verified,
+                            outcome.detail,
+                            typed=(decision.text or None) if decision.verb in TYPING_VERBS else None,
+                            shown=outcome.shown,
+                            raw=decision.raw or "",
+                        )
+                    )
+                    if outcome.ok and not outcome.verified:
+                        # The line went out and nothing was checked: a dry run's plan, a
+                        # task-list note, a rectangle on the overlay. It is not an action,
+                        # so it does not count, and it does not end the turn either - the
+                        # rest of the plan still runs, and the run can only end unverified.
+                        continue
+                    if not outcome.counts:
+                        # A model that does the work and then does it again is the ordinary
+                        # way a person repeats themselves. When the repeat is of a line that
+                        # already worked, and the refusal is the screen saying "already in
+                        # that state" rather than the gate saying "not this", ending the task
+                        # as failed tells the person their work did not happen when it did.
+                        if not outcome.safety and _repeats_a_step_that_worked(run, decision):
+                            run.repeats += 1
+                            run.said.append(
+                                f"That line was already done earlier in this task; the repeat was "
+                                f"ignored ({outcome.detail}). If the work is finished, say done."
+                            )
+                            if run.repeats >= self.max_repeats:
+                                run.stopped = "step failed"
+                                run.detail = outcome.detail
+                                return run
+                            continue
+                        # A step that did not work ends the turn: the retry ladder is the
+                        # repair module's job, and inventing a second one here would mean
+                        # two places that decide what "another route" means.
+                        run.stopped = "step failed"
+                        return run
+            finally:
+                # The turn can end in the middle of the reply - a done, a refusal that
+                # cannot be retried, a step that failed. Closing the decider there is
+                # what closes the provider's stream, instead of leaving a model writing
+                # a plan nobody is going to read.
+                closer = getattr(decisions, "close", None)
+                if callable(closer):
+                    closer()
+            if not taken:
                 run.stopped = "nothing to do"
                 return run
-            for decision in decisions:
-                if isinstance(decision, Refusal):
-                    refusals += 1
-                    steps += 1
-                    run.steps.append(Step(steps, decision.summary(), False, False, decision.reason))
-                    if refusals >= self.max_refusals:
-                        run.stopped = "too many refusals"
-                        return run
-                    continue
-                if decision.verb == "done":
-                    # Kept even when the claim is refused: the person is shown
-                    # "Not verified: <what it claimed>", which is only possible if the
-                    # claim is on the run.
-                    run.done_summary = decision.text
-                    mismatch = unverified_typing(task, run.steps)
-                    if mismatch is not None:
-                        # The work is not what was asked for. Refusing the done is
-                        # right, but refusing it and ending there would leave the
-                        # person with a half-done task and no chance to fix it, so
-                        # the refusal goes back to the model as feedback first. A
-                        # model that keeps claiming done without doing it is stopped
-                        # rather than looped.
-                        run.unverified_dones += 1
-                        if run.unverified_dones >= self.max_unverified_dones:
-                            run.stopped = "done with unverified text"
-                            run.detail = mismatch
-                            return run
-                        run.said.append(f"Not done: {mismatch}. Do that, then say done.")
-                        continue
-                    # A task that says it is done without one line having gone
-                    # out is a false success, and a false success is worse than
-                    # a failure: it makes every other result untrustworthy.
-                    if not any(step.counts for step in run.steps) and not run.said:
-                        run.stopped = "done with nothing sent"
-                        return run
-                    if run.steps and not any(step.counts for step in run.steps):
-                        # Every line this run sent was planned rather than posted, so
-                        # the screen could not have changed because of it. The run
-                        # planned what it was asked to plan and was never permitted to
-                        # act: that is neither a success nor a failure, and it does not
-                        # become done however the screen looks. The change check is not
-                        # skipped - it simply cannot be evidence either way here, and
-                        # this branch is what the check's answer means in a dry run.
-                        run.stopped = "planned"
-                        run.detail = "planned and did not act: nothing was sent, so the screen could not change"
-                        return run
-                    if self.changed is not None:
-                        moved = _as_change(self.changed())
-                        if moved.verdict is None:
-                            # Nothing could tell whether the screen changed, and the
-                            # sentence says which of the situations it was: no frame
-                            # captured after the task arrived within the wait, or one
-                            # that arrived and could not be read. Either way it is
-                            # unverified, not a pass.
-                            run.stopped = (
-                                "done with no newer frame"
-                                if moved.state == "no-newer-frame"
-                                else "done with an unreadable screen"
-                            )
-                            run.detail = moved.detail
-                            return run
-                        if moved.verdict is False:
-                            if not any(step.counts for step in run.steps):
-                                # Nothing this run sent could have changed the screen:
-                                # a dry run's lines are planned, not posted. The check
-                                # still ran and still answered "the screen did not
-                                # change", which is correct. What changes is the name
-                                # of the outcome, because a run that was never
-                                # permitted to act did not fail and did not succeed -
-                                # it planned. The check is not skipped here; its
-                                # answer is simply not evidence against a claim that
-                                # nothing was allowed to make true.
-                                run.stopped = "planned"
-                                run.detail = "planned and did not act: nothing was sent, so the screen could not change"
-                                return run
-                            # Nothing on screen changed since the last action, so the
-                            # claimed effect is not there. Refused with the reason,
-                            # and after two refusals the run ends unverified rather
-                            # than asking a model that is not going to do it.
-                            run.unverified_dones += 1
-                            if run.unverified_dones >= self.max_unverified_dones:
-                                run.stopped = "done with an unchanged screen"
-                                run.detail = f"{moved.detail}, so I did not mark it done"
-                                return run
-                            run.said.append(
-                                "Not done: the screen has not changed since your last action. "
-                                "Do the work, then say done."
-                            )
-                            continue
-                    if self.verify is not None:
-                        verdict = self.verify(decision.text)
-                        if verdict is None:
-                            # No verdict: nothing could judge the claim. The work may
-                            # have happened, but nothing says so, and "nothing says so"
-                            # is unverified rather than done.
-                            run.stopped = "done with no verdict"
-                            run.detail = "I could not check whether the screen shows it, so I did not mark it done"
-                            return run
-                        if verdict < self.done_threshold:
-                            run.unverified_dones += 1
-                            if run.unverified_dones >= self.max_unverified_dones:
-                                run.stopped = "done below the verifier's threshold"
-                                run.detail = "the screen does not show it yet, so I did not mark it done"
-                                return run
-                            run.said.append(
-                                f"Not done: the screen scored {verdict:.2f}, so the effect is not there yet. "
-                                "Do the work, then say done."
-                            )
-                            continue
-                    run.done_summary = decision.text
-                    run.stopped = "done"
-                    return run
-                if decision.verb in ("say", "note"):
-                    run.said.append(decision.text)
-                    continue
-                outcome = self.execute(decision)
-                run.confirmed.append(decision.raw or decision.summary())
-                steps += 1
-                run.steps.append(
-                    Step(
-                        steps,
-                        decision.summary(),
-                        outcome.ok,
-                        outcome.verified,
-                        outcome.detail,
-                        typed=(decision.text or None) if decision.verb in TYPING_VERBS else None,
-                        shown=outcome.shown,
-                        raw=decision.raw or "",
-                    )
-                )
-                if outcome.ok and not outcome.verified:
-                    # The line went out and nothing was checked: a dry run's plan, a
-                    # task-list note, a rectangle on the overlay. It is not an action,
-                    # so it does not count, and it does not end the turn either - the
-                    # rest of the plan still runs, and the run can only end unverified.
-                    continue
-                if not outcome.counts:
-                    # A model that does the work and then does it again is the ordinary
-                    # way a person repeats themselves. When the repeat is of a line that
-                    # already worked, and the refusal is the screen saying "already in
-                    # that state" rather than the gate saying "not this", ending the task
-                    # as failed tells the person their work did not happen when it did.
-                    if not outcome.safety and _repeats_a_step_that_worked(run, decision):
-                        run.repeats += 1
-                        run.said.append(
-                            f"That line was already done earlier in this task; the repeat was "
-                            f"ignored ({outcome.detail}). If the work is finished, say done."
-                        )
-                        if run.repeats >= self.max_repeats:
-                            run.stopped = "step failed"
-                            run.detail = outcome.detail
-                            return run
-                        continue
-                    # A step that did not work ends the turn: the retry ladder is the
-                    # repair module's job, and inventing a second one here would mean
-                    # two places that decide what "another route" means.
-                    run.stopped = "step failed"
-                    return run
             base = frame
         if still and still >= self.max_steps - 1:
             run.stopped = "no change in the turn budget"

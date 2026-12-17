@@ -316,7 +316,8 @@ def prompt_the_model_got(tmp_path: Path, hints: list[str], private: list[str] | 
     brain.private_hints.extend(private or [])
     from drishti.engine.gate import Frame
 
-    brain._decide(Frame(width=100, height=100), "type hello", [])
+    # The decider is an iterator: `list()` is what asks it for the whole reply.
+    list(brain._decide(Frame(width=100, height=100), "type hello", []))
     return provider.asked[0]
 
 
@@ -347,5 +348,6 @@ def test_the_client_reported_app_in_front_reaches_the_prompt_by_name(tmp_path: P
     )
     from drishti.engine.gate import Frame
 
-    brain._decide(Frame(width=100, height=100), "type hello", [])
+    # The decider is an iterator: `list()` is what asks it for the whole reply.
+    list(brain._decide(Frame(width=100, height=100), "type hello", []))
     assert "The app in front is Notepad." in provider.asked[0]

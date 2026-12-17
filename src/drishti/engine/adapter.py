@@ -22,11 +22,13 @@ disappears when the sink speaks our types.
 from __future__ import annotations
 
 import asyncio
+import queue
 import sys
+import threading
 import time
 
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Mapping, Sequence, TypeVar, cast
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence, TypeVar, cast
 
 from drishti.brain.loop import BrainConfig
 from drishti.engine.types import Message
@@ -434,33 +436,51 @@ class OurBrain:
         _trace(f"task starts: {task!r} lane={lane} start_seq={getattr(frame, 'seq', None)!r}")
         return frame
 
-    def _decide(self, frame: OurFrame, task: str, said: Sequence[str], turn: Any = None) -> list[Decision | Refusal]:
-        """One provider stream -> our typed decisions, with the safety gate applied."""
+    def _decide(
+        self, frame: OurFrame, task: str, said: Sequence[str], turn: Any = None
+    ) -> Iterator[Decision | Refusal]:
+        """One provider stream -> our typed decisions, handed over as each line completes.
+
+        A generator rather than a list, and that is the whole point: the loop carries
+        a line out while the model is still writing the next one. Reading the reply to
+        the end first puts the first click at the far side of the last word of the
+        plan, which is exactly the latency the shipped loop avoids and this one used
+        to add back.
+        """
         # A provider reads message objects, not dicts: every adapter in both
         # layers asks for `.role` and `.content`, and a dict here failed the
         # first real run with "dict object has no attribute role".
         messages = self._messages(frame, task, said, turn)
-        lines = self._stream(messages)
-        out: list[Decision | Refusal] = []
-        for line in lines:
-            parsed = parse(line, elements=self.elements)
-            if parsed is None:
-                continue
-            if isinstance(parsed, Decision) and parsed.on_element and not self._element_known(parsed.element):
-                out.append(
-                    Refusal(
-                        parsed.raw,
-                        f"element {parsed.element} is not in the table this turn was shown",
-                    )
-                )
-                continue
-            if isinstance(parsed, Decision):
-                refusal = safety(parsed)
-                if refusal is not None:
-                    out.append(refusal)
-                    continue
-            out.append(parsed)
-        return out
+        for line in self._lines_as_they_arrive(messages):
+            typed = self._typed(line)
+            if typed is not None:
+                yield typed
+
+    def _typed(self, line: str) -> Decision | Refusal | None:
+        """One line of the reply, parsed and checked against the table this turn was shown.
+
+        A line naming a control that is not in the table is a refusal and not a guess;
+        a line the gate will not pass is a refusal too. Both go back to the model as a
+        sentence it can work around.
+        """
+        parsed = parse(line, elements=self.elements)
+        if parsed is None:
+            return None
+        if isinstance(parsed, Decision) and parsed.on_element and not self._element_known(parsed.element):
+            return Refusal(
+                parsed.raw,
+                f"element {parsed.element} is not in the table this turn was shown",
+            )
+        if isinstance(parsed, Decision):
+            refusal = safety(parsed)
+            if refusal is not None:
+                return refusal
+        return parsed
+
+    def _lines_as_they_arrive(self, messages: Sequence[Message]) -> Iterator[str]:
+        """The provider's reply, one whole line at a time, as the model writes it."""
+        stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+        return _LineFeed(stream).lines()
 
     def _space(self) -> str:
         """The coordinate space the model writes, as the config names it."""
@@ -813,9 +833,10 @@ class OurBrain:
         # The engine loop is synchronous and the session's loop must keep
         # reading the client while it runs: a line is only posted once the
         # client acknowledges it, and a blocked loop never sees that ack.
-        global _MAIN_LOOP
+        global _MAIN_LOOP, _MAIN_LOOP_THREAD
         running = asyncio.get_running_loop()
         _MAIN_LOOP = running
+        _MAIN_LOOP_THREAD = threading.get_ident()
         # The frame this task is decided on is also the frame its change is measured
         # from: one read, handed to both.
         self._trace_start(task, lane="planner", start=frame)
@@ -926,7 +947,12 @@ class _OneFrame:
 # engine loop is synchronous, so it runs in a worker thread; the client boundary
 # belongs to the session's loop, which must stay free to read the client's
 # acknowledgement. A coroutine for that boundary is scheduled onto this loop.
+# The session's loop, and the thread it runs on. The engine's loop is synchronous and
+# runs in a worker thread, so the provider's stream is pumped on the loop that owns its
+# sockets and its lines cross a queue; the thread is recorded so a caller that is
+# already on that loop is recognised and never made to wait on itself.
 _MAIN_LOOP: Any = None
+_MAIN_LOOP_THREAD: int | None = None
 
 
 def _await_sync(make: Callable[[], Any]) -> Any:
@@ -955,6 +981,145 @@ def _await_sync(make: Callable[[], Any]) -> Any:
         return drive()
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(drive).result()
+
+
+class _LineFeed:
+    """A provider stream read where its sockets live, handed on one line at a time.
+
+    The engine's loop is synchronous and runs in a worker thread. The provider's stream
+    belongs to the session's asyncio loop (or, on the command line, to a loop of its
+    own), so it is pumped there and each completed line crosses a queue: the consumer
+    waits for a line, not for the reply.
+
+    A turn can end in the middle of a reply - a `done`, a refusal that cannot be
+    retried, a step that failed. Closing the consumer's generator then cancels the pump
+    and closes the stream, so a model is not left writing a plan nobody will read.
+    """
+
+    def __init__(self, stream: Any) -> None:
+        self._stream = stream
+        self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self._cancel = threading.Event()
+        self._future: Any = None
+
+    def lines(self) -> Iterator[str]:
+        """Yield each complete line as it arrives; raise what the stream raised."""
+        self._start()
+        try:
+            while True:
+                kind, payload = self._queue.get()
+                if kind == "line":
+                    yield cast(str, payload)
+                elif kind == "error":
+                    raise cast(BaseException, payload)
+                else:
+                    return
+        finally:
+            self._cancel.set()
+            future = self._future
+            if future is not None and hasattr(future, "cancel"):
+                future.cancel()
+
+    # -- where the stream is pumped ----------------------------------------
+
+    def _start(self) -> None:
+        main = _MAIN_LOOP
+        if main is not None and main.is_running() and threading.get_ident() != _MAIN_LOOP_THREAD:
+            # The real shape: the session's loop owns the connection, and this call is
+            # on the engine's worker thread.
+            self._future = asyncio.run_coroutine_threadsafe(self._pump(), main)
+            return
+        if _loop_here():
+            # Called on the loop's own thread. Blocking that thread on a coroutine of
+            # its own would deadlock, so the reply is read the old way - collected - and
+            # handed over as lines. Correct, and not faster than before.
+            self._collect()
+            return
+        thread = threading.Thread(target=self._in_its_own_loop, name="drishti-lines", daemon=True)
+        thread.start()
+
+    def _in_its_own_loop(self) -> None:
+        asyncio.run(self._pump())
+
+    def _collect(self) -> None:
+        try:
+            for line in _whole_lines(_drain(self._stream)):
+                self._queue.put(("line", line))
+        except BaseException as exc:  # noqa: BLE001 - the consumer raises it in its own frame
+            self._queue.put(("error", exc))
+        self._queue.put(("end", None))
+
+    async def _pump(self) -> None:
+        buffer = ""
+        try:
+            async for chunk in _chunks(self._stream):
+                if self._cancel.is_set():
+                    break
+                buffer += chunk
+                while "\n" in buffer:
+                    line, buffer = buffer.split("\n", 1)
+                    self._queue.put(("line", line))
+            if buffer.strip():
+                self._queue.put(("line", buffer))
+        except BaseException as exc:  # noqa: BLE001 - the consumer raises it in its own frame
+            self._queue.put(("error", exc))
+        finally:
+            await _aclose(self._stream)
+            self._queue.put(("end", None))
+
+
+def _loop_here() -> bool:
+    """Whether this thread has an asyncio loop running right now."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+async def _chunks(stream: Any) -> AsyncIterator[str]:
+    """A provider's answer as text chunks, whichever shape the adapter returned it in."""
+    if isinstance(stream, str):
+        yield stream
+        return
+    if hasattr(stream, "__aiter__"):
+        async for chunk in stream:
+            yield str(chunk)
+        return
+    if hasattr(stream, "__await__"):
+        result = await stream
+        if isinstance(result, str):
+            yield result
+            return
+        if hasattr(result, "__aiter__"):
+            async for chunk in result:
+                yield str(chunk)
+            return
+        for item in result:
+            yield str(item)
+        return
+    for item in stream:
+        yield str(item)
+
+
+async def _aclose(stream: Any) -> None:
+    """Close a stream the consumer stopped reading, and never raise about it."""
+    closer = getattr(stream, "aclose", None)
+    if closer is None:
+        return
+    try:
+        await closer()
+    except BaseException:  # noqa: BLE001 - nothing is left to tell anyone
+        return
+
+
+def _whole_lines(chunks: Sequence[str]) -> list[str]:
+    """Collected text as whole lines, the way the streaming pump cuts them."""
+    text = "".join(chunks)
+    lines = text.split("\n")
+    if lines and not lines[-1].strip():
+        lines.pop()
+    return lines
 
 
 def _drain(stream: Any) -> list[str]:

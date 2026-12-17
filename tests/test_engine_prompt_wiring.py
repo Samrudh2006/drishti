@@ -81,7 +81,10 @@ def a_table() -> dict[int, dict[str, Any]]:
 
 
 def decide_once(brain: OurBrain, task: str, said: list[str], turn: Turn) -> list[str]:
-    brain._decide(a_screen(), task, said, turn)
+    # The decider is an iterator now, so that the loop can carry a line out while the
+    # model is still writing the next one; `list()` is what asks it for the whole
+    # reply. What this file is about - the prompt the model is handed - is unchanged.
+    list(brain._decide(a_screen(), task, said, turn))
     return [message.content for message in brain.provider.seen]
 
 
@@ -162,7 +165,7 @@ def test_an_element_line_with_no_geometry_is_listed_without_a_made_up_centre() -
 
 def test_a_frame_with_no_app_name_says_nothing_about_the_app() -> None:
     brain = a_brain(Recording([['done "x"']]))
-    brain._decide(Frame(width=800, height=600), "t", [], Turn(turn=1, max_turns=6))
+    list(brain._decide(Frame(width=800, height=600), "t", [], Turn(turn=1, max_turns=6)))
     _, user = [message.content for message in brain.provider.seen]
     assert "The app in front is" not in user
 
