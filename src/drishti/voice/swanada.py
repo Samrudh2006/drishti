@@ -159,6 +159,31 @@ def stopped_line(language: str, percent: int) -> str:
     )
 
 
+def wrong_line(language: str) -> str:
+    """The whole file arrived and did not match its checksum.
+
+    A different thing from a dropped connection, and it must not be described as
+    one: nothing was half-written, the bytes were complete and wrong, which means
+    something between here and the hub changed them.
+    """
+    name = LANGUAGE_NAMES.get(language, language)
+    tail = STILL_WORKS.get(language, STILL_WORKS["en"])
+    return (
+        f"The {name} model downloaded but did not match its checksum, so it was deleted "
+        f"rather than used. Something between here and the hub changed the file. Say it "
+        f"again and I will retry. {tail}"
+    )
+
+
+def unwired_line(language: str) -> str:
+    """There is a network, but this build has nothing that can fetch the model."""
+    name = LANGUAGE_NAMES.get(language, language)
+    tail = STILL_WORKS.get(language, STILL_WORKS["en"])
+    return (
+        f"{name} speech needs a one-time 186 MB model and this build cannot download it. {tail}"
+    )
+
+
 def _save(chunks: Iterable[bytes], target: Path, size: int, sha256: str) -> bool:
     """Write to a .part beside the target and rename only when the hash matches."""
     digest, got = hashlib.sha256(), 0
@@ -193,13 +218,32 @@ def fetch(language: str, *, stream: Callable[[str], Iterator[bytes]] | None = No
         if target.is_file() and target.stat().st_size == item.size:
             continue
         if stream is None:
-            raise SwanadaUnavailable(absent_line(language))
+            # There is a network and nothing to fetch with. Saying "there is no
+            # connection" here would be a lie about the machine.
+            raise SwanadaUnavailable(unwired_line(language))
+        # How far it got, counted here rather than reported by the download: the
+        # sentence a person hears has to be true, and it said 0 percent whatever
+        # had happened.
+        got = 0
+
+        def counted(remote: str) -> Iterator[bytes]:
+            nonlocal got
+            for chunk in stream(remote):
+                got += len(chunk)
+                yield chunk
+
         try:
-            ok = _save(stream(item.remote), target, item.size, item.sha256)
+            ok = _save(counted(item.remote), target, item.size, item.sha256)
         except OSError as exc:
-            raise SwanadaUnavailable(stopped_line(language, 0)) from exc
+            percent = min(99, int(got * 100 / item.size)) if item.size else 0
+            raise SwanadaUnavailable(stopped_line(language, percent)) from exc
         if not ok:
-            raise SwanadaUnavailable(stopped_line(language, 0))
+            # Complete but wrong is not the same as stopped: nothing was
+            # half-written, the bytes were the wrong bytes.
+            if got >= item.size:
+                raise SwanadaUnavailable(wrong_line(language))
+            percent = min(99, int(got * 100 / item.size)) if item.size else 0
+            raise SwanadaUnavailable(stopped_line(language, percent))
     return home
 
 

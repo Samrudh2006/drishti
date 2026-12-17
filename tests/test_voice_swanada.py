@@ -115,3 +115,40 @@ def test_the_pinned_size_is_the_one_the_sentence_quotes() -> None:
     model = next(f for f in swanada.WEIGHTS["te"].files if f.name.endswith(".onnx"))
     assert model.size == swanada.ONE_LANGUAGE_BYTES == 185_992_342
     assert swanada.ONE_LANGUAGE_BYTES // 1_000_000 == 185  # 186 MB to one decimal, never 200
+
+
+def test_the_percent_a_person_hears_is_where_it_actually_stopped(model_root: Path) -> None:
+    """It said 0 percent whatever had happened, which is a sentence that is not true."""
+    total = swanada.WEIGHTS["te"].files[0].size
+
+    def dies(remote: str) -> Iterator[bytes]:
+        yield b"x" * (total // 4)
+        raise OSError("connection reset")
+
+    with pytest.raises(swanada.SwanadaUnavailable) as caught:
+        swanada.ensure("te", online=True, stream=dies)
+    assert "stopped at 24 percent" in str(caught.value), str(caught.value)
+
+
+def test_a_complete_file_with_the_wrong_hash_is_not_called_a_dropped_download(model_root: Path) -> None:
+    """The whole file arrived and was wrong: a different thing from a connection dying."""
+    total = swanada.WEIGHTS["te"].files[0].size
+
+    def wrong(remote: str) -> Iterator[bytes]:
+        yield b"y" * total
+
+    with pytest.raises(swanada.SwanadaUnavailable) as caught:
+        swanada.ensure("te", online=True, stream=wrong)
+    sentence = str(caught.value)
+    assert sentence.startswith("The Telugu model downloaded but did not match its checksum")
+    assert "stopped" not in sentence
+    assert list(swanada.folder("te").glob("*.part")) == []
+
+
+def test_a_build_that_cannot_download_does_not_blame_the_connection(model_root: Path) -> None:
+    """Online with no fetcher is not the same state as offline, and must not say it is."""
+    with pytest.raises(swanada.SwanadaUnavailable) as caught:
+        swanada.ensure("te", online=True, stream=None)
+    sentence = str(caught.value)
+    assert "cannot download it" in sentence
+    assert "no connection" not in sentence
