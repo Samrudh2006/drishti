@@ -146,6 +146,12 @@ Patched upstream files (our changes, not upstream's)
        the refusals the request makes, the cache's field-by-field trust, the day-long
        freshness rule, the stale fallback and the cache-write failure.
 
+    7. src/drishti/privacy.py - the frame privacy guard. Pinned by
+       tests/test_engine_privacy.py, with tests/test_privacy_characterization.py
+       added first for the settings those tests run on (the 0.005 per-frame
+       tolerance, the two second hold, the 6 px JPEG pad, the 60 by 80 px chrome
+       margin), the two ways a guard is built, the counters, and the fact that a
+       held frame is a question rather than a failure.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
@@ -153,10 +159,10 @@ Patched upstream files (our changes, not upstream's)
     carries upstream code in three forms.
 
     * 75 of the 172 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 30 of those at 90 percent or more. Measured as ten-token
+      percent or more, and 29 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
