@@ -193,6 +193,26 @@ fn client_payloads_fit_the_spec() {
             frame: Some([10, 10]),
         },
     );
+    keys_fit(
+        &s,
+        "SelectionResult",
+        &SelectionResult {
+            query_id: "sel_1".into(),
+            text: None,
+            app: None,
+            window: None,
+            reason: None,
+        },
+    );
+    keys_fit(
+        &s,
+        "SelectionReplaced",
+        &SelectionReplaced {
+            query_id: "sel_2".into(),
+            ok: false,
+            reason: Some("selection_changed".into()),
+        },
+    );
     assert_eq!(serde_json::to_value(NackScope::UserInput).unwrap(), json!("user-input"));
     let _ = CaptureScope::FullScreen { display: 1 };
 }

@@ -339,6 +339,32 @@ pub struct DrawEvent {
     pub by: Option<DrawBy>,
 }
 
+/// `selection.result`: what is selected, or null when nothing is. `app` and
+/// `window` are where it came from, so a replacement can be refused when the
+/// selection has moved since it was read.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionResult {
+    pub query_id: String,
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// `selection.replaced`: whether the replacement was made, and why not when it was not.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionReplaced {
+    pub query_id: String,
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// A decoded client event, as the brain receives it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClientEvent {
@@ -361,6 +387,8 @@ pub enum ClientEvent {
     RoutinesSet(RoutinesSet),
     AnswerInsert(AnswerInsert),
     DrawEvent(DrawEvent),
+    SelectionResult(SelectionResult),
+    SelectionReplaced(SelectionReplaced),
 }
 
 /// One received text frame: the envelope's fields and the decoded event.
@@ -399,6 +427,8 @@ impl ClientEvent {
             ev::ROUTINES_SET => ClientEvent::RoutinesSet(d(kind, data)?),
             ev::ANSWER_INSERT => ClientEvent::AnswerInsert(d(kind, data)?),
             ev::DRAW_EVENT => ClientEvent::DrawEvent(d(kind, data)?),
+            ev::SELECTION_RESULT => ClientEvent::SelectionResult(d(kind, data)?),
+            ev::SELECTION_REPLACED => ClientEvent::SelectionReplaced(d(kind, data)?),
             other if BRAIN_TO_CLIENT.contains(&other) => return Err(format!("{other} goes brain to client")),
             other => return Err(format!("unknown event {other}")),
         })
@@ -426,6 +456,8 @@ impl ClientEvent {
             ClientEvent::RoutinesSet(_) => ev::ROUTINES_SET,
             ClientEvent::AnswerInsert(_) => ev::ANSWER_INSERT,
             ClientEvent::DrawEvent(_) => ev::DRAW_EVENT,
+            ClientEvent::SelectionResult(_) => ev::SELECTION_RESULT,
+            ClientEvent::SelectionReplaced(_) => ev::SELECTION_REPLACED,
         }
     }
 }

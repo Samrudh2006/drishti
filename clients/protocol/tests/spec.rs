@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use freefall_protocol::brain::*;
-use freefall_protocol::{BRAIN_TO_CLIENT, CLIENT_TO_BRAIN};
+use freefall_protocol::{BRAIN_TO_CLIENT, CLIENT_TO_BRAIN, SelectionRead, SelectionReplace};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -182,6 +182,8 @@ fn client_payloads_round_trip_with_every_field() {
     check::<RoutineStep>(&s, "RoutineStep");
     check::<AnswerInsert>(&s, "AnswerInsert");
     check::<DrawEvent>(&s, "DrawEvent");
+    check::<SelectionResult>(&s, "SelectionResult");
+    check::<SelectionReplaced>(&s, "SelectionReplaced");
 }
 
 #[test]
@@ -193,6 +195,8 @@ fn brain_payloads_round_trip_with_every_field() {
     check::<LiveState>(&s, "LiveState");
     check::<LiveTranscript>(&s, "LiveTranscript");
     check::<LiveActivity>(&s, "LiveActivity");
+    check::<SelectionRead>(&s, "SelectionRead");
+    check::<SelectionReplace>(&s, "SelectionReplace");
 }
 
 #[test]

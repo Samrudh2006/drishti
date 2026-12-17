@@ -317,6 +317,33 @@ impl<T: Transport> Client<T> {
                 }
                 self.labels.push(l.label.clone());
             }
+            BrainEvent::SelectionRead(r) => {
+                // This client does not advertise `selection.read`, so the brain
+                // should never ask. If one does, it still gets an answer: a null
+                // text is "nothing is selected", and the reason says why there is
+                // no text to give. Silence would leave the brain waiting.
+                self.send(
+                    ev::SELECTION_RESULT,
+                    &SelectionResult {
+                        query_id: r.query_id.clone(),
+                        text: None,
+                        app: None,
+                        window: None,
+                        reason: Some("this client cannot read the selection".into()),
+                    },
+                )?;
+            }
+            BrainEvent::SelectionReplace(r) => {
+                // Same shape as a read: answer, never go silent, and change nothing.
+                self.send(
+                    ev::SELECTION_REPLACED,
+                    &SelectionReplaced {
+                        query_id: r.query_id.clone(),
+                        ok: false,
+                        reason: Some("this client cannot replace the selection".into()),
+                    },
+                )?;
+            }
             BrainEvent::Say(s) => self.said.push(s.text.clone()),
             BrainEvent::Error(e) => self.log.push(format!("brain error {}: {}", e.code, e.message)),
             BrainEvent::Commands(c) => {

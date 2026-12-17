@@ -780,3 +780,30 @@ fn every_ending_label_clears_what_is_still_queued() {
         assert_eq!(c.labels.last().map(String::as_str), Some(label));
     }
 }
+
+#[test]
+fn a_selection_request_this_client_cannot_serve_is_answered_not_ignored() {
+    // The client does not advertise selection.read, so the brain should never ask.
+    // If one does, silence would leave the brain waiting on a query that never
+    // comes back: both requests are answered, and neither changes anything.
+    let (mut c, mut brain, h) = drive_session();
+    let posted = h.posted.borrow().len();
+
+    brain.say("selection.read", json!({"query_id": "sel_1"}));
+    c.pump(T).unwrap();
+    let read = brain.expect("selection.result");
+    assert_eq!(read["query_id"], json!("sel_1"));
+    assert_eq!(read["text"], Value::Null, "nothing is selected, which is not an error");
+    assert!(read["reason"].as_str().unwrap().contains("cannot read"));
+
+    brain.say(
+        "selection.replace",
+        json!({"query_id": "sel_2", "text": "new", "expect": "old"}),
+    );
+    c.pump(T).unwrap();
+    let replaced = brain.expect("selection.replaced");
+    assert_eq!(replaced["query_id"], json!("sel_2"));
+    assert_eq!(replaced["ok"], json!(false));
+    assert!(replaced["reason"].as_str().unwrap().contains("cannot replace"));
+    assert_eq!(h.posted.borrow().len(), posted, "neither request touches input");
+}

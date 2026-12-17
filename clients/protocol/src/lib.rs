@@ -32,6 +32,9 @@ pub mod ev {
     pub const LIVE_STOP: &str = "live.stop";
     pub const AX_RESULT: &str = "ax.result";
     pub const AX_ELEMENTS: &str = "ax.elements";
+    /// The selected text the brain asked for, and whether a replacement was made.
+    pub const SELECTION_RESULT: &str = "selection.result";
+    pub const SELECTION_REPLACED: &str = "selection.replaced";
     /// macOS app companion events; this skeleton does not send them yet.
     pub const MEMORY_SET: &str = "memory.set";
     pub const ROUTINES_SET: &str = "routines.set";
@@ -55,9 +58,12 @@ pub mod ev {
     pub const LIVE_TRANSCRIPT: &str = "live.transcript";
     pub const LIVE_ACTIVITY: &str = "live.activity";
     pub const AX_QUERY: &str = "ax.query";
+    /// The brain asks what is selected, and asks for it to be replaced.
+    pub const SELECTION_READ: &str = "selection.read";
+    pub const SELECTION_REPLACE: &str = "selection.replace";
 }
 
-pub const CLIENT_TO_BRAIN: [&str; 19] = [
+pub const CLIENT_TO_BRAIN: [&str; 21] = [
     ev::SESSION_CREATE,
     ev::INPUT_TEXT_APPEND,
     ev::INPUT_AUDIO_END,
@@ -77,8 +83,10 @@ pub const CLIENT_TO_BRAIN: [&str; 19] = [
     ev::ROUTINES_SET,
     ev::ANSWER_INSERT,
     ev::DRAW_EVENT,
+    ev::SELECTION_RESULT,
+    ev::SELECTION_REPLACED,
 ];
-pub const BRAIN_TO_CLIENT: [&str; 15] = [
+pub const BRAIN_TO_CLIENT: [&str; 17] = [
     ev::SESSION_CREATED,
     ev::LABEL_UPDATED,
     ev::COMMANDS,
@@ -94,6 +102,8 @@ pub const BRAIN_TO_CLIENT: [&str; 15] = [
     ev::LIVE_TRANSCRIPT,
     ev::LIVE_ACTIVITY,
     ev::AX_QUERY,
+    ev::SELECTION_READ,
+    ev::SELECTION_REPLACE,
 ];
 
 /// Capabilities this skeleton implements. `live` and `voice.out` come later.
@@ -314,6 +324,31 @@ pub struct AxResult {
     pub frame: Option<[u32; 2]>,
 }
 
+/// `selection.result`: what is selected right now, or null when nothing is.
+///
+/// `text` is required by the schema and nullable, so it is written even when it
+/// is null: an absent key is not the same answer as "nothing is selected".
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SelectionResult {
+    pub query_id: String,
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// `selection.replaced`: whether the text was replaced, and why not when it was not.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SelectionReplaced {
+    pub query_id: String,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 // ------------------------------------------------------------------ brain -> client
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -404,6 +439,22 @@ pub struct TaskUpdated {
     pub title: String,
 }
 
+/// `selection.read`: asks for the text selected in the app input goes to.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionRead {
+    pub query_id: String,
+}
+
+/// `selection.replace`: replace the selection, but only while it is still `expect`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionReplace {
+    pub query_id: String,
+    pub text: String,
+    pub expect: String,
+}
+
 /// A decoded brain event. Events this skeleton does not act on stay `Other`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BrainEvent {
@@ -414,6 +465,8 @@ pub enum BrainEvent {
     Say(Say),
     Error(ErrorEvent),
     AxQuery(AxQuery),
+    SelectionRead(SelectionRead),
+    SelectionReplace(SelectionReplace),
     TaskUpdated(TaskUpdated),
     Other(String),
 }
@@ -442,6 +495,8 @@ impl BrainEvent {
             ev::SAY => BrainEvent::Say(data(&env)?),
             ev::ERROR => BrainEvent::Error(data(&env)?),
             ev::AX_QUERY => BrainEvent::AxQuery(data(&env)?),
+            ev::SELECTION_READ => BrainEvent::SelectionRead(data(&env)?),
+            ev::SELECTION_REPLACE => BrainEvent::SelectionReplace(data(&env)?),
             ev::TASK_UPDATED => BrainEvent::TaskUpdated(data(&env)?),
             other if BRAIN_TO_CLIENT.contains(&other) => BrainEvent::Other(other.to_string()),
             other => return Err(format!("unknown event {other}")),
@@ -482,6 +537,28 @@ mod tests {
         assert_eq!(platform_of("freefall-test/0.1"), None);
         assert_eq!(platform_of("freefall-windows-evil/0.1"), None);
         assert!(PLATFORMS.contains(&"windows"));
+    }
+
+    #[test]
+    fn parses_the_selection_events() {
+        let read = r#"{"type":"selection.read","id":"e","session":"s","ts":1,"data":{"query_id":"sel_1"}}"#;
+        assert_eq!(
+            BrainEvent::parse(read).unwrap(),
+            BrainEvent::SelectionRead(SelectionRead {
+                query_id: "sel_1".into()
+            })
+        );
+        let replace = r#"{"type":"selection.replace","id":"e","session":"s","ts":1,
+            "data":{"query_id":"sel_2","text":"Could you please send it?","expect":"send it asap"}}"#;
+        match BrainEvent::parse(replace).unwrap() {
+            BrainEvent::SelectionReplace(r) => {
+                assert_eq!(r.expect, "send it asap");
+                assert_eq!(r.text, "Could you please send it?");
+            }
+            other => panic!("{other:?}"),
+        }
+        // The schema says these carry no other field.
+        assert!(BrainEvent::parse(r#"{"type":"selection.read","data":{"query_id":"q","x":1}}"#).is_err());
     }
 
     #[test]
