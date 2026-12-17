@@ -1738,20 +1738,29 @@ class Session:
         it reads the tree itself. Off Windows, or with no reader installed, this
         does nothing: an empty table is honest, a made-up one is not.
         """
+        # Every reason this does nothing is written down. The first client-exe run that
+        # could act reported `elements: 0` and there was no way to tell from outside
+        # whether the reader was missing, refused, or simply found nothing: the three
+        # cases all returned in silence.
         if not self.local or self.platform != "windows":
+            log(f"elements: not read (local={self.local}, platform={self.platform!r})")
             return
         frame = self.ring.newest()
         if frame is None:
+            log("elements: not read (no frame yet)")
             return
         try:
             from drishti.client.ax import actionable, table_payload
             from drishti.structure.uia_win import UiaReader
 
             found = UiaReader().read()
-        except Exception:
+        except Exception as exc:
+            log(f"elements: the reader could not run ({type(exc).__name__}: {exc})")
             return
         if not found:
+            log("elements: the reader ran and found nothing")
             return
+        log(f"elements: the reader found {len(found)}")
         display = (self.displays or {}).get(frame.meta.get("display", 0))
         payload = table_payload(
             actionable(found),
