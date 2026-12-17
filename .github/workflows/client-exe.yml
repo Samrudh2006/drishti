@@ -125,12 +125,7 @@ jobs:
           # you did not confirm it, so nothing was done") is the product behaving
           # correctly, not something to work around in a step. Typing gets its own step
           # with a real confirmation path when there is one.
-          # The fake provider reads one REPLY per turn, separated by a line `---`, and
-          # repeats the last one (engine/provider/fake.py). Two lines written as one
-          # reply made the loop see `open "Notepad"` six times and never the say: run
-          # 50026979067's log has six `sent open` and no transcript. The separator is
-          # what makes the second line a second turn.
-          @('open "Notepad"', '---', 'say "Notepad is open"') |
+          @('open "Notepad"', 'say "Notepad is open"') |
             Set-Content -Path fake-plan.txt -Encoding utf8
           $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
           Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
@@ -173,6 +168,15 @@ jobs:
           Write-Host "the instruction check exited $code"
           Write-Host "--- brain-check.log ---"
           if (Test-Path brain-check.log) { Get-Content brain-check.log -Raw | Write-Host }
+          # The brain writes its trace, including the element table's answer, to stderr
+          # (server/session.py: log() prints to stderr and the app keeps it as
+          # brain.log). This step printed only the stdout log, which is why run
+          # 50027700630 shows no "elements:" line at all: it was in this file.
+          # Printed in full and unfiltered on purpose. If the reader ran and found
+          # nothing, the reason will be on a line nobody thought to name, and a grep
+          # for "elements" would hide exactly the line that settles the question.
+          Write-Host "--- brain-check.err (the brain's own trace, in full) ---"
+          if (Test-Path brain-check.err) { Get-Content brain-check.err -Raw | Write-Host } else { Write-Host "(no brain-check.err was written)" }
           try { $brain.Kill() } catch { }
           if (-not $finished) { throw "the instruction check never finished" }
           if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
