@@ -62,7 +62,9 @@ def test_something_that_is_not_a_language_code_is_refused(code: str) -> None:
 def test_a_language_has_a_name_for_the_planner() -> None:
     assert stt().language_name("es") == "Spanish"
     assert stt().language_name("pt-BR") == "Portuguese"
-    assert stt().language_name("te") == "te", "a code with no name is passed through as itself"
+    assert stt().language_name("te") == "Telugu"
+    assert stt().language_name("hi") == "Hindi"
+    assert stt().language_name("xx") == "xx", "a code with no name is still passed through as itself"
     assert stt().language_name("") == ""
 
 

@@ -66,6 +66,24 @@ LANGUAGES = {
     "pl": "Polish",
     "tr": "Turkish",
     "uk": "Ukrainian",
+    # The languages this product is actually spoken in. Whisper takes the bare
+    # code either way, but the planner prompt names the language to the model, and
+    # a code it has to guess at ("the user speaks te") is not the same instruction
+    # as the name. Telugu and Hindi are the two he speaks; the rest are here so the
+    # same sentence reads properly for anyone else.
+    "te": "Telugu",
+    "ta": "Tamil",
+    "kn": "Kannada",
+    "ml": "Malayalam",
+    "mr": "Marathi",
+    "bn": "Bengali",
+    "gu": "Gujarati",
+    "pa": "Punjabi",
+    "ur": "Urdu",
+    "or": "Odia",
+    "as": "Assamese",
+    "ne": "Nepali",
+    "si": "Sinhala",
 }
 _CODE = re.compile(r"^[a-z]{2,3}$")
 

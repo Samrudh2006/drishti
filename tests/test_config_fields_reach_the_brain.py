@@ -60,6 +60,20 @@ def test_the_language_the_person_speaks_reaches_the_prompt() -> None:
     assert f"the user speaks {language_name('te')}" in system
 
 
+def test_the_language_is_named_in_the_prompt_not_spelled_as_its_code() -> None:
+    """The sentence is templated on the detected language, and it names it.
+
+    Telugu was not in the name table, so a Telugu utterance produced "the user
+    speaks te" - the right language as a code the model has to interpret, which is
+    not the same instruction. The table now carries the languages this product is
+    spoken in.
+    """
+    for code, name in (("te", "Telugu"), ("hi", "Hindi"), ("en", "English"), ("ta", "Tamil")):
+        system = str(ours(BrainConfig(language=code))._messages(frame(), "t", [])[0].content)
+        assert f"the user speaks {name}." in system, (code, system[-300:])
+        assert f"the user speaks {code}." not in system, code
+
+
 def test_with_no_language_the_prompt_has_no_language_line() -> None:
     brain = ours(BrainConfig(language=""))
     system = str(brain._messages(frame(), "open Notepad", [])[0].content)
