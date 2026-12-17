@@ -56,10 +56,24 @@ _extra_envs: set[str] = set()
 
 # Auth schemes a compat gateway echoes back. After `Authorization:` the token is
 # the word after the scheme, so the scheme has to be recognised to keep it.
-_AUTH_SCHEMES = (
-    r"(?:Token|ApiKey|API-Key|OAuth|Digest|Negotiate|Hawk|Mutual|HOBA"
-    r"|MAC|HMAC|AWS4-HMAC-SHA256|SCRAM-SHA-[0-9]+)"
+_AUTH_SCHEME_NAMES = (
+    "Token",
+    "ApiKey",
+    "API-Key",
+    "OAuth",
+    "Digest",
+    "Negotiate",
+    "Hawk",
+    "Mutual",
+    "HOBA",
+    "MAC",
+    "HMAC",
+    "AWS4-HMAC-SHA256",
+    "SCRAM-SHA-[0-9]+",
 )
+# One alternation, in the order above: a shorter scheme listed first would shadow a
+# longer one that starts the same way.
+_AUTH_SCHEMES = "(?:" + "|".join(_AUTH_SCHEME_NAMES) + ")"
 
 # A whitespace-free run of text: the unit a URL credential is found in.
 _TOKEN = re.compile(r"\S+")
@@ -75,7 +89,7 @@ def _rule(pattern: str, replacement: str = MARK, flags: int = 0) -> tuple[re.Pat
 # header or parameter carried the key that was refused.
 _POSITION_RULES: list[tuple[re.Pattern[str], str]] = [
     # Bearer <token>, Basic <token>.
-    _rule(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=\-]{6,}", r"\1 " + MARK, re.I),
+    _rule(r"\b(Bearer|Basic)\s+(?:[A-Za-z0-9_\-~+/=.]{6,})", r"\1 " + MARK, re.I),
     # Authorization: <known scheme> <token>. The scheme stays, so the rule below
     # cannot eat the scheme word and leave the token plain.
     _rule(r"(authorization\"?\s*[:=]\s*\"?" + _AUTH_SCHEMES + r"\s+)[^\s\"',;&}]{6,}", r"\1" + MARK, re.I),
@@ -105,34 +119,34 @@ _POSITION_RULES: list[tuple[re.Pattern[str], str]] = [
 # are the keys a third-party tool or a gateway might quote back.
 _SHAPE_RULES: list[tuple[re.Pattern[str], str]] = [
     # OpenAI, OpenRouter, Anthropic, DashScope: sk-..., sk-or-v1-..., sk-ant-...
-    _rule(r"\bsk-[A-Za-z0-9_\-]{8,}"),
+    _rule(r"\bsk-(?:[A-Za-z0-9_\-]{8,})"),
     # Vercel AI Gateway.
-    _rule(r"\bvck_[A-Za-z0-9_\-]{16,}"),
+    _rule(r"\bvck_(?:[A-Za-z0-9_\-]{16,})"),
     # Google API keys.
-    _rule(r"\bAIza[0-9A-Za-z_\-]{30,}"),
+    _rule(r"\bAIza(?:[0-9A-Za-z_\-]{30,})"),
     # JWTs: three base64url segments, the first carrying the {"alg"...} header.
-    _rule(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"),
+    _rule(r"\beyJ(?:[A-Za-z0-9_-]{8,})\.(?:[A-Za-z0-9_-]{4,})\.(?:[A-Za-z0-9_-]{4,})"),
     # GitHub, classic and fine-grained.
-    _rule(r"\bghp_[A-Za-z0-9]{20,}"),
-    _rule(r"\bgithub_pat_[A-Za-z0-9_]{30,}"),
+    _rule(r"\bghp_(?:[A-Za-z0-9]{20,})"),
+    _rule(r"\bgithub_pat_(?:[A-Za-z0-9_]{30,})"),
     # Slack bot, user, app and refresh tokens.
-    _rule(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    _rule(r"\bxox(?:[baprs])(?:-[A-Za-z0-9-]{10,})"),
     # AWS access key id. The secret that follows it is not in the text.
-    _rule(r"\bAKIA[0-9A-Z]{16}\b"),
+    _rule(r"\bAKIA(?:[0-9A-Z]{16})\b"),
     # Stripe secret key, live mode.
-    _rule(r"\bsk_live_[A-Za-z0-9]{16,}"),
+    _rule(r"\bsk_live_(?:[A-Za-z0-9]{16,})"),
     # Twilio API key SID: SK and exactly thirty-two hex characters.
-    _rule(r"\bSK[0-9a-fA-F]{32}\b"),
+    _rule(r"\bSK(?:[0-9a-fA-F]{32})\b"),
     # Google OAuth access token.
-    _rule(r"\bya29\.[A-Za-z0-9_\-]{20,}"),
+    _rule(r"\bya29\.(?:[A-Za-z0-9_\-]{20,})"),
     # SendGrid: SG and two base64url-ish runs separated by a dot.
-    _rule(r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}"),
+    _rule(r"\bSG\.(?:[A-Za-z0-9_\-]{16,})\.(?:[A-Za-z0-9_\-]{16,})"),
     # Hugging Face.
-    _rule(r"\bhf_[A-Za-z0-9]{30,}"),
+    _rule(r"\bhf_(?:[A-Za-z0-9]{30,})"),
     # A bare hex run of a key's length, and nothing between those lengths: a git
     # sha and a checksum are the same characters as a key, so they go too, while
     # shorter runs - ids, ordinary words - stay.
-    _rule(r"\b(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\b"),
+    _rule(r"\b(?:[A-Fa-f0-9]{32}|[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})\b"),
 ]
 
 # Position first, then shape: a header's value is scrubbed as a whole before any

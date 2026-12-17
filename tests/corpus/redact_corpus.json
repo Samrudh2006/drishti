@@ -1,0 +1,4032 @@
+{
+"cases": [
+{
+"input": "Authorization: Bearer abcdef123456",
+"output": "Authorization: Bearer [redacted]"
+},
+{
+"input": "Authorization=Bearer abcdef123456",
+"output": "Authorization=Bearer [redacted]"
+},
+{
+"input": "Authorization:  Bearer abcdef123456",
+"output": "Authorization:  Bearer [redacted]"
+},
+{
+"input": "Authorization:Bearer abcdef123456",
+"output": "Authorization:Bearer [redacted]"
+},
+{
+"input": "Authorization: Bearer xyz",
+"output": "Authorization: Bearer xyz"
+},
+{
+"input": "Authorization=Bearer xyz",
+"output": "Authorization=Bearer xyz"
+},
+{
+"input": "Authorization:  Bearer xyz",
+"output": "Authorization:  Bearer xyz"
+},
+{
+"input": "Authorization:Bearer xyz",
+"output": "Authorization:Bearer xyz"
+},
+{
+"input": "Authorization: Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: Bearer [redacted]"
+},
+{
+"input": "Authorization=Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=Bearer [redacted]"
+},
+{
+"input": "Authorization:  Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  Bearer [redacted]"
+},
+{
+"input": "Authorization:Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:Bearer [redacted]"
+},
+{
+"input": "Authorization: Bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization: Bearer [redacted]"
+},
+{
+"input": "Authorization=Bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization=Bearer [redacted]"
+},
+{
+"input": "Authorization:  Bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization:  Bearer [redacted]"
+},
+{
+"input": "Authorization:Bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization:Bearer [redacted]"
+},
+{
+"input": "Authorization: Bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: Bearer [redacted]"
+},
+{
+"input": "Authorization=Bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=Bearer [redacted]"
+},
+{
+"input": "Authorization:  Bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  Bearer [redacted]"
+},
+{
+"input": "Authorization:Bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:Bearer [redacted]"
+},
+{
+"input": "Authorization: Bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: Bearer [redacted]"
+},
+{
+"input": "Authorization=Bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=Bearer [redacted]"
+},
+{
+"input": "Authorization:  Bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  Bearer [redacted]"
+},
+{
+"input": "Authorization:Bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:Bearer [redacted]"
+},
+{
+"input": "Authorization: Bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: Bearer [redacted]"
+},
+{
+"input": "Authorization=Bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=Bearer [redacted]"
+},
+{
+"input": "Authorization:  Bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  Bearer [redacted]"
+},
+{
+"input": "Authorization:Bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:Bearer [redacted]"
+},
+{
+"input": "Authorization: Bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: Bearer [redacted]"
+},
+{
+"input": "Authorization=Bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=Bearer [redacted]"
+},
+{
+"input": "Authorization:  Bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  Bearer [redacted]"
+},
+{
+"input": "Authorization:Bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:Bearer [redacted]"
+},
+{
+"input": "Authorization: bearer abcdef123456",
+"output": "Authorization: bearer [redacted]"
+},
+{
+"input": "Authorization=bearer abcdef123456",
+"output": "Authorization=bearer [redacted]"
+},
+{
+"input": "Authorization:  bearer abcdef123456",
+"output": "Authorization:  bearer [redacted]"
+},
+{
+"input": "Authorization:bearer abcdef123456",
+"output": "Authorization:bearer [redacted]"
+},
+{
+"input": "Authorization: bearer xyz",
+"output": "Authorization: bearer xyz"
+},
+{
+"input": "Authorization=bearer xyz",
+"output": "Authorization=bearer xyz"
+},
+{
+"input": "Authorization:  bearer xyz",
+"output": "Authorization:  bearer xyz"
+},
+{
+"input": "Authorization:bearer xyz",
+"output": "Authorization:bearer xyz"
+},
+{
+"input": "Authorization: bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: bearer [redacted]"
+},
+{
+"input": "Authorization=bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=bearer [redacted]"
+},
+{
+"input": "Authorization:  bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  bearer [redacted]"
+},
+{
+"input": "Authorization:bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:bearer [redacted]"
+},
+{
+"input": "Authorization: bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization: bearer [redacted]"
+},
+{
+"input": "Authorization=bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization=bearer [redacted]"
+},
+{
+"input": "Authorization:  bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization:  bearer [redacted]"
+},
+{
+"input": "Authorization:bearer sk-proj-abcdefghijklmnop",
+"output": "Authorization:bearer [redacted]"
+},
+{
+"input": "Authorization: bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: bearer [redacted]"
+},
+{
+"input": "Authorization=bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=bearer [redacted]"
+},
+{
+"input": "Authorization:  bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  bearer [redacted]"
+},
+{
+"input": "Authorization:bearer «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:bearer [redacted]"
+},
+{
+"input": "Authorization: bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: bearer [redacted]"
+},
+{
+"input": "Authorization=bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=bearer [redacted]"
+},
+{
+"input": "Authorization:  bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  bearer [redacted]"
+},
+{
+"input": "Authorization:bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:bearer [redacted]"
+},
+{
+"input": "Authorization: bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: bearer [redacted]"
+},
+{
+"input": "Authorization=bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=bearer [redacted]"
+},
+{
+"input": "Authorization:  bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  bearer [redacted]"
+},
+{
+"input": "Authorization:bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:bearer [redacted]"
+},
+{
+"input": "Authorization: bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: bearer [redacted]"
+},
+{
+"input": "Authorization=bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=bearer [redacted]"
+},
+{
+"input": "Authorization:  bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  bearer [redacted]"
+},
+{
+"input": "Authorization:bearer «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:bearer [redacted]"
+},
+{
+"input": "Authorization: Basic abcdef123456",
+"output": "Authorization: Basic [redacted]"
+},
+{
+"input": "Authorization=Basic abcdef123456",
+"output": "Authorization=Basic [redacted]"
+},
+{
+"input": "Authorization:  Basic abcdef123456",
+"output": "Authorization:  Basic [redacted]"
+},
+{
+"input": "Authorization:Basic abcdef123456",
+"output": "Authorization:Basic [redacted]"
+},
+{
+"input": "Authorization: Basic xyz",
+"output": "Authorization: Basic xyz"
+},
+{
+"input": "Authorization=Basic xyz",
+"output": "Authorization=Basic xyz"
+},
+{
+"input": "Authorization:  Basic xyz",
+"output": "Authorization:  Basic xyz"
+},
+{
+"input": "Authorization:Basic xyz",
+"output": "Authorization:Basic xyz"
+},
+{
+"input": "Authorization: Basic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: Basic [redacted]"
+},
+{
+"input": "Authorization=Basic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=Basic [redacted]"
+},
+{
+"input": "Authorization:  Basic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  Basic [redacted]"
+},
+{
+"input": "Authorization:Basic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:Basic [redacted]"
+},
+{
+"input": "Authorization: Basic sk-proj-abcdefghijklmnop",
+"output": "Authorization: Basic [redacted]"
+},
+{
+"input": "Authorization=Basic sk-proj-abcdefghijklmnop",
+"output": "Authorization=Basic [redacted]"
+},
+{
+"input": "Authorization:  Basic sk-proj-abcdefghijklmnop",
+"output": "Authorization:  Basic [redacted]"
+},
+{
+"input": "Authorization:Basic sk-proj-abcdefghijklmnop",
+"output": "Authorization:Basic [redacted]"
+},
+{
+"input": "Authorization: Basic «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: Basic [redacted]"
+},
+{
+"input": "Authorization=Basic «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=Basic [redacted]"
+},
+{
+"input": "Authorization:  Basic «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  Basic [redacted]"
+},
+{
+"input": "Authorization:Basic «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:Basic [redacted]"
+},
+{
+"input": "Authorization: Basic «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: Basic [redacted]"
+},
+{
+"input": "Authorization=Basic «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=Basic [redacted]"
+},
+{
+"input": "Authorization:  Basic «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  Basic [redacted]"
+},
+{
+"input": "Authorization:Basic «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:Basic [redacted]"
+},
+{
+"input": "Authorization: Basic «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: Basic [redacted]"
+},
+{
+"input": "Authorization=Basic «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=Basic [redacted]"
+},
+{
+"input": "Authorization:  Basic «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  Basic [redacted]"
+},
+{
+"input": "Authorization:Basic «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:Basic [redacted]"
+},
+{
+"input": "Authorization: Basic «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: Basic [redacted]"
+},
+{
+"input": "Authorization=Basic «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=Basic [redacted]"
+},
+{
+"input": "Authorization:  Basic «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  Basic [redacted]"
+},
+{
+"input": "Authorization:Basic «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:Basic [redacted]"
+},
+{
+"input": "Authorization: Token abcdef123456",
+"output": "Authorization: Token [redacted]"
+},
+{
+"input": "Authorization=Token abcdef123456",
+"output": "Authorization=Token [redacted]"
+},
+{
+"input": "Authorization:  Token abcdef123456",
+"output": "Authorization:  Token [redacted]"
+},
+{
+"input": "Authorization:Token abcdef123456",
+"output": "Authorization:Token [redacted]"
+},
+{
+"input": "Authorization: Token xyz",
+"output": "Authorization: Token xyz"
+},
+{
+"input": "Authorization=Token xyz",
+"output": "Authorization=Token xyz"
+},
+{
+"input": "Authorization:  Token xyz",
+"output": "Authorization:  Token xyz"
+},
+{
+"input": "Authorization:Token xyz",
+"output": "Authorization:Token xyz"
+},
+{
+"input": "Authorization: Token aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: Token [redacted]"
+},
+{
+"input": "Authorization=Token aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=Token [redacted]"
+},
+{
+"input": "Authorization:  Token aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  Token [redacted]"
+},
+{
+"input": "Authorization:Token aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:Token [redacted]"
+},
+{
+"input": "Authorization: Token sk-proj-abcdefghijklmnop",
+"output": "Authorization: Token [redacted]"
+},
+{
+"input": "Authorization=Token sk-proj-abcdefghijklmnop",
+"output": "Authorization=Token [redacted]"
+},
+{
+"input": "Authorization:  Token sk-proj-abcdefghijklmnop",
+"output": "Authorization:  Token [redacted]"
+},
+{
+"input": "Authorization:Token sk-proj-abcdefghijklmnop",
+"output": "Authorization:Token [redacted]"
+},
+{
+"input": "Authorization: Token «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: Token [redacted]"
+},
+{
+"input": "Authorization=Token «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=Token [redacted]"
+},
+{
+"input": "Authorization:  Token «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  Token [redacted]"
+},
+{
+"input": "Authorization:Token «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:Token [redacted]"
+},
+{
+"input": "Authorization: Token «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: Token [redacted]"
+},
+{
+"input": "Authorization=Token «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=Token [redacted]"
+},
+{
+"input": "Authorization:  Token «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  Token [redacted]"
+},
+{
+"input": "Authorization:Token «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:Token [redacted]"
+},
+{
+"input": "Authorization: Token «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: Token [redacted]"
+},
+{
+"input": "Authorization=Token «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=Token [redacted]"
+},
+{
+"input": "Authorization:  Token «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  Token [redacted]"
+},
+{
+"input": "Authorization:Token «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:Token [redacted]"
+},
+{
+"input": "Authorization: Token «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: Token [redacted]"
+},
+{
+"input": "Authorization=Token «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=Token [redacted]"
+},
+{
+"input": "Authorization:  Token «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  Token [redacted]"
+},
+{
+"input": "Authorization:Token «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:Token [redacted]"
+},
+{
+"input": "Authorization: ApiKey abcdef123456",
+"output": "Authorization: ApiKey [redacted]"
+},
+{
+"input": "Authorization=ApiKey abcdef123456",
+"output": "Authorization=ApiKey [redacted]"
+},
+{
+"input": "Authorization:  ApiKey abcdef123456",
+"output": "Authorization:  ApiKey [redacted]"
+},
+{
+"input": "Authorization:ApiKey abcdef123456",
+"output": "Authorization:ApiKey [redacted]"
+},
+{
+"input": "Authorization: ApiKey xyz",
+"output": "Authorization: ApiKey xyz"
+},
+{
+"input": "Authorization=ApiKey xyz",
+"output": "Authorization=ApiKey xyz"
+},
+{
+"input": "Authorization:  ApiKey xyz",
+"output": "Authorization:  ApiKey xyz"
+},
+{
+"input": "Authorization:ApiKey xyz",
+"output": "Authorization:ApiKey xyz"
+},
+{
+"input": "Authorization: ApiKey aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: ApiKey [redacted]"
+},
+{
+"input": "Authorization=ApiKey aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=ApiKey [redacted]"
+},
+{
+"input": "Authorization:  ApiKey aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  ApiKey [redacted]"
+},
+{
+"input": "Authorization:ApiKey aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:ApiKey [redacted]"
+},
+{
+"input": "Authorization: ApiKey sk-proj-abcdefghijklmnop",
+"output": "Authorization: ApiKey [redacted]"
+},
+{
+"input": "Authorization=ApiKey sk-proj-abcdefghijklmnop",
+"output": "Authorization=ApiKey [redacted]"
+},
+{
+"input": "Authorization:  ApiKey sk-proj-abcdefghijklmnop",
+"output": "Authorization:  ApiKey [redacted]"
+},
+{
+"input": "Authorization:ApiKey sk-proj-abcdefghijklmnop",
+"output": "Authorization:ApiKey [redacted]"
+},
+{
+"input": "Authorization: ApiKey «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: ApiKey [redacted]"
+},
+{
+"input": "Authorization=ApiKey «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=ApiKey [redacted]"
+},
+{
+"input": "Authorization:  ApiKey «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  ApiKey [redacted]"
+},
+{
+"input": "Authorization:ApiKey «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:ApiKey [redacted]"
+},
+{
+"input": "Authorization: ApiKey «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: ApiKey [redacted]"
+},
+{
+"input": "Authorization=ApiKey «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=ApiKey [redacted]"
+},
+{
+"input": "Authorization:  ApiKey «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  ApiKey [redacted]"
+},
+{
+"input": "Authorization:ApiKey «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:ApiKey [redacted]"
+},
+{
+"input": "Authorization: ApiKey «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: ApiKey [redacted]"
+},
+{
+"input": "Authorization=ApiKey «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=ApiKey [redacted]"
+},
+{
+"input": "Authorization:  ApiKey «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  ApiKey [redacted]"
+},
+{
+"input": "Authorization:ApiKey «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:ApiKey [redacted]"
+},
+{
+"input": "Authorization: ApiKey «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: ApiKey [redacted]"
+},
+{
+"input": "Authorization=ApiKey «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=ApiKey [redacted]"
+},
+{
+"input": "Authorization:  ApiKey «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  ApiKey [redacted]"
+},
+{
+"input": "Authorization:ApiKey «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:ApiKey [redacted]"
+},
+{
+"input": "Authorization: API-Key abcdef123456",
+"output": "Authorization: API-Key [redacted]"
+},
+{
+"input": "Authorization=API-Key abcdef123456",
+"output": "Authorization=API-Key [redacted]"
+},
+{
+"input": "Authorization:  API-Key abcdef123456",
+"output": "Authorization:  API-Key [redacted]"
+},
+{
+"input": "Authorization:API-Key abcdef123456",
+"output": "Authorization:API-Key [redacted]"
+},
+{
+"input": "Authorization: API-Key xyz",
+"output": "Authorization: API-Key xyz"
+},
+{
+"input": "Authorization=API-Key xyz",
+"output": "Authorization=API-Key xyz"
+},
+{
+"input": "Authorization:  API-Key xyz",
+"output": "Authorization:  API-Key xyz"
+},
+{
+"input": "Authorization:API-Key xyz",
+"output": "Authorization:API-Key xyz"
+},
+{
+"input": "Authorization: API-Key aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: API-Key [redacted]"
+},
+{
+"input": "Authorization=API-Key aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=API-Key [redacted]"
+},
+{
+"input": "Authorization:  API-Key aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  API-Key [redacted]"
+},
+{
+"input": "Authorization:API-Key aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:API-Key [redacted]"
+},
+{
+"input": "Authorization: API-Key sk-proj-abcdefghijklmnop",
+"output": "Authorization: API-Key [redacted]"
+},
+{
+"input": "Authorization=API-Key sk-proj-abcdefghijklmnop",
+"output": "Authorization=API-Key [redacted]"
+},
+{
+"input": "Authorization:  API-Key sk-proj-abcdefghijklmnop",
+"output": "Authorization:  API-Key [redacted]"
+},
+{
+"input": "Authorization:API-Key sk-proj-abcdefghijklmnop",
+"output": "Authorization:API-Key [redacted]"
+},
+{
+"input": "Authorization: API-Key «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: API-Key [redacted]"
+},
+{
+"input": "Authorization=API-Key «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=API-Key [redacted]"
+},
+{
+"input": "Authorization:  API-Key «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  API-Key [redacted]"
+},
+{
+"input": "Authorization:API-Key «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:API-Key [redacted]"
+},
+{
+"input": "Authorization: API-Key «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: API-Key [redacted]"
+},
+{
+"input": "Authorization=API-Key «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=API-Key [redacted]"
+},
+{
+"input": "Authorization:  API-Key «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  API-Key [redacted]"
+},
+{
+"input": "Authorization:API-Key «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:API-Key [redacted]"
+},
+{
+"input": "Authorization: API-Key «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: API-Key [redacted]"
+},
+{
+"input": "Authorization=API-Key «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=API-Key [redacted]"
+},
+{
+"input": "Authorization:  API-Key «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  API-Key [redacted]"
+},
+{
+"input": "Authorization:API-Key «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:API-Key [redacted]"
+},
+{
+"input": "Authorization: API-Key «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: API-Key [redacted]"
+},
+{
+"input": "Authorization=API-Key «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=API-Key [redacted]"
+},
+{
+"input": "Authorization:  API-Key «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  API-Key [redacted]"
+},
+{
+"input": "Authorization:API-Key «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:API-Key [redacted]"
+},
+{
+"input": "Authorization: OAuth abcdef123456",
+"output": "Authorization: OAuth [redacted]"
+},
+{
+"input": "Authorization=OAuth abcdef123456",
+"output": "Authorization=OAuth [redacted]"
+},
+{
+"input": "Authorization:  OAuth abcdef123456",
+"output": "Authorization:  OAuth [redacted]"
+},
+{
+"input": "Authorization:OAuth abcdef123456",
+"output": "Authorization:OAuth [redacted]"
+},
+{
+"input": "Authorization: OAuth xyz",
+"output": "Authorization: OAuth xyz"
+},
+{
+"input": "Authorization=OAuth xyz",
+"output": "Authorization=OAuth xyz"
+},
+{
+"input": "Authorization:  OAuth xyz",
+"output": "Authorization:  OAuth xyz"
+},
+{
+"input": "Authorization:OAuth xyz",
+"output": "Authorization:OAuth xyz"
+},
+{
+"input": "Authorization: OAuth aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: OAuth [redacted]"
+},
+{
+"input": "Authorization=OAuth aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=OAuth [redacted]"
+},
+{
+"input": "Authorization:  OAuth aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  OAuth [redacted]"
+},
+{
+"input": "Authorization:OAuth aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:OAuth [redacted]"
+},
+{
+"input": "Authorization: OAuth sk-proj-abcdefghijklmnop",
+"output": "Authorization: OAuth [redacted]"
+},
+{
+"input": "Authorization=OAuth sk-proj-abcdefghijklmnop",
+"output": "Authorization=OAuth [redacted]"
+},
+{
+"input": "Authorization:  OAuth sk-proj-abcdefghijklmnop",
+"output": "Authorization:  OAuth [redacted]"
+},
+{
+"input": "Authorization:OAuth sk-proj-abcdefghijklmnop",
+"output": "Authorization:OAuth [redacted]"
+},
+{
+"input": "Authorization: OAuth «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: OAuth [redacted]"
+},
+{
+"input": "Authorization=OAuth «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=OAuth [redacted]"
+},
+{
+"input": "Authorization:  OAuth «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  OAuth [redacted]"
+},
+{
+"input": "Authorization:OAuth «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:OAuth [redacted]"
+},
+{
+"input": "Authorization: OAuth «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: OAuth [redacted]"
+},
+{
+"input": "Authorization=OAuth «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=OAuth [redacted]"
+},
+{
+"input": "Authorization:  OAuth «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  OAuth [redacted]"
+},
+{
+"input": "Authorization:OAuth «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:OAuth [redacted]"
+},
+{
+"input": "Authorization: OAuth «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: OAuth [redacted]"
+},
+{
+"input": "Authorization=OAuth «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=OAuth [redacted]"
+},
+{
+"input": "Authorization:  OAuth «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  OAuth [redacted]"
+},
+{
+"input": "Authorization:OAuth «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:OAuth [redacted]"
+},
+{
+"input": "Authorization: OAuth «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: OAuth [redacted]"
+},
+{
+"input": "Authorization=OAuth «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=OAuth [redacted]"
+},
+{
+"input": "Authorization:  OAuth «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  OAuth [redacted]"
+},
+{
+"input": "Authorization:OAuth «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:OAuth [redacted]"
+},
+{
+"input": "Authorization: Digest abcdef123456",
+"output": "Authorization: Digest [redacted]"
+},
+{
+"input": "Authorization=Digest abcdef123456",
+"output": "Authorization=Digest [redacted]"
+},
+{
+"input": "Authorization:  Digest abcdef123456",
+"output": "Authorization:  Digest [redacted]"
+},
+{
+"input": "Authorization:Digest abcdef123456",
+"output": "Authorization:Digest [redacted]"
+},
+{
+"input": "Authorization: Digest xyz",
+"output": "Authorization: Digest xyz"
+},
+{
+"input": "Authorization=Digest xyz",
+"output": "Authorization=Digest xyz"
+},
+{
+"input": "Authorization:  Digest xyz",
+"output": "Authorization:  Digest xyz"
+},
+{
+"input": "Authorization:Digest xyz",
+"output": "Authorization:Digest xyz"
+},
+{
+"input": "Authorization: Digest aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: Digest [redacted]"
+},
+{
+"input": "Authorization=Digest aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=Digest [redacted]"
+},
+{
+"input": "Authorization:  Digest aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  Digest [redacted]"
+},
+{
+"input": "Authorization:Digest aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:Digest [redacted]"
+},
+{
+"input": "Authorization: Digest sk-proj-abcdefghijklmnop",
+"output": "Authorization: Digest [redacted]"
+},
+{
+"input": "Authorization=Digest sk-proj-abcdefghijklmnop",
+"output": "Authorization=Digest [redacted]"
+},
+{
+"input": "Authorization:  Digest sk-proj-abcdefghijklmnop",
+"output": "Authorization:  Digest [redacted]"
+},
+{
+"input": "Authorization:Digest sk-proj-abcdefghijklmnop",
+"output": "Authorization:Digest [redacted]"
+},
+{
+"input": "Authorization: Digest «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: Digest [redacted]"
+},
+{
+"input": "Authorization=Digest «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=Digest [redacted]"
+},
+{
+"input": "Authorization:  Digest «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  Digest [redacted]"
+},
+{
+"input": "Authorization:Digest «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:Digest [redacted]"
+},
+{
+"input": "Authorization: Digest «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: Digest [redacted]"
+},
+{
+"input": "Authorization=Digest «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=Digest [redacted]"
+},
+{
+"input": "Authorization:  Digest «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  Digest [redacted]"
+},
+{
+"input": "Authorization:Digest «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:Digest [redacted]"
+},
+{
+"input": "Authorization: Digest «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: Digest [redacted]"
+},
+{
+"input": "Authorization=Digest «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=Digest [redacted]"
+},
+{
+"input": "Authorization:  Digest «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  Digest [redacted]"
+},
+{
+"input": "Authorization:Digest «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:Digest [redacted]"
+},
+{
+"input": "Authorization: Digest «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: Digest [redacted]"
+},
+{
+"input": "Authorization=Digest «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=Digest [redacted]"
+},
+{
+"input": "Authorization:  Digest «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  Digest [redacted]"
+},
+{
+"input": "Authorization:Digest «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:Digest [redacted]"
+},
+{
+"input": "Authorization: Negotiate abcdef123456",
+"output": "Authorization: Negotiate [redacted]"
+},
+{
+"input": "Authorization=Negotiate abcdef123456",
+"output": "Authorization=Negotiate [redacted]"
+},
+{
+"input": "Authorization:  Negotiate abcdef123456",
+"output": "Authorization:  Negotiate [redacted]"
+},
+{
+"input": "Authorization:Negotiate abcdef123456",
+"output": "Authorization:Negotiate [redacted]"
+},
+{
+"input": "Authorization: Negotiate xyz",
+"output": "Authorization: Negotiate xyz"
+},
+{
+"input": "Authorization=Negotiate xyz",
+"output": "Authorization=Negotiate xyz"
+},
+{
+"input": "Authorization:  Negotiate xyz",
+"output": "Authorization:  Negotiate xyz"
+},
+{
+"input": "Authorization:Negotiate xyz",
+"output": "Authorization:Negotiate xyz"
+},
+{
+"input": "Authorization: Negotiate aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: Negotiate [redacted]"
+},
+{
+"input": "Authorization=Negotiate aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=Negotiate [redacted]"
+},
+{
+"input": "Authorization:  Negotiate aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  Negotiate [redacted]"
+},
+{
+"input": "Authorization:Negotiate aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:Negotiate [redacted]"
+},
+{
+"input": "Authorization: Negotiate sk-proj-abcdefghijklmnop",
+"output": "Authorization: Negotiate [redacted]"
+},
+{
+"input": "Authorization=Negotiate sk-proj-abcdefghijklmnop",
+"output": "Authorization=Negotiate [redacted]"
+},
+{
+"input": "Authorization:  Negotiate sk-proj-abcdefghijklmnop",
+"output": "Authorization:  Negotiate [redacted]"
+},
+{
+"input": "Authorization:Negotiate sk-proj-abcdefghijklmnop",
+"output": "Authorization:Negotiate [redacted]"
+},
+{
+"input": "Authorization: Negotiate «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: Negotiate [redacted]"
+},
+{
+"input": "Authorization=Negotiate «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=Negotiate [redacted]"
+},
+{
+"input": "Authorization:  Negotiate «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  Negotiate [redacted]"
+},
+{
+"input": "Authorization:Negotiate «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:Negotiate [redacted]"
+},
+{
+"input": "Authorization: Negotiate «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: Negotiate [redacted]"
+},
+{
+"input": "Authorization=Negotiate «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=Negotiate [redacted]"
+},
+{
+"input": "Authorization:  Negotiate «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  Negotiate [redacted]"
+},
+{
+"input": "Authorization:Negotiate «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:Negotiate [redacted]"
+},
+{
+"input": "Authorization: Negotiate «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: Negotiate [redacted]"
+},
+{
+"input": "Authorization=Negotiate «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=Negotiate [redacted]"
+},
+{
+"input": "Authorization:  Negotiate «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  Negotiate [redacted]"
+},
+{
+"input": "Authorization:Negotiate «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:Negotiate [redacted]"
+},
+{
+"input": "Authorization: Negotiate «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: Negotiate [redacted]"
+},
+{
+"input": "Authorization=Negotiate «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=Negotiate [redacted]"
+},
+{
+"input": "Authorization:  Negotiate «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  Negotiate [redacted]"
+},
+{
+"input": "Authorization:Negotiate «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:Negotiate [redacted]"
+},
+{
+"input": "Authorization: Hawk abcdef123456",
+"output": "Authorization: Hawk [redacted]"
+},
+{
+"input": "Authorization=Hawk abcdef123456",
+"output": "Authorization=Hawk [redacted]"
+},
+{
+"input": "Authorization:  Hawk abcdef123456",
+"output": "Authorization:  Hawk [redacted]"
+},
+{
+"input": "Authorization:Hawk abcdef123456",
+"output": "Authorization:Hawk [redacted]"
+},
+{
+"input": "Authorization: Hawk xyz",
+"output": "Authorization: Hawk xyz"
+},
+{
+"input": "Authorization=Hawk xyz",
+"output": "Authorization=Hawk xyz"
+},
+{
+"input": "Authorization:  Hawk xyz",
+"output": "Authorization:  Hawk xyz"
+},
+{
+"input": "Authorization:Hawk xyz",
+"output": "Authorization:Hawk xyz"
+},
+{
+"input": "Authorization: Hawk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: Hawk [redacted]"
+},
+{
+"input": "Authorization=Hawk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=Hawk [redacted]"
+},
+{
+"input": "Authorization:  Hawk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  Hawk [redacted]"
+},
+{
+"input": "Authorization:Hawk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:Hawk [redacted]"
+},
+{
+"input": "Authorization: Hawk sk-proj-abcdefghijklmnop",
+"output": "Authorization: Hawk [redacted]"
+},
+{
+"input": "Authorization=Hawk sk-proj-abcdefghijklmnop",
+"output": "Authorization=Hawk [redacted]"
+},
+{
+"input": "Authorization:  Hawk sk-proj-abcdefghijklmnop",
+"output": "Authorization:  Hawk [redacted]"
+},
+{
+"input": "Authorization:Hawk sk-proj-abcdefghijklmnop",
+"output": "Authorization:Hawk [redacted]"
+},
+{
+"input": "Authorization: Hawk «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: Hawk [redacted]"
+},
+{
+"input": "Authorization=Hawk «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=Hawk [redacted]"
+},
+{
+"input": "Authorization:  Hawk «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  Hawk [redacted]"
+},
+{
+"input": "Authorization:Hawk «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:Hawk [redacted]"
+},
+{
+"input": "Authorization: Hawk «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: Hawk [redacted]"
+},
+{
+"input": "Authorization=Hawk «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=Hawk [redacted]"
+},
+{
+"input": "Authorization:  Hawk «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  Hawk [redacted]"
+},
+{
+"input": "Authorization:Hawk «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:Hawk [redacted]"
+},
+{
+"input": "Authorization: Hawk «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: Hawk [redacted]"
+},
+{
+"input": "Authorization=Hawk «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=Hawk [redacted]"
+},
+{
+"input": "Authorization:  Hawk «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  Hawk [redacted]"
+},
+{
+"input": "Authorization:Hawk «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:Hawk [redacted]"
+},
+{
+"input": "Authorization: Hawk «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: Hawk [redacted]"
+},
+{
+"input": "Authorization=Hawk «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=Hawk [redacted]"
+},
+{
+"input": "Authorization:  Hawk «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  Hawk [redacted]"
+},
+{
+"input": "Authorization:Hawk «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:Hawk [redacted]"
+},
+{
+"input": "Authorization: MAC abcdef123456",
+"output": "Authorization: MAC [redacted]"
+},
+{
+"input": "Authorization=MAC abcdef123456",
+"output": "Authorization=MAC [redacted]"
+},
+{
+"input": "Authorization:  MAC abcdef123456",
+"output": "Authorization:  MAC [redacted]"
+},
+{
+"input": "Authorization:MAC abcdef123456",
+"output": "Authorization:MAC [redacted]"
+},
+{
+"input": "Authorization: MAC xyz",
+"output": "Authorization: MAC xyz"
+},
+{
+"input": "Authorization=MAC xyz",
+"output": "Authorization=MAC xyz"
+},
+{
+"input": "Authorization:  MAC xyz",
+"output": "Authorization:  MAC xyz"
+},
+{
+"input": "Authorization:MAC xyz",
+"output": "Authorization:MAC xyz"
+},
+{
+"input": "Authorization: MAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: MAC [redacted]"
+},
+{
+"input": "Authorization=MAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=MAC [redacted]"
+},
+{
+"input": "Authorization:  MAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  MAC [redacted]"
+},
+{
+"input": "Authorization:MAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:MAC [redacted]"
+},
+{
+"input": "Authorization: MAC sk-proj-abcdefghijklmnop",
+"output": "Authorization: MAC [redacted]"
+},
+{
+"input": "Authorization=MAC sk-proj-abcdefghijklmnop",
+"output": "Authorization=MAC [redacted]"
+},
+{
+"input": "Authorization:  MAC sk-proj-abcdefghijklmnop",
+"output": "Authorization:  MAC [redacted]"
+},
+{
+"input": "Authorization:MAC sk-proj-abcdefghijklmnop",
+"output": "Authorization:MAC [redacted]"
+},
+{
+"input": "Authorization: MAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: MAC [redacted]"
+},
+{
+"input": "Authorization=MAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=MAC [redacted]"
+},
+{
+"input": "Authorization:  MAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  MAC [redacted]"
+},
+{
+"input": "Authorization:MAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:MAC [redacted]"
+},
+{
+"input": "Authorization: MAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: MAC [redacted]"
+},
+{
+"input": "Authorization=MAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=MAC [redacted]"
+},
+{
+"input": "Authorization:  MAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  MAC [redacted]"
+},
+{
+"input": "Authorization:MAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:MAC [redacted]"
+},
+{
+"input": "Authorization: MAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: MAC [redacted]"
+},
+{
+"input": "Authorization=MAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=MAC [redacted]"
+},
+{
+"input": "Authorization:  MAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  MAC [redacted]"
+},
+{
+"input": "Authorization:MAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:MAC [redacted]"
+},
+{
+"input": "Authorization: MAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: MAC [redacted]"
+},
+{
+"input": "Authorization=MAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=MAC [redacted]"
+},
+{
+"input": "Authorization:  MAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  MAC [redacted]"
+},
+{
+"input": "Authorization:MAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:MAC [redacted]"
+},
+{
+"input": "Authorization: HMAC abcdef123456",
+"output": "Authorization: HMAC [redacted]"
+},
+{
+"input": "Authorization=HMAC abcdef123456",
+"output": "Authorization=HMAC [redacted]"
+},
+{
+"input": "Authorization:  HMAC abcdef123456",
+"output": "Authorization:  HMAC [redacted]"
+},
+{
+"input": "Authorization:HMAC abcdef123456",
+"output": "Authorization:HMAC [redacted]"
+},
+{
+"input": "Authorization: HMAC xyz",
+"output": "Authorization: HMAC xyz"
+},
+{
+"input": "Authorization=HMAC xyz",
+"output": "Authorization=HMAC xyz"
+},
+{
+"input": "Authorization:  HMAC xyz",
+"output": "Authorization:  HMAC xyz"
+},
+{
+"input": "Authorization:HMAC xyz",
+"output": "Authorization:HMAC xyz"
+},
+{
+"input": "Authorization: HMAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: HMAC [redacted]"
+},
+{
+"input": "Authorization=HMAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=HMAC [redacted]"
+},
+{
+"input": "Authorization:  HMAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  HMAC [redacted]"
+},
+{
+"input": "Authorization:HMAC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:HMAC [redacted]"
+},
+{
+"input": "Authorization: HMAC sk-proj-abcdefghijklmnop",
+"output": "Authorization: HMAC [redacted]"
+},
+{
+"input": "Authorization=HMAC sk-proj-abcdefghijklmnop",
+"output": "Authorization=HMAC [redacted]"
+},
+{
+"input": "Authorization:  HMAC sk-proj-abcdefghijklmnop",
+"output": "Authorization:  HMAC [redacted]"
+},
+{
+"input": "Authorization:HMAC sk-proj-abcdefghijklmnop",
+"output": "Authorization:HMAC [redacted]"
+},
+{
+"input": "Authorization: HMAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: HMAC [redacted]"
+},
+{
+"input": "Authorization=HMAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=HMAC [redacted]"
+},
+{
+"input": "Authorization:  HMAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  HMAC [redacted]"
+},
+{
+"input": "Authorization:HMAC «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:HMAC [redacted]"
+},
+{
+"input": "Authorization: HMAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: HMAC [redacted]"
+},
+{
+"input": "Authorization=HMAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=HMAC [redacted]"
+},
+{
+"input": "Authorization:  HMAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  HMAC [redacted]"
+},
+{
+"input": "Authorization:HMAC «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:HMAC [redacted]"
+},
+{
+"input": "Authorization: HMAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: HMAC [redacted]"
+},
+{
+"input": "Authorization=HMAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=HMAC [redacted]"
+},
+{
+"input": "Authorization:  HMAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  HMAC [redacted]"
+},
+{
+"input": "Authorization:HMAC «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:HMAC [redacted]"
+},
+{
+"input": "Authorization: HMAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: HMAC [redacted]"
+},
+{
+"input": "Authorization=HMAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=HMAC [redacted]"
+},
+{
+"input": "Authorization:  HMAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  HMAC [redacted]"
+},
+{
+"input": "Authorization:HMAC «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:HMAC [redacted]"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 abcdef123456",
+"output": "Authorization: AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 abcdef123456",
+"output": "Authorization=AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 abcdef123456",
+"output": "Authorization:  AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 abcdef123456",
+"output": "Authorization:AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 xyz",
+"output": "Authorization: AWS4-HMAC-SHA256 xyz"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 xyz",
+"output": "Authorization=AWS4-HMAC-SHA256 xyz"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 xyz",
+"output": "Authorization:  AWS4-HMAC-SHA256 xyz"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 xyz",
+"output": "Authorization:AWS4-HMAC-SHA256 xyz"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 sk-proj-abcdefghijklmnop",
+"output": "Authorization: AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 sk-proj-abcdefghijklmnop",
+"output": "Authorization=AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 sk-proj-abcdefghijklmnop",
+"output": "Authorization:  AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 sk-proj-abcdefghijklmnop",
+"output": "Authorization:AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization: AWS4-HMAC-SHA256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization=AWS4-HMAC-SHA256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:  AWS4-HMAC-SHA256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization:AWS4-HMAC-SHA256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:AWS4-HMAC-SHA256 [redacted]"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 abcdef123456",
+"output": "Authorization: SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 abcdef123456",
+"output": "Authorization=SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 abcdef123456",
+"output": "Authorization:  SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 abcdef123456",
+"output": "Authorization:SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 xyz",
+"output": "Authorization: SCRAM-SHA-256 xyz"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 xyz",
+"output": "Authorization=SCRAM-SHA-256 xyz"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 xyz",
+"output": "Authorization:  SCRAM-SHA-256 xyz"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 xyz",
+"output": "Authorization:SCRAM-SHA-256 xyz"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 sk-proj-abcdefghijklmnop",
+"output": "Authorization: SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 sk-proj-abcdefghijklmnop",
+"output": "Authorization=SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 sk-proj-abcdefghijklmnop",
+"output": "Authorization:  SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 sk-proj-abcdefghijklmnop",
+"output": "Authorization:SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization: SCRAM-SHA-256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization=SCRAM-SHA-256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:  SCRAM-SHA-256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization:SCRAM-SHA-256 «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:SCRAM-SHA-256 [redacted]"
+},
+{
+"input": "Authorization: WeirdScheme abcdef123456",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme abcdef123456",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme abcdef123456",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme abcdef123456",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "Authorization: WeirdScheme xyz",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme xyz",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme xyz",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme xyz",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "Authorization: WeirdScheme aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "Authorization: WeirdScheme sk-proj-abcdefghijklmnop",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme sk-proj-abcdefghijklmnop",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme sk-proj-abcdefghijklmnop",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme sk-proj-abcdefghijklmnop",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "Authorization: WeirdScheme «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "Authorization: WeirdScheme «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "Authorization: WeirdScheme «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "Authorization: WeirdScheme «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "Authorization=WeirdScheme «slack_bot»1234567890-abcdefghij",
+"output": "Authorization=[redacted]"
+},
+{
+"input": "Authorization:  WeirdScheme «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:  [redacted]"
+},
+{
+"input": "Authorization:WeirdScheme «slack_bot»1234567890-abcdefghij",
+"output": "Authorization:[redacted]"
+},
+{
+"input": "\"authorization\": \"Bearer abcdef123456\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer xyz\"",
+"output": "\"authorization\":[redacted]\"Bearer xyz\""
+},
+{
+"input": "\"authorization\": \"Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer sk-proj-abcdefghijklmnop\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «slack_bot»1234567890-abcdefghij\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer SK00000000000000000000000000000000\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer vck_99999999999999999999\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer 0123456789abcdef0123456789abcdef\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer 1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"authorization\":[redacted]\"Bearer [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic abcdef123456\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic xyz\"",
+"output": "\"authorization\":[redacted]\"Basic xyz\""
+},
+{
+"input": "\"authorization\": \"Basic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic sk-proj-abcdefghijklmnop\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «slack_bot»1234567890-abcdefghij\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic SK00000000000000000000000000000000\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic vck_99999999999999999999\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic 0123456789abcdef0123456789abcdef\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic 1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Basic eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"authorization\":[redacted]\"Basic [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token abcdef123456\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token xyz\"",
+"output": "\"authorization\":[redacted]\"Token xyz\""
+},
+{
+"input": "\"authorization\": \"Token aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token sk-proj-abcdefghijklmnop\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «slack_bot»1234567890-abcdefghij\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token SK00000000000000000000000000000000\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token vck_99999999999999999999\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token 0123456789abcdef0123456789abcdef\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token 1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"authorization\":[redacted]\"Token [redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird abcdef123456\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird xyz\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird sk-proj-abcdefghijklmnop\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «slack_bot»1234567890-abcdefghij\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird SK00000000000000000000000000000000\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird vck_99999999999999999999\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird 0123456789abcdef0123456789abcdef\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird 1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "\"authorization\": \"Weird eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "https://gw.example/v1/chat?key=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=abcdef123456;key=abcdef123456",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=xyz&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=xyz;key=xyz",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=sk-proj-abcdefghijklmnop;key=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=«stripe_live»dddddddddddddddddddddddd;key=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=«slack_bot»1234567890-abcdefghij;key=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=«aws_key»QQQQQQQQQQQQQQQQ;key=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?key=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&key=SK00000000000000000000000000000000;key=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=abcdef123456;api_key=abcdef123456",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=xyz&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=xyz;api_key=xyz",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;api_key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=sk-proj-abcdefghijklmnop;api_key=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=«stripe_live»dddddddddddddddddddddddd;api_key=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;api_key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;api_key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=«slack_bot»1234567890-abcdefghij;api_key=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=«aws_key»QQQQQQQQQQQQQQQQ;api_key=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api_key=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?api_key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api_key=SK00000000000000000000000000000000;api_key=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&api_key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=abcdef123456;api-key=abcdef123456",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=xyz&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=xyz;api-key=xyz",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;api-key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=sk-proj-abcdefghijklmnop;api-key=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=«stripe_live»dddddddddddddddddddddddd;api-key=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;api-key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;api-key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=«slack_bot»1234567890-abcdefghij;api-key=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=«aws_key»QQQQQQQQQQQQQQQQ;api-key=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?api-key=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?api-key=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&api-key=SK00000000000000000000000000000000;api-key=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&api-key=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=abcdef123456;apikey=abcdef123456",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=xyz&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=xyz;apikey=xyz",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;apikey=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=sk-proj-abcdefghijklmnop;apikey=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=«stripe_live»dddddddddddddddddddddddd;apikey=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;apikey=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;apikey=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=«slack_bot»1234567890-abcdefghij;apikey=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=«aws_key»QQQQQQQQQQQQQQQQ;apikey=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?apikey=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?apikey=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&apikey=SK00000000000000000000000000000000;apikey=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&apikey=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=abcdef123456;access_token=abcdef123456",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=xyz&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=xyz;access_token=xyz",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;access_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=sk-proj-abcdefghijklmnop;access_token=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=«stripe_live»dddddddddddddddddddddddd;access_token=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;access_token=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;access_token=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=«slack_bot»1234567890-abcdefghij;access_token=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=«aws_key»QQQQQQQQQQQQQQQQ;access_token=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?access_token=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?access_token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&access_token=SK00000000000000000000000000000000;access_token=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&access_token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=abcdef123456;token=abcdef123456",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=xyz&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=xyz;token=xyz",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=sk-proj-abcdefghijklmnop;token=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=«stripe_live»dddddddddddddddddddddddd;token=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;token=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;token=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=«slack_bot»1234567890-abcdefghij;token=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=«aws_key»QQQQQQQQQQQQQQQQ;token=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?token=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?token=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&token=SK00000000000000000000000000000000;token=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&token=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=abcdef123456;secret=abcdef123456",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=xyz&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=xyz;secret=xyz",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;secret=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=sk-proj-abcdefghijklmnop;secret=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=«stripe_live»dddddddddddddddddddddddd;secret=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;secret=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;secret=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=«slack_bot»1234567890-abcdefghij;secret=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=«aws_key»QQQQQQQQQQQQQQQQ;secret=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?secret=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?secret=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&secret=SK00000000000000000000000000000000;secret=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&secret=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=abcdef123456&x=1",
+"output": "https://gw.example/v1/chat?other=abcdef123456&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=abcdef123456;other=abcdef123456",
+"output": "https://gw.example/v1?a=1&other=abcdef123456;other=abcdef123456"
+},
+{
+"input": "https://gw.example/v1/chat?other=xyz&x=1",
+"output": "https://gw.example/v1/chat?other=xyz&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=xyz;other=xyz",
+"output": "https://gw.example/v1?a=1&other=xyz;other=xyz"
+},
+{
+"input": "https://gw.example/v1/chat?other=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;other=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=sk-proj-abcdefghijklmnop&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=sk-proj-abcdefghijklmnop;other=sk-proj-abcdefghijklmnop",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=«stripe_live»dddddddddddddddddddddddd&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=«stripe_live»dddddddddddddddddddddddd;other=«stripe_live»dddddddddddddddddddddddd",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;other=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC;other=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=«slack_bot»1234567890-abcdefghij&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=«slack_bot»1234567890-abcdefghij;other=«slack_bot»1234567890-abcdefghij",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=«aws_key»QQQQQQQQQQQQQQQQ&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=«aws_key»QQQQQQQQQQQQQQQQ;other=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "https://gw.example/v1/chat?other=SK00000000000000000000000000000000&x=1",
+"output": "https://gw.example/v1/chat?other=[redacted]&x=1"
+},
+{
+"input": "https://gw.example/v1?a=1&other=SK00000000000000000000000000000000;other=SK00000000000000000000000000000000",
+"output": "https://gw.example/v1?a=1&other=[redacted];other=[redacted]"
+},
+{
+"input": "authorization: abcdef123456",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"abcdef123456\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: xyz",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"xyz\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: sk-proj-abcdefghijklmnop",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"sk-proj-abcdefghijklmnop\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «stripe_live»dddddddddddddddddddddddd",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «slack_bot»1234567890-abcdefghij",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«slack_bot»1234567890-abcdefghij\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «aws_key»QQQQQQQQQQQQQQQQ",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: SK00000000000000000000000000000000",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"SK00000000000000000000000000000000\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: vck_99999999999999999999",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"vck_99999999999999999999\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: 0123456789abcdef0123456789abcdef",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"0123456789abcdef0123456789abcdef\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: 1f16cb4f08806773152d15e908c0ec68c5432a4d",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "authorization: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345",
+"output": "authorization: [redacted]"
+},
+{
+"input": "\"authorization\": \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: abcdef123456",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"abcdef123456\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: xyz",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"xyz\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: sk-proj-abcdefghijklmnop",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"sk-proj-abcdefghijklmnop\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «stripe_live»dddddddddddddddddddddddd",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «slack_bot»1234567890-abcdefghij",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«slack_bot»1234567890-abcdefghij\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «aws_key»QQQQQQQQQQQQQQQQ",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: SK00000000000000000000000000000000",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"SK00000000000000000000000000000000\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: vck_99999999999999999999",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"vck_99999999999999999999\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: 0123456789abcdef0123456789abcdef",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"0123456789abcdef0123456789abcdef\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: 1f16cb4f08806773152d15e908c0ec68c5432a4d",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "Authorization: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "\"Authorization\": \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"Authorization\": \"[redacted]\""
+},
+{
+"input": "x-api-key: abcdef123456",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"abcdef123456\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: xyz",
+"output": "x-api-key: xyz"
+},
+{
+"input": "\"x-api-key\": \"xyz\"",
+"output": "\"x-api-key\": \"xyz\""
+},
+{
+"input": "x-api-key: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: sk-proj-abcdefghijklmnop",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"sk-proj-abcdefghijklmnop\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «stripe_live»dddddddddddddddddddddddd",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «slack_bot»1234567890-abcdefghij",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«slack_bot»1234567890-abcdefghij\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «aws_key»QQQQQQQQQQQQQQQQ",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: SK00000000000000000000000000000000",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"SK00000000000000000000000000000000\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: vck_99999999999999999999",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"vck_99999999999999999999\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: 0123456789abcdef0123456789abcdef",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"0123456789abcdef0123456789abcdef\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: 1f16cb4f08806773152d15e908c0ec68c5432a4d",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-api-key: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345",
+"output": "x-api-key: [redacted]"
+},
+{
+"input": "\"x-api-key\": \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"x-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: abcdef123456",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"abcdef123456\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: xyz",
+"output": "x-goog-api-key: xyz"
+},
+{
+"input": "\"x-goog-api-key\": \"xyz\"",
+"output": "\"x-goog-api-key\": \"xyz\""
+},
+{
+"input": "x-goog-api-key: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: sk-proj-abcdefghijklmnop",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"sk-proj-abcdefghijklmnop\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «stripe_live»dddddddddddddddddddddddd",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «slack_bot»1234567890-abcdefghij",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«slack_bot»1234567890-abcdefghij\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «aws_key»QQQQQQQQQQQQQQQQ",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: SK00000000000000000000000000000000",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"SK00000000000000000000000000000000\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: vck_99999999999999999999",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"vck_99999999999999999999\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: 0123456789abcdef0123456789abcdef",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"0123456789abcdef0123456789abcdef\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: 1f16cb4f08806773152d15e908c0ec68c5432a4d",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "x-goog-api-key: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345",
+"output": "x-goog-api-key: [redacted]"
+},
+{
+"input": "\"x-goog-api-key\": \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"x-goog-api-key\": \"[redacted]\""
+},
+{
+"input": "api_key: abcdef123456",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"abcdef123456\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: xyz",
+"output": "api_key: xyz"
+},
+{
+"input": "\"api_key\": \"xyz\"",
+"output": "\"api_key\": \"xyz\""
+},
+{
+"input": "api_key: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: sk-proj-abcdefghijklmnop",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"sk-proj-abcdefghijklmnop\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «stripe_live»dddddddddddddddddddddddd",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «slack_bot»1234567890-abcdefghij",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«slack_bot»1234567890-abcdefghij\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «aws_key»QQQQQQQQQQQQQQQQ",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: SK00000000000000000000000000000000",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"SK00000000000000000000000000000000\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: vck_99999999999999999999",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"vck_99999999999999999999\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: 0123456789abcdef0123456789abcdef",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"0123456789abcdef0123456789abcdef\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: 1f16cb4f08806773152d15e908c0ec68c5432a4d",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api_key: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345",
+"output": "api_key: [redacted]"
+},
+{
+"input": "\"api_key\": \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"api_key\": \"[redacted]\""
+},
+{
+"input": "api-key: abcdef123456",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"abcdef123456\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: xyz",
+"output": "api-key: xyz"
+},
+{
+"input": "\"api-key\": \"xyz\"",
+"output": "\"api-key\": \"xyz\""
+},
+{
+"input": "api-key: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: sk-proj-abcdefghijklmnop",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"sk-proj-abcdefghijklmnop\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «stripe_live»dddddddddddddddddddddddd",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«stripe_live»dddddddddddddddddddddddd\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «slack_bot»1234567890-abcdefghij",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«slack_bot»1234567890-abcdefghij\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «aws_key»QQQQQQQQQQQQQQQQ",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«aws_key»QQQQQQQQQQQQQQQQ\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: SK00000000000000000000000000000000",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"SK00000000000000000000000000000000\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: vck_99999999999999999999",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"vck_99999999999999999999\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: 0123456789abcdef0123456789abcdef",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"0123456789abcdef0123456789abcdef\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: 1f16cb4f08806773152d15e908c0ec68c5432a4d",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"1f16cb4f08806773152d15e908c0ec68c5432a4d\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "api-key: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345",
+"output": "api-key: [redacted]"
+},
+{
+"input": "\"api-key\": \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345\"",
+"output": "\"api-key\": \"[redacted]\""
+},
+{
+"input": "the gateway said abcdef123456 is not valid",
+"output": "the gateway said abcdef123456 is not valid"
+},
+{
+"input": "key=abcdef123456",
+"output": "key=abcdef123456"
+},
+{
+"input": "(abcdef123456)",
+"output": "(abcdef123456)"
+},
+{
+"input": "the gateway said xyz is not valid",
+"output": "the gateway said xyz is not valid"
+},
+{
+"input": "key=xyz",
+"output": "key=xyz"
+},
+{
+"input": "(xyz)",
+"output": "(xyz)"
+},
+{
+"input": "the gateway said aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"output": "key=[redacted]"
+},
+{
+"input": "(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said sk-proj-abcdefghijklmnop is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=sk-proj-abcdefghijklmnop",
+"output": "key=[redacted]"
+},
+{
+"input": "(sk-proj-abcdefghijklmnop)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «stripe_live»dddddddddddddddddddddddd is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«stripe_live»dddddddddddddddddddddddd",
+"output": "key=[redacted]"
+},
+{
+"input": "(«stripe_live»dddddddddddddddddddddddd)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+"output": "key=[redacted]"
+},
+{
+"input": "(«gh_token»AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+"output": "key=[redacted]"
+},
+{
+"input": "(«gh_fine»BBBBBBBBBBBBBBBBBBBBBB_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «slack_bot»1234567890-abcdefghij is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«slack_bot»1234567890-abcdefghij",
+"output": "key=[redacted]"
+},
+{
+"input": "(«slack_bot»1234567890-abcdefghij)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «aws_key»QQQQQQQQQQQQQQQQ is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«aws_key»QQQQQQQQQQQQQQQQ",
+"output": "key=[redacted]"
+},
+{
+"input": "(«aws_key»QQQQQQQQQQQQQQQQ)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said SK00000000000000000000000000000000 is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=SK00000000000000000000000000000000",
+"output": "key=[redacted]"
+},
+{
+"input": "(SK00000000000000000000000000000000)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+"output": "key=[redacted]"
+},
+{
+"input": "(ya29.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg",
+"output": "key=[redacted]"
+},
+{
+"input": "(«sendgrid»ffffffffffffffffffffff.ggggggggggggggggggggggggggggggggggggggggggg)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+"output": "key=[redacted]"
+},
+{
+"input": "(«hf_token»hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said «google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+"output": "key=[redacted]"
+},
+{
+"input": "(«google_api»BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said vck_99999999999999999999 is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=vck_99999999999999999999",
+"output": "key=[redacted]"
+},
+{
+"input": "(vck_99999999999999999999)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said 0123456789abcdef0123456789abcdef is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=0123456789abcdef0123456789abcdef",
+"output": "key=[redacted]"
+},
+{
+"input": "(0123456789abcdef0123456789abcdef)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said 1f16cb4f08806773152d15e908c0ec68c5432a4d is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=1f16cb4f08806773152d15e908c0ec68c5432a4d",
+"output": "key=[redacted]"
+},
+{
+"input": "(1f16cb4f08806773152d15e908c0ec68c5432a4d)",
+"output": "([redacted])"
+},
+{
+"input": "the gateway said eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345 is not valid",
+"output": "the gateway said [redacted] is not valid"
+},
+{
+"input": "key=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345",
+"output": "key=[redacted]"
+},
+{
+"input": "(eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc12345)",
+"output": "([redacted])"
+},
+{
+"input": "proxy error for http://user:hunter2@proxy.example:8080/path",
+"output": "proxy error for http://[redacted]@proxy.example:8080/path"
+},
+{
+"input": "proxy error for http://user:p@ss/w0rd@proxy.example:8080/path",
+"output": "proxy error for http://[redacted]@proxy.example:8080/path"
+},
+{
+"input": "proxy error for http://user:aaaaaaaaaaaaaaaaaaaa@proxy.example:8080/path",
+"output": "proxy error for http://[redacted]@proxy.example:8080/path"
+},
+{
+"input": "proxy error for http://u:hunter2@proxy.example:8080/path",
+"output": "proxy error for http://[redacted]@proxy.example:8080/path"
+},
+{
+"input": "proxy error for http://u:p@ss/w0rd@proxy.example:8080/path",
+"output": "proxy error for http://[redacted]@proxy.example:8080/path"
+},
+{
+"input": "proxy error for http://u:aaaaaaaaaaaaaaaaaaaa@proxy.example:8080/path",
+"output": "proxy error for http://[redacted]@proxy.example:8080/path"
+},
+{
+"input": "nothing to see here",
+"output": "nothing to see here"
+},
+{
+"input": "",
+"output": ""
+},
+{
+"input": "the quick brown fox",
+"output": "the quick brown fox"
+},
+{
+"input": "deadbeef",
+"output": "deadbeef"
+},
+{
+"input": "123e4567-e89b-12d3-a456-426614174000",
+"output": "123e4567-e89b-12d3-a456-426614174000"
+},
+{
+"input": "SKIP the retry",
+"output": "SKIP the retry"
+},
+{
+"input": "0000000000000000000000000000000",
+"output": "0000000000000000000000000000000"
+},
+{
+"input": "000000000000000000000000000000000",
+"output": "000000000000000000000000000000000"
+},
+{
+"input": "Authorization:\nBearer abcdef123456",
+"output": "Authorization:\nBearer [redacted]"
+},
+{
+"input": "Authorization: Bearer abcdef123456\nnext line",
+"output": "Authorization: Bearer [redacted]\nnext line"
+},
+{
+"input": "text with a 'quote' and a \"double\" and a ;semicolon;",
+"output": "text with a 'quote' and a \"double\" and a ;semicolon;"
+},
+{
+"input": "Authorization: XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+"output": "Authorization: [redacted]"
+},
+{
+"input": "http://example.com/ok",
+"output": "http://example.com/ok"
+},
+{
+"input": "https://example.com/path?query=1",
+"output": "https://example.com/path?query=1"
+},
+{
+"input": "trailing dot sk-proj-abcdefghijklmnop.",
+"output": "trailing dot [redacted]."
+},
+{
+"input": "comma, sk-proj-abcdefghijklmnop, more",
+"output": "comma, [redacted], more"
+},
+{
+"input": "[redacted] already",
+"output": "[redacted] already"
+},
+{
+"input": "line1\nline2 sk-proj-abcdefghijklmnop",
+"output": "line1\nline2 [redacted]"
+}
+],
+"env": {
+"CORPUS_API_KEY": "Zq7notashapejustavalue",
+"CORPUS_TOKEN": "another-value-here"
+}
+}
