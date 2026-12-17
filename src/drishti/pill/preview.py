@@ -19,7 +19,9 @@ from .palette import CREAM, INK, MARIGOLD, SHADOW, rgba
 from .model import PillModel
 from .theme import PillTheme
 
-CANVAS = (1500, 1700)
+# Tall enough for the seven states, the mark's own section and the footer under it:
+# the footer used to be placed from the canvas edge and landed on the section above.
+CANVAS = (1500, 2100)
 # The desktop behind the pills: ink over black, so the gradient is still brand.
 BACKGROUND_TOP = rgba(INK, 255)
 BACKGROUND_BOTTOM = rgba(INK, 120)
@@ -154,7 +156,7 @@ def build_preview(scale: float = 1.5) -> Image.Image:
         mark_x += 196
 
     draw.text(
-        (70, height - 54),
+        (70, max(height - 54, mark_y + 150)),
         "The hairline marks the widget's exact pixel bounds. Nothing in the pill is decorative: "
         "the waveform is microphone level.",
         font=note_font,
