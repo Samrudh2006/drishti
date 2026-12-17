@@ -14,6 +14,11 @@ a way a run has approved itself:
 * **A key pressed before the question opened is not an answer.** Type-ahead is
   the ordinary case on a busy keyboard: a person finishing the previous sentence
   must not approve the next action by accident.
+* **A yes is about a control, not about the word yes.** When the question named a
+  control, the answer is bound to that control's identity: it is read again when the
+  yes arrives, and a control that moved, was renamed, was disabled or lost focus
+  while the person was answering is refused instead of pressed. `controlguard` owns
+  that comparison; this module only says when to ask it.
 
 The answer comes back as whatever the transport delivered - a bare bool from an
 older client, or a mapping carrying who answered and when. Both are read here, so
@@ -50,9 +55,29 @@ class Confirmation:
     # Whether the client can show the question at all.
     client_has_screen: bool = True
     answer_s: float = ANSWER_S
+    # The control the question named, when it named one. A yes is bound to this
+    # identity: the control is read again when the answer comes back, and a yes whose
+    # control moved, was renamed, was disabled, or lost focus while the person was
+    # answering is refused rather than applied to whatever is there now. A question
+    # that names no control carries none, and then a yes means only itself.
+    control: Any = None
+    focus: str = ""
 
-    def answer(self, reply: Any, *, now: float | None = None) -> tuple[bool, str]:
-        """Whether the action may run, and the sentence that says why."""
+    def answer(
+        self,
+        reply: Any,
+        *,
+        now: float | None = None,
+        after: Any = None,
+        focus_now: Any = None,
+    ) -> tuple[bool, str]:
+        """Whether the action may run, and the sentence that says why.
+
+        `after` is the control read again when the answer arrived, and `focus_now` is
+        what has focus then. Both are only consulted for a question that named a
+        control, or a caller that hands one over: a question about nothing in
+        particular keeps the meaning it always had.
+        """
         if reply is None:
             return False, f"nobody answered within {self.answer_s:.0f} seconds, so nothing was done"
         source = _field(reply, "source")
@@ -82,6 +107,13 @@ class Confirmation:
         if approved is None:
             approved = reply if isinstance(reply, bool) else None
         if approved is True:
+            if self.control is not None or after is not None:
+                # The yes is about a control, so it has to still be that control.
+                from .controlguard import Approval
+
+                bound = Approval(self.control, self.focus, self.opened_at).covers(after, focus_now)
+                if not bound.ok:
+                    return False, bound.sentence
             return True, "you confirmed it"
         return False, "you did not confirm it, so nothing was done"
 

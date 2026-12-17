@@ -20,7 +20,7 @@ from drishti.act.executor import ExecResult, Executor
 from drishti.brain.loop import STOPPED_BEFORE_SEND
 from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
-from . import bridge
+from . import bridge, controlguard
 
 __all__ = ["CLIPBOARD_NOTICE", "ClientSink", "reaches_client"]
 
@@ -70,6 +70,33 @@ class ClientSink(Executor):
         """
         owner = getattr(session, "line_task", None)
         return owner is None or owner == pending[0]
+
+    def _control_moved(self, cmd: Any, frame: Any) -> ExecResult | None:
+        """The refusal when the control a line names is not the control it named.
+
+        The line was written against a list that came with a frame. Before it goes out,
+        the control is read again from the newest list and compared on the identity a
+        person would use: its role and name, where it sits, whether it is greyed out,
+        the dialog around it and the window it is in. A session with no element store
+        (a harness, or a client that never sent a table) cannot re-read anything, and
+        the line goes out as it did before - the client still resolves #N itself and
+        refuses a stale one with `stale_target`.
+        """
+        s = self.s
+        element = cmd.args.get("element")
+        store = getattr(s, "elements", None)
+        if not isinstance(element, dict) or store is None or frame is None:
+            return None
+        state = getattr(s, "state", None)
+        front = state.get("frontmost_app") if isinstance(state, dict) else None
+        app = getattr(s, "target_app", None) or (front if isinstance(front, str) else None)
+        windows = (getattr(frame, "meta", None) or {}).get("windows")
+        before = controlguard.read(element, int(cmd.args.get("el", 0) or 0), app=app, windows=windows)
+        fresh = store.for_frame(frame.width, frame.height)
+        verdict = controlguard.recheck(before, fresh, table_id=cmd.args.get("table"), app=app, windows=windows)
+        if verdict.ok:
+            return None
+        return ExecResult(cmd, error=f"control_changed ({verdict.state}): {verdict.sentence}")
 
     async def execute(self, cmd: Any, frame: Any) -> ExecResult:
         s = self.s
@@ -133,6 +160,12 @@ class ClientSink(Executor):
         if cmd.verb in ELEMENT_REF_VERBS:
             if cmd.args.get("table") is None:
                 return ExecResult(cmd, error="no element table")
+            refused = self._control_moved(cmd, frame)
+            if refused is not None:
+                # The control the line names is not the control that is there now.
+                # Recorded as a refusal with its reason: the run must not end as done
+                # with the line never sent, and the person must be able to read why.
+                return refused
             # The client resolves #N in this table and re-reads the element.
             item["element"] = dict(table=cmd.args["table"], n=cmd.args["el"])
             if cmd.args.get("ax_only"):
