@@ -13,13 +13,17 @@ Three rules this file keeps:
 - a local model is reachable without NO_PROXY, because a loopback base URL
   skips the environment's proxy settings;
 - an error message carries the host, the vendor's own words and its code, and
-  never a key.
+  never a key;
+- a failure is classified once, by engine.provider.errors: the statuses worth
+  retrying, the ones that are the request's fault, and the transport errors that
+  never reached the model at all. A raw httpx exception never leaves this file.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, cast
 
 import httpx
@@ -29,13 +33,14 @@ from drishti.config import _is_loopback
 from drishti.redact import redact
 
 from .base import ProviderError, StreamTiming
+from .errors import Failure, status_failure, transport_failure
 
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
 
-# A busy or briefly broken server is not a failed task. These are the statuses where
-# asking again is the right move; any other 4xx means the request itself is wrong,
-# and asking again would only spend the person's time.
-RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+# A busy or briefly broken server is not a failed task. The set is the taxonomy's,
+# so every adapter answers "can a retry help?" the same way; any other 4xx means the
+# request itself is wrong, and asking again would only spend the person's time.
+RETRY_STATUSES = frozenset({408, 409, 425, 429}) | frozenset(range(500, 600))
 MAX_ATTEMPTS = 4
 FIRST_WAIT = 1.0
 MAX_WAIT = 30.0
@@ -60,14 +65,17 @@ def wait_seconds(resp: httpx.Response | None, attempt: int) -> float:
     return float(min(MAX_WAIT, FIRST_WAIT * (2**attempt)))
 
 
-def gave_up(status: int, attempts: int) -> ProviderError:
+def gave_up(status: int, attempts: int, *, provider: str = "", model: str = "") -> ProviderError:
     """The honest sentence for the pill: what happened, and that nothing was sent.
 
     The code in the sentence is the code that actually came back, and the words match
-    what it means: a 429 is a busy server, a 5xx is a server that kept failing.
+    what it means: a 429 is a busy server, a 5xx is a server that kept failing. The
+    failure it carries is retryable, because giving up after a bounded number of tries
+    is not the same as a request that can never work.
     """
     what = "is busy" if status == 429 else "kept failing"
-    return ProviderError(f"the model server {what} (HTTP {status} after {attempts} tries, nothing was sent)")
+    detail = f"the model server {what} (HTTP {status} after {attempts} tries, nothing was sent)"
+    return ProviderError(detail, failure=status_failure(status, detail, provider=provider, model=model))
 
 
 async def _wait(seconds: float) -> None:
@@ -148,6 +156,59 @@ async def _sse_data(resp: httpx.Response) -> AsyncIterator[str | None]:
     yield None
 
 
+@asynccontextmanager
+async def stream_response(
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    timing: StreamTiming | None = None,
+    base_url: str = "",
+    provider: str = "",
+    model: str = "",
+) -> AsyncIterator[httpx.Response]:
+    """POST `payload` and hand back a 2xx response, its stream still open.
+
+    A busy server is retried, but only before the response is handed out: once a
+    turn has started streaming, a second try would repeat what was already
+    delivered. A status the taxonomy calls permanent is raised on the first
+    answer, and a transport error that never reached the server is raised as a
+    failure naming the adapter, never as a bare httpx exception and never as a
+    timeout.
+    """
+    c = client(base_url or _origin(url))
+    host = httpx.URL(url).host
+    for attempt in range(MAX_ATTEMPTS):
+        wait: float | None = None
+        delivered = False
+        try:
+            async with c.stream("POST", url, headers=headers, json=payload) as resp:
+                if timing:
+                    timing.mark_headers()
+                if resp.status_code >= 400:
+                    body = await resp.aread()
+                    detail = f"HTTP {resp.status_code} from {host}: {_safe_error_text(body)}"
+                    failure = status_failure(
+                        resp.status_code, detail, host=host, provider=provider, model=model
+                    )
+                    if not failure.retryable:
+                        raise ProviderError(detail, failure=failure)
+                    if attempt + 1 >= MAX_ATTEMPTS:
+                        raise gave_up(resp.status_code, MAX_ATTEMPTS, provider=provider, model=model)
+                    wait = wait_seconds(resp, attempt)
+                else:
+                    delivered = True
+                    yield resp
+                    return
+        except httpx.HTTPError as exc:
+            failure = transport_failure(exc, host=host, provider=provider, model=model)
+            if delivered or not failure.retryable or attempt + 1 >= MAX_ATTEMPTS:
+                raise ProviderError(failure.detail, failure=failure) from exc
+            wait = wait_seconds(None, attempt)
+        if wait is not None:
+            await _wait(wait)
+
+
 async def sse_json(
     url: str,
     *,
@@ -155,34 +216,30 @@ async def sse_json(
     payload: dict[str, Any],
     timing: StreamTiming | None = None,
     base_url: str = "",
+    provider: str = "",
+    model: str = "",
 ) -> AsyncIterator[dict[str, Any]]:
     """POST `payload` and yield each SSE `data:` object as it arrives.
 
-    A busy server is retried, but only before the first event is handed out: once a
-    turn has started streaming, a second try would repeat what was already delivered.
+    A connection that breaks after the first event is reported as a failure of
+    this adapter, not retried: half a turn has already been handed to the brain.
     """
-    c = client(base_url or _origin(url))
-    for attempt in range(MAX_ATTEMPTS):
-        wait: float | None = None
-        async with c.stream("POST", url, headers=headers, json=payload) as resp:
-            if timing:
-                timing.mark_headers()
-            if resp.status_code >= 400:
-                body = await resp.aread()
-                if resp.status_code in RETRY_STATUSES:
-                    if attempt + 1 >= MAX_ATTEMPTS:
-                        raise gave_up(resp.status_code, MAX_ATTEMPTS)
-                    wait = wait_seconds(resp, attempt)
-                else:
-                    raise ProviderError(
-                        f"HTTP {resp.status_code} from {httpx.URL(url).host}: {_safe_error_text(body)}"
-                    )
-            else:
-                async for event in _events(resp):
-                    yield event
-                return
-        if wait is not None:
-            await _wait(wait)
+    host = httpx.URL(url).host
+    async with stream_response(
+        url,
+        headers=headers,
+        payload=payload,
+        timing=timing,
+        base_url=base_url,
+        provider=provider,
+        model=model,
+    ) as resp:
+        try:
+            async for event in _events(resp):
+                yield event
+        except httpx.HTTPError as exc:
+            failure = transport_failure(exc, host=host, provider=provider, model=model)
+            raise ProviderError(failure.detail, failure=failure) from exc
 
 
 async def _events(resp: httpx.Response) -> AsyncIterator[dict[str, Any]]:
@@ -213,18 +270,34 @@ async def _events(resp: httpx.Response) -> AsyncIterator[dict[str, Any]]:
 
 
 async def post_json(
-    url: str, *, headers: dict[str, str], payload: dict[str, Any], base_url: str = "", timeout: float | None = None
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    base_url: str = "",
+    timeout: float | None = None,
+    provider: str = "",
+    model: str = "",
 ) -> dict[str, Any]:
-    """One request, one answer, the same error shape and the same retry as a stream."""
+    """One request, one answer, the same classification and the same retry as a stream."""
     c = client(base_url or _origin(url))
+    host = httpx.URL(url).host
     for attempt in range(MAX_ATTEMPTS):
-        resp = await c.post(url, headers=headers, json=payload, timeout=timeout or DEFAULT_TIMEOUT)
+        try:
+            resp = await c.post(url, headers=headers, json=payload, timeout=timeout or DEFAULT_TIMEOUT)
+        except httpx.HTTPError as exc:
+            failure = transport_failure(exc, host=host, provider=provider, model=model)
+            if not failure.retryable or attempt + 1 >= MAX_ATTEMPTS:
+                raise ProviderError(failure.detail, failure=failure) from exc
+            await _wait(wait_seconds(None, attempt))
+            continue
         if resp.status_code < 400:
             return cast("dict[str, Any]", resp.json())
-        if resp.status_code in RETRY_STATUSES:
-            if attempt + 1 >= MAX_ATTEMPTS:
-                raise gave_up(resp.status_code, MAX_ATTEMPTS)
-            await _wait(wait_seconds(resp, attempt))
-            continue
-        raise ProviderError(f"HTTP {resp.status_code} from {httpx.URL(url).host}: {_safe_error_text(resp.content)}")
+        detail = f"HTTP {resp.status_code} from {host}: {_safe_error_text(resp.content)}"
+        failure: Failure = status_failure(resp.status_code, detail, host=host, provider=provider, model=model)
+        if not failure.retryable:
+            raise ProviderError(detail, failure=failure)
+        if attempt + 1 >= MAX_ATTEMPTS:
+            raise gave_up(resp.status_code, MAX_ATTEMPTS, provider=provider, model=model)
+        await _wait(wait_seconds(resp, attempt))
     raise AssertionError("unreachable")
