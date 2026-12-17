@@ -43,6 +43,10 @@ class Store:
     def unverified(self, _task_id: Any) -> None:
         self.status = "unverified"
 
+    def stop(self, _task_id: Any) -> None:
+        """The real store has this; a double without it is less capable than the thing."""
+        self.status = "stopped"
+
 
 class Brain:
     """The instant lane's brain: raw() runs the batch and keeps the verdict."""

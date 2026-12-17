@@ -1736,10 +1736,14 @@ class Session:
         # lane's change check, and None means the check could not run at all - which is
         # not a success either. The line's acknowledgement is not evidence of an effect.
         verdict = getattr(b, "change_verdict", None)
-        if ended == "stopped":
-            # It never got to act, or was refused part way: the client was told so, and
-            # the store says stopped rather than claiming a completion or an unverified
-            # effect that never happened.
+        # A run is only "stopped" in the store when nothing was carried out at all. The
+        # line count in `timings` is not that test: a brain may report fewer timings than
+        # lines for a batch it did carry out, and this lane used to take that as "did not
+        # run" and record a stop over a run whose own change check had just answered. The
+        # evidence that it acted is the lines the brain confirmed plus a verdict the check
+        # took afterwards.
+        carried = bool(getattr(b, "confirmed", None)) or verdict is not None
+        if ended == "stopped" and not carried:
             self.tasks.stop(t.id)
         elif verdict is True:
             self.tasks.done(t.id)
