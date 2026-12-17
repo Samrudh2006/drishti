@@ -171,7 +171,14 @@ def main(argv: list[str] | None = None) -> int:
     if markers_path.exists():
         markers_path.unlink()
     environment = dict(os.environ, DRISHTI_CLIENT_MARKER=str(markers_path))
-    process = subprocess.Popen([str(exe), "--url", address, "--seconds", "5"], env=environment)
+    # --mode dry-run on purpose: without it a runner that cannot drive a desktop is
+    # refused on its mode before the socket is ever opened, so the dead-brain sentence is
+    # never reached. Run 50035997652 found exactly that box - "Drishti cannot do that on
+    # this machine" - which the bare-run step already covers. This check is about the
+    # brain that is not there, so the mode has to be one this machine offers.
+    process = subprocess.Popen(
+        [str(exe), "--mode", "dry-run", "--url", address, "--seconds", "5"], env=environment
+    )
     report["pid"] = process.pid
     deadline = time.monotonic() + args.wait
     seen: list[tuple[int, str]] = []
