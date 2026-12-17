@@ -19,7 +19,13 @@ a = Analysis(
     [str(ROOT / "src" / "drishti" / "client" / "__main__.py")],
     pathex=[str(ROOT / "src")],
     binaries=[],
-    datas=[],
+    # The licence and the upstream notices travel with the copy: MIT requires it,
+    # and this exe bundles the vendored brain for its protocol types. `--licence`
+    # shows them from inside the bundle; the release carries both files as assets.
+    datas=[
+        (str(ROOT / "LICENSE"), "drishti"),
+        (str(ROOT / "NOTICE"), "drishti"),
+    ],
     hiddenimports=[
         "websockets",
         "websockets.asyncio.client",

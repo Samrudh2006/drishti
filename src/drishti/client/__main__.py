@@ -30,6 +30,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=30.0, help="how long to stay open")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
+    parser.add_argument(
+        "--licence",
+        action="store_true",
+        help="print the licence and the upstream notices bundled in this build, exit 0",
+    )
     parser.add_argument("--log", default="", help="write what the client says to this file as well")
     parser.add_argument(
         "--target-app",
@@ -91,6 +96,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         handle = open(args.log, "a", encoding="utf-8", buffering=1)
         sys.stdout = handle
         sys.stderr = handle
+    if getattr(args, "licence", False):
+        from drishti.client import notices
+
+        return notices.show()
     if args.self_test:
         return self_test(args)
     from drishti.client import trouble
