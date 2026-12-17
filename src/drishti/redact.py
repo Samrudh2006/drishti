@@ -84,6 +84,35 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bAIza[0-9A-Za-z_\-]{30,}"), MARK),
     # JWTs: three base64url segments, the first carrying the {"alg"... header (eyJ...)
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"), MARK),
+    # The shapes below were missing until now, and the reason they were missing is
+    # worth keeping: every test fed the scrubber a shape the list already knew, so
+    # nothing ever showed that a key from somewhere else went through untouched. A
+    # gateway echoing a GitHub or an AWS key into an error body is exactly that case.
+    # Each is anchored on the prefix the issuer uses and on the length it issues, so
+    # a word that merely starts with "SK" is not a key.
+    # GitHub, classic and fine-grained.
+    (re.compile(r"\bghp_[A-Za-z0-9]{20,}"), MARK),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}"), MARK),
+    # Slack bot, user, app and refresh tokens.
+    (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"), MARK),
+    # AWS access key id (the secret that follows it is not in the text).
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), MARK),
+    # Stripe secret key, live mode.
+    (re.compile(r"\bsk_live_[A-Za-z0-9]{16,}"), MARK),
+    # Twilio API key SID: SK and exactly thirty-two hex characters.
+    (re.compile(r"\bSK[0-9a-fA-F]{32}\b"), MARK),
+    # Google OAuth access token.
+    (re.compile(r"\bya29\.[A-Za-z0-9_\-]{20,}"), MARK),
+    # SendGrid: SG, two base64url-ish runs separated by a dot.
+    (re.compile(r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}"), MARK),
+    # Hugging Face.
+    (re.compile(r"\bhf_[A-Za-z0-9]{30,}"), MARK),
+    # A bare hex run of a key's length: 32, 40 or 64 characters, nothing shorter and
+    # nothing in between. This one is a trade and the commit says so: it also redacts
+    # a git sha and a published checksum, which are not secrets, because a bare hex
+    # key of those lengths cannot be told apart from them. Shorter runs are left
+    # alone, so ordinary words and ids survive.
+    (re.compile(r"\b(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\b"), MARK),
 ]
 
 
