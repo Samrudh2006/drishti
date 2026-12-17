@@ -274,7 +274,11 @@ def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, l
     title = model.title or "Working"
     if worst == "failed":
         title = f"Stopped: {title}"
-    colour = theme.stop_hover if worst == "failed" else theme.text
+    # A failed run's words are cream, not kumkum: kumkum on the pill body is
+    # 3.32:1, under the 4.5:1 WCAG AA floor for text at this size, so the words
+    # were the one thing on the panel a person with ordinary eyesight could lose.
+    # Kumkum keeps its meaning on the row marker, where it is a mark and not a word.
+    colour = theme.text
     draw.text(
         (left, py0 + pill_h / 2),
         fit_text(draw, title, big, clock_x - left - 12 * scale),
@@ -294,7 +298,10 @@ def _draw_panel(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, l
     shown = model.steps[: theme.max_steps]
     for step in shown:
         dim = step.state == "pending"
-        row_colour = theme.text_dim if dim else (theme.stop_hover if step.state == "failed" else theme.text)
+        # Same rule as the header: a failed step's words stay cream and the
+        # kumkum moves to its marker, so the state is still unmistakable at 12 px
+        # and the sentence the client sent is still readable.
+        row_colour = theme.text_dim if dim else theme.text
         _draw_row_marker(draw, step.state, left + theme.px_row_mark() / 2, y, scale, theme)
         draw.text((text_left, y), fit_text(draw, step.text, small, text_right - text_left), font=small, fill=row_colour, anchor="lm")
         # The timing column: how long a finished step took, a countdown on the one
