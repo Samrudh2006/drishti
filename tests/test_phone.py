@@ -123,6 +123,32 @@ def test_a_brain_that_refuses_is_shown_as_a_sentence(server, monkeypatch):
     assert answer["error"].startswith("No key for OpenRouter")
 
 
+def test_a_confirmation_reaches_the_phone_and_the_answer_goes_back(server, monkeypatch):
+    port, pairing, calls = server
+    seen = []
+
+    def with_ask(self, op, **args):
+        if op == "observe":
+            return {
+                "label": "Waiting for you", "mode": "background", "seq": 3, "jpeg": "aGk=", "tasks": [],
+                "confirms": [{"confirm_id": "abc123", "summary": 'press space (button "Delete selected")'}],
+            }
+        seen.append((op, args))
+        return {"answered": True}
+
+    monkeypatch.setattr(bridge.Bridge, "call", with_ask)
+    cookie = f"drishti_phone={pairing.token}"
+    status, _h, body = request(port, "/api/state", cookie=cookie)
+    assert status == 200
+    state = json.loads(body)
+    assert state["asks"] == [{"confirm_id": "abc123", "summary": 'press space (button "Delete selected")'}]
+
+    status, _h, body = request(port, "/api/confirm", body={"confirm_id": "abc123", "approved": True}, cookie=cookie)
+    assert status == 200
+    assert json.loads(body)["answered"] is True
+    assert seen == [("confirm.reply", {"confirm_id": "abc123", "approved": True})]
+
+
 def test_the_screen_is_a_jpeg_and_needs_the_cookie(server):
     port, pairing, _calls = server
     assert request(port, "/api/screen")[0] == 401

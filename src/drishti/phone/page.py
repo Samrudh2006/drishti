@@ -80,6 +80,13 @@ PAGE = """<!doctype html>
     <div id="senderr" class="hidden"></div>
     <div id="note" class="hidden"></div>
   </div>
+  <div class="card hidden" id="askcard">
+    <p style="margin:0 0 10px">The PC is waiting for you: <b id="asktext"></b></p>
+    <div class="row">
+      <button id="allow" style="flex:1">Allow</button>
+      <button id="deny" class="ghost" style="flex:1">No</button>
+    </div>
+  </div>
   <div class="card">
     <ul id="tasks"><li class="muted">No task yet.</li></ul>
   </div>
@@ -123,6 +130,9 @@ function paint(state) {
       return '<li><span>' + esc(t.title) + note + '</span><span class="s ' + esc(s) + '">' + esc(s) + '</span></li>';
     }).join("");
   }
+  const asks = state.asks || [];
+  $("askcard").classList.toggle("hidden", !asks.length);
+  if (asks.length) { $("asktext").textContent = asks[0].summary; $("allow").dataset.id = asks[0].confirm_id; $("deny").dataset.id = asks[0].confirm_id; }
   const note = state.note || "";
   $("note").textContent = note;
   $("note").classList.toggle("hidden", !note);
@@ -173,6 +183,15 @@ $("send").onclick = send;
 $("screen").onclick = () => $("screen").classList.toggle("full");
 $("say").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
 $("stop").onclick = async () => { try { await api("/api/stop", {}); } catch (e) {} tick(); };
+async function answer(approved) {
+  const id = $("allow").dataset.id;
+  if (!id) return;
+  try { await api("/api/confirm", { confirm_id: id, approved }); }
+  catch (e) { $("senderr").textContent = e.message; $("senderr").classList.remove("hidden"); }
+  tick();
+}
+$("allow").onclick = () => answer(true);
+$("deny").onclick = () => answer(false);
 
 tick();
 setInterval(tick, 900);

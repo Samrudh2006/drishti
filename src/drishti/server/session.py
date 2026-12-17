@@ -266,6 +266,10 @@ class Session:
         self.serial = 0
         self.sent_cmd_id = None  # the last cmd_id sent in computer.commands (dispatch.py)
         self.pending: dict[str, Any] = {}
+        # What each pending request is, keyed the same way. A confirmation is
+        # shown by the client, but the person may not be at the PC: the phone
+        # surface reads this to say what is being asked, and to answer it.
+        self.pending_detail: dict[str, Any] = {}
         self.audio = bytearray()
         # Push to talk ran past MAX_TALK_S: the rest is dropped and input.audio.end says so.
         self.audio_overflow = False
@@ -437,6 +441,7 @@ class Session:
 
     async def request(self, key: Any, kind: Any, timeout: Any, **data: Any) -> Any:
         future = self.pending[key] = asyncio.get_running_loop().create_future()
+        self.pending_detail[key] = {"kind": kind, "data": dict(data)}
         try:
             await self.emit(kind, **data)
             return await asyncio.wait_for(future, timeout)
@@ -444,6 +449,28 @@ class Session:
             return None
         finally:
             self.pending.pop(key, None)
+            self.pending_detail.pop(key, None)
+
+    def pending_asks(self) -> list[dict[str, Any]]:
+        """What the person is being asked to allow right now.
+
+        The client shows a confirmation; a phone that is not the PC cannot see
+        that dialog, so it is told the question here instead of guessing from a
+        label that says "Waiting for you".
+        """
+        out = []
+        for key, detail in self.pending_detail.items():
+            if detail.get("kind") != "confirm.request":
+                continue
+            data = detail.get("data") or {}
+            out.append(
+                {
+                    "confirm_id": data.get("confirm_id", key),
+                    "summary": data.get("summary", ""),
+                    "countdown_s": data.get("countdown_s"),
+                }
+            )
+        return out
 
     def resolve(self, key: Any, value: Any) -> Any:
         future = self.pending.get(key)
@@ -1904,7 +1931,21 @@ class Session:
                     label=self.status,
                     mode=self.mode,
                     tasks=await self.call("tasks"),
+                    confirms=self.pending_asks(),
                 )
+            case "confirm":
+                return self.pending_asks()
+            case "confirm.reply":
+                # The answer to a confirmation, from a surface that is not the
+                # client showing the dialog. It resolves the same future the
+                # client's own reply resolves, so there is one confirmation path
+                # and no second way to approve a line.
+                key = args.get("confirm_id")
+                if not isinstance(key, str) or not key:
+                    raise ValueError("confirm.reply needs a confirm_id")
+                waiting = key in self.pending
+                self.resolve(key, args.get("approved") is True)
+                return dict(answered=waiting, approved=args.get("approved") is True)
             case "tasks":
                 return [self.describe(t) for t in self.tasks.list()]
             case "task_status":
