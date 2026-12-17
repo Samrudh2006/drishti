@@ -15,18 +15,18 @@ name: windows-session
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    # Anything that could change what this job proves. A file-by-file list is a guess
+    # about where a fix lands, and the guess was wrong once already: the fix for this
+    # job's own failure landed in src/drishti/actor.py, which the list did not name, so
+    # the commit that fixed the failure could not re-run the job that found it.
     paths:
-      - "src/drishti/engine/**"
-      - "src/drishti/act/windows.py"
-      # A change to the script this job runs is a reason to run it: the hero video
-      # script lives here, and a push that changed it used to leave the workflow that
-      # uses it silent.
+      - "src/drishti/**"
       - "scripts/ci/**"
-      - "src/drishti/capture/win_capture.py"
-      - "src/drishti/client/win_input.py"
-      - "src/drishti/pill/win.py"
+      - "tests/**"
+      - "packaging/**"
+      - "pyproject.toml"
       - ".github/workflows/windows-session.yml"
-
 # Least privilege: the token these jobs get is read-only. Nothing here pushes,
 # comments or writes to the repository, so nothing here needs more than contents.
 permissions:

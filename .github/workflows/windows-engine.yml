@@ -21,12 +21,17 @@ on:
         default: "false"
   push:
     branches: [main]
+    # Anything that could change what this job proves. A file-by-file list is a guess
+    # about where a fix lands, and the guess was wrong once already: the fix for this
+    # job's own failure landed in src/drishti/actor.py, which the list did not name, so
+    # the commit that fixed the failure could not re-run the job that found it.
     paths:
-      - "src/drishti/engine/**"
-      - "src/drishti/harness.py"
-      - "scripts/ci/windows_engine_session.py"
+      - "src/drishti/**"
+      - "scripts/ci/**"
+      - "tests/**"
+      - "packaging/**"
+      - "pyproject.toml"
       - ".github/workflows/windows-engine.yml"
-
 # Least privilege: the token these jobs get is read-only. Nothing here pushes,
 # comments or writes to the repository, so nothing here needs more than contents.
 permissions:
