@@ -34,6 +34,12 @@ class Frame:
     jpeg: bytes = b""
     t: float = 0.0
     display: Any = None
+    # The client's sequence number for this frame, when the ring still has it. It is
+    # carried here so a frame is one object with one identity: the picture a task is
+    # measured from and the sequence its evidence has to be newer than come from the
+    # same read, and a second read of the ring cannot move the boundary past a frame
+    # that arrived after the task started.
+    seq: int | None = None
 
     @property
     def windows(self) -> Any:

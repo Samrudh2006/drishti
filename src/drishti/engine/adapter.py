@@ -172,6 +172,7 @@ class OurBrain:
                         "windows": (frame.meta or {}).get("windows"),
                         **({"changed_rect": rect} if isinstance(rect, list) else {}),
                     },
+                    seq=getattr(frame, "seq", None),
                 )
             )
         return frames
@@ -275,15 +276,18 @@ class OurBrain:
         """
         from .gate import needs_decision
 
-        start_raw = self.ring.newest()
         # The shipped loop waits for a reaction before deciding nothing moved, and it
         # waits at done only: a per-turn wait would be latency the person feels, and
         # our loop already runs a frame behind. The wait ends on the first changed
         # frame rather than sleeping out the timeout.
         timeout = float(getattr(self.config, "app_response_timeout_s", 1.5) or 0.0)
-        # A frame that arrived before the last action cannot be that action's
-        # reaction: the same ordering rule the shipped loop applies by sequence.
-        action_seq = getattr(start_raw, "seq", None)
+        # A frame that arrived before the task's own frame cannot be that task's
+        # reaction: the same ordering rule the shipped loop applies by sequence. The
+        # boundary comes from the frame this check was handed, not from a second read
+        # of the ring - a second read moved the boundary past frames that arrived
+        # after the task started, so their change was discarded and a task whose
+        # screen did change ended unverified.
+        action_seq = getattr(start, "seq", None)
 
         def changed() -> bool | None:
             # Every answer is written to the trace with the numbers it was made
@@ -717,7 +721,9 @@ class OurBrain:
         global _MAIN_LOOP
         running = asyncio.get_running_loop()
         _MAIN_LOOP = running
-        self._trace_start(task, lane="planner")
+        # The frame this task is decided on is also the frame its change is measured
+        # from: one read, handed to both.
+        self._trace_start(task, lane="planner", start=frame)
         try:
             run = await running.run_in_executor(None, loop.run, task)
         except BaseException as exc:
@@ -784,6 +790,7 @@ def _our_frame(raw: Any) -> OurFrame | None:
         t=float(getattr(raw, "t", 0.0) or 0.0),
         display=getattr(raw, "display", None),
         meta=dict(getattr(raw, "meta", {}) or {}),
+        seq=getattr(raw, "seq", None),
     )
 
 

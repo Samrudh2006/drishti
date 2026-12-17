@@ -1,0 +1,125 @@
+"""What a task's change is measured from, and that it is measured from one frame.
+
+The verdict on a task is "did the screen change after this task's own frame". Two
+reads of the ring made that two different frames: the sequence the evidence had to
+be newer than came from a second read taken inside the change check, while the
+picture it was compared against came from the frame the task started from. A frame
+that arrived after the task's frame was then judged by a boundary that had already
+moved past it, so its change was thrown away and a task whose screen did change
+ended "unverified: the change could not be read".
+
+One read per task, and both uses come from it: the frame the task is decided on is
+the frame its change is measured from and the sequence its evidence has to be newer
+than.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from drishti.brain.loop import BrainConfig
+from drishti.clock import SessionClock
+from drishti.engine.adapter import OurBrain, _our_frame
+from drishti.engine.gate import Frame
+from drishti.engine.safety import SafetyGate
+from drishti.engine.tasks import TaskStore
+from drishti.killswitch import KillSwitch
+
+
+class Raw:
+    """A frame as the ring holds it: a sequence number and the client's picture."""
+
+    def __init__(self, seq: int, changed: list[int] | None) -> None:
+        self.seq = seq
+        self.width = 1000
+        self.height = 800
+        self.jpeg = bytes([seq % 251]) * 64
+        self.t = float(seq)
+        self.display = 1
+        self.meta = {"windows": 3, "changed_rect": changed}
+
+
+class Ring:
+    """A ring that hands back its frames in order and counts the reads.
+
+    The count is the point: a change check that reads the ring itself is a second
+    read, and that second read is what moved the boundary.
+    """
+
+    def __init__(self, frames: list[Raw]) -> None:
+        self.frames = frames
+        self.index = 0
+        self.calls = 0
+
+    def newest(self) -> Raw | None:
+        self.calls += 1
+        if not self.frames:
+            return None
+        frame = self.frames[min(self.index, len(self.frames) - 1)]
+        self.index += 1
+        return frame
+
+    def latest(self, count: int) -> list[Raw]:
+        return self.frames[-count:]
+
+
+class Sink:
+    def run(self, command: Any) -> Any:
+        raise AssertionError("no line should be sent in this test")
+
+
+def brain_with(ring: Ring) -> OurBrain:
+    return OurBrain(
+        provider=None,
+        decider=None,
+        ring=ring,
+        executor=Sink(),
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(
+            dry_run=False,
+            verify_done=False,
+            done_needs_change=True,
+            # The wait for a reaction, shortened: this file is about which frames are
+            # compared, not about how long the engine waits for one.
+            app_response_timeout_s=0.3,
+        ),
+        printer=lambda message: None,
+    )
+
+
+def test_a_frame_that_arrived_after_the_tasks_frame_is_evidence() -> None:
+    """The screen moved after the task started, and that has to count as a change."""
+    ring = Ring([Raw(seq=1, changed=[]), Raw(seq=2, changed=[0, 0, 900, 700])])
+    brain = brain_with(ring)
+    # The one read: the frame the task starts from, taken where the lane takes it.
+    start = _our_frame(ring.newest())
+    assert start is not None
+    check = brain._changed_since(start)
+    assert ring.calls == 1, (
+        f"the change check read the ring {ring.calls - 1} more time(s) after the task's own frame; "
+        "that second read moves the boundary past frames that arrived after the task started"
+    )
+    assert check() is True, "a frame that arrived after the task's frame was not counted as evidence"
+
+
+def test_a_newer_frame_that_shows_no_change_is_not_a_change() -> None:
+    """A frame arrived and the screen is the same picture: the task changed nothing."""
+    ring = Ring([Raw(seq=1, changed=[]), Raw(seq=2, changed=[])])
+    brain = brain_with(ring)
+    start = _our_frame(ring.newest())
+    assert start is not None
+    check = brain._changed_since(start)
+    assert check() is False, "a newer frame with no change in it was not reported as no change"
+
+
+def test_no_newer_frame_at_all_is_unreadable_not_a_pass() -> None:
+    """Nothing arrived after the task's frame: the engine cannot tell, and says so."""
+    ring = Ring([Raw(seq=1, changed=[])])
+    brain = brain_with(ring)
+    start = _our_frame(ring.newest())
+    assert start is not None
+    check = brain._changed_since(start)
+    assert check() is None, "a screen with no newer frame was reported as a change"
