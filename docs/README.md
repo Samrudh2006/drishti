@@ -133,12 +133,12 @@ Removed because they were pictures of text we typed rather than captures of anyt
 console figures that carried them. They come back only as captures of real output.
 
 Files the page no longer requests, kept only until someone is sure nothing points at
-them: `band-pill-plan.png`, `band-pill-confirm.png`, `band-pill-listen.png`,
-`band-pill-error.png`, `pill-plan.png`, `pill-error.png`, `mark-eye.png`,
-`peak-mark-ink.svg`, `grain.png`, `tokens.css`, `tokens.json`.
+them: `pill-plan.png`, `pill-error.png`, `mark-eye.png`, `peak-mark-ink.svg`,
+`grain.png`, `tokens.css`, `tokens.json`.
 
-The four drawn widget frames the page used to show are deleted, not kept:
-`pill-plan-2x.png`, `pill-listening-2x.png`, `pill-transcript-2x.png` and
-`pill-error-2x.png`. Nothing references them, and a drawing of a state is the same
-lie as a stale screenshot of it.
+The eight drawn widget frames are deleted, not kept: `pill-plan-2x.png`,
+`pill-listening-2x.png`, `pill-transcript-2x.png`, `pill-error-2x.png` and the four
+composites over a real capture, `band-pill-plan.png`, `band-pill-confirm.png`,
+`band-pill-listen.png`, `band-pill-error.png`. Nothing references any of them, and a
+drawing of a state is the same lie as a stale screenshot of it.
 

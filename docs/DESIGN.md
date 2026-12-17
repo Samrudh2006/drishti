@@ -160,7 +160,7 @@ assets/icon-{192,512}.png                the manifest pair, same ground
 manifest.webmanifest                     name, colours, the two manifest icons
 ```
 
-`window-hero.png` in the hero is a real Windows desktop capture and is replaced by a frame with the pill in it; `band-pill-*.png` are the four composite frames. Nothing on the page is a picture of text we typed: the console figures that used to sit in the mechanism section were removed for that reason, and the capture strip went with them.
+`window-hero.png` in the hero is a real Windows desktop capture and is replaced by a frame with the pill in it. The four composite frames that used to sit under it, `band-pill-*.png`, are deleted along with the four 2x drawings they were built from: the page shows the run's own record for those states instead of a drawing of them. Nothing on the page is a picture of text we typed: the console figures that used to sit in the mechanism section were removed for that reason, and the capture strip went with them.
 
 ## Deliberately absent
 
