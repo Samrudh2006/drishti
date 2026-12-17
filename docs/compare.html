@@ -205,7 +205,7 @@
       <p class="cmp-eyebrow">Comparison</p>
       <h1>What is measured, what is not, and who is ahead.</h1>
       <p class="cmp-lede">This is the only page in Drishti that compares it with anything else. The rule is his: a comparison claim lives here, and nowhere in the README, the hero, the release notes or a docstring. Every number below carries what produced it and the day it was true.</p>
-      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 18 December 2026, when the speech numbers below were added and main was at 55cb80f. Where a number has moved since, the date beside it says how far behind this page is.</p>
+      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 18 December 2026, when the speech numbers and the published installer below were added and main was at 3e3464a. Where a number has moved since, the date beside it says how far behind this page is.</p>
 
       <ul class="legend" style="margin-top: clamp(24px, 3vw, 36px)">
         <li><span class="chip chip--m">Measured here</span><span>A command, a test or a run in this repository produced it, and the file that holds it is named.</span></li>
@@ -339,8 +339,9 @@
       <div class="behind">
         <div class="behind__item">
           <h3>The installer is a preview and looks like one.</h3>
-          <p>The download is unsigned, so Windows shows a SmartScreen warning, and only a signed build clears it. There is no rollback path in <code>src/drishti/update.py</code> and no document describes one. Typing and the direct file tools work with no key, but anything that needs a model fails with a sentence naming the missing one.</p>
-          <p>The workflow that builds the Windows installer landed on main today (5a217dd), and whether the published asset matches a build of this tree is still unmeasured, because matching it needs the Windows builder.</p>
+          <p>The download is unsigned, so Windows shows a SmartScreen warning, and only a signed build clears it; on Windows 11, Smart App Control can refuse an unsigned app outright, with no <b>Run anyway</b> to press. There is no rollback path in <code>src/drishti/update.py</code> and no document describes one. Typing and the direct file tools work with no key, but anything that needs a model fails with a sentence naming the missing one.</p>
+          <p>The installer is published: <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.1" rel="noopener">v0.1.1</a>, on 17 December 2026, 52,069,598 bytes, built from <code>9079d81</code> and checked on 18 December 2026, with a SHA-256 recomputed after the artifact was downloaded back from the run that built it. That run, on a Windows runner, recorded a silent install finishing in 15 seconds and writing 1,172 files under <code>%LOCALAPPDATA%\Programs\Drishti</code>, a Start menu entry and an Add or remove programs entry, the installed client still running six seconds after it started, and an uninstall that removed the folder while leaving a planted file in <code>%APPDATA%\Drishti\tasks.sqlite</code> in place.</p>
+          <p>What such a build does not show: it is the build of its tag, not of <code>main</code>, and the release notes name no commit, so the tag is the only record of what went into the file, and anything that lands after a tag is not in the build that carries it. It also reports the version it was built with rather than the version on its tag: v0.1.1 installs a program, and an Add or remove programs entry, that both say 0.1.0, because the version string in <code>src/drishti/__init__.py</code> was not bumped before the build.</p>
         </div>
         <div class="behind__item">
           <h3>The fixed Telugu recogniser is not in the download, and Tenglish is not measured at all.</h3>
@@ -573,6 +574,7 @@
         <li><b>The ScreenSpot-Pro leaderboard</b>, last updated 10 November 2026, top entry GAMA-Cascade at 85.7%. <a href="https://gui-agent.github.io/grounding-leaderboard/" rel="noopener">gui-agent.github.io/grounding-leaderboard</a>. <span class="src-date">Read 17 December 2026.</span></li>
         <li><b>freefall</b>, read on 17 December 2026: licence, platform support, the speech-to-text path, the CI matrix and the latency table all from <a href="https://github.com/walidboulanouar/freefall" rel="noopener">github.com/walidboulanouar/freefall</a> (README, <code>.github/workflows/ci.yml</code>, <code>tests/conftest.py</code>); release v0.3.0 published 17 December 2026 06:43 UTC and 24,677 stars from the GitHub API, same day.</li>
         <li><b>Opensky</b>, read on 17 December 2026: licence, downloads, the phrase table and the CI matrix from <a href="https://github.com/saadkamal/opensky" rel="noopener">github.com/saadkamal/opensky</a> (README, <code>app/phrases.json</code>, <code>docs/commands.md</code>, <code>docs/fast-voice.md</code>, <code>.github/workflows/ci.yml</code>); release v0.9.1 published 17 December 2026 17:46 UTC and 4,551 stars from the GitHub API, same day.</li>
+        <li><b>The Drishti v0.1.1 release</b>, read on 18 December 2026: the asset list, the size and the hash from <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.1" rel="noopener">the release page</a>, and the Windows-runner measurements quoted in the installer item from its notes. The tag resolves to <code>9079d81</code> through the GitHub API.</li>
         <li><b>The repository</b>: <code>docs/ECHO.md</code> for the echo gate measurements, <code>docs/SCORECARD.md</code> for the 45 rows, <code>docs/RESEARCH-NOTES.md</code> for the neighbour readings and their licences, and the source files named beside each claim. <span class="src-date">Measured at main 5a217dd, 17 December 2026.</span></li>
       </ul>
     </div>
@@ -620,7 +622,7 @@
         <ul>
           <li><a href="index.html">The product page</a></li>
           <li><a href="https://github.com/Samrudh2006/drishti" rel="noopener">Source (MIT)</a></li>
-          <li><a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.0" rel="noopener">The preview build</a></li>
+          <li><a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.1" rel="noopener">The preview build</a></li>
         </ul>
       </div>
     </div>

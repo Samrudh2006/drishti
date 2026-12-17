@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "drishti"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Drishti: a local screen-and-voice agent for Windows, with direct file generation and a task queue"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -180,3 +180,6 @@ skip_covered = true
 [[tool.mypy.overrides]]
 module = ["faster_whisper.*", "pptx.*", "docx.*", "openpyxl.*", "vendored.*"]
 ignore_missing_imports = true
+
+[tool.setuptools.dynamic]
+version = { attr = "drishti.__version__" }
