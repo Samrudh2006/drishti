@@ -128,7 +128,7 @@ jobs:
           # What is about to run, with the argument boundaries visible: if this fails
           # again, the log shows how the call was split rather than leaving us to infer
           # it from argparse's complaint.
-          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--url','ws://127.0.0.1:$port/v1/session')
+          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--url',"ws://127.0.0.1:$port/v1/session")
           Write-Host ("about to run: drishti-client.exe " + (($arguments | ForEach-Object { "[$_]" }) -join ' '))
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
                  -ArgumentList $arguments `
