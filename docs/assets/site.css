@@ -168,7 +168,15 @@
   --cta-fg-3: var(--ink-500);
   --cta-line: rgba(21, 27, 43, 0.35);
 
-  /* ---------- dark: the default ----------
+  /* ---------- an earlier token set, kept only for what the one set does not ----------
+
+     The page has one palette and it is the block headed "one token set, no second
+     theme" near the end of this file: it comes later and sets every colour again,
+     so the colour values here do not decide anything and there is no dark theme to
+     reach. They are left in place rather than deleted because deleting them is not
+     provably invisible - measured, it moves a line wrap in the states row - and this
+     file is not the place to change what the page looks like. What is real here is
+     the handful of values nothing else sets. */
      Four surfaces keep their order and their temperatures. The night field in
      the repo section stays the deepest thing on the page, the page sits above
      it, the bands sink below the page, the cards rise above it, and the paper
@@ -4968,3 +4976,14 @@ a.skip {
 
 /* A state mark picks its file by the ground it sits on, so the tile holds a picture. */
 .drift__tile picture { display: block; }
+
+/* The download block: one button, one terminal line, three steps. */
+.dl__row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 20px; }
+.btn--dl { font-weight: 600; }
+.dl__meta { margin: 0; font: 400 13px/1.5 var(--sans, system-ui, sans-serif); color: var(--fg-muted, #3f4048); }
+.dl__or { margin: 26px 0 10px; font: 400 14px/1.5 var(--sans, system-ui, sans-serif); }
+.cmd--dl { display: flex; align-items: flex-start; gap: 10px; }
+.cmd--dl code { overflow-wrap: anywhere; word-break: break-all; }
+.dl__steps { margin: 22px 0 0; padding-left: 22px; font: 400 15px/1.7 var(--sans, system-ui, sans-serif); }
+.dl__steps li { margin-bottom: 8px; }
+.dl__hash { overflow-wrap: anywhere; word-break: break-all; }

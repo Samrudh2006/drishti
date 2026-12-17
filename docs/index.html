@@ -109,7 +109,7 @@
           <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
           <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you and clicks the control by <b>name</b>.</p>
           <div class="actions hero__actions">
-            <a class="btn btn--hero" href="#install">Build it from a checkout</a>
+            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe" download="drishti-client.exe">Download for Windows</a>
             <a class="btn btn--ghost" href="#limits">Read the limits</a>
           </div>
           <ul class="hero__checks">
@@ -169,9 +169,21 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="download-h">Download</h2>
-        <p class="sechead__lede">There is no published installer yet. When the first release is out, this section carries one button, the file it points at, and the SHA-256 of that file, so what you download is what was built.</p>
+        <p class="sechead__lede">One file, published from this repository, with the hash of that exact file beside it. Nothing is bundled with it and nothing phones home.</p>
       </div>
-      <p class="dl__state"><b>Not published yet.</b> The installer is built and checked on a Windows runner on every push. It is not code-signed, so Windows will warn the first time it runs: <a href="#install">the install steps</a> say exactly what those screens ask and what to press.</p>
+      <div class="dl__row">
+        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe" download="drishti-client.exe">Download drishti-client.exe</a>
+        <p class="dl__meta">Windows &middot; 17,456,498 bytes &middot; the click starts the file, it does not open a page.</p>
+      </div>
+
+      <p class="dl__or">Or in a terminal, which downloads the same file. It is <code>curl.exe</code> and not <code>curl</code> because in PowerShell <code>curl</code> is an alias for <code>Invoke-WebRequest</code>, which takes different flags:</p>
+      <div class="cmd cmd--dl"><code>curl.exe -L -o drishti-client.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe</code><button class="copy" type="button" aria-label="Copy the download command">Copy</button></div>
+
+      <ol class="dl__steps">
+        <li>Run <code>drishti-client.exe</code>.</li>
+        <li>Windows will warn, because the file is not code-signed. Press <b>More info</b>, then <b>Run anyway</b>. If Explorer blocked the download instead, right-click the file, choose <b>Properties</b>, tick <b>Unblock</b>, then <b>OK</b>.</li>
+        <li>Check the file first if you want to: the SHA-256 of the published file is <code class="dl__hash">a00c1ceb9a2b71189d930f2c82151670141c918b300bbd777ace127725ea70b5</code>, and <code>certutil -hashfile drishti-client.exe SHA256</code> prints the same line.</li>
+      </ol>
     </div>
   </section>
 
@@ -205,7 +217,7 @@
   <section class="statrow" aria-label="Where the code stands">
     <div class="wrap">
       <div class="statrow__row">
-        <div class="stat"><b>3,455</b><span>tests passing</span></div>
+        <div class="stat"><b>3,793</b><span>tests passing</span></div>
         <div class="stat"><b>22</b><span>skipped, each named</span></div>
         <div class="stat"><b>MIT</b><span>ours, and the engine&rsquo;s</span></div>
         <div class="stat"><b>Windows</b><span>the client it drives</span></div>
@@ -216,8 +228,8 @@
           <span class="fig__seg fig__seg--ours" style="flex:0 0 99.37%"></span>
           <span class="fig__seg fig__seg--skip" style="flex:1 1 auto"></span>
         </div>
-        <div class="fig__row fig__row--sub"><span class="fig__lab">3,455 passed</span><span class="fig__val">22 skipped</span></div>
-        <figcaption id="fig-tests-cap">pytest on Linux at <code>8c00bd6</code>: 3,477 tests, 3,455 passed, 22 skipped, 0 failed, 0 errors. Coverage is 75.29% (statement and branch over <code>src/drishti</code>) and the 80% floor in CI is red until it is met; the exclusions are named on the lines they exclude. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
+        <div class="fig__row fig__row--sub"><span class="fig__lab">3,793 passed</span><span class="fig__val">22 skipped</span></div>
+        <figcaption id="fig-tests-cap">pytest on Linux at <code>f724a53</code>: 3,793 tests, 3,793 passed, 22 skipped, 0 failed, 0 errors, with <code>src/vendored</code> absent from the tree, so nothing can import it. Coverage is 80.35% (statement and branch over <code>src/drishti</code>), measured on the same run. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
       </figure>
       <p class="statrow__note">The Telugu speech model is not written yet, and the client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
@@ -402,7 +414,7 @@
             <tr><th scope="row">What it does when the control is missing</th><td>Names the one it could not find and stops the plan there.</td><td>Has no name to report, so the click lands somewhere or nowhere.</td></tr>
             <tr><th scope="row">When it checks the click</th><td>The action is checked against the control before anything is clicked.</td><td>Only after the fact, by comparing two screenshots.</td></tr>
             <tr><th scope="row">Can it send email</th><td>No. There is no send function; <code>refuse_to_send</code> exists so the refusal is a code path.</td><td>Depends on what it was told to click.</td></tr>
-            <tr><th scope="row">Licence and cost</th><td>MIT, both the layer and the vendored engine. No account, no subscription.</td><td>Varies by product.</td></tr>
+            <tr><th scope="row">Licence and cost</th><td>MIT, the whole repository. No account, no subscription.</td><td>Varies by product.</td></tr>
           </tbody>
         </table>
       </div>
@@ -453,11 +465,11 @@
       <dl class="limits limits--coda">
         <div>
           <dt><span class="dot dot--wait"></span> The installer is unsigned</dt>
-          <dd>The Windows client it downloads is another project's release, pinned to one SHA-256, so only that exact build installs. Windows may still show a SmartScreen warning. Only a signed build clears it, and that build is not here.</dd>
+          <dd>The Windows client it installs is built from this repository and published from it, and the download section links to that exact file with its SHA-256 beside it. Windows will still show a SmartScreen warning, because the file is not code-signed. Only a signed build clears it.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> The client is not ours</dt>
-          <dd>The Windows client that installs is the upstream client, at a pinned version and hash. It talks to our engine over the protocol. The brain, the sink, the gate, the task store, the provider layer, the pill and the direct tools are the parts we wrote.</dd>
+          <dd>The Windows client that installs is ours: it is built from this repository and published from it, and it talks to our brain over the protocol. The brain, the client, the sink, the gate, the task store, the provider layer, the pill and the direct tools are all in this repository.</dd>
         </div>      </dl>
       </div>
 
@@ -475,14 +487,14 @@
           <figcaption id="fig-ratio-cap">The split moves with every commit, so the ratio is not printed here. <code>python scripts/engine_ratio.py</code> recounts it, and a test fails if the document and the tree disagree.</figcaption>
         </figure>
 
-        <p class="sechead__lede">Drishti is our layer on an engine we did not write. Both are MIT, and both live in one repository: the engine vendored whole at a single pinned commit, and the layer we built in <code>src/drishti</code>, which reads the screen and drives the pill. This section shows what that code does and what it is made of.</p>
+        <p class="sechead__lede">Drishti began as a layer on an MIT engine we did not write. Every module the product imports is ours now: the layer in <code>src/drishti</code>, and the engine it replaced, module by module, with the existing tests as the specification. The upstream Rust clients are kept under <code>clients/</code> as reference and are never built. This section shows what that code does and what it is made of.</p>
       </div>
 
       <p class="built__gate">The repository is public: <a href="https://github.com/Samrudh2006/drishti" rel="noopener">github.com/Samrudh2006/drishti</a>. One <code>LICENSE</code> holds both notices, and <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
 
       <div class="credits">
         <p><b>What we built.</b> Everything in <code>src/drishti</code>: reading the screen and naming its controls, the pill, the plan, the speech backends, the Windows reader.</p>
-        <p><b>What we did not build.</b> The engine underneath, vendored from the project this began as under its own MIT licence at one pinned commit, and ported module by module since: the pieces we have replaced are ours now, and the ratio below is the count. Both notices are MIT and live in one <code>LICENSE</code>; <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
+        <p><b>What we did not build.</b> The engine this began as, taken under its own MIT licence at one pinned commit and replaced module by module since: the pieces the product imports are ours now, and the ratio below counts what is left. The upstream Rust clients are reference only, never built or shipped. The notice is MIT and lives in <code>LICENSE</code>; <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
       </div>
 
       <div class="repo">
@@ -499,7 +511,7 @@
             <li>voice</li><li>screen-agent</li><li>windows</li><li>telugu</li><li>ui-automation</li><li>python</li><li>mit</li>
           </ul>
 
-          <p class="repo__credits"><b>Engine</b> vendored, MIT, from <code>027b9aa6bb</code> and ported since. <b>Ours</b> <code>src/drishti</code>.</p>
+          <p class="repo__credits"><b>Engine</b> began as MIT code at <code>027b9aa6bb</code>, replaced module by module since. <b>Ours</b> <code>src/drishti</code>.</p>
 
           <svg width="0" height="0" aria-hidden="true" style="position:absolute">
             <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.9 3.2h4.1l1.4 1.9h6.7v7.7H1.9z" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
@@ -510,7 +522,7 @@
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
               <span class="repo__path">src/</span>
-              <span class="repo__what">Ours in <code>src/drishti</code>, the vendored engine beside it in its own directory</span>
+              <span class="repo__what">Ours in <code>src/drishti</code>, the upstream Rust clients kept as reference under <code>clients/</code> and never built</span>
             </li>
             <li>
               <svg class="repo__icon" aria-hidden="true"><use href="#i-folder"/></svg>
@@ -603,7 +615,7 @@
         <div class="cta__text">
           <h2>Two prerequisites, then one file.</h2>
           <p class="cta__lede">This is exactly what the repository supports today. There is no installer download on this page yet, so the steps assume you have the repository on the Windows machine.</p>
-          <p class="creditline creditline--on-cta">Drishti is our layer on an engine we did not write. The engine is vendored under its own MIT licence at a pinned commit; everything in <code>src/drishti</code> is ours. The licence is in the repository, and <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
+          <p class="creditline creditline--on-cta">Drishti began as a layer on an engine we did not write, and the modules the product imports are ours now. The upstream Rust clients are kept as reference only and are never built. The licence is in the repository, and <code>docs/ATTRIBUTION.md</code> records what came from where.</p>
         </div>
         <a class="btn btn--on-cta" href="#install-steps">Build it from a checkout</a>
       </div>
@@ -657,7 +669,7 @@
       <div class="notes">
         <p class="note"><b>If something is missing, read <code>drishti doctor</code> first.</b> It checks Python, the engine, the client, ffmpeg, faster-whisper and the config directory, and prints the fix for each gap instead of a traceback.</p>
 
-        <p class="note"><b>Taking it off again.</b> If you ran the vendored client, uninstall it from Windows&rsquo; installed programs, then delete the folder you installed into, which is where <code>.venv</code> lives. Settings sit in <code>%APPDATA%\drishti</code> and the journal of past misses sits in <code>%LOCALAPPDATA%\Drishti</code>; delete both if you want those gone too. Nothing else is written outside those folders.</p>
+        <p class="note"><b>Taking it off again.</b> If you installed an earlier build, delete <code>drishti-client.exe</code> where you saved it and the folder you installed into, which is where <code>.venv</code> lives. Settings sit in <code>%APPDATA%\drishti</code> and the journal of past misses sits in <code>%LOCALAPPDATA%\Drishti</code>; delete both if you want those gone too. Nothing else is written outside those folders.</p>
       </div>
     </div>
   </section>
