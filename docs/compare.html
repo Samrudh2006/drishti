@@ -205,7 +205,7 @@
       <p class="cmp-eyebrow">Comparison</p>
       <h1>What is measured, what is not, and who is ahead.</h1>
       <p class="cmp-lede">This is the only page in Drishti that compares it with anything else. The rule is his: a comparison claim lives here, and nowhere in the README, the hero, the release notes or a docstring. Every number below carries what produced it and the day it was true.</p>
-      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd. Where a number has moved since, the date beside it says how far behind this page is.</p>
+      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 18 December 2026, when the speech numbers below were added and main was at 55cb80f. Where a number has moved since, the date beside it says how far behind this page is.</p>
 
       <ul class="legend" style="margin-top: clamp(24px, 3vw, 36px)">
         <li><span class="chip chip--m">Measured here</span><span>A command, a test or a run in this repository produced it, and the file that holds it is named.</span></li>
@@ -343,8 +343,9 @@
           <p>The workflow that builds the Windows installer landed on main today (5a217dd), and whether the published asset matches a build of this tree is still unmeasured, because matching it needs the Windows builder.</p>
         </div>
         <div class="behind__item">
-          <h3>The model is the weak part, and the weakest language is the one the product is named in.</h3>
-          <p>The default is a hosted model, <code>openrouter:google/gemini-3.1-flash-lite</code>, read from a key. The shipped recogniser is exact for English, correct for Hindi, and fails on Telugu alone. The downloaded exe carries no on-device recogniser, so a source install is the only way to keep the audio on the machine.</p>
+          <h3>The fixed Telugu recogniser is not in the download, and Tenglish is not measured at all.</h3>
+          <p>The default planner is still a hosted model, <code>openrouter:google/gemini-3.1-flash-lite</code>, read from a key. On speech the news is better than this page first said, and it is worth being exact about how much better: measured on 17 December 2026 on FLEURS read sentences passed to the models as files, 30 Telugu clips, 5 Hindi and 5 English. The on-device Indic Conformer-CTC (INT8, from the Swanada release) scored a word error rate of 0.1023 on the Telugu clips at a real-time factor of 0.08. On the five Hindi clips, whisper-small returned 0.375, 0.886 and 0.973 on the clips it answered at all, one of them in Korean and Tamil script, while the Indic model gave 0.0415 on the same five. Five clips is a signal, not a product number, and this page does not print it as one.</p>
+          <p><b>What is still behind.</b> The downloaded exe's brain is Python 3.11 and the on-device extra needs 3.12 or 3.13, so the exe still sends speech to the hosted recogniser: none of the measured Telugu path is in the download. Tenglish is unmeasured, because no open corpus with transcripts was found for it, and the transliteration layer that would turn romanised Telugu into what a speech model reads does not exist yet. And all of it is a file through a model rather than a person at a microphone: a room, a laptop microphone and a sentence said at speed are still unmeasured.</p>
           <p>Capture-to-plan latency has never been measured on a Windows desktop (scorecard row G4), so this page makes no latency claim of any kind. The timing numbers the repository can defend are import time, doctor startup and typing speed, and none of them is the time from a request to a plan.</p>
         </div>
         <div class="behind__item">
@@ -589,7 +590,7 @@
         <li>Where the field has moved past the number that flatters us, both numbers are here, with their dates.</li>
         <li>This page is the only place in the product where a comparison is allowed. If you find one in the README, the hero, the release notes or a docstring, it is a bug: open an issue.</li>
       </ol>
-      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 17 December 2026. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
+      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 18 December 2026. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
     </div>
   </section>
 
