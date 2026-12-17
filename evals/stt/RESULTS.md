@@ -52,9 +52,20 @@ and the language was adopted from detection rather than forced.
   clips that finished, one of them in Korean and Tamil script. The Swanada Hindi
   model on the same five clips gave WER 0.0415 at RTF 0.08. So the shipped
   sentence "Hindi comes out correct" does not hold on real Hindi audio at this
-  sample size, and the Hindi route is left unchanged on purpose rather than by
-  evidence: routing it to the Indic tier is a one-line change in `TIER_ORDER`
-  and a decision, not something to slip in beside a Telugu fix.
+  sample size, and Hindi now routes to the Indic tier as well. Five clips shows
+  which model hears Hindi; it is not a product number, and no page quotes 0.0415
+  as one.
+
+## What the second language costs
+
+Each language is its own model and its own fetch: `models_root()/swanada-te` and
+`models_root()/swanada-hi`, 186,525,476 and 186,525,470 bytes on disk, so a
+person who uses both downloads about 373 MB in two downloads, never one 373 MB
+one. Loading is 0.73 s for Telugu and 0.70 s for Hindi on this box, and the
+loaded models stay in memory for the session. Only Telugu is prefetched at start
+(`DRISHTI_PREFETCH`, default `te`); Hindi is fetched on the first Hindi utterance
+with the same 186 MB start line, so a Telugu-only user never pays for Hindi and a
+Hindi speaker waits once.
 - **Romanised Telugu (Tenglish).** No open corpus of Tenglish speech with
   transcripts was found, so nothing here measures it. What is known from these
   runs: neither engine emits romanised Telugu for Telugu speech - whisper emitted

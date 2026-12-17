@@ -120,17 +120,20 @@ class Chain:
 # WER 0.102 at RTF 0.08 over all 30. English is the other way round. So the tier
 # that runs has to follow the language that is being spoken, not a default.
 #
-# Hindi stays on whisper: that is the path it shipped with, and the Swanada Hindi
-# weights have not been measured here, so nothing moves it on a guess. The
-# default for a language nobody detected is whisper for the same reason - it is
-# the model that covers 99 languages, and the Indic tier is the specialist.
+# Hindi moves too, on the same measurement: five Hindi clips gave whisper-small
+# WER 0.375, 0.886 and 0.973 on the three that finished, one of them in Korean and
+# Tamil script, and the Swanada Hindi model 0.0415 on the same audio (RTF 0.08,
+# 0.7 s to load). Five clips shows which model hears Hindi; it is not a product
+# number and the docs say so. The default for a language nobody detected stays
+# whisper: it is the model that covers 99 languages, and the Indic tier is the
+# specialist.
 #
 # Nothing set the language before this: `drishti talk` called run_real() with
 # no language and config.stt_language defaults to "", so every call detected.
 
 TIER_ORDER = {
     "te": ("swanada", "whisper"),
-    "hi": ("whisper", "swanada"),
+    "hi": ("swanada", "whisper"),
     "en": ("whisper", "swanada"),
 }
 DEFAULT_ORDER = ("whisper", "swanada")

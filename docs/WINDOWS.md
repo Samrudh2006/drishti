@@ -80,14 +80,18 @@ Measured with `small`: English exact, Hindi correct in Devanagari, Tenglish
 keeps the English words and the intent, and Telugu alone fails - it answers in
 Arabic and Devanagari script. So Telugu does not go to `small`: the Swanada tier
 (`src/drishti/voice/`, MIT, its weights fetched on first use) takes it, and it is
-on by default. Measured on 30 FLEURS Telugu sentences on one CPU core: word error
-rate 0.102 in Telugu script at RTF 0.08, against 0.87-0.96 at RTF 7-8 for
-whisper-small on the same clips. `evals/stt/` is the harness and `RESULTS.md`
-there has the per-clip table. English and Hindi stay on whisper, which is the
-path they shipped with. `DRISHTI_STT_CHAIN=0` turns the routing off and builds
-one backend, which is what a machine without the extra wants. Romanised Telugu
-has no measurement yet: no open corpus of it with transcripts was found, so
-nothing here claims it.
+on by default, and so does Hindi. Measured on one CPU core: 30 FLEURS Telugu
+sentences gave word error rate 0.102 in Telugu script at RTF 0.08, against 0.87
+and 0.96 at RTF 7-8 for whisper-small on the two it finished; five Hindi
+sentences gave 0.0415 for the Indic model against 0.375, 0.886 and 0.973 for
+whisper-small on the three it finished, one of them in Korean and Tamil script.
+Five sentences shows direction, not a product number, and `evals/stt/RESULTS.md`
+says exactly that with the per-clip table. English stays on whisper, where it
+measured 0.08 over five sentences. `DRISHTI_STT_CHAIN=0` turns the routing off
+and builds one backend, which is what a machine without the extra wants. The
+weights are 186 MB per language and are fetched separately, on the first
+utterance in that language. Romanised Telugu has no measurement yet: no open
+corpus of it with transcripts was found, so nothing here claims it.
 
 ## The floating indicator
 

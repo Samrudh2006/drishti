@@ -147,10 +147,7 @@ def test_without_the_hold_a_low_confidence_detection_flips_the_language() -> Non
     router, calls = _router(min_confidence=0.0, switch_confidence=0.0, switch_streak=1)
     routed = router.transcribe(PCM)
     assert routed.language == "hi", routed
-    # Hindi starts on whisper (the tier it shipped with). Whisper's answer comes
-    # back in Latin script, which the chain refuses for Hindi, so the Indic tier
-    # is what the person actually hears - the fallback working, not a reroute.
-    assert calls == [("whisper", "hi"), ("swanada", "hi")], calls
+    assert calls == [("swanada", "hi")], calls
 
 
 def test_a_very_confident_sighting_switches_at_once() -> None:
@@ -186,10 +183,17 @@ def test_telugu_takes_the_indic_tier_first() -> None:
     assert (routed.language, routed.tier) == ("te", "swanada"), routed
 
 
-@pytest.mark.parametrize("language", ["hi", "en", "fr", ""])
-def test_every_other_language_keeps_whisper_first(language: str) -> None:
-    """Hindi and English are left on the path they shipped with, and a language
-    nobody detected falls to the model that covers 99 of them."""
+def test_hindi_takes_the_indic_tier_first_too() -> None:
+    """Measured on 18 Dec 2026: whisper-small WER 0.375-0.973 on Hindi, Swanada
+    Hindi 0.0415 on the same audio (evals/stt/RESULTS.md, five clips)."""
+    router = Router({}, detector=lambda pcm, rate: ("", 0.0))
+    assert router.order("hi") == ("swanada", "whisper")
+
+
+@pytest.mark.parametrize("language", ["en", "fr", ""])
+def test_english_and_unknown_languages_keep_whisper_first(language: str) -> None:
+    """English is left on the path it shipped with, and a language nobody
+    detected falls to the model that covers 99 of them."""
     router = Router({}, detector=lambda pcm, rate: ("", 0.0))
     assert router.order(language) == ("whisper", "swanada")
 
