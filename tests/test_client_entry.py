@@ -99,3 +99,30 @@ def test_a_windows_desktop_that_cannot_be_driven_is_none_and_says_why(
     monkeypatch.setattr(sys, "platform", "win32")
     assert desktop_actor() is None
     assert "cannot drive this desktop: RuntimeError: no display" in capsys.readouterr().out
+
+
+def test_the_entry_point_reports_a_failed_session_instead_of_dying(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An unhandled exception in a windowed build shows a dialog nobody dismisses.
+
+    A runner watched the exe for 120 s after it had already failed, which is a
+    hang, not a crash. It now says what happened and exits 1.
+    """
+    from drishti.client import __main__ as entry
+
+    class FailingClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def arm_deadline(self) -> None:
+            pass
+
+        async def run(self) -> Any:
+            raise RuntimeError("127.0.0.1 isn't a valid URI")
+
+    monkeypatch.setattr("drishti.client.app.Client", FailingClient)
+    code = entry.main(["--url", "127.0.0.1", "--mode", "drive", "--seconds", "1"])
+    assert code == 1
+    out = capsys.readouterr().out
+    assert "the session ended early: RuntimeError: 127.0.0.1 isn't a valid URI" in out

@@ -167,10 +167,15 @@ def main(argv: list[str] | None = None) -> int:
     brain, handle = wes.start_brain(args.port, folder / "brain.log", plan, provider=wes.PROVIDER)
     problems: list[str] = []
     try:
-        address = wes.wait_for_port(args.port, brain)
-        if address is None:
+        host = wes.wait_for_port(args.port, brain)
+        if host is None:
             print(tail(folder / "brain.log", 2000), flush=True)
             return 1
+        # wait_for_port answers with the host that accepted a connection, not a URL.
+        # Handing that to --url is what every run of this check did: the client
+        # refused it as an invalid URI and the check measured a program that had
+        # already died.
+        address = f"ws://{host}:{args.port}/v1/session"
         print(f"brain listening at {address}", flush=True)
         # Away from the expected point first, so a pointer that never moved cannot
         # look like a click that landed correctly.

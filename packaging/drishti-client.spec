@@ -56,7 +56,11 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,  # windowed: no console window on a double-click
-    disable_windowed_traceback=False,
+    # A dialog waits for a person, and nobody is at the machine: a windowed build
+    # that showed one stayed alive at 120 s after its own deadline had passed. The
+    # entry point writes the failure to the --log file instead, which is the only
+    # place a run without a console can be read from.
+    disable_windowed_traceback=True,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,

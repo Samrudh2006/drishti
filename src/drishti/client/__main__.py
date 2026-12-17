@@ -103,7 +103,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     # that dies on an exception shows a dialog and waits for a person, and the
     # process then outlives a deadline that was only ever armed inside run().
     client.arm_deadline()
-    report = asyncio.run(client.run())
+    try:
+        report = asyncio.run(client.run())
+    except Exception as exc:
+        # A windowed build that dies on an unhandled exception shows a dialog and
+        # waits for a person to dismiss it, so the process outlives its own
+        # deadline and a check that started it waits two minutes for a program
+        # that is already gone. cli.py has always caught this; the packaged entry
+        # point did not, and that is what a runner saw at 120 s.
+        print(f"the session ended early: {type(exc).__name__}: {exc}", flush=True)
+        return 1
     return 0 if report.session else 1
 
 
