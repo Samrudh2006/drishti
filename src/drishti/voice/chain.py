@@ -274,6 +274,7 @@ class ChainBackend:
         self.last_language = ""
         self.last_language_probability = 1.0
         self.last_route: Routed | None = None
+        self.last_loanwords: list[str] = []
 
     def transcribe(
         self, pcm: bytes, *, sample_rate: int = 16000, final: bool = True, language: str = ""
@@ -284,4 +285,12 @@ class ChainBackend:
         self.last_language = routed.detected
         self.last_language_probability = routed.confidence
         self.last_route = routed
-        return routed.text
+        text = routed.text
+        self.last_loanwords = []
+        if text and routed.language in ("te", "hi"):
+            # The Indic heads write English loanwords in Telugu script; the table
+            # puts back the ones it has seen. Everything else is left alone.
+            from .loanwords import restore
+
+            text, self.last_loanwords = restore(text)
+        return text
