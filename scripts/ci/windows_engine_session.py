@@ -561,6 +561,41 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
                 refresh()
         seen["page_title"] = getattr(actor, "title", "")
         seen["page_proved"] = page_title_ok(seen["page_title"], wanted_page)
+        # Every window the browser owns, not just the one we watched: a first-run or
+        # profile window beside the page window would explain a blank title, and this
+        # turns "we may have watched the wrong window" into a list.
+        # The same open verb against a page that is on the disk, not on the internet:
+        # if a local page loads and the remote one does not, the runner's network is
+        # the answer and this scenario should prove a local page instead of a remote
+        # one. If neither loads, the defect is ours.
+        opener = getattr(actor, "_open", None)
+        if opener is not None:
+            try:
+                local_page = rec_dir / "local-page.html"
+                local_page.write_text(
+                    "<html><head><title>Local Page Proved</title></head><body>local</body></html>",
+                    encoding="utf-8",
+                )
+                opener(f"chrome {local_page.as_uri()}")
+                deadline = time.time() + 8.0
+                refresh_local = getattr(actor, "refresh_window", None)
+                while time.time() < deadline and not page_title_ok(
+                    getattr(actor, "title", ""), "Local Page Proved"
+                ):
+                    time.sleep(0.5)
+                    if refresh_local is not None:
+                        refresh_local()
+                seen["local_page_title"] = getattr(actor, "title", "")
+                seen["local_page_proved"] = page_title_ok(seen["local_page_title"], "Local Page Proved")
+            except Exception as exc:  # a diagnostic must not fail the scenario
+                seen["local_page_proved"] = f"could not try it: {type(exc).__name__}: {exc}"
+        lister = getattr(actor, "windows_of", None)
+        candidates = getattr(actor, "candidates", ()) or ()
+        if lister is not None and candidates:
+            try:
+                seen["browser_windows"] = lister(candidates[0])
+            except Exception as exc:  # a diagnostic must not fail the scenario
+                seen["browser_windows"] = f"could not list them: {type(exc).__name__}: {exc}"
     seen["notes"] = list(getattr(actor, "notes", []) or [])
     if actor is not None:
         # What the window holds after the run: the run proves itself here rather
@@ -675,6 +710,13 @@ def main(argv: list[str] | None = None) -> int:
                     f" the page's own title {wanted_page!r}:"
                     f" {'present' if seen.get('page_proved') else 'absent'}"
                 )
+            if "local_page_proved" in seen:
+                lines.append(
+                    f"a page on the disk: title {seen.get('local_page_title')!r};"
+                    f" proved: {seen.get('local_page_proved')!r}"
+                )
+            if "browser_windows" in seen:
+                lines.append(f"every visible window the browser owns: {seen['browser_windows']}")
             lines.append(f"task errors: {seen.get('errors', [])}")
             if seen.get("blank_frames"):
                 lines.append(f"frames that came out blank (not shipped as evidence): {seen['blank_frames']}")

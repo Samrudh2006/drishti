@@ -422,6 +422,55 @@ class DesktopActor:
         user32.EnumWindows(callback(visit), 0)
         return found[0] if found else 0
 
+    def windows_of(self, exe: str) -> list[dict[str, object]]:
+        """Every visible top-level window the process `exe` owns, with what names it.
+
+        `_window_of` returns the first window that has any text, which is enough to act
+        on and not enough to explain a run. When the window we watched showed nothing,
+        the question is whether another window existed that we did not watch - a
+        first-run or profile window beside the page - and this is what answers it.
+        Windows with no title are listed too: an empty window is a fact about the run.
+        """
+        user32 = self._user32()
+        kernel32 = self._kernel32()
+        found: list[dict[str, object]] = []
+        target = exe.lower()
+
+        winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
+        callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def visit(hwnd: int, _param: int) -> bool:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return True
+            try:
+                size = wintypes.DWORD(1024)
+                path = ctypes.create_unicode_buffer(1024)
+                if not kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+                    return True
+                if not path.value.lower().endswith(target):
+                    return True
+                klass = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(hwnd, klass, 256)
+                found.append(
+                    {
+                        "title": self._title(hwnd),
+                        "class": klass.value,
+                        "pid": int(pid.value),
+                        "exe": path.value,
+                    }
+                )
+            finally:
+                kernel32.CloseHandle(handle)
+            return True
+
+        user32.EnumWindows(callback(visit), 0)
+        return found
+
     def _focus(self, hwnd: int) -> None:
         user32 = self._user32()
         user32.ShowWindow(hwnd, SW_RESTORE)
