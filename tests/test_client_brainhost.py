@@ -107,12 +107,37 @@ def test_the_first_run_says_planned_once_and_then_stops_saying_it(
 def test_the_entry_point_does_not_start_a_brain_when_asked_not_to(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """--no-spawn means no brain is started, and the exit says there was none.
+
+    The client itself is replaced by one that answers the way a real client does when
+    no brain is listening: raising BrainTrouble, which main turns into a sentence and
+    a status. Running the real client here started its threads inside the test process,
+    and on a Windows runner a thread start racing a collection trapped the interpreter
+    ("Windows fatal exception: code 0x80000003") before pytest could print anything -
+    so the check about a decision was also a check about the client's thread
+    choreography, and a trap in that choreography hid every test after it.
+    """
     calls: list[str] = []
 
     def never(url: str, **kwargs: object) -> None:
         calls.append(url)
 
+    class NoBrainClient:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self.url = str(args[0]) if args else ""
+
+        def arm_deadline(self) -> None:
+            return None
+
+        async def run(self) -> object:
+            raise trouble.missing(self.url, attempts=1, last=None)
+
     monkeypatch.setattr(brainhost, "start_if_needed", never)
+    # main() imports Client inside the function, so the module it imports from is
+    # the seam: patching the entry module would have patched a name it does not have.
+    import drishti.client.app as app_module
+
+    monkeypatch.setattr(app_module, "Client", NoBrainClient)
     code = entry.main(["--no-spawn", "--url", url(free_port()), "--seconds", "1", "--mode", "dry-run"])
     assert calls == []
     assert code == trouble.EXIT_NO_BRAIN
