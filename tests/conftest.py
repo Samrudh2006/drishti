@@ -35,6 +35,32 @@ def pytest_configure(config: pytest.Config) -> None:
     os.environ.setdefault("DRISHTI_DATA_DIR", os.path.join(home, "data"))
 
 
+@pytest.fixture(autouse=True)
+def a_data_folder_of_its_own(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One data folder per test, not one for the whole run.
+
+    The folder in `pytest_configure` is the floor: a brain a test starts must never
+    reach the person's own queue. It is not enough on its own. The served session's
+    task store is one file per data folder for the whole process, so with a single
+    folder every brain the run started read the queue the earlier tests left behind: a
+    task whose session was long gone still held the slot, the next test's task queued
+    behind it, and the click it decided was never sent. `tests/test_click_landing.py`
+    failed exactly that way when its file ran whole and passed when the test ran alone.
+
+    A per-test folder makes each test's queue its own, which is what a test means by a
+    fresh session. The same state in the product is a different question, and the store
+    answers it there: a task left behind by a session that is gone is abandoned rather
+    than allowed to hold the slot.
+    """
+    # A folder of its own, made beside the test's own temporary folder rather than
+    # inside it: several tests list their tmp_path and count the files they made there.
+    home = tmp_path_factory.mktemp("drishti-home")
+    monkeypatch.setenv("DRISHTI_HOME", str(home))
+    monkeypatch.setenv("DRISHTI_DATA_DIR", str(home / "data"))
+
+
 def is_windows_only(report: pytest.TestReport) -> bool:
     """A test that is meant to run on Windows, by marker or by its reason."""
     if "windows" in report.keywords:

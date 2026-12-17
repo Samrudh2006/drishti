@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from drishti import APP_NAME, __version__
 from drishti.cli import build_parser, main
 from drishti.config import config_dir
@@ -45,7 +47,17 @@ def test_free_models_command_prints_ids(capsys) -> None:
     assert "on_rate_limit" in out
 
 
-def test_config_dir_is_drishti() -> None:
+def test_config_dir_is_drishti(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no override, the folder is called drishti.
+
+    The suite points DRISHTI_HOME at a folder of its own so no test writes into the
+    person's real one, and `config_dir()` correctly follows that override. What this
+    test means is the default name, so it asks for the default: the override is removed
+    for the length of the test. Asserting the literal name with the override in place
+    tested the harness, not the product.
+    """
+    monkeypatch.delenv("DRISHTI_HOME", raising=False)
+    monkeypatch.delenv("DRISHTI_DATA_DIR", raising=False)
     assert config_dir().name == "drishti"
 
 

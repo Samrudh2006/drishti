@@ -368,7 +368,18 @@ def call(s: Session, op: str, **args: Any) -> Any:
 
 
 def test_the_task_list_is_asked_for_by_name_and_comes_back_a_list() -> None:
-    assert call(session(), "tasks") == []
+    """The call answers with the store's own list, in the store's order.
+
+    This used to assert an empty list, which was true while every session had a store to
+    itself. The served session's store is now one file for the whole process, so a fresh
+    session sees the queue the person already has: his work, which hiding would lose.
+    What the test is for is the call, and that is what it now says. A task whose session
+    is gone no longer holds the slot - `tests/test_abandoned_tasks.py` is that half.
+    """
+    s = session()
+    got = call(s, "tasks")
+    assert isinstance(got, list), got
+    assert [item["task_id"] for item in got] == [task.id for task in s.tasks.list()]
 
 
 def test_setting_the_mode_answers_with_the_mode_it_now_is() -> None:
