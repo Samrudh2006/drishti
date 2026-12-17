@@ -175,3 +175,54 @@ def test_a_done_after_a_change_reports_done() -> None:
     brain = _brain(True, [["click 10 20"], ['done "opened it"']])
     result = asyncio.run(brain.run("open it"))
     assert result.status == "done", result
+
+
+class Reacting(Advancing):
+    """A ring that is still for a moment and then reacts, like a real app.
+
+    The wait must end on the first changed frame, not sleep out the timeout, and a
+    frame that arrived before the action must never count as its reaction.
+    """
+
+    def __init__(self, still_polls: int) -> None:
+        super().__init__(False)
+        self.still_polls = still_polls
+        self.polls = 0
+
+    def newest(self):  # noqa: ANN201
+        self.polls += 1
+        self.moves = self.polls > self.still_polls
+        return super().newest()
+
+
+def test_the_wait_ends_on_the_first_changed_frame() -> None:
+    import asyncio
+    import time as clock
+
+    from drishti.clock import SessionClock
+    from drishti.engine.adapter import OurBrain
+    from drishti.engine.safety import SafetyGate
+    from drishti.engine.tasks import TaskStore
+    from drishti.killswitch import KillSwitch
+    from tests.test_engine_vendored_parity import BrainConfig, Provider, Sink
+
+    ring = Reacting(still_polls=4)
+    brain = OurBrain(
+        provider=Provider([["click 10 20"], ['done "opened it"']]),
+        decider=None,
+        ring=ring,
+        executor=Sink(),
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        printer=lambda message: None,
+    )
+    brain.config.done_needs_change = True
+    brain.config.app_response_timeout_s = 5.0
+    started = clock.monotonic()
+    result = asyncio.run(brain.run("open it"))
+    took = clock.monotonic() - started
+    assert result.status == "done", result
+    assert took < 2.0, f"the wait slept out the timeout instead of ending on the change: {took:.1f}s"

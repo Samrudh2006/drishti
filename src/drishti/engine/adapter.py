@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
@@ -208,22 +209,37 @@ class OurBrain:
         from .gate import needs_decision
 
         start_raw = self.ring.newest()
+        # The shipped loop waits for a reaction before deciding nothing moved, and it
+        # waits at done only: a per-turn wait would be latency the person feels, and
+        # our loop already runs a frame behind. The wait ends on the first changed
+        # frame rather than sleeping out the timeout.
+        timeout = float(getattr(self.config, "app_response_timeout_s", 1.5) or 0.0)
+        # A frame that arrived before the last action cannot be that action's
+        # reaction: the same ordering rule the shipped loop applies by sequence.
+        action_seq = getattr(start_raw, "seq", None)
 
         def changed() -> bool | None:
             try:
-                raw = self.ring.newest()
-                if raw is None:
-                    return None
-                newest = _our_frame(raw)
-                if newest is None:
-                    return None
-                raw_seq = getattr(raw, "seq", None)
-                start_seq = getattr(start_raw, "seq", None)
-                if raw_seq is not None and start_seq is not None and raw_seq <= start_seq:
-                    # No frame arrived since the run started: nothing can say whether
-                    # the screen changed, and that is not a change.
-                    return None
-                return bool(needs_decision(newest, start, min_area=self._min_area()))
+                end = time.monotonic() + max(0.0, timeout)
+                saw_newer = False
+                while True:
+                    raw = self.ring.newest()
+                    if raw is None:
+                        return None
+                    seq = getattr(raw, "seq", None)
+                    newer = not (seq is not None and action_seq is not None and seq <= action_seq)
+                    if newer:
+                        saw_newer = True
+                        newest = _our_frame(raw)
+                        if newest is None:
+                            return None
+                        if needs_decision(newest, start, min_area=self._min_area()):
+                            return True
+                    if time.monotonic() >= end:
+                        # A newer frame that never changed is a screen that did not
+                        # react; no newer frame at all is a screen we cannot read.
+                        return False if saw_newer else None
+                    time.sleep(0.05)
             except Exception:
                 return None
 
