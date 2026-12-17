@@ -127,3 +127,27 @@ def test_the_single_place_that_answers_is_a_person():
     for i in range(0, mic2.size - 2560, 2560):
         voice2.heard(mic2[i:i + 2560].tobytes(), now=0.0)
     assert people, "a person talking over us must still start a turn"
+
+
+def test_the_barge_in_machine_is_not_told_about_our_own_voice():
+    from drishti.voice.echo import BargeInGate, PersonVoice
+    from drishti.voice.turns import BargeIn
+
+    ref, mic = build(ms=120, gain=0.35)
+    machine = BargeIn()
+    machine.assistant_starts_speaking(at_ms=0, text="The file is in the")
+    wire = BargeInGate(PersonVoice(SelfVoiceGate(ref)), machine)
+    for i in range(0, mic.size - 2560, 2560):
+        wire.block(mic[i:i + 2560].tobytes(), now=0.0, at_ms=i // 16)
+    assert machine.turn.interrupted is False, "our own echo must not interrupt us"
+    assert wire.started == 0
+    assert wire.ignored_self > 0
+
+    ref2, mic2 = build(ms=120, gain=0.35, extra=speech_like(1.0, seed=99), block_s=1.0)
+    machine2 = BargeIn()
+    machine2.assistant_starts_speaking(at_ms=0, text="The file is in the")
+    wire2 = BargeInGate(PersonVoice(SelfVoiceGate(ref2)), machine2)
+    for i in range(0, mic2.size - 2560, 2560):
+        wire2.block(mic2[i:i + 2560].tobytes(), now=0.0, at_ms=i // 16)
+    assert wire2.started > 0, "a person over us must interrupt us"
+    assert machine2.turn.interrupted is True

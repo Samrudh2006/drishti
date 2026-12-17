@@ -219,3 +219,34 @@ class PersonVoice:
         elif verdict == "self":
             self.heard_self += 1
         return verdict
+
+
+class BargeInGate:
+    """The barge-in machine, listening through the gate instead of the floor.
+
+    This is the wire the patch and the machine should use: it takes microphone
+    blocks and only tells `BargeIn` that the user started speaking when the gate
+    says a person did. Nothing else in the tree should call
+    `user_starts_speaking` directly, or our own voice will cancel our own action.
+    """
+
+    def __init__(self, voice: PersonVoice, barge: object) -> None:
+        self.voice = voice
+        self.barge = barge
+        self.ignored_self = 0
+        self.started = 0
+
+    def block(self, pcm: bytes, *, now: float = 0.0, at_ms: int = 0) -> str:
+        """One block of microphone audio. Returns the gate's verdict."""
+        phase = getattr(getattr(self.barge, "turn", None), "phase", "idle")
+        if phase != "speaking":
+            # Nobody is talking, so there is nothing to interrupt and no reason to
+            # spend the delay search on it.
+            return "idle"
+        verdict = self.voice.heard(pcm, now=now)
+        if verdict == "other":
+            self.started += 1
+            self.barge.user_starts_speaking(at_ms=at_ms)  # type: ignore[attr-defined]
+        elif verdict == "self":
+            self.ignored_self += 1
+        return verdict

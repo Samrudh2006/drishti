@@ -85,3 +85,11 @@ One execution path that verifies is the rule. Speech may start a turn only when
 `BargeIn` having no caller is worth saying out loud: there are now two
 speech-starts-an-interruption paths in the tree, the pure machine nothing
 constructs and the live patch. Both must go through this gate.
+
+## The wire
+
+`BargeInGate(voice, barge)` is the call site: it takes microphone blocks, stays
+quiet unless the assistant is speaking, and tells `BargeIn` the user started
+speaking only when `PersonVoice` says `other`. A test drives the real `BargeIn`
+through it twice: our own echo leaves `turn.interrupted` false, and a person over
+us sets it true.
