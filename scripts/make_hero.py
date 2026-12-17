@@ -92,7 +92,7 @@ def build() -> Image.Image:
     images = pills()
     py = y + 84
     caption_x = 700
-    for index, (image, (head, body)) in enumerate(zip(images, CAPTIONS)):
+    for image, (head, body) in zip(images, CAPTIONS):
         canvas.alpha_composite(image, (80, py))
         d.text((caption_x, py + 8), head, font=f(SANS_BOLD, 21), fill=INK)
         body_font = f(SANS, 16.5)

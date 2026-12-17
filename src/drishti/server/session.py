@@ -190,7 +190,14 @@ def failure_message(result: Any) -> str:
         # sentence there names a cause the code never established: a provider that
         # answered nothing would be reported as repeated actions.
         guard = reason.startswith("skipped a third attempt at the same actions")
-        text = "Stopped: the same actions kept repeating without progress" if guard or not reason else reason
+        if guard:
+            text = "Stopped: the same actions kept repeating without progress"
+        elif reason:
+            text = reason
+        else:
+            # No reason at all: say only that it stopped, because a cause nobody
+            # established is the thing the repeat sentence was wrongly supplying.
+            text = "Stopped: the task could not make progress"
     elif result.status == "stopped":
         text = "Task stopped" + (f": {result.summary}" if result.summary and result.summary != "stopped" else "")
     else:

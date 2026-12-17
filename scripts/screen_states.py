@@ -15,7 +15,6 @@ import argparse
 import asyncio
 import json
 import os
-import re
 import shlex
 import sys
 import time
@@ -206,7 +205,7 @@ def screens() -> dict[str, dict[str, Any]]:
     d.text((408, 310), "Untitled.txt", font=font(15), fill=(20, 20, 20))
     d.rectangle([408, 308, 409, 330], fill=(0, 0, 0))
     button(d, 740, 400, "Cancel")
-    save = button(d, 880, 400, "Save", primary=True)
+    button(d, 880, 400, "Save", primary=True)
     out["save-dialog"] = {
         "image": img,
         "instruction": "save it as notes.txt",

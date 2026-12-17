@@ -309,6 +309,8 @@ NO_ANSWER = (
         # writes one, and it says what happened; the repeat sentence would name a cause
         # the code never established.
         (Result("stuck", error=NO_ANSWER), NO_ANSWER),
+        # No reason at all: not the repeat sentence, which names a cause nobody found.
+        (Result("stuck"), "Stopped: the task could not make progress"),
         (Result("stopped"), "Task stopped"),
         (Result("stopped", summary="user asked"), "Task stopped: user asked"),
         (Result("unverified"), "Task ended without verification"),

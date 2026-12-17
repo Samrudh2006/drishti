@@ -114,7 +114,7 @@ def run_case(task: str, screen: str, instruction: str, url: str, budget: float, 
                     entry.setdefault("active_at", row["t"])
                 if row["state"] in TERMINAL:
                     entry.setdefault("ended_at", row["t"])
-            for title, entry in spans.items():
+            for _title, entry in spans.items():
                 if "active_at" in entry and "ended_at" in entry:
                     entry["ran_s"] = round(entry["ended_at"] - entry["active_at"], 2)
             return {
