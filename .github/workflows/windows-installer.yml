@@ -18,13 +18,12 @@
 name: windows-installer
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "packaging/**"
-      - ".github/workflows/windows-installer.yml"
-      - "src/drishti/**"
+  # Manual only. This job builds the brain spec a second time on a Windows runner,
+  # and a push is not what it is testing: the packaging is proven by running it,
+  # which is a dispatch (see docs/WINDOWS.md). A tag push builds the release copy.
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
