@@ -127,6 +127,57 @@ REF = re.compile(r'(?:(?<=^)|(?<=[\s(,]))@(?:"([^"]+)"|\'([^\']+)\'|(t\d+)\b)')
 REF_VERBS = POINTER | {"point"}
 RAW_TOLERANCE_PX = 16
 
+# The tools that change the screen. A barge-in stops these; `find`, `check` and
+# `say` only look or speak, so speech over them is not a reason to stop anything.
+ACTING_TOOLS = frozenset({"act", "draw"})
+# What the person is told when their own voice stopped an action. Short, because it
+# lands on screen while they are still talking, and it names the way back.
+BARGE_STOPPED = "Stopped. Say go ahead if you still want it."
+
+# What counts as the person answering the stop's question, and what counts as them
+# refusing it. Whole words, in the English and Telugu-English the user actually
+# speaks; a sentence with a refusal in it is a refusal even if it also has a yes
+# ("no, not that one").
+GO_AHEAD_WORDS = frozenset(
+    {
+        "yes",
+        "yeah",
+        "yep",
+        "ok",
+        "okay",
+        "sure",
+        "continue",
+        "proceed",
+        "sare",
+        "sarey",
+        "chey",
+        "cheyyi",
+        "cheyandi",
+        "avunu",
+        "haan",
+    }
+)
+GO_AHEAD_PHRASES = ("go ahead", "go on", "do it")
+REFUSAL_WORDS = frozenset(
+    {"no", "not", "dont", "don't", "stop", "cancel", "wait", "vaddu", "vadhu", "kadu", "ledu", "hurry"}
+)
+
+
+def go_ahead(text: str) -> bool:
+    """Whether a transcript is the person letting a stopped action resume.
+
+    Deliberately narrow: a word that refuses wins over a word that allows, and a
+    sentence with neither is a new instruction rather than permission - the hold is
+    about the stopped work, not about acting at all.
+    """
+    words = re.findall(r"[a-z']+", text.lower())
+    if not words:
+        return False
+    if any(word in REFUSAL_WORDS for word in words):
+        return False
+    joined = " ".join(words)
+    return any(word in GO_AHEAD_WORDS for word in words) or any(phrase in joined for phrase in GO_AHEAD_PHRASES)
+
 
 @dataclass
 class LiveMetrics:
@@ -140,6 +191,10 @@ class LiveMetrics:
     decisions: int = 0
     decision_tokens: int = 0
     interrupts: int = 0
+    # Actions a person's own speech stopped, and the refusals that followed. This is
+    # the record the run is judged by: a stop nobody wrote down is a stop that did
+    # not happen.
+    barge_stops: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     speech_events: list[tuple[float, bool]] = field(default_factory=list)
 
@@ -309,6 +364,20 @@ class LiveAgent:
         self.tasks: set[asyncio.Task[Any]] = set()
         self._tool_tasks: dict[str, asyncio.Task[Any]] = {}
         self._cancelled_calls: set[str] = set()
+        # Which tool each call is, so a stop can tell an action from a lookup.
+        self._call_names: dict[str, str] = {}
+        self._call_args: dict[str, dict[str, Any]] = {}
+        # The calls this agent stopped because the person spoke, as opposed to the
+        # ones the provider cancelled. The first kind is answered, the second is not.
+        self._barge_cancelled: set[str] = set()
+        # Set when speech stopped an action; an acting call is refused until the
+        # person says something new, which is the go-ahead.
+        self.barge_hold = False
+        self.barge_at: float | None = None
+        # The lines of the batch the speech stopped. An identical call while the
+        # hold stands is that work trying to resume; a different one is a new
+        # instruction, which the person's new words already carry.
+        self.barge_stopped_lines: tuple[str, ...] = ()
         self.loops: list[asyncio.Task[Any]] = []
         self.audio_q: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=AUDIO_QUEUE)
         self.act_lock = asyncio.Lock()
@@ -475,6 +544,8 @@ class LiveAgent:
         self.tasks.add(task)
         if ev.call_id:
             self._tool_tasks[ev.call_id] = task
+            self._call_names[ev.call_id] = ev.name
+            self._call_args[ev.call_id] = ev.args
         # A named callback, not a lambda: mypy cannot infer the lambda's type here, and
         # the gate runs strict, so the annotation is the fix rather than an ignore.
         call_id = ev.call_id
@@ -490,6 +561,9 @@ class LiveAgent:
         if not call_id:
             return
         self._cancelled_calls.discard(call_id)
+        self._barge_cancelled.discard(call_id)
+        self._call_names.pop(call_id, None)
+        self._call_args.pop(call_id, None)
         if self._tool_tasks.get(call_id) is task:
             self._tool_tasks.pop(call_id, None)
 
@@ -504,6 +578,12 @@ class LiveAgent:
     async def _on_transcript_in(self, ev: LiveEvent) -> None:
         self.user_text = self.user_text + ev.text if not ev.final else ev.text
         self.trace.append({"t": round(self.s.clock.now(), 3), "user": self.user_text[-200:]})
+        if ev.final and self.barge_hold and go_ahead(ev.text):
+            # The person answered the question the stop put to them. Those words are
+            # the confirmation an action needs before it may run again.
+            self.barge_hold = False
+            self.barge_stopped_lines = ()
+            self.trace.append({"t": round(self.s.clock.now(), 3), "barge_hold": "released by the person"})
         await self.s.emit("live.transcript", role="user", text=self.user_text[-400:], final=ev.final)
 
     async def _on_transcript_out(self, ev: LiveEvent) -> None:
@@ -519,7 +599,42 @@ class LiveAgent:
         self.trace.append({"t": round(self.s.clock.now(), 3), "vad": "start" if ev.active else "end"})
         if ev.active:
             self.user_text = ""
+            await self._stop_for_speech()
         await self.s.emit("live.activity", who="user", active=ev.active)
+
+    async def _stop_for_speech(self) -> None:
+        """Speech starting is a stop, and it is ours to carry out.
+
+        The provider's toolCallCancellation cannot be the mechanism: measured on
+        gemini-4-live, a barge-in produced one in 1 of 6 sessions, and in the other
+        five the action would have run on. So every acting call still in flight is
+        cancelled here, the stop is recorded, and the person is told; the next
+        acting call is refused until they have said something new.
+
+        A call that has already reached the client cannot be recalled - the first
+        command of a batch is dispatched about 2 ms after the call arrives - so the
+        stop lands on the rest of the batch and on everything after it.
+        """
+        running = [
+            call_id
+            for call_id, task in self._tool_tasks.items()
+            if not task.done() and self._call_names.get(call_id) in ACTING_TOOLS
+        ]
+        if not running:
+            return
+        at = self.s.clock.now()
+        for call_id in running:
+            self._barge_cancelled.add(call_id)
+            self._tool_tasks[call_id].cancel()
+        self.barge_hold = True
+        self.barge_at = at
+        self.barge_stopped_lines = tuple(str(line) for line in (self._call_args.get(running[0], {}).get("lines") or ()))
+        for call_id in running:
+            self.metrics.barge_stops.append(
+                {"t": at, "call": call_id, "tool": self._call_names.get(call_id, ""), "why": "speech"}
+            )
+        self.trace.append({"t": round(at, 3), "barge": [self._call_names.get(c, "") for c in running]})
+        await self.s.emit("say", text=BARGE_STOPPED)
 
     async def _on_interrupted(self, ev: LiveEvent) -> None:
         # Discard the partial reply before either turn_complete or the next reply arrives.
@@ -546,7 +661,17 @@ class LiveAgent:
         whatever the handler answered."""
         started = self.s.clock.now()
         self.last_tool_t = started
-        result = await self._call_tool(ev)
+        if ev.name in ACTING_TOOLS and self.barge_hold:
+            if self._is_resume(ev):
+                result = await self._refuse_held(ev)
+            else:
+                # A different action is a new instruction, and the person's new
+                # words carry it; the hold was for the work they stopped.
+                self.barge_hold = False
+                self.barge_stopped_lines = ()
+                result = await self._call_tool(ev)
+        else:
+            result = await self._call_tool(ev)
         finished = self.s.clock.now()
         self.last_tool_t = finished
         self.metrics.tool_calls.append(
@@ -563,6 +688,31 @@ class LiveAgent:
         )
         await self._reply(ev, result)
 
+    def _is_resume(self, ev: LiveEvent) -> bool:
+        """Whether this acting call is the work the speech stopped, trying to run again."""
+        lines = tuple(str(line) for line in (ev.args.get("lines") or ()))
+        if not lines or not self.barge_stopped_lines:
+            return True  # nothing to compare: it is the stopped work until proven otherwise
+        return lines == self.barge_stopped_lines
+
+    async def _refuse_held(self, ev: LiveEvent) -> dict[str, Any]:
+        """Refuse an action that would resume work the person's speech stopped.
+
+        The refusal is what the brain reads, so it says what happened and what the
+        way back is; it is recorded here, where it happens, rather than inferred
+        later from a missing result.
+        """
+        at = self.s.clock.now()
+        self.metrics.barge_stops.append(
+            {"t": at, "call": ev.call_id, "tool": ev.name, "why": "held", "args": ev.args}
+        )
+        self.trace.append({"t": round(at, 3), "held": ev.name, "args": ev.args})
+        return {
+            "ok": False,
+            "error": "held: you started speaking while I was acting, so nothing ran. "
+            "Wait for their go-ahead, then call act again.",
+        }
+
     async def _call_tool(self, ev: LiveEvent) -> dict[str, Any]:
         """The handler's answer, or the failure that stands in for it.
 
@@ -577,6 +727,12 @@ class LiveAgent:
         except asyncio.CancelledError:
             if ev.call_id in self._cancelled_calls:
                 self._cancelled_calls.discard(ev.call_id)
+                raise
+            if ev.call_id in self._barge_cancelled:
+                # Ours, not the provider's: the brain is owed an answer, so it hears
+                # that the line was stopped rather than losing the call.
+                self._barge_cancelled.discard(ev.call_id)
+                await self._reply(ev, {"ok": False, "error": "stopped: the user started speaking"})
                 raise
             await self._reply(ev, {"ok": False, "error": "stopped by the user"})
             raise
