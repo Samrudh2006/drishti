@@ -81,7 +81,7 @@
     </nav>
     <div class="masthead__end">
       <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-ink.svg?v=8542dc67" alt="" width="16" height="16" decoding="async"><span class="star__t" data-stars>Star</span></a>
-      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip" download="drishti-windows-x64.zip"><span class="btn__lbl">Download<span class="btn__long"> for Windows</span></span></a>
+      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.1/Drishti-windows-x64-setup.exe" download="Drishti-windows-x64-setup.exe"><span class="btn__lbl">Download<span class="btn__long"> for Windows</span></span></a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
         <span aria-hidden="true"></span>
       </button>
@@ -113,7 +113,7 @@
           <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
           <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you and clicks the control by <b>name</b>.</p>
           <div class="actions hero__actions">
-            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip" download="drishti-windows-x64.zip">Download for Windows</a>
+            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.1/Drishti-windows-x64-setup.exe" download="Drishti-windows-x64-setup.exe">Download for Windows</a>
             <a class="btn btn--ghost" href="#limits">Read the limits</a>
           </div>
           <p class="hero__get">A zip you unzip and run: nothing is installed, and it needs a model key before it can answer. <a href="#download">What it needs</a></p>
@@ -209,20 +209,22 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="download-h">Download</h2>
-        <p class="sechead__lede">One zip, published from this repository, with the hash of that exact file beside it. It starts its own brain, so there is nothing else to start, and nothing phones home.</p>
+        <p class="sechead__lede">One .exe, published from this repository, with the hash of that exact file beside it. Double-click it and Drishti is installed for this Windows account, with a Start menu entry and an uninstaller in Add or remove programs. It starts its own brain, so there is nothing else to start, and nothing phones home.</p>
       </div>
       <div class="dl__row">
-        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip" download="drishti-windows-x64.zip">Download drishti-windows-x64.zip</a>
-        <p class="dl__meta">Windows &middot; 67,280,602 bytes &middot; the click starts the download, it does not open a page.</p>
+        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.1/Drishti-windows-x64-setup.exe" download="Drishti-windows-x64-setup.exe">Download Drishti-windows-x64-setup.exe</a>
+        <p class="dl__meta">Windows &middot; 52,069,598 bytes &middot; the click starts the download, it does not open a page.</p>
       </div>
 
+      <p class="dl__or">Prefer no installer? The portable zip from the previous release is still there: <a href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip">drishti-windows-x64.zip</a>, unzip and run <code>drishti-windows-x64\drishti-client.exe</code>, nothing installed.</p>
+
       <p class="dl__or">Or in a terminal, which downloads the same file. It is <code>curl.exe</code> and not <code>curl</code> because in PowerShell <code>curl</code> is an alias for <code>Invoke-WebRequest</code>, which takes different flags:</p>
-      <div class="cmd cmd--dl"><code>curl.exe -L -o drishti-windows-x64.zip https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.zip</code><button class="copy" type="button" aria-label="Copy the download command">Copy</button></div>
+      <div class="cmd cmd--dl"><code>curl.exe -L -o Drishti-windows-x64-setup.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.1/Drishti-windows-x64-setup.exe</code><button class="copy" type="button" aria-label="Copy the download command">Copy</button></div>
 
       <ol class="dl__steps">
-        <li>Unzip it and run <code>drishti-windows-x64\drishti-client.exe</code>. Nothing is installed and there is no shortcut: deleting the folder removes the program, and its settings stay in <code>%APPDATA%\drishti</code>.</li>
+        <li>Run it. It installs for this account under <code>%LOCALAPPDATA%\Programs\Drishti</code>, adds a Start menu entry, and registers an uninstaller in Add or remove programs. It adds nothing that starts by itself: no autostart entry, no scheduled task, no service, and no model. Uninstalling removes what it added and leaves your tasks and settings alone unless you tick the box that says otherwise.</li>
         <li>Windows will warn, because the file is not code-signed: <b>Windows protected your PC</b> appears, and the way past is <b>More info</b>, then <b>Run anyway</b>. If Explorer blocked the download instead, right-click the file, choose <b>Properties</b>, tick <b>Unblock</b>, then <b>OK</b>.</li>
-        <li>Check the zip first if you want to: its SHA-256 is <code class="dl__hash">e865222ae095ad4b8efc71ce0eb68565598e5276fd6536f16bab81399791de13</code>, and <code>certutil -hashfile drishti-windows-x64.zip SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-windows-x64.proof.txt" rel="noopener">The run that downloaded this zip back and started it</a> is the proof file, published beside it.</li>
+        <li>Check the download first if you want to: its SHA-256 is <code class="dl__hash">9edde2708a4ba6dc1a1beb80318f4c54dd82521c32a7d133cc57464b40ace4e6</code>, and <code>certutil -hashfile Drishti-windows-x64-setup.exe SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.1" rel="noopener">The release notes</a> record what was measured on a Windows runner for this build: the install, the Add or remove programs entry, the installed program starting, and an uninstall that leaves a planted data file in place.</li>
       </ol>
 
       <p class="dl__or">It cannot answer a request until a model key is set. The brain says so itself, in these words:</p>
