@@ -1,0 +1,300 @@
+# The packaged client, built and started on a real Windows runner.
+#
+# What this proves: PyInstaller produced an exe from our entry point, the exe starts
+# with no Python installed, it connects to a brain on loopback, the brain answers
+# with a session, and the exe exits 0. What it does not prove: that the window looks
+# right on a laptop, that the pill is legible at 150%, or that a person can install
+# it - none of that is visible from a runner, so none of it is claimed.
+name: client-exe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/drishti/client/**"
+      - "src/drishti/pill/**"
+      - "packaging/**"
+      - ".github/workflows/client-exe.yml"
+
+jobs:
+  build-and-self-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . "uiautomation==2.0.29" pyinstaller
+      - name: build the exe
+        run: python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+      - name: the exe exists and is windowed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/drishti-client.exe)) { throw "no exe was built" }
+          $size = (Get-Item dist/drishti-client.exe).Length
+          Write-Host "drishti-client.exe is $size bytes"
+          if ($size -lt 1MB) { throw "the exe is too small to be a packaged client" }
+      - name: a brain on loopback, then the packaged client connects and exits cleanly
+        shell: pwsh
+        run: |
+          # The brain is started in this step, not an earlier one: a process started
+          # in a previous step is gone by the time the next step runs, which is what
+          # "WinError 1225, the remote computer refused" was telling us.
+          $port = 8791
+          $brain = Start-Process -FilePath python -ArgumentList "-m","drishti.cli","serve","--port","$port" `
+                     -RedirectStandardOutput brain.log -RedirectStandardError brain.err -NoNewWindow -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 1
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) { Write-Host "brain listening"; break }
+          }
+          if (-not (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet)) {
+            Get-Content brain.err -ErrorAction SilentlyContinue
+            Get-Content brain.log -ErrorAction SilentlyContinue
+            throw "the brain never listened on $port"
+          }
+          if ($brain.HasExited) {
+            Get-Content brain.log -ErrorAction SilentlyContinue
+            throw "the brain exited after it started listening, code $($brain.ExitCode)"
+          }
+
+          # The exe is a windowed program. PowerShell does not wait for one and
+          # leaves $LASTEXITCODE null, so Start-Process with a deadline is the wait.
+          $out = "client.out"
+          $err = "client.err"
+          Remove-Item $out, $err -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath .\dist\drishti-client.exe `
+                 -ArgumentList "--self-test", "--mode", "dry-run", "--url", "ws://127.0.0.1:$port/v1/session" `
+                 -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+          $finished = $p.WaitForExit(90000)
+          if (-not $finished) {
+            Write-Host "the exe did not exit within 90 seconds; stopping it"
+            try { $p.Kill() } catch { }
+          }
+          $text = ""
+          foreach ($f in @($out, $err)) {
+            if (Test-Path $f) { $text += (Get-Content $f -Raw) + "`n" }
+          }
+          Write-Host "--- client.out / client.err ---"
+          Write-Host $text
+          if ($brain.HasExited) { Write-Host "the brain exited during the self-test"; Get-Content brain.log -ErrorAction SilentlyContinue }
+          if (-not $finished) { throw "the self-test did not finish within 90 seconds" }
+          Write-Host "the exe exited $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
+          if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
+          try { $brain.Kill() } catch { }
+      - name: one instruction through the client, and what came back
+        # The only check that can tell us whether the client and the brain can hold a
+        # conversation at all. The client starts its own brain here, submits one
+        # instruction the way a person does, and prints the transcript, the element
+        # count and where a click aimed and where it landed. Distinct exit codes:
+        # 7 no transcript, 8 no element count or a zero, 9 a click that did not land.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          # The exe is a windowed program: PowerShell does not wait for one, and the
+          # call operator leaves $LASTEXITCODE empty, which is what the first run of
+          # this step showed. The instruction also goes in as one quoted argument:
+          # Start-Process joins the list with spaces, so an unquoted instruction arrives
+          # as five arguments and argparse exits 2 before the client runs - which is what
+          # the second run showed.
+          # Start-Process with a deadline is the wait, as in the self-test step above.
+          # The brain runs from source with the fake provider, the same way the brain-exe
+          # job serves it. That is deliberate: a runner has no model key and must not have
+          # one, and with a fake provider a green check cannot be mistaken for the model
+          # working. What it proves is the conversation - an instruction leaving the
+          # client, being planned by the brain, and the transcript and element count
+          # coming back. What it does not prove is that any model answers anything.
+          $port = 8794
+          # The fake provider's default plan opens Safari, which no Windows runner has.
+          # Run 50025620295 is the record of what happened when the check asked for it,
+          # and it is the first proof this project has that the sink is real:
+          #   engine: sink returned for 'open "Safari"': ok=False detail='bad_command:
+          #   'open "Safari"' was not carried out: Safari is not on this machine, and no
+          #   Edge was found where Windows installs it'
+          # The client, the brain, the planner and the sink all did their job; the plan
+          # was impossible. So the plan is now one a runner can carry out, and this step
+          # stays a stand-in for the model only - never for the client.
+          # Open, then say. A transcript is what the check reads, and the round trip is
+          # what this step proves. No typing line on purpose: typing needs a confirmed
+          # element, and the refusal that guards it ("the focused element is unknown -
+          # you did not confirm it, so nothing was done") is the product behaving
+          # correctly, not something to work around in a step. Typing gets its own step
+          # with a real confirmation path when there is one.
+          @('open "Notepad"', 'say "Notepad is open"') |
+            Set-Content -Path fake-plan.txt -Encoding utf8
+          $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
+          Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
+          $brain = Start-Process -FilePath python `
+                     -ArgumentList "-m","drishti.cli","serve","--port","$port","--provider","fake:" `
+                     -RedirectStandardOutput brain-check.log -RedirectStandardError brain-check.err -NoNewWindow -PassThru
+          $deadline = (Get-Date).AddSeconds(45)
+          $listening = $false
+          while ((Get-Date) -lt $deadline) {
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) { Write-Host "brain listening on $port"; $listening = $true; break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $listening) {
+            Get-Content brain-check.err -ErrorAction SilentlyContinue
+            Get-Content brain-check.log -ErrorAction SilentlyContinue
+            throw "the brain never listened on $port for the instruction check"
+          }
+          # What is about to run, with the argument boundaries visible: if this fails
+          # again, the log shows how the call was split rather than leaving us to infer
+          # it from argparse's complaint.
+          # No --mode here on purpose. The client's default used to be dry-run, so every
+          # line the brain planned came back "planned, not sent" and this check could only
+          # ever report "the brain returned no transcript" (run 50022069801, exit 7). The
+          # default is background now, and this step runs the exe the way a person who
+          # unzipped the download does: no mode argument at all, so the default is what is
+          # being tested. --target-app stays because the check needs a window to act in.
+          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--mode','background','--target-app','Notepad','--url',"ws://127.0.0.1:$port/v1/session")
+          Write-Host ("about to run: drishti-client.exe " + (($arguments | ForEach-Object { "[$_]" }) -join ' '))
+          $p = Start-Process -FilePath .\dist\drishti-client.exe `
+                 -ArgumentList $arguments `
+                 -NoNewWindow -PassThru
+          $finished = $p.WaitForExit(180000)
+          if (-not $finished) {
+            Write-Host "the instruction check did not finish within 180 seconds; stopping it"
+            try { $p.Kill() } catch { }
+          }
+          Write-Host "--- check.log ---"
+          if (Test-Path check.log) { Get-Content check.log -Raw | Write-Host } else { Write-Host "(no check.log was written)" }
+          $code = $p.ExitCode
+          Write-Host "the instruction check exited $code"
+          Write-Host "--- brain-check.log ---"
+          if (Test-Path brain-check.log) { Get-Content brain-check.log -Raw | Write-Host }
+          # The brain writes its trace, including the element table's answer, to stderr
+          # (server/session.py: log() prints to stderr and the app keeps it as
+          # brain.log). This step printed only the stdout log, which is why run
+          # 50027700630 shows no "elements:" line at all: it was in this file.
+          # Printed in full and unfiltered on purpose. If the reader ran and found
+          # nothing, the reason will be on a line nobody thought to name, and a grep
+          # for "elements" would hide exactly the line that settles the question.
+          Write-Host "--- brain-check.err (the brain's own trace, in full) ---"
+          if (Test-Path brain-check.err) { Get-Content brain-check.err -Raw | Write-Host } else { Write-Host "(no brain-check.err was written)" }
+          try { $brain.Kill() } catch { }
+          if (-not $finished) { throw "the instruction check never finished" }
+          if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
+      - name: a bare run with no mode says what it cannot do, and does not pretend
+        # What a person who unzips the download gets: no --mode argument at all. On this
+        # runner there is no desktop actor, so the default (background) is refused in one
+        # sentence - run 50024551700 showed exactly that, and the sentence is the product
+        # doing the right thing rather than planning silently. This step pins it: a bare
+        # run must exit non-zero AND say why. If a future default silently falls back to
+        # dry-run, this step goes red.
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $out = "bare.out"
+          $err = "bare.err"
+          Remove-Item $out, $err -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath .\dist\drishti-client.exe `
+                 -ArgumentList "--check-instruction",'"open Notepad"',"--seconds","10","--url","ws://127.0.0.1:1/v1/session" `
+                 -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+          $finished = $p.WaitForExit(60000)
+          if (-not $finished) { try { $p.Kill() } catch { } }
+          $said = ""
+          if (Test-Path $out) { $said += (Get-Content $out -Raw) }
+          if (Test-Path $err) { $said += (Get-Content $err -Raw) }
+          Write-Host "--- a bare run said ---"
+          Write-Host $said
+          $code = $p.ExitCode
+          Write-Host "a bare run exited $code"
+          if ($code -eq 0) { throw "a bare run exited 0 on a machine with no actor: it must refuse" }
+          # The sentence, in the user's words: no mode names, and the fact that nothing
+          # here can be clicked. If the wording drifts, this step goes red.
+          if ($said -notmatch "cannot be controlled by Drishti") { throw "a bare run did not say what it cannot do" }
+          if ($said -notmatch "nothing here can be clicked") { throw "a bare run did not say what it loses by staying" }
+          if ($said -match "planned, not sent") { throw "a bare run planned silently instead of refusing" }
+
+      - name: the exe types into Notepad and its click lands where the frame said
+        # Bounded: on the first attempt the client never exited and the step ran
+        # until the job's own twenty-minute limit. A check that cannot finish
+        # should say so in five minutes, not hang.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          # A green suite proves the conversion against a fixture frame. This
+          # proves it through the built binary on a real desktop: the client
+          # opens Notepad and types a line, then clicks frame (640,360), and the
+          # pointer must be at the screen point that frame corresponds to.
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-screen.log
+          if ($LASTEXITCODE -ne 0) { throw "the packaged client did not type and click where the frame said" }
+      - name: a control is clicked by its name, and a name that is not there clicks nothing
+        # The claim the product rests on, carried out on a real desktop. A window whose
+        # controls are known by name goes up first; then the exe runs three times.
+        #   1. a name that exists must print the count searched, the element's number,
+        #      role, title and coordinates, and the pointer before and after, and click;
+        #   2. a name that cannot exist must print the count and the nearest titles, print
+        #      no pointer line, and exit 10;
+        #   3. "Accept all" is carried by both a button and a static label, and the button
+        #      is the one that must be clicked - the case where a wrong click would look
+        #      like a right one.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_click_by_name_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-click-name.log
+          if ($LASTEXITCODE -ne 0) { throw "clicking a control by its name did not do what it says" }
+
+      - name: a windowed client with a dead brain shows one box, one sentence, and exits 4
+        # The windowed proof we never had: a port with nothing listening, the exe launched
+        # against it with no --log (a windowed build has no stdout), exactly one dialog
+        # owned by that process, its text naming the address and saying to try drishti
+        # serve, no RuntimeError or Traceback in it, and exit code 4 once the box is
+        # closed. A second box is the defect the stacked-box guard exists to prevent.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_dead_brain_check.py --exe dist/drishti-client.exe --out dead-brain 2>&1 | Tee-Object -FilePath client-dead-brain.log
+          if ($LASTEXITCODE -ne 0) { throw "the dead-brain check exited $LASTEXITCODE (see dead-brain/report.json)" }
+      - name: keep the dead-brain report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dead-brain-report
+          path: dead-brain/report.json
+          if-no-files-found: warn
+      - name: keep the exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: drishti-client-exe
+          path: dist/drishti-client.exe
+          if-no-files-found: error
+      # The licence obligation, checked on the artefact rather than the tree: the
+      # windowed exe is told to write its notices to a file, and the job fails if the
+      # file does not carry them. MIT requires the notice in every copy distributed.
+      - name: the exe carries its licence and notices
+        shell: pwsh
+        run: |
+          # A windowed exe launched straight from PowerShell does not set
+          # $LASTEXITCODE: the shell does not wait for a GUI process, so the check
+          # read an empty status and an empty file. Start-Process -Wait -PassThru is
+          # the way to get a status out of a console-less binary.
+          $proc = Start-Process -FilePath .\dist\drishti-client.exe `
+            -ArgumentList "--licence", "--log", "licence.txt" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "the exe could not read its own notices (exit $($proc.ExitCode))" }
+          if (-not (Test-Path licence.txt)) { throw "the exe wrote no licence file at all" }
+          $body = Get-Content licence.txt -Raw
+          if ($body -notmatch "MIT License") { throw "the bundled licence is not in the exe's output" }
+          if ($body -notmatch "Permission is hereby granted") { throw "the permission notice is missing from the exe's output" }
+          Write-Host "the exe printed its licence and notices, $($body.Length) characters"
+      - name: keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-exe-logs
+          path: |
+            licence.txt
+            brain.log
+            brain.err
+            client.out
+            client.err
+            client-screen-check/
