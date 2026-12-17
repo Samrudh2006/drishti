@@ -1,0 +1,111 @@
+# Two questions that only a Windows runner can answer, in one visit.
+#
+# 1. coverage: the modules that only make sense on Windows are never executed where
+#    they run. This job runs their tests on Windows and reports their coverage.
+#    The honest framing matters: excluding these modules moves the total by about
+#    0.11 points, so they are not what holds coverage near the floor, and nobody may
+#    use "unreachable on Linux" as the explanation for the number.
+# 2. ours: our own engine, one scripted task, a real desktop, end to end. This is
+#    the run that decides whether ours can become the only path.
+#
+# What neither proves: a laptop, a person at the keyboard, or a screen that reacts
+# slowly. A runner's desktop is a runner's desktop.
+name: windows-session
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/drishti/engine/**"
+      - "src/drishti/act/windows.py"
+      - "src/drishti/capture/win_capture.py"
+      - "src/drishti/client/win_input.py"
+      - "src/drishti/pill/win.py"
+      - ".github/workflows/windows-session.yml"
+
+jobs:
+  coverage:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]" pytest-cov
+      - name: the platform modules, their tests, and their coverage
+        shell: pwsh
+        run: |
+          $modules = @(
+            "drishti._win32",
+            "drishti.client.win_input",
+            "drishti.client.overlay",
+            "drishti.client.hotkey",
+            "drishti.client.dpi",
+            "drishti.pill.win",
+            "drishti.act.windows",
+            "drishti.act.interrupt_win",
+            "drishti.capture.win_capture",
+            "drishti.capture.displays_win",
+            "drishti.structure.uia_win"
+          )
+          $cov = ($modules | ForEach-Object { "--cov=$_" }) -join " "
+          python -m pytest -q `
+            tests/test_client_lines.py `
+            tests/test_client_dispatch.py `
+            tests/test_pill_marks.py `
+            tests/test_structure_elements.py `
+            tests/test_engine_gate.py `
+            $cov --cov-report=term --cov-report=xml:windows-coverage.xml 2>&1 | Tee-Object -FilePath windows-coverage.txt
+          if ($LASTEXITCODE -ne 0) { throw "the platform tests failed on Windows" }
+      - name: keep the coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-coverage
+          path: |
+            windows-coverage.txt
+            windows-coverage.xml
+          if-no-files-found: warn
+
+  ours:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]"
+      - name: a bigger desktop to photograph
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-DisplayResolution
+      # DRISHTI_ENGINE=ours is the only way to reach our engine today. The done
+      # check is on by default now, so this run answers the question that matters:
+      # does a real desktop's frame actually change when the task acts on it, or
+      # does the check refuse correct work on a slow screen.
+      - name: our engine, one task, a real desktop
+        env:
+          DRISHTI_ENGINE: ours
+        run: python scripts/ci/windows_engine_session.py --scenario typing --report ours-session.txt
+      - name: what the report says
+        if: always()
+        shell: pwsh
+        run: Get-Content ours-session.txt -ErrorAction SilentlyContinue
+      - name: keep the report and the frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ours-session
+          path: |
+            ours-session.txt
+            frames/
+          if-no-files-found: warn
