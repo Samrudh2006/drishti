@@ -33,7 +33,7 @@ import os
 import tempfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any, Callable, Iterator
+from typing import Any
 from pathlib import Path
 
 from drishti.audio.local_speech import models_root
