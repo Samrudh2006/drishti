@@ -1,0 +1,67 @@
+[
+{
+"name": "complete",
+"status": "done",
+"detail": "",
+"steps": 1,
+"lines": [],
+"sent": 7,
+"closed": 1,
+"capture": [
+0,
+0,
+64,
+48
+]
+},
+{
+"name": "impossible",
+"status": "impossible",
+"detail": "",
+"steps": 1,
+"lines": [],
+"sent": 7,
+"closed": 1,
+"capture": [
+0,
+0,
+64,
+48
+]
+},
+{
+"name": "other_session",
+"status": "error",
+"detail": "actions for another session",
+"steps": 0,
+"lines": [],
+"sent": 7,
+"closed": 1,
+"capture": null
+},
+{
+"name": "unexpected",
+"status": "error",
+"detail": "unexpected server_config during a session",
+"steps": 0,
+"lines": [],
+"sent": 7,
+"closed": 1,
+"capture": null
+},
+{
+"name": "dispatch_refused",
+"status": "done",
+"detail": "",
+"steps": 1,
+"lines": [],
+"sent": 7,
+"closed": 1,
+"capture": [
+0,
+0,
+64,
+48
+]
+}
+]
