@@ -51,3 +51,56 @@ def to_screen(x: Any, y: Any, frame: Any, display: Any) -> tuple[int, int]:
     screen_x = round(float(x) * scale_x)
     screen_y = round(float(y) * scale_y)
     return min(max(screen_x, 0), display_w - 1), min(max(screen_y, 0), display_h - 1)
+
+
+def to_screen_size(w: Any, h: Any, frame: Any, display: Any) -> tuple[int, int]:
+    """A width and height in frame space as a width and height in screen space.
+
+    No clamping: a box that runs off the edge of the screen is the model's business,
+    and pulling its size in would move the far edge somewhere the model never asked
+    for. Only points are clamped, because a point outside the screen cannot be clicked.
+    """
+    scale = scale_for(frame, display)
+    if scale is None:
+        return int(w), int(h)
+    scale_x, scale_y = scale
+    return round(float(w) * scale_x), round(float(h) * scale_y)
+
+
+def to_screen_length(value: Any, frame: Any, display: Any) -> int:
+    """A radius in frame space as a radius in screen space.
+
+    The smaller of the two scales, so a circle drawn on a frame that is not square
+    stays inside the shape the model drew instead of bulging on one axis.
+    """
+    scale = scale_for(frame, display)
+    if scale is None:
+        return int(value)
+    return round(float(value) * min(scale))
+
+
+# The verbs whose arguments are a point the model wrote in frame space.
+POINT_VERBS = {"click", "double", "move", "drag", "scroll"}
+
+
+def scaled_command(command: Any, frame: Any, display: Any) -> Any:
+    """The same command with its point arguments in screen space.
+
+    Used by paths that parse a model line outside the engine adapter - the direct
+    command lane - so they convert the same way the engine does. A command with no
+    point arguments, or a frame with nothing to scale by, is returned untouched.
+    """
+    verb = getattr(command, "verb", "")
+    if verb not in POINT_VERBS:
+        return command
+    args = dict(getattr(command, "args", {}) or {})
+    if verb == "drag":
+        args["x1"], args["y1"] = to_screen(args.get("x1", 0), args.get("y1", 0), frame, display)
+        args["x2"], args["y2"] = to_screen(args.get("x2", 0), args.get("y2", 0), frame, display)
+    elif "x" in args and "y" in args:
+        args["x"], args["y"] = to_screen(args["x"], args["y"], frame, display)
+    else:
+        return command
+    from drishti.engine.commands import Command
+
+    return Command(verb=verb, args=args, raw=getattr(command, "raw", ""))

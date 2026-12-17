@@ -111,3 +111,60 @@ def test_an_element_line_keeps_the_client_own_numbers() -> None:
     command = _element_command(parsed, payload)
     assert command.args["element"] is payload
     assert (command.args["element"]["x"], command.args["element"]["y"]) == (1500, 900)
+
+
+def test_an_overlay_box_is_converted_like_every_other_model_point() -> None:
+    """Ink is written in frame space too, and the overlay paints in screen space."""
+    from drishti.engine.adapter import _ink_command
+
+    parsed = parse("ink circle 640 360 40")
+    assert hasattr(parsed, "x"), parsed
+    command = _ink_command(parsed, "circle", frame(1280, 720, display(1920, 1080)))
+    assert (command.args["x"], command.args["y"]) == (960, 540), command.args
+    # The radius takes the smaller scale so a circle cannot bulge on one axis.
+    assert command.args["r"] == round(parsed.count * 1.5), command.args
+
+
+def test_an_overlay_box_scales_its_size_but_does_not_clamp_it() -> None:
+    from drishti.engine.adapter import _ink_command
+
+    parsed = parse("ink box 0 0 1280 720")
+    assert hasattr(parsed, "x2"), parsed
+    command = _ink_command(parsed, "box", frame(1280, 720, display(1920, 1080)))
+    assert (command.args["x"], command.args["y"]) == (0, 0), command.args
+    assert (command.args["w"], command.args["h"]) == (1920, 1080), command.args
+
+
+def test_an_arrow_converts_both_ends() -> None:
+    from drishti.engine.adapter import _ink_command
+
+    parsed = parse("ink arrow 0 0 640 360")
+    assert hasattr(parsed, "x2"), parsed
+    command = _ink_command(parsed, "arrow", frame(1280, 720, display(1920, 1080)))
+    assert (command.args["x2"], command.args["y2"]) == (960, 540), command.args
+
+
+def test_the_direct_command_lane_converts_too() -> None:
+    """dispatch.py parses model lines outside the adapter, so it converts the same way."""
+    from drishti.engine.commands import parse_line
+    from drishti.engine.framespace import scaled_command
+
+    command = parse_line("click 640 360", width=1280, height=720)
+    scaled = scaled_command(command, frame(1280, 720), display(1920, 1080))
+    assert (scaled.args["x"], scaled.args["y"]) == (960, 540), scaled.args
+
+    drag = parse_line("drag 0 0 640 360", width=1280, height=720)
+    scaled_drag = scaled_command(drag, frame(1280, 720), display(1920, 1080))
+    assert (scaled_drag.args["x2"], scaled_drag.args["y2"]) == (960, 540), scaled_drag.args
+
+    typed = parse_line('type "hello"', width=1280, height=720)
+    assert scaled_command(typed, frame(1280, 720), display(1920, 1080)) is typed
+
+
+def test_a_lane_with_no_display_leaves_the_numbers_alone() -> None:
+    from drishti.engine.commands import parse_line
+    from drishti.engine.framespace import scaled_command
+
+    command = parse_line("click 640 360", width=1280, height=720)
+    scaled = scaled_command(command, frame(1280, 720), None)
+    assert (scaled.args["x"], scaled.args["y"]) == (640, 360), scaled.args

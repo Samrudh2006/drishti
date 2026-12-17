@@ -424,7 +424,7 @@ class OurBrain:
         shape = decision.target.split()[0] if decision.target else ""
         if shape not in INK_FOR_SINK:
             return Outcome(False, detail=f"the client has no overlay shape called {shape!r}")
-        command = _ink_command(decision, shape)
+        command = _ink_command(decision, shape, self.ring.newest())
         refused = self._refused(command, self.ring.newest())
         if refused:
             return Outcome(False, detail=refused, safety=True)
@@ -586,25 +586,41 @@ def _run(awaitable: Any) -> Any:
     return _await_sync(go)
 
 
-def _ink_command(decision: Decision, shape: str) -> Any:
-    """Our ink decision as the vendored drawing command the overlay expects."""
+def _ink_command(decision: Decision, shape: str, frame: Any = None) -> Any:
+    """Our ink decision as the vendored drawing command the overlay expects.
+
+    Drawing is written in frame space like every other model coordinate, and the
+    overlay paints in screen space, so the same conversion applies here. A box's
+    width and height scale but are not clamped; a radius takes the smaller scale so
+    a circle cannot bulge on one axis.
+    """
     from drishti.engine.commands import Command
 
+    from .framespace import to_screen, to_screen_length, to_screen_size
+
+    display = getattr(frame, "display", None) if frame is not None else None
     args: dict[str, Any] = {}
     if shape in ("box", "ellipse"):
-        args = {"x": decision.x, "y": decision.y, "w": decision.x2, "h": decision.y2}
+        x, y = to_screen(decision.x, decision.y, frame, display)
+        w, h = to_screen_size(decision.x2, decision.y2, frame, display)
+        args = {"x": x, "y": y, "w": w, "h": h}
         if decision.text:
             args["label"] = decision.text
     elif shape == "circle":
-        args = {"x": decision.x, "y": decision.y, "r": decision.count}
+        x, y = to_screen(decision.x, decision.y, frame, display)
+        args = {"x": x, "y": y, "r": to_screen_length(decision.count, frame, display)}
     elif shape == "arrow":
-        args = {"x1": decision.x, "y1": decision.y, "x2": decision.x2, "y2": decision.y2}
+        x1, y1 = to_screen(decision.x, decision.y, frame, display)
+        x2, y2 = to_screen(decision.x2, decision.y2, frame, display)
+        args = {"x1": x1, "y1": y1, "x2": x2, "y2": y2}
         if decision.text:
             args["label"] = decision.text
     elif shape == "label":
-        args = {"x": decision.x, "y": decision.y, "text": decision.text}
+        x, y = to_screen(decision.x, decision.y, frame, display)
+        args = {"x": x, "y": y, "text": decision.text}
     elif shape == "step":
-        args = {"n": decision.count, "x": decision.x, "y": decision.y}
+        x, y = to_screen(decision.x, decision.y, frame, display)
+        args = {"n": decision.count, "x": x, "y": y}
         if decision.text:
             args["label"] = decision.text
     elif shape == "erase":

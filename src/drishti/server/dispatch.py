@@ -24,6 +24,7 @@ from drishti.engine.commands import (
     parse_line,
 )
 from drishti.elements import _clean_text
+from drishti.engine.framespace import scaled_command
 from drishti.engine.safety import MODIFIER_KEYS, SafetyGate, target_of
 from drishti.engine.routines import Recording
 
@@ -520,18 +521,40 @@ class SessionBrain(Brain):
         await self.report_updates()
         return result
 
+    def _frame_display(self, frame: Any) -> Any:
+        """The display a frame came from, as the frame-space conversion needs it."""
+        from types import SimpleNamespace
+
+        wanted = (frame.meta or {}).get("display", 0)
+        # The geometry arrives in session.create and lives on the session, not on
+        # the brain: the brain reaches it through its sink, the same way every
+        # other piece of client state here is reached.
+        displays = getattr(getattr(getattr(self, "_sink", None), "s", None), "displays", None) or {}
+        info = displays.get(wanted) or displays.get(0)
+        if not isinstance(info, dict):
+            return None
+        width = info.get("width_pt")
+        height = info.get("height_pt")
+        if not isinstance(width, (int, float)) or not isinstance(height, (int, float)):
+            return None
+        return SimpleNamespace(width_pt=float(width), height_pt=float(height))
+
     async def raw(self, lines: Any) -> Any:
         frame = self.ring.newest()
         if not frame or not lines:
             raise ValueError("need a frame and at least one command")
         table = self.elements.for_frame(frame.width, frame.height) if self.elements else None
         commands = [parse_line(line, width=frame.width, height=frame.height, elements=table) for line in lines]
+        # A model line is written in the frame it saw; this lane parses those lines
+        # outside the engine adapter, so it converts them the same way the adapter
+        # does, once, before anything is posted.
+        display = self._frame_display(frame)
         if any(not isinstance(c, Command) or "\n" in line or "\r" in line for c, line in zip(commands, lines)):
             raise ValueError("invalid command batch")
         self.task = "Direct commands"
         try:
             for i, cmd in enumerate(commands, 1):
-                cmd = cast(Command, cmd)  # checked above: anything else raised
+                cmd = scaled_command(cast(Command, cmd), frame, display)
                 t = self.clock.now()
                 await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
                 last = self.timings[-1].extra
