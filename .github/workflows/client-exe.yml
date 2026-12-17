@@ -14,6 +14,9 @@ on:
       - "src/drishti/client/**"
       - "src/drishti/pill/**"
       - "packaging/**"
+      # The checks this workflow runs live here. A change to a checker that does not
+      # trigger the workflow is a change nobody finds out about.
+      - "scripts/ci/**"
       - ".github/workflows/client-exe.yml"
 
 jobs:
