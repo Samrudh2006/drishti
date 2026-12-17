@@ -28,13 +28,10 @@ class Frame:
         self.t = 0.0
         self.display = None
 
-    @property
-    def windows(self) -> Any:
-        return None
-
-    @property
-    def changed(self) -> Any:
-        return None
+    # No `windows` and no `changed` here on purpose: the ring's own frame does not have
+    # them either, and a fake that has more than the real thing is why the first run of
+    # this check printed "could not read the ring" in three scenarios while the test
+    # passed. What the check reads must be built from what the ring actually hands over.
 
 
 class Screen:

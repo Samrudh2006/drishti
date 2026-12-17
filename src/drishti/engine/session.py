@@ -581,7 +581,12 @@ class SessionOurBrain(OurBrain):
         # verdict: three of five engine scenarios finished that way, reading clean.
         from . import adapter as _adapter
 
-        start = self._trace_start(self.task, lane="direct")
+        raw = self._trace_start(self.task, lane="direct")
+        # The change check compares OurFrame objects, which is what the planner's loop
+        # hands it. The ring hands over its own frame, which has no `windows`, so the
+        # check answered "could not read the ring" in every instant-lane scenario of
+        # the first run this landed in. Converted here, the check has what it reads.
+        start = _adapter._our_frame(raw) if raw is not None else None
         check = self._changed_since(start) if start is not None else None
         try:
             for decision in decisions:
