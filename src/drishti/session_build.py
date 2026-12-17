@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import queue
 import threading
+from contextlib import contextmanager
 import os
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -45,6 +46,7 @@ class AudioBridge:
         self.blocks: queue.Queue[tuple[bytes, float] | None] = queue.Queue(maxsize=max_blocks)
         self.dropped = 0
         self._worker = threading.Thread(target=self._run, name="drishti-audio", daemon=True)
+        self._closed = False
 
     def start(self) -> "AudioBridge":
         self._worker.start()
@@ -70,11 +72,28 @@ class AudioBridge:
                 pass
 
     def close(self, timeout_s: float = 2.0) -> None:
+        """Stop the worker and wait for it, saying so if it will not stop.
+
+        The worker only leaves its `queue.get()` on the sentinel, so a bridge that is
+        started and never closed leaves a daemon thread parked for the rest of the
+        process - and a daemon thread alive when the interpreter collects is the same
+        class of hazard as a server dropped under a live request. Closing twice is a
+        no-op rather than a second sentinel, and a worker that does not stop is reported
+        instead of waited on for ever.
+        """
+        if self._closed:
+            return
+        self._closed = True
         try:
             self.blocks.put_nowait(None)
         except queue.Full:
             pass
         self._worker.join(timeout_s)
+        if self._worker.is_alive():
+            print(
+                f"[voice] the transcription worker was still running {timeout_s:.1f}s after close",
+                flush=True,
+            )
 
 
 class PillSay:
@@ -112,6 +131,21 @@ class Pieces:
     on_paint: Callable[[Any], None] | None = None
     on_level: Callable[[float], None] | None = None
     say: Callable[[str], None] | None = None
+
+
+@contextmanager
+def audio_bridge(session: Any, timeout_s: float = 2.0) -> Any:
+    """The transcription worker for one session, closed however the block ends.
+
+    The bridge is a thread, so whoever starts it has to stop it: the run that builds it
+    closes it in a `finally`, and this is that `finally` written once. A bridge started
+    and dropped leaves a daemon parked in `queue.get()` for the rest of the process.
+    """
+    bridge = AudioBridge(session).start()
+    try:
+        yield bridge
+    finally:
+        bridge.close(timeout_s)
 
 
 def build(pieces: Pieces) -> LiveSession:
@@ -238,10 +272,6 @@ def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     session = build(pieces)
     source = open_microphone()
 
-    # Transcription runs on the bridge's worker, never in the audio callback.
-    bridge = AudioBridge(session).start()
-    pump = MicPump(source, on_block=bridge.on_block)
-
     def on_release() -> None:
         finals = session.hold_released()
         last = next((t for t in finals if t.final), None)
@@ -252,13 +282,17 @@ def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
         session.hold_started()
 
     state = make_hotkey(on_press, on_release)
-    hook = KeyboardHook(state)
-    if not hook.install():
-        raise CannotBuild(["the keyboard hook could not be installed"])
-    try:
-        pump.run()
-    finally:
-        hook.uninstall()
-        pump.close()
-        bridge.close()
+    # Transcription runs on the bridge's worker, never in the audio callback. The bridge
+    # is closed with everything else: a worker left behind is a daemon thread parked in
+    # `queue.get()` for the rest of the process, alive when the interpreter collects.
+    with audio_bridge(session) as bridge:
+        pump = MicPump(source, on_block=bridge.on_block)
+        hook = KeyboardHook(state)
+        if not hook.install():
+            raise CannotBuild(["the keyboard hook could not be installed"])
+        try:
+            pump.run()
+        finally:
+            hook.uninstall()
+            pump.close()
     return 0
