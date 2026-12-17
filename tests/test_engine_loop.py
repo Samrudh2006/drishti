@@ -604,3 +604,63 @@ def test_a_typed_line_in_a_stuck_ending_does_not_print_what_was_typed() -> None:
     assert run.stopped == "stuck", run.stopped
     assert "hunter2" not in run.detail, run.detail
     assert "type" in run.detail, run.detail
+
+
+# -- an acknowledgement is not an effect ---------------------------------------
+
+
+def test_a_line_the_client_accepted_is_sent_and_not_verified() -> None:
+    """The one fact this file exists for: ok from the client is not a result.
+
+    The sink answering ok says the input was posted. Nothing has shown that anything
+    on screen changed, so the step does not count, and the trace says "sent" rather
+    than "ok" over a step nothing checked.
+    """
+    from drishti.engine.loop import Step
+
+    step = Step(1, "click 10 20", True, False, sent=True)
+    assert step.counts is False
+    assert step.line().endswith("[sent]"), step.line()
+    # A step something really checked keeps the word it had.
+    assert Step(2, "click 10 20", True, True).line().endswith("[ok]")
+
+
+def test_a_run_whose_lines_were_sent_is_not_called_a_plan() -> None:
+    """Sent-but-unverified is not "planned": the client carried the lines out."""
+    engine, executed = guard_loop(
+        [[decision("click 10 20")], [decision('done "clicked"')]],
+        frames=[changed()],
+    )
+    engine.execute = lambda item: Outcome(True, verified=False, sent=True)  # type: ignore[assignment]
+    run = engine.run("press the button")
+    assert [step.summary for step in run.steps] == ["click 10 20"], run.steps
+    assert run.stopped != "planned", run.stopped
+    assert run.steps and run.steps[0].sent and not run.steps[0].counts
+
+
+def test_a_done_after_a_screen_that_did_not_move_is_refused_with_the_check_off() -> None:
+    """The one branch that refuses a done on the gate's own measurement.
+
+    The model was told, in words, that the screen had not changed since its last
+    action, and then said done. Nothing else in this run can refuse it: there is no
+    change check and no verifier. That branch asks whether a line went out, and a line
+    the client accepted went out whether or not anything watched the screen - asking
+    whether a step counted made it unreachable in the live lane the moment an
+    acknowledgement stopped counting, and the done was accepted.
+    """
+    script = [[decision("click 10 20")], [decision('done "clicked"')], [decision('done "clicked"')]]
+
+    def decide(frame: Frame, task: str, said: Any, turn: Any = None) -> list:  # type: ignore[no-untyped-def]
+        return script.pop(0) if script else [decision('done "clicked"')]
+
+    engine = EngineLoop(
+        capture=Frames([changed(), *[quiet()] * 40]),
+        decide=decide,
+        execute=lambda item: Outcome(True, verified=False, sent=True),
+        max_steps=10,
+        max_still=2,
+    )
+    run = engine.run("press the button")
+    assert run.told_nothing_changed, "the model was never told the screen had not changed"
+    assert not run.finished, "a done after an unchanged screen was accepted"
+    assert run.stopped == "done with an unchanged screen", run.stopped

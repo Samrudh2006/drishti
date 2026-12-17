@@ -955,8 +955,15 @@ class OurBrain:
         read back, a field read back, a frame that changed) may count.
         """
         if getattr(result, "planned", False):
-            return Outcome(True, verified=False, detail=f"planned, not sent ({detail})")
-        return Outcome(True, verified=True, detail=detail)
+            # A dry run answers every line with "would run ...": nothing was posted, so
+            # there is nothing to verify and nothing sent.
+            return Outcome(True, verified=False, sent=False, detail=f"planned, not sent ({detail})")
+        # The client accepted the line. That is the acknowledgement, and it is all this
+        # lane has: it says the input was posted, not that the screen changed. Marking
+        # it verified is how an ack came to count as a result - the trace then said "ok"
+        # over a step nothing had checked. The effect is judged where it can be: the
+        # frame change check at done, and the lanes that read a value back.
+        return Outcome(True, verified=False, sent=True, detail=detail)
 
     # -- the vendored shape -------------------------------------------------
 

@@ -103,6 +103,18 @@ class Outcome:
     # the line was read from was too old, for instance. Recorded on the run, because a
     # line that never reaches the client leaves no other trace.
     refused: bool = False
+    # The line reached the client and it accepted it. That is not the same fact as
+    # "verified": an acknowledgement says the input was posted, not that anything on
+    # screen changed. `counts` needs the effect; `sent` is what says a line went out,
+    # and the endings that ask "did this run do anything at all" ask this, not counts.
+    sent: bool = False
+
+    def __post_init__(self) -> None:
+        # Something verified the line, so the line went out: a caller that reports an
+        # effect without saying "sent" is not claiming the impossible, and reading it
+        # as unsent would make every verified step look like a plan.
+        if self.verified and not self.sent:
+            self.sent = True
 
     @property
     def counts(self) -> bool:
@@ -124,12 +136,26 @@ class Step:
     # literal the person asked for.
     typed: str | None = None
     shown: str | None = None
+    # The line reached the client. Separate from `verified`, which needs an observed
+    # effect: a step can be sent and unverified, and that is the ordinary case for an
+    # action nothing watched.
+    sent: bool = False
     # The line as the model wrote it, so a repeat of a step that already worked can be
     # told apart from a first attempt that failed.
     raw: str = ""
 
     def line(self) -> str:
-        mark = "ok" if self.counts else ("unverified" if self.ok else "failed")
+        # "sent" is its own word: the client took the line, and nothing has shown that
+        # it worked. Calling that "ok" is how an acknowledgement came to read as a
+        # result in the trace.
+        if self.counts:
+            mark = "ok"
+        elif self.sent:
+            mark = "sent"
+        elif self.ok:
+            mark = "unverified"
+        else:
+            mark = "failed"
         return f"{self.index}. {self.summary} [{mark}]" + (f" - {self.detail}" if self.detail else "")
 
     @property
@@ -627,10 +653,13 @@ class EngineLoop:
                         # A task that says it is done without one line having gone
                         # out is a false success, and a false success is worse than
                         # a failure: it makes every other result untrustworthy.
-                        if not any(step.counts for step in run.steps) and not run.said:
+                        # "Sent", not "counted": a line the client accepted went out,
+                        # whether or not anything observed its effect. Asking counts
+                        # here made a live run's own actions invisible to this check.
+                        if not any(step.sent for step in run.steps) and not run.said:
                             run.stopped = "done with nothing sent"
                             return run
-                        if run.steps and not any(step.counts for step in run.steps):
+                        if run.steps and not any(step.sent for step in run.steps):
                             # Every line this run sent was planned rather than posted, so
                             # the screen could not have changed because of it. The run
                             # planned what it was asked to plan and was never permitted to
@@ -641,12 +670,14 @@ class EngineLoop:
                             run.stopped = "planned"
                             run.detail = "planned and did not act: nothing was sent, so the screen could not change"
                             return run
-                        if still_turn and any(step.counts for step in run.steps):
+                        if still_turn and any(step.sent for step in run.steps):
                             # The screen did not change after the last action, and this is
                             # the turn the model was told so. A done written now is not
                             # supported by anything on screen, whatever the model says:
                             # the gate measured it, and that measurement does not need a
-                            # second opinion from a change check or a verifier.
+                            # second opinion from a change check or a verifier. Sent, not
+                            # counted: what this branch needs is that a line went out, and
+                            # the gate is what observed the effect.
                             run.unverified_dones += 1
                             if run.unverified_dones >= self.max_unverified_dones:
                                 run.stopped = "done with an unchanged screen"
@@ -675,7 +706,7 @@ class EngineLoop:
                                 run.detail = moved.detail
                                 return run
                             if moved.verdict is False:
-                                if not any(step.counts for step in run.steps):
+                                if not any(step.sent for step in run.steps):
                                     # Nothing this run sent could have changed the screen:
                                     # a dry run's lines are planned, not posted. The check
                                     # still ran and still answered "the screen did not
@@ -744,6 +775,7 @@ class EngineLoop:
                             outcome.detail,
                             typed=(decision.text or None) if decision.verb in TYPING_VERBS else None,
                             shown=outcome.shown,
+                            sent=outcome.sent,
                             raw=decision.raw or "",
                         )
                     )
@@ -762,10 +794,13 @@ class EngineLoop:
                         elif decision.verb == "drag":
                             pointer = (decision.x2, decision.y2)
                     if outcome.ok and not outcome.verified:
-                        # The line went out and nothing was checked: a dry run's plan, a
-                        # task-list note, a rectangle on the overlay. It is not an action,
-                        # so it does not count, and it does not end the turn either - the
-                        # rest of the plan still runs, and the run can only end unverified.
+                        # The line went out and nothing observed its effect: a dry run's
+                        # plan, a task-list note, a rectangle on the overlay, or an action
+                        # the client accepted with nothing watching the screen. None of
+                        # those counts, and none of them ends the turn - the rest of the
+                        # plan still runs, and whether any of it worked is judged at done,
+                        # by the change check and the verifier. Ending a run on a step no
+                        # one checked would report the acknowledgement as the result.
                         continue
                     if not outcome.counts:
                         # A model that does the work and then does it again is the ordinary

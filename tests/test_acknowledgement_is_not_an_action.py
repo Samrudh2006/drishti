@@ -217,3 +217,23 @@ def test_a_lane_with_the_check_off_takes_the_done() -> None:
     assert sink.seen == ["click 10 20"], "the line was sent"
     assert result.status == "done", result
     assert result.summary == "clicked it"
+
+
+def test_the_client_carrying_a_line_out_is_sent_and_not_verified() -> None:
+    """The other answer the same lane gives: the client really posted the input.
+
+    `ok` is still only the acknowledgement. It says the input was posted, not that
+    the screen changed, and this lane watches nothing else, so the step is sent and
+    not counted and the trace says "sent". Reporting it as verified is how a run's
+    own trace came to read "ok" over a step nothing had checked; the effect is judged
+    where it can be, by the change check at done.
+    """
+    from drishti.act.executor import ExecResult
+    from drishti.engine.commands import parse_line
+
+    cmd = parse_line("click 10 20")
+    assert not isinstance(cmd, str), cmd
+    outcome = brain(["click 10 20"], Sink())._outcome(ExecResult(command=cmd), "sent click")
+    assert outcome.ok and outcome.sent, outcome
+    assert not outcome.verified, "the client's acknowledgement was reported as an effect"
+    assert not outcome.counts, outcome
