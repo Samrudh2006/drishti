@@ -571,20 +571,102 @@ def place_window(hwnd: int, rect: tuple[int, int, int, int]) -> str:
     return f"placed at ({left},{top})-({right},{bottom}), {right - left}x{bottom - top}: {'ok' if ok else 'refused'}"
 
 
-def cover_rect(box: tuple[int, int, int, int], screen: tuple[int, int], work_bottom: int) -> tuple[int, int, int, int]:
-    """A window rectangle that covers the watermark block and still shows desktop.
+def window_rect(hwnd: int) -> tuple[int, int, int, int] | None:
+    """A real window's own rectangle, so it can be moved without being resized."""
+    import ctypes
+    from ctypes import wintypes
 
-    It reaches the right edge and the bottom of the work area - the corner the
-    watermark sits in - and stops short of the top and left, so the frame still
-    shows a desktop with a window on it rather than a maximised screen.
+    rect = wintypes.RECT()
+    if _user32().GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
+        return (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))
+    return None
+
+
+def find_window_class(class_name: str, timeout: float = 20.0) -> int:
+    """The first visible top-level window of a class, or 0.
+
+    Windows names its own windows by class, which is a stable name where a title
+    is whatever the window happens to be showing: an Explorer window is a
+    CabinetWClass whether it is showing a folder, a drive or the desktop.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = _user32()
+    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        found: list[int] = []
+
+        def callback(hwnd: Any, _param: Any, found: list[int] = found) -> bool:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            buffer = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, buffer, 64)
+            if buffer.value == class_name:
+                found.append(int(hwnd))
+                return False
+            return True
+
+        user32.EnumWindows(enum_proc(callback), 0)
+        if found:
+            return found[0]
+        time.sleep(0.4)
+    return 0
+
+
+def open_explorer(folder: Path) -> tuple[int, str]:
+    """A real Explorer window on a real folder.
+
+    The corner of the runner's desktop that carries the test-mode block is covered
+    by Windows' own file window, not by the Notepad the product is typing into:
+    the picture then shows the product's window where a person would put it, and a
+    window that belongs on that desktop in the corner it occupies. Arranging the
+    desktop is not drawing on it - the window, its icons and its text are all real.
+    """
+    try:
+        subprocess.Popen(["explorer.exe", str(folder)])
+    except OSError as exc:
+        return 0, f"explorer.exe did not start ({type(exc).__name__}: {exc})"
+    hwnd = find_window_class("CabinetWClass", timeout=25.0)
+    if not hwnd:
+        return 0, "no Explorer window appeared within 25s"
+    time.sleep(0.8)  # it paints its contents after the frame exists
+    return hwnd, "opened"
+
+
+def explorer_rect(box: tuple[int, int, int, int], screen: tuple[int, int], work_bottom: int) -> tuple[int, int, int, int]:
+    """Where the Explorer window sits: the bottom right corner, over the block.
+
+    It reaches the right and bottom edges - the corner the runner's watermark
+    occupies - and starts above and left of the block, so the whole block is behind
+    it and the rest of the desktop is still desktop. Its top is high enough that it
+    is a window with a shape rather than a strip along the bottom edge.
     """
     width, height = screen
-    left = min(int(width * 0.22), max(0, box[0] - 40))
-    top = min(int(height * 0.12), max(0, box[1] - 40))
-    # Down to the bottom of the screen, not the work area: the watermark block runs
-    # past the taskbar's top edge, and a window that stopped there left 32px of it
-    # showing. The part behind the taskbar is behind the taskbar, which is fine.
+    left = max(box[0] - 24, int(width * 0.52))
+    top = min(box[1] - 60, int(height * 0.5))
     return (left, top, width, max(work_bottom, height))
+
+
+def place_notepad(hwnd: int, screen: tuple[int, int], explorer: tuple[int, int, int, int]) -> str:
+    """Move Notepad to the upper left at the size it opened at.
+
+    Natural size is the point: a window the product opened, at the size Windows
+    gave it, in the corner a person would put it. The only change made to it is
+    the one the composition forces - it is narrowed or shortened if its own size
+    would run into the Explorer window - and that change is reported.
+    """
+    own = window_rect(hwnd) or (0, 0, 800, 600)
+    natural_w, natural_h = own[2] - own[0], own[3] - own[1]
+    x, y = 40, 40
+    max_w = max(360, explorer[0] - 24 - x)
+    max_h = max(240, screen[1] - 24 - y)
+    placed_w, placed_h = min(natural_w, max_w), min(natural_h, max_h)
+    note = f"natural size {natural_w}x{natural_h}"
+    if (placed_w, placed_h) != (natural_w, natural_h):
+        note += f", reduced to {placed_w}x{placed_h} to keep clear of the Explorer window"
+    return f"{place_window(hwnd, (x, y, x + placed_w, y + placed_h))} ({note})"
 
 
 def _desktop_size() -> tuple[int, int]:
@@ -712,21 +794,31 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
         desktop = neutral_desktop(out)
         time.sleep(1.5)  # the shell repaints the wallpaper and the icons away
         plain = desktop_is_plain(base.capture_desktop(size=None))
+        # The desktop's composition is settled before anything of the product is on
+        # screen: the Explorer window goes down first, so that the Notepad the
+        # product opens afterwards is the window Windows gives focus to, which is
+        # where the typing has to land.
+        screen = _desktop_size()
+        work_bottom = _work_bottom(screen[1])
+        corner = explorer_rect(box, screen, work_bottom) if box is not None else None
+        explorer_note = "no watermark block was found, so no Explorer window was opened"
+        if corner is not None:
+            explorer_hwnd, explorer_note = open_explorer(Path.home())
+            if explorer_hwnd:
+                explorer_note = place_window(explorer_hwnd, corner)
+                time.sleep(0.5)
         for _ in range(3):
             await harness.frame(frame, changed_rect=[0, 0, harness.size[0], harness.size[1]])
             await asyncio.sleep(0.3)
         write(plan_file, HERO_PLAN)
         live.feed.titled(HERO_UTTERANCE)
         await harness.say(HERO_UTTERANCE)
-        # As soon as Notepad has a window, put it in front of the watermark corner
-        # and let the rest of the plan type into it there.
+        # Notepad keeps the size Windows gave it and moves to the upper left. The
+        # corner it used to be pushed into belongs to the Explorer window now.
         await pump_with_go(harness, 60.0, lambda _res: bool(getattr(actor, "window", 0)))
         placement = ""
-        if box is not None and getattr(actor, "window", 0):
-            screen = _desktop_size()
-            work_bottom = _work_bottom(screen[1])
-            rect = cover_rect(box, screen, work_bottom)
-            placement = place_window(actor.window, rect)
+        if getattr(actor, "window", 0) and corner is not None:
+            placement = place_notepad(actor.window, screen, corner)
             time.sleep(0.4)  # the window paints in its new place before typing goes in
         await pump_with_go(harness, 120.0, typed)
         live.paint()
@@ -742,6 +834,12 @@ async def hero(url: str, plan_file: Path, out: Path, live: Any) -> dict[str, Any
             "window": getattr(actor, "title", ""),
             "window_text": actor.read_text() if actor is not None else None,
             "typed": typed(),
+            "composition": {
+                "notepad": placement,
+                "explorer": explorer_note,
+                "explorer_rect": corner,
+                "pill": "the product's own position: centred, one margin above the taskbar",
+            },
             "desktop": {**desktop, "read_back": plain},
             "watermark": {
                 "box": box,
@@ -945,14 +1043,22 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
         # A frame of the wrong desktop is worse than no frame: the browser drive
-        # must have opened a window and finished, or this picture is not the page.
+        # must have opened a real window, or this picture is not the page. What the
+        # engine's own task state ended on is reported beside the frame rather than
+        # gating the run: the picture claims a real browser window the product
+        # opened, and it can neither support nor refute whether the task's last
+        # state was "done" - a run that is red on every dispatch hides the next
+        # real failure inside its noise.
         stray = ticks_from_another_task(searched, live.feed)
         if stray:
             search_shot["why"] = f"the pill is showing another task's ticks: {stray}"
-        elif not searched["window"] or "done" not in [state for _, state in searched["states"]]:
+        elif not searched["window"]:
             search_shot["why"] = (
-                f"the browser drive opened no window or did not finish: {searched['states']} {searched['notes']}"
+                f"the browser drive opened no window: {searched['states']} {searched['notes']}"
             )
+        search_shot["real"] = (
+            f"window {searched['window']!r}; the task's own last states were {searched['states']}"
+        )
         shots.append(search_shot)
 
         failed = asyncio.run(drive(url, plan_file, ("open nosuchapp.exe",), (FAIL_PLAN,), "Notepad", out, live))

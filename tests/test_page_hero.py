@@ -128,11 +128,11 @@ def test_the_watermark_is_located_on_the_frame_and_not_assumed(tmp_path: Path) -
     assert 1300 <= box[2] <= 1320 and 700 <= box[3] <= 715
 
 
-def test_the_window_rect_covers_the_watermark_and_still_shows_desktop() -> None:
-    """It must reach the corner the text is in, and not become a maximised screen."""
+def test_the_explorer_rect_covers_the_watermark_and_still_shows_desktop() -> None:
+    """The window that hides the block reaches the corner, and is still a window."""
     shots = load()
     box = (980, 655, 1310, 700)
-    rect = shots.cover_rect(box, (1366, 768), 720)
+    rect = shots.explorer_rect(box, (1366, 768), 720)
     left, top, right, bottom = rect
     assert left < box[0] and top < box[1] and right >= box[2] and bottom >= box[3]
     assert left > 0 and top > 0  # some desktop is still visible
@@ -141,6 +141,22 @@ def test_the_window_rect_covers_the_watermark_and_still_shows_desktop() -> None:
     # 32px of it showing across the bottom of the frame.
     assert (right, bottom) == (1366, 768)
     assert bottom >= 720 and bottom >= box[3]
+    # A window with a shape, not a strip along the bottom edge: it starts high
+    # enough to hold a folder view, and no further right than half the desktop.
+    assert top <= 768 // 2
+    assert right - left >= 1366 // 4  # a window with room in it, not a sliver
+
+
+def test_the_composition_leaves_notepad_the_upper_left_and_the_corner_to_explorer() -> None:
+    """The two windows do not overlap, and Notepad is where a person would put it."""
+    shots = load()
+    box = (980, 655, 1310, 700)
+    screen = (1600, 900)
+    rect = shots.explorer_rect(box, screen, 860)
+    # Notepad is placed at (40, 40) and may be narrowed to fit: the widest it is
+    # allowed to be is the Explorer window's left edge less its own margin.
+    assert rect[0] - 24 - 40 >= 360
+    assert rect[1] > 40 + 240  # there is room for a real Notepad above it
 
 
 def test_a_covered_block_reads_back_as_clean_and_an_uncovered_one_does_not(tmp_path: Path) -> None:

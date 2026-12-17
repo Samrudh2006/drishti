@@ -22,14 +22,14 @@ the pill state built from both - `tests/test_page_hero.py`.
 
 | | |
 |---|---|
-| desktop | 1440x900 (`Set-DisplayResolution`), down from 1920x1080 |
-| why | the pill is 420px wide at 100% scale: 22% of a 1920 frame and 29% of a 1440 one, so it reads as a product rather than a widget; the frame is shown at the 1440 the page uses, so it is one to one and nothing is resampled; and 16:10 is the shape of the laptop panel the photo goes into, so the page does not squeeze it |
-| window | one real Notepad, four lines typed by the product, one line per `type` step with a real Enter between them |
+| desktop | 1600x900 (`Set-DisplayResolution`), 1440x800 if the runner refuses that mode |
+| why | the laptop panel in the photograph is 1756x982, which is 1.7878; 1600x900 is 1.7778, six tenths of a percent off, so the capture maps onto the panel without being stretched, and 1440x800 (1.8000) is the fallback rather than 1440x900 (1.6000), which is eleven percent off and shows in the pill and the taskbar. The pill is 420px wide at 100% scale, 26% of a 1600 frame, so it reads as a product rather than a widget |
+| window | one real Notepad at the size Windows gave it, moved to the upper left, with four lines typed by the product, one line per `type` step with a real Enter between them. The pill keeps the product's own position, centred and one margin above the taskbar |
 | typed | `release notes, draft` / `the pill shows the plan` / `then the queue behind it` / `next: the hand-run` |
 | plan | the engine's own preview, shown before acting and approved by the harness: 8 steps (open, then type/Enter three times, then the fourth line) |
 | queue | one instruction - "open Notepad, then type the release notes, then save them as notes.txt" - which the engine's splitter turns into three tasks; the first runs, two wait, and the pill's row reads "then 2 more · next: type the release notes" |
 | shutter | not a sleep: it fires on the moment the last typed line is in Notepad, which is the only moment the frame can hold text, a running plan and a waiting queue at once |
-| watermark | both hosted Windows images boot with test signing on and the shell paints a test-mode block in the bottom-right of the desktop. It is desktop text, so a real window in front of it hides it: the run locates the block in a baseline frame taken before anything opens, places Notepad to reach that corner (not maximised, desktop still visible), and then re-reads the saved frame's block and reports how many of its pixels changed. Nothing is cropped, painted or retouched |
+| watermark | both hosted Windows images boot with test signing on and the shell paints a test-mode block in the bottom-right of the desktop. It is desktop text, so a real window in front of it hides it: the run locates the block in a baseline frame taken before anything opens, opens a real Explorer window on a real folder and places it over that corner, and then re-reads the saved frame's block and reports how many of its pixels changed. Nothing is cropped, painted or retouched |
 
 If `Set-DisplayResolution` fails on the runner the job continues at the default
 resolution and the report's first line says which desktop it actually got, so a

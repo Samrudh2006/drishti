@@ -104,18 +104,26 @@ jobs:
           # the dump prints "UI Automation is not available here" and there is
           # nothing to photograph.
           python -m pip install -e ".[dev,uia]"
-      # 1440x900, not 1920x1080: the pill is 420px wide at 100% scale, so on a
-      # 1920 screen it is 22% of the frame and reads as a screenshot of a widget
-      # rather than a product shot. At 1440 it is 29%, and the frame is shown at
-      # the 1440 the page uses, so it is one to one - not a single pixel of the
-      # capture is resampled. 16:10 is also the shape of the laptop panel the
-      # photo goes into, so nothing on the page has to be squeezed. The desktop is
-      # smaller; nothing in the frame is resized or redrawn.
+      # 1600x900, with 1440x800 as the fallback. The panel the frame is set into
+      # is 1756x982 in the photograph, which is 1.7878: 1600x900 is 1.7778, six
+      # tenths of a percent off, so the capture maps onto the panel almost one to
+      # one and nothing is stretched to fit it. 1440x800 (1.8000) is the fallback
+      # because 1440x900 (1.6000) is eleven percent off the panel and the stretch
+      # shows in the pill and the taskbar. The pill is 420px wide either way; on
+      # 1600 it is 26% of the frame. Set-DisplayResolution is not guaranteed to
+      # accept a mode, so the resolution actually reached is printed and the
+      # report's first line says which desktop the frames were taken on.
       - name: the desktop the page is photographed on
         continue-on-error: true
         run: |
-          Set-DisplayResolution -Width 1440 -Height 900 -Force
-          Get-DisplayResolution
+          Set-DisplayResolution -Width 1600 -Height 900 -Force
+          $reached = Get-DisplayResolution
+          if ("$reached" -notmatch '1600') {
+            Write-Host "1600x900 was not taken; falling back to 1440x800"
+            Set-DisplayResolution -Width 1440 -Height 800 -Force
+            $reached = Get-DisplayResolution
+          }
+          Write-Host "desktop for the frames: $reached"
       - name: the page's frames
         run: python scripts/ci/windows_page_shots.py --out frames-page
       - name: keep the frames and what each one is
