@@ -357,7 +357,10 @@ def start_brain(
 ) -> tuple[subprocess.Popen[bytes], Any]:
     """Start the brain with our engine and the scripted planner."""
     return spawn(
-        [sys.executable, "-m", "drishti", "serve", "--port", str(port), "--provider", provider],
+        # --no-confirm: nobody is on a runner to answer a confirmation, and the check
+        # says so in its own output. It proves the frame arithmetic, the typing and the
+        # click, and does not prove the confirmation path.
+        [sys.executable, "-m", "drishti", "serve", "--port", str(port), "--provider", provider, "--no-confirm"],
         log_path,
         {"DRISHTI_ENGINE": "ours", "DRISHTI_FAKE_SCRIPT_FILE": str(plan_path)},
     )

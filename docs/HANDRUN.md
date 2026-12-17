@@ -43,7 +43,7 @@ on a machine that is not Windows, says plainly which pieces it could only assume
    clicked - that is the point of this run.
 
 6. **Let it act.** Close the client, run `run.bat` again, then start it with
-   `drishti-client --brain ws://127.0.0.1:8765/v1/session --mode background`, and
+   `drishti-client --url ws://127.0.0.1:8765/v1/session --mode background`, and
    type `open Notepad` again. The first time it acts on your machine, keep the window
    small and watch it.
 

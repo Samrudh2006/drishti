@@ -27,7 +27,7 @@ The client binary is unsigned and comes from another project's release page, so 
 - **run.bat** starts the brain on `ws://127.0.0.1:8765/v1/session` and then the
   screen client. The first run is `--mode dry-run`: it looks and plans, it does
   not click. When you trust it, run
-  `drishti-client --brain ws://127.0.0.1:8765/v1/session --mode background`.
+  `drishti-client --url ws://127.0.0.1:8765/v1/session --mode background`.
 
 ## Do things without clicking
 
