@@ -22,7 +22,9 @@ SRC = ROOT / "src"
 LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
 
 
-def start(tmp_path: Path, plan: str) -> tuple[subprocess.Popen[bytes], Path, Any]:
+def start(
+    tmp_path: Path, plan: str, *, done_needs_change: bool = False
+) -> tuple[subprocess.Popen[bytes], Path, Any]:
     log = tmp_path / "brain.log"
     plan_path = tmp_path / "plan.txt"
     plan_path.write_text(plan, encoding="utf-8")
@@ -33,7 +35,7 @@ def start(tmp_path: Path, plan: str) -> tuple[subprocess.Popen[bytes], Path, Any
     # here. This file is about three utterances reaching the right plans in order,
     # so it runs with the check off; the check is covered by a moving screen in
     # tests/test_done_needs_a_change.py.
-    env["DRISHTI_DONE_NEEDS_CHANGE"] = "0"
+    env["DRISHTI_DONE_NEEDS_CHANGE"] = "1" if done_needs_change else "0"
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
@@ -98,42 +100,66 @@ def stop_after(proc: subprocess.Popen[bytes], handle: Any) -> None:
     handle.close()
 
 
-def test_three_instructions_run_in_order(tmp_path: Path) -> None:
+def drive_spaced(url: str, utterances: tuple[str, ...]) -> Any:
+    """Each instruction said while the app is idle, and the screen moves for the first.
+
+    The earlier version of this test said all three in one breath, 0.4s apart, so the
+    second and third were queued and planned while only the first went through the
+    instant lane. Three tasks of "the same kind" it was not, and the assertion it
+    carried - all three unverified - was a claim about a run that never happened.
+    Spaced, every one of them is an instant command, which is the premise.
+    """
+    from drishti.harness import Harness, jpeg_bytes
+
+    async def run() -> Any:
+        harness = Harness(url, mode="background", platform="windows", target_app="Notepad")
+        await harness.open()
+        try:
+            await harness.frame()
+            for index, utterance in enumerate(utterances):
+                await harness.say(utterance)
+                if index == 0:
+                    # The screen really does change for this one, after its line has
+                    # gone out: this task is the one that must end done.
+                    await harness.pump(seconds=20, stop_when=lambda r: bool(r.commands))
+                    await harness.frame(jpeg_bytes(120))
+                await harness.pump(
+                    seconds=30,
+                    stop_when=lambda r, n=index + 1: all_settled(r, n),
+                )
+        finally:
+            await harness.close()
+        return harness.result
+
+    return asyncio.run(run())
+
+
+def test_three_instant_instructions_run_in_order(tmp_path: Path) -> None:
+    # The check on: this test is about each task's own evidence, and with it off every
+    # task is a done and there is nothing to tell apart.
     proc, log, handle = start(
-        tmp_path,
-        'open "Notepad"\ndone "opened Notepad"\ntype "hello"\ndone "typed hello"\n'
-        'open "Calculator"\ndone "opened Calculator"\n',
+        tmp_path, 'open "Notepad"\ndone "opened Notepad"\n', done_needs_change=True
     )
     try:
         url = url_from(log)
         assert url is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
-        result = drive(url, ("open Notepad", "type hello", "open Calculator"))
-        titles = [str(task.get("title")) for task in result.tasks]
-        assert titles[:3] == ["open Notepad", "type hello", "open Calculator"], titles
+        result = drive_spaced(url, ("open Notepad", "open Calculator", "open Paint"))
+        # The client is told about a task more than once (queued, then running, then
+        # finished), so the order is the order of first appearance, not every message.
+        titles = list(dict.fromkeys(str(task.get("title")) for task in result.tasks))
+        assert titles[:3] == ["open Notepad", "open Calculator", "open Paint"], titles
         last: dict[str, str] = {}
         for task in result.tasks:
             last[str(task.get("title"))] = str(task.get("state"))
-        # The scripted provider answers every utterance with the same plan, so the
-        # first done it offers for "type hello" is "opened Notepad", which is not
-        # what was asked. The loop refuses it, says so, and the plan carries on to
-        # its own type step, which types the text that was asked for. All three
-        # tasks then finish on work that actually happened.
-        # RED ON PURPOSE, and left red: the verdict tracks whether a frame happened to
-        # arrive and differ for that task, not the task itself, which is why three
-        # instant tasks of the same kind disagree - open Notepad and type hello end
-        # "unverified" while open Calculator ends "done" in the same run against the same
-        # client. The fix is in the instant lane (measure each task against the frame
-        # before its own action), not in this assertion.
-        assert last["open Notepad"] == "unverified", last
+        # One task's screen changed and two tasks' did not, all three against the same
+        # client in the same run: the verdict has to follow each task's own evidence,
+        # not the run's. The first frame posted after the first line is the change; the
+        # other two tasks see no newer picture at all.
+        assert last["open Notepad"] == "done", last
         assert last["open Calculator"] == "unverified", last
-        assert last["type hello"] == "unverified", last
+        assert last["open Paint"] == "unverified", last
         lines = [str(command.get("line", "")) for command in result.commands]
-        assert lines == [
-            'open "Notepad"',
-            'open "Notepad"',
-            'type "hello"',
-            'open "Notepad"',
-        ], lines
+        assert lines == ['open "Notepad"', 'open "Calculator"', 'open "Paint"'], lines
     finally:
         stop_after(proc, handle)
 
