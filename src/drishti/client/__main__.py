@@ -51,6 +51,14 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "9 a click that did not land)",
     )
     parser.add_argument(
+        "--click-name",
+        default="",
+        metavar="TEXT",
+        help="read the window in front, click the control whose title is TEXT, and print the "
+        "count searched, the element it matched and where the pointer went; exit 10 when no "
+        "control carries that name",
+    )
+    parser.add_argument(
         "--no-spawn",
         action="store_true",
         help="never start a brain, even when one ships beside this program",
@@ -103,6 +111,61 @@ def self_test(args: argparse.Namespace) -> int:
             pass
     print(f"self-test ok: {client.report.session.get('brain', 'a brain')} answered")
     return 0
+
+
+def click_by_name(args: argparse.Namespace) -> int:
+    """Click the control a person named, and print what it hit.
+
+    This is the product's central claim carried out on a real window: read the tree
+    once, find the control by its name, click its centre, and say afterwards which
+    element that was. A name that matches nothing exits 10 with the count and the
+    nearest titles, because a click that cannot say what it hit is not evidence.
+    """
+    from drishti.client import byname, trouble, win_input
+
+    name = args.click_name
+    try:
+        from drishti.structure.uia_win import read_elements
+
+        elements = read_elements()
+    except Exception as exc:  # no reader, no Windows: say which, do not invent
+        print(f"click-name: the reader could not run ({type(exc).__name__}: {exc})", flush=True)
+        return trouble.EXIT_OTHER
+    found = byname.find(elements, name)
+    print(f"click-name: searched {found.total} elements for {name!r}", flush=True)
+    element = found.element
+    rect = element.rect if element is not None else None
+    if element is None or rect is None:
+        print(f"click-name: no element matched {name!r}", flush=True)
+        for alt in found.alternatives:
+            print(f"click-name: nearest by name: {alt}", flush=True)
+        print(f"check: fail, no element matched {name!r}", flush=True)
+        return trouble.EXIT_NO_MATCH
+    x, y = rect.x + rect.width // 2, rect.y + rect.height // 2
+    print(
+        f"click-name: matched #{found.index} of {found.total} for {name!r}: "
+        f"role={element.role} title={element.label()!r} at ({x},{y}) screen pixels "
+        f"({found.matches} element(s) carried the name)",
+        flush=True,
+    )
+    if not element.enabled:
+        print(f"check: fail, {element.label()!r} is disabled, so nothing was clicked", flush=True)
+        return trouble.EXIT_CLICK_MISSED
+    from drishti.client import dpi
+
+    try:
+        screen = dpi.desktop()
+        win_input.click(x, y, (screen.x, screen.y, screen.width, screen.height))
+    except Exception as exc:
+        print(f"click-name: the click could not be sent ({type(exc).__name__}: {exc})", flush=True)
+        return trouble.EXIT_OTHER
+    at = win_input.pointer()
+    print(f"click-name: pointer at {at} after the click", flush=True)
+    if at is None or abs(at[0] - x) > 8 or abs(at[1] - y) > 8:
+        print(f"check: fail, aimed at ({x},{y}) for {element.label()!r} and the pointer was at {at}", flush=True)
+        return trouble.EXIT_CLICK_MISSED
+    print(f"check: pass, the click landed on {element.label()!r} ({element.role})", flush=True)
+    return trouble.EXIT_OK
 
 
 def check_instruction(args: argparse.Namespace) -> int:
@@ -188,6 +251,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return notices.show()
     if args.self_test:
         return self_test(args)
+    if getattr(args, "click_name", ""):
+        return click_by_name(args)
     if args.check_instruction:
         return check_instruction(args)
     from drishti.client import brainhost, firstrun, trouble

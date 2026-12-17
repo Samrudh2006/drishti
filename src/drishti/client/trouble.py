@@ -32,6 +32,9 @@ EXIT_BRAIN_DIED = 6
 EXIT_NO_TRANSCRIPT = 7
 EXIT_NO_ELEMENTS = 8
 EXIT_CLICK_MISSED = 9
+# A click asked for by name that the reader could not find: the trace names the
+# name, the count searched and the nearest titles, so a miss is never silent.
+EXIT_NO_MATCH = 10
 
 STATUS = {
     "missing": EXIT_NO_BRAIN,
