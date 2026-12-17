@@ -19,6 +19,7 @@ import os
 import shutil
 import socket
 import sys
+import tempfile
 import time
 from contextlib import aclosing
 from pathlib import Path
@@ -1500,6 +1501,24 @@ def exit_with_app(stdin: Any = None) -> None:
     threading.Thread(target=watch, name="exit-with-app", daemon=True).start()
 
 
+def runs_dir_problem(runs_dir: str) -> str:
+    """Why the run log directory cannot be written, or "" when it can.
+
+    A brain that cannot write its run log used to start anyway and then log
+    nothing at all: the session looked healthy and the evidence was gone. Two
+    entry points start a brain (`serve` and the client's own command), so the
+    check is one function rather than a copy in each.
+    """
+    try:
+        probe = Path(runs_dir).expanduser()
+        probe.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=probe, prefix=".write-check-", delete=True):
+            pass
+    except OSError as exc:
+        return f"cannot write the run log directory {runs_dir}: {exc.strerror or exc}"
+    return ""
+
+
 def cmd_serve(args: argparse.Namespace) -> int | None:
     from drishti.server import serve
 
@@ -1510,6 +1529,15 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
         cfg.confirmations = False
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
+    if cfg.log_sessions:
+        # A brain that cannot write its run log used to start anyway and then log
+        # nothing at all, so the session looked healthy and the evidence was gone.
+        # The directory is opened here, before the socket, and a failure is one
+        # sentence and exit 2 rather than a brain with no record.
+        problem = runs_dir_problem(cfg.runs_dir)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 2
     print(interpreter_line(), flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
@@ -1670,6 +1698,15 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         cfg.confirmations = False
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
+    if cfg.log_sessions:
+        # A brain that cannot write its run log used to start anyway and then log
+        # nothing at all, so the session looked healthy and the evidence was gone.
+        # The directory is opened here, before the socket, and a failure is one
+        # sentence and exit 2 rather than a brain with no record.
+        problem = runs_dir_problem(cfg.runs_dir)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 2
     print(interpreter_line(), flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
