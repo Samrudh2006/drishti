@@ -4,9 +4,11 @@ A local screen-and-voice agent: you talk or type, it sees the screen and clicks,
 types and navigates for you, and it builds files directly when the result is a
 file rather than an app state.
 
-Engine: the upstream project this began as (MIT), vendored at `027b9aa6bb`, with
-its official Windows client. Our layer sits on top: task splitter, file builder,
-speech backends, free-model list, command line. Attribution in `docs/ATTRIBUTION.md`.
+Engine: the upstream project this began as (MIT), pinned at `027b9aa6bb`. Its
+Python brain was renamed into `src/drishti` and is being rewritten there module by
+module; the client is ours, built from `src/drishti/client`. Our layer on top: task
+splitter, file builder, speech backends, free-model list, command line. Attribution
+in `docs/ATTRIBUTION.md`.
 
 ## Install, once
 
@@ -14,13 +16,12 @@ speech backends, free-model list, command line. Attribution in `docs/ATTRIBUTION
 2. `winget install -e --id Ollama.Ollama`, then start Ollama once.
 3. Double-click **install.bat**.
 
-`install.bat` creates `.venv`, installs Drishti and the vendored engine, adds
-multilingual speech support, downloads the official Windows client MSI
-(the upstream project's v0.2.0 build), **checks its SHA-256 against the published
-one before installing**, and runs `drishti doctor` at the end. No Rust toolchain
-is needed.
+`install.bat` creates `.venv`, installs Drishti, adds multilingual speech support,
+downloads `drishti-client.exe` from this project's `v0.1.0` release, **checks its
+SHA-256 against `packaging\client.sha256` and keeps nothing that does not match**,
+and runs `drishti doctor` at the end. No Rust toolchain is needed.
 
-The client binary is unsigned and comes from another project's release page, so Windows may show a SmartScreen warning; `install.bat` pins its SHA-256, so only that exact build installs. That sentence goes away when our own client replaces it, which is the plan in `docs/OWN-WINDOWS-CLIENT.md`.
+The client binary is unsigned, so Windows may show a SmartScreen warning; `install.bat` pins its SHA-256, so only that exact build is kept.
 
 ## Run
 
@@ -90,7 +91,7 @@ Listening, Working, Paused. Borderless, always on top, bottom centre.
 | Symptom | Fix |
 |---|---|
 | `drishti doctor` says engine missing | `pip install -e .` inside `.venv` |
-| client not on PATH | re-run install.bat; it verifies the MSI hash |
+| client not on PATH | re-run install.bat; it checks the download against `packaging\client.sha256` |
 | brain will not start | `python -m drishti serve --port 8765` in a terminal to see why |
 | clicks the wrong thing | stay in `--mode dry-run` and read the plan first |
 | Ollama unreachable | `ollama serve` |
@@ -99,14 +100,19 @@ Listening, Working, Paused. Borderless, always on top, bottom centre.
 
 Proven on Linux with no screen and no Windows: the brain's protocol, the task
 queue and the splitter, driven by `src/drishti/harness.py`, a client that speaks
-the vendored protocol over loopback. One utterance - "show me a dry run, then
+`protocol/drishti-protocol.v1.json` over loopback. One utterance - "show me a dry run, then
 show me another dry run" - produced task #1 active, task #2 queued, then #1
 done, #2 active, #2 done. `python -m pytest tests/test_harness_protocol.py`.
 
-Not executed anywhere yet: the Windows client itself. The MSI install, the
-handshake from the Rust client, capture, clicks and the indicator window have
-not run on a Windows machine. `run.bat` starts in `--mode dry-run` for that
-reason, and `drishti doctor` reports each piece separately.
+Not yet proven on a laptop with a person at the keyboard. The indicator window has
+run on a real Windows desktop and been captured there: the `pill-clock` job opens
+the real pill, counts its paints while a thinking mark animates, captures the
+screen twice, and fails if the picture does not change or if it keeps painting when
+idle. On the same kind of runner's desktop, `windows-engine` sends the runner's own
+screen as frames, and `ours-through-the-client` drives the packaged client through
+our engine, failing unless it types and clicks where the frame said. A runner's
+desktop is a runner's desktop, which is why `run.bat` starts in `--mode dry-run`
+and `drishti doctor` reports each piece separately.
 
 ## How it watches the screen
 
