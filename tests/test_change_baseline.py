@@ -29,12 +29,15 @@ from drishti.killswitch import KillSwitch
 class Raw:
     """A frame as the ring holds it: a sequence number and the client's picture."""
 
-    def __init__(self, seq: int, changed: list[int] | None) -> None:
+    def __init__(self, seq: int, changed: list[int] | None, t: float | None = None) -> None:
         self.seq = seq
         self.width = 1000
         self.height = 800
         self.jpeg = bytes([seq % 251]) * 64
-        self.t = float(seq)
+        # When the client captured the frame, which is not the same thing as when it
+        # arrived: the ring orders by arrival, and a frame captured before the task
+        # can be delivered after it.
+        self.t = float(seq) if t is None else t
         self.display = 1
         self.meta = {"windows": 3, "changed_rect": changed}
 
@@ -123,3 +126,28 @@ def test_no_newer_frame_at_all_is_unreadable_not_a_pass() -> None:
     assert start is not None
     check = brain._changed_since(start)
     assert check() is None, "a screen with no newer frame was reported as a change"
+
+
+def test_a_stale_frame_delivered_late_is_not_evidence() -> None:
+    """A frame captured before the task, arriving after it, is not the task's change.
+
+    The ring hands frames over in arrival order, so this one has the higher sequence
+    number and was accepted as evidence on that alone. What it shows happened before
+    the task started.
+    """
+    ring = Ring([Raw(seq=1, changed=[], t=10.0), Raw(seq=2, changed=[0, 0, 900, 700], t=9.0)])
+    brain = brain_with(ring)
+    start = _our_frame(ring.newest())
+    assert start is not None
+    check = brain._changed_since(start)
+    assert check() is None, "a frame captured before the task's own frame was counted as its evidence"
+
+
+def test_a_frame_captured_after_the_tasks_frame_is_evidence() -> None:
+    """The same delivery order, and this time the capture really is later."""
+    ring = Ring([Raw(seq=1, changed=[], t=10.0), Raw(seq=2, changed=[0, 0, 900, 700], t=11.0)])
+    brain = brain_with(ring)
+    start = _our_frame(ring.newest())
+    assert start is not None
+    check = brain._changed_since(start)
+    assert check() is True, "a frame captured after the task's own frame was not counted as evidence"

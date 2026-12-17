@@ -288,6 +288,12 @@ class OurBrain:
         # after the task started, so their change was discarded and a task whose
         # screen did change ended unverified.
         action_seq = getattr(start, "seq", None)
+        # ... and it is the capture time that orders two frames, not the sequence
+        # number: seq is the order the frames arrived in, and the client's capture
+        # thread can deliver a frame taken before the task after it. Judged on seq
+        # alone, that stale picture was accepted as the task's evidence, which is a
+        # done nothing on screen supports.
+        action_t = getattr(start, "t", None)
 
         def changed() -> bool | None:
             # Every answer is written to the trace with the numbers it was made
@@ -310,7 +316,19 @@ class OurBrain:
                     if raw is None:
                         return answer(None, None, False)
                     seq = getattr(raw, "seq", None)
-                    newer = not (seq is not None and action_seq is not None and seq <= action_seq)
+                    captured = getattr(raw, "t", None)
+                    if (
+                        isinstance(captured, (int, float))
+                        and isinstance(action_t, (int, float))
+                        and captured > 0
+                        and action_t > 0
+                    ):
+                        newer = float(captured) > float(action_t)
+                    else:
+                        # No capture times to order by: fall back to the sequence,
+                        # and say so in the trace rather than pretending the order is
+                        # known.
+                        newer = not (seq is not None and action_seq is not None and seq <= action_seq)
                     if newer:
                         saw_newer = True
                         newest = _our_frame(raw)
