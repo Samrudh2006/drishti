@@ -24,7 +24,9 @@ import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
+
+from drishti.redact import redact_record
 
 
 class Clock(Protocol):
@@ -84,7 +86,9 @@ class Telemetry:
         now = self.clock.now()
         # Round only what is a number: a clock that answers with something else has
         # to reach the schema check below, so the error names the field.
-        record = {"t": round(now, 4) if isinstance(now, (int, float)) else now, "type": type_, **fields}
+        record = cast("dict[str, Any]", redact_record(
+            {"t": round(now, 4) if isinstance(now, (int, float)) else now, "type": type_, **fields}
+        ))
         wrong = _wrong_key(record)
         if wrong is not None:
             raise TypeError(f"a run record needs {wrong!r} as {(SCHEMA | OPTIONAL)[wrong]}, got {record.get(wrong)!r}")

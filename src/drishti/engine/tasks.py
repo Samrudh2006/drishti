@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List
 
+from drishti.redact import redact, redact_record
+
 QUEUED = "queued"
 ACTIVE = "active"
 DONE = "done"
@@ -204,7 +206,7 @@ class TaskStore:
             payload["history"] = [
                 {"kind": kind, "text": text, "task_id": task_id} for kind, text, task_id in self.history
             ]
-            tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+            tmp.write_text(json.dumps(redact_record(payload), indent=1), encoding="utf-8")
             os.replace(tmp, target)
 
     def _merge_from_disk(self) -> None:
@@ -538,7 +540,7 @@ class TaskStore:
         self.save()
 
     def _log(self, kind: str, text: str, task_id: int | None) -> None:
-        self.history.append((kind, text, task_id))
+        self.history.append((redact(kind), redact(text), task_id))
 
     # -- what the prompt shows --------------------------------------------
 

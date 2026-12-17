@@ -206,7 +206,7 @@ def _shared_task_store(cfg: Any) -> Any:
 
 def log(line: str) -> None:
     """One line on stderr: the app keeps the brain's stderr as brain.log."""
-    print(line, file=sys.stderr, flush=True)
+    print(redact(line), file=sys.stderr, flush=True)
 
 
 def failure_message(result: Any) -> str:

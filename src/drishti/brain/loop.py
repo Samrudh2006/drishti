@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, TextIO, Protocol
 
+from drishti.redact import redact
 from drishti.act.events import HeldState, OSEvent
 from drishti.act.executor import ExecResult
 from drishti.engine.mapping import Mapping
@@ -315,7 +316,8 @@ class Brain:
         self.note_task_id: int | None = None  # the CLI shares its database with other processes
         self.killswitch = killswitch or executor.killswitch
         self.cfg = config or BrainConfig()
-        self.print = printer or Printer(clock)
+        write_log = printer or Printer(clock)
+        self.print: Callable[[str], None] = lambda message: write_log(redact(message))
         self.cursor = cursor
         self.ax_chain = ax_chain
         self.user_idle = user_idle

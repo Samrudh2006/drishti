@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence, TypeVar, cast
 
+from drishti.redact import redact
 from drishti.brain.loop import BrainConfig
 from drishti.engine.types import Message
 
@@ -213,9 +214,10 @@ class OurBrain:
         return self._gate(command, frame)
 
     def _say(self, message: str) -> None:
-        self.printed.append(message)
+        safe = redact(message)
+        self.printed.append(safe)
         if callable(self.printer):
-            self.printer(message)
+            self.printer(safe)
 
     def _journal(self) -> Callable[[dict[str, Any]], None] | None:
         """The action journal, when the session has a folder to keep one in.
@@ -1245,7 +1247,7 @@ def _provider_name(provider: Any) -> str:
 
 def _trace(text: str) -> None:
     """One line of the plan runner's own account, on the brain's log."""
-    print(f"engine: {text}", file=sys.stdout, flush=True)
+    print(f"engine: {redact(text)}", file=sys.stdout, flush=True)
 
 
 def _bounded(stream: Any, *, first_s: float, total_s: float) -> Any:

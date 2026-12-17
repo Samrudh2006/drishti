@@ -233,17 +233,55 @@ def _values_to_scrub(extra: tuple[str, ...] | list[str]) -> list[str]:
 def redact(text: str, extra: tuple[str, ...] | list[str] = ()) -> str:
     """`text` with configured key values, the passwords of the proxies in use,
     `extra` values, URL credentials and token shapes scrubbed."""
-    if not text:
-        return text
-    text = text[:MAX_SCAN]
-    for value in _values_to_scrub(extra):
+    return _redact_with_values(text, _values_to_scrub(extra)) if text else text
+
+
+def _redact_with_values(text: str, values: list[str]) -> str:
+    # Look past the visible output limit so a configured key that straddles it
+    # is removed before any of its prefix can be written.
+    lookahead = len(values[0]) if values else 0
+    text = text[:MAX_SCAN + lookahead]
+    for value in values:
         if value in text:
             text = text.replace(value, MARK)
     if "://" in text:
         text = _TOKEN.sub(_scrub_url_credentials, text)
     for pattern, replacement in _RULES:
         text = pattern.sub(replacement, text)
-    return text
+    return text[:MAX_SCAN]
+
+
+_SENSITIVE_JSON_FIELDS = frozenset({
+    "api_key", "authorization", "access_token", "refresh_token", "control_token", "pairing_token",
+    "token", "password", "secret", "private_key", "x_api_key",
+})
+
+
+def redact_record(value: object) -> object:
+    """Scrub structured log data before JSON escaping can hide a secret."""
+    values = _values_to_scrub(())
+
+    def walk(item: object, depth: int) -> object:
+        if depth >= 24:
+            return "[nested data omitted]"
+        if isinstance(item, str):
+            return _redact_with_values(item, values)
+        if isinstance(item, dict):
+            cleaned = {}
+            for key, child in item.items():
+                if isinstance(key, str):
+                    named_secret = key.casefold().replace("-", "_") in _SENSITIVE_JSON_FIELDS
+                    cleaned[_redact_with_values(key, values)] = (
+                        MARK if named_secret and isinstance(child, str) else walk(child, depth + 1)
+                    )
+                else:
+                    cleaned[key] = walk(child, depth + 1)
+            return cleaned
+        if isinstance(item, (list, tuple)):
+            return [walk(child, depth + 1) for child in item]
+        return item
+
+    return walk(value, 0)
 
 
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.\-]*://[^\s'\"<>()]+")
