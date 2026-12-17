@@ -54,7 +54,12 @@ def test_one_instruction_runs_to_done(tmp_path: Path) -> None:
     result = asyncio.run(main())
     assert result.errors == [] or all(e.get("code") != "bad_event" for e in result.errors), result.errors
     assert result.tasks, "the brain never reported a task"
-    assert result.done_titles, f"no task finished: {result.states}"
+    # A dry run ends "planned": it planned what it was asked to plan and was never
+    # permitted to act, so it is neither done (which would claim an effect it was
+    # not allowed to have) nor stopped (which would call a delivered plan a failure).
+    states = [state for _, state in result.states]
+    assert "planned" in states, f"the dry run did not end planned: {result.states}"
+    assert "done" not in states, f"a dry run reported done, which claims an effect: {result.states}"
 
 
 def test_two_instructions_in_one_utterance_both_run(tmp_path: Path) -> None:
@@ -72,4 +77,7 @@ def test_two_instructions_in_one_utterance_both_run(tmp_path: Path) -> None:
     result = asyncio.run(main())
     titles = [title for title, _ in result.states]
     assert len(set(titles)) >= 2, f"the utterance was not split: {titles}"
-    assert len({t["task_id"] for t in result.tasks if t.get("state") == "done"}) >= 2, result.states
+    # Both tasks finish the same way a dry run finishes: planned, not done. Two
+    # separate tasks reaching that state is what "the utterance was split and both
+    # ran" means now.
+    assert len({t["task_id"] for t in result.tasks if t.get("state") == "planned"}) >= 2, result.states

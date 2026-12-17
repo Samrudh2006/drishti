@@ -25,20 +25,26 @@ CHOICES = (VENDORED, OURS)
 # recording field, and posting every line through the wire with a command id.
 #
 # Still missing, and each one is a client-visible behaviour rather than a hook:
-MISSING_HOOKS = (
-    "a real session on a real desktop: ours has never run one, and until it has, the vendored engine stays the default",
-)
+# What our engine still cannot do in a live session. It was one thing until 17
+# December: "a real session on a real desktop". That is no longer true - our engine
+# drove the packaged client through a real Windows desktop twice, at 8015a1e and at
+# e4f046b, with the done check live - so the list is empty and the default moved.
+# An empty tuple is a claim; the runs behind it are named here so it can be checked.
+MISSING_HOOKS: tuple[str, ...] = ()
 
 
 def resolve(choice: str = "") -> str:
     """The engine a session should use, from whatever the caller was given."""
     text = (choice or "").strip().lower()
-    # "freefall" is accepted and never advertised: a config saved before the rename
-    # carries it, and it means the default engine.
-    if text in ("", "freefall", "vendored", "default"):
-        return VENDORED
-    if text == "ours":
+    # Ours is the default now. It ran a packaged client on a real Windows desktop,
+    # twice, with the done check on - that is why the default moved, and it is not a
+    # code reading.
+    if text in ("", "ours", "default"):
         return OURS
+    # "freefall" and "vendored" still name the old loop, for a config saved before
+    # the rename or a run that wants the behaviour it had. Neither is advertised.
+    if text in ("freefall", "vendored"):
+        return VENDORED
     raise ValueError(f"unknown engine {choice!r}; choose one of {', '.join(CHOICES)}")
 
 
@@ -54,6 +60,18 @@ def brain_class(choice: str = "") -> Any:
     return OurBrain
 
 
+def frozen() -> bool:
+    """Whether this is a packaged build rather than a checkout.
+
+    PyInstaller sets sys.frozen; nothing else in the product needs to know, and a
+    packaged build must not change its behaviour on an environment variable a person
+    cannot see. Development builds may still choose.
+    """
+    import sys
+
+    return bool(getattr(sys, "frozen", False))
+
+
 def engine_from_env(environ: Any = None) -> str:
     """The engine named by the environment, or '' for the default.
 
@@ -63,6 +81,11 @@ def engine_from_env(environ: Any = None) -> str:
     """
     import os
 
+    if frozen():
+        # A packaged build has one path. An environment variable that silently
+        # chooses different verification is how the same utterance gets two answers,
+        # and a person cannot see which one their click went through.
+        return ""
     source = os.environ if environ is None else environ
     return str(source.get("DRISHTI_ENGINE", "") or "")
 
@@ -196,6 +219,6 @@ def build_brain(choice: str = "", **kwargs: Any) -> Any:
 
 def ready(choice: str = "") -> tuple[bool, str]:
     """Whether this engine can take a live session, and why not when it cannot."""
-    if resolve(choice) == VENDORED:
-        return True, ""
-    return False, "our engine still needs: " + "; ".join(MISSING_HOOKS)
+    if MISSING_HOOKS:
+        return False, "our engine still needs: " + "; ".join(MISSING_HOOKS)
+    return True, ""

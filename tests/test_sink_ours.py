@@ -238,12 +238,13 @@ def test_an_ack_without_a_client_time_reports_none() -> None:
     assert result.posted_client_t is None
 
 
-def test_the_session_builds_our_sink_only_when_the_engine_is_ours(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_session_builds_our_sink_by_default_and_the_vendored_one_when_named(monkeypatch: pytest.MonkeyPatch) -> None:
     from drishti.engine.select import sink_class
     from drishti.server.dispatch import WireSink as VendoredSink
 
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
-    assert sink_class() is VendoredSink
+    assert sink_class() is ClientSink, "the default is ours now"
+    assert sink_class("vendored") is VendoredSink
     assert sink_class("ours") is ClientSink
     assert sink_class("nonsense") is VendoredSink
 

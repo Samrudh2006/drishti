@@ -130,6 +130,12 @@ class SessionOurBrain(OurBrain):
         # The vendored brain wires its stop check into the sink only when the
         # sink is the vendored class. Ours needs the same wire, or a stop that
         # lands while the label goes out still posts the line.
+        # The gate asks this session for its mode rather than being told to assume
+        # anything: a dry run has no focus to observe, and a live run keeps the strict
+        # floor. Set here because this is the object that owns the mode.
+        gate = getattr(self, "gate", None)
+        if gate is not None and getattr(gate, "session_mode", None) is None:
+            gate.session_mode = self.mode
         if hasattr(self.executor, "stopping"):
             # The sink keeps whatever stop check it already had (the client's),
             # and gains ours on top. Never self.stopping(): that one asks the

@@ -8,9 +8,18 @@ from drishti.engine.adapter import OurBrain
 from drishti.engine.select import MISSING_HOOKS, brain_class, ready, resolve
 
 
-@pytest.mark.parametrize("choice", ["", "freefall", "vendored", "default", "  "])
-def test_the_default_is_the_vendored_engine(choice: str) -> None:
-    assert resolve(choice) == "vendored"
+@pytest.mark.parametrize("choice", ["", "default", "  "])
+def test_the_default_is_our_engine(choice: str) -> None:
+    """The default moved on 17 December, after our engine drove the packaged client
+    on a real Windows desktop twice. It is not a code reading: the client job passed
+    at 8015a1e and again at e4f046b with the done check live."""
+    assert resolve(choice) == "ours"
+
+
+def test_the_old_engine_is_still_named_by_its_own_names() -> None:
+    """A config saved before the rename, or a run that wants the old behaviour."""
+    assert resolve("vendored") == "vendored"
+    assert resolve("freefall") == "vendored"
 
 
 def test_ours_is_selected_by_name() -> None:
@@ -23,21 +32,32 @@ def test_an_unknown_engine_is_refused_rather_than_silently_defaulted() -> None:
         resolve("quantum")
 
 
-def test_the_vendored_class_is_the_server_session_brain() -> None:
+def test_the_vendored_class_is_the_server_session_brain_when_it_is_named() -> None:
     from drishti.server.dispatch import SessionBrain
 
-    assert brain_class("") is SessionBrain
+    assert brain_class("vendored") is SessionBrain
+    assert brain_class("") is OurBrain, "the default is ours now"
 
 
-def test_ours_is_not_ready_for_a_live_session_and_says_what_is_missing() -> None:
+def test_nothing_is_listed_as_missing_that_a_run_has_since_proved() -> None:
+    """The list is the reason the vendored engine stayed the default, and it is empty.
+
+    When a hook goes on it, the default has to move back: a default that runs an
+    engine with a known gap is the shape of failure this repository keeps finding.
+    """
+    assert MISSING_HOOKS == (), MISSING_HOOKS
     ok, why = ready("ours")
-    assert not ok
-    assert "real session" in why
-    assert len(MISSING_HOOKS) >= 1
+    assert ok and why == ""
 
 
-def test_the_vendored_engine_is_ready() -> None:
+def test_the_engine_that_runs_by_default_is_ready() -> None:
+    """The default is ours, and ours is what has to be ready.
+
+    It was not ready until 17 December, and the reason was one line: a real session
+    on a real desktop. Two client runs on a Windows runner took that reason away.
+    """
     assert ready("") == (True, "")
+    assert ready("vendored") == (True, "")
 
 
 # -- the switch, before it is wired ----------------------------------------
@@ -50,7 +70,7 @@ def test_the_engine_can_be_chosen_from_the_environment() -> None:
     assert engine_from_env({"DRISHTI_ENGINE": "ours"}) == "ours"
 
 
-def test_the_factory_builds_the_vendored_brain_by_default() -> None:
+def test_the_factory_builds_the_named_brain() -> None:
     from drishti.server.dispatch import SessionBrain
 
     from tests.test_engine_session import brain as _unused  # noqa: F401
@@ -65,7 +85,7 @@ def test_the_factory_builds_the_vendored_brain_by_default() -> None:
     from tests.test_engine_vendored_parity import BrainConfig
 
     built = build_brain(
-        "",
+        "vendored",
         provider=Provider([["done \"ok\""]]),
         decider=None,
         ring=Ring(),
@@ -115,12 +135,13 @@ def test_the_factory_builds_ours_when_asked_and_drops_the_arguments_it_does_not_
 # -- the one line a live session calls -------------------------------------
 
 
-def test_a_session_builds_the_vendored_engine_by_default() -> None:
+def test_a_session_builds_our_engine_by_default() -> None:
     from drishti.server.dispatch import SessionBrain
 
     from drishti.engine.select import session_brain_class
 
-    assert session_brain_class("") is SessionBrain
+    assert session_brain_class("") is not SessionBrain, "the default is ours now"
+    assert session_brain_class("vendored") is SessionBrain
     assert session_brain_class("freefall") is SessionBrain
 
 

@@ -39,6 +39,9 @@ from .loop import EngineLoop, Outcome
 STATUS = {
     "done with nothing sent": "error",
     "done": "done",
+    # A dry run that planned and was never permitted to act. Not done, because
+    # nothing happened; not stopped, because nothing failed.
+    "planned": "planned",
     "budget": "max_turns",
     "step failed": "stuck",
     "nothing to do": "stuck",

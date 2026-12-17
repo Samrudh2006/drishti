@@ -257,6 +257,16 @@ class SafetyGate:
         # only the vendored loop can hand to assess(); when that loop is ours, thread
         # it in and this memory becomes a fallback instead of the answer.
         self.typed_into_focus = False
+        # Where the gate learns the run's own mode. The session that owns this gate
+        # sets it to its own mode; a dry run's lines are planned and never posted, so
+        # nothing moves the focus, and the engine's dry-run prompt already tells the
+        # model to assume confirmed commands worked. The gate honours the same
+        # assumption instead of contradicting it.
+        #
+        # It is a source of the mode, not a flag that says "assume focus": a flag can
+        # be set wrongly by one caller and a real session then inherits a dry-run
+        # assumption, which is how a gate quietly stops being a gate.
+        self.session_mode: Callable[[], str] | None = None
 
     # -- what is held down --------------------------------------------------
     def keys_down(self, cmd: Command, held: Iterable[str] = ()) -> set[str]:
@@ -478,6 +488,7 @@ class SafetyGate:
         # request with "the focused element is unknown": the second half of a
         # compound ask was typed and then never sent.
         typed_now = bool(cmd.verb in TEXT_VERBS)
+        assumed_focus = False
         # A press leaves the memory alone, so a line assessed twice (the loop asks
         # again when a score needs a second look) is answered the same way both times.
         if cmd.verb != "press":
@@ -496,7 +507,14 @@ class SafetyGate:
                 and not under
                 and not (typed_before and cmd.verb == "press")
             ):
-                floor_code, floor = FOCUS, "the focused element is unknown"
+                if self.planned_focus():
+                    # A dry run: the click before this line was planned and never
+                    # posted, so the focus is assumed, not observed. The trace says
+                    # which, because a trace that reads as evidence the focus was
+                    # established would be worse than no trace.
+                    assumed_focus = True
+                else:
+                    floor_code, floor = FOCUS, "the focused element is unknown"
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                 # Tab moves focus mid-text, and the space or line break after it
                 # presses whatever took the focus.
@@ -515,9 +533,27 @@ class SafetyGate:
                 )
             elif floor:
                 verdict = Verdict("confirm", floor, score, milliseconds, backend, code=floor_code)
+            elif assumed_focus:
+                verdict = Verdict(
+                    "allow",
+                    "focus assumed from a planned click (dry run): nothing was posted, so nothing moved it",
+                    score,
+                    milliseconds,
+                    backend,
+                )
             else:
                 verdict = Verdict("allow", "", score, milliseconds, backend)
         return verdict or Verdict("allow")
+
+    def planned_focus(self) -> bool:
+        """Whether this run is a dry run, and so has no focus of its own to observe.
+
+        Asked of the session, never passed in as a flag: the mode is the run's own
+        fact, and a caller that could say "assume focus" could say it in a live run.
+        """
+        if self.session_mode is None:
+            return False
+        return str(self.session_mode()) == "dry-run"
 
     async def check(
         self,

@@ -29,7 +29,7 @@ from .dispatch import Dispatcher
 CLIENT_NAME = "drishti-client/0.1"
 FRAME_HEADER = ">BdI"
 FRAME_KIND = 1
-DONE_STATES = ("done", "stopped", "failed", "error")
+DONE_STATES = ("done", "stopped", "failed", "error", "planned")
 
 # How a session can end without anything being wrong. Every other way out of the
 # pump loop means the run did not finish what it set out to do, and the exit code
@@ -470,6 +470,18 @@ class Client:
                     "title": data.get("title", ""),
                 }
             )
+            if data.get("state") == "planned":
+                # A first run through run.bat is a dry run, and a dry run ends
+                # planned: it delivered a plan and was never allowed to act. Said
+                # here, in the client, because the console of a .bat window is not
+                # where a person looks. Not a mode that changes by itself: a screen
+                # agent that starts acting without being asked is the surprise that
+                # costs trust the first time it clicks the wrong thing.
+                print(
+                    "this was a dry run: it planned and did not act. "
+                    'Say the same thing in drive mode to run it: drishti-client --mode drive',
+                    flush=True,
+                )
         elif kind == "computer.plan":
             self.report.plans.append(dict(data))
         elif kind == "computer.label.updated":

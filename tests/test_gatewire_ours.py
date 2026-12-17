@@ -129,11 +129,12 @@ def test_our_gate_is_a_safety_gate() -> None:
     assert isinstance(gate, SafetyGate)
 
 
-def test_the_session_builds_our_gate_only_when_the_engine_is_ours(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_session_builds_our_gate_by_default_and_the_vendored_one_when_named(monkeypatch: pytest.MonkeyPatch) -> None:
     from drishti.engine.select import gate_class
     from drishti.server.dispatch import WireGate as VendoredGate
 
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
-    assert gate_class() is VendoredGate
+    assert gate_class() is ClientGate, "the default is ours now"
+    assert gate_class("vendored") is VendoredGate
     assert gate_class("ours") is ClientGate
     assert gate_class("nonsense") is VendoredGate

@@ -10,9 +10,8 @@ from drishti.engine.select import report
 def test_the_loop_is_the_only_vendored_piece_left(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
     said = report()
-    # The loop that runs a task is still the vendored one; the brain that hands it
-    # commands, the sink, the gate and the store are all ours.
-    assert said["engine"] == "vendored"
+    # The default moved on 17 December: the loop that runs a task is ours now too.
+    assert said["engine"] == "ours"
     assert said["sink"] == said["gate"] == said["task store"] == "ours"
     # The provider layer has no other implementation left to fall back to.
     assert said["providers"] == "ours"

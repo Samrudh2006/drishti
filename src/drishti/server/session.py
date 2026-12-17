@@ -272,6 +272,10 @@ class Session:
         self.indicator: Any = None
         self.stopping = False
         self.stopped: set[Any] = set()
+        # A dry run that planned and was never permitted to act. Not done, because
+        # nothing happened; not stopped, because nothing failed. It is its own state
+        # so a client can say what actually occurred.
+        self.planned: set[Any] = set()
         self.state: dict[str, Any] = {}
         self.state_t = 0.0  # monotonic time of the last client.state
         # When and after which command a line last moved keyboard focus
@@ -815,7 +819,13 @@ class Session:
         return dict(
             task_id=t.id,
             title=t.title,
-            state="stopped" if t.id in self.stopped else t.status,
+            state=(
+                "stopped"
+                if t.id in self.stopped
+                else "planned"
+                if t.id in self.planned
+                else t.status
+            ),
             notes=self.tasks.notes(t.id),
             # "user": typed, spoken or re-activated in the app. The app's
             # memory keeps only these, never a task the model added.
@@ -1229,8 +1239,16 @@ class Session:
                 self.remember(t, outcome)
             # "asked": the model put a question to the user (spoken as a say
             # line); the user answers with a new request. Not a failure.
-            if result.status in ("done", "asked"):
-                self.tasks.note(result.summary or result.status, t.id)
+            if result.status in ("done", "asked", "planned"):
+                if result.status == "planned":
+                    # The sentence a person reads. A dry run delivered a plan and was
+                    # never allowed to act, which is what it was asked for; calling it
+                    # done would claim an effect, and calling it stopped would call a
+                    # delivered plan a failure.
+                    self.planned.add(t.id)
+                    self.tasks.note("planned and did not act: nothing was sent, so nothing on screen changed", t.id)
+                else:
+                    self.tasks.note(result.summary or result.status, t.id)
                 if getattr(b, "recording", None) is not None:
                     candidate = b.recording.candidate(result.status)
             else:

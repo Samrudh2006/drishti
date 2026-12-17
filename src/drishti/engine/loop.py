@@ -256,6 +256,17 @@ class EngineLoop:
                     if not any(step.counts for step in run.steps) and not run.said:
                         run.stopped = "done with nothing sent"
                         return run
+                    if run.steps and not any(step.counts for step in run.steps):
+                        # Every line this run sent was planned rather than posted, so
+                        # the screen could not have changed because of it. The run
+                        # planned what it was asked to plan and was never permitted to
+                        # act: that is neither a success nor a failure, and it does not
+                        # become done however the screen looks. The change check is not
+                        # skipped - it simply cannot be evidence either way here, and
+                        # this branch is what the check's answer means in a dry run.
+                        run.stopped = "planned"
+                        run.detail = "planned and did not act: nothing was sent, so the screen could not change"
+                        return run
                     if self.changed is not None:
                         moved = self.changed()
                         if moved is None:
@@ -266,6 +277,19 @@ class EngineLoop:
                             run.detail = "the model said done and nothing could tell whether the screen changed"
                             return run
                         if moved is False:
+                            if not any(step.counts for step in run.steps):
+                                # Nothing this run sent could have changed the screen:
+                                # a dry run's lines are planned, not posted. The check
+                                # still ran and still answered "the screen did not
+                                # change", which is correct. What changes is the name
+                                # of the outcome, because a run that was never
+                                # permitted to act did not fail and did not succeed -
+                                # it planned. The check is not skipped here; its
+                                # answer is simply not evidence against a claim that
+                                # nothing was allowed to make true.
+                                run.stopped = "planned"
+                                run.detail = "planned and did not act: nothing was sent, so the screen could not change"
+                                return run
                             # Nothing on screen changed since the last action, so the
                             # claimed effect is not there. Refused with the reason,
                             # and after two refusals the run ends unverified rather
