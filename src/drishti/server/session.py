@@ -1509,7 +1509,12 @@ class Session:
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
                     raise instant.InstantError("No screen frame yet: Drishti needs Screen Recording to act.")
-                lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
+                # A numbered click needs the app's own list; a session without one
+                # (a harness, a client that sends no table) still plans every other
+                # family, and the numbered family refuses in words.
+                store = getattr(self, "elements", None)
+                table = store.for_frame(frame.width, frame.height) if store is not None else None
+                lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame), table)
                 b = self.brain(decider=decider, model=NoModel())
                 await self.publish_tasks()
                 await b.raw(lines)

@@ -10,6 +10,7 @@
                                        (undo works everywhere: it means the same thing)
     press <chord>                   -> press <chord>
     click | double click | right click -> at the pointer
+    click <number>                  -> press #<number>, the control the app numbers
     type <text>                     -> type "<text>"
     again | a little more           -> the scroll that just ran, if it was within fifteen seconds
     another page                    -> that same scroll again, else one page down
@@ -24,6 +25,10 @@ The grammar is deliberately narrow. A phrase that is not recognised costs one mo
 call; a phrase that is recognised wrongly types the wrong thing into whatever has
 focus, which is why every family below is an exact full match and why anything with a
 joining word in it ("and", "then", "to", "with") is left to the planner.
+
+The phrases are the four languages Drishti speaks: English, Telugu script, Hindi
+script, and the romanized Telugu-English he actually talks in. A phrase in any other
+language is not guessed at - it falls through to the model, which can read it.
 """
 
 from __future__ import annotations
@@ -35,7 +40,7 @@ from typing import Any, Callable
 
 from drishti.engine.keys import parse_combo
 from drishti.platforms import resolve_platform
-from drishti.engine.commands import MAX_TYPE_CHARS, quote
+from drishti.engine.commands import MAX_ELEMENT_ID, MAX_TYPE_CHARS, quote
 from drishti.engine.commands import MAX_OPEN_CHARS as MAX_LINK_CHARS
 from drishti.open_links import instant_link, link_error
 
@@ -85,6 +90,30 @@ _ANOTHER_PAGE = re.compile(r"^(?:another|one\s+more|next)\s+(?:full\s+)?(?:page|
 _TAB = re.compile(r"^(?:(?:go|switch)\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab$", re.I)
 _ZOOM = re.compile(r"^zoom\s+(in|out)$", re.I)
 _CLICK = re.compile(r"^(?:(double|right)[\s-]?)?click(?:\s+(?:here|there|it|that))?$", re.I)
+# "click 3" means the control the app numbered 3 in the list it sent, and nothing
+# else: a bare "press 3" is left alone because on a keyboard it is the digit key, and
+# a phrase with a joining word in it is a sentence the planner has to read.
+_NUMBERED = (
+    # English
+    re.compile(
+        r"^(?:click|choose|select|tap)\s+(?:on\s+)?(?:the\s+)?(?:number|no\.?|item|element|option)?\s*(\d{1,3})$", re.I
+    ),
+    re.compile(r"^(?:number|no\.?|item|element|option)\s*(\d{1,3})\s*(?:click|choose|select|tap)$", re.I),
+    # Hindi (Devanagari)
+    re.compile(r"^(?:क्लिक|चुनें|दबाएं|दबाएँ)\s*(\d{1,3})$"),
+    re.compile(r"^(\d{1,3})\s*(?:पर|को)\s*(?:क्लिक\s*करें|क्लिक\s*करो|चुनें|दबाएं|दबाएँ)$"),
+    re.compile(r"^(\d{1,3})\s*(?:क्लिक|चुनें|दबाएं)$"),
+    # Telugu
+    re.compile(r"^(?:క్లిక్|నొక్కండి|ఎంచుకోండి)\s*(\d{1,3})$"),
+    re.compile(r"^(\d{1,3})\s*(?:పై|మీద)\s*(?:క్లిక్\s*చేయండి|క్లిక్\s*చెయ్|నొక్కండి|ఎంచుకోండి)$"),
+    re.compile(r"^(\d{1,3})\s*(?:క్లిక్\s*చేయండి|క్లిక్\s*చెయ్|నొక్కండి|ఎంచుకోండి)$"),
+    # Telugu-English as he says it
+    re.compile(
+        r"^(?:click|choose|select)\s*(?:number|no\.?|item)?\s*(\d{1,3})\s*(?:click|chey|cheyandi|cheyyandi|nokkandi|nokandi)?$",
+        re.I,
+    ),
+    re.compile(r"^(\d{1,3})\s*(?:click\s*(?:chey|cheyandi|cheyyandi)|nokkandi|nokandi)$", re.I),
+)
 _REPEAT = re.compile(
     r"^(?:(again|once\s+more|one\s+more\s+time|keep\s+going|keep\s+scrolling|scroll\s+more|more)"
     r"|((?:a\s+)?(?:little|tiny|bit|wee)(?:\s+bit)?\s+more))$",
@@ -160,7 +189,7 @@ class InstantError(ValueError):
 
 @dataclass(frozen=True)
 class Intent:
-    kind: str  # open | scroll | press | click | type | repeat
+    kind: str  # open | scroll | press | click | element | type | repeat
     text: str = ""  # open: the name; type: the text
     keys: tuple[str, ...] = ()
     dx: int = 0
@@ -169,6 +198,7 @@ class Intent:
     count: int = 1
     scale: float = 1.0  # repeat: 1 = again, 0.5 = a little more
     pages: float = 0.0  # scroll: signed pages (down > 0); plan() turns it into pixels
+    index: int = 0  # element: the control's number in the app's own list
 
 
 # A family answers twice: did it recognise the phrase at all, and if so what it means.
@@ -384,9 +414,26 @@ def _click(low: str) -> tuple[bool, Intent | None]:
     return True, Intent("click")
 
 
-def _repeat(
-    low: str, last_scroll: tuple[float, int, int] | None, now: float | None
-) -> tuple[bool, Intent | None]:
+def _numbered(phrase: str) -> tuple[bool, Intent | None]:
+    """`click 3` and its three other phrasings: the control the app numbered 3.
+
+    The number is checked against the same bound the command parser uses, so a
+    phrase that could never name a control is refused here rather than turned into a
+    line the parser rejects a turn later. Whether number 3 exists on screen is not
+    known here - that needs the app's list, and `plan()` is where the list is read.
+    """
+    for pattern in _NUMBERED:
+        found = pattern.match(phrase)
+        if not found:
+            continue
+        number = int(found.group(1))
+        if not 1 <= number <= MAX_ELEMENT_ID:
+            return _REFUSED
+        return True, Intent("element", index=number)
+    return _NO
+
+
+def _repeat(low: str, last_scroll: tuple[float, int, int] | None, now: float | None) -> tuple[bool, Intent | None]:
     """`again` and `a little more`: the same scroll, the second at half of it."""
     found = _REPEAT.match(low)
     if not found:
@@ -439,6 +486,7 @@ def match(
         lambda: _tab(low),
         lambda: _zoom(low, platform),
         lambda: _pressing(verb, rest),
+        lambda: _numbered(phrase),
         lambda: _click(low),
         lambda: _repeat(low, last_scroll, now),
     )
@@ -477,6 +525,30 @@ def _click_line(intent: Intent, x: int, y: int, pointer: tuple[int, int] | None)
     return f"click {x} {y}" + (" right" if intent.button == "right" else "")
 
 
+def _element_line(intent: Intent, elements: Any) -> str:
+    """`press #N` for a numbered click, or a refusal saying what is on the list.
+
+    The list is the app's own, sent with the frame; it is the only thing that knows
+    which numbers exist. Without it the number means nothing, and clicking the nearest
+    control to a guessed position is exactly the mistake this family exists to avoid,
+    so the refusal names what is missing instead of picking a point.
+    """
+    get = getattr(elements, "get", None)
+    if get is None:
+        raise InstantError(
+            "There is no control list for this screen yet, so Drishti cannot tell which "
+            f"control {intent.index} is. Say “click” to click where the pointer is instead."
+        )
+    element = get(intent.index)
+    if not isinstance(element, dict):
+        numbers = sorted(n for n in getattr(elements, "elements", {}) if isinstance(n, int))
+        top = f" The list stops at {numbers[-1]}." if numbers else " The list is empty."
+        raise InstantError(f"There is no control {intent.index} on this screen.{top}")
+    if element.get("enabled") is False:
+        raise InstantError(f"Control {intent.index} is greyed out, so Drishti did not click it.")
+    return f"press #{intent.index}"
+
+
 def _open_line(intent: Intent) -> str:
     if error := link_error(intent.text):
         raise InstantError(error)
@@ -485,15 +557,28 @@ def _open_line(intent: Intent) -> str:
     return "open " + quote(intent.text)
 
 
-def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | None = None) -> list[str]:
+def plan(
+    intent: Intent,
+    width: int,
+    height: int,
+    pointer: tuple[int, int] | None = None,
+    elements: Any = None,
+) -> list[str]:
     """Command lines for `intent` on a frame of `width` x `height` pixels.
 
     `pointer` is the user's pointer in that frame's pixels, or None when it is unknown
     or outside the frame. Scrolls land at the pointer when it is known (so the pointer
     does not jump), else at the frame's centre. A click needs the pointer.
+
+    `elements` is the app's control list for this frame, when it sent one. A numbered
+    click needs it: the number is the app's own, and a line naming a control that is
+    not in the list is a line the parser would reject after a turn of waiting. A
+    control that is greyed out is refused here too, in words the person can read.
     """
     if width <= 0 or height <= 0:
         raise InstantError("no screen frame yet")
+    if intent.kind == "element":
+        return [_element_line(intent, elements)]
     if pointer is not None and not (0 <= pointer[0] < width and 0 <= pointer[1] < height):
         pointer = None
     x, y = pointer if pointer is not None else (width // 2, height // 2)
