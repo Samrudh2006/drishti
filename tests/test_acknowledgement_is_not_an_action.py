@@ -48,6 +48,22 @@ def brain(lines: list[str], sink: Any) -> OurBrain:
     )
 
 
+def brain_with(script: Any, sink: Any) -> OurBrain:
+    """The same brain, with a scripted provider of several turns."""
+    return OurBrain(
+        provider=script,
+        decider=None,
+        ring=Ring(),
+        executor=sink,
+        gate=SafetyGate(),
+        clock=SessionClock(),
+        tasks=TaskStore(),
+        killswitch=KillSwitch(),
+        config=BrainConfig(dry_run=False, verify_done=False, max_turns=4, early_done_threshold=None),
+        printer=lambda message: None,
+    )
+
+
 def test_a_dry_run_line_never_reads_as_a_finished_task() -> None:
     sink = PlannedSink()
     result = asyncio.run(brain(["click 10 20", 'done "clicked it"'], sink).run("click the button"))
@@ -111,3 +127,30 @@ def test_the_sink_marks_a_dry_run_answer_as_planned() -> None:
     result = asyncio.run(sink.execute(cmd, Ring().newest()))
     assert result.error is None, result.error
     assert result.planned is True, "a dry-run acknowledgement was reported as an effect"
+
+
+def test_the_same_click_twice_on_an_empty_point_is_not_a_finished_task() -> None:
+    """The click lands on nothing, the client answers ok twice, and nothing moves.
+
+    Acknowledged is not done. The ring hands back the same frame, so the check cannot
+    say the screen changed, and a run that claims done over that must end unverified -
+    otherwise an ok is all it takes to look finished.
+    """
+    sink = Sink()
+    script = Provider([["click 400 300"], ["click 400 300"], ['done "clicked it"']])
+    result = asyncio.run(brain_with(script, sink).run("click the empty spot"))
+
+    assert sink.seen == ["click 400 300", "click 400 300"], sink.seen
+    assert result.status != "done", f"two acknowledged clicks that moved nothing finished the task: {result}"
+    assert result.status == "unverified", result
+
+
+def test_a_say_only_instruction_is_not_a_finished_task() -> None:
+    """Saying something is not doing something: a task whose only lines are `say`
+    has no effect behind it, so the done over it cannot be a done."""
+    sink = Sink()
+    script = Provider([['say "hello there"'], ['done "said it"']])
+    result = asyncio.run(brain_with(script, sink).run("say hello there"))
+
+    assert sink.seen == [], "a say is not a client action"
+    assert result.status != "done", f"a say-only task finished as done: {result}"
