@@ -6,9 +6,18 @@ Two parts, and the split matters:
   complete, and when a hold starts and ends. It is fed key events and it calls
   back. It is pure, so the whole chord logic is tested without a keyboard.
 * `KeyboardHook` is the Windows low-level keyboard hook that feeds it. It uses
-  `WH_KEYBOARD_LL`, passes every event straight on (`CallNextHookEx`), and
-  ignores events our own injector marked with `OUR_TAG`, so the agent typing
-  cannot press its own hotkey.
+  `WH_KEYBOARD_LL` and passes every event straight on (`CallNextHookEx`).
+
+  It ignores two kinds of key event, and the second one has a cost worth stating.
+  Events our own injector marked with `OUR_TAG` are ignored, so the agent typing
+  cannot press its own hotkey. Events Windows marks as injected by anything at all
+  are ignored too, which is what keeps a program on this machine from opening the
+  microphone by injecting the chord: the chord is push to talk, and the audio goes
+  to the recogniser, so who can complete it is a trust boundary, not a detail. The
+  cost is that a remapped key, the on-screen keyboard and every key that arrives
+  over Remote Desktop are marked the same way, so the hotkey does nothing in those
+  setups. Those events are counted separately (`foreign`) rather than dropped in
+  silence.
 
 The hook never swallows a key: the user's Ctrl, Alt and Space still reach
 whatever has focus. It only observes.
@@ -61,6 +70,10 @@ class HotkeyState:
     started: int = 0
     ended: int = 0
     ignored: int = 0
+    # Injected by something other than us: a remapped key, the on-screen keyboard, a
+    # Remote Desktop session. Ignored like every injection, and counted apart so the
+    # reason a hotkey did nothing can be seen instead of guessed.
+    foreign: int = 0
 
     def chord(self) -> bool:
         return VK_CONTROL in self.keys and VK_MENU in self.keys and VK_SPACE in self.keys
@@ -87,11 +100,14 @@ class HotkeyState:
             self.ended += 1
             self.on_end()
 
-    def handle(self, vk: int, down: bool, *, injected: bool = False) -> bool:
+    def handle(self, vk: int, down: bool, *, injected: bool = False, ours: bool = True) -> bool:
         """One keyboard event. Returns whether it was ours to ignore."""
         if injected:
-            # The agent's own injected keys must never trigger the hotkey.
+            # The agent's own injected keys must never trigger the hotkey, and neither
+            # may another program's: the chord opens the microphone.
             self.ignored += 1
+            if not ours:
+                self.foreign += 1
             return True
         if down:
             self.key_down(vk)
@@ -145,10 +161,17 @@ class KeyboardHook:
         try:
             if code >= 0:
                 info = ctypes.cast(lparam, ctypes.POINTER(HOTKEYINPUT)).contents
-                injected = bool(info.dwExtraInfo == OUR_TAG) or bool(info.flags & 0x10)  # LLKHF_INJECTED
+                # Our own injections carry OUR_TAG, which is the precise mark. The
+                # LLKHF_INJECTED flag is the blunt one: it is set for any program's
+                # injected keys, including every key that arrives over Remote Desktop.
+                # Both are ignored here, and `foreign` counts the second kind so a
+                # hotkey that does nothing in an RDP or remapped-key setup can be seen
+                # in the counters instead of being guessed at.
+                ours = int(info.dwExtraInfo) == OUR_TAG
+                injected = ours or bool(info.flags & 0x10)  # LLKHF_INJECTED
                 down = wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)
                 if wparam in (WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP):
-                    self.state.handle(int(info.vkCode), down, injected=injected)
+                    self.state.handle(int(info.vkCode), down, injected=injected, ours=ours)
         except Exception:
             pass
         # Always pass the key on: the user's Ctrl, Alt and Space keep working.

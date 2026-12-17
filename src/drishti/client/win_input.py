@@ -13,6 +13,8 @@ import sys
 import time
 from ctypes import wintypes
 
+from drishti._win32 import OUR_TAG
+
 IS_WIN = sys.platform == "win32"
 
 
@@ -98,13 +100,16 @@ def _send(inputs: list[INPUT]) -> int:
 
 def _mouse(flags: int, dx: int = 0, dy: int = 0, data: int = 0) -> INPUT:
     item = INPUT(type=INPUT_MOUSE)
-    item.union.mi = MOUSEINPUT(dx, dy, data, flags, 0, None)
+    item.union.mi = MOUSEINPUT(dx, dy, data, flags, 0, OUR_TAG)
     return item
 
 
 def _key(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
+    # Marked as ours, so the client's own keyboard hook can tell the agent's keys from
+    # the person's. Without the mark the hook has only Windows' "injected" flag, which
+    # every macro tool and every Remote Desktop session sets as well.
     item = INPUT(type=INPUT_KEYBOARD)
-    item.union.ki = KEYBDINPUT(vk, scan, flags, 0, None)
+    item.union.ki = KEYBDINPUT(vk, scan, flags, 0, OUR_TAG)
     return item
 
 

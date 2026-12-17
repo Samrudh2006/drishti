@@ -25,6 +25,8 @@ import time
 from ctypes import wintypes
 from typing import Any
 
+from drishti._win32 import OUR_TAG
+
 __all__ = ["DesktopActor", "INPUT", "Unsupported"]
 
 SUPPORTED = ("open", "type", "press", "move", "click")
@@ -99,6 +101,17 @@ class _INPUTUNION(ctypes.Union):
 
 class INPUT(ctypes.Structure):
     _fields_ = [("type", DWORD), ("u", _INPUTUNION)]
+
+
+def key_record(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
+    """One keyboard record, marked as this program's.
+
+    The mark is what lets the client's keyboard hook tell the agent's keys from the
+    person's. Without it the hook has only Windows' own "injected" flag, which every
+    macro tool, every on-screen keyboard and every Remote Desktop session sets too, so
+    it cannot both ignore the agent and keep working for the person.
+    """
+    return INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(vk, scan, flags, 0, OUR_TAG)))
 
 
 class Unsupported(RuntimeError):
@@ -294,15 +307,8 @@ class DesktopActor:
             self._click_inside(self.window)
         records = []
         for char in text:
-            records.append(
-                INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(0, ord(char), KEYEVENTF_UNICODE, 0, 0)))
-            )
-            records.append(
-                INPUT(
-                    type=INPUT_KEYBOARD,
-                    u=_INPUTUNION(ki=KEYBDINPUT(0, ord(char), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, 0)),
-                )
-            )
+            records.append(key_record(scan=ord(char), flags=KEYEVENTF_UNICODE))
+            records.append(key_record(scan=ord(char), flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
         array = (INPUT * len(records))(*records)
         sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
         if sent != len(records):
@@ -315,10 +321,7 @@ class DesktopActor:
 
         """Press and release one named key, and check Windows took both events."""
         vk = PRESS_KEYS[key]
-        records = [
-            INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(vk, 0, 0, 0, 0))),
-            INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(vk, 0, KEYEVENTF_KEYUP, 0, 0))),
-        ]
+        records = [key_record(vk=vk), key_record(vk=vk, flags=KEYEVENTF_KEYUP)]
         array = (INPUT * len(records))(*records)
         sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
         if sent != len(records):

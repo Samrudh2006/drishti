@@ -169,3 +169,67 @@ def test_the_callback_ignores_our_own_injected_keys() -> None:
         hook._callback(0, 0x0100, ctypes.addressof(info))
     assert rec.events == []
     assert hot.ignored == 3
+
+
+def test_a_key_injected_by_another_program_is_ignored_and_counted() -> None:
+    """A remapped key, the on-screen keyboard, or a key over Remote Desktop.
+
+    Windows marks all of those LLKHF_INJECTED, so the chord cannot tell them from a
+    program that injects the chord to open the microphone. They are ignored like any
+    injection, and counted apart so a hotkey that does nothing in one of those setups
+    can be seen instead of guessed at.
+    """
+    import ctypes
+
+    from drishti.client.hotkey import HOTKEYINPUT
+
+    hot, rec = state()
+    user32 = FakeUser32()
+    hook = KeyboardHook(hot, dlls=lambda name: user32)
+    hook.install()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0x10, time=0, dwExtraInfo=0)
+        hook._callback(0, 0x0100, ctypes.addressof(info))
+    assert rec.events == []
+    assert hot.ignored == 3
+    assert hot.foreign == 3, (
+        "an injected key that is not ours was dropped without being counted, so a person on "
+        f"Remote Desktop or a remapped key has no way to see why the hotkey does nothing (foreign={hot.foreign})"
+    )
+
+
+def test_a_physical_key_is_not_counted_as_foreign() -> None:
+    """The guard: the person's own keyboard is not foreign and still works."""
+    import ctypes
+
+    from drishti.client.hotkey import HOTKEYINPUT
+
+    hot, rec = state()
+    user32 = FakeUser32()
+    hook = KeyboardHook(hot, dlls=lambda name: user32)
+    hook.install()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0, time=0, dwExtraInfo=0)
+        hook._callback(0, 0x0100, ctypes.addressof(info))
+    assert rec.events == ["start"]
+    assert hot.foreign == 0
+    assert hot.ignored == 0
+
+
+def test_our_own_injected_key_is_ignored_even_with_the_injected_flag() -> None:
+    """The guard: our tag still wins, with or without LLKHF_INJECTED."""
+    import ctypes
+
+    from drishti._win32 import OUR_TAG
+    from drishti.client.hotkey import HOTKEYINPUT
+
+    hot, rec = state()
+    user32 = FakeUser32()
+    hook = KeyboardHook(hot, dlls=lambda name: user32)
+    hook.install()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0x10, time=0, dwExtraInfo=OUR_TAG)
+        hook._callback(0, 0x0100, ctypes.addressof(info))
+    assert rec.events == []
+    assert hot.ignored == 3
+    assert hot.foreign == 0
