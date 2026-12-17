@@ -109,5 +109,5 @@ obligation and stays.
   with ours, with the tests as the specification, and the vendored file went in the
   same commit that made ours live.
 - Reference: 13,273 lines of Rust in `clients/`, kept to read. Nothing builds it.
-- Ours: 37,207 lines. The three numbers are separate on purpose; `docs/ENGINE-RATIO.md`
-  is the counted record and a test fails when it goes stale.
+- Ours: 37,207 lines. The three numbers are separate on purpose, and `python
+  scripts/engine_ratio.py` prints them for the tree you are in.

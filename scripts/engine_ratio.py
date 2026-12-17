@@ -11,7 +11,7 @@ Three separate numbers, never one that mixes them:
 
     python scripts/engine_ratio.py                # print the table
     python scripts/engine_ratio.py --json         # machine readable
-    python scripts/engine_ratio.py --write docs/ENGINE-RATIO.md
+    python scripts/engine_ratio.py            # print the three numbers
 
 Counting rules, so two runs are comparable:
 

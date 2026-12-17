@@ -2,7 +2,7 @@
 
 Nothing here is live until it passes parity against the vendored path for the same
 scenario, and the vendored file is deleted in the commit that makes ours live. The
-ratio in docs/ENGINE-RATIO.md is the scoreboard.
+ratio scripts/engine_ratio.py prints is the scoreboard.
 """
 
 from .decide import Decision, Refusal, parse, safety

@@ -14,8 +14,9 @@ to replace it feature by feature while the product keeps working.
    makes ours live, and the ratio moves in that commit.
 4. **The pinned commit and every patched file stay recorded** while any vendored code
    remains: `PINNED.txt` and `NOTICE`.
-5. **The ratio is counted, not estimated.** `python scripts/engine_ratio.py`, recorded
-   in `docs/ENGINE-RATIO.md`, with a test that fails when the document goes stale.
+5. **The ratio is counted, not estimated.** `python scripts/engine_ratio.py` prints
+   the three numbers for the tree you are in. Nothing is committed from it: a generated
+   file that every change made stale was a tax on every commit and guarded nothing.
 
 ## Where it stands
 
@@ -87,8 +88,8 @@ one thing left, so nothing here can be mistaken for done.
 
 Drishti is a layer on the upstream project until the engine is ours. That is the accurate
 sentence today, and it should be used until the ratio reads 100% and the vendored
-tree is gone. The number to quote is the one in `docs/ENGINE-RATIO.md`, not an
-estimate, and the honest caveat is the row above: three modules are written and
+tree is gone. The number to quote is the one `scripts/engine_ratio.py` prints for
+that commit, not an estimate, and the honest caveat is the row above: three modules are written and
 parity-checked, and none of them is live.
 
 

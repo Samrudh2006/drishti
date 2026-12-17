@@ -7,9 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
 
-from engine_ratio import count, counted_lines, markdown, measure, render  # noqa: E402
+from engine_ratio import count, counted_lines, measure, render  # noqa: E402
 
-DOC = Path("docs/ENGINE-RATIO.md")
 
 
 def test_blank_lines_and_whole_line_comments_are_not_counted(tmp_path: Path) -> None:
@@ -58,14 +57,6 @@ def test_the_rendered_line_names_three_numbers_and_mixes_none() -> None:
     assert f"vendored code the product imports {ratio.vendored_lines} lines" in said
     assert f"reference {ratio.reference_lines} lines" in said
     assert "%" not in said
-
-
-def test_the_recorded_document_matches_a_fresh_count() -> None:
-    """If the doc and the tree disagree, the doc is wrong: run --write."""
-    assert DOC.is_file(), "docs/ENGINE-RATIO.md is missing; run scripts/engine_ratio.py --write"
-    assert DOC.read_text(encoding="utf-8") == markdown(measure()), (
-        "docs/ENGINE-RATIO.md is stale; run python scripts/engine_ratio.py --write docs/ENGINE-RATIO.md"
-    )
 
 
 def test_each_tree_is_counted_once() -> None:
