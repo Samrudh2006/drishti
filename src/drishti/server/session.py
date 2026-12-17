@@ -1300,6 +1300,14 @@ class Session:
             await self.label("Thinking")
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh()
+                # The element table is what lets the model name a control instead of
+                # guessing a pixel, and it was only ever read on the `call()` RPC path
+                # (observe, run_task, act, decide). A task a person starts does not go
+                # through `call()`, so on that path the reader was never asked at all:
+                # the client-exe check reported `elements: 0` because nothing had looked.
+                # Read once here, before the plan is formed, and record the count so the
+                # next run's log answers the question instead of leaving it open.
+                self.refresh_elements()
                 self.planning = b
                 try:
                     if routine is None:
