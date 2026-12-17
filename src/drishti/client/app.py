@@ -375,8 +375,10 @@ class Client:
         summary. Cancelling here is not a courtesy to the tests; it is what the timer
         means.
         """
+        # The reference stays: `arm_deadline` answers with the timer this client was
+        # armed with, and a client that is closing still owns the timer it had. What
+        # matters is that it is cancelled, not that the attribute is empty.
         timer = self._deadline_timer
-        self._deadline_timer = None
         if timer is not None:
             timer.cancel()
 
