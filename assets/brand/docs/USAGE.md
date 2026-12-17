@@ -49,5 +49,5 @@ the accent, so use it for the app icon and nothing else.
 
 ## Rebuild
 
-`src/peak.py` holds the geometry and the grid snapping. `src/build.py` writes every asset.
+`src/peak.py` holds the geometry and the grid snapping. `src/build2.py` writes every asset.
 `python3 src/build.py` from the project root reproduces the whole set.

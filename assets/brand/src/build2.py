@@ -1,5 +1,6 @@
+# `peak` sits beside this file, so the script runs from a checkout of this
+# repository and not only from the machine where it was first written.
 import sys, os, re, json, subprocess, tempfile
-sys.path.insert(0,'/downloads/drishti-peak')
 import peak
 from peak import INK, CREAM, MAR, OUT, render, svg_tile, svg_mark
 from PIL import Image

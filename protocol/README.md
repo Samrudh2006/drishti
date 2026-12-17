@@ -26,8 +26,8 @@ on one side and not here fails the tests.
 
 | Implementation | Test |
 |---|---|
-| Python brain | `tests/test_protocol_spec.py`: the events the brain receives and emits match the spec, emitted keyword fields are known, every frame of a fake dry-run session validates, the media header and modes match |
-| Swift client | `tests/test_protocol_spec.py` reads `Protocol.swift` (events, fields, JSON types, what may be null); `ProtocolSpecTests.swift` decodes every example into the Swift types |
+| Python brain | `tests/test_protocol_name.py` and `tests/test_selection_protocol.py` load this file as `SCHEMA`; `tests/test_live_barge.py` reads `x-media` from it. The brain's own use of the schema is in `src/drishti/harness.py` |
+| Swift client | the macOS app is not in this repository. The `x-swift` key on each `$defs` entry is the Swift type that entry decodes into, and that app's `ProtocolSpecTests.swift` is where the decode is checked |
 | Rust clients | `clients/core/tests/spec.rs`: events, media header, modes, client payload keys, brain examples parse |
 | Rust brain | `clients/protocol/tests/spec.rs`: every client example decodes for each of its events, every payload accepts all of its schema's properties and rejects unknown ones |
 

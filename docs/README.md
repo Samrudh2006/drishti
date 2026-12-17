@@ -56,7 +56,7 @@ Aim for under 6 MB.
 - **The repository link.** The footer credits the engine but does not link a repository, because the repository is private. Add the link when it opens.
 - **The recording.** Above.
 - **The mark.** Peak, from the brand bundle. The header and footer use the real lockups (`assets/lockup-horizontal-light.svg` and `-dark.svg`, swapped by `prefers-color-scheme`); the app frame and the pill read from one `<symbol id="mark">` in `index.html`, which carries the same Peak geometry. Do not redraw the mark in CSS or recolour it.
-- **Favicons and app icons.** From the bundle, unmodified: `favicon.ico`, `favicon-16/24/32/48.png`, `favicon.svg`, `apple-touch-icon.png` (180), `assets/icon-192.png` and `assets/icon-512.png` for the manifest. The head block is the bundle's own `docs/favicon-snippet.html` with the paths rewritten to `assets/`. Regenerate from `src/build.py` in the brand project, never by scaling a PNG.
+- **Favicons and app icons.** From the bundle, unmodified: `favicon.ico`, `favicon-16/24/32/48.png`, `favicon.svg`, `apple-touch-icon.png` (180), `assets/icon-192.png` and `assets/icon-512.png` for the manifest. The head block is the bundle's own `docs/favicon-snippet.html` with the paths rewritten to `assets/`. Regenerate from `src/build2.py` in the brand project, never by scaling a PNG.
 
 ## What is on the page, and where it came from
 

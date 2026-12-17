@@ -66,7 +66,7 @@ What has run where:
   parsing, target resolution, the stop-monitor rule) is unit-tested;
   `make check-linux` type-checks and clippy-checks all Linux code except the
   `pipewire` module.
-- Real Linux (Ubuntu 24.04, Xvfb, throwaway machine): `scripts/e2e.sh`
+- Real Linux (Ubuntu 24.04, Xvfb, throwaway machine): `linux/scripts/e2e.sh`
   passes, and `pw.rs` type-checks against libpipewire. The Wayland portals
   at runtime have not run; the AppImage script has run there (see the PR).
 - Wayland Private mode: the portal does not say which process owns the
