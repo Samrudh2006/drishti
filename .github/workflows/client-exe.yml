@@ -87,6 +87,15 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
           try { $brain.Kill() } catch { }
+      - name: the exe types into Notepad and its click lands where the frame said
+        shell: pwsh
+        run: |
+          # A green suite proves the conversion against a fixture frame. This
+          # proves it through the built binary on a real desktop: the client
+          # opens Notepad and types a line, then clicks frame (640,360), and the
+          # pointer must be at the screen point that frame corresponds to.
+          python scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-screen.log
+          if ($LASTEXITCODE -ne 0) { throw "the packaged client did not type and click where the frame said" }
       - name: keep the exe
         uses: actions/upload-artifact@v4
         with:
