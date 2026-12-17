@@ -31,6 +31,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seconds", type=float, default=30.0, help="how long to stay open")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
     parser.add_argument("--log", default="", help="write what the client says to this file as well")
+    parser.add_argument(
+        "--target-app",
+        default="",
+        help="limit capture and input to this app, the way background mode requires",
+    )
     return parser.parse_args(argv)
 
 
@@ -98,6 +103,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         seconds=args.seconds,
         utterance=args.utterance,
         frames=args.frames or None,
+        target_app=args.target_app,
     )
     # Armed before run() and before anything else that can raise: a windowed build
     # that dies on an exception shows a dialog and waits for a person, and the

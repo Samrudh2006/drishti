@@ -75,6 +75,7 @@ class Client:
         frames: str | Path | None = None,
         on_event: Callable[[dict[str, Any]], None] | None = None,
         drive_consent: bool | None = None,
+        target_app: str = "",
     ) -> None:
         self.url = url
         self.mode = mode
@@ -105,6 +106,11 @@ class Client:
         # is that grant - a person (or a check) chose it - so it travels with the
         # session. A dry-run client says no, which is what the brain expects.
         self.drive_consent = (mode == "drive") if drive_consent is None else drive_consent
+        # The one app this client limits its capture and input to, when it is told
+        # to. The brain hands a scripted model input only in background mode with a
+        # declared app, so without this a check that drives a scripted brain has
+        # nothing to act on: it is offered commands it is not allowed to carry out.
+        self.target_app = target_app
         self.report = ClientReport(url=url)
         self._ws: Any = None
         self._seq = 0
@@ -118,6 +124,10 @@ class Client:
         offered = ["dry-run"]
         if getattr(self.dispatcher, "actor", None) is not None:
             offered.append("drive")
+            if self.target_app:
+                # Background is acting on one declared app without taking the
+                # screen; it is only honest to offer it when there is such an app.
+                offered.append("background")
         return offered
 
     def capabilities(self) -> list[str]:
@@ -186,6 +196,7 @@ class Client:
                 "capture": "screen",
                 "capabilities": self.capabilities(),
                 "drive_consent": self.drive_consent,
+                **({"target_app": self.target_app} if self.target_app else {}),
                 "displays": [
                     {"id": 1, "width_pt": self.display[0], "height_pt": self.display[1], "scale": 1, "origin": [0, 0]}
                 ],

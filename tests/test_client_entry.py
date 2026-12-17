@@ -130,7 +130,7 @@ def test_the_entry_point_reports_a_failed_session_instead_of_dying(
     assert "the session ended early: RuntimeError: 127.0.0.1 isn't a valid URI" in out
 
 
-def _sent_session_create(monkeypatch: pytest.MonkeyPatch, mode: str) -> dict[str, Any]:
+def _sent_session_create(monkeypatch: pytest.MonkeyPatch, mode: str, target_app: str = "") -> dict[str, Any]:
     import websockets
 
     sent: list[dict[str, Any]] = []
@@ -149,7 +149,9 @@ def _sent_session_create(monkeypatch: pytest.MonkeyPatch, mode: str) -> dict[str
         return Socket()
 
     monkeypatch.setattr(websockets, "connect", connect)
-    client = Client("ws://127.0.0.1:1/v1/session", mode=mode, dispatcher=Dispatcher(actor=object()))
+    client = Client(
+        "ws://127.0.0.1:1/v1/session", mode=mode, dispatcher=Dispatcher(actor=object()), target_app=target_app
+    )
     asyncio.run(client.open())
     return dict(sent[0]["data"])
 
@@ -170,3 +172,26 @@ def test_a_dry_run_client_does_not_claim_drive_consent(monkeypatch: pytest.Monke
     create = _sent_session_create(monkeypatch, "dry-run")
     assert create["mode"] == "dry-run"
     assert create["drive_consent"] is False
+
+
+def test_a_declared_target_app_offers_background_and_says_which_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The brain hands a scripted model input only in background mode for one app.
+
+    Without a declared app the check's client was offered drive, was refused every
+    line, and exited 0 having done nothing: a green exit code on an empty run.
+    """
+    client = Client(
+        "ws://127.0.0.1:1/v1/session",
+        mode="background",
+        dispatcher=Dispatcher(actor=object()),
+        target_app="Notepad",
+    )
+    assert client.modes() == ["dry-run", "drive", "background"], client.modes()
+    create = _sent_session_create(monkeypatch, "background", target_app="Notepad")
+    assert create["mode"] == "background"
+    assert create["target_app"] == "Notepad"
+
+
+def test_without_a_declared_app_background_is_not_offered() -> None:
+    client = Client("ws://127.0.0.1:1/v1/session", mode="drive", dispatcher=Dispatcher(actor=object()))
+    assert "background" not in client.modes(), client.modes()

@@ -101,7 +101,11 @@ def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0, shot_a
     out_path, err_path = folder / "client.out", folder / "client.err"
     with out_path.open("wb") as out_f, err_path.open("wb") as err_f:
         client = subprocess.Popen(
-            [str(ROOT / exe), "--url", address, "--mode", "drive",
+            # Background with a declared app, not drive: the brain hands a scripted
+            # model input only in background mode for one named app, and this check
+            # drives a scripted brain. Drive refused every line, so the client exited
+            # 0 having done nothing, which is why the element count was 0.
+            [str(ROOT / exe), "--url", address, "--mode", "background", "--target-app", "Notepad",
              "--utterance", "open Notepad, type the check line, then click the middle of the screen",
              "--seconds", "25", "--log", str(folder / "client.log")],
             cwd=str(ROOT), stdout=out_f, stderr=err_f,

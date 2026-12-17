@@ -1160,6 +1160,7 @@ def client_args(**overrides: Any) -> argparse.Namespace:
         "ask": False,
         "frames": None,
         "json": False,
+        "target_app": "",
     }
     fields.update(overrides)
     return argparse.Namespace(**fields)
