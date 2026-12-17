@@ -328,6 +328,13 @@ class Session:
         # Drishti: our task store when DRISHTI_ENGINE=ours, the vendored one otherwise,
         # opened once per process on the file the CLI already uses.
         self.tasks = _shared_task_store(self.cfg)
+        # This session is alive, and the store has to know it: the store is one file for
+        # the whole process, so a task left behind by a session that is gone is only
+        # recognisable as abandoned if the live ones are registered here. `_close_store`
+        # takes this one back out.
+        register = getattr(self.tasks, "register", None)
+        if callable(register):
+            register(self.id)
         self.mode = "dry-run"
         self.modes = {"dry-run"}
         self.consent = False
@@ -1239,7 +1246,7 @@ class Session:
             from drishti.tasks import split_tasks
 
             goals = split_tasks(text) or [text]
-            made = [self.tasks.add(goal) for goal in goals]
+            made = [self.add_task(goal) for goal in goals]
             await self.publish_tasks()
             return self.describe(made[0])
         self.idle()
@@ -1316,7 +1323,7 @@ class Session:
         engine's own queue and are started by _run_next_queued when a task ends.
         """
         if not self.cfg.queue_split:
-            return self.tasks.add(text, activate=True)
+            return self.add_task(text, activate=True)
         try:
             from drishti.scheduler import Scheduler
 
@@ -1324,8 +1331,22 @@ class Session:
         except Exception:
             tasks = []
         if not tasks:
-            return self.tasks.add(text, activate=True)
+            return self.add_task(text, activate=True)
         return tasks[0]
+
+    def add_task(self, text: str, activate: bool = False) -> Any:
+        """Add a task, saying which session owns it when the store keeps that.
+
+        The served session's store is one file for the whole process and it outlives a
+        session, so a task has to carry who asked for it. Without an owner, a task
+        queued by a session that died stayed queued for ever and held the slot against
+        every later task - a stall with no error anywhere. A store that does not keep
+        owners still works: the call falls back to the plain one.
+        """
+        try:
+            return self.tasks.add(text, activate=activate, owner=self.id)
+        except TypeError:
+            return self.tasks.add(text, activate=activate)
 
     async def _preview_then_run(self, b: Any, t: Any) -> Any:
         """Show the plan, wait for a go, and only then let the brain act.
@@ -1659,7 +1680,7 @@ class Session:
         if why:
             raise ValueError(why)
         self.mode = mode or self.mode
-        t = self.tasks.add(text, activate=True)
+        t = self.add_task(text, activate=True)
         if user:
             self.user_tasks.add(t.id)
         if self.telemetry:
@@ -1998,6 +2019,12 @@ class Session:
         stops the caller from doing whatever it does after closing. It is said once, on
         stderr, and the rest of the cleanup still runs.
         """
+        # Said before the save: a task this session queued and never ran belongs to a
+        # session that is gone from here on, and the store marks it abandoned rather
+        # than leaving it in front of the queue for ever.
+        forget = getattr(self.tasks, "forget", None)
+        if callable(forget):
+            forget(self.id)
         try:
             # A shared store outlives this session, so closing it here would leave the
             # next session in this process with a closed store: it is saved instead.

@@ -31,8 +31,15 @@ UNVERIFIED = "unverified"
 # unfinished either: the summary the model reads leaves it out, so a cancelled task
 # cannot come back as work still to do.
 STOPPED = "stopped"
+# A task whose session is gone before it ever ran. The served session's store is one
+# file for the whole process and survives a restart, so a task queued by a session that
+# died stayed "queued" for ever: it never ran, and while it held the slot nothing behind
+# it could start either. Abandoned says both halves out loud - it did not finish, and
+# nobody is going to run it - and it is left in the list, because it is the person's
+# work and hiding it would lose it.
+ABANDONED = "abandoned"
 
-STATUSES = (ACTIVE, QUEUED, DONE, STOPPED)
+STATUSES = (ACTIVE, QUEUED, DONE, STOPPED, ABANDONED)
 
 
 @dataclass
@@ -40,6 +47,9 @@ class Task:
     id: int
     title: str
     status: str
+    # The session that added it. Empty on a task from an older file, which is treated
+    # as owned by nobody and so never holds the slot against a live session.
+    owner: str = ""
 
     def line(self) -> str:
         """The one line the model is shown for this task."""
@@ -59,6 +69,9 @@ class TaskStore:
     def __init__(self, path: str | Path = ":memory:", session: str = "") -> None:
         self.path = str(path)
         self.session = session
+        # The sessions using this store that are alive in this process. A task owned by
+        # one that is not here is abandoned rather than left holding the slot.
+        self.live: set[str] = set()
         self.tasks: List[Task] = []
         self.note_rows: List[Note] = []
         self.history: List[tuple[str, str, int | None]] = []
@@ -93,7 +106,8 @@ class TaskStore:
         payload = {
             "session": self.session,
             "tasks": [
-                {"id": task.id, "title": task.title, "status": task.status} for task in self.tasks
+                {"id": task.id, "title": task.title, "status": task.status, "owner": task.owner}
+                for task in self.tasks
             ],
             "notes": [
                 {"id": note.id, "task_id": note.task_id, "text": note.text} for note in self.note_rows
@@ -161,7 +175,16 @@ class TaskStore:
         tasks = data.get("tasks")
         if isinstance(tasks, list):
             self.tasks = [
-                Task(int(item["id"]), str(item["title"]), str(item["status"]))
+                Task(
+                    int(item["id"]),
+                    str(item["title"]),
+                    str(item["status"]),
+                    # A task from a file written before owners existed, or by a store
+                    # that named no session, came from a process that is not this one:
+                    # it is given the name of that previous process so the abandonment
+                    # rule can see that nobody here is going to run it.
+                    str(item.get("owner") or data.get("session") or "an earlier process"),
+                )
                 for item in tasks
                 if isinstance(item, dict) and "id" in item and "title" in item and "status" in item
             ]
@@ -210,14 +233,42 @@ class TaskStore:
 
     # -- the tasks ---------------------------------------------------------
 
-    def add(self, title: str, activate: bool = False) -> Task:
+    def register(self, session: str) -> None:
+        """Say that a session using this store is alive right now."""
+        self.live.add(session)
+
+    def forget(self, session: str) -> None:
+        """Say that a session is gone. Its unfinished tasks are abandoned."""
+        self.live.discard(session)
+        self._abandon_stale()
+
+    def _abandon_stale(self) -> None:
+        """Mark unfinished tasks whose owning session is gone, so none holds the slot.
+
+        A task that never started and never will is not queued work: it is work nobody
+        is doing. Left as "queued" it kept the slot for ever and every later task waited
+        behind it - a stall with no error anywhere, which is the worst shape a failure
+        can take. It stays in the list with its own word so the person can see what
+        happened to it.
+        """
+        changed = False
+        for task in self.tasks:
+            if task.status in (ACTIVE, QUEUED) and task.owner and task.owner not in self.live:
+                task.status = ABANDONED
+                self._log("task_abandoned", "", task.id)
+                changed = True
+        if changed:
+            self.save()
+
+    def add(self, title: str, activate: bool = False, owner: str = "") -> Task:
         """Add a task. It takes the slot when asked, or when the slot is free."""
         self._open()
+        self._abandon_stale()
         status = QUEUED
         if activate or self.active() is None:
             self._deactivate()
             status = ACTIVE
-        task = Task(self._next_id, title, status)
+        task = Task(self._next_id, title, status, owner)
         self._next_id += 1
         self.tasks.append(task)
         self._log("task_add", title, task.id)
