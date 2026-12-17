@@ -42,7 +42,10 @@ from drishti.decide.base import Decider
 from drishti.open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
 from drishti.engine.provider.errors import ending
-from drishti.engine.safety import AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict, leaves_field_at
+from drishti.engine.safety import (
+    AUTO_APPROVAL, AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict,
+    leaves_field_at, restrict_approved_command,
+)
 from drishti.killswitch import KillSwitch
 from drishti.engine.tasks import TaskStore
 from drishti.telemetry import Telemetry
@@ -995,13 +998,13 @@ class Brain:
             return
         changes0 = getattr(self.ring, "changes", None)  # counted, not timed: see _settle
         seq0 = getattr(self.ring, "seq", None)
-        res = await self.executor.execute(
-            replace(cmd, args={**cmd.args, "ax_only": True}) if verdict.fast else cmd, frame
-        )
+        to_post = replace(cmd, args=dict(cmd.args)) if verdict.fast else cmd
+        restrict_approved_command(to_post, verdict)
+        res = await self.executor.execute(to_post, frame)
         if res.error == STOPPED_BEFORE_SEND:
             self._skip_stopped(cmd, timing, held)  # the sink saw the stop before it posted
             return
-        if verdict.fast and res.error and res.error.startswith(AX_FOCUS_FAILED):
+        if verdict.fast and verdict.code != AUTO_APPROVAL and res.error and res.error.startswith(AX_FOCUS_FAILED):
             # The fast path assumed AX focus. The field refused it, and the
             # client did not fall back to a click or keys at the element's
             # centre (`ax_only`). Check the line the normal way (the decider,

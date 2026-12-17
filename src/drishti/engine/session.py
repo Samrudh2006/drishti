@@ -480,6 +480,10 @@ class SessionOurBrain(OurBrain):
             verdict = _await_sync(lambda: check(command, frame))
         action = getattr(verdict, "action", "allow")
         if action == "allow":
+            if getattr(verdict, "fast", False):
+                from .safety import restrict_approved_command
+
+                restrict_approved_command(command, verdict)
             return None
         return str(getattr(verdict, "reason", "") or f"the safety gate said {action}")
 

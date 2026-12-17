@@ -182,6 +182,17 @@ class Verdict:
     code: str = ""
 
 
+def restrict_approved_command(cmd: Command, verdict: Verdict) -> None:
+    """Preserve the action that the gate approved when it crosses the wire."""
+    if verdict.fast:
+        cmd.args["ax_only"] = True
+    if verdict.code == AUTO_APPROVAL:
+        # Older peers may ignore ax_only. Even those peers get Focus, not Press:
+        # a Press can invoke a control rather than simply moving keyboard focus.
+        cmd.verb = "el_focus"
+        cmd.raw = f"focus #{cmd.args['el']}"
+
+
 def target_of(verdict: Verdict) -> str:
     """What a confirm line lands on, read from the code, never from the sentence."""
     if verdict.code == TARGET:
