@@ -75,6 +75,20 @@ run.bat
 
 `install.bat` creates a virtual environment, installs the package, installs the speech library, and fetches a pinned Windows client after checking its SHA-256. `run.bat` starts the brain on port 8765 and launches the client in dry run, which plans and shows you what it would do without doing it.
 
+### Windows will warn you first
+
+The installer is not code-signed, so Windows shows a warning before it runs. This is
+what those screens say and what to press:
+
+1. A dialog headed **Windows protected your PC** appears. Press **More info**, then
+   **Run anyway**.
+2. If Explorer blocks the downloaded file instead, right-click it, choose
+   **Properties**, tick **Unblock** at the bottom of the General tab, then **OK**, and
+   run it again.
+
+Those two screens are the whole of it: nothing else is being asked of you, and nothing
+is turned off by going through them.
+
 The client we build ourselves is `drishti-client.exe`, produced by `.github/workflows/client-exe.yml`. When there is a published release it will be the thing to download; until then it is built and self-tested in CI and the installer keeps using the pinned binary.
 
 ## What it needs from you

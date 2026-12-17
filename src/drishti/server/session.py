@@ -1043,6 +1043,9 @@ class Session:
         self.current = t.id
         if not routine and user and self.private_capture and "routines" in self.capabilities and not b.cfg.guide:
             b.recording = Recording(t.title, self.target_app or "")
+        # The brain's first act in a run is to wait for a frame, and a task does not
+        # go through call(), which is the only place capture used to start.
+        self.start_capture("run_task")
         self.job = asyncio.create_task(self.plan(b, t, routine))
         return self.describe(t)
 
@@ -1615,34 +1618,46 @@ class Session:
         except ValueError:
             return
 
+    def start_capture(self, op: str) -> None:
+        """Start this session's capture loop, if this op needs the brain to capture.
+
+        Both paths into a task have to ask: a request goes through `call`, and a task
+        a person starts goes through `start`. Asking in one place is what left the
+        other path with no frames at all, so the block lives here and both callers
+        use it. Starting twice is harmless - `should_capture` is false once a
+        capturer exists.
+        """
+        if not self.should_capture(op):
+            return
+        from drishti.capture.backends import make_backend
+        from drishti.capture.capturer import Capturer
+        from drishti.capture.displays import pick_display
+        from drishti.capture.gate import ChangeGate
+
+        backend = make_backend("auto", self.cfg.exclude_bundle_ids)
+        display = pick_display(self.cfg.display)
+        # Said once per session, so a run that never gets a frame can be read from
+        # its log instead of guessed at: which backend, which display.
+        print(
+            f"capture: the brain photographs display {getattr(display, 'id', '?')} "
+            f"with backend {getattr(backend, 'name', type(backend).__name__)} for {op}",
+            flush=True,
+        )
+        self.capture = Capturer(
+            backend,
+            display,
+            self.clock,
+            self.ring,
+            fps=self.cfg.fps,
+            max_edge=self.cfg.max_edge,
+            jpeg_quality=self.cfg.jpeg_quality,
+            gate=ChangeGate(self.cfg.change_threshold, self.cfg.heartbeat_s),
+        ).start()
+
     async def call(self, op: Any, **args: Any) -> Any:
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
-        if self.should_capture(op):
-            from drishti.capture.backends import make_backend
-            from drishti.capture.capturer import Capturer
-            from drishti.capture.displays import pick_display
-            from drishti.capture.gate import ChangeGate
-
-            backend = make_backend("auto", self.cfg.exclude_bundle_ids)
-            display = pick_display(self.cfg.display)
-            # Said once per session, so a run that never gets a frame can be read
-            # from its log instead of guessed at: which backend, which display.
-            print(
-                f"capture: the brain photographs display {getattr(display, 'id', '?')} "
-                f"with backend {getattr(backend, 'name', type(backend).__name__)} for {op}",
-                flush=True,
-            )
-            self.capture = Capturer(
-                backend,
-                display,
-                self.clock,
-                self.ring,
-                fps=self.cfg.fps,
-                max_edge=self.cfg.max_edge,
-                jpeg_quality=self.cfg.jpeg_quality,
-                gate=ChangeGate(self.cfg.change_threshold, self.cfg.heartbeat_s),
-            ).start()
+        self.start_capture(op)
         if op in ("act", "decide") and not await self.ring.wait_first():
             raise ValueError("no screen frame")
         if self.local and op in ("observe", "run_task", "act", "decide"):
