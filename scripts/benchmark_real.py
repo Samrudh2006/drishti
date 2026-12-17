@@ -45,7 +45,16 @@ CONFIG_EXTRA = ""
 def runnable_env(folder: Path, reply: str) -> dict[str, str]:
     env = bd.runnable_env(folder, reply)
     env.pop("DRISHTI_FAKE_SCRIPT_FILE", None)
-    for name in ("OPENAI_COMPATIBLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+    # The names the brain reads a key from, by vendor (config.py: `"groq": ["GROQ_API_KEY"]`
+    # and its neighbours). A vendor missing from this list is served a brain with no key,
+    # which produces a run of zero model calls that reads like a product result.
+    for name in (
+        "OPENAI_COMPATIBLE_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GROQ_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+    ):
         if os.environ.get(name):
             env[name] = os.environ[name]
     for name in (
