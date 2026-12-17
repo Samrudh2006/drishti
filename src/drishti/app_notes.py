@@ -129,7 +129,7 @@ def _while_shared(op: Callable[[], Any]) -> Any:
     return op()
 
 
-def _kept_lines(lines: list) -> list[str]:
+def _kept_lines(lines: list[Any]) -> list[str]:
     """The notes in one stored list that pass the caps, cut to MAX_LINES."""
     kept = []
     for line in lines:
@@ -140,7 +140,7 @@ def _kept_lines(lines: list) -> list[str]:
     return kept[:MAX_LINES]
 
 
-def _capped(apps: dict) -> dict[str, list[str]]:
+def _capped(apps: dict[str, Any]) -> dict[str, list[str]]:
     """A stored apps table cut to the caps: at most MAX_APPS apps, each with a readable
     name and at least one kept note. A file can be edited by hand, so this is where
     anything the caps do not allow falls out."""
