@@ -77,6 +77,32 @@ class AudioBridge:
         self._worker.join(timeout_s)
 
 
+class PillSay:
+    """Puts a download sentence on the pill, once the session exists to paint.
+
+    `real_pieces()` is built before the session, and the sentence can arrive on a
+    download worker at any time after that, so the caller holds one of these and
+    hands it the session as soon as `build()` returns. Before that it prints: a
+    sentence that is only ever printed is not said to the person, and this is the
+    seam where that changes.
+    """
+
+    def __init__(self, fallback: Callable[[str], None] | None = None) -> None:
+        self.session: Any = None
+        self._fallback = fallback or (lambda line: print(f"[voice] {line}", flush=True))
+
+    def __call__(self, line: str) -> None:
+        session = self.session
+        if session is None:
+            self._fallback(line)
+            return
+        try:
+            session.pill.say(line)
+            session.paint()
+        except Exception:  # noqa: BLE001 - a sentence must never take the session down
+            self._fallback(line)
+
+
 @dataclass
 class Pieces:
     """Everything the loop needs, as objects rather than imports."""
@@ -85,6 +111,7 @@ class Pieces:
     run_goal: Callable[[str], dict[str, Any]]
     on_paint: Callable[[Any], None] | None = None
     on_level: Callable[[float], None] | None = None
+    say: Callable[[str], None] | None = None
 
 
 def build(pieces: Pieces) -> LiveSession:
@@ -103,7 +130,9 @@ def require_ready() -> None:
         raise CannotBuild([piece.line() for piece in gaps])
 
 
-def real_pieces(*, language: str = "") -> Pieces:  # pragma: no cover - needs Windows
+def real_pieces(
+    *, language: str = "", say: Callable[[str], None] | None = None
+) -> Pieces:  # pragma: no cover - needs Windows
     """The real microphone, recogniser, pill and runner. Unexecuted on this box."""
     from .pluggable import make_stt_backend
     from .voice.stream import EnergyVad
@@ -111,7 +140,7 @@ def real_pieces(*, language: str = "") -> Pieces:  # pragma: no cover - needs Wi
     require_ready()
     backend: Any = make_stt_backend()
     if os.environ.get("DRISHTI_STT_CHAIN") == "1":
-        backend = _chain_backend(backend)
+        backend = _chain_backend(backend, say=say)
     transcriber = StreamingTranscriber(backend, vad=EnergyVad(), language=language)
     return Pieces(
         transcriber=transcriber,
@@ -122,7 +151,7 @@ def real_pieces(*, language: str = "") -> Pieces:  # pragma: no cover - needs Wi
 
 
 def _say(line: str) -> None:
-    """Where a download sentence goes until the pill is wired to it."""
+    """The last resort: no pill to paint, so the line goes to the console."""
     print(f"[voice] {line}", flush=True)
 
 
@@ -143,7 +172,7 @@ def _detector(backend: Any) -> Callable[[bytes, int], tuple[str, float]]:
     return detect
 
 
-def _chain_backend(whisper: Any) -> Any:
+def _chain_backend(whisper: Any, say: Callable[[str], None] | None = None) -> Any:
     """The chain: Swanada first for Telugu and Hindi, whisper for English.
 
     DRISHTI_STT_CHAIN=1 turns it on; the default is the single backend, so a
@@ -158,14 +187,14 @@ def _chain_backend(whisper: Any) -> Any:
         # transcribe(pcm, sample_rate, *, final, language), so the object is not
         # callable as a tier. Measured: English returned no transcript at all with
         # "TypeError: 'WhisperSTT' object is not callable".
-        return whisper.transcribe(pcm, rate, final=True, language=language or "")
+        return str(whisper.transcribe(pcm, rate, final=True, language=language or ""))
 
     return ChainBackend(
         Router(
             {"swanada": indic.tier(), "whisper": whisper_tier},
             detector=_detector(whisper),
             timeouts_s={"swanada": 20.0, "whisper": 60.0},
-            downloads=Downloads(say=_say),
+            downloads=Downloads(say=say or _say),
         )
     )
 
