@@ -128,7 +128,11 @@ jobs:
           # What is about to run, with the argument boundaries visible: if this fails
           # again, the log shows how the call was split rather than leaving us to infer
           # it from argparse's complaint.
-          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--url',"ws://127.0.0.1:$port/v1/session")
+          # --mode background and --target-app Notepad are what make this a real run: the
+          # client's default mode is dry-run, so every line was planned and never sent and
+          # the check could only ever report "the brain returned no transcript" (run
+          # 50022069801, exit 7, with the brain's own log showing "planned, not sent").
+          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log','--mode','background','--target-app','Notepad','--url',"ws://127.0.0.1:$port/v1/session")
           Write-Host ("about to run: drishti-client.exe " + (($arguments | ForEach-Object { "[$_]" }) -join ' '))
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
                  -ArgumentList $arguments `
