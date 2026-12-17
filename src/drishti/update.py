@@ -61,6 +61,10 @@ USER_AGENT = "Drishti-update-check"
 TIMEOUT = 10.0  # seconds, per connect and per read
 MANIFEST_NAME = "drishti-update.json"
 SIGNATURE_NAME = MANIFEST_NAME + ".sig"
+# The record of the last two downloads, kept in the app's own folder rather than
+# in the folder the person chose for downloads: two installers there should look
+# like two installers, not two installers and a file they did not ask for.
+RECORD_NAME = "update-record.json"
 # The fake feed the end-to-end tests serve on 127.0.0.1. Not a real repository.
 TEST_FEED_REPO = "drishti/test-feed"
 MAX_API_BYTES = 4 * 1024 * 1024
@@ -531,6 +535,71 @@ def _find(feed: Feed, current: Version, platform: str, keys: list[bytes], timeou
 # -- the download -----------------------------------------------------------
 
 
+def record_path(data_dir: str | Path | None = None) -> Path:
+    """Where the record of the last two downloads lives."""
+    base = Path(data_dir).expanduser() if data_dir is not None else Path.home() / ".drishti"
+    return base / RECORD_NAME
+
+
+def _read_record(path: Path) -> dict[str, Any]:
+    """The record, or an empty one. A record that cannot be read is not a reason to refuse a download."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _write_record(path: Path, current: dict[str, Any], previous: dict[str, Any] | None) -> None:
+    """Write beside the record and swap it in, so a half-written file is never read back."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    body = json.dumps({"schema": 1, "current": current, "previous": previous}, indent=2, sort_keys=True)
+    handle, part = tempfile.mkstemp(prefix=".record-", suffix=".part", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        os.replace(part, path)
+    except BaseException:
+        try:
+            os.unlink(part)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def rollback(record: Path | None = None) -> dict[str, Any]:
+    """Offer the download that came before the last one.
+
+    This is the one place where an older version is offered on purpose: a normal
+    check refuses a downgrade, and this command exists because a person who has
+    just installed a bad build needs the build they had. What makes it safe is
+    that the file still has to match the SHA-256 recorded when its own download
+    verified, so this offers a file that was already proven, not a file that
+    merely exists. Nothing is installed and nothing in the record changes, so
+    running it twice offers the same file.
+    """
+    path = Path(record) if record is not None else record_path()
+    saved = _read_record(path)
+    previous = saved.get("previous")
+    if not isinstance(previous, dict) or not previous.get("path"):
+        raise UpdateError("There is no earlier download recorded, so there is nothing to roll back to.")
+    earlier = Path(str(previous["path"]))
+    if not earlier.is_file():
+        raise UpdateError(f"The earlier download is no longer at {earlier}, so it was not offered.")
+    digest = hashlib.sha256(earlier.read_bytes()).hexdigest()
+    if digest != previous.get("sha256"):
+        raise UpdateError(
+            "The earlier download no longer matches the SHA-256 recorded when it was verified, so it was refused."
+        )
+    return {
+        "status": "rollback",
+        "version": str(previous.get("version", "")),
+        "path": str(earlier),
+        "sha256": digest,
+        "record": str(path),
+    }
+
+
 def download(
     current_version: str,
     to_dir: str | Path,
@@ -538,12 +607,17 @@ def download(
     feed: Feed | None = None,
     timeout: float = TIMEOUT,
     progress: Callable[[int, int], None] | None = None,
+    record: Path | None = None,
 ) -> dict[str, Any]:
     """Check again, then stream the installer into `to_dir`.
 
     The manifest's size is a hard cap while it streams, the file is kept only when
     its SHA-256 matches, and nothing is written outside `to_dir`: a download that
     fails leaves no file behind.
+
+    A kept download is recorded so `rollback` can offer the one before it. The
+    record is written only after the hash matches, so a file that failed its check
+    never becomes the thing rollback offers.
     """
     feed = feed or default_feed()
     if not feed.configured:
@@ -557,6 +631,7 @@ def download(
     if isinstance(found, dict):
         raise UpdateError(str(found["message"]))
     asset = found.asset
+    record_file = Path(record) if record is not None else record_path()
     out_dir = Path(to_dir)
     out_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     final = out_dir / asset.name
@@ -593,8 +668,64 @@ def download(
             raise UpdateError(
                 "The download does not match the signed manifest (SHA-256), so it was refused and deleted."
             )
+        # Releases name their asset without a version (drishti-windows-x64.zip), so a
+        # new download would otherwise overwrite the bytes rollback needs. Keep them
+        # aside under the version they belong to, only when the names do collide.
+        saved = _read_record(record_file)
+        pruned: str | None = None
+        note: str | None = None
+        earlier = saved.get("current")
+        if (
+            isinstance(earlier, dict)
+            and earlier.get("version") == found.manifest.version
+            and earlier.get("sha256") == asset.sha256
+        ):
+            # The same verified version, downloaded again. Identical bytes are not a
+            # version to roll back to, and a second copy of them is not worth keeping,
+            # so the record keeps the version that was genuinely earlier.
+            earlier = saved.get("previous")
+        elif isinstance(earlier, dict) and Path(str(earlier.get("path", ""))) == final and final.exists():
+            aside = final.with_name(f"{final.name}.{earlier.get('version', 'previous')}")
+            os.replace(final, aside)
+            earlier = {**earlier, "path": str(aside)}
+            # Only the newest kept-aside copy is reachable through rollback, so the one
+            # the record named before this download is now unreachable. Remove it, and
+            # only it: a file the record does not name is somebody else's. A failed
+            # delete is said out loud and the download still stands, because a stray
+            # file is better than a broken update.
+            stale = Path(str((saved.get("previous") or {}).get("path", "")))
+            if (
+                saved.get("previous")
+                and stale.is_file()
+                and stale.name.startswith(f"{final.name}.")
+                and stale not in (final, aside)
+            ):
+                try:
+                    stale.unlink()
+                    pruned = str(stale)
+                except OSError as exc:
+                    note = f"The copy it replaced is still at {stale} ({exc.strerror or exc})."
+
         os.replace(part, final)
         kept = True
+        try:
+            _write_record(
+                record_file,
+                {
+                    "version": found.manifest.version,
+                    "tag": found.manifest.tag,
+                    "name": asset.name,
+                    "path": str(final),
+                    "sha256": asset.sha256,
+                    "size": asset.size,
+                },
+                earlier if isinstance(earlier, dict) else None,
+            )
+        except OSError as exc:
+            raise UpdateError(
+                f"The download was verified and kept at {final}, but the record of it could not be written "
+                f"({exc.strerror or exc}), so rollback will not offer it."
+            ) from None
     finally:
         if handle >= 0:
             os.close(handle)
@@ -603,7 +734,12 @@ def download(
                 os.unlink(part)
             except FileNotFoundError:
                 pass
-    return {**found.as_json(current_version, feed), "status": "downloaded", "path": str(final)}
+    out = {**found.as_json(current_version, feed), "status": "downloaded", "path": str(final)}
+    if pruned:
+        out["pruned"] = pruned
+    if note:
+        out["note"] = note
+    return out
 
 
 # -- the command line -------------------------------------------------------
@@ -620,6 +756,8 @@ def cmd_update(args: Any) -> int:
     try:
         if args.update_cmd == "check":
             out = check(current, args.platform)
+        elif args.update_cmd == "rollback":
+            out = rollback(getattr(args, "record", None))
         else:
             report = _progress_printer() if getattr(args, "progress", False) else None
             out = download(current, args.to, args.platform, progress=report)
@@ -653,8 +791,17 @@ def _progress_printer() -> Callable[[int, int], None]:
 
 
 def _sentence(out: dict[str, Any]) -> str:
+    if out["status"] == "rollback":
+        return (
+            f"Rolling back to Drishti {out['version']}: {out['path']} still matches the SHA-256 recorded when it "
+            "was downloaded and verified. This is the one command that goes to an older version on purpose; a "
+            "normal check still refuses a downgrade."
+        )
     if out["status"] == "downloaded":
-        return f"Drishti {out['version']} downloaded and verified: {out['path']}"
+        sentence = f"Drishti {out['version']} downloaded and verified: {out['path']}"
+        if out.get("note"):
+            sentence = f"{sentence} {out['note']}"
+        return sentence
     return f"Drishti {out['version']} is available (you have {out['current']}). Notes: {out['notes_url']}"
 
 
@@ -672,6 +819,7 @@ def add_parser(sub: Any) -> None:
     for name, text in (
         ("check", "say whether a verified newer release exists (one GET)"),
         ("download", "download the installer and verify it; prints its path"),
+        ("rollback", "offer the download before the last one, verified against its own record"),
     ):
         parser = commands.add_parser(name, help=text)
         parser.add_argument("--json", action="store_true", help="print one JSON object")
@@ -680,4 +828,11 @@ def add_parser(sub: Any) -> None:
         if name == "download":
             parser.add_argument("--to", required=True, metavar="DIR", help="folder for the verified file (created 0700)")
             parser.add_argument("--progress", action="store_true", help="JSON progress lines on stderr")
+            parser.add_argument(
+                "--record", metavar="FILE", help="where to keep the record (default: the app's folder)"
+            )
+        if name == "rollback":
+            parser.add_argument(
+                "--record", metavar="FILE", help="the record to read (default: the app's folder)"
+            )
         parser.set_defaults(func=cmd_update)

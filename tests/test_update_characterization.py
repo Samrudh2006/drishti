@@ -880,3 +880,189 @@ def test_the_sentence_for_a_download_names_the_file() -> None:
     assert update._sentence({"status": "downloaded", "version": "1.3.0", "path": "/tmp/x/drishti.run"}) == (
         "Drishti 1.3.0 downloaded and verified: /tmp/x/drishti.run"
     )
+
+
+# -- the record, and rollback -----------------------------------------------
+
+
+def _manifest_for(release: Release, name: str, installer: bytes) -> dict[str, Any]:
+    """The same release, pointing at an asset with another name and another installer."""
+    manifest = json.loads(json.dumps(release.manifest))
+    manifest["assets"]["linux-x86_64"] = {
+        "name": name,
+        "sha256": hashlib.sha256(installer).hexdigest(),
+        "size": len(installer),
+    }
+    return manifest
+
+
+def test_a_failed_download_leaves_no_record(github: FakeGitHub, tmp_path: Path) -> None:
+    release = Release(github)
+    manifest = json.loads(json.dumps(release.manifest))
+    manifest["assets"]["linux-x86_64"]["sha256"] = "d" * 64
+    feed = release.publish(tmp_path, manifest=manifest)
+    record = tmp_path / "state" / "update-record.json"
+    with pytest.raises(UpdateError):
+        update.download("1.0.0", tmp_path / "downloads", "linux-x86_64", feed, record=record)
+    # A file that failed its check must never become the thing rollback offers.
+    assert not record.exists()
+
+
+def test_a_verified_download_is_recorded_and_rollback_offers_the_one_before(github: FakeGitHub, tmp_path: Path) -> None:
+    out = tmp_path / "downloads"
+    record = tmp_path / "state" / "update-record.json"
+    first = Release(github, version="1.3.0")
+    update.download("1.0.0", out, "linux-x86_64", first.publish(tmp_path), record=record)
+    second = Release(github, version="1.4.0", installer=b"installer bytes v2")
+    manifest = _manifest_for(second, "drishti-1.4.0-linux.run", b"installer bytes v2")
+    update.download("1.3.0", out, "linux-x86_64", second.publish(tmp_path, manifest=manifest), record=record)
+
+    saved = json.loads(record.read_text(encoding="utf-8"))
+    assert saved["current"]["version"] == "1.4.0"
+    assert saved["previous"]["version"] == "1.3.0"
+
+    said = update.rollback(record)
+    assert said["status"] == "rollback"
+    assert said["version"] == "1.3.0"
+    assert said["path"] == str(out / "drishti-1.3.0-linux.run")
+    assert said["sha256"] == hashlib.sha256(b"installer bytes").hexdigest()
+    # Nothing is installed and nothing in the record moves, so a second run offers the same file.
+    assert update.rollback(record) == said
+
+
+def test_rollback_with_no_record_refuses_with_its_reason(tmp_path: Path) -> None:
+    with pytest.raises(UpdateError) as refused:
+        update.rollback(tmp_path / "state" / "update-record.json")
+    assert str(refused.value) == "There is no earlier download recorded, so there is nothing to roll back to."
+
+
+def test_rollback_refuses_when_the_recorded_file_is_gone(github: FakeGitHub, tmp_path: Path) -> None:
+    out = tmp_path / "downloads"
+    record = tmp_path / "state" / "update-record.json"
+    first = Release(github, version="1.3.0")
+    update.download("1.0.0", out, "linux-x86_64", first.publish(tmp_path), record=record)
+    second = Release(github, version="1.4.0", installer=b"installer bytes v2")
+    manifest = _manifest_for(second, "drishti-1.4.0-linux.run", b"installer bytes v2")
+    update.download("1.3.0", out, "linux-x86_64", second.publish(tmp_path, manifest=manifest), record=record)
+    (out / "drishti-1.3.0-linux.run").unlink()
+    with pytest.raises(UpdateError) as refused:
+        update.rollback(record)
+    assert str(refused.value) == (
+        f"The earlier download is no longer at {out / 'drishti-1.3.0-linux.run'}, so it was not offered."
+    )
+
+
+def test_rollback_refuses_a_file_that_no_longer_matches_its_record(github: FakeGitHub, tmp_path: Path) -> None:
+    out = tmp_path / "downloads"
+    record = tmp_path / "state" / "update-record.json"
+    first = Release(github, version="1.3.0")
+    update.download("1.0.0", out, "linux-x86_64", first.publish(tmp_path), record=record)
+    second = Release(github, version="1.4.0", installer=b"installer bytes v2")
+    manifest = _manifest_for(second, "drishti-1.4.0-linux.run", b"installer bytes v2")
+    update.download("1.3.0", out, "linux-x86_64", second.publish(tmp_path, manifest=manifest), record=record)
+    (out / "drishti-1.3.0-linux.run").write_bytes(b"something else")
+    with pytest.raises(UpdateError) as refused:
+        update.rollback(record)
+    assert str(refused.value) == (
+        "The earlier download no longer matches the SHA-256 recorded when it was verified, so it was refused."
+    )
+
+
+def test_a_second_download_of_the_same_name_keeps_the_earlier_bytes(github: FakeGitHub, tmp_path: Path) -> None:
+    """The real asset is drishti-windows-x64.zip, a name with no version in it."""
+    out = tmp_path / "downloads"
+    record = tmp_path / "state" / "update-record.json"
+    first = Release(github, version="1.3.0")
+    update.download("1.0.0", out, "linux-x86_64", first.publish(tmp_path), record=record)
+    second = Release(github, version="1.4.0", installer=b"installer bytes v2")
+    manifest = _manifest_for(second, "drishti-1.3.0-linux.run", b"installer bytes v2")
+    update.download("1.3.0", out, "linux-x86_64", second.publish(tmp_path, manifest=manifest), record=record)
+
+    assert (out / "drishti-1.3.0-linux.run").read_bytes() == b"installer bytes v2"
+    assert (out / "drishti-1.3.0-linux.run.1.3.0").read_bytes() == b"installer bytes"
+    said = update.rollback(record)
+    assert said["version"] == "1.3.0"
+    assert said["path"] == str(out / "drishti-1.3.0-linux.run.1.3.0")
+    assert said["sha256"] == hashlib.sha256(b"installer bytes").hexdigest()
+
+
+def test_the_rollback_sentence_says_what_it_is_doing_and_why_it_is_allowed() -> None:
+    said = {
+        "status": "rollback",
+        "version": "1.3.0",
+        "path": "/downloads/drishti-1.3.0-linux.run",
+        "sha256": "a" * 64,
+        "record": "/state/update-record.json",
+    }
+    sentence = update._sentence(said)
+    assert sentence == (
+        "Rolling back to Drishti 1.3.0: /downloads/drishti-1.3.0-linux.run still matches the SHA-256 recorded "
+        "when it was downloaded and verified. This is the one command that goes to an older version on purpose; "
+        "a normal check still refuses a downgrade."
+    )
+
+
+def test_downloading_the_same_version_twice_leaves_one_copy_and_the_real_earlier_one(
+    github: FakeGitHub, tmp_path: Path
+) -> None:
+    """Two identical hashes are not a version to roll back to, and are not worth two files."""
+    out = tmp_path / "downloads"
+    record = tmp_path / "state" / "update-record.json"
+    first = Release(github, version="1.3.0")
+    update.download("1.0.0", out, "linux-x86_64", first.publish(tmp_path), record=record)
+    second = Release(github, version="1.4.0", installer=b"installer bytes v2")
+    manifest = _manifest_for(second, "drishti-1.3.0-linux.run", b"installer bytes v2")
+    feed = second.publish(tmp_path, manifest=manifest)
+    update.download("1.3.0", out, "linux-x86_64", feed, record=record)
+    update.download("1.3.0", out, "linux-x86_64", feed, record=record)
+
+    saved = json.loads(record.read_text(encoding="utf-8"))
+    assert saved["current"]["version"] == "1.4.0"
+    assert saved["previous"]["version"] == "1.3.0", "the same version must not become its own predecessor"
+    assert sorted(p.name for p in out.iterdir()) == ["drishti-1.3.0-linux.run", "drishti-1.3.0-linux.run.1.3.0"]
+    said = update.rollback(record)
+    assert said["version"] == "1.3.0"
+    assert said["sha256"] == hashlib.sha256(b"installer bytes").hexdigest()
+
+
+def test_a_new_aside_removes_the_one_the_record_named_before(github: FakeGitHub, tmp_path: Path) -> None:
+    """Only the newest kept-aside copy is reachable, so the older one is removed, and only it."""
+    out = tmp_path / "downloads"
+    record = tmp_path / "state" / "update-record.json"
+    name = "drishti-windows-x64.zip"
+    (tmp_path / "mine.zip").write_bytes(b"not the updater's file")
+    for version, body in (("1.3.0", b"v1"), ("1.4.0", b"v2"), ("1.5.0", b"v3")):
+        release = Release(github, version=version, installer=body)
+        manifest = _manifest_for(release, name, body)
+        update.download("1.0.0", out, "linux-x86_64", release.publish(tmp_path, manifest=manifest), record=record)
+
+    assert sorted(p.name for p in out.iterdir()) == [name, f"{name}.1.4.0"], "one aside, the newest one"
+    said = update.rollback(record)
+    assert said["version"] == "1.4.0"
+    assert said["path"] == str(out / f"{name}.1.4.0")
+    assert (tmp_path / "mine.zip").read_bytes() == b"not the updater's file", "a file the record never named is left alone"
+
+
+def test_a_failed_prune_is_said_and_the_download_stands(
+    github: FakeGitHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "downloads"
+    record = tmp_path / "state" / "update-record.json"
+    name = "drishti-windows-x64.zip"
+    for version, body in (("1.3.0", b"v1"), ("1.4.0", b"v2")):
+        release = Release(github, version=version, installer=body)
+        manifest = _manifest_for(release, name, body)
+        update.download("1.0.0", out, "linux-x86_64", release.publish(tmp_path, manifest=manifest), record=record)
+
+    def refuse(self: Path, missing_ok: bool = False) -> None:
+        raise OSError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    third = Release(github, version="1.5.0", installer=b"v3")
+    manifest = _manifest_for(third, name, b"v3")
+    said = update.download("1.0.0", out, "linux-x86_64", third.publish(tmp_path, manifest=manifest), record=record)
+    assert said["status"] == "downloaded"
+    assert said["path"] == str(out / name)
+    assert said["note"] == f"The copy it replaced is still at {out / (name + '.1.3.0')} (Permission denied)."
+    assert update._sentence(said).endswith(said["note"])
+    assert (out / (name + ".1.3.0")).exists(), "the file it could not remove is still there"
