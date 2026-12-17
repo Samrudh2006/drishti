@@ -48,8 +48,8 @@ exe = EXE(
     strip=False,
     upx=False,
     console=True,
-    # Built from the brand assets by scripts/make_icons.py, at every size Windows
-    # asks for, with the drawn 16 and 24 frames kept as drawn.
+    # Built from his eye by scripts/make_icons.py, at every size Windows asks for:
+    # the tight crop at 16 and 24, the whole tile above that.
     icon="icons/drishti.ico",
 )
 coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, strip=False, upx=False, name="drishti")

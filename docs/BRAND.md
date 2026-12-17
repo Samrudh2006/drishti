@@ -7,28 +7,31 @@ cream on ink, or ink on marigold.
 
 | Piece | File | Built by |
 |---|---|---|
-| Windows window icon, installer icon | `packaging/icons/drishti.ico` | `scripts/make_icons.py` |
+| Windows window icon | `packaging/icons/drishti.ico` | `scripts/make_icons.py` |
 | Icon sizes in the file | 16, 24, 32, 48, 64, 128, 256 | - |
-| Ground | marigold tile, ink mark | brand choice |
+| Ground | his eye on the cream tile | his drawing |
+| The eye, tight | `assets/icon/eye-tight.png` | cropped from his tile, shared with the favicon |
 | Colour tokens | `docs/tokens.css` | copied from the brand bundle |
 
-Marigold is the ground for the app icon because in a crowded dock it is the only
-solid high-contrast square in the row. Cream stays the page ground.
-
-**The small sizes are drawn, not shrunk.** 16, 24, 32 and 48 come from the brand's
-per-grid frames; 64, 128 and 256 are downscaled from the 1024 master with a good
-filter. Scaling the 1024 down to 16 goes soft and the second peak disappears, which
-is why the drawn frames exist.
+**The app icon is his eye, not a redraw.** Every frame in the .ico is his drawing
+made smaller, and nothing is upscaled. 32 and up carry the whole tile
+(`src/drishti/pill/assets/drishti-tile.png`); 16 and 24 carry `assets/icon/eye-tight.png`,
+the same drawing with the tile's margin cropped away so the eye fills the frame. The
+whole tile at 16 pixels is a dark blob - the pupil merges with the lid line and the
+lashes go - and the tight crop still reads as his eye. Both files ship, so the icon
+can be rebuilt from the tree rather than from a folder on someone's disk.
 
 Rebuild it:
 
 ```
-python scripts/make_icons.py --brand <brand folder> --out packaging/icons
+python scripts/make_icons.py --out packaging/icons
 ```
 
-The script says which sizes came from drawn frames and which came from the master, so
-the output can be checked rather than assumed. If the brand folder is not present it
-stops and says what it looked for.
+The script says which sizes took the tight crop and which took the whole tile, so the
+output can be checked rather than assumed. If either drawing is missing it stops and
+says what it looked for.
+
+Peak stays the mark for the page and the lockups; it is no longer the app icon.
 
 ## Where the mark may and may not appear
 

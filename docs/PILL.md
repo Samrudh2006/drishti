@@ -194,7 +194,7 @@ annotation is about the thing being explained, and a logo in the middle of it wo
 be noise at the exact moment the user is trying to read the screen. A test asserts
 the annotation module draws no mark.
 
-The window icon, the installer's icon and any tray icon come from
-`packaging/icons/drishti.ico`, built by `scripts/make_icons.py` from the brand
-assets: 16, 24, 32, 48, 64, 128 and 256, with the drawn 16 and 24 frames kept as
-drawn rather than downscaled.
+The window icon comes from `packaging/icons/drishti.ico`, built by
+`scripts/make_icons.py` from his eye tile: 16, 24, 32, 48, 64, 128 and 256, with the
+16 and 24 frames taken from `assets/icon/eye-tight.png` so the eye fills the frame.
+There is no installer icon (the installer is `install.bat`, a script) and no tray icon.

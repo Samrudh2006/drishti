@@ -1,18 +1,22 @@
-"""Build the Windows icon from the brand assets, at the sizes Windows asks for.
+"""Build the Windows icon from his eye, at the sizes Windows asks for.
 
 Windows picks a different image per context - 16 in the title bar, 24 in some menus,
 32 in the taskbar at 100%, 48 on the desktop, 256 in the file explorer's large view -
-and a single downscaled image looks blurred at the small sizes. So this script:
+and a single downscaled image looks blurred at the small sizes.
 
-* takes the **drawn** 16 and 24 frames when the brand folder has them, because a
-  hand-drawn 16-pixel icon is not the same thing as a 256 shrunk to 16;
-* downscales the largest available frame, with a good filter, for the rest;
-* writes one .ico carrying every size, which PyInstaller and the installer both take.
+The app icon is his drawing: the eye on its cream tile, the file the pill puts in its
+own header (`src/drishti/pill/assets/drishti-tile.png`). Nothing is redrawn here and
+nothing is upscaled; every frame is that drawing, or a crop of it, made smaller.
 
-    python scripts/make_icons.py --brand /downloads/drishti-peak --out packaging/icons
+The 16 and 24 frames take `assets/icon/eye-tight.png`, the same drawing with the tile's
+margin cropped away so the eye fills the frame. The whole tile at 16 pixels is a dark
+blob - the pupil merges with the lid line and the lashes go - while the tight crop still
+reads as his eye. The rest of the sizes carry the whole tile.
 
-If the brand folder is not there, nothing is invented: the script says what it
-looked for and stops.
+    python scripts/make_icons.py --out packaging/icons
+
+If either drawing is missing, nothing is invented: the script says what it looked for
+and stops.
 """
 
 from __future__ import annotations
@@ -25,67 +29,32 @@ from PIL import Image
 
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 
-# Sizes the brand draws per grid instead of shrinking the master. A hand-cut 16 is
-# not a 1024 divided by 64: the second peak disappears at 16 if it is.
-DRAWN = (16, 24, 32, 48)
+# Sizes that carry the tight crop instead of the whole tile: at 16 the tile alone is a
+# blob, and at 24 the eye has to fill the frame to stay his eye rather than a smudge.
+TIGHT = (16, 24)
 
-# The ground for the app icon. Marigold wins in a crowded dock, which is where an
-# app icon lives; cream stays the page ground.
-GROUNDS = ("marigold", "ink", "cream")
-# Names the brand folder may use for a frame at a given size.
-def candidates(folder: Path, size: int) -> list[Path]:
-    """Every name the brand folder may use for a frame at this size, best first."""
-    names: list[Path] = []
-    for ground in GROUNDS:
-        names += [
-            folder / f"app-icon-{ground}-{size}.png",
-            folder / f"app-icon-{ground}-{size}x{size}.png",
-        ]
-    names += [
-        folder / f"app-icon-{size}.png",
-        folder / f"app-icon-{size}x{size}.png",
-        folder / f"icon-{size}.png",
-        folder / f"{size}.png",
-        folder / f"{size}x{size}.png",
-    ]
-    return names
+# His drawings, in the tree. The tile is the app icon; the tight crop is the same eye
+# with the margin taken off, shared with the pill's favicon.
+TILE = Path("src/drishti/pill/assets/drishti-tile.png")
+TIGHT_CROP = Path("assets/icon/eye-tight.png")
 
 
-def find_frame(folder: Path, size: int) -> Path | None:
-    for path in candidates(folder, size):
-        if path.is_file():
-            return path
-    return None
+def build(out: Path, *, tile: Path = TILE, tight: Path = TIGHT_CROP, name: str = "drishti") -> Path:
+    """Write `<name>.ico` carrying every size, from his drawing for each."""
+    for path in (tile, tight):
+        if not path.is_file():
+            raise FileNotFoundError(f"no drawing at {path}")
 
-
-def build(brand: Path, out: Path, *, name: str = "drishti") -> Path:
-    """Write `<name>.ico` carrying every size, from the best frame for each."""
-    source = brand / "png" / "app-icon"
-    if not source.is_dir():
-        source = brand
-    if not source.is_dir():
-        raise FileNotFoundError(f"no app-icon folder under {brand}")
+    whole = Image.open(tile).convert("RGBA")
+    close = Image.open(tight).convert("RGBA")
 
     frames: dict[int, Image.Image] = {}
-    drawn: list[int] = []
-    for size in DRAWN:
-        found = find_frame(source, size)
-        if found is not None:
-            frames[size] = Image.open(found).convert("RGBA").resize((size, size), Image.LANCZOS)
-            drawn.append(size)
-
-    largest = find_frame(source, 1024) or find_frame(source, 512) or find_frame(source, 256)
-    if largest is None:
-        pngs = sorted(source.glob("*.png"), key=lambda path: path.stat().st_size, reverse=True)
-        largest = pngs[0] if pngs else None
-    if largest is None:
-        raise FileNotFoundError(f"no PNG frames in {source}")
-
-    base = Image.open(largest).convert("RGBA")
+    cropped: list[int] = []
     for size in SIZES:
-        if size in frames:
-            continue
-        frames[size] = base.resize((size, size), Image.LANCZOS)
+        source = close if size in TIGHT else whole
+        if size in TIGHT:
+            cropped.append(size)
+        frames[size] = source.resize((size, size), Image.LANCZOS)
 
     out.mkdir(parents=True, exist_ok=True)
     target = out / f"{name}.ico"
@@ -93,19 +62,20 @@ def build(brand: Path, out: Path, *, name: str = "drishti") -> Path:
     ordered[-1].save(target, format="ICO", sizes=[(size, size) for size in SIZES], append_images=ordered[:-1])
     print(f"wrote {target}")
     print("sizes: " + ", ".join(str(size) for size in SIZES))
-    print("drawn (not downscaled): " + (", ".join(str(size) for size in drawn) or "none found"))
-    print(f"largest frame used for the rest: {largest.name}")
+    print("the tight crop: " + (", ".join(str(size) for size in cropped) or "none"))
+    print(f"whole tile: {tile} ({whole.width}x{whole.height}); tight crop: {tight} ({close.width}x{close.height})")
     return target
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="build the Windows .ico from the brand assets")
-    parser.add_argument("--brand", default="/downloads/drishti-peak")
+    parser = argparse.ArgumentParser(description="build the Windows .ico from his eye")
     parser.add_argument("--out", default="packaging/icons")
+    parser.add_argument("--tile", default=str(TILE))
+    parser.add_argument("--tight", default=str(TIGHT_CROP))
     parser.add_argument("--name", default="drishti")
     args = parser.parse_args(argv)
     try:
-        build(Path(args.brand), Path(args.out), name=args.name)
+        build(Path(args.out), tile=Path(args.tile), tight=Path(args.tight), name=args.name)
     except FileNotFoundError as exc:
         print(f"could not build the icon: {exc}")
         return 1

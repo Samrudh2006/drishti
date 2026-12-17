@@ -1,4 +1,4 @@
-"""The icon builder: every Windows size in one file, drawn frames kept as drawn."""
+"""The icon builder: every Windows size in one file, from his two drawings."""
 
 from __future__ import annotations
 
@@ -10,58 +10,54 @@ from PIL import Image
 
 sys.path.insert(0, str(Path("scripts").resolve()))
 
-from make_icons import SIZES, build, find_frame  # noqa: E402
+from make_icons import SIZES, TIGHT, build  # noqa: E402
 
 
-def brand_folder(tmp_path: Path, *, drawn: bool = True) -> Path:
-    folder = tmp_path / "brand" / "png" / "app-icon"
-    folder.mkdir(parents=True)
-    Image.new("RGBA", (512, 512), (233, 161, 59, 255)).save(folder / "app-icon-256.png")
-    if drawn:
-        # A drawn 16 frame with a distinctive pixel, so it can be told apart from a
-        # downscale of the big one.
-        small = Image.new("RGBA", (16, 16), (21, 27, 43, 255))
-        small.putpixel((0, 0), (194, 64, 46, 255))
-        small.save(folder / "app-icon-16.png")
-        small24 = Image.new("RGBA", (24, 24), (21, 27, 43, 255))
-        small24.putpixel((0, 0), (30, 91, 69, 255))
-        small24.save(folder / "app-icon-24.png")
-    return tmp_path / "brand"
+def drawings(tmp_path: Path) -> tuple[Path, Path]:
+    """Two drawings with a distinctive corner pixel, so each frame says where it came from."""
+    tile = tmp_path / "tile.png"
+    Image.new("RGBA", (200, 200), (251, 241, 222, 255)).save(tile)
+    tight = tmp_path / "eye-tight.png"
+    Image.new("RGBA", (120, 120), (30, 91, 69, 255)).save(tight)
+    return tile, tight
+
+
+def frame(icon: Path, size: int) -> Image.Image:
+    with Image.open(icon) as opened:
+        opened.size = (size, size)
+        opened.load()
+        return opened.convert("RGBA")
 
 
 def test_every_size_windows_asks_for_is_in_the_file(tmp_path: Path) -> None:
-    target = build(brand_folder(tmp_path), tmp_path / "icons")
+    tile, tight = drawings(tmp_path)
+    target = build(tmp_path / "icons", tile=tile, tight=tight)
     assert target.is_file()
     with Image.open(target) as icon:
         assert set(icon.info.get("sizes", set())) == {(size, size) for size in SIZES}
 
 
-def test_the_drawn_small_frames_are_kept_rather_than_downscaled(tmp_path: Path) -> None:
-    target = build(brand_folder(tmp_path), tmp_path / "icons")
-    with Image.open(target) as icon:
-        icon.size = (16, 16)
-        icon.load()
-        assert icon.convert("RGBA").getpixel((0, 0)) == (194, 64, 46, 255), (
-            "the 16 frame should be the drawn one, not a shrink of the 256"
+def test_the_small_sizes_take_the_tight_crop(tmp_path: Path) -> None:
+    tile, tight = drawings(tmp_path)
+    target = build(tmp_path / "icons", tile=tile, tight=tight)
+    for size in TIGHT:
+        assert frame(target, size).getpixel((size // 2, size // 2)) == (30, 91, 69, 255), (
+            f"the {size} frame should be the tight crop, not the whole tile"
         )
 
 
-def test_without_drawn_frames_the_largest_is_downscaled(tmp_path: Path) -> None:
-    target = build(brand_folder(tmp_path, drawn=False), tmp_path / "icons")
-    with Image.open(target) as icon:
-        icon.size = (16, 16)
-        icon.load()
-        assert icon.convert("RGBA").size == (16, 16)
+def test_the_larger_sizes_take_the_whole_tile(tmp_path: Path) -> None:
+    tile, tight = drawings(tmp_path)
+    target = build(tmp_path / "icons", tile=tile, tight=tight)
+    for size in (32, 48, 64, 128, 256):
+        assert frame(target, size).getpixel((size // 2, size // 2)) == (251, 241, 222, 255), (
+            f"the {size} frame should be the whole tile"
+        )
 
 
-def test_a_missing_brand_folder_is_reported_not_invented(tmp_path: Path) -> None:
+def test_a_missing_drawing_is_reported_not_invented(tmp_path: Path) -> None:
+    tile, tight = drawings(tmp_path)
     with pytest.raises(FileNotFoundError):
-        build(tmp_path / "nothing-here", tmp_path / "icons")
-
-
-def test_the_frame_names_the_brand_folder_may_use_are_all_looked_for(tmp_path: Path) -> None:
-    folder = tmp_path / "frames"
-    folder.mkdir()
-    (folder / "16x16.png").write_bytes(b"x")
-    assert find_frame(folder, 16) is not None
-    assert find_frame(folder, 32) is None
+        build(tmp_path / "icons", tile=tile, tight=tmp_path / "nothing-here.png")
+    with pytest.raises(FileNotFoundError):
+        build(tmp_path / "icons", tile=tmp_path / "nothing-here.png", tight=tight)
