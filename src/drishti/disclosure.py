@@ -52,6 +52,10 @@ ROLES: dict[str, tuple[str, str]] = {
     "app_notes": ("planner", "the notes you wrote for that app, in the prompt"),
     "reasoning_effort": ("planner", ""),
     "pointer_guard_box": ("this machine", ""),
+    # These select loopback ports for the phone tunnel, not an external recipient.
+    "tunnel_brain_port": ("local brain port for the phone tunnel", ""),
+    "tunnel_consent_port": ("local pairing page port for the phone tunnel", ""),
+    "tunnel_origin_port": ("local authenticated origin port for the phone tunnel", ""),
     # A local model is a provider too: when it answers, the screen and the words go
     # to it instead of the planner. It runs on this machine, and the hosted planner
     # stays behind it, which is why it is not a second address line of its own.

@@ -29,6 +29,13 @@ def test_every_address_field_is_one_the_disclosure_lists() -> None:
     assert set(ADDRESS_FIELDS) <= set(ROLES)
 
 
+
+def test_phone_tunnel_ports_are_local_settings_not_destinations() -> None:
+    ports = {"tunnel_brain_port", "tunnel_consent_port", "tunnel_origin_port"}
+    assert not ports.intersection(ADDRESS_FIELDS)
+    assert all(ROLES[port][0].startswith("local ") and ROLES[port][1] == "" for port in ports)
+
+
 def test_the_default_config_names_all_five_services() -> None:
     roles = {service.role for service in services(Config())}
     assert {"planner", "safety check", "duplex model", "pointer", "speech to text"} <= roles, roles

@@ -51,9 +51,9 @@ class FakeSession:
         self.requests: list[tuple[str, str, int, dict[str, Any]]] = []
         self.reply: Any = True
         self.clock = Clock()
-        # A client that can show the question. A session with no display cannot ask
-        # anyone anything, and the gate answers no - a fact about that client, not
-        # about the round trip these tests compare.
+        # `request` models a message to a connected client. A display alone is
+        # not a connection: a disconnected session must refuse before sending.
+        self.ws: object | None = object()
         self.displays = {0: {"id": 0}}
         self.display = 0
 
@@ -120,7 +120,8 @@ def test_the_confirmation_round_trip_matches() -> None:
         their_session.reply = approved
         our_answer = asyncio.run(ours.ask(cmd, verdict))
         their_answer = asyncio.run(theirs.ask(cmd, verdict))
-        assert our_answer == their_answer
+        assert our_answer is their_answer is approved
+        assert len(our_session.requests) == len(their_session.requests) == 1
         assert our_session.labels == their_session.labels
         # The confirm id is a fresh uuid on each side; everything else is compared.
         shape = [(kind, t, {a: b for a, b in p.items() if a != "confirm_id"}) for _, kind, t, p in our_session.requests]
@@ -146,6 +147,7 @@ def test_a_key_pressed_before_the_question_opened_is_not_an_answer() -> None:
         session.reply = {"approved": True, "source": "client", "typed_at": 29.5, "answered_at": 30.2}
     assert asyncio.run(ours.ask(cmd, verdict)) is False
     assert asyncio.run(theirs.ask(cmd, verdict)) is False
+    assert all(len(session.requests) == 1 for session in (our_session, their_session))
 
     # The same key, pressed after the question opened, is an answer on both sides.
     for session in (our_session, their_session):
@@ -163,7 +165,8 @@ def test_a_held_key_is_named_in_the_question() -> None:
     # An answer that arrives after the question was put, stamped by the same clock.
     our_session.reply = {"approved": True, "source": "client", "typed_at": 12.4, "answered_at": 12.5}
     assert asyncio.run(ours.ask(cmd, verdict)) is True
-    assert "(held: cmd)" in our_session.requests[0][3]["summary"]
+    [(_, kind, _, payload)] = our_session.requests
+    assert kind == "confirm.request" and "(held: cmd)" in payload["summary"]
 
 
 def test_the_finished_event_matches() -> None:
