@@ -177,8 +177,12 @@ async def transport(
             # a 401 on a free key reached the person as "HTTPStatusError" with no
             # model named and nothing saying whether a retry could help.
             host = httpx.URL(base).host
-            body = await response.aread()
-            detail = f"HTTP {response.status_code} from {host}: {_safe_error_text(body)}"
+            # `body` is the JSON request above, so the bytes read back here get their
+            # own name: assigning them to `body` made one name two types, and mypy
+            # --strict caught it only when this patch was stacked on the adapters one.
+            # Found and annotated by the release engineer.
+            raw = await response.aread()
+            detail = f"HTTP {response.status_code} from {host}: {_safe_error_text(raw)}"
             failure = status_failure(response.status_code, detail, host=host, provider=rung.vendor, model=rung.model)
             raise ProviderError(detail, failure=failure)
         async for item in _events(response):
