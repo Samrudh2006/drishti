@@ -87,6 +87,22 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
           try { $brain.Kill() } catch { }
+      - name: one instruction through the client, and what came back
+        # The only check that can tell us whether the client and the brain can hold a
+        # conversation at all. The client starts its own brain here, submits one
+        # instruction the way a person does, and prints the transcript, the element
+        # count and where a click aimed and where it landed. Distinct exit codes:
+        # 7 no transcript, 8 no element count or a zero, 9 a click that did not land.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          Remove-Item check.log -ErrorAction SilentlyContinue
+          & .\dist\drishti-client.exe --check-instruction "open Notepad and type the check line" --seconds 90 --log check.log
+          $code = $LASTEXITCODE
+          Write-Host "--- check.log ---"
+          if (Test-Path check.log) { Get-Content check.log -Raw | Write-Host }
+          Write-Host "the instruction check exited $code"
+          if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
       - name: the exe types into Notepad and its click lands where the frame said
         # Bounded: on the first attempt the client never exited and the step ran
         # until the job's own twenty-minute limit. A check that cannot finish
