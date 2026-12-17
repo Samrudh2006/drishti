@@ -501,43 +501,51 @@ def format_line(cmd: Command) -> str:
     """Canonical text of a draw line (what the client parses)."""
     from drishti.engine.commands import quote
 
-    a = cmd.args
+    args = cmd.args
     verb = base_verb(cmd.verb)
     parts = [verb]
     if verb == "step":
-        parts.append(str(a["n"]))
-    if "el" in a:
-        parts.append(f"#{a['el']}")
-    elif verb in ("box", "highlight", "ellipse", "erase") and "w" in a:
-        parts += [str(a[k]) for k in ("x", "y", "w", "h")]
-    elif verb == "circle":
-        parts += [str(a[k]) for k in ("x", "y", "r")]
-    elif verb in ("line", "arrow"):
-        parts += [str(a[k]) for k in ("x1", "y1", "x2", "y2")]
-    elif verb == "stroke":
-        parts += [str(v) for p in a["pts"] for v in p]
-    elif verb in ("pen", "marker"):
-        parts += [str(a["x"]), str(a["y"])] + [str(v) for m in a["moves"] for v in m]
-    elif "x" in a:
-        parts += [str(a["x"]), str(a["y"])]
+        parts.append(str(args["n"]))
+    parts += _geometry_text(verb, args)
     for key in ("label", "text"):
-        if a.get(key):
-            parts.append(quote(a[key]))
-    if "id" in a:
-        parts.append("@" + a["id"])
-    if "color" in a:
-        parts.append(f"color={a['color']}")
-    if "icon" in a:
-        parts.append(f"icon={a['icon']}")
-    if "width" in a:
-        parts.append(f"width={a['width']}")
-    if "speed" in a:
-        parts.append(f"speed={a['speed']}")
-    if a.get("straight"):
-        parts.append("straight")
-    if a.get("keep"):
-        parts.append("keep")
+        if args.get(key):
+            parts.append(quote(args[key]))
+    parts += _option_text(args)
     return " ".join(parts)
+
+
+def _geometry_text(verb: str, args: dict[str, Any]) -> list[str]:
+    """The numbers a line draws with, in the order the client reads them."""
+    if "el" in args:
+        return [f"#{args['el']}"]
+    if verb in ("box", "highlight", "ellipse", "erase") and "w" in args:
+        return [str(args[key]) for key in ("x", "y", "w", "h")]
+    if verb == "circle":
+        return [str(args[key]) for key in ("x", "y", "r")]
+    if verb in ("line", "arrow"):
+        return [str(args[key]) for key in ("x1", "y1", "x2", "y2")]
+    if verb == "stroke":
+        return [str(value) for point in args["pts"] for value in point]
+    if verb in ("pen", "marker"):
+        return [str(args["x"]), str(args["y"])] + [str(value) for move in args["moves"] for value in move]
+    if "x" in args:
+        return [str(args["x"]), str(args["y"])]
+    return []
+
+
+def _option_text(args: dict[str, Any]) -> list[str]:
+    """The options a line carries, in a fixed order, so two equal lines print equal."""
+    out: list[str] = []
+    if "id" in args:
+        out.append("@" + args["id"])
+    for key in ("color", "icon", "width", "speed"):
+        if key in args:
+            out.append(f"{key}={args[key]}")
+    if args.get("straight"):
+        out.append("straight")
+    if args.get("keep"):
+        out.append("keep")
+    return out
 
 
 def to_frame(cmd: Command, width: int, height: int) -> Command | Rejected:

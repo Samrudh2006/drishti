@@ -257,7 +257,9 @@ Patched upstream files (our changes, not upstream's)
        run. This pass rewrote the helper layer: the token splitter with the separator step
        named, the number bounds named, the text check split into a card path and a one-line
        path, and the options check with the colour rules as one function that says what it
-       refuses. parse and format_line are untouched and are the next pass.
+       refuses. format_line came next and is now built from its parts: the geometry the
+       client reads, the words, and the options in a fixed order. parse and to_frame are
+       untouched and are the last pass.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
