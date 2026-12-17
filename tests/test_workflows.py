@@ -107,9 +107,36 @@ def test_the_brain_is_built_once_per_push() -> None:
         path.name
         for path in WORKFLOWS
         if "packaging/drishti.spec" in path.read_text(encoding="utf-8")
-        and re.search(r"^  push:", path.read_text(encoding="utf-8"), re.MULTILINE)
+        and builds_on_a_branch_push(path.read_text(encoding="utf-8"))
     ]
     assert builders == ["brain-exe.yml"], f"the brain spec is built on every push by {builders}"
+
+
+def builds_on_a_branch_push(workflow: str) -> bool:
+    """A push trigger that fires for branch pushes, as opposed to tags only.
+
+    A tag push builds the release copy of something that was already proven, so it
+    is not the per-push cost this test exists to prevent. Everything else under
+    `push:` is: a workflow that names no filters at all runs on every branch push.
+    """
+    match = re.search(r"^  push:[ \t]*(.*)$", workflow, re.MULTILINE)
+    if not match:
+        return False
+    rest = match.group(1)
+    if rest and not rest.startswith("#"):
+        return True  # `push:` with the filters written on the same line
+    block: list[str] = []
+    for line in workflow[match.end():].splitlines()[1:]:
+        if line.strip() and not line.startswith("    "):
+            break
+        block.append(line)
+    body = "\n".join(block)
+    if not body.strip():
+        return True  # `push:` with nothing under it: every branch
+    only_tags = bool(re.search(r"^\s+tags:", body, re.MULTILINE)) and not re.search(
+        r"^\s+(branches|branches-ignore|paths|paths-ignore):", body, re.MULTILINE
+    )
+    return not only_tags
 
 
 def test_ci_still_gates_what_it_gated() -> None:
