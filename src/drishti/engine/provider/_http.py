@@ -178,7 +178,10 @@ async def stream_response(
     """
     c = client(base_url or _origin(url))
     host = httpx.URL(url).host
+    from drishti.engine.token_budget import charge_http_attempt
+
     for attempt in range(MAX_ATTEMPTS):
+        charge_http_attempt()
         wait: float | None = None
         delivered = False
         try:
@@ -282,7 +285,10 @@ async def post_json(
     """One request, one answer, the same classification and the same retry as a stream."""
     c = client(base_url or _origin(url))
     host = httpx.URL(url).host
+    from drishti.engine.token_budget import charge_http_attempt
+
     for attempt in range(MAX_ATTEMPTS):
+        charge_http_attempt()
         try:
             resp = await c.post(url, headers=headers, json=payload, timeout=timeout or DEFAULT_TIMEOUT)
         except httpx.HTTPError as exc:

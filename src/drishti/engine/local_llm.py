@@ -25,7 +25,8 @@ import asyncio
 import shutil
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass
 
 import httpx
@@ -33,6 +34,7 @@ import httpx
 from drishti.config import DEFAULT_BASE_URLS, Config, split_spec
 from drishti.engine.provider import get_provider, llamacpp, ollama
 from drishti.engine.provider.base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
+from .token_budget import OutputBudgetExhausted, TaskOutputBudget
 
 __all__ = [
     "GIB",
@@ -365,9 +367,31 @@ class LocalFirst:
         tools: Sequence[ToolSpec] = (),
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
+        async with aclosing(self._stream(messages, images=images, tools=tools, max_tokens=max_tokens)) as stream:
+            async for text in stream:
+                yield text
+
+    async def stream_budgeted(
+        self, messages: list[Message], *, images: Sequence[Frame], max_tokens: int, output_budget: TaskOutputBudget,
+    ) -> AsyncIterator[str]:
+        async with aclosing(self._stream(
+            messages, images=images, tools=(), max_tokens=max_tokens, output_budget=output_budget,
+        )) as stream:
+            async for text in stream:
+                yield text
+
+    async def _stream(
+        self, messages: list[Message], *, images: Sequence[Frame], tools: Sequence[ToolSpec], max_tokens: int,
+        output_budget: TaskOutputBudget | None = None,
+    ) -> AsyncGenerator[str, None]:
+        def attempt(provider: Provider) -> AsyncIterator[str]:
+            if output_budget is not None:
+                return output_budget.backend_stream(provider, messages, images=images, tools=tools, max_tokens=max_tokens)
+            return provider.stream(messages, images=images, tools=tools, max_tokens=max_tokens)
+
         reason = ""
         first: str | None = None
-        stream = self.local.stream(messages, images=images, tools=tools, max_tokens=max_tokens)
+        stream = attempt(self.local)
         try:
             async with asyncio.timeout(self.budget):
                 first = await anext(stream)
@@ -375,13 +399,20 @@ class LocalFirst:
             reason = "unusable"
         except TimeoutError:
             reason = "timeout"
+        except OutputBudgetExhausted:
+            raise
         except (ProviderError, httpx.HTTPError, OSError):
             reason = "unavailable"
         if first is not None:
             self.answering = self.local
-            yield first
-            async for text in stream:
-                yield text
+            try:
+                yield first
+                async for text in stream:
+                    yield text
+            finally:
+                close = getattr(stream, "aclose", None)
+                if close is not None:
+                    await close()
             return
         self.last_reason = reason
         close = getattr(stream, "aclose", None)
@@ -390,8 +421,14 @@ class LocalFirst:
         if self.tell is not None:
             await self.tell(handover(self.local.name, reason, self.hosted.name))
         self.answering = self.hosted
-        async for text in self.hosted.stream(messages, images=images, tools=tools, max_tokens=max_tokens):
-            yield text
+        stream = attempt(self.hosted)
+        try:
+            async for text in stream:
+                yield text
+        finally:
+            close = getattr(stream, "aclose", None)
+            if close is not None:
+                await close()
 
 
 def pair(

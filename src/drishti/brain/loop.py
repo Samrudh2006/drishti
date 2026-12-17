@@ -51,6 +51,7 @@ from drishti.engine.safety import (
 from drishti.killswitch import KillSwitch
 from drishti.engine.tasks import TaskStore
 from drishti.telemetry import Telemetry
+from drishti.engine.token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
 from drishti.engine.types import Frame
 from drishti.platforms import resolve_platform
 from drishti.brain.prompt import build_context, system_prompt
@@ -97,6 +98,7 @@ class BrainConfig:
     max_turns: int = 6
     max_seconds: float = 120.0
     max_tokens: int = 600
+    task_output_tokens: int = TASK_OUTPUT_TOKENS
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
     dry_run: bool = True
@@ -316,6 +318,7 @@ class Brain:
         self.note_task_id: int | None = None  # the CLI shares its database with other processes
         self.killswitch = killswitch or executor.killswitch
         self.cfg = config or BrainConfig()
+        self._output_budget = TaskOutputBudget(getattr(self.cfg, "task_output_tokens", TASK_OUTPUT_TOKENS))
         write_log = printer or Printer(clock)
         self.print: Callable[[str], None] = lambda message: write_log(redact(message))
         self.cursor = cursor
@@ -1337,13 +1340,15 @@ class Brain:
                     self._watchers.append(w)
 
         assessments = []
+        from drishti.engine.role_brains import RolePlanner
+
+        stream = (None if isinstance(self.provider, RolePlanner) else
+                  self._output_budget.stream(self.provider, messages, images=images, max_tokens=self.cfg.max_tokens))
         disp_task = asyncio.create_task(dispatcher())
         replan_task = None
         replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
         if replan and not self.cfg.guide:
             replan_task = asyncio.create_task(self._replan_watch(request_t))
-        from drishti.engine.role_brains import RolePlanner
-
         if isinstance(self.provider, RolePlanner):
             def role_log(event: str, **fields: Any) -> None:
                 self._log(event, **fields)
@@ -1352,9 +1357,8 @@ class Brain:
             stream = self.provider.turn(messages, frames=images[: len(frames)], goal=self.task,
                                         table=table, space=self.space, first=turn == 1,
                                         log=role_log, max_tokens=self.cfg.max_tokens,
+                                        output_budget=self._output_budget,
                                         cancelled=lambda: self.killswitch.stopped or self.interrupted.is_set())
-        else:
-            stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
         line_start: float | None = None
         stopped = False
         text_parts: list[str] = []
@@ -1398,6 +1402,7 @@ class Brain:
                     done_queued = True
 
         try:
+            assert stream is not None
             async for chunk in stream:
                 now = self.clock.now()
                 text_parts.append(chunk)
@@ -1779,6 +1784,9 @@ class Brain:
                 self._hold = None
             try:
                 n, stopped = await turn_task
+            except OutputBudgetExhausted as exc:
+                result.status, result.error = "error", str(exc)
+                break
             except Exception as exc:
                 # A model call that could not be made is its own fact: the ending
                 # names the adapter and says whether a retry can help, and a raw

@@ -53,3 +53,11 @@ the direct-command path.
 An arbitrary app can label a committing button innocuously, so a trusted label
 is not proof of intent. Until per-operation authorization exists, only the
 deterministic protected-target rules and the risk class are load-bearing.
+
+The desktop sinks allow at most 40 counted actions per rolling minute in one
+session. Cleanup can release inputs even after the cap. The planner shares a
+3,600-token requested completion allowance per task across turns and supported
+fallbacks. This is not a billing meter: provider-side reasoning, input tokens,
+vision tokens, and separate auxiliary/live model paths are not priced or counted
+by it. A backend that does not implement the requested output limit can exceed
+it internally; the desktop action cap is independent.

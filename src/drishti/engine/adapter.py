@@ -39,6 +39,7 @@ from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
+from .token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
 from .provenance import Source, untrusted_text
 from .frameage import staleness, verified_s
 from .journal import Journal
@@ -194,10 +195,12 @@ class OurBrain:
     look: Any = None
     # The model whose call failed, when one did: the ending names it.
     _failed_model: str = ""
+    _output_budget: TaskOutputBudget = field(init=False)
 
     def __post_init__(self) -> None:
         if self.cfg is None:
             self.cfg = self.config if self.config is not None else BrainConfig()
+        self._output_budget = TaskOutputBudget(int(getattr(self.cfg, "task_output_tokens", TASK_OUTPUT_TOKENS)))
 
     # -- the pieces the loop needs -----------------------------------------
 
@@ -573,6 +576,11 @@ class OurBrain:
                 return refusal
         return parsed
 
+    def _planner_call(self, messages: Sequence[Message]) -> Any:
+        return self._output_budget.stream(
+            self.provider, list(messages), images=self.ring.latest(1), max_tokens=int(getattr(self.cfg, "max_tokens", 600)),
+        )
+
     def _lines_as_they_arrive(self, messages: Sequence[Message]) -> Iterator[str]:
         """The provider's reply, one whole line at a time, as the model writes it.
 
@@ -588,7 +596,9 @@ class OurBrain:
             if callable(heartbeat):
                 heartbeat("waiting on the model")
             try:
-                stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+                stream = self._planner_call(messages)
+            except OutputBudgetExhausted as exc:
+                raise ModelFailed(str(exc), model="") from exc
             except Exception as exc:  # noqa: BLE001 - every provider failure is the same fact here
                 raise self._model_failed(exc) from exc
             feed = _LineFeed(stream, first_s=first, total_s=total)
@@ -598,12 +608,16 @@ class OurBrain:
                     produced += 1
                     yield line
                 return
+            except OutputBudgetExhausted as exc:
+                raise ModelFailed(str(exc), model="") from exc
             except ModelTimeout as exc:
                 _trace(
                     f"model call {attempt}/{attempts} gave no answer: {exc.which} after {exc.waited:.1f}s"
                 )
                 if produced or attempt == attempts:
                     raise
+            except Exception as exc:
+                raise self._model_failed(exc) from exc
 
     def _space(self) -> str:
         """The coordinate space the model writes, as the config names it."""
@@ -881,7 +895,9 @@ class OurBrain:
         if callable(heartbeat):
             heartbeat("waiting on the model")
         try:
-            stream = self.provider.stream(list(messages), images=self.ring.latest(1), max_tokens=600)
+            stream = self._planner_call(messages)
+        except OutputBudgetExhausted:
+            raise
         except Exception as exc:  # noqa: BLE001 - every provider failure is the same fact here
             raise self._model_failed(exc) from exc
         lines: list[str] = []
@@ -892,6 +908,8 @@ class OurBrain:
                 while "\n" in buffer:
                     line, buffer = buffer.split("\n", 1)
                     lines.append(line)
+        except OutputBudgetExhausted:
+            raise
         except (ProviderError, httpx.HTTPError) as exc:
             # The call was made and the reply broke: the same ending as a call that
             # could not be made, with the adapter's own account of which it was. A

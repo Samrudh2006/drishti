@@ -20,6 +20,7 @@ from drishti.engine.commands import Command, LineParser, Rejected
 
 from .brain_budget import OLLAMA, SMALL
 from .local_llm import LOCAL_VENDORS, handover
+from .token_budget import TaskOutputBudget
 from .provider._http import _events, _safe_error_text, client
 from .provider.base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 from .provider.errors import CONFIG, NO_REPLY, SERVER, own_failure, status_failure, transport_failure
@@ -306,6 +307,7 @@ class RoleChains:
         notice: Notice | None = None,
         on_win: Callable[[Rung], None] | None = None,
         on_token: TokenNotice | None = None,
+        output_budget: TaskOutputBudget | None = None,
     ) -> T:
         role_start = time.monotonic()
         fell_back = False
@@ -377,17 +379,18 @@ class RoleChains:
                         token_reset_s=reset_t,
                     )
 
+            reserved = output_budget.reserve(limit) if output_budget is not None else limit
             context = _rate_sink.set(rate)
             try:
                 async with asyncio.timeout(rung.seconds):
                     if rung.vendor == "ollama":
                         async with self.local_lane:
                             value, first_token = await self._checked_call(
-                                rung, role, messages, frames, limit, check, on_token
+                                rung, role, messages, frames, reserved, check, on_token
                             )
                     else:
                         value, first_token = await self._checked_call(
-                            rung, role, messages, frames, limit, check, on_token
+                            rung, role, messages, frames, reserved, check, on_token
                         )
                 succeeded = True
             except Quota as exc:
@@ -659,6 +662,7 @@ class RolePlanner:
         log: Event,
         max_tokens: int,
         cancelled: Callable[[], bool],
+        output_budget: TaskOutputBudget | None = None,
     ) -> AsyncIterator[str]:
         self.timing = StreamTiming()
         if not frames:
@@ -744,6 +748,7 @@ class RolePlanner:
                 limit=min(max_tokens, 220),
                 notice=self._notice,
                 on_token=token,
+                output_budget=output_budget,
             )
 
         try:
