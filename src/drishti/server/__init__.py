@@ -52,6 +52,7 @@ class Hub:
             await ws.close(1008, "expected /v1/session")
             return
         s = Session(self.cfg, ws)
+        s.revoke_hook = self.revoke_all
         try:
             raw = await asyncio.wait_for(ws.recv(), 10)
             if not isinstance(raw, str):
@@ -93,6 +94,18 @@ class Hub:
         finally:
             self.sessions.discard(s)
             await s.close()
+
+    async def revoke_all(self) -> int:
+        """Drop the drive consent on every connected session, and say how many.
+
+        Revoke All is answered through one session - the phone's control call
+        lands in whichever session the hub is holding - but it means every client
+        on this brain, so the hook it calls is this one.
+        """
+        sessions = list(self.sessions)
+        for session in sessions:
+            await session.drop_consent()
+        return len(sessions)
 
     async def control(self, reader: Any, writer: Any, *, token: Any = None) -> Any:
         try:

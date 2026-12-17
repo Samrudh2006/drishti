@@ -258,3 +258,48 @@ def test_the_page_has_the_two_controls_and_no_fourth_stop():
 
     for needed in ('id="stop"', 'id="pause"', 'id="revoke"', "/api/pause", "/api/resume", "/api/revoke"):
         assert needed in PAGE, needed
+
+
+def test_revoke_reaches_every_connected_session(tmp_path):
+    """The phone talks to one session; revoking has to drop the consent on all of them."""
+    from drishti.config import Config
+    from drishti.server import Hub
+
+    class Stub:
+        def __init__(self) -> None:
+            self.consent = True
+            self.mode = "drive"
+            self.dropped = 0
+
+        async def drop_consent(self) -> None:
+            self.dropped += 1
+            self.consent = False
+            self.mode = "dry-run"
+
+    hub = Hub(Config(data_dir=str(tmp_path)))
+    first, second = Stub(), Stub()
+    hub.sessions = {first, second}
+
+    count = asyncio.run(hub.revoke_all())
+    assert count == 2
+    assert (first.dropped, second.dropped) == (1, 1)
+    assert first.consent is False and second.consent is False
+    assert first.mode == second.mode == "dry-run"
+
+
+def test_a_session_that_belongs_to_a_hub_asks_the_hub_to_revoke(tmp_path):
+    session, _controls = session_at(tmp_path)
+    called: list[str] = []
+
+    async def hook() -> None:
+        called.append("hub")
+
+    session.revoke_hook = hook
+
+    async def run():
+        answer = await session.call("revoke_all")
+        assert answer["revoked"] is True
+        session.tasks.close()
+
+    asyncio.run(run())
+    assert called == ["hub"], "the session must not revoke only itself when it has a hub"

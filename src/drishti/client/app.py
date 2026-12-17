@@ -184,6 +184,12 @@ class Client:
         self.lamp = drive.lamp_for(self.border)
         if dispatcher is not None:
             self.dispatcher = dispatcher
+            # Every real entry point builds its own dispatcher and hands it in, so
+            # attaching the border only to the one built here would mean the border
+            # never appears in the shipped client. A dispatcher that already has a
+            # lamp keeps it.
+            if self.lamp is not None and getattr(dispatcher, "driving", None) is None:
+                dispatcher.driving = self.lamp
         else:
             # A caller that forgets this argument must not silently get a client
             # that cannot drive: the default asks the one function that knows what

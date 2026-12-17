@@ -269,6 +269,9 @@ class Session:
         from drishti.controls import ControlFile
 
         self.controls = controls if controls is not None else ControlFile()
+        # Set by the Hub: a revoke has to reach every session, not only the one
+        # the phone happened to talk to.
+        self.revoke_hook: Any = None
         self.local = ws is None
         # For the element reader only: is the screen on this machine? Deliberately not
         # the same question as `local`, and deliberately not used anywhere else.
@@ -1868,6 +1871,12 @@ class Session:
         self.job = asyncio.create_task(run())
         return self.job
 
+    async def drop_consent(self) -> None:
+        """Revoked: no drive consent, back to dry-run, and the pill says so."""
+        self.consent = False
+        self.mode = "dry-run"
+        await self.label("Revoked")
+
     async def stop(self, notify: Any = True) -> Any:
         self.stopping = True
         try:
@@ -2162,9 +2171,11 @@ class Session:
                 # session has to be approved again at the PC. Stop is not this, and
                 # this is not Stop.
                 state = self.controls.revoke()
-                self.consent = False
-                self.mode = "dry-run"
-                await self.label("Revoked")
+                hook = self.revoke_hook
+                if hook is not None:
+                    await hook()
+                else:
+                    await self.drop_consent()
                 return dict(revoked=True, generation=state.generation, consent=False, mode=self.mode)
             case "run_task":
                 args.pop("user", None)

@@ -137,3 +137,33 @@ def test_the_border_is_not_offered_without_a_display():
         pytest.skip("this box has a display; the no-display path is what is under test")
     assert border.available() is False
     assert driving.open_border() is None
+
+
+def test_the_shipped_client_gives_its_border_to_the_dispatcher_it_was_handed(monkeypatch):
+    """Every real entry point passes its own dispatcher, so attaching only to a
+    built one would mean the border never appears in the shipped client."""
+    from drishti import driving as drive_module
+    from drishti.client.app import Client
+
+    class Border:
+        def __init__(self) -> None:
+            self.shown: list[str] = []
+
+        def show(self, words: str) -> None:
+            self.shown.append(words)
+
+        def hide(self) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+    border = Border()
+    monkeypatch.setattr(drive_module, "open_border", lambda: border)
+    dispatcher = Dispatcher(actor=Recorder([]), mode="drive", beat_ms=20)
+    client = Client("ws://127.0.0.1:9/v1/session", dispatcher=dispatcher, platform="linux")
+
+    assert client.lamp is not None, "the lamp was built"
+    assert dispatcher.driving is client.lamp, "the dispatcher the client was handed drives the border"
+    asyncio.run(dispatcher.run({"cmd_id": "1", "line": "click 10 20", "mode": "drive"}))
+    assert border.shown and border.shown[0].startswith(driving.DRIVING_WORDS)
