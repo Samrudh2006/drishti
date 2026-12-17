@@ -144,3 +144,30 @@ def test_the_frontmost_field_is_empty_rather_than_guessed_when_it_cannot_be_read
     client.send = lambda kind, data: _record(sent, kind, data)  # type: ignore[method-assign]
     asyncio.run(client.state())
     assert sent == [("client.state", {"frontmost_app": None})]  # None, not "": unknown looks unknown
+
+
+def test_a_normalized_coordinate_is_refused_rather_than_rounded_to_the_corner() -> None:
+    """`0.42 0.37` is a position on a 0-1 grid, and rounding it clicks the corner.
+
+    A whole 0 is a real corner click and stays allowed; a decimal below 1 is refused,
+    with words that say what it looks like, because after rounding the two cases are
+    indistinguishable.
+    """
+    for line in ("click 0.42 0.37", "click -0.4 0.2", "scroll 0.5 0.5"):
+        with pytest.raises(BadLine) as caught:
+            parse(line)
+        assert "normalized coordinate" in str(caught.value), (line, str(caught.value))
+
+
+def test_a_whole_zero_is_still_a_corner_click() -> None:
+    """The guard: an integer zero is a legitimate position."""
+    line = parse("click 0 0")
+    assert (line.args["x"], line.args["y"]) == (0, 0)
+
+
+def test_a_fractional_wait_is_refused_rather_than_silently_rounded_away() -> None:
+    """`wait 0.5` used to round to 0 ms: a person asked for half a second and got none."""
+    with pytest.raises(BadLine) as caught:
+        parse("wait 0.5")
+    assert "whole number of milliseconds" in str(caught.value), str(caught.value)
+    assert parse("wait 250").args["ms"] == 250  # the guard: whole milliseconds still work

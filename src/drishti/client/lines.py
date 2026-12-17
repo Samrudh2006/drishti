@@ -142,7 +142,7 @@ def _words(rest: str) -> list[str]:
     return out
 
 
-def _number(tokens: list[str], at: int) -> int:
+def _number(tokens: list[str], at: int, *, coordinate: bool = True) -> int:
     if at >= len(tokens):
         raise BadLine("a number is missing from the line")
     token = tokens[at]
@@ -150,6 +150,12 @@ def _number(tokens: list[str], at: int) -> int:
     whole, _, part = body.partition(".")
     if not body or not whole.isdigit() or (part and not part.isdigit()):
         raise BadLine(f"{token!r} is not a number")
+    if coordinate and part and abs(float(token)) < 1:
+        # 0.42 0.37 is how a model writes a normalized position, and rounding it is a
+        # click in the corner with nothing said. A whole 0 is a real corner click and is
+        # still allowed; a decimal below 1 is refused, because the two cases cannot be
+        # told apart once the number is rounded.
+        raise BadLine(f"{token!r} looks like a normalized coordinate; give a pixel position")
     value = round(float(token))
     if not INT_MIN <= value <= INT_MAX:
         raise BadLine(f"{token} is out of range")
@@ -352,7 +358,11 @@ def parse(line: str) -> Line:
         return Line(verb, "input", {"key": key}, text)
     if verb == "wait":
         tokens = _words(rest)
-        ms = _number(tokens, 0)
+        if tokens and "." in tokens[0]:
+            # Milliseconds are whole. `wait 0.5` was rounded to 0, so a person who asked
+            # for half a second got no wait at all and nothing said so.
+            raise BadLine(f"{tokens[0]!r} is not a whole number of milliseconds")
+        ms = _number(tokens, 0, coordinate=False)
         if not 0 <= ms <= MAX_WAIT_MS:
             raise BadLine(f"wait takes 0 to {MAX_WAIT_MS} milliseconds")
         return Line(verb, "wait", {"ms": ms}, text)
