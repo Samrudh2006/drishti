@@ -82,6 +82,19 @@ def _tasks(value: Any) -> list[dict[str, Any]]:
     return out[-MAX_TASKS:]
 
 
+def _asks(value: Any) -> list[dict[str, Any]]:
+    """The confirmations the PC is waiting on, as the page shows them."""
+    out = []
+    for ask in value or []:
+        if not isinstance(ask, dict):
+            continue
+        summary = str(ask.get("summary", "")).strip()
+        if not summary:
+            continue
+        out.append({"confirm_id": str(ask.get("confirm_id", "")), "summary": summary})
+    return out
+
+
 class Bridge:
     """Holds the pairing and turns page requests into control calls."""
 
@@ -102,6 +115,7 @@ class Bridge:
             "mode": str(seen.get("mode", "")),
             "seq": int(seen.get("seq") or 0),
             "tasks": _tasks(seen.get("tasks")),
+            "asks": _asks(seen.get("confirms")),
         }
     def screen(self) -> bytes:
         import base64
@@ -114,6 +128,9 @@ class Bridge:
 
     def say(self, text: str) -> Any:
         return self.call("run_task", text=text)
+
+    def answer(self, confirm_id: str, approved: bool) -> Any:
+        return self.call("confirm.reply", confirm_id=confirm_id, approved=approved)
 
 
 def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler]:
@@ -217,6 +234,19 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
                     self._json(HTTPStatus.OK, {"accepted": False, "error": str(exc)})
                     return
                 self._json(HTTPStatus.OK, {"accepted": True, "task": answer})
+                return
+            if path == "/api/confirm":
+                body = self._body()
+                confirm_id = str(body.get("confirm_id", ""))
+                if not confirm_id:
+                    self._json(HTTPStatus.BAD_REQUEST, {"error": "which confirmation?"})
+                    return
+                try:
+                    answer = bridge.answer(confirm_id, bool(body.get("approved")))
+                except control.ControlError as exc:
+                    self._json(HTTPStatus.OK, {"answered": False, "error": str(exc)})
+                    return
+                self._json(HTTPStatus.OK, {"answered": True, "answer": answer})
                 return
             if path == "/api/stop":
                 try:
