@@ -12,6 +12,7 @@ from PIL import Image
 from drishti.clock import SessionClock
 from drishti.engine.types import DisplayGeometry, Frame
 from .gate import ChangeGate, encode_jpeg
+from .mask import prepare
 from .ring import FrameRing
 
 
@@ -32,6 +33,7 @@ class Capturer:
         gate: ChangeGate | None = None,
         on_frame: Callable[[Frame], None] | None = None,
         on_capture_lost: Callable[[], None] | None = None,
+        mask: Callable[[], Any] | None = None,
     ):
         self.backend = backend
         self.display = display
@@ -43,6 +45,11 @@ class Capturer:
         self.gate = gate or ChangeGate()
         self.on_frame = on_frame
         self.on_capture_lost = on_capture_lost
+        # The windows a frame may show, asked on every grab: a window moves, and a
+        # mask from the start of the run is a mask of where the app used to be. No
+        # mask callable means the whole picture may show, which is the behaviour
+        # this had before there was a mask.
+        self.mask = mask
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.stats: dict[str, float] = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
@@ -52,6 +59,11 @@ class Capturer:
         t = self.clock.now()
         t0 = time.monotonic()
         img: Image.Image = self.backend.grab(self.display, self.max_edge)
+        if self.mask is not None:
+            # Before anything else looks at the picture: the change gate and the
+            # encoder both work on what may leave, so a masked-out window can never
+            # reach a frame, a diff or the model.
+            img = prepare(img, None, self.mask())
         t1 = time.monotonic()
         self.stats["grabs"] += 1
         self.stats["grab_ms"] = round((t1 - t0) * 1000, 1)
