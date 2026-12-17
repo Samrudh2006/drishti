@@ -1565,8 +1565,6 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    if scripted_no_confirm:
-        print("Confirmation prompts are off only for this fixed script in a declared background app; hard denials still apply.", flush=True)
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
     if cfg.log_sessions:
@@ -1606,7 +1604,10 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
         flush=True,
     )
     try:
-        asyncio.run(serve(args.host, args.port, cfg, scripted_no_confirm=scripted_no_confirm))
+        if scripted_no_confirm:
+            asyncio.run(serve(args.host, args.port, cfg, scripted_no_confirm=True))
+        else:
+            asyncio.run(serve(args.host, args.port, cfg))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):
@@ -1811,8 +1812,6 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    if scripted_no_confirm:
-        print("Confirmation prompts are off only for this fixed script in a declared background app; hard denials still apply.", flush=True)
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
     if cfg.log_sessions:
@@ -1854,7 +1853,10 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     )
     print(f"start Drishti with: drishti-client --url ws://{args.host}:{port}/v1/session", flush=True)
     try:
-        asyncio.run(serve(args.host, port, cfg, scripted_no_confirm=scripted_no_confirm))
+        if scripted_no_confirm:
+            asyncio.run(serve(args.host, port, cfg, scripted_no_confirm=True))
+        else:
+            asyncio.run(serve(args.host, port, cfg))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):

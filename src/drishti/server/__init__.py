@@ -209,6 +209,12 @@ async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = F
             else:
                 control = await asyncio.start_unix_server(hub.control, path)
             async with control:
+                if scripted_no_confirm:
+                    print(
+                        "Confirmation prompts are off only for this fixed script in a declared background app; "
+                        "hard denials still apply.",
+                        flush=True,
+                    )
                 await asyncio.Future()
     finally:
         # warmup is only created inside `if chains`, so a set warmup means chains is
