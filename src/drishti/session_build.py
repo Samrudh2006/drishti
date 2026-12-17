@@ -189,14 +189,30 @@ def _chain_backend(whisper: Any, say: Callable[[str], None] | None = None) -> An
         # "TypeError: 'WhisperSTT' object is not callable".
         return str(whisper.transcribe(pcm, rate, final=True, language=language or ""))
 
+    downloads = Downloads(say=say or _say)
+    _prefetch(downloads)
     return ChainBackend(
         Router(
             {"swanada": indic.tier(), "whisper": whisper_tier},
             detector=_detector(whisper),
             timeouts_s={"swanada": 20.0, "whisper": 60.0},
-            downloads=Downloads(say=say or _say),
+            downloads=downloads,
         )
     )
+
+
+def _prefetch(downloads: Any) -> None:
+    """Start the Indic model before the first utterance, not during it.
+
+    Measured on a fresh machine: the first Telugu utterance otherwise goes to
+    whisper-small, which took 31 s and returned invented words. `DRISHTI_PREFETCH`
+    names the language (empty turns it off) and `DRISHTI_METERED=1` skips the fetch
+    on a metered connection, which is the one case where 186 MB unasked is rude.
+    """
+    language = os.environ.get("DRISHTI_PREFETCH", "te").strip()
+    if not language or os.environ.get("DRISHTI_METERED") == "1":
+        return
+    downloads.request(language)
 
 
 def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
