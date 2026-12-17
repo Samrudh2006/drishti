@@ -135,14 +135,23 @@ class UiaReader:
         return self._auto
 
     def window(self, title_contains: str = "") -> Any:
-        """The window to read: the foreground one, or the first whose title matches."""
+        """The window to read: the foreground one, or the first whose title matches.
+
+        A window the compositor is hiding is skipped when a title is what is being
+        matched: a window on another virtual desktop, or a suspended app, reports
+        itself visible, has a full tree, and is drawn nowhere. Reading it costs a
+        walk and acting on it lands the click on whatever is really there.
+        """
         auto = self.auto()
         if not title_contains:
             return auto.GetForegroundControl()
         for window in auto.GetRootControl().GetChildren():
             try:
-                if title_contains.lower() in str(window.Name).lower():
-                    return window
+                if title_contains.lower() not in str(window.Name).lower():
+                    continue
+                if _cloaked(window):
+                    continue
+                return window
             except Exception:
                 continue
         raise UiaUnavailable(f"no window title contains {title_contains!r}")
@@ -318,6 +327,19 @@ class UiaReader:
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, indent=2)
         return {"elements": len(elements), "skipped": self.skipped, "errors": self.errors, "path": path}
+
+
+def _cloaked(window: Any) -> bool:
+    """Whether the compositor is hiding this window. Never raises."""
+    try:
+        hwnd = int(getattr(window, "NativeWindowHandle", 0) or 0)
+    except Exception:
+        return False
+    if not hwnd:
+        return False
+    from .win_windows import is_cloaked
+
+    return is_cloaked(hwnd)
 
 
 def _rect_of(control: Any, *, use_cache: bool = False) -> Rect | None:
