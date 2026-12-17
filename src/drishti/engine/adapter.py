@@ -38,6 +38,7 @@ from drishti.engine.types import Message
 
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
+from .provenance import Source, untrusted_text
 from .frameage import staleness, verified_s
 from .journal import Journal
 from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
@@ -183,6 +184,7 @@ class OurBrain:
     # reply started. Set by `_decide`, read by `_execute_traced` before a line is
     # posted: None means no frame has been shown, so no frame can be too old.
     _shown: Any = None
+    _screen_planner: threading.local = field(default_factory=threading.local)
     _shown_at: float | None = None
     # The client's own look at the screen, when it has a capture to ask. Called
     # before a coordinate line goes out, so the picture the coordinates came from
@@ -700,7 +702,7 @@ class OurBrain:
         # one, else the app the client last reported in its state.
         app = str(frame.meta.get("app") or "") or self._front_app()
         if app:
-            hints.append(f"The app in front is {app}.")
+            hints.append(untrusted_text(Source.WINDOW, app))
         system = context_module.system_prompt(
             space=space,
             # Our engine takes no pointer lane - the session drops that argument -
@@ -976,6 +978,8 @@ class OurBrain:
             return Outcome(False, detail=f"this engine cannot send {decision.verb!r} to the client yet")
         frame = self.ring.newest()
         command = _command_for(decision, verb, frame)
+        if getattr(self._screen_planner, "active", False):
+            command.origin = Source.SCREEN_PROPOSAL
         refused = self._refused(command, frame)
         if refused:
             return Outcome(False, detail=refused, safety=True)
@@ -1042,6 +1046,8 @@ class OurBrain:
         if not self._element_known(decision.element):
             return Outcome(False, detail=f"element {decision.element} is not in the table this turn was shown")
         command = _element_command(decision, self._element_payload(decision.element), table=self._table_id())
+        if getattr(self._screen_planner, "active", False):
+            command.origin = Source.SCREEN_PROPOSAL
         refused = self._refused(command, self.ring.newest())
         if refused:
             return Outcome(False, detail=refused, safety=True)
@@ -1132,8 +1138,17 @@ class OurBrain:
         # The frame this task is decided on is also the frame its change is measured
         # from: one read, handed to both.
         self._trace_start(task, lane="planner", start=frame)
+        def screen_run() -> Any:
+            # Keep authority on the thread that executes actions. Cancelling
+            # the awaiter does not change a model action into a direct one.
+            self._screen_planner.active = True
+            try:
+                return loop.run(task)
+            finally:
+                self._screen_planner.active = False
+
         try:
-            run = await running.run_in_executor(None, loop.run, task)
+            run = await running.run_in_executor(None, screen_run)
         except (ProviderError, httpx.HTTPError) as exc:
             # A provider failure the loop did not turn into its own ending: the last
             # boundary before it reaches a person as a class name.

@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 
+from .provenance import Source
+
 @dataclass
 class Message:
     """One chat message. The text is here; images travel separately."""
@@ -56,6 +58,10 @@ class Frame:
     diff: float = 0.0  # change score against the previous kept frame, 0..255
     label: str = ""  # "screen 1 of 2 (cursor here)"
     meta: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def observation_source(self) -> Source:
+        return Source.SCREEN
 
     @property
     def mime(self) -> str:

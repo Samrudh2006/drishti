@@ -28,7 +28,7 @@ from drishti.elements import _clean_text
 from drishti.engine.confirmation import ANSWER_S as CONFIRM_TIMEOUT_S
 from drishti.engine.confirmation import Confirmation
 from drishti.engine.framespace import scaled_command
-from drishti.engine.safety import AUTO_APPROVAL, MODIFIER_KEYS, SafetyGate, target_of
+from drishti.engine.safety import AUTO_APPROVAL, MODIFIER_KEYS, PROVENANCE_CONFIRM, SafetyGate, target_of
 from drishti.engine.routines import Recording
 
 
@@ -148,6 +148,8 @@ class WireGate(SafetyGate):
         # (button "Delete selected")`, `press #2 (button "OK" in dialog ...)`.
         target = target_of(verdict)
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
+        if verdict.code == PROVENANCE_CONFIRM:
+            what = f"{verdict.reason}. {what}"
         question = Confirmation(
             opened_at=s.clock.now(),
             client_has_screen=bool(getattr(s, "displays", None)) or bool(getattr(s, "display", None)),

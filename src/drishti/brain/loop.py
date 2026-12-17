@@ -42,6 +42,7 @@ from drishti.decide.base import Decider
 from drishti.open_links import SCHEME
 from drishti.engine.provider.base import Message, Provider
 from drishti.engine.provider.errors import ending
+from drishti.engine.provenance import Source
 from drishti.engine.safety import (
     AUTO_APPROVAL, AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict,
     leaves_field_at, restrict_approved_command,
@@ -1091,6 +1092,7 @@ class Brain:
             sub = parse_line(line, width=f.width, height=f.height)
             if not isinstance(sub, Command) or sub.verb == "point":
                 return False
+            sub.origin = Source.SCREEN_PROPOSAL
             sub_index += 1
             now = self.clock.now()
             t = ActionTiming(timing.turn, timing.index, f"{line}  [point {sub_index}]", f.t, now, now, now, now)
@@ -1371,6 +1373,7 @@ class Brain:
                     self.feedback.append(f"rejected {p.raw!r}: {p.reason}")
                     self._log("rejected", raw=p.raw, reason=p.reason)
                     continue
+                p.origin = Source.SCREEN_PROPOSAL
                 n_cmds += 1
                 t = ActionTiming(
                     turn=turn,

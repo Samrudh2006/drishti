@@ -53,6 +53,8 @@ from .commands import (
     quote,
 )
 from .protected import command_refusal
+from .provenance import Source
+from .keys import ALIASES
 from .keys import MODIFIERS  # noqa: F401  - re-exported: callers import it from here
 from .types import Frame
 
@@ -122,6 +124,7 @@ def _tab_then_press(text: str) -> bool:
 
 def _unside(key: str) -> str:
     """rightcmd -> cmd: a right-hand modifier is still that modifier."""
+    key = ALIASES.get(key, key)
     return key.removeprefix("right") if key.startswith("right") and key != "right" else key
 
 
@@ -164,6 +167,7 @@ def plain_line(text: str) -> bool:
 # wording fix turns into a behaviour change.
 FOCUS, TARGET = "focus", "target"
 SOFT_CONFIRM = "soft_confirm"
+PROVENANCE_CONFIRM = "provenance_confirm"
 HIGH_RISK = 0.6
 AUTO_APPROVAL = "auto_approval"
 PREFERENCE_REASON = "confirmation skipped by the local confirmations-off preference"
@@ -483,6 +487,17 @@ class SafetyGate:
         return score, (time.perf_counter() - started) * 1000, backend
 
     # -- putting it together ------------------------------------------------
+    def provenance_verdict(self, cmd: Command, held: Iterable[str]) -> Verdict | None:
+        if not self.live:
+            return None
+        keys = self.keys_down(cmd, held)
+        paste = ("v" in keys and bool(keys & {"cmd", "control"})) or {"shift", "insert"} <= keys
+        if paste:
+            cmd.origin = Source.CLIPBOARD
+        if cmd.origin == Source.CLIPBOARD:
+            return Verdict("confirm", "clipboard text is not permission to paste it here", code=PROVENANCE_CONFIRM)
+        return None
+
     async def assess(
         self,
         cmd: Command,
@@ -501,6 +516,16 @@ class SafetyGate:
         verdict = self.rule_check(cmd, held)
         if verdict is not None and verdict.action == "deny":
             return verdict
+        if required := self.provenance_verdict(cmd, held):
+            return required
+        screen_proposal = self.live and cmd.origin == Source.SCREEN_PROPOSAL
+        if screen_proposal and self.needs_risk_check(cmd, held):
+            _, seen_hazard = self.floor(cmd, under, targets)
+            if seen_hazard:
+                return Verdict(
+                    "confirm", "screen-based plan may cause a lasting change: " + seen_hazard,
+                    code=PROVENANCE_CONFIRM,
+                )
         # Remember what this line did to the focus for the next one, then answer this
         # line with what the previous one did.
         typed_before = self.typed_into_focus
@@ -543,7 +568,7 @@ class SafetyGate:
                 floor_code, floor = FOCUS, "the focused element is unknown"
             if score is None:
                 verdict = Verdict("confirm", f"no usable risk score: {backend}", None, milliseconds, backend)
-            elif score >= self.threshold:
+            elif score >= (min(self.threshold, HIGH_RISK) if screen_proposal else self.threshold):
                 # The score stays on the verdict, where the log and the wire read it; a
                 # person gets the sentence. Our threshold arithmetic is not their news.
                 soft = (
@@ -556,7 +581,7 @@ class SafetyGate:
                     score,
                     milliseconds,
                     backend,
-                    code=SOFT_CONFIRM if soft else "",
+                    code=SOFT_CONFIRM if soft else PROVENANCE_CONFIRM if screen_proposal else "",
                 )
             elif floor:
                 verdict = Verdict("confirm", floor, score, milliseconds, backend, code=floor_code)

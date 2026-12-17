@@ -30,6 +30,7 @@ from typing import Any, Callable, Union
 
 from drishti import draw
 from drishti.engine.keys import MODIFIERS, normalize_key, parse_combo
+from drishti.engine.provenance import Source
 from drishti.open_links import link_error
 
 # ----------------------------------------------------------------- the surface
@@ -152,6 +153,7 @@ class Command:
     # The line as the model wrote it, when `raw` was rewritten (grid coordinates
     # converted to pixels). This is what that model is shown back.
     source: str | None = None
+    origin: Source | None = None  # set by the caller, never accepted from model text
 
     def summary(self) -> str:
         return self.raw

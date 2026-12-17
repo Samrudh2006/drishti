@@ -24,6 +24,7 @@ from typing import Any, cast
 
 from drishti.engine.commands import element_name, element_role, quote
 from drishti.engine.protected import credential_control
+from drishti.engine.provenance import Source
 
 MAX_ELEMENTS = 150  # what the prompt may carry; the client sends at most this many
 MAX_WIRE_ELEMENTS = 300  # a table longer than this is refused outright
@@ -90,6 +91,10 @@ class ElementTable:
     elements: dict[int, dict[str, Any]]
     truncated: bool = False
     t: float = field(default_factory=time.monotonic)
+
+    @property
+    def observation_source(self) -> Source:
+        return Source.ACCESSIBILITY
 
     def get(self, n: int) -> dict[str, Any] | None:
         return self.elements.get(n)

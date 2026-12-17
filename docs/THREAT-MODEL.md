@@ -43,3 +43,13 @@ The first-run installer uses only fixed argument vectors. The Windows inventory
 and media integrations still use fixed, product-authored PowerShell scripts;
 these do not accept model output as code. Replacing them with native calls is
 separate from blocking shell strings on agent-controlled paths.
+
+Screen-based planner proposals cannot carry user authority. Known protected
+targets are refused and recognized consequential actions require the local
+Yes/No prompt. A model score cannot lower a deterministic risk floor. The
+regular planning loop does not read raw clipboard text; pasting it asks even on
+the direct-command path.
+
+An arbitrary app can label a committing button innocuously, so a trusted label
+is not proof of intent. Until per-operation authorization exists, only the
+deterministic protected-target rules and the risk class are load-bearing.

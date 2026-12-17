@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 
+from drishti.engine.provenance import SCREEN_NOTICE
 from drishti.engine.commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
 from drishti.platforms import PLATFORM_NAMES, resolve_platform
 from drishti.engine.types import Frame
@@ -371,6 +372,7 @@ def build_context(
     screen += f", captured at t={frame.t:.2f}s"
     if grid:
         screen += "; write every X Y on the 0-1000 grid"
+    lines.append(SCREEN_NOTICE)
     lines.append(screen)
     if cursor_px is not None:
         cx, cy = cursor_px
