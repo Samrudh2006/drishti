@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 896" width="1440" height="896" role="img" aria-label="Drishti end to end: heard, routed, decided, acted, shown">
+<defs>
+<marker id="out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#9a8f7a"/></marker>
+</defs>
+<rect x="0" y="0" width="1440" height="896" fill="#fdfbf6"/>
+<text x="34" y="52" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#1f2328">Drishti, end to end</text>
+<text x="34" y="78" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" fill="#6b7280">One instruction: heard, routed, decided, acted on the screen, and shown. Every name below is a file in this tree.</text>
+<text x="34" y="100" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" fill="#6b7280">The arrow out is a command; the arrow back is the client’s acknowledgement, which is what ticks a step in the pill.</text>
+<rect x="34.0" y="128" width="260.0" height="652" rx="13" fill="#f6f0e2" stroke="#e3d8c0"/>
+<text x="50.0" y="156" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.5" fill="#b45309">1  HEARD</text>
+<text x="50.0" y="173" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">one utterance, or one typed line</text>
+<line x1="50.0" y1="184" x2="278.0" y2="184" stroke="#e3d8c0" stroke-width="1.2"/>
+<rect x="50.0" y="193.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="68.0" y="202" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Hold chord</text>
+<text x="68.0" y="219" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">Ctrl+Alt+Space, held down</text>
+<text x="68.0" y="236" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">client/hotkey.py</text>
+<rect x="50.0" y="289.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="68.0" y="298" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Microphone</text>
+<text x="68.0" y="315" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">level, then speech</text>
+<text x="68.0" y="332" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">voice/mic.py, audio/vad.py</text>
+<rect x="50.0" y="385.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="68.0" y="394" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Recogniser</text>
+<text x="68.0" y="411" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">openai:gpt-4o-mini-transcribe</text>
+<text x="68.0" y="428" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">audio/stt.py</text>
+<rect x="50.0" y="481.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="68.0" y="490" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Utterance</text>
+<text x="68.0" y="507" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">silence is never transcribed</text>
+<text x="68.0" y="524" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">audio/utterance.py</text>
+<rect x="50.0" y="577.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="68.0" y="586" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Typed line</text>
+<text x="68.0" y="603" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">the same path as speech</text>
+<text x="68.0" y="620" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">cli.py</text>
+<line x1="297.0" y1="243.6" x2="309.0" y2="243.6" stroke="#9a8f7a" stroke-width="1.5" marker-end="url(#out)"/>
+<line x1="309.0" y1="255.6" x2="297.0" y2="255.6" stroke="#9a8f7a" stroke-width="1.5" stroke-dasharray="3 2.4" marker-end="url(#out)"/>
+<rect x="312.0" y="128" width="260.0" height="652" rx="13" fill="#f6f0e2" stroke="#e3d8c0"/>
+<text x="328.0" y="156" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.5" fill="#b45309">2  ROUTED</text>
+<text x="328.0" y="173" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">before anything is queued</text>
+<line x1="328.0" y1="184" x2="556.0" y2="184" stroke="#e3d8c0" stroke-width="1.2"/>
+<rect x="328.0" y="193.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="346.0" y="202" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Intent gate</text>
+<text x="346.0" y="219" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">instruction, question, aside +</text>
+<text x="346.0" y="236" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">intent.py</text>
+<rect x="328.0" y="289.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="346.0" y="298" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Split</text>
+<text x="346.0" y="315" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">one utterance, ordered goals</text>
+<text x="346.0" y="332" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">tasks.py</text>
+<rect x="328.0" y="385.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="346.0" y="394" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Queue</text>
+<text x="346.0" y="411" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">one task at a time</text>
+<text x="346.0" y="428" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">scheduler.py</text>
+<line x1="575.0" y1="243.6" x2="587.0" y2="243.6" stroke="#9a8f7a" stroke-width="1.5" marker-end="url(#out)"/>
+<line x1="587.0" y1="255.6" x2="575.0" y2="255.6" stroke="#9a8f7a" stroke-width="1.5" stroke-dasharray="3 2.4" marker-end="url(#out)"/>
+<rect x="590.0" y="128" width="260.0" height="652" rx="13" fill="#f6f0e2" stroke="#e3d8c0"/>
+<text x="606.0" y="156" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.5" fill="#b45309">3  DECIDED</text>
+<text x="606.0" y="173" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">a frame in, a typed line out</text>
+<line x1="606.0" y1="184" x2="834.0" y2="184" stroke="#e3d8c0" stroke-width="1.2"/>
+<rect x="606.0" y="193.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="624.0" y="202" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Session</text>
+<text x="624.0" y="219" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">the socket a client opens</text>
+<text x="624.0" y="236" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">server/session.py</text>
+<rect x="606.0" y="289.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="624.0" y="298" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Which engine</text>
+<text x="624.0" y="315" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">vendored by default; ours on request</text>
+<text x="624.0" y="332" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">engine/select.py</text>
+<rect x="606.0" y="385.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="624.0" y="394" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Our loop</text>
+<text x="624.0" y="411" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">capture, gate, decide, act, verify</text>
+<text x="624.0" y="428" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">engine/loop.py, engine/adapter.py</text>
+<rect x="606.0" y="481.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="624.0" y="490" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Change gate</text>
+<text x="624.0" y="507" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">did anything that matters move</text>
+<text x="624.0" y="524" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">engine/gate.py</text>
+<rect x="606.0" y="577.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="624.0" y="586" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Model</text>
+<text x="624.0" y="603" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">vendor:model to an adapter</text>
+<text x="624.0" y="620" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">engine/decide.py</text>
+<text x="624.0" y="632" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">engine/provider/__init__.py</text>
+<rect x="606.0" y="673.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="624.0" y="682" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Direct tools</text>
+<text x="624.0" y="699" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">a document instead of a click</text>
+<text x="624.0" y="716" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">deliver.py, browser/cdp.py</text>
+<line x1="853.0" y1="243.6" x2="865.0" y2="243.6" stroke="#9a8f7a" stroke-width="1.5" marker-end="url(#out)"/>
+<line x1="865.0" y1="255.6" x2="853.0" y2="255.6" stroke="#9a8f7a" stroke-width="1.5" stroke-dasharray="3 2.4" marker-end="url(#out)"/>
+<rect x="868.0" y="128" width="260.0" height="652" rx="13" fill="#f6f0e2" stroke="#e3d8c0"/>
+<text x="884.0" y="156" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.5" fill="#b45309">4  ACTED</text>
+<text x="884.0" y="173" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">on the window in front of you</text>
+<line x1="884.0" y1="184" x2="1112.0" y2="184" stroke="#e3d8c0" stroke-width="1.2"/>
+<rect x="884.0" y="193.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="902.0" y="202" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Element table</text>
+<text x="902.0" y="219" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">role, name, box: a name, not a pixel</text>
+<text x="902.0" y="236" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">structure/elements.py</text>
+<rect x="884.0" y="289.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="902.0" y="298" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Reader</text>
+<text x="902.0" y="315" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">the app's own tree, or the DOM</text>
+<text x="902.0" y="332" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">client/ax.py, structure/uia_win.py</text>
+<rect x="884.0" y="385.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="902.0" y="394" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Post the line</text>
+<text x="902.0" y="411" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">an id, an ack, a staleness check</text>
+<text x="902.0" y="428" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">engine/sink.py</text>
+<text x="902.0" y="440" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">engine/bridge.py, engine/wire.py</text>
+<rect x="884.0" y="481.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="902.0" y="490" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">The client</text>
+<text x="902.0" y="507" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">one socket, every line answered</text>
+<text x="902.0" y="524" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">client/app.py, client/dispatch.py</text>
+<rect x="884.0" y="577.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="902.0" y="586" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Input</text>
+<text x="902.0" y="603" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">SendInput on the real desktop</text>
+<text x="902.0" y="620" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">client/win_input.py</text>
+<text x="902.0" y="632" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">act/executor.py</text>
+<rect x="884.0" y="673.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="902.0" y="682" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Capture</text>
+<text x="902.0" y="699" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">mss, PrintWindow, BitBlt, DXGI</text>
+<text x="902.0" y="716" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">capture/backends.py</text>
+<text x="902.0" y="728" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">capture/ladder.py</text>
+<line x1="1131.0" y1="243.6" x2="1143.0" y2="243.6" stroke="#9a8f7a" stroke-width="1.5" marker-end="url(#out)"/>
+<line x1="1143.0" y1="255.6" x2="1131.0" y2="255.6" stroke="#9a8f7a" stroke-width="1.5" stroke-dasharray="3 2.4" marker-end="url(#out)"/>
+<rect x="1146.0" y="128" width="260.0" height="652" rx="13" fill="#f6f0e2" stroke="#e3d8c0"/>
+<text x="1162.0" y="156" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.5" fill="#b45309">5  SHOWN</text>
+<text x="1162.0" y="173" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">the pill, and only what happened</text>
+<line x1="1162.0" y1="184" x2="1390.0" y2="184" stroke="#e3d8c0" stroke-width="1.2"/>
+<rect x="1162.0" y="193.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="1180.0" y="202" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Pill state</text>
+<text x="1180.0" y="219" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">the loop fills it as steps run</text>
+<text x="1180.0" y="236" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">live.py, pill/model.py</text>
+<rect x="1162.0" y="289.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="1180.0" y="298" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">The eye</text>
+<text x="1180.0" y="315" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">one mark, five drawings</text>
+<text x="1180.0" y="332" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">pill/mark.py, pill/draw.py</text>
+<rect x="1162.0" y="385.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="1180.0" y="394" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Feed</text>
+<text x="1180.0" y="411" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">a posted line and its ack, as a step</text>
+<text x="1180.0" y="428" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">pill/feed.py</text>
+<rect x="1162.0" y="481.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="1180.0" y="490" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">The window</text>
+<text x="1180.0" y="507" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">no focus, click-through +</text>
+<text x="1180.0" y="524" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309">pill/win.py</text>
+<rect x="1162.0" y="577.0" width="10" height="10" rx="2.4" fill="none" stroke="#6b7280" stroke-width="1.3" stroke-dasharray="1.5 2.2"/>
+<text x="1180.0" y="586" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328">Not written</text>
+<text x="1180.0" y="603" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b7280">a Telugu recogniser of our own</text>
+<text x="1180.0" y="620" font-family="DejaVu Sans Mono, Consolas, Menlo, monospace" font-size="9.4" fill="#b45309"></text>
+<rect x="34.0" y="810.0" width="10" height="10" rx="2.4" fill="#1f2328"/>
+<text x="51" y="820" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#6b7280">a test runs it on every push</text>
+<rect x="253.2" y="810.0" width="10" height="10" rx="2.4" fill="#fdfbf6" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="2.8 2"/>
+<text x="270.20000000000005" y="820" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#6b7280">written, and not yet run on a real Windows desktop</text>
+<rect x="613.2" y="810.0" width="10" height="10" rx="2.4" fill="none" stroke="#6b7280" stroke-width="1.3" stroke-dasharray="1.5 2.2"/>
+<text x="630.2" y="820" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#6b7280">not written</text>
+<text x="34" y="854" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#6b7280">The vendored loop in <tspan font-family='DejaVu Sans Mono, Consolas, Menlo, monospace'>server/dispatch.py</tspan> is what a session runs unless <tspan font-family='DejaVu Sans Mono, Consolas, Menlo, monospace'>DRISHTI_ENGINE=ours</tspan> is set; the rows marked dashed in column 3 are the second half of that switch.</text>
+</svg>

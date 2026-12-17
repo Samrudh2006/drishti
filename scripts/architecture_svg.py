@@ -1,8 +1,15 @@
-"""Generate docs/images/drishti-architecture.svg.
+"""Generate assets/architecture.svg: how one instruction moves through this tree.
 
-Four bands, read left to right: what comes in, what decides, what acts, what
-shows. A marker beside each row says how far that part is proved. Regenerate
-with `python scripts/architecture_svg.py`.
+Read the modules, not the pitch. Every row names the files behind it, and
+`status()` checks the tree before the row is drawn: a row whose module is gone
+drops to "not written" instead of leaving a diagram that describes a file nobody
+has. The columns are the order a line actually travels - heard, routed, decided,
+acted, shown - and the arrows are the two directions it travels in: a command out
+to the client, and the client's acknowledgement back.
+
+    python scripts/architecture_svg.py
+
+Writes `assets/architecture.svg`, which `README.md` shows.
 """
 
 from __future__ import annotations
@@ -10,177 +17,259 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-W, H = 1240, 760
+W, H = 1440, 900
 ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "src" / "drishti"
+
 BG = "#fdfbf6"
 PANEL = "#f6f0e2"
 PANEL_EDGE = "#e3d8c0"
 INK = "#1f2328"
 MUTED = "#6b7280"
 ACCENT = "#b45309"
+ARROW = "#9a8f7a"
 
 SANS = "DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif"
+MONO = "DejaVu Sans Mono, Consolas, Menlo, monospace"
 
-# marker: solid = a test runs it on every push, dashed = written, waiting on
-# Windows, hollow = not written.
-# Each row names the modules behind it and the words it shows. The status is not
-# written here: `status()` reads the tree, so the diagram cannot claim a part is
-# finished after the module behind it is deleted, and cannot call a part unwritten
-# after the module lands.
-ROWS: list[tuple[str, list[tuple[str, str, str, tuple[str, ...]]]]] = [
+# status: solid = a test on every push runs it; dashed = written, its first real
+# run is on a Windows desktop (or it is built and not wired in yet); hollow = not
+# written. The words are the legend's, and they are what the marker means.
+Row = tuple[str, str, str, tuple[str, ...]]
+
+ROWS: list[tuple[str, str, list[Row]]] = [
     (
-        "COMES IN",
+        "1  HEARD",
+        "one utterance, or one typed line",
         [
-            ("Microphone", "streaming VAD, partials, finals", "solid", ("voice/mic.py", "voice/stream.py")),
-            ("Camera, opt-in", "never opened silently", "solid", ("vision.py",)),
-            ("Hold chord", "Ctrl+Alt+Space, never swallowed", "dashed", ("pluggable.py",)),
-            ("Typed text", "the same path as speech", "solid", ("cli.py",)),
+            ("Hold chord", "Ctrl+Alt+Space, held down", "dashed", ("client/hotkey.py",)),
+            ("Microphone", "level, then speech", "dashed", ("voice/mic.py", "audio/vad.py")),
+            ("Recogniser", "openai:gpt-4o-mini-transcribe", "solid", ("audio/stt.py",)),
+            ("Utterance", "silence is never transcribed", "solid", ("audio/utterance.py",)),
+            ("Typed line", "the same path as speech", "solid", ("cli.py",)),
         ],
     ),
     (
-        "DECIDES",
+        "2  ROUTED",
+        "before anything is queued",
         [
             ("Intent gate", "instruction, question, aside, dictation", "solid", ("intent.py",)),
-            ("Two lanes", "audio and action never block", "solid", ("lanes.py", "scheduler.py")),
-            ("Brain", "upstream hub, session, task store (MIT)", "solid", ("tasks.py", "session_build.py")),
-            ("Model choice", "free models first, no paid fallback", "solid", ("free_models.py",)),
+            ("Split", "one utterance, ordered goals", "solid", ("tasks.py",)),
+            ("Queue", "one task at a time", "solid", ("scheduler.py",)),
         ],
     ),
     (
-        "ACTS",
+        "3  DECIDED",
+        "a frame in, a typed line out",
         [
-            ("Files", "docx, pptx, xlsx, png, gif, mp4, csv", "solid", ("deliver.py",)),
-            ("Elements", "vocabulary + UIA, stale index refused", "solid", ("structure/elements.py", "structure/uia_win.py")),
-            ("Browser", "DOM over CDP, focus never moves", "solid", ("browser/cdp.py", "browser/act.py")),
-            ("Capture ladder", "PrintWindow, BitBlt, DXGI, mss", "dashed", ("capture",)),
-            ("Own client input", "SendInput, background, DPI", "dashed", ("client",)),
-            ("Recorder", "record once, replay as selectors", "solid", ("recorder.py", "skillrun.py")),
+            ("Session", "the socket a client opens", "solid", ("server/session.py",)),
+            ("Which engine", "vendored by default; ours on request", "solid", ("engine/select.py",)),
+            ("Our loop", "capture, gate, decide, act, verify", "dashed", ("engine/loop.py", "engine/adapter.py")),
+            ("Change gate", "did anything that matters move", "dashed", ("engine/gate.py",)),
+            ("Model", "vendor:model to an adapter", "dashed", ("engine/decide.py", "engine/provider/__init__.py")),
+            ("Direct tools", "a document instead of a click", "solid", ("deliver.py", "browser/cdp.py")),
         ],
     ),
     (
-        "SHOWS",
+        "4  ACTED",
+        "on the window in front of you",
         [
-            ("Pill: state model", "hold, listen, confirm, plan, error", "solid", ("pill/model.py",)),
-            ("Pill: on screen", "the window itself", "dashed", ("pill/win.py",)),
-            ("App launcher", "resolved against the machine", "solid", ("launcher.py",)),
-            ("Not written", "app HTTP, Telugu speech", "hollow", ()),
+            ("Element table", "role, name, box: a name, not a pixel", "solid", ("structure/elements.py",)),
+            ("Reader", "the app's own tree, or the DOM", "dashed", ("client/ax.py", "structure/uia_win.py")),
+            ("Post the line", "an id, an ack, a staleness check", "dashed", ("engine/sink.py", "engine/bridge.py", "engine/wire.py")),
+            ("The client", "one socket, every line answered", "solid", ("client/app.py", "client/dispatch.py")),
+            ("Input", "SendInput on the real desktop", "dashed", ("client/win_input.py", "act/executor.py")),
+            ("Capture", "mss, PrintWindow, BitBlt, DXGI", "dashed", ("capture/backends.py", "capture/ladder.py")),
+        ],
+    ),
+    (
+        "5  SHOWN",
+        "the pill, and only what happened",
+        [
+            ("Pill state", "the loop fills it as steps run", "solid", ("live.py", "pill/model.py")),
+            ("The eye", "one mark, five drawings", "solid", ("pill/mark.py", "pill/draw.py")),
+            ("Feed", "a posted line and its ack, as a step", "solid", ("pill/feed.py",)),
+            ("The window", "no focus, click-through, out of our capture", "dashed", ("pill/win.py",)),
+            ("Not written", "a Telugu recogniser of our own", "hollow", ()),
         ],
     ),
 ]
 
-
-def status(declared: str, modules: tuple[str, ...]) -> str:
-    """The row's own claim, checked against the tree: if a module behind it is
-    gone, the row cannot keep claiming it exists, so it drops to hollow. What the
-    tree cannot decide is whether a Windows path has run, so that stays declared."""
-    if declared == "hollow" or not modules:
-        return declared
-    package = ROOT / "src" / "drishti"
-    if any((package / m).exists() or (package / (m + ".py")).exists() for m in modules):
-        return declared
-    print(f"warning: {modules} not found; the row drops to hollow", file=sys.stderr)
-    return "hollow"
-
-
-MARGIN = 40
-GAP = 40
-TOP = 150
-PANEL_H = 540
-ROW_H = 74
+MARGIN = 34
+GAP = 18
+TOP = 128
+ROW_H = 96
+PANEL_PAD = 16
 
 
 def escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def present(module: str) -> bool:
+    """Whether the module a row names is in the tree, as a package or a file."""
+    path = PACKAGE / module
+    return path.is_file() or (path / "__init__.py").is_file()
+
+
+def status(declared: str, modules: tuple[str, ...]) -> str:
+    if declared == "hollow" or not modules:
+        return declared
+    missing = [module for module in modules if not present(module)]
+    if missing:
+        print(f"warning: {missing} not in the tree; the row drops to hollow", file=sys.stderr)
+        return "hollow"
+    return declared
+
+
 def marker(kind: str, x: float, y: float) -> str:
     if kind == "solid":
-        return f'<rect x="{x}" y="{y}" width="11" height="11" rx="2.5" fill="{INK}"/>'
+        return f'<rect x="{x:.1f}" y="{y:.1f}" width="10" height="10" rx="2.4" fill="{INK}"/>'
     if kind == "dashed":
         return (
-            f'<rect x="{x}" y="{y}" width="11" height="11" rx="2.5" fill="{BG}" '
-            f'stroke="{INK}" stroke-width="1.6" stroke-dasharray="3 2.2"/>'
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="10" height="10" rx="2.4" fill="{BG}" '
+            f'stroke="{INK}" stroke-width="1.5" stroke-dasharray="2.8 2"/>'
         )
     return (
-        f'<rect x="{x}" y="{y}" width="11" height="11" rx="2.5" fill="none" '
-        f'stroke="{MUTED}" stroke-width="1.4" stroke-dasharray="1.6 2.4"/>'
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="10" height="10" rx="2.4" fill="none" '
+        f'stroke="{MUTED}" stroke-width="1.3" stroke-dasharray="1.5 2.2"/>'
     )
 
 
+def text_width_estimate(text: str, size: float, mono: bool = False) -> float:
+    """A rough advance width, so a module list can be cut to the column."""
+    return len(text) * size * (0.62 if mono else 0.55)
+
+
+def fit(text: str, size: float, width: float, mono: bool = False) -> str:
+    """Shorten a line to what the column can hold, saying that something was cut."""
+    parts = text.split(", ")
+    while parts and text_width_estimate(", ".join(parts), size, mono) > width:
+        parts.pop()
+    if not parts:
+        return ""
+    joined = ", ".join(parts)
+    if len(parts) < len(text.split(", ")):
+        joined += " +"
+    return joined
+
+
+def module_lines(modules: tuple[str, ...], size: float, width: float) -> list[str]:
+    """The row's modules, on one line or two, never cut: a name is the whole point."""
+    joined = ", ".join(modules)
+    if text_width_estimate(joined, size, mono=True) <= width:
+        return [joined]
+    for split in range(1, len(modules)):
+        first = ", ".join(modules[:split])
+        second = ", ".join(modules[split:])
+        if text_width_estimate(first, size, mono=True) <= width and text_width_estimate(second, size, mono=True) <= width:
+            return [first, second]
+    return [fit(joined, size, width, mono=True)]
+
+
 def build() -> str:
-    width = (W - MARGIN * 2 - GAP * 3) / 4
+    columns = len(ROWS)
+    width = (W - MARGIN * 2 - GAP * (columns - 1)) / columns
+    tallest = max(len(rows) for _, _, rows in ROWS)
+    panel_h = PANEL_PAD * 2 + 44 + tallest * ROW_H
+    height = TOP + panel_h + 116
+
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
-        'role="img" aria-label="Drishti, end to end: what comes in, what decides, what acts, what shows">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" width="{W}" height="{height}" '
+        'role="img" aria-label="Drishti end to end: heard, routed, decided, acted, shown">',
         "<defs>",
-        '<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
-        'orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#9a8f7a"/></marker>',
+        f'<marker id="out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
+        f'orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="{ARROW}"/></marker>',
         "</defs>",
-        f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}"/>',
-        f'<text x="{MARGIN}" y="58" font-family="{SANS}" font-size="26" font-weight="700" '
-        f'fill="{INK}">Drishti, end to end</text>',
-        f'<text x="{MARGIN}" y="86" font-family="{SANS}" font-size="14" fill="{MUTED}">'
-        "One utterance: heard, decided, split, carried out, shown.</text>",
+        f'<rect x="0" y="0" width="{W}" height="{height}" fill="{BG}"/>',
+        f'<text x="{MARGIN}" y="52" font-family="{SANS}" font-size="25" font-weight="700" fill="{INK}">'
+        "Drishti, end to end</text>",
+        f'<text x="{MARGIN}" y="78" font-family="{SANS}" font-size="13.5" fill="{MUTED}">'
+        "One instruction: heard, routed, decided, acted on the screen, and shown. Every name below is a file "
+        "in this tree.</text>",
+        f'<text x="{MARGIN}" y="100" font-family="{SANS}" font-size="13.5" fill="{MUTED}">'
+        "The arrow out is a command; the arrow back is the client\u2019s acknowledgement, which is what ticks a "
+        "step in the pill.</text>",
     ]
 
-    for index, (title, rows) in enumerate(ROWS):
+    for index, (title, subtitle, rows) in enumerate(ROWS):
         x = MARGIN + index * (width + GAP)
         parts.append(
-            f'<rect x="{x:.1f}" y="{TOP}" width="{width:.1f}" height="{PANEL_H}" rx="14" '
+            f'<rect x="{x:.1f}" y="{TOP}" width="{width:.1f}" height="{panel_h}" rx="13" '
             f'fill="{PANEL}" stroke="{PANEL_EDGE}"/>'
         )
         parts.append(
-            f'<text x="{x + 20:.1f}" y="{TOP + 32}" font-family="{SANS}" font-size="11.5" '
-            f'font-weight="700" letter-spacing="1.6" fill="{ACCENT}">{title}</text>'
+            f'<text x="{x + PANEL_PAD:.1f}" y="{TOP + 28}" font-family="{SANS}" font-size="11.5" '
+            f'font-weight="700" letter-spacing="1.5" fill="{ACCENT}">{title}</text>'
         )
         parts.append(
-            f'<line x1="{x + 20:.1f}" y1="{TOP + 44}" x2="{x + width - 20:.1f}" y2="{TOP + 44}" '
-            f'stroke="{PANEL_EDGE}" stroke-width="1.4"/>'
+            f'<text x="{x + PANEL_PAD:.1f}" y="{TOP + 45}" font-family="{SANS}" font-size="10.5" '
+            f'fill="{MUTED}">{escape(subtitle)}</text>'
         )
-        top = TOP + 78
+        parts.append(
+            f'<line x1="{x + PANEL_PAD:.1f}" y1="{TOP + 56}" x2="{x + width - PANEL_PAD:.1f}" '
+            f'y2="{TOP + 56}" stroke="{PANEL_EDGE}" stroke-width="1.2"/>'
+        )
+        top = TOP + 62
         for name, sub, declared, modules in rows:
-            parts.append(marker(status(declared, modules), x + 20, top - 4))
+            kind = status(declared, modules)
+            parts.append(marker(kind, x + PANEL_PAD, top + 3))
             parts.append(
-                f'<text x="{x + 42:.1f}" y="{top + 8}" font-family="{SANS}" font-size="13.5" '
-                f'font-weight="600" fill="{INK}">{escape(name)}</text>'
+                f'<text x="{x + PANEL_PAD + 18:.1f}" y="{top + 12}" font-family="{SANS}" font-size="12.5" '
+                f'font-weight="700" fill="{INK}">{escape(name)}</text>'
             )
             parts.append(
-                f'<text x="{x + 42:.1f}" y="{top + 28}" font-family="{SANS}" font-size="11" '
-                f'fill="{MUTED}">{escape(sub)}</text>'
+                f'<text x="{x + PANEL_PAD + 18:.1f}" y="{top + 29}" font-family="{SANS}" font-size="10.5" '
+                f'fill="{MUTED}">{escape(fit(sub, 10.5, width - PANEL_PAD * 2 - 20))}</text>'
             )
+            for line_index, line in enumerate(module_lines(modules, 9.4, width - PANEL_PAD * 2 - 22)):
+                parts.append(
+                    f'<text x="{x + PANEL_PAD + 18:.1f}" y="{top + 46 + line_index * 12}" font-family="{MONO}" '
+                    f'font-size="9.4" fill="{ACCENT}">{escape(line)}</text>'
+                )
             top += ROW_H
-        if index < 3:
-            x1 = x + width + 4
-            x2 = x + width + GAP - 6
-            y = TOP + PANEL_H / 2
+        if index < columns - 1:
+            y = TOP + 62 + ROW_H * 0.6
             parts.append(
-                f'<line x1="{x1:.1f}" y1="{y}" x2="{x2:.1f}" y2="{y}" stroke="#9a8f7a" '
-                'stroke-width="1.6" marker-end="url(#head)"/>'
+                f'<line x1="{x + width + 3:.1f}" y1="{y - 4:.1f}" x2="{x + width + GAP - 3:.1f}" '
+                f'y2="{y - 4:.1f}" stroke="{ARROW}" stroke-width="1.5" marker-end="url(#out)"/>'
+            )
+            parts.append(
+                f'<line x1="{x + width + GAP - 3:.1f}" y1="{y + 8:.1f}" x2="{x + width + 3:.1f}" '
+                f'y2="{y + 8:.1f}" stroke="{ARROW}" stroke-width="1.5" stroke-dasharray="3 2.4" '
+                'marker-end="url(#out)"/>'
             )
 
-    legend_y = TOP + PANEL_H + 44
+    legend_y = TOP + panel_h + 40
     entries = [
-        ("solid", "proved by a test on every push"),
-        ("dashed", "written, first real run is on Windows"),
+        ("solid", "a test runs it on every push"),
+        ("dashed", "written, and not yet run on a real Windows desktop"),
         ("hollow", "not written"),
     ]
     x = MARGIN
     for kind, label in entries:
         parts.append(marker(kind, x, legend_y - 10))
         parts.append(
-            f'<text x="{x + 20}" y="{legend_y}" font-family="{SANS}" font-size="12.5" '
-            f'fill="{MUTED}">{label}</text>'
+            f'<text x="{x + 17}" y="{legend_y}" font-family="{SANS}" font-size="12" fill="{MUTED}">'
+            f"{label}</text>"
         )
-        x += 34 + len(label) * 6.6
+        x += 40 + len(label) * 6.4
+    parts.append(
+        f'<text x="{MARGIN}" y="{legend_y + 34}" font-family="{SANS}" font-size="11.5" fill="{MUTED}">'
+        "The vendored loop in <tspan font-family='" + MONO + "'>server/dispatch.py</tspan> is what a session runs "
+        "unless <tspan font-family='" + MONO + "'>DRISHTI_ENGINE=ours</tspan> is set; the rows marked dashed in "
+        "column 3 are the second half of that switch.</text>"
+    )
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
 
 
-def main() -> None:
-    out = Path(__file__).resolve().parent.parent / "docs" / "design" / "images" / "drishti-architecture.svg"
+def main() -> int:
+    out = ROOT / "assets" / "architecture.svg"
     out.write_text(build(), encoding="utf-8")
-    print(f"wrote {out.relative_to(out.parents[2])} ({out.stat().st_size} bytes)")
+    print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size} bytes)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
