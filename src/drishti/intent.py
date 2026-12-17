@@ -292,8 +292,14 @@ def _media_command(text: str) -> object | None:
     return parse_media(text)
 
 
+# Latin letters as they are typed, and the two scripts this user speaks in. A word in
+# Telugu or Devanagari script is a word: dropping it here means no list in this module can
+# ever see it, which is what made every Telugu-script command score uncertain.
+_WORD = re.compile(r"[a-z']+|[\u0c00-\u0c7f]+|[\u0900-\u097f]+")
+
+
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z']+", text.lower())
+    return _WORD.findall(text.lower())
 
 
 def _starts_imperative(words: list[str], lowered: str) -> bool:
