@@ -759,6 +759,11 @@ def _command_for(decision: Decision, verb: str, frame: Any = None) -> Any:
     elif verb == "scroll":
         x, y = to_screen(decision.x, decision.y, frame, display)
         args = {"x": x, "y": y, "dx": decision.dx, "dy": decision.dy}
+    elif verb in ("copy", "inspect"):
+        # The region the model named, in the frame it was shown: the client crops
+        # from that frame and draws on that frame's numbers, as the vendored wire
+        # parse does. No screen conversion here, on purpose.
+        args = {"x": decision.x, "y": decision.y, "w": decision.x2, "h": decision.y2}
     elif verb in ("type", "say", "open"):
         args = {"text": decision.text}
     elif verb == "press":

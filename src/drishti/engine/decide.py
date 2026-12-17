@@ -332,7 +332,20 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
         # `done` on its own is a legitimate end of turn; the summary is optional.
         return Decision(verb="done", text=_unquote(rest), raw=text)
 
-    if verb in ("say", "note", "open", "point", "copy", "inspect"):
+    if verb in ("copy", "inspect"):
+        # A rectangle, not a sentence: `copy x y w h` and `inspect x y w h` name a
+        # region, and the client crops or draws exactly that. Read as text the
+        # numbers survived as a string and the region was lost, so the crop had no
+        # box and the rectangle had no size.
+        numbers = _numbers(rest)
+        if not numbers or len(numbers) < 4:
+            return Refusal(text, f"{verb} needs a rectangle: {verb} x y w h")
+        x, y, w, h = numbers[:4]
+        if w <= 0 or h <= 0:
+            return Refusal(text, f"{verb} needs a rectangle with a width and a height")
+        return Decision(verb=verb, x=x, y=y, x2=w, y2=h, raw=text)
+
+    if verb in ("say", "note", "open", "point"):
         body = _unquote(rest)
         if not body and verb in ("say", "open"):
             return None
