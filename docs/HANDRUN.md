@@ -19,10 +19,10 @@ on a machine that is not Windows, says plainly which pieces it could only assume
 ## The steps
 
 1. **Unzip and install.** In the unzipped folder run `install.bat`. It creates `.venv`,
-   installs the package, installs `faster-whisper`, and installs the Windows client
-   from the pinned MSI (`freefall-windows`, checked against its SHA256 before use).
-   If it says the client is missing afterwards, the MSI install failed: run it by hand
-   from `%TEMP%` and re-run `install.bat`.
+   installs the package, installs `faster-whisper`, and installs our Windows client,
+   `drishti-client`, checked against its published SHA-256 before use. If it says the
+   client is missing afterwards, the client install failed: run the installer by hand
+   and then `install.bat` again.
 
 2. **Set the keys** in the same window you will start it from:
    `set OPENROUTER_API_KEY=...` and, if you want voice, `set OPENAI_API_KEY=...`.
@@ -43,7 +43,7 @@ on a machine that is not Windows, says plainly which pieces it could only assume
    clicked - that is the point of this run.
 
 6. **Let it act.** Close the client, run `run.bat` again, then start it with
-   `freefall-windows --brain ws://127.0.0.1:8765/v1/session --mode background`, and
+   `drishti-client --brain ws://127.0.0.1:8765/v1/session --mode background`, and
    type `open Notepad` again. The first time it acts on your machine, keep the window
    small and watch it.
 

@@ -11,7 +11,7 @@ Vendored engine: freefall
   What we use: the whole source tree - the Python brain in src/freefall, the
   Rust clients in clients/ (Windows client: Windows.Graphics.Capture, UI
   Automation, PostMessage background input, SendInput drive mode), and the
-  protocol in protocol/freefall-protocol.v1.json.
+  protocol in protocol/drishti-protocol.v1.json.
   Windows binary: the official release asset Freefall-windows-x64.msi from
   v0.2.0, verified against the release's SHA256SUMS before install. No Rust
   toolchain is needed on the machine.

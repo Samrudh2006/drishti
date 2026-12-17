@@ -125,7 +125,7 @@ def display_checks() -> list[Check]:
 def client_checks() -> list[Check]:
     """The shipped Windows client, and the interpreter it talks to."""
     found: list[Check] = []
-    binary = shutil.which("freefall-windows")
+    binary = shutil.which("drishti-client")
     if binary:
         found.append(Check("client binary", PROVED, binary))
     else:
@@ -133,7 +133,7 @@ def client_checks() -> list[Check]:
             Check(
                 "client binary",
                 MISSING if sys.platform == "win32" else ASSUMED,
-                "freefall-windows is not on PATH; install.bat installs it from the pinned MSI",
+                "drishti-client is not on PATH; install.bat installs it",
             )
         )
     return found

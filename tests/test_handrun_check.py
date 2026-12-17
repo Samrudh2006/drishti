@@ -73,7 +73,7 @@ def test_ci_mode_does_not_fail_on_a_key_nobody_set_here(monkeypatch: Any) -> Non
     """
     module = load()
     missing_key = [module.Check("model key", module.MISSING, "OPENROUTER_API_KEY is not set")]
-    missing_piece = [module.Check("client binary", module.MISSING, "freefall-windows is not on PATH")]
+    missing_piece = [module.Check("client binary", module.MISSING, "drishti-client is not on PATH")]
     assert module.exit_code(missing_key, ci=True) == 0
     assert module.exit_code(missing_key, ci=False) == 1
     assert module.exit_code(missing_piece, ci=True) == 1
