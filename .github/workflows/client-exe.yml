@@ -110,6 +110,18 @@ jobs:
           # client, being planned by the brain, and the transcript and element count
           # coming back. What it does not prove is that any model answers anything.
           $port = 8794
+          # The fake provider's default plan opens Safari, which no Windows runner has.
+          # Run 50025620295 is the record of what happened when the check asked for it,
+          # and it is the first proof this project has that the sink is real:
+          #   engine: sink returned for 'open "Safari"': ok=False detail='bad_command:
+          #   'open "Safari"' was not carried out: Safari is not on this machine, and no
+          #   Edge was found where Windows installs it'
+          # The client, the brain, the planner and the sink all did their job; the plan
+          # was impossible. So the plan is now one a runner can carry out, and this step
+          # stays a stand-in for the model only - never for the client.
+          @('open "Notepad"', 'type "the check line"', 'done "typed the check line"') |
+            Set-Content -Path fake-plan.txt -Encoding utf8
+          $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
           Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
           $brain = Start-Process -FilePath python `
                      -ArgumentList "-m","drishti.cli","serve","--port","$port","--provider","fake:" `
