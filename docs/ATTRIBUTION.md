@@ -16,9 +16,6 @@ Upstream project: freefall
   background input, SendInput drive mode), kept as reference. Its wire protocol
   is protocol/drishti-protocol.v1.json, the pinned document byte for byte under
   our name.
-  Windows binary: the official release asset Freefall-windows-x64.msi from
-  v0.2.0, verified against the release's SHA256SUMS before install. No Rust
-  toolchain is needed on the machine.
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
