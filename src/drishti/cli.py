@@ -2578,6 +2578,20 @@ def _cmd_first_run(args: argparse.Namespace) -> int:
     return 0 if result["ready"] or not args.fix else 1
 
 
+def _cmd_tunnel(args: argparse.Namespace) -> int:
+    from drishti.phone.tunnel import run
+
+    cfg = load_config(
+        args.config,
+        overrides={
+            "tunnel_brain_port": args.brain_port,
+            "tunnel_consent_port": args.consent_port,
+            "tunnel_origin_port": args.origin_port,
+        },
+    )
+    return run(cfg, args.origin_only)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog=APP_NAME.lower(),
@@ -2707,6 +2721,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="existing TTS command that accepts one status sentence on stdin and plays it",
     )
     serve.set_defaults(func=_cmd_serve)
+    tunnel = sub.add_parser("tunnel", help="open a temporary, authenticated phone tunnel")
+    tunnel.add_argument("--config", help="trusted TOML config path")
+    tunnel.add_argument("--brain-port", type=int, help="loopback port of the local brain")
+    tunnel.add_argument("--consent-port", type=int, help="desktop-only pairing port (0 picks a free port)")
+    tunnel.add_argument("--origin-port", type=int, help="loopback port of the authenticated phone origin")
+    tunnel.add_argument(
+        "--origin-only", metavar="HTTPS_URL", help="serve the phone origin for an existing named tunnel"
+    )
+    tunnel.set_defaults(func=_cmd_tunnel)
     speech = sub.add_parser("speech-model", help="on-device speech-to-text: download, check or remove the model")
     speech.add_argument("action", choices=["install", "status", "remove"])
     speech.add_argument(

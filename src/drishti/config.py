@@ -158,6 +158,10 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # Sent as-is to OpenAI-compatible servers: on a paid endpoint a higher
         # effort bills more reasoning tokens, so a cloned repo may not raise it.
         "reasoning_effort",
+        # Only the machine owner can pick which local services a tunnel uses.
+        "tunnel_brain_port",
+        "tunnel_consent_port",
+        "tunnel_origin_port",
     }
 )
 
@@ -351,6 +355,11 @@ class Config:
     # "none" to turn thinking off on a server that thinks by default. "" =
     # not sent. OpenRouter, DeepSeek and Vercel never send it.
     reasoning_effort: str = ""
+
+    # Optional phone tunnel. A port of zero asks the OS for a free port.
+    tunnel_brain_port: int = 8765
+    tunnel_consent_port: int = 8788
+    tunnel_origin_port: int = 0
 
     # storage
     runs_dir: str = "runs"

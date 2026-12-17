@@ -137,7 +137,7 @@ function paint(state) {
     $("tasks").innerHTML = tasks.slice(-6).reverse().map((t) => {
       const s = String(t.state || "");
       const note = (t.notes && t.notes.length) ? " - " + t.notes[t.notes.length - 1] : "";
-      return '<li><span>' + esc(t.title) + note + '</span><span class="s ' + esc(s) + '">' + esc(s) + '</span></li>';
+      return '<li><span>' + esc(t.title) + esc(note) + '</span><span class="s ' + esc(s) + '">' + esc(s) + '</span></li>';
     }).join("");
   }
   const asks = state.asks || [];
@@ -156,7 +156,7 @@ function paint(state) {
     $("screen").src = "/api/screen?seq=" + seq + "&t=" + Date.now();
   }
   $("screentag").textContent = state.mode ? ("live from the PC - " + state.mode) : "live from the PC";
-  $("where").textContent = state.where ? ("connected to " + state.where + " over your network") : "";
+  $("where").textContent = state.where ? ("connected to " + state.where) : "";
 }
 
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }

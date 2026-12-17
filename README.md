@@ -55,6 +55,8 @@ Each line is routed before it is planned. `route()` in `src/drishti/deliver.py` 
 
 While a task runs, a small panel sits at the top of the screen and shows the plan: which step is running, which are done, which are still pending. In the loop a person runs, `drishti talk`, the pill is fed from the session's own state (`src/drishti/live.py`) and painted by `src/drishti/pill/win.py`. The `serve` path that `run.bat` starts has no pill yet: `src/drishti/pill/feed.py` turns a posted line and its acknowledgement into a step, and the session does not call it.
 
+For phone access away from home, see [Phone access with Cloudflare Tunnel](docs/PHONE-TUNNEL.md). It is off by default.
+
 A stop ends the run at the next step. A line the client has already carried out is not undone, because it has already happened.
 
 ## The mark

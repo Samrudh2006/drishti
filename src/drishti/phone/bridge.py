@@ -1,7 +1,7 @@
 """The phone server: a page, a code shown on the phone, and the brain's own control channel.
 
-What it is not: a second brain, a second way to act, or anything reachable from
-outside the network it starts on. Every request the page makes ends up as one
+What it is not: a second brain or a second way to act. The normal phone server
+is for the local network; tunnel mode uses a separate authenticated listener. Every request the page makes ends up as one
 control call on the session the person's own client is already attached to, so
 the safety gate, the mode and the confirmation path are the ones that were there
 before the phone existed.
@@ -14,15 +14,16 @@ page is served without the cookie that answer buys.
 
 from __future__ import annotations
 
-import importlib
-
 import asyncio
+import importlib
 import hmac
 import json
 import secrets
 import socket
 import threading
 import time
+from dataclasses import dataclass, field
+from html import escape
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -47,6 +48,7 @@ class Pairing:
 
     def __init__(self, code: str | None = None) -> None:
         self.desk = consent.ConsentDesk(code=code)
+        self.lock = threading.RLock()
         # ask_id -> the cookie that ask was given when the PC answered it.
         self.tokens: dict[str, str] = {}
         # ask_id -> what to call that phone, for the sentence the PC shows back.
@@ -141,12 +143,99 @@ class Bridge:
         return self.call("confirm.reply", confirm_id=confirm_id, approved=approved)
 
 
-def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler]:
+@dataclass
+class RemotePairing:
+    # The two servers share state, never their accepted routes. These credentials
+    # are kept in memory and shown only on the laptop's pairing screen.
+    password: str = field(repr=False)
+    invite: str = field(repr=False)
+    consent_port: int
+    url: str = ""
+    ready: bool = False
+
+
+_BOOTSTRAP_COOKIE = "__Host-drishti_invite"
+
+
+def handler_for(
+    bridge: Bridge, pairing: Pairing, *, remote: RemotePairing | None = None, desktop: bool = False
+) -> type[BaseHTTPRequestHandler]:
+    public = remote is not None and not desktop
+    phone_cookie = f"__Host-{COOKIE}" if public else COOKIE
+    ask_cookie = f"__Host-{consent.ASK_COOKIE}" if public else consent.ASK_COOKIE
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "drishti-phone/1"
         protocol_version = "HTTP/1.1"
 
         # ---------------------------------------------------------- plumbing
+        def parse_request(self) -> bool:
+            if not super().parse_request():
+                return False
+            if remote is None:
+                return True  # existing LAN listener
+            self.close_connection = True
+            # Match the same parsed path as the handlers. An absolute-form or
+            # malformed target must not turn into a different route on dispatch.
+            try:
+                path = urlsplit(self.path).path if self.path.startswith("/") else ""
+            except ValueError:
+                path = ""
+            if desktop:
+                # Inspect this listener's own socket and hostname, never a
+                # proxy header. The public listener cannot run these routes.
+                if (
+                    not consent.is_loopback(self._peer())
+                    or len(self.headers.get_all("Host") or []) != 1
+                    or not self._is_this_pc()
+                ):
+                    self._text(HTTPStatus.FORBIDDEN, "open this page on the PC itself")
+                    return False
+                if (self.command, path) not in {("GET", "/consent"), ("POST", "/api/consent")}:
+                    self._text(HTTPStatus.NOT_FOUND, "no such page")
+                    return False
+                return True
+            valid_host = remote.url and self.headers.get_all("Host") == [urlsplit(remote.url).netloc]
+            paired = bool(valid_host and self._authed())
+            page = self.command == "GET" and path in ("/", "/index.html")
+            ask = self.command == "POST" and path == "/api/ask"
+            invited = bool(valid_host and (page or ask) and self._invited(remote))
+            if not paired and not invited:
+                # This is before dispatch, including unknown methods/routes and
+                # upgrade requests. Do not open a session or serve an asset.
+                extra = {"WWW-Authenticate": 'Basic realm="Drishti phone"'} if page and valid_host else None
+                self._json(HTTPStatus.UNAUTHORIZED, {"error": "pair this phone first"}, extra)
+                return False
+            if not path or path in ("/consent", "/api/consent") or self.headers.get("Upgrade") is not None:
+                self._text(HTTPStatus.NOT_FOUND, "no such page")
+                return False
+            if self.command not in ("GET", "POST"):
+                self._text(HTTPStatus.METHOD_NOT_ALLOWED, "method not allowed")
+                return False
+            if self.command == "POST" and self.headers.get_all("Origin") != [remote.url]:
+                self._text(HTTPStatus.FORBIDDEN, "open the phone page directly")
+                return False
+            return True
+
+        def handle_expect_100(self) -> bool:
+            # A public request gets no interim acceptance before the auth gate.
+            # Phone browsers send their request bodies without an Expect handshake.
+            return super().handle_expect_100() if remote is None else True
+
+        def _invited(self, settings: RemotePairing) -> bool:
+            import base64
+
+            auth = self.headers.get_all("Authorization")
+            expect = "Basic " + base64.b64encode(f"drishti:{settings.password}".encode()).decode("ascii")
+            if auth and len(auth) == 1 and auth[0].isascii() and hmac.compare_digest(auth[0], expect):
+                return True
+            cookie = self._cookie(_BOOTSTRAP_COOKIE) or ""
+            return cookie.isascii() and hmac.compare_digest(cookie, settings.invite)
+
+        def _set_cookie(self, name: str, value: str) -> str:
+            security = "; Secure" if public else ""
+            return f"{name}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200{security}"
+
         def log_message(self, fmt: str, *args: Any) -> None:
             # The phone polls once a second; a request log would be the whole file.
             return
@@ -157,7 +246,10 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
+            # The local consent form needs its same-origin POST to carry Origin.
+            self.send_header("Referrer-Policy", "same-origin" if desktop else "no-referrer")
+            if remote is not None:
+                self.send_header("Connection", "close")
             # The page is never framed, so a page on another host cannot put this
             # one inside itself and collect a code meant for the phone.
             self.send_header("X-Frame-Options", "DENY")
@@ -165,7 +257,8 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
 
         def _json(self, code: int, payload: dict[str, Any], extra: dict[str, str] | None = None) -> None:
             self._send(code, json.dumps(payload).encode(), "application/json", extra)
@@ -182,12 +275,21 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             return None
 
         def _authed(self) -> bool:
-            token = self._cookie(COOKIE)
+            token = self._cookie(phone_cookie)
             if not token:
                 return False
-            return any(hmac.compare_digest(token, known) for known in pairing.tokens.values())
+            if not token.isascii():
+                return False
+            with pairing.lock:
+                return any(hmac.compare_digest(token, known) for known in pairing.tokens.values())
 
         def _raw_body(self) -> bytes:
+            if remote is not None and (
+                self.headers.get("Expect") is not None
+                or self.headers.get("Transfer-Encoding") is not None
+                or len(self.headers.get_all("Content-Length") or []) != 1
+            ):
+                return b""
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
@@ -217,7 +319,8 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             return int(address[1])
 
         def _consent_address(self) -> str:
-            return f"127.0.0.1:{self._port()}/consent"
+            port = remote.consent_port if remote is not None else self._port()
+            return f"127.0.0.1:{port}/consent"
 
         def _is_this_pc(self) -> bool:
             host = (self.headers.get("Host") or "").strip()
@@ -228,7 +331,10 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             split = urlsplit(self.path)
             path = split.path
             if path in ("/", "/index.html"):
-                self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8")
+                extra = None
+                if public and remote is not None and not self._authed():
+                    extra = {"Set-Cookie": self._set_cookie(_BOOTSTRAP_COOKIE, remote.invite)}
+                self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8", extra)
                 return
             if path == "/consent":
                 if "code" in dict(parse_qsl(split.query)):
@@ -239,7 +345,18 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
                 if not consent.is_loopback(self._peer()) or not self._is_this_pc():
                     self._text(HTTPStatus.FORBIDDEN, "the consent page is served to this PC itself, not to another machine")
                     return
-                self._send(HTTPStatus.OK, CONSENT.encode(), "text/html; charset=utf-8")
+                page = CONSENT
+                if desktop and remote is not None:
+                    details = "<p>Waiting for Cloudflare to connect. Refresh this page in a moment.</p>"
+                    if remote.ready and remote.url:
+                        details = (
+                            f'<p>Open this address on your phone: <a href="{escape(remote.url)}" rel="noreferrer">{escape(remote.url)}</a>.</p>'
+                            f'<p>Sign in as <b>drishti</b> with this temporary password:<br>'
+                            f'<code style="overflow-wrap:anywhere">{escape(remote.password)}</code>.</p>'
+                            '<p>Then type the six digits from the phone below. Keep the password private.</p>'
+                        )
+                    page = page.replace("<form ", details + "<form ", 1)
+                self._send(HTTPStatus.OK, page.encode(), "text/html; charset=utf-8")
                 return
             if path == "/api/state":
                 if not self._authed():
@@ -333,7 +450,8 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
                     answer = bridge.call("revoke_all")
                 except control.ControlError as exc:
                     error = str(exc)
-                pairing.revoke()
+                with pairing.lock:
+                    pairing.revoke()
                 self._json(HTTPStatus.OK, {"revoked": True, "brain": answer, "error": error})
                 return
             self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
@@ -345,18 +463,22 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             label = str(body.get("label") or f"a phone on {self._peer()}")[:60]
             # The cookie belongs to the ask that was answered, not to the server:
             # a phone that was never answered gets a code, not a way in.
-            mine = pairing.token_for(self._cookie(consent.ASK_COOKIE))
+            with pairing.lock:
+                ask_id = self._cookie(ask_cookie)
+                mine = pairing.token_for(ask_id)
+                ask = pairing.desk.look(ask_id)
+                if mine is None and (ask is None or ask.label != label):
+                    # Never turn an arbitrary cookie supplied by the phone into a new ask ID.
+                    ask = pairing.desk.ask(label=label, ask_id=ask.ask_id if ask is not None else None)
             if mine is not None:
                 self._json(
                     HTTPStatus.OK,
                     {"state": "paired", "code": "", "consent": self._consent_address()},
-                    {"Set-Cookie": f"{COOKIE}={mine}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200"},
+                    {"Set-Cookie": self._set_cookie(phone_cookie, mine)},
                 )
                 return
-            ask = pairing.desk.look(self._cookie(consent.ASK_COOKIE))
-            if ask is None or ask.label != label:
-                ask = pairing.desk.ask(label=label, ask_id=self._cookie(consent.ASK_COOKIE))
-            extra = {"Set-Cookie": f"{consent.ASK_COOKIE}={ask.ask_id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200"}
+            assert ask is not None
+            extra = {"Set-Cookie": self._set_cookie(ask_cookie, ask.ask_id)}
             self._json(
                 HTTPStatus.OK,
                 {
@@ -383,14 +505,18 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
             if not allowed:
                 self._text(HTTPStatus.FORBIDDEN, why)
                 return
-            if pairing.desk.locked():
+            code = str(body.get("code", "")).strip()
+            with pairing.lock:
+                locked = pairing.desk.locked()
+                ask = pairing.desk.approve(code) if not locked and code.isascii() else None
+                if ask is not None:
+                    pairing.admit(ask)
+            if locked:
                 self._text(HTTPStatus.TOO_MANY_REQUESTS, "too many wrong codes; wait a minute and try again")
                 return
-            ask = pairing.desk.approve(str(body.get("code", "")))
             if ask is None:
                 self._text(HTTPStatus.FORBIDDEN, "that code is not the one on the phone")
                 return
-            pairing.admit(ask)
             # The browser gets a sentence it can read; the proof script asks for JSON.
             if "json" in (self.headers.get("Accept") or ""):
                 self._json(HTTPStatus.OK, {"approved": True, "for": ask.label})
@@ -399,7 +525,7 @@ def handler_for(bridge: Bridge, pairing: Pairing) -> type[BaseHTTPRequestHandler
                 HTTPStatus.OK,
                 f"<!doctype html><meta charset=utf-8><title>Paired</title>"
                 f"<body style='font:16px system-ui;padding:2rem'><h1>This phone is in</h1>"
-                f"<p>{ask.label} was let in. You can close this tab.</p>".encode(),
+                f"<p>{escape(ask.label)} was let in. You can close this tab.</p>".encode(),
                 "text/html; charset=utf-8",
             )
 
