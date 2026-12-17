@@ -105,6 +105,20 @@ jobs:
           if (-not $setup) { throw "no installer was produced" }
           Write-Host "installer $($setup.FullName) $($setup.Length) bytes"
 
+      - name: does the installer binary start at all
+        # /HELP is answered before Setup does anything: if this returns, the exe runs
+        # and the block is inside Setup; if it does not, the binary is the problem and
+        # no amount of waiting on the install will tell us anything.
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem packaging/Output/*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          Write-Host "== /HELP: $setup"
+          $p = Start-Process -FilePath $setup -ArgumentList "/HELP" -PassThru
+          $ok = $p.WaitForExit(30000)
+          if ($ok) { Write-Host "== /HELP returned $($p.ExitCode) - the binary runs" }
+          else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw "/HELP did not return in 30 s: the installer binary itself does not start" }
+
       - name: install it silently, and keep the installer's own log
         # The bound inside the step is shorter than the step's own timeout on purpose:
         # at ten minutes each, the step timeout fired first and Inno's log was never
@@ -144,6 +158,15 @@ jobs:
           Write-Host "== install: $setup"
           $clock = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -PassThru
+          # While it runs, say what is on the desktop: a dialog nobody can answer on a
+          # runner with no interactive session is the one cause that explains no log.
+          $waited = 0
+          while (-not $p.HasExited -and $waited -lt 45) {
+            Start-Sleep -Seconds 15
+            $waited += 15
+            $titles = Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
+            Write-Host "== t+${waited}s windows: $($titles -join ' | ')"
+          }
           $finished = $p.WaitForExit(480000)
           $clock.Stop()
           Write-Host "== install ran $([int]$clock.Elapsed.TotalSeconds)s, finished=$finished"
