@@ -44,17 +44,29 @@ and the language was adopted from detection rather than forced.
 
 ## What is not measured here
 
-- **English and Hindi, on the tier they ship with.** Measured the same way, on
-  the same clips, because the site claims "exact" and "correct" and a claim like
-  that should be checked: whisper-small on 5 English clips gave WER 0.000, 0.000,
-  0.091, 0.095 and 0.125 (0.08 over the set) at RTF 0.4, and English stays where
-  it is. On Hindi the same model gave WER 0.375, 0.886 and 0.973 on the three
-  clips that finished, one of them in Korean and Tamil script. The Swanada Hindi
-  model on the same five clips gave WER 0.0415 at RTF 0.08. So the shipped
-  sentence "Hindi comes out correct" does not hold on real Hindi audio at this
-  sample size, and Hindi now routes to the Indic tier as well. Five clips shows
-  which model hears Hindi; it is not a product number, and no page quotes 0.0415
-  as one.
+- **English, on the tier it ships with.** Measured the same way, on the same
+  clips, because the site claims "exact" and a claim like that should be checked:
+  whisper-small on 5 English clips gave WER 0.000, 0.000, 0.091, 0.095 and 0.125
+  (0.08 over the set) at RTF 0.4, and English stays where it is.
+
+## Hindi, 30 clips
+
+Run the night of 18 December, after the first five-clip look, because a Hindi
+figure resting on three finished clips is the kind of thing that gets quoted as
+if it were solid. Same harness, same box, the same 30 clips for both engines
+(376.9 s of audio):
+
+| Engine | Clips | Audio | WER | CER | RTF | Per utterance |
+| --- | --- | --- | --- | --- | --- | --- |
+| whisper-small, `language="hi"` | 30 | 376.9 s | 0.3755 | 0.2619 | 1.19 | 14.3 s |
+| swanada `hi`, studio int8 | 30 | 376.9 s | **0.0693** | 0.0468 | 0.07 | 0.92 s |
+
+The five-clip look that prompted this run gave the Indic model 0.0415, which was
+too good: the 30-clip number is 0.0693, and that is the one the docs and the site
+quote. Whisper's worst clips are the same shape as its Telugu failure - one came
+back at 0.80 word error rate in the wrong script - and its best are close to
+perfect, which is why a small sample flatters or damns it depending on which
+clips land in it.
 
 ## What the second language costs
 

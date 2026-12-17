@@ -184,8 +184,8 @@ def test_telugu_takes_the_indic_tier_first() -> None:
 
 
 def test_hindi_takes_the_indic_tier_first_too() -> None:
-    """Measured on 18 Dec 2026: whisper-small WER 0.375-0.973 on Hindi, Swanada
-    Hindi 0.0415 on the same audio (evals/stt/RESULTS.md, five clips)."""
+    """Measured on 18 Dec 2026, 30 Hindi clips: whisper-small WER 0.3755, Swanada
+    Hindi 0.0693 on the same audio (evals/stt/RESULTS.md)."""
     router = Router({}, detector=lambda pcm, rate: ("", 0.0))
     assert router.order("hi") == ("swanada", "whisper")
 
