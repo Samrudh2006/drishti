@@ -30,6 +30,7 @@ from PIL import Image, ImageChops
 from drishti import draw
 from drishti.engine.commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
 from drishti.decide.base import Question
+from drishti.voice.turns import BargeIn
 from drishti.engine.types import Frame, ToolSpec
 from .base import LiveBackend, LiveEvent, Usage
 from .resolve import Found, Resolver
@@ -376,6 +377,13 @@ class LiveAgent:
         # nobody is answering, and the energy rule stands - which is the behaviour
         # every existing caller keeps.
         self.voice = voice
+        # Barge-in, decided by a state machine with its own tests (voice/turns.py).
+        # A cough is not an instruction, and the sentence it interrupted is not
+        # restarted: the protocol has no stop or flush message and the client has no
+        # speech of its own, so "resume" here means the turn carries on, never that
+        # the words are spoken again.
+        self.turns = BargeIn(cancel=self._stop_speech, resume=self._speech_may_carry_on)
+        self._speech_stopped = False
         # A change smaller than this share of the frame is sent as a crop, for a
         # backend that bills every image separately.
         self.crop_below = crop_below
@@ -638,12 +646,19 @@ class LiveAgent:
     async def _on_transcript_in(self, ev: LiveEvent) -> None:
         self.user_text = self.user_text + ev.text if not ev.final else ev.text
         self.trace.append({"t": round(self.s.clock.now(), 3), "user": self.user_text[-200:]})
-        if ev.final and self.barge_hold and go_ahead(ev.text):
-            # The person answered the question the stop put to them. Those words are
-            # the confirmation an action needs before it may run again.
-            self.barge_hold = False
-            self.barge_stopped_lines = ()
-            self.trace.append({"t": round(self.s.clock.now(), 3), "barge_hold": "released by the person"})
+        if ev.final:
+            verdict = self.turns.user_stops_speaking(ev.text, at_ms=self._now_ms())
+            if verdict == "resume":
+                # Noise, or too short to be an instruction. Nothing is planned from
+                # it and nothing is restarted; the hold the stop put in place stays,
+                # because the person has not answered it.
+                self.trace.append({"t": round(self.s.clock.now(), 3), "barge": "no instruction"})
+            elif verdict == "act" and self.barge_hold and go_ahead(ev.text):
+                # The person answered the question the stop put to them. Those words
+                # are the confirmation an action needs before it may run again.
+                self.barge_hold = False
+                self.barge_stopped_lines = ()
+                self.trace.append({"t": round(self.s.clock.now(), 3), "barge_hold": "released by the person"})
         await self.s.emit("live.transcript", role="user", text=self.user_text[-400:], final=ev.final)
 
     async def _on_transcript_out(self, ev: LiveEvent) -> None:
@@ -651,13 +666,49 @@ class LiveAgent:
         await self.s.emit("live.transcript", role="agent", text=self.agent_text[-400:], final=False)
 
     async def _on_audio_out(self, ev: LiveEvent) -> None:
-        if self.speak:
-            # This is what the room is about to hear, so it is what the gate
-            # compares the microphone against. Fed before the emit, because the
-            # echo can start arriving before this coroutine resumes.
-            if self.voice is not None:
-                self.voice.played(ev.audio, now=self.s.clock.now())
-            await self.s.emit_media(3, ev.audio)
+        if not self.speak or self._speech_stopped:
+            # Stopped: nothing more is played, and the gate is not fed either -
+            # feeding it audio the room never hears would make it compare the
+            # microphone against a voice nobody heard.
+            return
+        if not self.turns.turn.speaking():
+            self.turns.assistant_starts_speaking(at_ms=self._now_ms(), text=self.agent_text)
+        # This is what the room is about to hear, so it is what the gate
+        # compares the microphone against. Fed before the emit, because the
+        # echo can start arriving before this coroutine resumes.
+        if self.voice is not None:
+            self.voice.played(ev.audio, now=self.s.clock.now())
+        await self.s.emit_media(3, ev.audio)
+
+    def _now_ms(self) -> int:
+        return int(self.s.clock.now() * 1000)
+
+    def _stop_speech(self) -> None:
+        """Stop the voice in flight: nothing more is forwarded to the client."""
+        self._speech_stopped = True
+        cancel = getattr(self.backend, "cancel", None)
+        if not callable(cancel):
+            return
+        try:
+            result = cancel()
+        except Exception:
+            return
+        if asyncio.iscoroutine(result):
+            try:
+                asyncio.get_running_loop().create_task(result)
+            except RuntimeError:
+                result.close()
+
+    def _speech_may_carry_on(self, text: str = "") -> None:
+        """A false interruption: the voice may play again.
+
+        The text is what the assistant had been saying when it was cut in on. It is
+        not re-spoken - there is no way to - so it is only recorded here.
+        """
+        self._speech_stopped = False
+        self.trace.append(
+            {"t": round(self.s.clock.now(), 3), "barge": "resumed, nothing restarted", "words": text[-120:]}
+        )
 
     async def _on_activity(self, ev: LiveEvent) -> None:
         self.metrics.speech_events.append((self.s.clock.now(), ev.active))
@@ -665,6 +716,8 @@ class LiveAgent:
         if ev.active:
             self.user_text = ""
             await self._stop_for_speech()
+            if self.turns.user_starts_speaking(at_ms=self._now_ms()):
+                self.turns.cancel_speech()
         await self.s.emit("live.activity", who="user", active=ev.active)
 
     async def _stop_for_speech(self) -> None:

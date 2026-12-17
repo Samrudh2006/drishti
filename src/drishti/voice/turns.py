@@ -123,6 +123,14 @@ class BargeIn:
         return "act"
 
     def _resume(self, why: str) -> None:
+        """The interruption was not an instruction.
+
+        Nothing is planned from it and nothing is restarted. "Resume" is not
+        "re-speak": there is no stop or flush message in the protocol and the
+        client has no speech of its own, so the words already played stay played,
+        the caller's resume hook lets the same turn carry on, and the transcript
+        stays on screen for the person to read.
+        """
         self.turn.resumed += 1
         self.log.append(f"resumed: {why}")
         self.resume(self.turn.resume_text)
