@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import json
 import os
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import Any, List
 
 QUEUED = "queued"
 ACTIVE = "active"
@@ -40,6 +42,69 @@ STOPPED = "stopped"
 ABANDONED = "abandoned"
 
 STATUSES = (ACTIVE, QUEUED, DONE, STOPPED, ABANDONED)
+
+# How old a lock file may be before it is treated as left behind by a process that is
+# gone. A save takes milliseconds, so anything near this is a crash, not a slow writer.
+LOCK_STALE_S = 10.0
+LOCK_SUFFIX = ".lock"
+
+
+def _lock_is_stale(lock: Path) -> bool:
+    """Whether the lock was left by a writer that is no longer running.
+
+    The file carries the holder's pid and the wall-clock time it was taken. A missing
+    or unreadable stamp falls back to the file's own age, so a half-written lock cannot
+    block every later save forever.
+    """
+    try:
+        stamp = lock.read_text(encoding="utf-8").split()
+        taken = float(stamp[1])
+    except (OSError, IndexError, ValueError):
+        try:
+            taken = lock.stat().st_mtime
+        except OSError:
+            return True
+    return (time.time() - taken) > LOCK_STALE_S
+
+
+@contextmanager
+def _file_lock(target: Path, *, wait: float = 2.0) -> Any:
+    """Hold the store's lock while a save reads the file and rewrites it.
+
+    Two processes on one store each rewrote the whole file from what they had loaded,
+    so the second save deleted the first one's task with no error anywhere. The lock
+    carries the holder's pid and the time it was taken, and a lock older than
+    LOCK_STALE_S is broken: a crashed process must not block every later save, which
+    would be the same loss as the overwrite, only louder.
+    """
+    lock = target.with_name(target.name + LOCK_SUFFIX)
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError as busy:
+            if _lock_is_stale(lock):
+                try:
+                    lock.unlink()
+                except FileNotFoundError:
+                    pass
+                continue
+            if time.monotonic() >= deadline:
+                raise OSError(11, f"the task store is locked by another process ({lock})") from busy
+            time.sleep(0.02)
+            continue
+        try:
+            os.write(fd, f"{os.getpid()} {time.time():.3f}".encode())
+        finally:
+            os.close(fd)
+        break
+    try:
+        yield
+    finally:
+        try:
+            lock.unlink()
+        except FileNotFoundError:
+            pass
 
 
 @dataclass
@@ -125,8 +190,58 @@ class TaskStore:
         # old file or the new one.
         target = Path(self.path)
         tmp = target.with_name(target.name + ".tmp")
-        tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-        os.replace(tmp, target)
+        with _file_lock(target):
+            # Under the lock, so a task another process added since this store loaded is
+            # kept rather than written away by the payload built above.
+            self._merge_from_disk()
+            payload["tasks"] = [
+                {"id": task.id, "title": task.title, "status": task.status} for task in self.tasks
+            ]
+            payload["notes"] = [
+                {"id": note.id, "task_id": note.task_id, "text": note.text} for note in self.note_rows
+            ]
+            payload["next_note_id"] = self._next_note_id
+            payload["history"] = [
+                {"kind": kind, "text": text, "task_id": task_id} for kind, text, task_id in self.history
+            ]
+            tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+            os.replace(tmp, target)
+
+    def _merge_from_disk(self) -> None:
+        """Bring in what another writer added since this store loaded the file.
+
+        Tasks and notes are merged by id and the history is a union, so neither
+        writer's work is lost when two processes save the same store.
+        """
+        try:
+            data = json.loads(Path(self.path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if not isinstance(data, dict):
+            return
+        held = {task.id for task in self.tasks}
+        for item in data.get("tasks") or []:
+            if not isinstance(item, dict):
+                continue
+            task_id = item.get("id")
+            if not isinstance(task_id, int) or task_id in held:
+                continue
+            self.tasks.append(Task(task_id, str(item.get("title", "")), str(item.get("status", QUEUED))))
+            held.add(task_id)
+            self._next_id = max(self._next_id, task_id + 1)
+        note_ids = {note.id for note in self.note_rows}
+        for note in self._load_notes(data.get("notes")):
+            if note.id not in note_ids:
+                self.note_rows.append(note)
+                note_ids.add(note.id)
+                self._next_note_id = max(self._next_note_id, note.id + 1)
+        seen = set(self.history)
+        for item in data.get("history") or []:
+            if isinstance(item, dict):
+                row = (str(item.get("kind", "")), str(item.get("text", "")), item.get("task_id"))
+                if row not in seen:
+                    self.history.append(row)
+                    seen.add(row)
 
     def _load(self) -> None:
         try:
@@ -263,6 +378,10 @@ class TaskStore:
     def add(self, title: str, activate: bool = False, owner: str = "") -> Task:
         """Add a task. It takes the slot when asked, or when the slot is free."""
         self._open()
+        # Both, in this order: another process's tasks come in first so this one cannot
+        # take an id that already belongs to them, and a task whose session is gone is
+        # then abandoned so it stops holding the slot.
+        self._merge_from_disk()
         self._abandon_stale()
         status = QUEUED
         if activate or self.active() is None:
@@ -378,6 +497,7 @@ class TaskStore:
 
     def note(self, text: str, task_id: int | None = None) -> None:
         self._open()
+        self._merge_from_disk()
         target = task_id
         if target is None:
             current = self.active()
