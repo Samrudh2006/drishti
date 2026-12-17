@@ -30,6 +30,7 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=30.0, help="how long to stay open")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
+    parser.add_argument("--log", default="", help="write what the client says to this file as well")
     return parser.parse_args(argv)
 
 
@@ -58,6 +59,14 @@ def self_test(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
+    if args.log:
+        # A windowed build has no stdout: sys.stdout is None, so every print is a
+        # no-op and the client says nothing anywhere. A file is the only place a
+        # packaged run can be read from, and a run nobody can read is a run that
+        # cannot be checked.
+        handle = open(args.log, "a", encoding="utf-8", buffering=1)
+        sys.stdout = handle
+        sys.stderr = handle
     if args.self_test:
         return self_test(args)
     from drishti.client.app import Client

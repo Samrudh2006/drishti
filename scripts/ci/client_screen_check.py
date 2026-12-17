@@ -103,7 +103,7 @@ def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0, shot_a
         client = subprocess.Popen(
             [str(ROOT / exe), "--url", address, "--mode", "drive",
              "--utterance", "open Notepad, type the check line, then click the middle of the screen",
-             "--seconds", "25"],
+             "--seconds", "25", "--log", str(folder / "client.log")],
             cwd=str(ROOT), stdout=out_f, stderr=err_f,
             env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
         )
@@ -209,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         handle.close()
 
     if problems:
-        for path in (folder / "client.out", folder / "client.err", folder / "brain.log"):
+        for path in (folder / "client.log", folder / "client.out", folder / "client.err", folder / "brain.log"):
             print(f"--- {path.name} (tail) ---", flush=True)
             print(tail(path), flush=True)
         return 1
