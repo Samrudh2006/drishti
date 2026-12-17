@@ -179,7 +179,10 @@ jobs:
           $code = $p.ExitCode
           Write-Host "a bare run exited $code"
           if ($code -eq 0) { throw "a bare run exited 0 on a machine with no actor: it must refuse" }
-          if ($said -notmatch "cannot offer 'background'") { throw "a bare run did not say what it cannot do" }
+          # The sentence, in the user's words: no mode names, and the fact that nothing
+          # here can be clicked. If the wording drifts, this step goes red.
+          if ($said -notmatch "cannot be controlled by Drishti") { throw "a bare run did not say what it cannot do" }
+          if ($said -notmatch "nothing here can be clicked") { throw "a bare run did not say what it loses by staying" }
           if ($said -match "planned, not sent") { throw "a bare run planned silently instead of refusing" }
 
       - name: the exe types into Notepad and its click lands where the frame said
