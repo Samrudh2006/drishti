@@ -731,7 +731,6 @@ def test_the_tasks_name_wraps_to_two_lines_and_shows_whole() -> None:
 def test_an_unverified_row_keeps_its_mark_and_says_the_word() -> None:
     """A third answer, drawn as itself: the mark for what the line did, the word where the time goes."""
     from drishti.pill.draw import render
-    from drishti.pill.theme import PillTheme
 
     theme = FLAT
 
