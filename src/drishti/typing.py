@@ -25,6 +25,7 @@ real Windows keystroke injection is labelled unexecuted.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -112,6 +113,11 @@ class Typer:
         clear: Callable[[Target], None],
         clock: Callable[[], float],
         paste_over: int = PASTE_OVER,
+        # How long to let a field settle before calling a read-back a mismatch, and
+        # how to wait. Injected so a test can drive time instead of sleeping.
+        settle_seconds: float = 1.0,
+        settle_interval: float = 0.05,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         self._focus = focus
         self._focused = focused
@@ -122,6 +128,9 @@ class Typer:
         self._clear = clear
         self._clock = clock
         self.paste_over = paste_over
+        self.settle_seconds = settle_seconds
+        self.settle_interval = settle_interval
+        self._sleep = sleep if sleep is not None else time.sleep
 
     # -- the routes --------------------------------------------------------
 
@@ -133,6 +142,36 @@ class Typer:
         return [first, *[route for route in ROUTES if route != first]]
 
     # -- the work ----------------------------------------------------------
+
+    def _settle(self, target: Target, text: str) -> str:
+        """Read the field back until it shows the text, or the settle window ends.
+
+        A field that updates asynchronously - a browser search box, an app that
+        processes keystrokes on its own thread - shows a partial value for a moment
+        after the text arrives. Reading once, inside that moment, calls a field that
+        did receive the text a mismatch: run 122 read "N" where 78 characters had been
+        typed, cleared it and tried two more routes.
+
+        The window is bounded, and a field that never settles still comes back a
+        mismatch: waiting may not turn a real failure into a pass.
+        """
+        read_back = self._read(target)
+        if matches(text, read_back):
+            return read_back
+        window = max(0.0, self.settle_seconds)
+        deadline = self._clock() + window
+        # Bounded twice on purpose: by the clock and by a count of tries. A clock that
+        # does not advance - a coarse one, or a test's - would otherwise make this wait
+        # for ever, which is a hang in the product as well as in a test.
+        tries = max(1, int(window / max(1e-3, self.settle_interval)))
+        for _ in range(tries):
+            if self._clock() >= deadline:
+                break
+            self._sleep(self.settle_interval)
+            read_back = self._read(target)
+            if matches(text, read_back):
+                break
+        return read_back
 
     def type(self, target: Target, text: str) -> Typed:
         """Focus, type by the chosen route, read it back, and retry on a mismatch."""
@@ -155,7 +194,7 @@ class Typer:
             attempts.append(route)
             started = self._clock()
             self._route(route)(target, text)
-            read_back = self._read(target)
+            read_back = self._settle(target, text)
             seconds = max(0.0, self._clock() - started)
             if matches(text, read_back):
                 return Typed(

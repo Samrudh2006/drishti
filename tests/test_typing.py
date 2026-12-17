@@ -252,3 +252,74 @@ def test_the_rate_table_has_a_row_per_route() -> None:
     table = rate_table([("keys", 100, 2.0), ("paste", 100, 0.2)])
     assert "| keys | 100 | 2.00 | 50.0 |" in table
     assert "| paste | 100 | 0.20 | 500.0 |" in table
+
+
+class Late(Box):
+    """A field that shows what it was given only after a beat.
+
+    A browser field, a search box or an app that processes keystrokes shows a partial
+    value for a moment after the text arrives: run 122 read the field back inside that
+    moment, saw "N" where 78 characters had been typed, called it a mismatch, cleared
+    it and tried two more routes. The text was there; the read was too early.
+    """
+
+    def __init__(self, *, settles: bool = True, beats: int = 3) -> None:
+        super().__init__()
+        self.pending = ""
+        self.settles = settles
+        self.beats = beats
+
+    def set_value(self, target: Target, text: str) -> bool:
+        self.used.append("value")
+        self.pending = text
+        return True
+
+    def type_keys(self, target: Target, text: str) -> bool:
+        self.used.append("keys")
+        self.pending = text
+        return True
+
+    def paste(self, target: Target, text: str) -> bool:
+        self.used.append("paste")
+        self.pending = text
+        return True
+
+    def read(self, target: Target) -> str:
+        if not self.settles:
+            return self.pending[:1] if self.pending else ""
+        if self.beats > 0:
+            self.beats -= 1
+            return self.pending[:1] if self.pending else ""
+        return self.pending
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def typer(self) -> Typer:
+        return Typer(
+            focus=self.focus,
+            focused=self.focused_name,
+            set_value=self.set_value,
+            type_keys=self.type_keys,
+            paste=self.paste,
+            read=self.read,
+            clear=self.clear,
+            clock=self.clock,
+            sleep=self.sleep,
+        )
+
+
+def test_a_field_that_settles_after_a_beat_is_not_a_mismatch() -> None:
+    box = Late()
+    typed = box.typer().type(FIELD, "hello")
+    assert typed.ok, typed.said
+    assert typed.route == "value", typed.route
+    assert box.used == ["value"], f"the text was there and the route was retried: {box.used}"
+
+
+def test_a_field_that_never_settles_still_fails_and_says_what_it_shows() -> None:
+    """Waiting must not be able to turn a real failure into a pass."""
+    box = Late(settles=False)
+    typed = box.typer().type(FIELD, "hello")
+    assert not typed.ok, typed.said
+    assert "h" in typed.said, typed.said
