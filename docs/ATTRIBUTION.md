@@ -130,6 +130,15 @@ Patched upstream files (our changes, not upstream's)
     4. src/drishti/update_keys.json - upstream's is a two-field default with no
        keys in it. It is written in our own layout now; the loader reads the same
        two fields, so the bytes changed and nothing else did.
+    5. src/drishti/redact.py - the credential scrubber. Pinned by
+       tests/test_engine_redact.py, and tests/test_redact_characterization.py was
+       added before the rewrite for the three things that file leaves open (the
+       eight character floor, the four secret suffixes, the thirteen auth schemes
+       beyond Bearer and Basic) and for the principle, in both directions: a
+       configured value is scrubbed whatever shape it has, and every shape a
+       gateway might echo is scrubbed. The patterns are the behaviour here, so the
+       rewrite restructured the module around them and kept them word for word;
+       the number below says so rather than pretending otherwise.
 
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
@@ -137,11 +146,11 @@ Patched upstream files (our changes, not upstream's)
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 76 of the 172 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 32 of those at 90 percent or more. Measured as ten-token
+    * 75 of the 172 Python modules under src/drishti carry upstream code at 50
+      percent or more, and 31 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
