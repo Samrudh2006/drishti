@@ -1,0 +1,69 @@
+# OpenSSF Scorecard: what the project's own hygiene scores, measured by somebody
+# who is not us.
+#
+# Why a workflow and not a badge: the score is only worth reading if it comes
+# from a run against this repository, so the run is here, it uploads to code
+# scanning, and `publish_results` makes the result readable from the public API
+# at api.securityscorecards.dev. A number we typed into a document is not a
+# score.
+#
+# What it is not for: tuning the repository to chase the total. Where a check
+# fails because this project genuinely does not do that thing, the scorecard
+# table says so and the check stays failed.
+
+name: scorecard
+
+on:
+  # A change to branch protection changes one of the checks, so it re-runs.
+  branch_protection_rule:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly, so a check that goes stale in a week nobody pushed is still seen.
+    - cron: "43 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    name: scorecard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      # Uploading the SARIF to code scanning.
+      security-events: write
+      # publish_results signs the result so the public API can serve it.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run the scorecard
+        uses: ossf/scorecard-action@v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # The public result is the point: it is what makes the row measurable
+          # from outside this repository.
+          publish_results: true
+
+      - name: Keep the raw result with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: scorecard-results
+          path: results.sarif
+          retention-days: 5
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: results.sarif
