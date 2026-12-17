@@ -239,56 +239,66 @@
   <section class="section" id="what">
     <div class="wrap">
       <div class="sechead sechead--states">
-        <h2>Four states of the widget, drawn by its own code.</h2>
-        <p class="sechead__lede">Four moments of one object: the plan it is running, the microphone it is listening to, the words it heard, and the line it gives when the thing it needs is not there. Each row says only what the pill itself does in that state.</p>
+        <h2>Three presses, and the line the brain posted.</h2>
+        <p class="sechead__lede">One row per state: the element the brain found in the live UI tree, the box it found it in, and the line it posted for that element. There is no picture here. The harness that produced these sends a single frame, so a second picture of the same state does not exist, and an old screenshot would look more real than it is.</p>
       </div>
 
-      <!-- Bands are composites: a widget state drawn by src/drishti/pill/draw.py over one real
-           Windows capture. Their captions, aria labels and any alt text say exactly that, and none
-           of them describes the image as an observed live state or as a capture of that state.
-           When a real recording of a run lands for a band, that band's caption becomes a statement
-           that it is a recording of the run, and not before. A band that stays a composite keeps
-           the composited wording for good. -->
+      <!-- These rows are a record, not a capture. Each names an element the brain read
+           out of the live UI tree during a run, the box that element occupied in a
+           1920x1080 frame, and the line the brain posted for it, verbatim. The last line
+           of each row is the model's own words about the press, labelled as the model's
+           claim and never as a checked outcome. The save-to-playlist state has no row:
+           the model said the dialog opened and nothing confirmed it, and a claim nothing
+           confirms is the false success the done check refuses. -->
       <figure class="bandlist">
         <div class="bandlist__rows">
           <div class="bandlist__row">
-            <div class="bandlist__shot">
-              <img src="assets/pill-plan-2x.png" alt="The Drishti pill drawn in its plan state: the title Running your plan, Open Chrome ticked, Search flights to Delhi marked as the step running now, Read the top result still to come, and a stop control at the right." width="840" height="288" decoding="async">
+            <div class="bandlist__ev">
+              <p class="bandlist__ev-head">button Play (k), pressed as <b>#1</b></p>
+              <dl class="bandlist__ev-list">
+                <div><dt>element</dt><dd><code>#1 button "Play (k)"</code></dd></div>
+                <div><dt>box, frame px</dt><dd><code>28,772 40&times;40</code></dd></div>
+                <div><dt>posted</dt><dd><code>press #1</code></dd></div>
+                <div><dt>model said</dt><dd>&ldquo;Started playing the song.&rdquo;</dd></div>
+              </dl>
             </div>
             <div class="bandlist__cap">
-              <h3>Hands-free control</h3>
-              <p>Hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> and say one sentence. What comes back is the plan with its steps in order: <b>Open Chrome</b> ticked, <b>Search flights to Delhi</b> marked as the step running now, and Read the top result still to come. The steps appear as they are carried out, not before.</p>
+              <h3>Play</h3>
+              <p>The brain presses by name. It read this control out of the live tree, so the press went to <code>#1</code> and not to a coordinate carried over from another run.</p>
             </div>
           </div>
           <div class="bandlist__row">
-            <div class="bandlist__shot">
-              <img src="assets/pill-listening-2x.png" alt="The Drishti pill drawn in its listening state: a marigold disc, a row of waveform bars and the word Listening." width="840" height="128" decoding="async">
+            <div class="bandlist__ev">
+              <p class="bandlist__ev-head">button Pause keyboard shortcut k, pressed as <b>#1</b></p>
+              <dl class="bandlist__ev-list">
+                <div><dt>element</dt><dd><code>#1 button "Pause keyboard shortcut k"</code></dd></div>
+                <div><dt>box, frame px</dt><dd><code>28,770 40&times;40</code></dd></div>
+                <div><dt>posted</dt><dd><code>press #1</code></dd></div>
+                <div><dt>model said</dt><dd>&ldquo;Paused the video.&rdquo;</dd></div>
+              </dl>
             </div>
             <div class="bandlist__cap">
-              <h3>You can see it listening</h3>
-              <p>At runtime the waveform follows the microphone&rsquo;s real level and sits still at the floor on silence, so a dead microphone looks dead instead of looking like an assistant that heard nothing. The bars in the drawing above are illustrative.</p>
+              <h3>Pause</h3>
+              <p>The name the brain matched is the one the app itself gives the control, shortcut included. The element number is the same as Play; the label is what tells them apart.</p>
             </div>
           </div>
           <div class="bandlist__row">
-            <div class="bandlist__shot">
-              <img src="assets/pill-transcript-2x.png" alt="The Drishti pill drawn in its transcript state: the words Got it. search flights to Delhi on Friday, shown before anything runs." width="840" height="128" decoding="async">
+            <div class="bandlist__ev">
+              <p class="bandlist__ev-head">button Next, pressed as <b>#2</b></p>
+              <dl class="bandlist__ev-list">
+                <div><dt>element</dt><dd><code>#2 button "Next"</code></dd></div>
+                <div><dt>box, frame px</dt><dd><code>1845,65 40&times;40</code></dd></div>
+                <div><dt>posted</dt><dd><code>press #2</code></dd></div>
+                <div><dt>model said</dt><dd>&ldquo;Skipped to the next song in the playlist.&rdquo;</dd></div>
+              </dl>
             </div>
             <div class="bandlist__cap">
-              <h3>It shows what it heard</h3>
-              <p>The transcript goes in front of you before anything runs: <b>Got it. search flights to Delhi on Friday.</b> The model file calls this the most important line in the whole interface, because a wrong transcript has to be visible before the click rather than after it.</p>
-            </div>
-          </div>
-          <div class="bandlist__row">
-            <div class="bandlist__shot">
-              <img src="assets/pill-error-2x.png" alt="The Drishti pill drawn in its error state: the mark in kumkum and one line reading chrome.exe is not on this machine." width="840" height="128" decoding="async">
-            </div>
-            <div class="bandlist__cap">
-              <h3>An answer for the error</h3>
-              <p>When the thing it needs is not there it says so by name, <b>chrome.exe is not on this machine</b>, and stops. It does not click the nearest thing and hope, which is the failure a coordinate-based agent cannot avoid.</p>
+              <h3>Next</h3>
+              <p>A different element in the same frame, found the same way and posted as <code>#2</code>. The box says where it sat: near the top right of a 1920 by 1080 frame.</p>
             </div>
           </div>
         </div>
-        <figcaption class="bandlist__foot">All four are drawn by the product&rsquo;s own code, <code>src/drishti/pill/draw.py</code>, at twice the size they appear on screen: they are drawings, not captures of a run. The listening waveform is illustrative; at runtime it follows the microphone&rsquo;s real level. A recording replaces a drawing when one lands.</figcaption>
+        <figcaption class="bandlist__foot">Boxes are in a 1920&nbsp;&times;&nbsp;1080 frame in every row. The element, its box and the posted line are copied from the run&rsquo;s own output; the model&rsquo;s words are what the model claimed about the press, not a check that anything on screen changed. The save-to-playlist state has no row: the model said the dialog opened, nothing confirmed it, and a claim nothing confirms is the false success the done check refuses.</figcaption>
       </figure>
     </div>
   </section>

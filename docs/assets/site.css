@@ -4461,7 +4461,7 @@ a.skip {
 
 .bandlist__row {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: clamp(18px, 2.4vw, 36px);
   align-items: center;
   padding: clamp(18px, 2vw, 26px) clamp(18px, 2.2vw, 30px);
@@ -4470,22 +4470,65 @@ a.skip {
 
 .bandlist__row:first-child { border-top: 0; }
 
-/* the pill is the only object in the row: no window, no frame, no ground of
-   its own. The cell takes the plan pill's own aspect ratio, so it is exactly
-   as tall as the tallest render and the three short ones centre inside it. */
-.bandlist__shot {
-  position: relative;
+/* The left cell is a record, not a picture: the element, the box it occupied
+   and the line the brain posted, set in the mono face on the code ground so
+   the values read as output rather than as prose. */
+.bandlist__ev {
+  align-self: stretch;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  aspect-ratio: 840 / 288;
+  gap: 10px;
+  min-width: 0;
+  padding: clamp(14px, 1.5vw, 20px) clamp(14px, 1.7vw, 22px);
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: var(--r-md);
+  font-family: var(--mono);
 }
 
-.bandlist__shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 100%;
+.bandlist__ev-head {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--code-fg);
+}
+
+.bandlist__ev-head b {
+  font-weight: 600;
+  color: var(--marigold);
+}
+
+.bandlist__ev-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+
+.bandlist__ev-list > div {
+  display: grid;
+  grid-template-columns: 8.4em minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.bandlist__ev-list dt {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(233, 237, 245, 0.58);
+}
+
+.bandlist__ev-list dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--code-fg);
+  overflow-wrap: anywhere;
+}
+
+.bandlist__ev-list code {
+  font: inherit;
 }
 
 .bandlist__cap h3 {
@@ -4522,6 +4565,13 @@ a.skip {
 
 @media (max-width: 860px) {
   .bandlist__row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+
+/* On a phone the record stacks its label over its value: two columns leave the
+   element name about a hundred and eighty pixels and it breaks mid-quote. */
+@media (max-width: 560px) {
+  .bandlist__ev-list { gap: 9px; }
+  .bandlist__ev-list > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 
 /* ---------- the seven marks: raised tiles ---------- */
