@@ -18,7 +18,7 @@ import struct
 import time
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Any, Iterable, cast
+from typing import Any, Callable, Iterable, cast
 
 from PIL import Image
 
@@ -71,6 +71,7 @@ class Harness:
         actor: Any = None,
         target_app: str = "",
         approve: bool = True,
+        recapture: Callable[[], bytes | None] | None = None,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -85,6 +86,14 @@ class Harness:
         # A real client shows a confirmation and the user answers it. The
         # harness answers, so a run that needs one is not a run that hangs.
         self.approve = approve
+        # How to photograph the screen right now, when this stand-in is meant to
+        # behave like the shipped client. The shipped client's capture thread sends
+        # pictures continuously while it works; a stand-in that sends frames only
+        # before the task leaves every change check with nothing newer to read, and
+        # a run whose work actually happened ends "done with an unreadable screen".
+        # None means this harness photographs nothing, which is the older behaviour
+        # the protocol tests that predate this rely on.
+        self.recapture = recapture
         self._ws: Any = None
         self._seq = 0
         self._cmd_seq = 0
@@ -259,6 +268,18 @@ class Harness:
                 ]
             },
         )
+        # Then a picture of the screen as it is now, because the brain's next
+        # question is what that line did. Never a synthesized change: the bytes are
+        # a fresh capture or there is no frame at all, and a capture that fails or
+        # raises sends nothing, so the brain's answer stays "cannot tell" rather
+        # than becoming a change this client invented.
+        if self.recapture is not None:
+            try:
+                fresh = self.recapture()
+            except Exception:
+                fresh = None
+            if fresh:
+                await self.frame(fresh)
 
 
 async def run_utterance(

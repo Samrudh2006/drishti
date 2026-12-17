@@ -470,7 +470,19 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     # Background, not dry-run: this run is meant to act on the desktop. The
     # actor is what carries the commands out; without it the harness only acks.
     actor = desktop_actor(sys.platform)
-    harness = Harness(url, mode=SESSION_MODE, platform="windows", actor=actor, target_app=str(spec["target"]))
+    harness = Harness(
+        url,
+        mode=SESSION_MODE,
+        platform="windows",
+        actor=actor,
+        target_app=str(spec["target"]),
+        # A picture after every line the client carries out, taken from the screen as
+        # it is then. The shipped client's capture thread sends frames continuously;
+        # this stand-in sent four before the first utterance and nothing after, so
+        # every change check had no newer frame to read and a run whose work really
+        # happened ended "done with an unreadable screen".
+        recapture=capture_desktop,
+    )
     await harness.open()
     seen["session"] = harness.result.session
 
