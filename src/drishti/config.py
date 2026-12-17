@@ -21,8 +21,12 @@ import sys
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
+
+
+if TYPE_CHECKING:
+    from drishti.engine.role_brains import RoleChains
 
 
 # ---- where Drishti keeps its own files (moved here from drishti/config.py) ----
@@ -57,6 +61,7 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "anthropic": ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"],
     "gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
     "openrouter": ["OPENROUTER_API_KEY"],
+    "groq": ["GROQ_API_KEY"],
     "deepseek": ["DEEPSEEK_API_KEY"],
     "vercel": ["AI_GATEWAY_API_KEY"],
     "openai-compatible": ["OPENAI_COMPATIBLE_API_KEY"],
@@ -209,6 +214,8 @@ DRIVE_MAX_TURNS = 10
 
 @dataclass
 class Config:
+    adaptive_chains: RoleChains | None = field(default=None, init=False, repr=False)  # runtime only
+    status_tts: Any = field(default=None, init=False, repr=False)  # shipping voice output backend
     provider: str = "openrouter:google/gemini-3.1-flash-lite"
     decider: str = "openai:gpt-6-luna"
     dry_run: bool = True
@@ -379,8 +386,14 @@ class Config:
         return DRIVE_MAX_TURNS if mode == "drive" else DEFAULT_MAX_TURNS
 
     def public_dict(self) -> dict[str, Any]:
-        """Config for logs. Contains env var names only, never values."""
-        return {f.name: getattr(self, f.name) for f in fields(self)}
+        """Config for logs. Contains env var names only, never values.
+
+        Runtime-only fields are skipped: `adaptive_chains` holds a live provider
+        chain and `status_tts` a voice backend, so this dict has to stay something
+        json.dumps can write into a session log. Same rule as `_apply` and
+        `load_config`, which read `f.init` for the same reason.
+        """
+        return {f.name: getattr(self, f.name) for f in fields(self) if f.init}
 
 
 def _checked(key: str, current: Any, value: Any) -> Any:
@@ -430,7 +443,7 @@ def _checked_ollama(value: Any) -> dict[str, Any]:
 
 
 def _apply(cfg: Config, data: dict[str, Any]) -> None:
-    names = {f.name for f in fields(cfg)}
+    names = {f.name for f in fields(cfg) if f.init}
     tables = {"keys", "base_urls", "ollama"}
     unknown = sorted({str(k).replace("-", "_") for k in data} - names - tables)
     if unknown:
@@ -549,6 +562,8 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             raise ConfigError(f"cannot read config {p}: {detail}") from exc
     for f in fields(cfg):
+        if not f.init:
+            continue
         name = f"DRISHTI_{f.name.upper()}"
         raw = os.environ.get(name)
         if raw is not None and not isinstance(getattr(cfg, f.name), dict):

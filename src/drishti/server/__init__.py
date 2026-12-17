@@ -182,10 +182,22 @@ def ws_logger() -> logging.Logger:
 async def serve(host: Any, port: Any, cfg: Any) -> Any:
     hub = Hub(cfg)
     path = socket_path(port)
-    async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
-        if sys.platform == "win32":
-            control = await _start_windows_control(hub, path)
-        else:
-            control = await asyncio.start_unix_server(hub.control, path)
-        async with control:
-            await asyncio.Future()
+    chains = getattr(cfg, "adaptive_chains", None)
+    warmup = None
+    if chains:
+        from .session import log
+
+        warmup = asyncio.create_task(chains.prewarm(lambda event, **data: log(f"{event} {data}")))
+    try:
+        async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
+            if sys.platform == "win32":
+                control = await _start_windows_control(hub, path)
+            else:
+                control = await asyncio.start_unix_server(hub.control, path)
+            async with control:
+                await asyncio.Future()
+    finally:
+        if warmup is not None:
+            warmup.cancel()
+            await asyncio.gather(warmup, return_exceptions=True)
+            await chains.aclose()

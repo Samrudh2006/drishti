@@ -374,7 +374,7 @@ class Session:
             await self.ws.send(HEADER.pack(kind, self.clock.now(), self.media_seq) + payload)
 
     async def label(self, value: Any) -> Any:
-        if value in ("Paused", "Listening"):
+        if value in ("Paused", "Listening", "Model busy"):
             self.held.clear()
         if value != self.status:
             self.status = value
@@ -403,7 +403,10 @@ class Session:
         }
         state = mapping.get(str(value), "idle")
         try:
-            self.indicator.feed("client.state", state=state)
+            if value == "Model busy":
+                self.indicator.feed("error", text="Model busy. Try again in a moment.")
+            else:
+                self.indicator.feed("client.state", state=state)
         except Exception:
             pass
 
@@ -465,8 +468,11 @@ class Session:
         # Clients from before capture modes limited capture to the target app.
         # ("app" without a target app: the client captures nothing.)
         self.capture_mode = capture or ("app" if self.target_app else "screen")
-        if data.get("confirmations") is False:
+        adaptive = bool(getattr(self.cfg, "adaptive_chains", None))
+        if data.get("confirmations") is False and not adaptive:
             self.confirmations = False
+        if adaptive and sys.platform == "win32":
+            self.enable_indicator(gui=True)
         platform = data.get("platform")
         if platform is not None and platform not in PLATFORMS:
             raise ValueError("invalid platform")
@@ -589,7 +595,7 @@ class Session:
     def guard_tripped(self) -> Any:
         return self.frame_guard is not None and bool(self.frame_guard.tripped)
 
-    async def listen(self, pcm: Any) -> Any:
+    async def listen(self, pcm: Any, *, speech_end: float | None = None) -> Any:
         try:
             failure = None
             # Silence is never transcribed (nor sent to a cloud speech service).
@@ -608,7 +614,10 @@ class Session:
                 await self.stop()
                 return
             if not self.guard_tripped():
-                await self.start(text, user=True)  # spoken by the user
+                if speech_end is None:
+                    await self.start(text, user=True)
+                else:
+                    await self.start(text, user=True, speech_end=speech_end)  # spoken by the user
         except MissingSTTKey as exc:
             self.last_error = str(exc)
             await self.emit(
@@ -697,7 +706,10 @@ class Session:
                 # Where a spoken "click" lands: the pointer when the talk keys
                 # were released (instant commands).
                 self.request_pointer = _point(d.get("pointer"))
-                self.transcription = asyncio.create_task(self.listen(bytes(self.audio)))
+                if getattr(self.cfg, "adaptive_chains", None):
+                    self.transcription = asyncio.create_task(self.listen(bytes(self.audio), speech_end=time.monotonic()))
+                else:
+                    self.transcription = asyncio.create_task(self.listen(bytes(self.audio)))
                 self.audio.clear()
             case "input.text.append":
                 self.request_pointer = _point(d.get("pointer"))
@@ -889,9 +901,29 @@ class Session:
         guide = self.mode == "guide"
         # Drishti: our own engine when DRISHTI_ENGINE=ours, the vendored one otherwise.
         # One line, no branching here: the choice is resolved where it is documented.
-        from drishti.engine.select import engine_from_env, session_brain_class
+        from drishti.engine.select import VENDORED, engine_from_env, resolve, session_brain_class
 
         brain_cls = session_brain_class(engine_from_env())
+        # The adaptive roles answer through the vendored loop's turn hook. Our
+        # adapter only speaks `stream`, so building a RolePlanner for it would fail
+        # on the first turn with a reason nobody could see. Gated here as well as in
+        # cli.py, because a config or a test can configure chains without the flag.
+        if (
+            planning
+            and provider is None
+            and model is None
+            and resolve(engine_from_env()) == VENDORED
+            and (chains := getattr(cfg, "adaptive_chains", None))
+        ):
+            from drishti.engine.role_brains import RolePlanner
+
+            async def local_notice() -> None:
+                await self.emit("say", text="Using an on-device model. The answer may take longer.")
+
+            async def responding() -> None:
+                await self.label("Working")  # visible only; no raw model text or action
+
+            model = RolePlanner(chains, local_notice, responding)
         b = brain_cls(
             provider=model or get_provider(provider or cfg.provider, cfg),
             decider=decision,
@@ -900,7 +932,7 @@ class Session:
             clock=self.clock,
             tasks=self.tasks,
             gate=_gate_class(_engine_choice())(self, decision),
-            printer=lambda _: None,
+            printer=log if planning and getattr(cfg, "adaptive_chains", None) and provider is None else lambda _: None,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             # The store, always: it is empty until something fills it, and an empty
             # store lists no elements rather than pretending the screen has none.
@@ -999,7 +1031,8 @@ class Session:
             raise MissingKey(vendor, envs[0])
 
     async def start(
-        self, text: Any, mode: Any = None, provider: Any = None, decider: Any = None, key: Any = None, user: Any = False
+        self, text: Any, mode: Any = None, provider: Any = None, decider: Any = None, key: Any = None,
+        user: Any = False, *, speech_end: float | None = None,
     ) -> Any:
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
@@ -1039,7 +1072,11 @@ class Session:
             )
             if intent is not None:
                 return self.start_instant(text, intent, mode, decider, user=user)
-        self.require_key(provider or self.cfg.provider)
+        if getattr(self.cfg, "adaptive_chains", None):
+            if provider is not None or decider not in (None, "local"):
+                raise ValueError("Adaptive sessions do not accept per-task provider or paid decider overrides")
+        else:
+            self.require_key(provider or self.cfg.provider)
         # A scripted planner (fake:demo and friends) replays fixed clicks and
         # keys without looking at the screen: never let them reach a real app.
         if scripted(provider or self.cfg.provider) and not self.scripted_ok(mode or self.mode):
@@ -1048,6 +1085,11 @@ class Session:
         self.mode = mode or self.mode
         try:
             b = self.brain(provider, decider, planning=True, model=NoModel() if routine else None)
+            if speech_end is not None:
+                from drishti.engine.role_brains import RolePlanner
+
+                if isinstance(b.provider, RolePlanner):
+                    b.provider.speech_end = speech_end
         except Exception:
             self.mode = previous
             raise
@@ -1209,6 +1251,7 @@ class Session:
 
     async def plan(self, b: Any, t: Any, routine: Any = None) -> Any:
         candidate = None
+        model_busy = False
         try:
             await self.publish_tasks()
             await self.label("Thinking")
@@ -1259,11 +1302,15 @@ class Session:
                 if getattr(b, "recording", None) is not None:
                     candidate = b.recording.candidate(result.status)
             else:
-                message = failure_message(result)
+                model_busy = bool(getattr(getattr(b, "provider", None), "exhausted", False))
+                message = "The model is busy right now. Try again in a moment." if model_busy else failure_message(result)
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
                 log(f"task {t.id} {result.status}: {message}")
-                await self.emit("error", code=result.status, message=message)
+                if model_busy:
+                    await self.say_model_busy(message)
+                else:
+                    await self.emit("error", code=result.status, message=message)
         except TimeoutError:
             message = "Task exceeded its time limit"
             self.stopped.add(t.id)
@@ -1275,8 +1322,19 @@ class Session:
         self.tasks.done(t.id)
         self.current = None
         await self.publish_tasks(t.id, candidate)
-        await self.label("Listening")
+        if not model_busy:
+            await self.label("Listening")
         await self._run_next_queued()
+
+    async def say_model_busy(self, message: str) -> None:
+        """One visible refusal and one call to the configured shipping voice backend."""
+        await self.label("Model busy")
+        await self.emit("error", code="model_busy", message=message)
+        if voice := getattr(self.cfg, "status_tts", None):
+            try:
+                await asyncio.to_thread(voice.speak, message)
+            except Exception as exc:
+                log(f"model busy voice unavailable: {type(exc).__name__}")
 
     async def task_crashed(self, t: Any, exc: Exception) -> None:
         """An unexpected exception ended the task: name it instead of a bare "Task failed"."""
@@ -1577,6 +1635,8 @@ class Session:
             if self.telemetry:
                 cleanup.callback(self.telemetry.close)
             cleanup.callback(self.tasks.close)
+            if (indicator := getattr(self, "indicator", None)) is not None and callable(getattr(indicator, "close", None)):
+                cleanup.callback(indicator.close)
             if self.capture:
                 cleanup.callback(self.capture.stop)
             cleanup.push_async_callback(self.live_stop, notify=False)

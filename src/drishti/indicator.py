@@ -68,6 +68,13 @@ class Indicator:
         self.history: list[tuple[str, str]] = []
         self.state = IndicatorState(history=self.history)
         self._on_change = on_change
+        self._on_close: Callable[[], None] | None = None
+
+    def close(self) -> None:
+        close, self._on_close = self._on_close, None
+        self._on_change = None
+        if close is not None:
+            close()
 
     def _set(self, state: str, detail: str = "") -> IndicatorState:
         requested = state
@@ -375,10 +382,12 @@ def build(on_change: Callable[[IndicatorState], None] | None = None, gui: bool =
         pill = PillIndicator()
         if pill.open():
             indicator._on_change = pill.show
+            indicator._on_close = pill.close
             return indicator
         window = TkIndicator()
         if window.open():
             indicator._on_change = window.show
+            indicator._on_close = window.close
             return indicator
     def _log(state: IndicatorState) -> None:
         print(f"[drishti] {state.label}", file=sys.stderr, flush=True)

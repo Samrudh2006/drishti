@@ -1695,6 +1695,52 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     from drishti.server import serve
 
     cfg = _config_from_args(args)
+    if getattr(args, "adaptive_brains", False):
+        from drishti.engine.brain_budget import probe
+        from drishti.engine.role_brains import configured_chains
+        from drishti.engine.select import VENDORED, engine_from_env, resolve
+
+        # The adaptive roles answer through the vendored loop's turn hook, which
+        # carries the verified frame and accessibility table. Our engine's adapter
+        # has no such hook, so this preview is gated to the loop that has one, and
+        # says which one it needs. Only an explicit --adaptive-brains can be refused
+        # here: a plain `serve` never is, whatever engine is the default.
+        if resolve(engine_from_env()) != VENDORED:
+            print("--adaptive-brains needs the vendored screen loop: run it with DRISHTI_ENGINE=vendored.", file=sys.stderr)
+            return 2
+        if args.provider:
+            print("--adaptive-brains chooses its own providers: drop --provider.", file=sys.stderr)
+            return 2
+        if args.no_confirm:
+            print("--adaptive-brains requires confirmations: drop --no-confirm.", file=sys.stderr)
+            return 2
+        if args.decider not in (None, "local"):
+            print("Adaptive brains use the offline safety decider, separate from planning.", file=sys.stderr)
+            return 2
+        # Cloud use is explicit. A Groq key alone does not prove a free plan.
+        groq = cfg.api_key("groq") if getattr(args, "confirm_groq_free", False) else None
+        openrouter = cfg.api_key("openrouter") if getattr(args, "enable_openrouter_free", False) else None
+        if argv_json := getattr(args, "status_tts_command", None):
+            from drishti.pluggable import make_tts_backend
+
+            try:
+                argv = json.loads(argv_json)
+            except ValueError:
+                argv = None
+            if not isinstance(argv, list) or not argv or not all(isinstance(part, str) and part for part in argv):
+                print("--status-tts-command needs a JSON array of arguments for the existing voice backend", file=sys.stderr)
+                return 2
+            cfg.status_tts = make_tts_backend({"backend": "command", "command": argv})
+        budget = probe()
+        chains = configured_chains(groq=groq, openrouter=openrouter)
+        cfg.adaptive_chains = chains
+        cfg.decider = "local"
+        cfg.risk_fast_path = False
+        cfg.risk_check = "mutating"
+        cfg.confirmations = True
+        cfg.provider = "roles:adaptive"
+        route = " → ".join(rung.name for rung in chains.rungs["vision"]) or "no authorized free host"
+        print(budget.line(f"screen model route: {route} → stop if none answer"), flush=True)
     if getattr(args, "no_confirm", False):
         # Only a check with nobody to ask runs this way, and the check says so in its
         # own output: the confirmation path is not exercised when it is off.
@@ -2559,6 +2605,10 @@ def build_parser() -> argparse.ArgumentParser:
         serve.add_argument("--" + key)
     serve.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
+    serve.add_argument("--adaptive-brains", action="store_true", help="probe this machine and use separate router, vision and planner roles")
+    serve.add_argument("--confirm-groq-free", action="store_true", help="allow Groq only after confirming this key belongs to a Free org and approving cloud input")
+    serve.add_argument("--enable-openrouter-free", action="store_true", help="allow zero-price :free OpenRouter endpoints to receive cloud input")
+    serve.add_argument("--status-tts-command", metavar="JSON_ARGV", help="existing TTS command that accepts one status sentence on stdin and plays it")
     serve.set_defaults(func=_cmd_serve)
     speech = sub.add_parser("speech-model", help="on-device speech-to-text: download, check or remove the model")
     speech.add_argument("action", choices=["install", "status", "remove"])

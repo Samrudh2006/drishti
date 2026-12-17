@@ -1323,7 +1323,19 @@ class Brain:
         replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
         if replan and not self.cfg.guide:
             replan_task = asyncio.create_task(self._replan_watch(request_t))
-        stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
+        from drishti.engine.role_brains import RolePlanner
+
+        if isinstance(self.provider, RolePlanner):
+            def role_log(event: str, **fields: Any) -> None:
+                self._log(event, **fields)
+                self.print(event + " " + " ".join(f"{key}={val}" for key, val in fields.items()))
+
+            stream = self.provider.turn(messages, frames=images[: len(frames)], goal=self.task,
+                                        table=table, space=self.space, first=turn == 1,
+                                        log=role_log, max_tokens=self.cfg.max_tokens,
+                                        cancelled=lambda: self.killswitch.stopped or self.interrupted.is_set())
+        else:
+            stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
         line_start: float | None = None
         stopped = False
         text_parts: list[str] = []
