@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from drishti.engine.commands import Command
+from drishti.engine.inputtag import SIGNATURE
 from drishti.engine.keys import KEY_CODES, MODIFIERS, flags_for
 from drishti.engine.mapping import Mapping
 
@@ -24,6 +25,10 @@ class OSEvent:
     dx: int = 0
     dy: int = 0
     ms: int = 0
+    # The signature this event carries back to the OS hook, so a detector can tell our
+    # own input from the person's. Every event this product posts is marked; an event
+    # without the mark is the person's, including one that arrives mid-batch.
+    extra: int = 0
 
     def describe(self) -> str:
         if self.kind in {"mouse_move", "mouse_down", "mouse_up", "mouse_drag"}:
@@ -78,6 +83,18 @@ def _point(mapping: Mapping | None, x: float, y: float) -> tuple[float, float]:
 
 
 def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
+    """Translate one command. Mutates `held` for hold/release."""
+    return [mark(event) for event in _plan_events(cmd, mapping, held)]
+
+
+def mark(event: OSEvent) -> OSEvent:
+    """Tag one event as ours. A sleep carries no input and is left alone."""
+    if event.kind != "sleep":
+        event.extra = SIGNATURE
+    return event
+
+
+def _plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
     """Translate one command. Mutates `held` for hold/release."""
     a = cmd.args
     f = held.flags
