@@ -127,6 +127,30 @@ jobs:
             ours-session.txt
             frames/
           if-no-files-found: warn
+      # The hero's screen, produced by the run rather than drawn: a real browser
+      # playing a real clip at the resolution the page needs (1920x1080, because the
+      # hero panel measures 1.7873 and 1200 was 11.7% off). report.json says what the
+      # run saw; before.png and after.png are the proof the clip is playing.
+      - name: the hero's screen, on a runner, from a real browser
+        if: always()
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          python -m pip install ".[dev,uia]" imageio-ffmpeg
+          python scripts/ci/windows_video_shot.py --out frames-video --press-play
+      - name: the hero's screen, its report and its proof frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hero-video
+          path: |
+            frames-video/hero-video.png
+            frames-video/report.json
+            frames-video/before.png
+            frames-video/after.png
+          if-no-files-found: warn
+
       # The six frames on their own, without the recording: the whole artifact is
       # 854 MB and the API cannot take one file out of it, so the images nobody
       # can fetch without the video are uploaded as their own artifact too.
