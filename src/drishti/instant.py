@@ -26,19 +26,28 @@ call; a phrase that is recognised wrongly types the wrong thing into whatever ha
 focus, which is why every family below is an exact full match and why anything with a
 joining word in it ("and", "then", "to", "with") is left to the planner.
 
-The phrases are the four languages Drishti speaks: English, Telugu script, Hindi
-script, and the romanized Telugu-English he actually talks in. A phrase in any other
-language is not guessed at - it falls through to the model, which can read it.
+The phrases are the four languages Drishti speaks: English, Telugu script, Hindi script,
+and the romanized Telugu-English he actually talks in. Telugu and Hindi both put the verb
+last and carry the command on it - "kindha scroll chey" is "scroll down", "chrome kholo"
+is "open Chrome" - so `_spoken()` rewrites such a sentence into the English phrase the
+families above already match, and the families decide the rest: a notch is still 120 px
+and a page is still 85% of the frame however the sentence was said. There is no second
+grammar with its own numbers. A sentence it cannot rewrite whole goes to the planner
+exactly as an unknown English one does, a refusal ("scroll chey vaddu", "neeche scroll
+mat karo") is never rewritten at all, and a phrase in any other language is not guessed
+at - it falls through to the model, which can read it.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from drishti.engine.keys import parse_combo
+from drishti.intent import refusal_word
 from drishti.platforms import resolve_platform
 from drishti.engine.commands import MAX_ELEMENT_ID, MAX_TYPE_CHARS, quote
 from drishti.engine.commands import MAX_OPEN_CHARS as MAX_LINK_CHARS
@@ -68,7 +77,10 @@ _TASKY = re.compile(
 _ARTICLE = re.compile(r"^(a|an|the|my|some|this|that|new)\b", re.I)
 _OPEN_NAME = re.compile(r"^[\w .'&+~/-]+$")
 # "please", "hey Drishti", "can you" - said to a person, not part of the command.
-_POLITE = re.compile(r"^(?:please\s+|hey\s+drishti[,\s]+|drishti[,\s]+|can you\s+|could you\s+)+", re.I)
+_POLITE = re.compile(
+    r"^(?:please\s+|hey\s+drishti[,\s]+|drishti[,\s]+|can you\s+|could you\s+|dayachesi\s+|దయచేసి\s+)+",
+    re.I,
+)
 _PLEASE_SUFFIX = re.compile(r"\splease[.!]*$", re.I)
 
 # -- the scroll family --------------------------------------------------------
@@ -195,6 +207,11 @@ class Intent:
     scale: float = 1.0  # repeat: 1 = again, 0.5 = a little more
     pages: float = 0.0  # scroll: signed pages (down > 0); plan() turns it into pixels
     index: int = 0  # element: the control's number in the app's own list
+    # What was said, and in which language, for the trace: a Telugu or Hindi sentence
+    # reports the English phrase it was rewritten to, so a match can be read back rather
+    # than assumed from the shape of the sentence.
+    phrase: str = ""
+    language: str = "en"  # en | tenglish | te | hi
 
 
 # A family answers twice: did it recognise the phrase at all, and if so what it means.
@@ -440,32 +457,17 @@ def _repeat(low: str, last_scroll: tuple[float, int, int] | None, now: float | N
     return True, Intent("repeat", dx=recent[0], dy=recent[1], scale=0.5 if found.group(2) else 1.0)
 
 
-def match(
-    text: str,
+def _phrase_intent(
+    phrase: str,
     *,
     last_scroll: tuple[float, int, int] | None = None,
     now: float | None = None,
     platform: str | None = None,
     app: str | None = None,
 ) -> Intent | None:
-    """The instant command `text` asks for, or None (send it to the model).
-
-    `last_scroll` is (time, dx, dy) of the last scroll that ran in this session;
-    "again" and "a little more" match only within fifteen seconds of it.
-    `platform` (session.create; None: the brain's own OS) decides the zoom chord.
-    `app` is the app input goes to (the target app, else the frontmost app the client
-    reports; None: unknown), which decides whether a browser shortcut may run.
-    """
-    if not isinstance(text, str) or "\n" in text.strip() or len(text) > MAX_TYPE_CHARS + 16:
-        return None
-    request = _POLITE.sub("", text.strip())
-    if please := _PLEASE_SUFFIX.search(request):
-        request = request[: please.start()].rstrip().removesuffix(",")
-    if address := _address(request):
+    """The English grammar on one cleaned phrase: the address form, then the families."""
+    if address := _address(phrase):
         return address
-    phrase = request.replace("’", "'").rstrip(" .!").strip()
-    if not phrase:
-        return None
     low = phrase.lower()
     verb, _, rest = phrase.partition(" ")
     verb = verb.lower()
@@ -491,6 +493,686 @@ def match(
         if recognised:
             return intent
     return None
+
+
+def match(
+    text: str,
+    *,
+    last_scroll: tuple[float, int, int] | None = None,
+    now: float | None = None,
+    platform: str | None = None,
+    app: str | None = None,
+) -> Intent | None:
+    """The instant command `text` asks for, or None (send it to the model).
+
+    `last_scroll` is (time, dx, dy) of the last scroll that ran in this session;
+    "again" and "a little more" match only within fifteen seconds of it.
+    `platform` (session.create; None: the brain's own OS) decides the zoom chord.
+    `app` is the app input goes to (the target app, else the frontmost app the client
+    reports; None: unknown), which decides whether a browser shortcut may run.
+
+    The intent says what was said and in which language, and for a Telugu sentence it
+    says the English phrase it was rewritten to, so the match can be read back.
+    """
+    if not isinstance(text, str) or "\n" in text.strip() or len(text) > MAX_TYPE_CHARS + 16:
+        return None
+    request = _POLITE.sub("", text.strip())
+    if please := _PLEASE_SUFFIX.search(request):
+        request = request[: please.start()].rstrip().removesuffix(",")
+    if address := _address(request):
+        return replace(address, phrase=request)
+    phrase = request.replace("’", "'").rstrip(" .!").strip()
+    if not phrase:
+        return None
+    # Telugu and Hindi first when the sentence is one of them: both put the verb last, so
+    # the English families would read "chrome ni open chey" as an app called "chrome ni
+    # open" and "chrome kholo" as nothing at all.
+    if (spoken := _language_of(phrase.lower().split())) is not None:
+        said = _spoken(phrase, spoken)
+        if said is None:
+            # One of his languages, and not a phrase this grammar rewrites. A numbered
+            # control is not a phrase at all - "క్లిక్ 3", "click 3 chey" - and its table
+            # already carries the Telugu and Hindi shapes, so it gets its look here.
+            # Everything else is the planner's: the English families must not see these
+            # words, because "type chey" would type the word "chey".
+            recognised, numbered = _numbered(phrase)
+            if not recognised or numbered is None:
+                return None
+            return replace(numbered, phrase=phrase, language=spoken.tag_for(phrase))
+        canonical, language = said
+        intent = _phrase_intent(canonical, last_scroll=last_scroll, now=now, platform=platform, app=app)
+        if intent is None:
+            return None  # known, and not something that may run here: the planner
+        return replace(intent, phrase=canonical, language=language)
+    intent = _phrase_intent(phrase, last_scroll=last_scroll, now=now, platform=platform, app=app)
+    return replace(intent, phrase=phrase) if intent is not None else None
+
+
+# -- the same commands, said in the languages he speaks ----------------------
+# Telugu and Hindi, in their own scripts and in the Latin letters a recogniser hands back
+# for them, and one rewrite step: tag every word, and let the tags spell a phrase the
+# families above already know. Nothing here decides a distance or a key - that is what the
+# families are for - so the numbers cannot drift apart between the languages. Both are
+# verb-final, so there is one shape and two vocabularies.
+#
+# A sentence in a language that is not one of his four is not rewritten at all: it stays
+# what it was, and an unknown sentence goes to the planner rather than being guessed at.
+
+_TE_SCRIPT = re.compile(r"[\u0c00-\u0c7f]")
+
+_TE_SCROLL = frozenset({"scroll", "skrol", "స్క్రోల్", "స్క్రాల్"})
+_TE_DOWN = frozenset(
+    {
+        "down",
+        "kindha",
+        "kinda",
+        "kindhaki",
+        "kindaki",
+        "kindhaku",
+        "kindaku",
+        "కింద",
+        "కిందకి",
+        "కిందికి",
+        "కిందకు",
+    }
+)
+_TE_UP = frozenset({"up", "paina", "paiki", "painaki", "meedhaki", "meedaki", "పైన", "పైకి", "మీదకి", "మీదికి"})
+_TE_LITTLE = frozenset({"konchem", "koncham", "konchum", "కొంచెం", "కొంచం", "కొంచెము"})
+_TE_LOT = frozenset({"chala", "chalaa", "చాలా"})
+_TE_PAGE = frozenset({"page", "pages", "పేజీ", "పేజీలు"})
+_TE_NUMBER = {
+    "oka": 1,
+    "okati": 1,
+    "one": 1,
+    "rendu": 2,
+    "two": 2,
+    "moodu": 3,
+    "three": 3,
+    "naalugu": 4,
+    "four": 4,
+    "aidu": 5,
+    "five": 5,
+    "ఒక": 1,
+    "రెండు": 2,
+    "మూడు": 3,
+    "నాలుగు": 4,
+    "ఐదు": 5,
+}
+_TE_CLICK = frozenset({"click", "క్లిక్", "క్లిక్కు"})
+_TE_HERE = frozenset({"ikkada", "ఇక్కడ"})
+_TE_DOUBLE = frozenset({"double", "డబుల్"})
+_TE_RIGHT = frozenset({"right", "రైట్"})
+_TE_OPEN = frozenset({"open", "ఓపెన్"})
+_TE_TYPE = frozenset({"type", "టైప్"})
+_TE_PRESS = frozenset({"press", "ప్రెస్"})
+# Hit it, which is how a key is pressed: "enter kottu", "ctrl c kottu".
+_TE_KOTTU = frozenset({"kottu", "kottandi", "కొట్టు", "కొట్టండి"})
+_TE_TAB = frozenset({"tab", "tabs", "ట్యాబ్", "ట్యాబ్స్"})
+_TE_NEXT = frozenset({"next", "taruvata", "taruvatha", "తరవాత", "తర్వాత"})
+_TE_PREVIOUS = frozenset({"previous", "prev", "venuka", "venaka", "gatha", "వెనుక", "గత"})
+_TE_CHANGE = frozenset({"marchu", "marchandi", "మార్చు", "మార్చండి"})
+_TE_GO = frozenset({"vellu", "vellandi", "vellipo", "po", "poi", "వెళ్ళు", "వెళ్ళండి", "పో", "పోయి"})
+_TE_REFRESH = frozenset({"refresh", "reload", "రిఫ్రెష్", "రీలోడ్"})
+_TE_BACK = frozenset({"venakki", "venaki", "venakkiki", "వెనక్కి", "వెనకి", "వెనక్కు"})
+_TE_FORWARD = frozenset({"mundhuki", "mundhu", "munduku", "mundhuku", "ముందుకి", "ముందుకు"})
+_TE_ZOOM = frozenset({"zoom", "జూమ్"})
+_TE_IN = frozenset({"in", "ఇన్"})
+_TE_OUT = frozenset({"out", "ఔట్"})
+_TE_UNDO = frozenset({"undo", "అన్డూ"})
+_TE_NEW = frozenset({"kotha", "kotta", "new", "కొత్త"})
+_TE_AGAIN = frozenset({"malli", "marala", "మళ్ళీ", "మళ్ళా"})
+_TE_MORE = frozenset({"inka", "ekkuva", "ఇంకా", "ఎక్కువ"})
+# The light verb that carries almost every Telugu command: the familiar form, the polite
+# -ండి one, and the spellings a recogniser returns for them.
+_TE_DO = frozenset(
+    {
+        "chey",
+        "cheyyi",
+        "cheyyu",
+        "cheyandi",
+        "cheyyandi",
+        "chei",
+        "cheyy",
+        "చెయ్",
+        "చేయ్",
+        "చెయ్యి",
+        "చేయి",
+        "చేయు",
+        "చేయండి",
+        "చేయ్యండి",
+        "చేసుకో",
+        "చేసుకోండి",
+    }
+)
+# The case particles. A sentence that carries one is talking about something rather than
+# naming it ("anna ki reply type chey"), which is a task for the planner, not a command.
+_TE_PARTICLE = frozenset(
+    {"ki", "ku", "lo", "ni", "nu", "tho", "thoo", "kosam", "kooda", "కి", "కు", "లో", "ని", "ను", "తో", "కోసం"}
+)
+# The one that follows the thing being acted on, so a name carries it: "chrome ni open
+# chey". The others say whose or where, which is not a name.
+_TE_ACCUSATIVE = frozenset({"ni", "nu", "ని", "ను"})
+
+# Hindi, in Devanagari and in the Latin letters a recogniser hands back for it. Hindi is
+# verb-final like Telugu and brings its own verbs - kholo, dabao, badlo, jao, dhoondo -
+# so it has the same shape below and its own words here.
+_HI_SCRIPT = re.compile(r"[\u0900-\u097f]")
+
+_HI_SCROLL = frozenset({"scroll", "skrol", "स्क्रॉल"})
+_HI_DOWN = frozenset({"neeche", "niche", "nichay", "neechey", "नीचे"})
+_HI_UP = frozenset({"upar", "oopar", "ऊपर", "उपर"})
+_HI_LITTLE = frozenset({"thoda", "thodi", "zara", "jara", "थोड़ा", "ज़रा", "जरा"})
+_HI_LOT = frozenset({"bahut", "zyada", "बहुत", "ज़्यादा", "ज्यादा"})
+_HI_PAGE = frozenset({"page", "pages", "पेज"})
+_HI_NUMBER = {
+    "ek": 1,
+    "do": 2,
+    "teen": 3,
+    "char": 4,
+    "paanch": 5,
+    "panch": 5,
+    "एक": 1,
+    "दो": 2,
+    "तीन": 3,
+    "चार": 4,
+    "पांच": 5,
+}
+_HI_CLICK = frozenset({"click", "क्लिक"})
+_HI_HERE = frozenset({"yahan", "yahaan", "yaha", "यहां", "यहाँ"})
+_HI_DOUBLE = frozenset({"double", "डबल"})
+_HI_RIGHT = frozenset({"right", "राइट"})
+_HI_OPEN = frozenset({"kholo", "kholiye", "khol", "खोलो", "खोलिए", "खोल"})
+_HI_TYPE = frozenset({"type", "टाइप"})
+_HI_PRESS = frozenset({"dabao", "dabaiye", "dabaye", "दबाओ", "दबाइए"})
+_HI_TAB = frozenset({"tab", "tabs", "टैब"})
+_HI_NEXT = frozenset({"agla", "agli", "agle", "अगला", "अगली"})
+_HI_PREVIOUS = frozenset({"pichla", "pichhla", "pichli", "पिछला", "पिछली"})
+_HI_CHANGE = frozenset({"badlo", "badal", "badliye", "बदलो", "बदलिए"})
+_HI_GO = frozenset({"jao", "jaiye", "ja", "जाओ", "जाइए", "जा"})
+_HI_REFRESH = frozenset({"refresh", "reload", "रिफ्रेश", "रीलोड"})
+_HI_BACK = frozenset({"peeche", "pichhe", "पीछे"})
+_HI_FORWARD = frozenset({"aage", "आगे"})
+_HI_ZOOM = frozenset({"zoom", "ज़ूम", "जूम"})
+_HI_IN = frozenset({"in", "इन"})
+_HI_OUT = frozenset({"out", "आउट"})
+_HI_UNDO = frozenset({"undo", "अनडू", "अन्डू"})
+_HI_NEW = frozenset({"naya", "nayi", "नया", "नई"})
+_HI_AGAIN = frozenset({"phir", "fir", "phirse", "dobara", "फिर", "दोबारा"})
+_HI_MORE = frozenset({"aur", "और"})
+_HI_FIND = frozenset({"find", "dhoondo", "dhundo", "dhundho", "khojo", "ढूंढो", "ढूँढो", "खोजो"})
+_HI_DO = frozenset({"karo", "kar", "kijiye", "kariye", "kardo", "करो", "कर", "कीजिए", "करिए", "करदो"})
+_HI_PARTICLE = frozenset({"ko", "mein", "me", "se", "ka", "ki", "ke", "को", "में", "से", "का", "की", "के"})
+_HI_ACCUSATIVE = frozenset({"ko", "को"})
+# "nahi", "nahin" and "na" say the request is not wanted. "mat" is already in the shared
+# refusal list, which is why it is not repeated here.
+_HI_REFUSALS = frozenset({"nahi", "nahin", "na", "नहीं", "नहि", "ना"})
+
+# Words these languages share with English. They are in the vocabulary above and they are
+# also plain English, so on their own they do not make a sentence Telugu or Hindi: "scroll
+# down" is an English command and must be reported as one.
+_SHARED = frozenset(
+    {
+        "scroll",
+        "skrol",
+        "up",
+        "down",
+        "page",
+        "pages",
+        "click",
+        "here",
+        "double",
+        "right",
+        "open",
+        "type",
+        "press",
+        "tab",
+        "tabs",
+        "next",
+        "previous",
+        "prev",
+        "refresh",
+        "reload",
+        "zoom",
+        "in",
+        "out",
+        "undo",
+        "new",
+        "find",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+    }
+)
+_TE_ONLY = (
+    frozenset().union(
+        _TE_SCROLL,
+        _TE_DOWN,
+        _TE_UP,
+        _TE_LITTLE,
+        _TE_LOT,
+        _TE_PAGE,
+        _TE_CLICK,
+        _TE_HERE,
+        _TE_DOUBLE,
+        _TE_RIGHT,
+        _TE_TAB,
+        _TE_NEXT,
+        _TE_PREVIOUS,
+        _TE_CHANGE,
+        _TE_GO,
+        _TE_REFRESH,
+        _TE_BACK,
+        _TE_FORWARD,
+        _TE_ZOOM,
+        _TE_IN,
+        _TE_OUT,
+        _TE_UNDO,
+        _TE_NEW,
+        _TE_AGAIN,
+        _TE_MORE,
+        _TE_OPEN,
+        _TE_TYPE,
+        _TE_PRESS,
+        _TE_KOTTU,
+        _TE_DO,
+        _TE_PARTICLE,
+        frozenset(_TE_NUMBER),
+    )
+    - _SHARED
+)
+_HI_ONLY = (
+    frozenset().union(
+        _HI_SCROLL,
+        _HI_DOWN,
+        _HI_UP,
+        _HI_LITTLE,
+        _HI_LOT,
+        _HI_PAGE,
+        _HI_CLICK,
+        _HI_HERE,
+        _HI_DOUBLE,
+        _HI_RIGHT,
+        _HI_TAB,
+        _HI_NEXT,
+        _HI_PREVIOUS,
+        _HI_CHANGE,
+        _HI_GO,
+        _HI_REFRESH,
+        _HI_BACK,
+        _HI_FORWARD,
+        _HI_ZOOM,
+        _HI_IN,
+        _HI_OUT,
+        _HI_UNDO,
+        _HI_NEW,
+        _HI_AGAIN,
+        _HI_MORE,
+        _HI_FIND,
+        _HI_OPEN,
+        _HI_TYPE,
+        _HI_PRESS,
+        _HI_DO,
+        _HI_PARTICLE,
+        _HI_REFUSALS,
+        frozenset(_HI_NUMBER),
+    )
+    - _SHARED
+)
+
+# One tag table for both languages: a word means the same part of a command in either, and
+# the phrase it is rewritten to is English, so the numbers cannot drift apart.
+_TAGS: tuple[tuple[str, frozenset[str]], ...] = (
+    ("scroll", _TE_SCROLL | _HI_SCROLL),
+    ("down", _TE_DOWN | _HI_DOWN),
+    ("up", _TE_UP | _HI_UP),
+    ("little", _TE_LITTLE | _HI_LITTLE),
+    ("lot", _TE_LOT | _HI_LOT),
+    ("page", _TE_PAGE | _HI_PAGE),
+    ("click", _TE_CLICK | _HI_CLICK),
+    ("here", _TE_HERE | _HI_HERE),
+    ("double", _TE_DOUBLE | _HI_DOUBLE),
+    ("right", _TE_RIGHT | _HI_RIGHT),
+    ("tab", _TE_TAB | _HI_TAB),
+    ("next", _TE_NEXT | _HI_NEXT),
+    ("previous", _TE_PREVIOUS | _HI_PREVIOUS),
+    ("change", _TE_CHANGE | _HI_CHANGE),
+    ("go", _TE_GO | _HI_GO),
+    ("refresh", _TE_REFRESH | _HI_REFRESH),
+    ("back", _TE_BACK | _HI_BACK),
+    ("forward", _TE_FORWARD | _HI_FORWARD),
+    ("zoom", _TE_ZOOM | _HI_ZOOM),
+    ("in", _TE_IN | _HI_IN),
+    ("out", _TE_OUT | _HI_OUT),
+    ("undo", _TE_UNDO | _HI_UNDO),
+    ("new", _TE_NEW | _HI_NEW),
+    ("again", _TE_AGAIN | _HI_AGAIN),
+    ("more", _TE_MORE | _HI_MORE),
+    ("find", _HI_FIND),
+)
+
+_NUMBERS = {**_TE_NUMBER, **_HI_NUMBER}
+
+# A refusal is built into the verb's ending in Telugu, and `intent.py` holds the whole
+# words; these are the endings a word list cannot carry.
+_TE_REFUSAL_ENDINGS = ("కండి", "కూడదు", "వద్దు", "kandi", "koodadhu", "vaddu", "oddu")
+
+
+@dataclass(frozen=True)
+class _Language:
+    """One of the two languages he speaks besides English, as this grammar needs it.
+
+    Both are verb-final, so the shape below is one shape; what differs is the words and
+    which of them is the verb.
+    """
+
+    script: re.Pattern[str]
+    script_name: str  # what the intent reports for the script
+    latin_name: str  # and for the same language in Latin letters
+    do: frozenset[str]  # the light verb: chey, karo
+    open: frozenset[str]
+    type: frozenset[str]
+    press: frozenset[str]
+    kottu: frozenset[str]  # hit a key: kottu, dabao
+    change: frozenset[str]
+    go: frozenset[str]
+    find: frozenset[str]
+    particles: frozenset[str]
+    accusative: frozenset[str]  # the particle after the thing being acted on
+    refusals: frozenset[str]
+    refusal_endings: tuple[str, ...]
+    only: frozenset[str]  # words only this language has
+
+    def tag_for(self, phrase: str) -> str:
+        """What the intent reports this sentence was said in."""
+        return self.script_name if self.script.search(phrase) else self.latin_name
+
+
+_TELUGU = _Language(
+    script=_TE_SCRIPT,
+    script_name="te",
+    latin_name="tenglish",
+    do=_TE_DO,
+    open=_TE_OPEN,
+    type=_TE_TYPE,
+    press=_TE_PRESS,
+    kottu=_TE_KOTTU,
+    change=_TE_CHANGE,
+    go=_TE_GO,
+    find=frozenset(),
+    particles=_TE_PARTICLE,
+    accusative=_TE_ACCUSATIVE,
+    refusals=frozenset(),
+    refusal_endings=_TE_REFUSAL_ENDINGS,
+    only=_TE_ONLY,
+)
+_HINDI = _Language(
+    script=_HI_SCRIPT,
+    script_name="hi",
+    latin_name="hi",
+    do=_HI_DO,
+    open=_HI_OPEN,
+    type=_HI_TYPE,
+    press=_HI_PRESS,
+    kottu=frozenset(),
+    change=_HI_CHANGE,
+    go=_HI_GO,
+    find=_HI_FIND,
+    particles=_HI_PARTICLE,
+    accusative=_HI_ACCUSATIVE,
+    refusals=_HI_REFUSALS,
+    refusal_endings=(),
+    only=_HI_ONLY,
+)
+_LANGUAGES = (_TELUGU, _HINDI)
+
+
+def _tag(word: str) -> str | None:
+    """What part of a command this word is, or None when it is not one of them."""
+    if word in _NUMBERS:
+        return "number"
+    for tag, words in _TAGS:
+        if word in words:
+            return tag
+    return None
+
+
+def _canonical(words: list[str]) -> str | None:
+    """The English phrase these words spell, or None when they spell nothing we know.
+
+    Every word has to be tagged and no tag may appear twice, so "kindha paina scroll" is
+    not a scroll in either direction: it goes to the planner.
+    """
+    tags = [_tag(word) for word in words]
+    if not tags or None in tags:
+        return None
+    counts = Counter(tags)
+    if any(count > 1 for count in counts.values()):
+        return None
+    kinds = set(counts)
+    if "scroll" in kinds and kinds <= {"scroll", "down", "up", "little", "lot", "page", "number"}:
+        if "up" in kinds and "down" in kinds:
+            return None  # both directions asked for: not a scroll either way
+        # A scroll with no direction said is a scroll down: that is what a person means,
+        # and the other direction is one word away.
+        direction = "up" if "up" in kinds else "down"
+        count = next((_NUMBERS[word] for word in words if word in _NUMBERS), 0)
+        if "page" in kinds:
+            if count > 1:
+                return f"scroll {direction} {count} pages"
+            return f"scroll {direction} a page"
+        if "number" in kinds:
+            return f"scroll {direction} {count}"
+        if "lot" in kinds:
+            return f"scroll {direction} a lot"
+        if "little" in kinds:
+            return f"scroll {direction} a little"
+        return f"scroll {direction}"
+    if "click" in kinds and kinds <= {"click", "here", "double", "right"}:
+        if "double" in kinds:
+            return "double click"
+        return "right click" if "right" in kinds else "click"
+    if "tab" in kinds:
+        if kinds <= {"tab", "next", "go"}:
+            return "next tab"
+        if kinds <= {"tab", "previous", "go"}:
+            return "previous tab"
+        if kinds <= {"tab", "change", "go"}:
+            return "next tab"
+        if kinds <= {"tab", "new"}:
+            return "new tab"
+    if kinds <= {"refresh"}:
+        return "reload"
+    if "back" in kinds and kinds <= {"back", "go"}:
+        return "back"
+    if "forward" in kinds and kinds <= {"forward", "go"}:
+        # "go forward", not "forward": a bare forward could be an email, which is why the
+        # English grammar only takes the two-word form.
+        return "go forward"
+    if "zoom" in kinds and kinds <= {"zoom", "in"}:
+        return "zoom in"
+    if "zoom" in kinds and kinds <= {"zoom", "out"}:
+        return "zoom out"
+    if kinds <= {"undo"}:
+        return "undo"
+    if kinds <= {"find"}:
+        return "find"
+    if "again" in kinds and kinds <= {"again", "scroll"}:
+        return "again"
+    if "more" in kinds and kinds <= {"more", "little", "scroll"}:
+        return "a little more"
+    return None
+
+
+def _refused(words: list[str], language: _Language) -> bool:
+    """Whether the sentence carries a refusal: "scroll chey vaddu" is not a scroll."""
+    if refusal_word(" ".join(words)):
+        return True
+    return any(word in language.refusals or word.endswith(language.refusal_endings) for word in words)
+
+
+def _language_of(words: list[str]) -> _Language | None:
+    """Which of his languages this sentence is in, or None when it is none of them.
+
+    The script decides outright. Otherwise the verb decides, because both languages put it
+    last: "chrome kholo" is Hindi and "chrome open chey" is Telugu. A sentence that ends in
+    no verb this grammar knows is only Telugu or Hindi if it carries a word only one of
+    them has. Anything else - French, German, Spanish - is None, and an unknown sentence
+    is the planner's, never a guess.
+    """
+    if not words:
+        return None
+    text = " ".join(words)
+    for language in _LANGUAGES:
+        if language.script.search(text):
+            return language
+    for language in _LANGUAGES:
+        last = words[-1]
+        if (
+            last in language.do
+            or last in language.open
+            or last in language.press
+            or last in language.kottu
+            or last in language.change
+            or last in language.go
+            or last in language.find
+        ):
+            return language
+    for language in _LANGUAGES:
+        if any(word in language.only for word in words):
+            return language
+    return None
+
+
+def _name(said: list[str], language: _Language) -> str | None:
+    """An app or folder name as it was said, with the particle after it removed.
+
+    The same limits as `_opening`, because this name ends up in the same command line: a
+    name that reads like a sentence, carries a case particle, or is made of words this
+    grammar already answers to is not a name.
+    """
+    words = list(said)
+    while words and words[-1].lower() in language.accusative:
+        words.pop()
+    if not words:
+        return None
+    name = " ".join(words)
+    low = [word.lower() for word in words]
+    if (
+        len(name) > MAX_OPEN_CHARS
+        or len(low) > 4
+        or not _OPEN_NAME.match(name)
+        or _ARTICLE.match(low[0])
+        or _TASKY.search(name)
+        or any(word in language.particles or _tag(word) for word in low)
+    ):
+        return None
+    return name
+
+
+def _typed(said: list[str], language: _Language, tag: str) -> tuple[str, str] | None:
+    """`hello type chey`: the text, then the verb.
+
+    The same rule the English lane applies to `type hello`: text that reads like a task,
+    names someone, or is made of command words is left to the planner, and quoting it is
+    how a person says it is text. Typing is the one family where a wrong match lands in
+    whatever has focus.
+    """
+    if not said:
+        return None
+    joined = " ".join(said)
+    quoted = _quoted(joined)
+    body = quoted if quoted is not None else joined
+    low = body.lower().split()
+    if (
+        not body
+        or not low
+        or len(body) > MAX_TYPE_CHARS
+        or not body.isprintable()
+        or (quoted is None and (_ARTICLE.match(low[0]) or _TASKY.search(body)))
+        or any(
+            word in language.particles or _tag(word) or word in language.do or word in language.press for word in low
+        )
+    ):
+        return None
+    return "type " + quote(body), tag
+
+
+def _pressed(said: list[str], language: _Language, tag: str) -> tuple[str, str] | None:
+    """`enter kottu`, `ctrl c dabao`, `escape chey`: the keys, then the verb.
+
+    The chord goes through the same parser the model's own lines go through, so a key name
+    this build does not know is not a match here either.
+    """
+    words = [word.lower() for word in said]
+    if not words or len(words) > 5:
+        return None
+    if any(_tag(word) or word in language.do or word in language.kottu for word in words):
+        return None
+    combo = parse_combo("+".join(words))
+    if combo is None:
+        return None
+    return "press " + "+".join(combo), tag
+
+
+def _spoken(phrase: str, language: _Language) -> tuple[str, str] | None:
+    """The English phrase a Telugu or Hindi command means, and the language it was said in.
+
+    None for anything that is not one whole command in that language, including a sentence
+    with a refusal in it: the caller then leaves the words to the planner, exactly as it
+    does with a sentence it does not know in English.
+    """
+    said = phrase.split()
+    words = [word.lower() for word in said]
+    if _refused(words, language):
+        return None
+    tag = language.tag_for(phrase)
+    verb = words[-1]
+    if not (
+        verb in language.do
+        or verb in language.open
+        or verb in language.press
+        or verb in language.kottu
+        or verb in language.change
+        or verb in language.go
+        or verb in language.find
+    ):
+        # No verb at all: "agla tab" and "venaka tab" are still the tab shortcut, because
+        # the words are the whole sentence. Anything else without a verb is the planner's.
+        core = [word for word in words if word not in language.particles]
+        canonical = _canonical(core) if core else None
+        return (canonical, tag) if canonical else None
+    # "tab marchu" and "peeche jao": the verb is the change or the move itself, so it stays
+    # in the sentence for the fixed phrases to read.
+    body, body_said = (words, said) if verb in language.change or verb in language.go else (words[:-1], said[:-1])
+    # The fixed phrases, with the case particles and an open word taken out: "kotha tab open
+    # chey" and "naya tab kholo" are the new-tab shortcut, not an app named after the words.
+    core = [word for word in body if word not in language.open and word not in language.particles]
+    if core and (canonical := _canonical(core)):
+        return canonical, tag
+    if verb in language.press or verb in language.kottu:
+        return _pressed(body_said, language, tag)  # "ctrl c kottu", "enter dabao"
+    if verb in language.open:
+        name = _name(body_said, language)
+        return ("open " + name, tag) if name else None
+    if verb in language.find:
+        return "find", tag
+    if verb not in language.do:
+        return None
+    if not body:
+        return None  # "chey" on its own is not a command
+    if body[-1] in language.open:  # "chrome ni open chey"
+        name = _name(body_said[:-1], language)
+        return ("open " + name, tag) if name else None
+    if body[0] in language.open:  # "open notepad chey"
+        name = _name(body_said[1:], language)
+        return ("open " + name, tag) if name else None
+    if body[-1] in language.type:
+        return _typed(body_said[:-1], language, tag)
+    if body[-1] in language.press or body[-1] in language.kottu:
+        return _pressed(body_said[:-1], language, tag)
+    return _pressed(body_said, language, tag)  # "escape chey", "f5 chey": one key, pressed
 
 
 # -- turning an intent into the lines a session runs --------------------------

@@ -526,6 +526,17 @@ def _negated(words: list[str]) -> str:
     return next((word for word in words if word in _NEGATIONS), "")
 
 
+def refusal_word(text: str) -> str:
+    """The word in `text` that refuses the request, or "" when there is none.
+
+    The same list this module classifies on, for the lanes that act without asking it
+    first: the instant lane puts a Telugu command's verb last, so "scroll chey vaddu"
+    carries a whole command and the word that cancels it, and running it would do the
+    one thing the person said not to.
+    """
+    return _negated(_words(text or ""))
+
+
 def _starts_imperative(words: list[str], lowered: str) -> bool:
     if not words:
         return False
