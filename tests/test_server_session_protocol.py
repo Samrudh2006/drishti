@@ -1,0 +1,353 @@
+"""The brain's side of the wire, message by message.
+
+`Session.receive` is where a client's protocol turns into what the brain does:
+a frame's metadata, the end of a push to talk, typed text, a state report, a
+plan reply, a stop, a confirmation, a routine set, memory, a drawing event, a
+task activation. Each case below feeds one message and asserts what the session
+did with it - the state it changed, the error it raised, or the line it emitted.
+
+The session is the real one; only the websocket is a recorder, because what the
+brain sends is what the test is reading.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+import pytest
+
+from drishti.config import Config
+from drishti.server.session import Session
+
+
+class Ws:
+    """A websocket that keeps what the brain sent."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    async def send(self, payload: str) -> None:
+        self.sent.append(json.loads(payload))
+
+    def of_kind(self, kind: str) -> list[dict[str, Any]]:
+        return [m for m in self.sent if m.get("type") == kind]
+
+
+def session() -> Session:
+    return Session(Config(), ws=Ws())
+
+
+def send(s: Session, kind: str, data: Any) -> Any:
+    return asyncio.run(s.receive(json.dumps({"type": kind, "data": data})))
+
+
+# ---------------------------------------------------------------- the envelope
+
+
+def test_a_message_whose_data_is_not_an_object_is_refused() -> None:
+    s = session()
+    with pytest.raises(ValueError, match="invalid event data"):
+        send(s, "client.state", ["not", "a", "dict"])
+
+
+def test_an_event_the_brain_does_not_know_is_refused_by_name() -> None:
+    with pytest.raises(ValueError, match="unknown event"):
+        send(session(), "client.teleport", {})
+
+
+def test_a_frame_metadata_message_needs_a_whole_sequence_number() -> None:
+    s = session()
+    with pytest.raises(ValueError, match="invalid frame metadata"):
+        send(s, "media.frame.meta", {"seq": "3"})
+    with pytest.raises(ValueError, match="invalid frame metadata"):
+        send(s, "media.frame.meta", {"seq": 1, "display": -1})
+
+
+def test_frame_metadata_lands_on_the_frame_it_names() -> None:
+    s = session()
+    from drishti.engine.types import Frame
+
+    frame = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=1.0))
+    frame.meta["client_ts"] = 5.0
+    send(s, "media.frame.meta", {"seq": frame.seq, "display": 1, "scale": 2, "captured": 4.5})
+    assert frame.meta["display"] == 1 and frame.meta["scale"] == 2
+    assert frame.meta["captured"] == 4.5, "a capture time at or before the frame's own is kept"
+
+
+def test_a_capture_time_after_the_frame_is_not_trusted() -> None:
+    s = session()
+    from drishti.engine.types import Frame
+
+    frame = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=1.0))
+    frame.meta["client_ts"] = 5.0
+    send(s, "media.frame.meta", {"seq": frame.seq, "captured": 9.0})
+    assert "captured" not in frame.meta, "a frame cannot be captured after it arrived"
+
+
+# ------------------------------------------------------------------ the audio
+
+
+def test_push_to_talk_with_no_audio_says_so() -> None:
+    s = session()
+    send(s, "input.audio.end", {})
+    errors = s.ws.of_kind("error")  # type: ignore[attr-defined]
+    assert errors and errors[-1]["data"]["code"] == "audio_empty"
+    assert "hold the talk keys" in errors[-1]["data"]["message"]
+
+
+def test_push_to_talk_that_ran_too_long_drops_the_audio_and_says_so() -> None:
+    s = session()
+    s.audio.extend(b"\0\0" * 10)
+    s.audio_overflow = True
+    send(s, "input.audio.end", {})
+    errors = s.ws.of_kind("error")  # type: ignore[attr-defined]
+    assert errors[-1]["data"]["code"] == "audio"
+    assert s.audio_overflow is False
+    assert not s.audio, "the overlong audio is thrown away, not transcribed"
+
+
+def test_a_second_utterance_while_the_first_is_transcribing_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    s = session()
+
+    async def slow(pcm: Any) -> None:
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(s, "listen", slow)
+
+    async def go() -> None:
+        s.audio.extend(b"\0\0" * 10)
+        await s.receive(json.dumps({"type": "input.audio.end", "data": {}}))
+        s.audio.extend(b"\0\0" * 10)
+        await s.receive(json.dumps({"type": "input.audio.end", "data": {}}))
+        s.transcription.cancel()
+
+    asyncio.run(go())
+    errors = s.ws.of_kind("error")  # type: ignore[attr-defined]
+    assert errors[-1]["data"]["code"] == "audio_busy"
+
+
+def test_typed_text_becomes_a_user_task(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = session()
+    started: list[dict[str, Any]] = []
+
+    async def start(text: str, **kw: Any) -> Any:
+        started.append({"text": text, **kw})
+        return {}
+
+    monkeypatch.setattr(s, "start", start)
+    send(s, "input.text.append", {"text": "open the notes"})
+    assert started == [{"text": "open the notes", "user": True}]
+
+
+def test_a_replayed_title_never_becomes_a_user_task(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = session()
+    started: list[dict[str, Any]] = []
+
+    async def start(text: str, **kw: Any) -> Any:
+        started.append({"text": text, **kw})
+        return {}
+
+    monkeypatch.setattr(s, "start", start)
+    send(s, "input.text.append", {"text": "open the notes", "replay": True})
+    assert started[0]["user"] is False, "a replayed title may be model text"
+
+
+def test_a_replay_flag_that_is_not_a_boolean_is_refused() -> None:
+    with pytest.raises(ValueError, match="invalid replay flag"):
+        send(session(), "input.text.append", {"text": "x", "replay": "yes"})
+
+
+def test_a_routine_only_text_must_match_a_saved_routine() -> None:
+    with pytest.raises(ValueError, match="unknown routine"):
+        send(session(), "input.text.append", {"text": "do the thing", "routine_only": True})
+
+
+# ------------------------------------------------------------------- the state
+
+
+def test_a_state_report_is_kept_and_an_older_focus_is_forgotten() -> None:
+    s = session()
+    s.state["ax_focus"] = "an old field"
+    send(s, "client.state", {"frontmost": "Chrome"})
+    assert s.state["frontmost"] == "Chrome"
+    assert "ax_focus" not in s.state, "a report without focus means nothing is focused"
+
+
+def test_withdrawing_drive_consent_stops_the_run_and_drops_to_a_dry_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    s = session()
+    stopped: list[bool] = []
+
+    async def stop() -> None:
+        stopped.append(True)
+
+    monkeypatch.setattr(s, "stop", stop)
+    s.mode = "drive"
+    s.consent = True
+    send(s, "client.state", {"drive_consent": False})
+    assert s.consent is False
+    assert s.mode == "dry-run"
+    assert stopped == [True]
+
+
+def test_held_keys_that_are_not_strings_are_refused() -> None:
+    with pytest.raises(ValueError, match="invalid held keys"):
+        send(session(), "client.state", {"held": [1, 2]})
+
+
+# ------------------------------------------------------- plans and confirmations
+
+
+def test_a_plan_reply_resolves_the_waiting_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = session()
+    loop = asyncio.new_event_loop()
+    try:
+        future: asyncio.Future[bool] = loop.create_future()
+        s._plan_reply = future
+        loop.run_until_complete(s.receive(json.dumps({"type": "plan.reply", "data": {"approved": True}})))
+        assert future.result() is True
+    finally:
+        loop.close()
+
+
+def test_a_confirmation_resolves_by_its_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = session()
+    resolved: list[tuple[str, Any]] = []
+    monkeypatch.setattr(s, "resolve", lambda key, value: resolved.append((key, value)))
+    s.cmd_id = "c1"
+    send(s, "confirm.reply", {"confirm_id": "c2", "approved": True})
+    assert resolved == [("c2", True)]
+
+
+def test_a_stop_message_stops_the_running_task(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = session()
+    stopped: list[bool] = []
+
+    async def stop() -> None:
+        stopped.append(True)
+
+    monkeypatch.setattr(s, "stop", stop)
+    send(s, "stop", {})
+    assert stopped == [True]
+
+
+def test_a_nack_scoped_to_escape_stops_live_as_well(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = session()
+    calls: list[str] = []
+
+    async def stop() -> None:
+        calls.append("stop")
+
+    async def live_stop() -> None:
+        calls.append("live_stop")
+
+    monkeypatch.setattr(s, "stop", stop)
+    monkeypatch.setattr(s, "live_stop", live_stop)
+    send(s, "computer.input.nack", {"scope": "escape"})
+    assert calls == ["stop", "live_stop"]
+
+
+# ------------------------------------------------------------------ the settings
+
+
+def test_routines_cannot_be_set_by_a_client_that_never_offered_them() -> None:
+    with pytest.raises(ValueError, match="routines unavailable"):
+        send(session(), "routines.set", {"routines": []})
+
+
+def test_routines_are_taken_from_a_client_that_did_offer_them() -> None:
+    s = session()
+    s.capabilities = {"routines"}
+    send(
+        s,
+        "routines.set",
+        {
+            "routines": [
+                {
+                    "name": "morning",
+                    "plan": {"request": "open the notes", "target": "Notes", "steps": [{"action": "plan"}]},
+                }
+            ]
+        },
+    )
+    assert s.routines, "the catalogue is kept"
+
+
+def test_memory_is_kept_and_refused_when_it_is_too_long() -> None:
+    s = session()
+    send(s, "memory.set", {"text": "  he prefers short answers  "})
+    assert s.memory == "he prefers short answers"
+    with pytest.raises(ValueError, match="invalid memory"):
+        send(s, "memory.set", {"text": "x" * 100000})
+    with pytest.raises(ValueError, match="invalid memory"):
+        send(s, "memory.set", {"text": 5})
+
+
+def test_clearing_memory_also_forgets_the_earlier_tasks() -> None:
+    s = session()
+    s._history.append(("a task", "dry-run", "open it", "done", True))
+    send(s, "memory.set", {"text": ""})
+    assert s.memory == ""
+    assert s._history == []
+
+
+# -------------------------------------------------------------------- drawings
+
+
+def test_a_drawing_event_is_refused_when_it_makes_no_sense() -> None:
+    s = session()
+    with pytest.raises(ValueError, match="invalid draw event"):
+        send(s, "draw.event", {"kind": "not a kind"})
+    with pytest.raises(ValueError, match="invalid draw ids"):
+        send(s, "draw.event", {"kind": "cleared", "ids": ["not an id!"]})
+
+
+def test_a_drawing_event_becomes_one_note_for_the_next_task() -> None:
+    s = session()
+    kind = sorted(__import__("drishti.draw", fromlist=["EVENT_KINDS"]).EVENT_KINDS)[0]
+    send(s, "draw.event", {"kind": kind, "ids": [], "by": "user"})
+    assert s.draw_notes, "a note is kept for the next planner turn"
+
+
+# -------------------------------------------------------------------- the tasks
+
+
+def test_activating_a_task_that_does_not_exist_is_refused() -> None:
+    with pytest.raises(ValueError, match="unknown task"):
+        send(session(), "task.activate", {"task_id": 999})
+
+
+def test_element_tables_need_a_client_bound_to_one_app() -> None:
+    s = session()
+    with pytest.raises(ValueError, match="element tables need a client with a target app"):
+        send(s, "ax.elements", {"elements": []})
+
+
+def test_a_live_stop_message_stops_live(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = session()
+    stopped: list[bool] = []
+
+    async def live_stop() -> None:
+        stopped.append(True)
+
+    monkeypatch.setattr(s, "live_stop", live_stop)
+    send(s, "live.stop", {})
+    assert stopped == [True]
+
+
+def test_a_live_start_that_fails_keeps_the_session_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The client already has the reason in live.state; the session stays for a retry."""
+    from drishti.server.session import LiveStartError
+
+    s = session()
+
+    async def refuse(provider: Any, speak: bool = False) -> None:
+        raise LiveStartError("no key for that provider")
+
+    monkeypatch.setattr(s, "live_start", refuse)
+    send(s, "live.start", {"provider": "gemini-live:x"})  # does not raise

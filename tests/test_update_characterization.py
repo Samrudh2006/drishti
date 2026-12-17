@@ -60,7 +60,13 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header(key, value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # The client under test gave up on this response on purpose, in the
+            # timeout cases. A fake server reporting that as an unhandled
+            # exception teaches everyone to ignore tracebacks in the log.
+            pass
 
     def log_message(self, *args: Any) -> None:
         pass
