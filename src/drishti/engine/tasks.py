@@ -15,6 +15,7 @@ it call by call: the same calls have to give the same answers the vendored store
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List
@@ -59,6 +60,9 @@ class TaskStore:
         self._next_id = 1
         self._next_note_id = 1
         self._closed = False
+        # Why the file on disk could not be used, in words a caller can show. Empty
+        # when the store loaded or when there was no file yet.
+        self.load_error = ""
         if self.path != ":memory:":
             # Private like the brain's control socket, which shares this folder.
             Path(self.path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -94,15 +98,61 @@ class TaskStore:
                 {"kind": kind, "text": text, "task_id": task_id} for kind, text, task_id in self.history
             ],
         }
-        Path(self.path).write_text(json.dumps(payload, indent=1), encoding="utf-8")
+        # Beside the file and swapped in, because writing over the file itself
+        # truncates it first: an interrupted write (a crash, a full disk) left a
+        # half-written file, and `_load` reads a half-written file as nothing, so the
+        # next save wrote that empty store over the person's tasks, notes and history.
+        # `os.replace` is atomic on Windows and on POSIX, so a reader sees either the
+        # old file or the new one.
+        target = Path(self.path)
+        tmp = target.with_name(target.name + ".tmp")
+        tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+        os.replace(tmp, target)
 
     def _load(self) -> None:
         try:
-            data = json.loads(Path(self.path).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            raw = Path(self.path).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            self.load_error = f"the task file could not be read ({exc.strerror or exc})"
+            return
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            self.load_error = self._keep_unreadable(raw)
             return
         if not isinstance(data, dict):
+            self.load_error = self._keep_unreadable(raw)
             return
+        try:
+            self._restore(data)
+        except (KeyError, TypeError, ValueError) as exc:
+            # One malformed row is not a reason to refuse to start: the file is kept
+            # aside and the store comes up empty, rather than the app dying at launch
+            # with a traceback the person cannot act on.
+            self.load_error = self._keep_unreadable(raw, f"{type(exc).__name__}: {exc}")
+
+    def _keep_unreadable(self, raw: str, why: str = "not valid JSON") -> str:
+        """Move a file that cannot be used aside, so the next save cannot destroy it.
+
+        Reading a corrupt file as an empty store and then writing that empty store
+        over it is what made one bad byte cost a person every task they had. The
+        bytes stay beside the file, under a name that says what they are.
+        """
+        target = Path(self.path)
+        kept = target.with_name(target.name + ".corrupt")
+        n = 1
+        while kept.exists():
+            n += 1
+            kept = target.with_name(f"{target.name}.corrupt.{n}")
+        try:
+            target.replace(kept)
+        except OSError as exc:
+            return f"the task file could not be used ({why}) and could not be moved aside ({exc.strerror or exc})"
+        return f"the task file could not be used ({why}); it was kept as {kept.name} and this store starts empty"
+
+    def _restore(self, data: dict[str, object]) -> None:
         tasks = data.get("tasks")
         if isinstance(tasks, list):
             self.tasks = [
