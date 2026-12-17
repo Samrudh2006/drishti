@@ -51,6 +51,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "9 a click that did not land)",
     )
     parser.add_argument(
+        "--click-table",
+        action="store_true",
+        help="print every element the reader can see (number, role, title) and exit 0",
+    )
+    parser.add_argument(
         "--click-name",
         default="",
         metavar="TEXT",
@@ -111,6 +116,28 @@ def self_test(args: argparse.Namespace) -> int:
             pass
     print(f"self-test ok: {client.report.session.get('brain', 'a brain')} answered")
     return 0
+
+
+def click_table() -> int:
+    """Every element the reader can see, with its number, role and title.
+
+    A click that matches the button proves nothing about the tie-break unless the label
+    carrying the same name is in the table too. This prints the table so a check can say
+    whether the tie was exercised or never happened on that control set.
+    """
+    from drishti.client import trouble
+
+    try:
+        from drishti.structure.uia_win import read_elements
+
+        elements = read_elements()
+    except Exception as exc:
+        print(f"click-table: the reader could not run ({type(exc).__name__}: {exc})", flush=True)
+        return trouble.EXIT_OTHER
+    print(f"click-table: {len(elements)} elements", flush=True)
+    for position, element in enumerate(elements, start=1):
+        print(f"click-table: #{position} role={element.role} title={element.label()!r}", flush=True)
+    return trouble.EXIT_OK
 
 
 def click_by_name(args: argparse.Namespace) -> int:
@@ -258,6 +285,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return notices.show()
     if args.self_test:
         return self_test(args)
+    if getattr(args, "click_table", False):
+        return click_table()
     if getattr(args, "click_name", ""):
         return click_by_name(args)
     if args.check_instruction:

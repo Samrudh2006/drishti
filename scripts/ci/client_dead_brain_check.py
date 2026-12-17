@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -114,7 +115,14 @@ def main(argv: list[str] | None = None) -> int:
 
     # No --log on purpose: a windowed build has no streams, so the sentence has to reach
     # a person through the box. That is the path this check exists for.
-    process = subprocess.Popen([str(exe), "--url", address, "--seconds", "5"])
+    # The markers say which of three bugs this is when no box is found: the failure path
+    # never ran, the box call failed or blocked, or the box exists and cannot be
+    # enumerated. They are printed in the report whatever happens.
+    markers_path = out / "markers.txt"
+    if markers_path.exists():
+        markers_path.unlink()
+    environment = dict(os.environ, DRISHTI_CLIENT_MARKER=str(markers_path))
+    process = subprocess.Popen([str(exe), "--url", address, "--seconds", "5"], env=environment)
     report["pid"] = process.pid
     deadline = time.monotonic() + args.wait
     seen: list[tuple[int, str]] = []
@@ -153,6 +161,13 @@ def main(argv: list[str] | None = None) -> int:
     report["exit_code"] = code
     if code != 4:
         problems.append(f"the client exited {code}, not 4")
+
+    try:
+        report["markers"] = markers_path.read_text(encoding="utf-8").splitlines()
+    except Exception:
+        report["markers"] = []
+    if not report["markers"]:
+        problems.append("the client wrote no marker at all, so the failure path never ran")
 
     report["problems"] = problems
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

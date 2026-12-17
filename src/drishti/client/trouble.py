@@ -131,6 +131,7 @@ def say(text: str, *, title: str = "Drishti") -> None:
     if _said == text:
         return  # the same sentence twice in one process is one box, not two
     _said = text
+    _marker(f"decided: {text[:120]}")
     stream = sys.stdout if sys.stdout is not None else sys.stderr
     if stream is not None:
         try:
@@ -141,17 +142,39 @@ def say(text: str, *, title: str = "Drishti") -> None:
     _message_box(text, title)
 
 
+def _marker(line: str) -> None:
+    """One line to the file named by DRISHTI_CLIENT_MARKER, when it is set.
+
+    A windowed build has no stream, so a check cannot see whether the failure path was
+    reached or whether the box was drawn. Run 50034039910 found no box on a runner that
+    can show one, and neither "the path never ran" nor "the box exists but cannot be
+    enumerated" could be told apart from outside. These markers tell them apart.
+    """
+    path = os.environ.get("DRISHTI_CLIENT_MARKER")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(line.rstrip() + "\n")
+    except Exception:  # a marker must never change what the client does
+        pass
+
+
 def _message_box(text: str, title: str) -> None:
     """One sentence and an OK button, on Windows. Nothing to do anywhere else."""
     if os.name != "nt":
+        _marker("box-skipped: not windows")
         return
     try:
         import ctypes
 
         user32 = getattr(ctypes, "windll", None)
         if user32 is None:  # not a Windows Python: nothing to draw a box with
+            _marker("box-skipped: no windll")
             return
+        _marker("box-opening")
         # MB_OK | MB_ICONERROR | MB_SETFOREGROUND
         user32.user32.MessageBoxW(None, text, title, 0x0 | 0x10 | 0x10000)
-    except Exception:  # a box that cannot be drawn must not hide the failure
-        pass
+        _marker("box-returned")
+    except Exception as exc:  # a box that cannot be drawn must not hide the failure
+        _marker(f"box-failed: {type(exc).__name__}: {exc}")
