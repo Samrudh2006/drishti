@@ -129,8 +129,11 @@ def test_the_client_will_not_offer_a_mode_it_cannot_carry_out(tmp_path: Path) ->
             timeout=60,
         )
         assert done.returncode == 1, f"stdout={done.stdout[-2000:]}\nstderr={done.stderr[-2000:]}"
-        assert "cannot offer 'drive'" in done.stdout, done.stdout
-        assert "dry-run" in done.stdout, done.stdout
+        # His words, not ours: the fact is that this machine cannot be controlled,
+        # and the sentence says what he loses by staying rather than naming modes.
+        assert "cannot be controlled by Drishti" in done.stdout, done.stdout
+        assert "nothing here can be clicked" in done.stdout, done.stdout
+        assert "cannot offer" not in done.stdout, done.stdout
     finally:
         stop(proc, handle)
 

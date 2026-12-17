@@ -123,6 +123,26 @@ class ClientReport:
         return self.closed.startswith("closed") or self.closed == "the brain closed the session"
 
 
+# What each mode does, in words a person who never read our docs can act on. The
+# refusal used to name the modes themselves, which is our vocabulary shown to someone
+# who wants to know one thing: can this machine be controlled.
+# Outcomes, not modes. Nothing is listed that a machine without an actor does not
+# genuinely offer, and nothing is invented to make the list look complete.
+PLAIN = {
+    "dry-run": "show what it would do without touching anything",
+    "drive": "act on this machine while you watch",
+    "background": "act on this machine without taking it over",
+    "guide": "show you where to click",
+}
+
+
+def _in_plain_words(modes: list[str]) -> str:
+    said = [PLAIN.get(mode, mode) for mode in modes]
+    if len(said) == 1:
+        return said[0]
+    return ", ".join(said[:-1]) + " or " + said[-1]
+
+
 class Client:
     """A Drishti client for one session."""
 
@@ -249,9 +269,17 @@ class Client:
         # The brain refuses a session whose mode the client did not offer, and it
         # is right to. Say which mode is missing here, before the socket opens.
         if self.mode not in self.modes():
+            # The person reading this downloaded a zip and ran it. "background",
+            # "dry-run" and "drive" are our names for modes, not facts they can act on;
+            # the fact they need is whether this machine can be controlled at all.
+            can = self.modes()
+            if can == ["dry-run"]:
+                raise RuntimeError(
+                    "this machine cannot be controlled by Drishti, so nothing here can be clicked: "
+                    "it can only show what it would do. Run it on the Windows desktop you want it to act on."
+                )
             raise RuntimeError(
-                f"this client cannot offer {self.mode!r} on this machine; "
-                f"it can offer {', '.join(self.modes())}"
+                "Drishti cannot do that on this machine. It can " + _in_plain_words(can) + "."
             )
         self._ws = await self._connect(websockets, timeout)
         await self.send(
