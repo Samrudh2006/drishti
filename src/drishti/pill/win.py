@@ -146,6 +146,7 @@ class PillWindow:
         self._mem_dc = 0
         self._bitmap = 0
         self._buffer_size: tuple[int, int] | None = None
+        self._window_size: tuple[int, int] | None = None
         self._dlls: DllLoader = dlls or _dll
         self._hwnd: int | None = None
         self._class_name = "DrishtiPillWindow"
@@ -236,6 +237,7 @@ class PillWindow:
         if not hwnd:
             raise WindowUnavailable("CreateWindowExW failed")
         self._hwnd = hwnd
+        self._window_size = (self.theme.px_width, self.theme.px_height)
         self.calls.append("create")
         self._exclude_from_capture(hwnd)
         user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
@@ -337,10 +339,21 @@ class PillWindow:
         premultiplied = to_premultiplied_bgra(image)
         gdi32.SetBitmapBits(bitmap, len(premultiplied), premultiplied)
         blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
+        x, y = self.position(*_screen_size(self), height=height)
+        # A layered window does not grow with its surface: UpdateLayeredWindow
+        # defines the picture, and Windows clips it to the window's own rect. The
+        # panel is 159 tall at rest and taller once it carries a task and its
+        # steps, so the window is sized to the frame that is about to be painted,
+        # in the same call and before the paint, rather than at the resting height
+        # and left to clip a plan's last rows off the bottom.
+        if self._window_size != (width, height):
+            user32.SetWindowPos(self._hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            self._window_size = (width, height)
+            self.calls.append("resize")
         user32.UpdateLayeredWindow(
             self._hwnd,
             int(user32.GetDC(None) or 0),
-            ctypes.pointer(POINT(*self.position(*_screen_size(self), height=height))),
+            ctypes.pointer(POINT(x, y)),
             ctypes.pointer(SIZE(width, height)),
             mem_dc,
             ctypes.pointer(POINT(0, 0)),

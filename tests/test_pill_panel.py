@@ -436,3 +436,84 @@ def test_a_finished_task_shows_every_step_ticked_and_none_running(scale: float) 
     theme = PillTheme().scaled(scale)
     image = render(feed.model, theme, at=100.0)
     assert image.size[1] == int(round(theme.height_for(feed.model) * scale))
+
+
+def test_a_plan_taller_than_the_maximum_folds_its_rows_instead_of_clipping() -> None:
+    """The panel has a height it will not pass, and past it rows fold into "+N more".
+
+    The panel floats over someone's work. A plan with a long queue should cost
+    fewer visible steps than cover the screen, and the rows it keeps have to stay
+    whole: the card ends where the last row it draws ends, so the frame is the
+    layout's height and nothing is cut through its text. Four failed rows with
+    their reasons and a queue behind them is the case that crosses the maximum
+    with the ordinary row count, so it is the case that has to fold.
+    """
+    plan = PillModel().heard("a long plan").plan(["a", "b", "c", "d"], queue=["one", "two"])
+    for step in plan.steps:
+        step.state = "failed"
+        step.reason = "the page did not answer"
+
+    geometry = panel_geometry(plan, THEME)
+    frame = render(plan, THEME)
+
+    assert frame.height == int(round(geometry["height"]))
+    assert frame.height <= THEME.px_max_height, f"the panel grew to {frame.height}px past its {THEME.px_max_height}px maximum"
+    assert len(geometry["step_rows"]) < len(plan.steps), "the rows should have folded below the ordinary row count"
+    assert geometry["more_y"] is not None, "the folded rows are still counted in the +N more line"
+    assert 0 < geometry["more_y"] < geometry["height"], "the +N more line is inside the panel"
+    card = geometry["card"]
+    assert card is not None
+    assert card[3] + THEME.padding_y <= frame.height, "the card ends inside the frame"
+
+
+def test_a_plan_with_a_queue_at_the_maximum_still_shows_its_whole_card() -> None:
+    """The frame the window is sized to holds the whole card, top margin included."""
+    plan = PillModel().heard("search the timetable").plan(["a", "b", "c", "d"], queue=["e"])
+    geometry = panel_geometry(plan, THEME)
+    frame = render(plan, THEME)
+    assert frame.height == int(round(geometry["height"]))
+    assert geometry["card"][3] + THEME.padding_y <= frame.height
+    assert frame.height <= THEME.px_max_height
+
+
+def test_a_failed_rows_reason_never_starts_over_its_own_mark() -> None:
+    """The reason sits on its own line, right of the mark, clear of the row's text.
+
+    It used to sit 8px under the row's letters, which put its ascenders over the
+    row's text and the mark's lower edge: a real render showed "he page did not
+    answer" with the first letter riding the mark. The reason is now a whole line
+    below, and nothing of it is drawn left of the text column.
+    """
+    plan = PillModel().heard("go").plan(["open the page"])
+    plan.steps[0].state = "failed"
+    plan.steps[0].reason = "the page did not answer"
+    geometry = panel_geometry(plan, THEME)
+    row = geometry["step_rows"][0]
+    assert row["reason_y"] >= row["y"] + THEME.step_h, "the reason is a whole line below the row's own text"
+
+    plan.steps[0].reason = ""
+    without = render(plan, THEME)
+    plan.steps[0].reason = "the page did not answer"
+    with_reason = render(plan, THEME)
+
+    card_x0 = geometry["card"][0]
+    text_x = card_x0 + THEME.padding_x + THEME.px_row_mark() + 8
+    band = (0, int(row["reason_y"]) - 7, int(text_x), int(row["reason_y"]) + 7)
+    assert list(with_reason.crop(band).getdata()) == list(without.crop(band).getdata()), (
+        "nothing of the reason is drawn left of the text column"
+    )
+
+
+def test_the_more_line_counts_the_folded_rows_and_never_says_zero() -> None:
+    """A card that drew every row it has shows no "+N more" line, and never "+0 more"."""
+    four = PillModel().heard("go").plan(["a", "b", "c", "d"])
+    geometry = panel_geometry(four, THEME)
+    assert geometry["more_y"] is None
+    assert draw.more_line(four, geometry["step_rows"]) is None
+
+    five = PillModel().heard("go").plan(["a", "b", "c", "d", "e"])
+    folded = panel_geometry(five, THEME)
+    assert folded["more_y"] is not None
+    line = draw.more_line(five, folded["step_rows"])
+    assert line == f"+{len(five.steps) - len(folded['step_rows'])} more"
+    assert line is not None and not line.startswith("+0 ")

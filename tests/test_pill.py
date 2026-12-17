@@ -305,6 +305,7 @@ class FakeUser32:
         self.affinity: list[int] = []
         self.affinity_ok = 1
         self.update_args: tuple[Any, ...] | None = None
+        self.window_size: tuple[int, int] | None = None
 
     def _record(self, name: str, *args: Any) -> None:
         self.calls.append((name, args))
@@ -330,6 +331,7 @@ class FakeUser32:
 
     def SetWindowPos(self, hwnd: int, after: int, x: int, y: int, cx: int, cy: int, flags: int) -> int:
         self._record("SetWindowPos", after, flags)
+        self.window_size = (cx, cy)
         return 1
 
     def DefWindowProcW(self, hwnd: Any, msg: Any, wparam: Any, lparam: Any) -> int:
@@ -638,3 +640,44 @@ def test_a_plan_with_nothing_queued_draws_no_queue_line() -> None:
 
     plain = render(PillModel().plan(["open Chrome"]))
     assert plain.size[1] == render(PillModel().plan(["open Chrome"], queue=[])).size[1]
+
+
+def test_the_window_is_sized_to_the_picture_before_the_picture_is_painted() -> None:
+    """A layered window is clipped to its own rect, so the rect has to grow first.
+
+    The panel is 159 tall at rest and 392 with a plan and its queue. The window was
+    created at the resting height and UpdateLayeredWindow only defines the surface,
+    so the real capture of a running plan came out with its last step rows cut off
+    at the window's edge. The resize happens in the same paint call, before it.
+    """
+    from drishti.pill.model import PillModel
+
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    window = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    window.open()
+    assert user32.window_size == (window.theme.px_width, window.theme.px_height)
+
+    plan = PillModel().heard("search the timetable").plan(["open Chrome", "type the search", "press Enter"])
+    plan.queue = ["open the calendar"]
+    frame = draw.render(plan)
+    assert frame.height > window.theme.px_height, "this plan is taller than the resting panel"
+    window.show(frame)
+
+    assert user32.window_size == frame.size
+    assert window.calls.index("resize") < window.calls.index("paint")
+    # The paint itself is the size of the window, in the same frame.
+    size = user32.update_args[3].contents
+    assert (size.cx, size.cy) == frame.size
+
+
+def test_the_window_height_is_the_layout_height_and_not_a_guess() -> None:
+    from drishti.pill.model import PillModel
+
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    window = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    window.open()
+    plan = PillModel().heard("search the timetable").plan(["open Chrome", "type the search", "press Enter"])
+    plan.queue = ["open the calendar"]
+    assert window.theme.height_for(plan) == draw.render(plan).height
+    window.show(draw.render(plan))
+    assert user32.window_size == (window.theme.px_width, window.theme.height_for(plan))

@@ -217,6 +217,12 @@ class PillTheme:
     margin_top: int = 24
     max_transcript: int = 96
     max_steps: int = 4
+    # The tallest the panel is allowed to get, at 100% scaling. It is not a
+    # layout rule but a share of the desktop: the panel floats over someone's
+    # work, and a plan with a long queue should cost fewer visible steps rather
+    # than cover the screen. Past this the last rows fold into the "+N more"
+    # line, so the panel stays whole and readable instead of clipped.
+    max_height: int = 420
 
     scale: float = 1.0
     extra: dict[str, str] = field(default_factory=dict)
@@ -225,6 +231,10 @@ class PillTheme:
     @property
     def px_width(self) -> int:
         return int(round(self.width * self.scale))
+
+    @property
+    def px_max_height(self) -> int:
+        return int(round(self.max_height * self.scale))
 
     @property
     def px_height(self) -> int:

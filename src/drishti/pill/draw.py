@@ -329,6 +329,17 @@ def _clock(seconds: float) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
+def more_line(model: PillModel, rows: list[dict[str, float]]) -> str | None:
+    """The "+N more" line, or None when there is nothing behind the rows drawn.
+
+    A line that says zero more is noise under a card that already shows every row
+    it has, so the count is the difference between the steps and the rows that
+    were actually drawn, and a zero count is no line at all.
+    """
+    count = len(model.steps) - len(rows)
+    return f"+{count} more" if count > 0 else None
+
+
 def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
     """A row shows the eye, in the phase that matches the row.
 
@@ -426,28 +437,46 @@ def panel_geometry(model: PillModel, theme: PillTheme) -> dict[str, object]:
     card_y = y
     card_x0, card_x1 = pad, theme.width - pad
 
-    shown = model.steps[: theme.max_steps]
-    rows: list[dict[str, float]] = []
-    row_y = card_y + theme.now_card_pad + theme.now_head_h
-    for step in shown:
-        height = theme.step_h
-        reason_y = None
-        if step.state == "failed" and step.reason:
-            # A failed row carries its reason on a line of its own, under the row:
-            # the sentence is what a person needs when something stopped, and it
-            # does not fit in the row's own width.
-            reason_y = row_y + theme.step_h - 4
-            height += 14
-        rows.append({"y": row_y, "h": height, "reason_y": reason_y if reason_y is not None else -1.0})
-        row_y += height
+    def card(shown_count: int) -> tuple[list[dict[str, float]], float | None, float | None, float]:
+        """The card for this many step rows: the rows, the two foot lines, its height."""
+        shown = model.steps[:shown_count]
+        rows: list[dict[str, float]] = []
+        row_y = card_y + theme.now_card_pad + theme.now_head_h
+        for step in shown:
+            height = theme.step_h
+            reason_y = None
+            if step.state == "failed" and step.reason:
+                # A failed row carries its reason on a line of its own, under the row:
+                # the sentence is what a person needs when something stopped, and it
+                # does not fit in the row's own width. It sits a whole line below the
+                # row's own text, not 8px under it: the two lines were close enough
+                # that the reason's ascenders rode over the row's letters and the
+                # mark's lower edge.
+                reason_y = row_y + theme.step_h + 1
+                height += 16
+            rows.append({"y": row_y, "h": height, "reason_y": reason_y if reason_y is not None else -1.0})
+            row_y += height
+        more_y = None
+        if len(model.steps) > len(shown):
+            more_y = row_y + theme.step_h / 2
+            row_y += theme.step_h
+        queue_y = None
+        if model.queue:
+            queue_y = row_y + theme.queue_h / 2
+            row_y += theme.queue_h
+        return rows, more_y, queue_y, row_y + theme.now_card_pad - card_y
+
+    # The rows fold into "+N more" until the panel fits the desktop's share of
+    # itself. One row always stays: a card with no steps in it says nothing.
+    shown_count = min(len(model.steps), theme.max_steps)
+    while True:
+        rows, more_y, queue_y, card_h = card(shown_count)
+        if card_y + card_h + theme.padding_y <= theme.max_height or shown_count <= 1:
+            break
+        shown_count -= 1
     geometry["step_rows"] = rows
-    if len(model.steps) > len(shown):
-        geometry["more_y"] = row_y + theme.step_h / 2
-        row_y += theme.step_h
-    if model.queue:
-        geometry["queue_y"] = row_y + theme.queue_h / 2
-        row_y += theme.queue_h
-    card_h = row_y + theme.now_card_pad - card_y
+    geometry["more_y"] = more_y
+    geometry["queue_y"] = queue_y
     geometry["card"] = (card_x0, card_y, card_x1, card_y + card_h)
     geometry["height"] = float(card_y + card_h + theme.padding_y)
     return geometry
@@ -708,7 +737,11 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
             width=max(1, int(round(theme.scale))),
         )
 
-    shown = model.steps[: theme.max_steps]
+    # The rows that were actually drawn, not the row limit: the two differ when
+    # the panel folded its last rows to stay inside its maximum, and counting the
+    # limit instead printed "+0 more" under a card that had drawn every row it
+    # could.
+    shown = model.steps[: len(rows)]
     for step, row in zip(shown, rows):
         cy = row["y"] * scale + theme.step_h * scale / 2
         dim = step.state == "pending"
@@ -740,10 +773,11 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
                 anchor="lm",
             )
 
-    if geo["more_y"] is not None:
+    line = more_line(model, rows)
+    if geo["more_y"] is not None and line is not None:
         draw.text(
             (text_x, float(geo["more_y"]) * scale),
-            f"+{len(model.steps) - len(shown)} more",
+            line,
             font=font(theme.size("note")),
             fill=theme.text_dim,
             anchor="lm",
