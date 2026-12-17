@@ -1,0 +1,142 @@
+# The packaged brain, built and asked to serve on a real Windows runner.
+#
+# Why this exists: the client exe is checked on every push, but the brain has only
+# ever been run from source. A one-download product ships both, so the question this
+# job answers is whether a frozen brain works at all - and specifically whether it
+# can still find the files that live beside its own code, which is the failure a
+# frozen build hits first. `src/drishti/update.py` opens `update_keys.json` next to
+# itself; in a one-folder build that file has to be inside the bundle, and the spec
+# puts it there. A brain that cannot find it answers `no_key` forever without
+# failing loudly, so the check below reads that answer rather than trusting the file
+# listing alone.
+#
+# What this proves: PyInstaller produced a brain from `packaging/drishti.spec`, the
+# frozen brain starts with no Python installed, it reports its own update trust
+# anchor, it listens on loopback, and our client creates a session against it.
+# What it does not prove: that the client and the brain ship in one download, that
+# the client starts the brain itself, or anything about the window. None of that is
+# built yet, so none of it is claimed here.
+name: brain-exe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/drishti/**"
+      - "packaging/**"
+      - ".github/workflows/brain-exe.yml"
+
+jobs:
+  build-and-serve:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pyinstaller
+
+      - name: build the brain
+        run: python -m PyInstaller --noconfirm --clean packaging/drishti.spec
+
+      - name: the brain exe exists and is big enough to be a brain
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/drishti/drishti.exe)) { throw "no brain exe was built" }
+          $size = (Get-Item dist/drishti/drishti.exe).Length
+          Write-Host "drishti.exe is $size bytes"
+          if ($size -lt 1MB) { throw "the exe is too small to be a packaged brain" }
+
+      - name: the frozen brain can find the update trust anchor beside itself
+        # The failure this job exists to catch. `update check` reports `no_key` when
+        # the anchor is missing, and a missing anchor looks like "no releases" rather
+        # than like a broken build, so the status is asserted instead of the file list.
+        shell: pwsh
+        run: |
+          $anchor = Get-ChildItem -Path dist -Recurse -Filter update_keys.json -ErrorAction SilentlyContinue |
+                      Select-Object -First 1
+          if (-not $anchor) {
+            Write-Host "--- what the build actually contains ---"
+            Get-ChildItem -Path dist -Recurse | Select-Object -First 80 FullName | Out-String | Write-Host
+            throw "update_keys.json is not inside the packaged brain"
+          }
+          Write-Host "anchor at $($anchor.FullName)"
+          $json = & .\dist\drishti\drishti.exe update check --json 2>&1 | Out-String
+          Write-Host "update check said: $json"
+          if ($LASTEXITCODE -ne 0) { throw "the frozen brain could not run update check (exit $LASTEXITCODE)" }
+          $status = ($json | ConvertFrom-Json).status
+          Write-Host "update status: $status"
+          if ($status -eq "no_key") {
+            throw "the frozen brain cannot read its own trust anchor: it answered no_key"
+          }
+
+      - name: the packaged brain serves, and our client creates a session against it
+        shell: pwsh
+        run: |
+          # The brain is started in this step, not an earlier one: a process started in
+          # a previous step is gone by the time the next step runs.
+          $env:PYTHONUNBUFFERED = "1"
+          $port = 8792
+          $brain = Start-Process -FilePath .\dist\drishti\drishti.exe `
+                     -ArgumentList "serve", "--port", "$port", "--provider", "fake:" `
+                     -RedirectStandardOutput brain.log -RedirectStandardError brain.err -NoNewWindow -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 1
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet) { Write-Host "brain listening"; break }
+          }
+          if (-not (Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet)) {
+            Get-Content brain.err -ErrorAction SilentlyContinue
+            Get-Content brain.log -ErrorAction SilentlyContinue
+            throw "the packaged brain never listened on $port"
+          }
+          if ($brain.HasExited) {
+            Get-Content brain.log -ErrorAction SilentlyContinue
+            throw "the packaged brain exited after it started listening, code $($brain.ExitCode)"
+          }
+
+          # The client here is the source one on purpose: this job is about the frozen
+          # brain. The client exe has its own workflow and its own check.
+          $out = "client.out"
+          $err = "client.err"
+          Remove-Item $out, $err -ErrorAction SilentlyContinue
+          $c = Start-Process -FilePath python `
+                 -ArgumentList "-m", "drishti.client", "--self-test", "--url", "ws://127.0.0.1:$port/v1/session" `
+                 -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+          $finished = $c.WaitForExit(90000)
+          if (-not $finished) {
+            Write-Host "the self-test did not exit within 90 seconds; stopping it"
+            try { $c.Kill() } catch { }
+          }
+          $text = ""
+          foreach ($f in @($out, $err)) {
+            if (Test-Path $f) { $text += (Get-Content $f -Raw) + "`n" }
+          }
+          Write-Host "--- client.out / client.err ---"
+          Write-Host $text
+          if ($brain.HasExited) {
+            Write-Host "the packaged brain exited during the self-test"
+            Get-Content brain.log -ErrorAction SilentlyContinue
+          }
+          if (-not $finished) { throw "the self-test did not finish within 90 seconds" }
+          Write-Host "the self-test exited $($c.ExitCode)"
+          if ($c.ExitCode -ne 0) { throw "self-test against the packaged brain exited $($c.ExitCode)" }
+          if ($text -notmatch "self-test ok") { throw "the self-test did not confirm a session" }
+          try { $brain.Kill() } catch { }
+
+      - name: keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brain-exe-logs
+          path: |
+            brain.log
+            brain.err
+            client.out
+            client.err
