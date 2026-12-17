@@ -127,6 +127,22 @@ jobs:
             ours-session.txt
             frames/
           if-no-files-found: warn
+      # The six frames on their own, without the recording: the whole artifact is
+      # 854 MB and the API cannot take one file out of it, so the images nobody
+      # can fetch without the video are uploaded as their own artifact too.
+      - name: the six frames, on their own
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ours-session-frames
+          path: |
+            frames/frame-01.png
+            frames/frame-02.png
+            frames/frame-03.png
+            frames/frame-04.png
+            frames/frame-after-task.png
+            frames/window.png
+          if-no-files-found: warn
 
   # The gap the harness leaves: in the two jobs above a Python harness stands in for
   # the client. This one builds the packaged client a person downloads and drives our
