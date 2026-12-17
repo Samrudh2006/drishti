@@ -158,17 +158,24 @@ Patched upstream files (our changes, not upstream's)
        and the two DLLs faked: v2 tried first, v1 on older builds, a refused change
        accepted when the host is already per-monitor, and the one case that has to
        raise instead of carrying on with scaled coordinates.
+    9. src/drishti/instant.py - the instant grammar. Pinned by
+       tests/test_engine_instant.py for what each phrase becomes, with
+       tests/test_instant_characterization.py added first for the numbers it runs
+       on and the edges that follow from them: the fifteen second repeat window,
+       the 120 px notch, the notch and page maximums (refused past the limit rather
+       than clamped), the 60 character app name, a page being 85 percent of the
+       frame, and a frame with no size being an error rather than an empty plan.
   Where the upstream code still is, measured on this tree
     The list above is what we changed and what we have rewritten. It is not the
     whole of what we took: the rename out of the vendored tree moved the upstream
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 74 of the 172 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 28 of those at 90 percent or more. Measured as ten-token
+    * 73 of the 172 Python modules under src/drishti carry upstream code at 50
+      percent or more, and 27 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22.
+      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
