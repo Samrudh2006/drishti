@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/Samrudh2006/drishti/security/policy
+    about: Private route, and it says what the code already guarantees. Never open a public issue for one.
+  - name: Read what it does not do yet
+    url: https://github.com/Samrudh2006/drishti#what-it-does-not-do-yet
+    about: The honest list of what nobody has proved, before you spend time reporting it.

@@ -132,8 +132,9 @@ addopts = "-q"
 # full name under any runner, not only when the working directory is on the path.
 pythonpath = ["src"]
 
-# CI gate (make ci, docs in CONTRIBUTING.md). Ruff runs on every Python file in
-# the repo; files ignored by git are skipped.
+# CI gate: the commands are in CONTRIBUTING.md and the workflow that runs them is
+# .github/workflows/ci.yml. Ruff runs on every Python file in the repo; files ignored
+# by git are skipped.
 [tool.ruff]
 line-length = 120
 target-version = "py311"
@@ -149,8 +150,9 @@ ignore = ["B905", "E741"]
 [tool.ruff.format]
 line-ending = "lf"
 
-# Type check in report-only mode (make ci-types prints the count, never fails)
-# until the count reaches zero; then make ci-lint runs it as a gate.
+# Type check: strict, and it is a gate. ci.yml runs `mypy --strict src/drishti` as a
+# step that fails the job, so a new untyped function fails a run instead of being
+# counted in a report nobody reads.
 [tool.mypy]
 python_version = "3.11"
 files = ["src/drishti"]

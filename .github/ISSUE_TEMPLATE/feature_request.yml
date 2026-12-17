@@ -1,0 +1,55 @@
+name: A feature or a phrase it should handle
+description: Something Drishti should do, or a way of speaking it should understand.
+title: "[idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The most useful ideas here are the ones a person repeats all day: the same
+        sentence, said the same way, to the same kind of window. Say the sentence in
+        the words you actually say it, in Telugu, Tenglish or English.
+  - type: textarea
+    id: want
+    attributes:
+      label: What you want to be able to say
+      description: The instruction as you would say it, and what it should do.
+      placeholder: |
+        "kindha scroll chey" should scroll the window in front of me down one screen, without a planner turn.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: When you would use it
+      description: The situation, and how often. A phrase used once is a note; a phrase used hourly is a feature.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What happens today
+      description: Does it refuse, does it plan something else, or does it do nothing?
+    validations:
+      required: false
+  - type: dropdown
+    id: lane
+    attributes:
+      label: Which part of it this is about
+      options:
+        - hearing the words (speech to text)
+        - deciding what it means
+        - acting on the window
+        - the pill and what it shows
+        - building a file
+        - installing and starting it
+        - not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I checked the README's "What it does not do yet" section, in case this is a known gap.
+          required: true

@@ -1,0 +1,105 @@
+name: Something went wrong
+description: A run did not do what it said, or Drishti refused something it should have done.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you paste anything: remove API keys, tokens and anything on screen you would not publish.
+        Run logs contain the text you typed. Redact first.
+
+        The most useful report here is a small one: what you said, what it did, and the line that shows it.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The instruction you gave, in the words you said it, and what Drishti did instead.
+      placeholder: |
+        Said: "chrome open chesi hyderabad weather search chey"
+        It opened Chrome, then pressed a control that is not in the window, and the run ended with a refusal.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened, and how you would know it happened.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which build
+      description: The release tag, or the commit (`git rev-parse --short HEAD`) if you run from a checkout.
+      placeholder: v0.1.0, or 8d119dd
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      description: Dry run points at the control and does not press it. Background presses it.
+      options:
+        - dry run (the default)
+        - background
+        - not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: brain
+    attributes:
+      label: How the brain was started
+      options:
+        - the client started it (no --no-spawn)
+        - drishti serve, started by me
+        - run.bat
+        - not sure
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: For example Windows 11 24H2, or Windows Server 2025 on a CI runner.
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Which model was answering
+      description: From the config or the environment. Do not paste the key itself.
+      options:
+        - openrouter (the default)
+        - a local model (Ollama or another local endpoint)
+        - another hosted provider
+        - no model (typing and file tools only)
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`drishti doctor` output"
+      description: It checks permissions, keys and providers, and it is the first thing anyone will ask for.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: log
+    attributes:
+      label: The log, redacted
+      description: Run with `--log FILE` and paste the lines around the failure. Remove keys and personal text first.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed API keys, tokens and personal content from everything pasted above.
+          required: true
+        - label: I checked the README's "What it does not do yet" section, in case this is a known gap.
+          required: true
