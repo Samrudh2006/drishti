@@ -17,7 +17,12 @@ permissions:
 # in the Actions tab and the reason a push no longer waits behind five older ones.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request should cancel its own stale run. A push to main must queue instead:
+  # that run is the only thing that says whether the push was sound, and cancelling it
+  # hands the next push an unverified tree. Measured cost of getting this wrong: 21
+  # failures sat unseen on main for 28 minutes because three pushes in a row superseded
+  # the run that would have reported them.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   linux:
