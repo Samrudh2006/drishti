@@ -90,6 +90,16 @@ class Capturer:
             except Exception as exc:
                 self.stats["errors"] += 1
                 self.last_error = str(exc)
+                # Said once, out loud: a capture that fails every frame used to be a
+                # number in a stats dict and nothing else, so a session that could not
+                # photograph its own desktop reported "no frames captured" and named
+                # no cause. The first failure is the one worth reading.
+                if self.stats["errors"] == 1:
+                    print(
+                        f"capture failed on backend {getattr(self.backend, 'name', type(self.backend).__name__)} "
+                        f"for display {getattr(self.display, 'id', '?')}: {type(exc).__name__}: {exc}",
+                        flush=True,
+                    )
                 # Before the first frame there is no stale observation to act on.
                 if self.on_capture_lost is not None and not self._stop.is_set() and self.ring.newest() is not None:
                     self.on_capture_lost()

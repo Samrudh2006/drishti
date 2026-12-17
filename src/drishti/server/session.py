@@ -1620,9 +1620,18 @@ class Session:
             from drishti.capture.displays import pick_display
             from drishti.capture.gate import ChangeGate
 
+            backend = make_backend("auto", self.cfg.exclude_bundle_ids)
+            display = pick_display(self.cfg.display)
+            # Said once per session, so a run that never gets a frame can be read
+            # from its log instead of guessed at: which backend, which display.
+            print(
+                f"capture: the brain photographs display {getattr(display, 'id', '?')} "
+                f"with backend {getattr(backend, 'name', type(backend).__name__)} for {op}",
+                flush=True,
+            )
             self.capture = Capturer(
-                make_backend("auto", self.cfg.exclude_bundle_ids),
-                pick_display(self.cfg.display),
+                backend,
+                display,
                 self.clock,
                 self.ring,
                 fps=self.cfg.fps,
