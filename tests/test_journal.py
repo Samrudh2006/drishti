@@ -1,0 +1,155 @@
+"""What the agent did, in a file that says when it was edited.
+
+The pill says what is happening while it happens; this is what is left afterwards,
+and it has to survive the process, the person, and anyone the person shows it to. One
+line per action, append-only, each line carrying the hash of the line before it.
+
+What these tests hold: that a line is written for every action including the ones that
+failed; that the before and after of the screen are on it; that an edited line, a
+deleted line and a reordered file are each caught at their own line number; that a
+second open continues the chain rather than starting a fresh one; and that the loop
+writes exactly as many lines as it ran actions.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from drishti.engine.decide import parse
+from drishti.engine.gate import Frame
+from drishti.engine.journal import GENESIS, Journal, digest, records
+from drishti.engine.loop import EngineLoop, Outcome, screen_says
+
+
+class Frames:
+    def __init__(self, frames: list[Frame]) -> None:
+        self.frames = frames
+        self.index = 0
+
+    def newest(self) -> Frame | None:
+        if not self.frames:
+            return None
+        frame = self.frames[min(self.index, len(self.frames) - 1)]
+        self.index += 1
+        return frame
+
+
+def moved(seq: int) -> Frame:
+    return Frame(width=1000, height=800, at_ms=seq, seq=seq, meta={"windows": 3, "changed_rect": [0, 0, 900, 700]})
+
+
+def test_one_line_per_action_with_what_the_screen_said(tmp_path: Path) -> None:
+    book = Journal(tmp_path / "journal.jsonl", clock=lambda: 12.0)
+    book.record("click 10 20", before="seq=1 windows=3", after="seq=2 windows=4", sent=True, verified=True)
+    book.record('type "hi"', before="seq=2 windows=4", after="seq=3 windows=4", sent=True)
+    lines = records(tmp_path / "journal.jsonl")
+    assert [line["line"] for line in lines] == ["click 10 20", 'type "hi"']
+    assert lines[0]["after"] == "seq=2 windows=4"
+    assert lines[0]["verified"] is True and lines[1]["verified"] is False
+    assert book.verify() is None
+
+
+def test_a_failed_action_is_written_too(tmp_path: Path) -> None:
+    book = Journal(tmp_path / "journal.jsonl", clock=lambda: 1.0)
+    book.record("click 10 20", detail="element_disabled: that element is disabled right now", sent=False)
+    line = records(tmp_path / "journal.jsonl")[0]
+    assert line["sent"] is False and line["verified"] is False
+    assert "element_disabled" in line["detail"]
+
+
+def test_an_edited_line_is_caught_at_its_own_number(tmp_path: Path) -> None:
+    path = tmp_path / "journal.jsonl"
+    book = Journal(path, clock=lambda: 1.0)
+    book.record("click 10 20", sent=True)
+    book.record('type "hi"', sent=True)
+    book.record("press return", sent=True)
+    raw = path.read_text(encoding="utf-8").splitlines()
+    second = json.loads(raw[1])
+    second["line"] = 'type "hello"'
+    raw[1] = json.dumps(second, sort_keys=True, separators=(",", ":"))
+    path.write_text("\n".join(raw) + "\n", encoding="utf-8")
+    assert Journal(path).verify() == 2
+
+
+def test_a_deleted_line_is_caught_at_the_line_that_no_longer_follows(tmp_path: Path) -> None:
+    path = tmp_path / "journal.jsonl"
+    book = Journal(path, clock=lambda: 1.0)
+    for line in ("click 10 20", 'type "hi"', "press return"):
+        book.record(line, sent=True)
+    raw = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join([raw[0], raw[2]]) + "\n", encoding="utf-8")
+    assert Journal(path).verify() == 2
+
+
+def test_a_reordered_file_is_caught(tmp_path: Path) -> None:
+    path = tmp_path / "journal.jsonl"
+    book = Journal(path, clock=lambda: 1.0)
+    for line in ("click 10 20", "click 30 40"):
+        book.record(line, sent=True)
+    raw = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(reversed(raw)) + "\n", encoding="utf-8")
+    assert Journal(path).verify() == 1
+
+
+def test_a_second_open_continues_the_chain(tmp_path: Path) -> None:
+    path = tmp_path / "journal.jsonl"
+    first = Journal(path, clock=lambda: 1.0)
+    first.record("click 10 20", sent=True)
+    second = Journal(path, clock=lambda: 2.0)
+    second.record("press return", sent=True)
+    assert second.verify() is None
+    assert records(path)[1]["prev"] == records(path)[0]["hash"]
+
+
+def test_the_first_line_starts_from_the_genesis_value(tmp_path: Path) -> None:
+    path = tmp_path / "journal.jsonl"
+    Journal(path, clock=lambda: 1.0).record("click 10 20")
+    assert records(path)[0]["prev"] == GENESIS
+    assert records(path)[0]["hash"] == digest({k: v for k, v in records(path)[0].items() if k != "hash"}, GENESIS)
+
+
+def test_the_loop_writes_one_line_per_action_it_ran(tmp_path: Path) -> None:
+    written: list[dict[str, Any]] = []
+    turns: list[list[Any]] = [[parse("click 10 20"), parse("press return")], [parse('done "saved it"')]]
+
+    def decide(frame: Frame, task: str, said: Any, turn: Any = None) -> list[Any]:
+        return turns.pop(0) if turns else [parse('done "finished"')]
+
+    def execute(item: Any) -> Outcome:
+        return Outcome(True, verified=True)
+
+    engine = EngineLoop(
+        capture=Frames([moved(1), moved(2), moved(3)]),
+        decide=decide,
+        execute=execute,
+        journal=written.append,
+    )
+    engine.run("send the form")
+    assert [entry["line"] for entry in written] == ["click 10 20", "press return"]
+    # The first action has no screen before it: the run started on that frame.
+    assert written[0]["before"] == ""
+    assert written[0]["after"].startswith("seq=")
+    assert written[0]["sent"] is True and written[0]["verified"] is True
+
+
+def test_the_loop_writes_nothing_when_it_has_nowhere_to_write(tmp_path: Path) -> None:
+    """No journal means no file, and the run behaves exactly as it did before."""
+    turns: list[list[Any]] = [[parse("click 10 20")], [parse('done "saved it"')]]
+
+    def decide(frame: Frame, task: str, said: Any, turn: Any = None) -> list[Any]:
+        return turns.pop(0) if turns else [parse('done "finished"')]
+
+    engine = EngineLoop(
+        capture=Frames([moved(1), moved(2)]), decide=decide, execute=lambda item: Outcome(True, verified=True)
+    )
+    engine.run("send the form")
+    assert not (tmp_path / "journal.jsonl").exists()
+
+
+def test_the_screen_description_never_carries_the_picture() -> None:
+    """A journal is text: the frame's own words, and never the JPEG."""
+    said = screen_says(moved(7))
+    assert said == "seq=7 windows=3 changed=[0, 0, 900, 700]"
+    assert screen_says(None) == ""

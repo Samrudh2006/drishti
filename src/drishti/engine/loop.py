@@ -268,6 +268,19 @@ def _named(keys: Iterable[str]) -> str:
     return "; ".join(named[:4]) + (" ..." if len(named) > 4 else "")
 
 
+def screen_says(frame: Frame | None) -> str:
+    """What a frame says about itself, for a journal line.
+
+    Enough to tell a click that opened a window from one that landed on nothing,
+    without keeping the picture: the client's own sequence number, how many windows
+    the app had, and how much of the screen it said changed.
+    """
+    if frame is None:
+        return ""
+    rect = frame.changed
+    return f"seq={frame.seq} windows={frame.windows} changed={'none' if rect == [] else rect}"
+
+
 def _same_frame(a: Any, b: Any) -> bool:
     """Whether two reads are the same screen: the same frame, or the same sequence.
 
@@ -390,6 +403,7 @@ class EngineLoop:
         still_wait: float = 0.0,
         max_still: int = 1,
         max_repairs: int = 2,
+        journal: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.capture = capture
         self.decide = decide
@@ -435,6 +449,11 @@ class EngineLoop:
         # refusal from our own rules and a wire failure never are, and neither is a
         # failure nobody has named.
         self.repairs = Repairs(budget=max(0, int(max_repairs)))
+        # Where each action is written down, when the caller has somewhere to keep it.
+        # The loop hands over the fields and never touches a file: a journal the loop
+        # wrote itself could not be tested without one, and the session is the side
+        # that knows where the person's runs live.
+        self.journal = journal
         # The settle that produced the frame the model is about to see, when the loop
         # had to wait for one. Kept so the difference can be handed back as feedback.
         self.last_settle: Settled | None = None
@@ -808,6 +827,19 @@ class EngineLoop:
                             raw=decision.raw or "",
                         )
                     )
+                    if self.journal is not None:
+                        # One line per action, whatever it did: a journal of the
+                        # successes answers the wrong question.
+                        self.journal(
+                            dict(
+                                line=last_line,
+                                before=screen_says(base),
+                                after=screen_says(frame),
+                                sent=outcome.sent,
+                                verified=outcome.verified,
+                                detail=outcome.detail,
+                            )
+                        )
                     if outcome.safety or outcome.refused:
                         # Refused before the client ever saw it: by the gate, or by the
                         # frame check. Recorded on the run, because this is the only

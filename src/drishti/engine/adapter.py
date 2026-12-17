@@ -30,6 +30,7 @@ import time
 import httpx
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence, TypeVar, cast
 
 from drishti.brain.loop import BrainConfig
@@ -38,6 +39,7 @@ from drishti.engine.types import Message
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
 from .frameage import staleness, verified_s
+from .journal import Journal
 from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
 from .provider.base import ProviderError
 from .provider.errors import ending
@@ -212,6 +214,22 @@ class OurBrain:
         self.printed.append(message)
         if callable(self.printer):
             self.printer(message)
+
+    def _journal(self) -> Callable[[dict[str, Any]], None] | None:
+        """The action journal, when the session has a folder to keep one in.
+
+        One file per install rather than one per run, so the chain continues across
+        runs and a record cannot be lifted out by starting a new file. A folder that
+        cannot be read is not a reason to refuse the task - the journal is a record of
+        the work, not a condition of it - so this leaves the journal off instead.
+        """
+        folder = str(getattr(self.config, "runs_dir", "") or "").strip()
+        if not folder:
+            return None
+        try:
+            return Journal(Path(folder) / "journal.jsonl").record_from
+        except OSError:
+            return None
 
     def _min_area(self) -> float:
         return float(getattr(self.config, "replan_min_area", 0.004) or 0.004)
@@ -1102,6 +1120,7 @@ class OurBrain:
             # unable to finish anything.
             verify=self._done_verdict(task) if (live and self._rows()) else None,
             done_threshold=float(getattr(self.config, "done_threshold", 0.5) or 0.5),
+            journal=self._journal(),
         )
         # The engine loop is synchronous and the session's loop must keep
         # reading the client while it runs: a line is only posted once the
