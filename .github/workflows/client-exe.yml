@@ -104,8 +104,13 @@ jobs:
           # the second run showed.
           # Start-Process with a deadline is the wait, as in the self-test step above.
           Remove-Item check.log -ErrorAction SilentlyContinue
+          # What is about to run, with the argument boundaries visible: if this fails
+          # again, the log shows how the call was split rather than leaving us to infer
+          # it from argparse's complaint.
+          $arguments = @('--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log')
+          Write-Host ("about to run: drishti-client.exe " + (($arguments | ForEach-Object { "[$_]" }) -join ' '))
           $p = Start-Process -FilePath .\dist\drishti-client.exe `
-                 -ArgumentList '--check-instruction','"open Notepad and type the check line"','--seconds','90','--log','check.log' `
+                 -ArgumentList $arguments `
                  -NoNewWindow -PassThru
           $finished = $p.WaitForExit(180000)
           if (-not $finished) {
