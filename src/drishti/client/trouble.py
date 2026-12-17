@@ -45,6 +45,21 @@ STATUS = {
 SERVE = "`drishti serve`"
 
 
+class Refused(RuntimeError):
+    """The client will not do what was asked, in one sentence, with a status.
+
+    Its own class because a refusal is not a crash: run 50035997652 put the mode
+    refusal in front of a person as "the session ended early: RuntimeError: Drishti
+    cannot do that on this machine...", which is a stack-trace fragment where a
+    sentence belongs, and returned 1 because nothing knew what else to say.
+    """
+
+    def __init__(self, sentence: str, status: int = EXIT_OTHER) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+        self.status = status
+
+
 class BrainTrouble(RuntimeError):
     """One way the brain failed, with the sentence for a person and the status for a script."""
 

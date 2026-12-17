@@ -274,11 +274,11 @@ class Client:
             # the fact they need is whether this machine can be controlled at all.
             can = self.modes()
             if can == ["dry-run"]:
-                raise RuntimeError(
+                raise trouble.Refused(
                     "this machine cannot be controlled by Drishti, so nothing here can be clicked: "
                     "it can only show what it would do. Run it on the Windows desktop you want it to act on."
                 )
-            raise RuntimeError(
+            raise trouble.Refused(
                 "Drishti cannot do that on this machine. It can " + _in_plain_words(can) + "."
             )
         self._ws = await self._connect(websockets, timeout)

@@ -329,13 +329,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         # a stack, and the script only wants the number.
         trouble.say(exc.sentence)
         return exc.status
+    except trouble.Refused as exc:
+        # A refusal is a sentence, not a crash: no type name, and the status the
+        # refusal chose rather than a generic failure.
+        trouble.say(exc.sentence)
+        return exc.status
     except Exception as exc:
         # A windowed build that dies on an unhandled exception shows a dialog and
         # waits for a person to dismiss it, so the process outlives its own
         # deadline and a check that started it waits two minutes for a program
         # that is already gone. cli.py has always caught this; the packaged entry
         # point did not, and that is what a runner saw at 120 s.
-        trouble.say(f"the session ended early: {type(exc).__name__}: {exc}")
+        # No type name: the person reading the box is not reading a stack trace.
+        trouble.say(f"the session ended early: {exc}")
         return trouble.EXIT_OTHER
     # The exit code follows how the session ended, not whether one was ever made.
     # A brain that goes away mid-session used to exit 0, because a session had
