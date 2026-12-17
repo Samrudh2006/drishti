@@ -105,6 +105,23 @@ def test_a_replacement_without_a_text_or_an_expectation_is_not_answered(data: di
     assert selection.answer(selectionwire.REPLACE, dict(data), Fake()) is None
 
 
+def test_a_source_that_cannot_read_is_not_readable() -> None:
+    """A capability is what this client can do here, so a reader that cannot read says so."""
+
+    class Blind(selection.WindowsSelection):
+        def can_read(self) -> bool:
+            return False
+
+    class Reading(selection.WindowsSelection):
+        def _uia(self) -> object:
+            return object()  # the accessibility reader imports
+
+    assert selection.readable(None) is False
+    assert selection.readable(Blind()) is False
+    assert selection.readable(Reading()) is True
+    assert selection.readable(Fake()) is True, "a source with no answer is taken at its word"
+
+
 def test_a_request_this_client_does_not_know_is_left_alone() -> None:
     assert selection.answer("ax.query", {"query_id": "q"}, Fake()) is None
 

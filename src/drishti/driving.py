@@ -157,6 +157,10 @@ class DriveBorder:
             import tkinter  # noqa: F401
         except Exception:
             return False
+        if sys.platform == "win32":
+            from .pill.win import has_input_desktop
+
+            return has_input_desktop()
         if sys.platform.startswith("linux") and not __import__("os").environ.get("DISPLAY"):
             return False
         return True

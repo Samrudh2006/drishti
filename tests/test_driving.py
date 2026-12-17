@@ -9,7 +9,6 @@ action cannot switch off a later one's border.
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from typing import Any, Callable
 
@@ -131,12 +130,56 @@ def test_no_beat_is_posted_when_the_box_asks_for_none():
     assert lamp_log == [], "no beat means no border either: there is nothing to look at"
 
 
-def test_the_border_is_not_offered_without_a_display():
-    border = driving.DriveBorder()
-    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-        pytest.skip("this box has a display; the no-display path is what is under test")
-    assert border.available() is False
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_the_border_is_not_offered_without_a_display(monkeypatch, platform):
+    import sys
+    from types import SimpleNamespace
+
+    from drishti.pill import win
+
+    monkeypatch.setattr(driving, "sys", SimpleNamespace(platform=platform))
+    # Make the toolkit available so the test proves the display check, not an
+    # unrelated missing dependency. Windows does not use Unix DISPLAY variables.
+    monkeypatch.setitem(sys.modules, "tkinter", SimpleNamespace())
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(win, "has_input_desktop", lambda: False)
+    assert driving.DriveBorder().available() is False
     assert driving.open_border() is None
+
+
+def test_a_client_with_no_actor_never_opens_a_border(monkeypatch):
+    """The border says an agent is about to post input. A client with no actor is not.
+
+    The constructor opened the border before it looked at whether it had anything to
+    drive with, and then reached for `.driving` on whatever dispatcher it was handed.
+    On a box with a display that is a window nobody asked for; on a box without one it
+    only looked harmless because open_border() returned None.
+    """
+    from drishti import driving as drive_module
+    from drishti.client.app import Client
+
+    opened: list[str] = []
+
+    class Border:
+        def show(self, words: str) -> None:
+            pass
+
+        def hide(self) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+    def make() -> Border:
+        opened.append("border")
+        return Border()
+
+    monkeypatch.setattr(drive_module, "open_border", make)
+    client = Client("ws://127.0.0.1:9/v1/session", dispatcher=object(), platform="linux")  # type: ignore[arg-type]
+
+    assert opened == [], "no actor, nothing to drive: no border"
+    assert client.lamp is None
 
 
 def test_the_shipped_client_gives_its_border_to_the_dispatcher_it_was_handed(monkeypatch):

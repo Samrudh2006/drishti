@@ -75,6 +75,22 @@ def _clip(text: Any) -> str:
     return text[:MAX_SELECTION]
 
 
+def readable(source: Source | None) -> bool:
+    """Whether this source can read a selection here and now.
+
+    A capability is a statement about this client, not about what its platform could do
+    with one more package installed. The Windows reader needs `uiautomation`, which is an
+    extra: without it every read answers "no selection", so a client that advertised a
+    read would send the brain down a lane that cannot work and the person would see a
+    failure that reads like a bug. A source that cannot say - a test's own fake, a
+    caller's injection - is taken at its word.
+    """
+    if source is None:
+        return False
+    check = getattr(source, "can_read", None)
+    return True if check is None else bool(check())
+
+
 def answer(kind: str, data: dict[str, Any], source: Source | None) -> tuple[str, dict[str, Any]] | None:
     """The reply to one request, or None when this client does not answer that kind.
 
@@ -136,6 +152,10 @@ class WindowsSelection:
         except Exception:
             return None
         return auto
+
+    def can_read(self) -> bool:
+        """Whether the accessibility reader is installed, which is what a read needs."""
+        return self._uia() is not None
 
     def read(self) -> tuple[str, str, str] | None:
         auto = self._uia()

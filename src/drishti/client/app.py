@@ -25,7 +25,7 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 from . import selection as selection_client
 from . import trouble
@@ -184,31 +184,27 @@ class Client:
         self.url = url
         self.mode = mode
         self.platform = platform
-        # The border that says the agent is driving, and the beat before each
-        # action. Off Windows, or with no display, both are absent and the client
-        # still drives: the person just is not told by a border.
         from .. import driving as drive
 
-        self.border = drive.open_border()
+        if dispatcher is None:
+            from .dispatch import desktop_actor
+
+            dispatcher = Dispatcher(actor=desktop_actor(sys.platform), mode=mode, beat_ms=drive.BEAT_MS)
+        self.dispatcher = dispatcher
+        # The border that says the agent is driving, and the beat before each action.
+        # Both belong to a client that will post input: a dry-run or inspection client
+        # with no actor has nothing to announce, and a window opened for it is a border
+        # nobody asked for. Off Windows, or with no display, the border is absent and
+        # the client still drives: the person just is not told by a border.
+        has_actor = getattr(dispatcher, "actor", None) is not None
+        self.border = drive.open_border() if has_actor else None
         self.lamp = drive.lamp_for(self.border)
-        if dispatcher is not None:
-            self.dispatcher = dispatcher
+        if self.lamp is not None and getattr(dispatcher, "driving", None) is None:
             # Every real entry point builds its own dispatcher and hands it in, so
             # attaching the border only to the one built here would mean the border
             # never appears in the shipped client. A dispatcher that already has a
             # lamp keeps it.
-            if self.lamp is not None and getattr(dispatcher, "driving", None) is None:
-                dispatcher.driving = self.lamp
-        else:
-            # A caller that forgets this argument must not silently get a client
-            # that cannot drive: the default asks the one function that knows what
-            # this platform can do. Forgetting it is exactly how the packaged exe
-            # shipped offering dry-run only.
-            from .dispatch import desktop_actor
-
-            self.dispatcher = Dispatcher(
-                actor=desktop_actor(sys.platform), mode=mode, driving=self.lamp, beat_ms=drive.BEAT_MS
-            )
+            dispatcher.driving = self.lamp
         self.client_name = client_name
         self.seconds = seconds
         self.utterance = utterance
@@ -275,6 +271,19 @@ class Client:
                 offered.append("background")
         return offered
 
+    def _selection_source(self, *, replace: bool = False) -> selection_client.Source | None:
+        """The source that answers one selection request, or None when this client has none.
+
+        A read is a read of the focused control and a dry-run client can answer it. A
+        replace writes into the person's field, so a client with no actor answers None
+        here and `answer` refuses it in words instead of pretending it happened.
+        """
+        if isinstance(self.selection, selection_client.NoSource):
+            return None
+        if replace and getattr(self.dispatcher, "actor", None) is None:
+            return None
+        return cast(selection_client.Source, self.selection)
+
     def capabilities(self) -> list[str]:
         """What this client can do beyond acting: only what it really has."""
         offered: list[str] = []
@@ -284,12 +293,19 @@ class Client:
             offered.append(CONFIRM_TARGET_CAPABILITY)
         if getattr(self.dispatcher, "drawings", None) is not None:
             offered.append("draw")
-        # The selection is answered by every client that has a source for it. A client
-        # with none advertises nothing, so the brain refuses a transform in words
-        # instead of asking a question nobody will answer.
-        if not isinstance(self.selection, selection_client.NoSource):
+        # A capability says what this client can do here, not what its platform could do
+        # with one more package installed, and a client with none advertises nothing so
+        # the brain refuses a transform in words instead of asking a question nobody will
+        # answer. Reading needs the accessibility reader, not an actor, so a dry-run
+        # Windows client that has the extra offers it. Writing goes into the person's
+        # field and needs an actor as well - the same rule `elements` follows. The list
+        # is environment-dependent on purpose: a read this client cannot make is not a
+        # capability, it is a failure the person would read as a bug.
+        source = self._selection_source()
+        if selection_client.readable(source):
             offered.append(selectionwire.CAPABILITY_READ)
-            offered.append(selectionwire.CAPABILITY_REPLACE)
+            if getattr(self.dispatcher, "actor", None) is not None:
+                offered.append(selectionwire.CAPABILITY_REPLACE)
         return offered
 
     # ------------------------------------------------------------------ running
@@ -812,7 +828,8 @@ class Client:
                 # Headless and unattended clients answer No immediately.
                 await self._reply_to_ask(asked)
         elif kind in (selectionwire.READ, selectionwire.REPLACE):
-            reply = selection_client.answer(kind, dict(data), self.selection)
+            source = self._selection_source(replace=kind == selectionwire.REPLACE)
+            reply = selection_client.answer(kind, dict(data), source)
             if reply is not None:
                 await self.send(reply[0], reply[1])
         elif kind == "say":

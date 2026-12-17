@@ -16,6 +16,7 @@ and captured later, which is the case the pair exists for.
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import re
@@ -147,9 +148,86 @@ def test_the_client_carries_the_session_and_answers_every_line(tmp_path: Path) -
         # offers dry-run alone on every platform (cli.py: actor = desktop_actor() if
         # (args.desktop or args.mode != "dry-run") else None).
         assert report["modes"] == ["dry-run"], report
-        assert report["capabilities"] == [], report
+        # A capability describes what this client can do, so this expectation follows the
+        # environment on purpose: reading needs the accessibility extra (uiautomation,
+        # installed here or not) and no actor, while writing into the person's field needs
+        # an actor, which a dry run without --desktop does not have on any platform. The
+        # old expectation was [] everywhere, which held on linux only because there is no
+        # Windows selection source to build: it described the machine the job ran on.
+        reader = sys.platform == "win32" and importlib.util.find_spec("uiautomation") is not None
+        assert ("selection.read" in report["capabilities"]) is reader, report
+        assert "selection.replace" not in report["capabilities"], report
     finally:
         stop(proc, handle)
+
+
+def test_a_windows_dry_run_client_offers_no_replace_and_no_border(monkeypatch) -> None:
+    """The Windows branch, simulated on every platform so the linux jobs see it too.
+
+    A win32 client with no injected source built a Windows selection source from the
+    platform name alone, and the constructor opened the driving border before it looked
+    at whether it had an actor, then reached for `.driving` on whatever dispatcher it
+    was handed. On a box with a display that is a window nobody asked for; the linux
+    jobs never saw either half because neither branch runs there.
+    """
+    from types import SimpleNamespace
+
+    from drishti import driving as drive_module
+    from drishti.client import app as app_module
+    from drishti.client.app import Client
+    from drishti.engine import selectionwire
+
+    opened: list[str] = []
+
+    class Border:
+        def show(self, words: str) -> None:
+            pass
+
+        def hide(self) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+    def make() -> Border:
+        opened.append("border")
+        return Border()
+
+    monkeypatch.setattr(app_module, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(drive_module, "open_border", make)
+
+    from drishti.client import selection as selection_module
+
+    def reader(installed: bool) -> None:
+        monkeypatch.setattr(selection_module.WindowsSelection, "can_read", lambda self: installed)
+
+    # Without the accessibility extra there is nothing this client can read, and with no
+    # actor it has nothing to write with either: it advertises nothing at all.
+    reader(False)
+    idle = Client("ws://127.0.0.1:9/v1/session", dispatcher=object())  # type: ignore[arg-type]
+    assert opened == [], "a client with no actor opened the driving border"
+    assert idle.lamp is None
+    assert idle.capabilities() == [], idle.capabilities()
+
+    # A reader but still no actor: reading is honest, writing is not.
+    reader(True)
+    reading = Client("ws://127.0.0.1:9/v1/session", dispatcher=object())  # type: ignore[arg-type]
+    assert reading.capabilities() == [selectionwire.CAPABILITY_READ], reading.capabilities()
+
+    # The extra is installed: a read without an actor is still only a read.
+    busy = SimpleNamespace(actor=object(), driving=None)
+    reader(False)
+    blind = Client("ws://127.0.0.1:9/v1/session", dispatcher=busy)  # type: ignore[arg-type]
+    assert opened == ["border"], "an actor's border is still opened"
+    assert blind.capabilities() == [], blind.capabilities()
+
+    # An actor and a reader: both halves, and the border is what it writes behind.
+    reader(True)
+    driving_client = Client("ws://127.0.0.1:9/v1/session", dispatcher=SimpleNamespace(actor=object(), driving=None))  # type: ignore[arg-type]
+    assert driving_client.capabilities() == [
+        selectionwire.CAPABILITY_READ,
+        selectionwire.CAPABILITY_REPLACE,
+    ], driving_client.capabilities()
 
 
 def test_a_picture_taken_after_the_task_started_lets_it_finish(tmp_path: Path) -> None:
