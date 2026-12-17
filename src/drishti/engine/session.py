@@ -575,23 +575,38 @@ class SessionOurBrain(OurBrain):
         self.task = "Direct commands"
         self.timings = []
         self.confirmed = []
-        for decision in decisions:
-            try:
-                outcome = self._execute(decision)
-            except Exception as exc:
-                # A client that raises is a line that did not run. Left to escape,
-                # the batch ended half-recorded and the instant lane read an empty
-                # timings list as "nothing failed"; recorded here, it reads as the
-                # failure it is. The batch stops at this line: the next one was
-                # planned on this one having happened.
-                self.timings.append(
-                    _LineTiming(decision.raw, "deny", f"the line did not run: {type(exc).__name__}: {exc}")
-                )
-                break
-            self.timings.append(_LineTiming(decision.raw, "allow" if outcome.ok else "deny", outcome.detail))
-            if not outcome.ok:
-                break
-            self.confirmed.append(f"{decision.raw} (ok)")
+        # This lane hands lines to the sink without the planner's loop, so it says the
+        # task started and checks the change itself. Left to the loop alone, an instant
+        # instruction reached the client and left the trace with no start and no
+        # verdict: three of five engine scenarios finished that way, reading clean.
+        from . import adapter as _adapter
+
+        start = self._trace_start(self.task, lane="direct")
+        check = self._changed_since(start) if start is not None else None
+        try:
+            for decision in decisions:
+                try:
+                    outcome = self._execute(decision)
+                except Exception as exc:
+                    # A client that raises is a line that did not run. Left to escape,
+                    # the batch ended half-recorded and the instant lane read an empty
+                    # timings list as "nothing failed"; recorded here, it reads as the
+                    # failure it is. The batch stops at this line: the next one was
+                    # planned on this one having happened.
+                    self.timings.append(
+                        _LineTiming(decision.raw, "deny", f"the line did not run: {type(exc).__name__}: {exc}")
+                    )
+                    break
+                self.timings.append(_LineTiming(decision.raw, "allow" if outcome.ok else "deny", outcome.detail))
+                if not outcome.ok:
+                    break
+                self.confirmed.append(f"{decision.raw} (ok)")
+        finally:
+            # The verdict is printed however the batch went, including when it broke
+            # on a line that did not run: a batch that stopped early still changed the
+            # screen, and saying nothing about it is the defect this replaces.
+            moved = check() if callable(check) else None
+            _adapter._trace(f"task ended: {self.task!r} lane=direct moved={moved!r}")
 
     # -- the run ------------------------------------------------------------
 

@@ -322,6 +322,20 @@ class OurBrain:
 
         return changed
 
+    def _trace_start(self, task: str, *, lane: str, start: Any = None) -> Any:
+        """Say a task starts, and which frame its change will be measured from.
+
+        Every lane that can hand a line to the sink says this first: the planner's
+        loop and the session's instant lane. A lane that acts without it leaves
+        nothing in the trace to check the action against, which is how three of five
+        scenarios once carried their lines out and finished with no change check at
+        all - a clean-looking report with no evidence under it.
+        """
+        ring = getattr(self, "ring", None)
+        frame = start if start is not None else (ring.newest() if ring is not None else None)
+        _trace(f"task starts: {task!r} lane={lane} start_seq={getattr(frame, 'seq', None)!r}")
+        return frame
+
     def _decide(self, frame: OurFrame, task: str, said: Sequence[str], turn: Any = None) -> list[Decision | Refusal]:
         """One provider stream -> our typed decisions, with the safety gate applied."""
         # A provider reads message objects, not dicts: every adapter in both
@@ -700,7 +714,7 @@ class OurBrain:
         global _MAIN_LOOP
         running = asyncio.get_running_loop()
         _MAIN_LOOP = running
-        _trace(f"task starts: {task!r}")
+        self._trace_start(task, lane="planner")
         try:
             run = await running.run_in_executor(None, loop.run, task)
         except BaseException as exc:
