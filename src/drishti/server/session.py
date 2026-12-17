@@ -18,6 +18,7 @@ from PIL import Image
 
 from drishti import draw
 from drishti import instant
+from drishti.engine import pii
 from drishti.app_notes import AppNotes
 from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
@@ -767,7 +768,9 @@ class Session:
                 # were released (instant commands).
                 self.request_pointer = _point(d.get("pointer"))
                 if getattr(self.cfg, "adaptive_chains", None):
-                    self.transcription = asyncio.create_task(self.listen(bytes(self.audio), speech_end=time.monotonic()))
+                    self.transcription = asyncio.create_task(
+                        self.listen(bytes(self.audio), speech_end=time.monotonic())
+                    )
                 else:
                     self.transcription = asyncio.create_task(self.listen(bytes(self.audio)))
                 self.audio.clear()
@@ -895,13 +898,7 @@ class Session:
         return dict(
             task_id=t.id,
             title=t.title,
-            state=(
-                "stopped"
-                if t.id in self.stopped
-                else "planned"
-                if t.id in self.planned
-                else t.status
-            ),
+            state=("stopped" if t.id in self.stopped else "planned" if t.id in self.planned else t.status),
             notes=self.tasks.notes(t.id),
             # "user": typed, spoken or re-activated in the app. The app's
             # memory keeps only these, never a task the model added.
@@ -1101,8 +1098,15 @@ class Session:
             raise MissingKey(vendor, envs[0])
 
     async def start(
-        self, text: Any, mode: Any = None, provider: Any = None, decider: Any = None, key: Any = None,
-        user: Any = False, *, speech_end: float | None = None,
+        self,
+        text: Any,
+        mode: Any = None,
+        provider: Any = None,
+        decider: Any = None,
+        key: Any = None,
+        user: Any = False,
+        *,
+        speech_end: float | None = None,
     ) -> Any:
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
@@ -1343,6 +1347,20 @@ class Session:
     async def plan(self, b: Any, t: Any, routine: Any = None) -> Any:
         candidate = None
         model_busy = False
+        # What a person says becomes a prompt, and some of it is not theirs to send: a
+        # password they read out, an address, a one-time code, a key. The gate runs here,
+        # before anything is asked of a model, and the task goes on with the redacted
+        # text so the plan is formed on what may be sent. A task that was only a secret
+        # is refused here, in words, instead of being sent.
+        gated = pii.inspect(t.title)
+        if gated.withheld:
+            self.tasks.note(gated.sentence, t.id)
+            if not gated.ok:
+                self.tasks.unverified(t.id)
+                await self.emit("error", code="pii", message=gated.sentence[:300])
+                await self.publish_tasks()
+                return None
+            t.title = gated.text
         try:
             await self.publish_tasks()
             await self.label("Thinking")
@@ -1427,7 +1445,9 @@ class Session:
                     candidate = b.recording.candidate(result.status)
             else:
                 model_busy = bool(getattr(getattr(b, "provider", None), "exhausted", False))
-                message = "The model is busy right now. Try again in a moment." if model_busy else failure_message(result)
+                message = (
+                    "The model is busy right now. Try again in a moment." if model_busy else failure_message(result)
+                )
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
                 log(f"task {t.id} {result.status}: {message}")
@@ -1793,7 +1813,9 @@ class Session:
             if self.telemetry:
                 cleanup.callback(self.telemetry.close)
             cleanup.callback(self.tasks.close)
-            if (indicator := getattr(self, "indicator", None)) is not None and callable(getattr(indicator, "close", None)):
+            if (indicator := getattr(self, "indicator", None)) is not None and callable(
+                getattr(indicator, "close", None)
+            ):
                 cleanup.callback(indicator.close)
             if self.capture:
                 cleanup.callback(self.capture.stop)
@@ -1839,10 +1861,7 @@ class Session:
         # whether the reader was missing, refused, or simply found nothing: the three
         # cases all returned in silence.
         if not self.same_machine or self.platform != "windows":
-            log(
-                f"elements: not read (same_machine={self.same_machine}, "
-                f"platform={self.platform!r})"
-            )
+            log(f"elements: not read (same_machine={self.same_machine}, platform={self.platform!r})")
             return
         frame = self.ring.newest()
         if frame is None:
