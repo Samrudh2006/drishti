@@ -1,6 +1,9 @@
 """Model providers: "vendor:model" -> an adapter, imported only when asked for.
 
-A spec names a vendor and a model (`gemini:gemini-4-flash`, `ollama:qwen3-vl:8b`).
+A spec names a vendor and a model (`gemini:gemini-4-flash`, `ollama:qwen3-vl:8b`,
+`llamacpp:local`). The two local servers keep their own adapters: Ollama over its
+native `/api/chat`, which can also say which tags are pulled, and llama.cpp's
+llama-server over the chat shape a GGUF file is served with.
 `get_provider` is the one place the tree turns a spec into an adapter, and the
 import is lazy, so a machine with no Gemini key never loads the Gemini module.
 
@@ -37,7 +40,10 @@ VENDORS: dict[str, str] = {
     "deepseek": "deepseek",
     "vercel": "vercel",
     "openai-compatible": "openai_compatible",
-    "ollama": "openai_compatible",
+    "ollama": "ollama",
+    "llamacpp": "llamacpp",
+    "llama.cpp": "llamacpp",
+    "llama-cpp": "llamacpp",
     "lmstudio": "openai_compatible",
     "vllm": "openai_compatible",
     "chatgpt": "chatgpt",
@@ -71,7 +77,9 @@ def get_provider(spec: str, config: Config | None = None) -> Provider:
     mod_name = VENDORS.get(vendor)
     if mod_name is None:
         raise ValueError(f"unknown provider vendor {vendor!r}; known: {', '.join(sorted(VENDORS))}")
-    if not model and vendor not in ("fake", "chatgpt", "codex"):  # chatgpt: = Codex's default model
+    # fake, chatgpt (= Codex's default model) and llamacpp (the alias the loaded GGUF
+    # answers to) have a model without one being written in the spec.
+    if not model and vendor not in ("fake", "chatgpt", "codex", "llamacpp", "llama.cpp", "llama-cpp"):
         raise ValueError(f"provider spec {spec!r} needs a model, e.g. {vendor}:<model>")
     try:
         module = importlib.import_module(f"{__name__}.{mod_name}")

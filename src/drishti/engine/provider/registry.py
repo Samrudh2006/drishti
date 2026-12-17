@@ -17,6 +17,8 @@ from typing import Any
 
 from .anthropic import AnthropicProvider
 from .gemini import GeminiProvider
+from .llamacpp import LlamaCppProvider
+from .ollama import OllamaProvider
 from .openai_compatible import OpenAICompatibleProvider as OpenAIProvider
 from .openai_compatible import is_ollama
 
@@ -30,7 +32,10 @@ FAMILIES: dict[str, str] = {
     "gemini": "gemini",
     "google": "gemini",
     "openai-compatible": "chat",
-    "ollama": "chat",
+    # The local servers have adapters of their own: Ollama's native API answers
+    # which tags exist, and a GGUF server is named by the file it loaded.
+    "ollama": "ollama",
+    "llamacpp": "llamacpp",
     "lmstudio": "chat",
     "vllm": "chat",
     "openrouter": "chat",
@@ -98,7 +103,7 @@ def build(spec: str, config: Any = None) -> Any:
                 f"our provider layer does not serve {vendor!r} yet; unset {MODE_ENV} to use the vendored adapter"
             )
         raise ValueError(f"unknown provider vendor {vendor!r}; known: {', '.join(sorted(FAMILIES))}")
-    if not model:
+    if not model and vendor != "llamacpp":  # llamacpp: the alias the loaded GGUF answers to
         raise ValueError(f"provider spec {spec!r} needs a model, e.g. {vendor}:<model>")
     key_vendor = (
         vendor if vendor in ("anthropic", "gemini", "google", "openrouter", "deepseek") else "openai-compatible"
@@ -107,6 +112,10 @@ def build(spec: str, config: Any = None) -> Any:
         return AnthropicProvider(model, _api_key(config, "anthropic"), _base_url(config, "anthropic"))
     if family == "gemini":
         return GeminiProvider(model, _api_key(config, "gemini"), _base_url(config, "gemini"))
+    if family == "ollama":
+        return OllamaProvider(model, _base_url(config, "ollama"), think=_ollama_think(model, config))
+    if family == "llamacpp":
+        return LlamaCppProvider(model, _base_url(config, "llamacpp"))
     base = _base_url(config, vendor)
     return OpenAIProvider(
         model,

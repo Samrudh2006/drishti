@@ -1970,6 +1970,19 @@ def _cmd_free_models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_local(args: argparse.Namespace) -> int:
+    """What this machine could run locally, what it has, and what Drishti would use.
+
+    Reads only: it never pulls a tag, downloads a GGUF or starts a server. The
+    command it prints is the one the person runs themselves.
+    """
+    from .engine import local_llm
+
+    for line in local_llm.report(_config_from_args(args)):
+        print(line)
+    return 0
+
+
 def _cmd_status(args: argparse.Namespace) -> int:
     """Say, from the code that would be built, which pieces are ours."""
     from .engine.select import report
@@ -2707,6 +2720,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     free = sub.add_parser("free-models", help="the OpenRouter free models that can see a screen")
     free.set_defaults(func=_cmd_free_models)
+
+    local = sub.add_parser("local", help="the local model this machine could run, and what it has")
+    local.set_defaults(func=_cmd_local)
 
     status = sub.add_parser("status", help="which layer serves each piece: ours or the vendored one")
     status.add_argument("--engine", default="")
