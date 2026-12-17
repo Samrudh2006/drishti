@@ -9,6 +9,8 @@ on this box, and `drishti live --check` is what reports that.
 
 from __future__ import annotations
 
+import queue
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -23,6 +25,55 @@ class CannotBuild(RuntimeError):
     def __init__(self, reasons: list[str]) -> None:
         super().__init__("; ".join(reasons) or "no reason given")
         self.reasons = reasons
+
+
+class AudioBridge:
+    """Runs the session's transcription off the audio callback.
+
+    The PortAudio callback must return before the next block is due, and
+    transcribing inside it does not: on one core, with the chain's detection and
+    recognition in the callback, reads began failing and MicPump stopped, because
+    it stops on the first failed read. So the callback enqueues a block and a
+    worker thread does the work. A full queue drops the block and counts it: a
+    dropped 20 ms block is a worse transcript, a blocked callback is a dead
+    microphone.
+    """
+
+    def __init__(self, session: Any, max_blocks: int = 250) -> None:
+        self.session = session
+        self.blocks: queue.Queue[tuple[bytes, float] | None] = queue.Queue(maxsize=max_blocks)
+        self.dropped = 0
+        self._worker = threading.Thread(target=self._run, name="drishti-audio", daemon=True)
+
+    def start(self) -> "AudioBridge":
+        self._worker.start()
+        return self
+
+    def on_block(self, pcm: bytes, level: float) -> None:
+        """The audio callback: enqueue, never transcribe."""
+        try:
+            self.blocks.put_nowait((pcm, level))
+        except queue.Full:
+            self.dropped += 1
+
+    def _run(self) -> None:
+        while True:
+            item = self.blocks.get()
+            if item is None:
+                return
+            pcm, level = item
+            try:
+                self.session.push_audio(pcm)
+                self.session.level(level)
+            except Exception:  # noqa: BLE001 - a worker must never take the mic down
+                pass
+
+    def close(self, timeout_s: float = 2.0) -> None:
+        try:
+            self.blocks.put_nowait(None)
+        except queue.Full:
+            pass
+        self._worker.join(timeout_s)
 
 
 @dataclass
@@ -76,11 +127,9 @@ def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     session = build(pieces)
     source = open_microphone()
 
-    def on_block(pcm: bytes, level: float) -> None:
-        session.push_audio(pcm)
-        session.level(level)
-
-    pump = MicPump(source, on_block=on_block)
+    # Transcription runs on the bridge's worker, never in the audio callback.
+    bridge = AudioBridge(session).start()
+    pump = MicPump(source, on_block=bridge.on_block)
 
     def on_release() -> None:
         finals = session.hold_released()
@@ -100,4 +149,5 @@ def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     finally:
         hook.uninstall()
         pump.close()
+        bridge.close()
     return 0
