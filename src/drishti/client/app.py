@@ -364,7 +364,27 @@ class Client:
         self.report.session = event.get("data") or {}
         return self.report.session
 
+    def disarm_deadline(self) -> None:
+        """Take the watchdog off the clock, because this client is ending on purpose.
+
+        The deadline timer's whole job is to kill the process when a command is still
+        in flight past the session's end. A client that has closed has no command in
+        flight, so leaving the timer armed leaves a thread whose only action is
+        os._exit() waiting inside a process that has already finished: in the test
+        suite that killed pytest itself, mid-run, with a Windows trap instead of a
+        summary. Cancelling here is not a courtesy to the tests; it is what the timer
+        means.
+        """
+        timer = self._deadline_timer
+        self._deadline_timer = None
+        if timer is not None:
+            timer.cancel()
+
     async def close(self) -> None:
+        # The watchdog goes first: everything below is cleanup that can fail, and a
+        # client that fails while closing must not also leave a timer that exits the
+        # process out from under whoever is reading the failure.
+        self.disarm_deadline()
         # The border is the last thing to go: a person who looks up as the session
         # ends should see it leave rather than have it vanish mid-run.
         lamp = getattr(self, "lamp", None)
