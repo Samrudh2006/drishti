@@ -27,6 +27,8 @@ It is unsigned, so Windows will warn you the first time you run it. It is a prev
 
 When the brain is not there, the client says one sentence and exits with a status a script can read. The sentence names the address and says to start the brain with `drishti serve`; there is no traceback in it, and a windowed build shows it in a message box because there is no console. Pass `--log FILE` and it goes to the file instead.
 
+The first run that opens a session says once, in one line, that it is planned: it plans and does not act, and the line names what would let it act. It is said once per install, not once per launch.
+
 | Status | What happened |
 | --- | --- |
 | 0 | the session ran and the last task finished |
@@ -132,7 +134,7 @@ There is no accuracy score for this, and this file will not invent one. What the
 
 ## Install
 
-`drishti-client.exe` is the client: it is the window, and it needs a brain to talk to. Started on its own it exits 1 with `the brain did not answer ... Start it with drishti serve and check the address`, because nothing is listening. So the download saves you the client half of the setup, not the setup.
+`drishti-client.exe` is the client: it is the window, and it needs a brain to talk to. With nothing listening on loopback it now starts the brain that shipped in the same folder, waits for it to listen, and stops it on exit; `--no-spawn` turns that off, and a brain that is already running is used and never touched. That path is tested against a stand-in brain on Linux and has not yet run from a packaged Windows build. With no brain beside it, the client still exits 4 with `the brain did not answer ...`, so a lone exe says why instead of opening a window onto nothing.
 
 The first run from a checkout is five steps, in this order:
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from pathlib import Path
 from typing import Any, Sequence
 
 DEFAULT_URL = "ws://127.0.0.1:8765/v1/session"
@@ -36,6 +37,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="print the licence and the upstream notices bundled in this build, exit 0",
     )
     parser.add_argument("--log", default="", help="write what the client says to this file as well")
+    parser.add_argument(
+        "--no-spawn",
+        action="store_true",
+        help="never start a brain, even when one ships beside this program",
+    )
     parser.add_argument(
         "--target-app",
         default="",
@@ -102,8 +108,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         return notices.show()
     if args.self_test:
         return self_test(args)
-    from drishti.client import trouble
+    from drishti.client import brainhost, firstrun, trouble
     from drishti.client.app import Client
+
+    hosted: brainhost.HostedBrain | None = None
+    if not args.no_spawn:
+        try:
+            # Only when nothing answers on loopback and a brain shipped beside this
+            # program: the step this removes is "start a brain in a terminal first",
+            # and it removes no other caveat.
+            hosted = brainhost.start_if_needed(
+                args.url, log=Path(args.log) if args.log else None
+            )
+        except (OSError, RuntimeError, TimeoutError) as exc:
+            trouble.say(trouble.failed_to_start(args.url, str(exc), args.log).sentence)
+            return trouble.EXIT_NO_BRAIN
 
     client = Client(
         args.url,
@@ -140,6 +159,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     # existed: the window was dead and the number said the run was fine. The rule
     # itself lives on the report, so this entry point and `drishti client` answer
     # the same way for the same session.
+    finally:
+        # Stop what this client started, and nothing else: a brain that was already
+        # listening is not ours to kill.
+        if hosted is not None:
+            hosted.stop()
+    if args.mode == "dry-run" and report.session:
+        # The first run that actually opens a session says what it is, in the product's
+        # own word for the state, and says it once. It is said after the session rather
+        # than before the connect so that a failed run says only why it failed, and so
+        # that a check reading the output of a failure sees one line and not two.
+        firstrun.say_planned_once(trouble.say)
     return report.exit_code
 
 

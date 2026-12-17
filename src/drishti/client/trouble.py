@@ -85,6 +85,16 @@ def died(url: str, after: float, detail: str = "") -> BrainTrouble:
     )
 
 
+def failed_to_start(url: str, detail: str, log: str = "") -> BrainTrouble:
+    """A brain that shipped with the client and would not come up."""
+    where = f" and read {log}" if log else ""
+    return BrainTrouble(
+        "missing",
+        f"the brain that came with this client did not start at {url} ({detail}); "
+        f"start it by hand with {SERVE}{where}",
+    )
+
+
 def say(text: str, *, title: str = "Drishti") -> None:
     """Put one sentence where a person can see it.
 
