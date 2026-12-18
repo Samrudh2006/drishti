@@ -197,7 +197,11 @@ def _closed_shape(u: float) -> float:
     if u >= 1.0:
         return 1.0
     down = math.sin(math.pi * u)
-    return max(0.0, 1.0 - down**0.85)
+    # `math.pow`, not `down ** 0.85`: a float raised to a float is typed as possibly
+    # complex in the typeshed that ships with the mypy ci pins, so the power is `Any`
+    # and the return below stops being a float. `math.pow` is a float in every stub
+    # and is the same number.
+    return max(0.0, 1.0 - math.pow(down, 0.85))
 
 
 @dataclass(frozen=True)
