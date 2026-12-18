@@ -11,6 +11,7 @@ either is missing it degrades to a log line instead of failing the session.
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -588,6 +589,22 @@ class PillIndicator:
             self._window = None
 
 
+class _NoPill(Indicator):
+    """DIAGNOSTIC, comes back out: an Indicator with no surface behind it.
+
+    Set `DRISHTI_NO_PILL` and `build` returns one of these instead of opening a window. It
+    answers one question - is the Windows 3.12 abort the pill's window being touched from
+    more than one thread - without changing anything else about the run. It is not a
+    product mode and not a fallback for a machine that cannot draw: the fallback is the
+    stderr line `build` already returns below.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._on_change = lambda state: None
+        self._on_close = lambda: None
+
+
 def build(
     on_change: Callable[[IndicatorState], None] | None = None,
     gui: bool = True,
@@ -599,6 +616,8 @@ def build(
     caller decides: a run with a log file wants the line, and a console run that is
     already printing sentences does not.
     """
+    if os.environ.get("DRISHTI_NO_PILL"):
+        return _NoPill()
     indicator = Indicator()
     indicator._notes = notes
     if gui:
