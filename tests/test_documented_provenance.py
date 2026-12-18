@@ -248,7 +248,11 @@ def test_the_numbers_in_the_documents_are_what_the_scripts_print(tmp_path: Path)
         "SCORECARD.md E1 no longer says the reference check reports nothing unexplained"
     )
     assert live.group(3) == "0", (
-        f"SCORECARD.md E1 says nothing is unexplained; doc_refs_check.py reports {live.group(3)}: {run.stdout}"
+        # Only the lines that name an unexplained path, not the whole of run.stdout: the
+        # runner truncates a long failure message and the names are what the message is for.
+        "SCORECARD.md E1 says nothing is unexplained; doc_refs_check.py reports "
+        f"{live.group(3)}:\n"
+        + "\n".join(line for line in run.stdout.splitlines() if "->" in line or "unexplained" in line)
     )
     # A red checker is allowed only when the row names every path it could not
     # resolve, so the document discloses the gap instead of the test hiding it.

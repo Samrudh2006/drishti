@@ -67,7 +67,11 @@ def resolves(ref: str, doc: Path, by_name: dict[str, list[Path]], files: list[Pa
     # A directory reference (`assets/fonts/`) resolves when a tracked file lives
     # under it anywhere in the tree, since the document may be rooted elsewhere.
     stem = ref.rstrip("/") + "/"
-    return any(stem in str(f) for f in files)
+    # as_posix(), because str(Path) uses a backslash on Windows: `assets/fonts/` never
+    # matches `assets\fonts\x.png`, so every directory reference that resolves only here
+    # was unexplained on the windows job and fine everywhere else. Same counts, one
+    # reference, and the difference was the separator.
+    return any(stem in f.as_posix() for f in files)
 
 
 def main() -> int:
