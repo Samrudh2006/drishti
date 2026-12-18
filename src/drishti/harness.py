@@ -106,10 +106,37 @@ class Harness:
         # had not come back. This is an instrument, not a fix: it names the verb and
         # keeps the run red rather than turning a hang into a refusal that passes.
         self.line_budget = line_budget
+        # Two numbers that separate "this stand-in starved its own keepalive" from
+        # "the server really went quiet", because run 50356744665 could not tell them
+        # apart: how many times the pump cancelled its read, and when the last event
+        # arrived. Nothing here changes behaviour; it only counts.
+        self.recv_cancels = 0
+        self.last_event_at: float | None = None
+        self.opened_at: float | None = None
         self._ws: Any = None
         self._seq = 0
         self._standin: tuple[bytes, float] | None = None
         self._cmd_seq = 0
+
+    def close_report(self) -> str:
+        """What the stand-in's own numbers say when a session ends badly.
+
+        Run 50356744665 failed with a keepalive close and nothing else: the bound on a
+        desktop line never fired, so the hang was somewhere else, and the log could not
+        say whether this reader had starved its own pong handling or the server had
+        gone quiet. These four numbers answer that, and the sentence says which side it
+        is talking about so a reader does not take it as a verdict on the product.
+        """
+        now = time.monotonic()
+        age = "unknown" if self.opened_at is None else f"{now - self.opened_at:.1f}s"
+        since = "never" if self.last_event_at is None else f"{now - self.last_event_at:.1f}s"
+        latency = getattr(self._ws, "latency", None)
+        return (
+            f"harness report, about this stand-in client and not the product: the session was open "
+            f"for {age}; the last event arrived {since} before the close; the pump cancelled its "
+            f"read {self.recv_cancels} time(s); the socket's own latency reading was "
+            f"{latency if latency is not None else 'not available'}"
+        )
 
     # ------------------------------------------------------------- lifecycle
     async def open(self, timeout: float = 10.0) -> dict[str, Any]:
@@ -146,6 +173,7 @@ class Harness:
                 f"expected session.created data to be an object, got {type(data).__name__}"
             )
         self.result.session = data
+        self.opened_at = time.monotonic()
         return self.result.session
 
     async def close(self) -> None:
@@ -227,6 +255,7 @@ class Harness:
             try:
                 event = await asyncio.wait_for(self._next_json(), max(0.05, deadline - time.monotonic()))
             except asyncio.TimeoutError:
+                self.recv_cancels += 1
                 break
             await self._handle(event)
             if stop_when is not None and stop_when(self.result):
@@ -234,6 +263,7 @@ class Harness:
         return self.result
 
     async def _handle(self, event: dict[str, Any]) -> None:
+        self.last_event_at = time.monotonic()
         kind = event.get("type")
         data = event.get("data") or {}
         if kind == "task.updated":
