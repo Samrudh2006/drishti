@@ -189,14 +189,24 @@ def test_captions_are_burned_in_from_a_supplied_file(source: Clip, tmp_path: Pat
     assert result.duration == pytest.approx(3.0, abs=0.4)
 
 
-def test_the_caption_filter_quotes_its_path_for_ffmpegs_filter_parser(source: Clip, tmp_path: Path) -> None:
+def test_the_caption_filter_quotes_its_path_for_ffmpegs_filter_parser(
+    source: Clip, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """No ffmpeg needed: this is the string that made it fail on darwin.
 
     `subtitles=/private/var/.../words.srt` fails with "Error parsing filterchain ...
     around: /" - the filter parser reads the value as options, and a bare path stops it.
     The test asserts the escaping rather than the render, so it fails on every platform
     without the fix instead of only where ffmpeg happens to be installed.
+
+    The capability check is made to say yes, because this test is about the string and
+    not about the build: on a machine whose ffmpeg has no libass the refusal would come
+    first and this assertion would never run, which is how it failed on the darwin
+    runner. It still needs no working filter - the plan is built and read, never run.
     """
+    from drishti import video as video_module
+
+    monkeypatch.setattr(video_module, "have_subtitle_filter", lambda: True)
     nested = tmp_path / "private" / "var" / "folders"
     nested.mkdir(parents=True)
     srt = nested / "words.srt"
