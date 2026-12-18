@@ -330,6 +330,35 @@ def _started_line() -> str:
         f"client starting: {_build_line()} state={state} fresh={_fresh(state)} "
         f"installed={installed} setup_seen={seen}"
     )
+def _report_failure(icon: Any, sentence: str, *, hold: float = 8.0) -> None:
+    """Say why this run cannot start, on the panel when there is one.
+
+    The panel alone, not the panel and a box: the box sits over the window that is telling
+    the same story, and the person has to dismiss it to see the panel they were reading.
+    The panel stays up for `hold` seconds - long enough to read a sentence and long enough
+    that a window which vanished in a blink is not mistaken for a crash - and then the
+    process ends, which takes the window with it.
+
+    With no panel to paint on, the sentence goes where it always did: `trouble.say`, which
+    draws a box in a windowed build and prints in a console one.
+    """
+    from drishti.client import trouble
+
+    painted = False
+    try:
+        painted = bool(icon is not None and icon.say(sentence))
+    except Exception:
+        painted = False
+    if not painted:
+        trouble.say(sentence)
+        return
+    try:
+        print(f"[drishti] {sentence}", flush=True)
+    except Exception:
+        pass
+    time.sleep(max(0.0, hold))
+
+
 def _asked_mode(mode: str) -> None:
     """A mode tab on the panel was pressed.
 
@@ -737,7 +766,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.url, log=Path(args.log) if args.log else None
             )
         except (OSError, RuntimeError, TimeoutError) as exc:
-            trouble.say(trouble.failed_to_start(args.url, str(exc), args.log).sentence)
+            sentence = trouble.failed_to_start(args.url, str(exc), args.log).sentence
+            _report_failure(icon, sentence)
             if setup_page is not None:
                 # The page reports on a session that will never open. Leaving it
                 # listening would be a page whose every press says "not yet".

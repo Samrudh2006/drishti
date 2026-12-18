@@ -90,6 +90,27 @@ class Icon:
             route(open_setup=self._open_setup, on_mode=self._on_mode, on_dismiss=self._on_dismiss)
         return self
 
+    def say(self, sentence: str) -> bool:
+        """Put one sentence on the panel, and say whether it got there.
+
+        A failure used to reach a person only as a message box over a panel that vanished a
+        moment later, which is the complaint he made about the panel in the first place:
+        the thing on screen does not tell him what happened. The panel is our window and it
+        can paint the line, so the line goes on the panel. False when there is no surface
+        to paint it on, and then the caller still has the box.
+        """
+        surface = self._indicator
+        if surface is None:
+            return False
+        setter = getattr(surface, "_set", None)
+        if setter is None:
+            return False
+        try:
+            setter("error", sentence)
+        except Exception:
+            return False
+        return True
+
     def owns_point(self, x: int, y: int) -> bool:
         """Whether a press at this point landed on the icon.
 
