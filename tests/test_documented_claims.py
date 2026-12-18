@@ -52,14 +52,14 @@ def test_the_download_hash_in_the_readme_is_the_published_installer_hash() -> No
     # sha256sum's own format: the digest, then the file it belongs to.
     assert len(published) == 2, published
     assert re.fullmatch(r"[0-9a-f]{64}", published[0]), published
-    assert published[1] == "Drishti-windows-x64-setup.exe", published
+    assert re.fullmatch(r"Drishti-[\d.]+-setup[.]exe", published[1]), published
     assert published[0] in README, "the README's hash is not the one the release publishes"
 
 
 def test_the_readme_still_points_at_the_asset_that_exists() -> None:
     """README: the download line names the release asset, not a page to hunt in."""
-    assert "releases/download/v0.1.3/Drishti-windows-x64-setup.exe" in README
-    size = re.search(r"Drishti-windows-x64-setup\.exe\), ([\d,]+) bytes", README)
+    assert "releases/download/v0.1.4/Drishti-0.1.4-setup.exe" in README
+    size = re.search(r"[.]exe\), ([\d,]+) bytes", README)
     assert size, "the README no longer states the download size"
     assert int(size.group(1).replace(",", "")) > 1_000_000
 
@@ -145,20 +145,20 @@ def test_the_exe_carries_the_on_device_recogniser_and_the_readme_says_so() -> No
     assert extra, "pyproject has no local-stt extra"
     block = extra.group(1)
     assert "onnx-asr" in block and "onnxruntime" in block, block
-    # The README stopped claiming a build carries the recogniser, because no published
-    # build does yet: v0.1.3's brain is 3.11 and sends speech to the hosted model. The
-    # claim that ships is the conditional one, and this is the sentence that has to be
-    # there - a capability with its condition beside it, not a capability on its own.
-    assert "not in the published installer" in README, (
-        "the README no longer says the recogniser is absent from the published installer"
+    # The README names the build that carries the recogniser, because v0.1.4 does and
+    # v0.1.3 did not: its brain was 3.11 and sent speech to the hosted model. The claim
+    # that ships is the conditional one, and this is the sentence that has to be there -
+    # a capability with the build that carries it beside it, not a capability on its own.
+    assert "is in the published installer" in README, (
+        "the README no longer says the recogniser is in the published installer"
     )
     assert "local-stt" in README
     assert "186 MB" in README, "the README no longer says the weights are fetched rather than bundled"
     # The drift this test exists to stop: a sentence about the tree read as a sentence
-    # about the file on the releases page. v0.1.3 was built at bc1f3aa on Python 3.11,
-    # before this change, so the published installer does not carry the recogniser and
-    # the README has to say so in the same breath as the capability.
-    assert "the next published build carries the recogniser" in README, (
-        "the README claims the recogniser without saying which build will carry it"
+    # about the file on the releases page. v0.1.3 was built at bc1f3aa on Python 3.11 and
+    # does not carry the recogniser; v0.1.4, at e27b1e4, does, so the README has to name
+    # the build in the same breath as the capability.
+    assert "v0.1.4's brain is Python 3.13" in README, (
+        "the README claims the recogniser without naming the build that carries it"
     )
     print(f"the exe is built on Python {build} with the local-stt extra; the weights download on first use")
