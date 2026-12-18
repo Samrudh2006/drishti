@@ -82,7 +82,16 @@ def desktop_actor(platform: str | None = None) -> Any:
     """
     import sys
 
-    if (platform or sys.platform) != "win32":
+    this = platform or sys.platform
+    if this.startswith("linux"):
+        from drishti.actor_linux import LinuxActor
+
+        try:
+            return LinuxActor(this)
+        except Exception as exc:  # a Linux session with no X server is still a client
+            print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
+            return None
+    if this != "win32":
         return None
     from drishti.actor import DesktopActor
 

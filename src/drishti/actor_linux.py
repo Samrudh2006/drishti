@@ -1,0 +1,269 @@
+"""The desktop actor on Linux: the same verbs, the same `run()`, X11 underneath.
+
+`DesktopActor` already decides what "open", "type", "press", "move" and "click"
+mean and writes the acknowledgement for each. What changes per OS is only the
+five OS calls underneath them, so this class overrides those and nothing else:
+the verb grammar, the notes, the window bookkeeping and the refusal sentences
+are Windows' own code, reached by inheritance rather than copied. That is the
+answer to "can the two actors drift apart": the verbs cannot, because there is
+one copy of them; only the OS calls differ, and a test runs every verb here.
+
+What Linux does not have yet, said rather than faked:
+
+* Read-back after typing. Windows reads the edit control back through UI
+  Automation and refuses a run whose text did not land. AT-SPI is the Linux
+  equivalent and is not written yet, so `_read_back` returns None and the
+  acknowledgement says how many characters were posted without claiming they
+  arrived. Nothing here pretends a read happened.
+* Window identity without a window manager. _NET_WM_PID is set by most toolkits
+  and is used when it is there; Tk does not set it, so the fallback is the window
+  title and WM_CLASS, which every X client sets.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+from typing import Any
+
+from drishti._x11 import X11, X11Error, open_display
+
+from .act.events import OSEvent
+from .act.linux import LinuxBackend
+from .actor import PRESS_KEYS, DesktopActor, Unsupported, WindowsRefused
+
+# Windows executable names in actor.py's table mean nothing here; the Linux
+# command is what a person would type. A name not in this table is tried as-is.
+LINUX_COMMANDS = {
+    "chrome": "google-chrome",
+    "edge": "microsoft-edge",
+    "notepad": "gedit",
+    "explorer": "xdg-open",
+    "calc": "gnome-calculator",
+}
+
+
+class LinuxActor(DesktopActor):
+    """Carries out the same five verbs on an X11 desktop."""
+
+    def __init__(self, platform: str | None = None) -> None:
+        if not (platform or sys.platform).startswith("linux"):
+            raise RuntimeError("the Linux actor drives an X11 desktop; this is not one")
+        self.window: int = 0
+        self.title: str = ""
+        self.exe: str = ""
+        self.notes: list[str] = []
+        self.candidates: tuple[str, ...] = ()
+        self._x: X11 = open_display()
+        self._input: LinuxBackend | None = None
+        self._started = time.monotonic()
+
+    # -- plumbing -----------------------------------------------------------
+
+    @property
+    def input(self) -> LinuxBackend:
+        if self._input is None:
+            self._input = LinuxBackend(self._x)
+        return self._input
+
+    def _make_dpi_aware(self) -> None:
+        """X11 has no per-process DPI mode; the screen is already in pixels."""
+
+    def _user32(self) -> Any:
+        raise Unsupported("this is the Linux actor: there is no user32 here")
+
+    def _kernel32(self) -> Any:
+        raise Unsupported("this is the Linux actor: there is no kernel32 here")
+
+    # -- the five OS calls --------------------------------------------------
+
+    def _open(self, target: str) -> None:
+        name, _, argument = target.partition(" ")
+        name = name.strip()
+        command = LINUX_COMMANDS.get(name.lower(), name)
+        resolved = shutil.which(command)
+        existing = self._window_of(command)
+        if existing:
+            self.window = existing
+            self.title = self._title(existing)
+            self._focus(existing)
+            self.notes.append(f"focused the {command} window already open")
+            return
+        if resolved is None:
+            raise WindowsRefused(f"{command} is not on this machine (not on PATH)")
+        argv = [resolved]
+        if argument.strip():
+            argv.append(argument.strip())
+        try:
+            subprocess.Popen(argv, close_fds=True)  # noqa: S603 - a PATH-resolved command
+        except OSError as exc:
+            raise WindowsRefused(f"could not start {command}: {exc}") from exc
+        self.exe = resolved
+        self.candidates = (os.path.basename(resolved).lower(),)
+        self.notes.append(f"launched {' '.join(argv)}")
+        deadline = time.monotonic() + self.window_wait(resolved)
+        while time.monotonic() < deadline:
+            time.sleep(0.25)
+            if self._resolve_window():
+                self.notes.append(f"window appeared: {self.title!r}")
+                self._focus(self.window)
+                time.sleep(0.3)
+                return
+        self.notes.append("no window yet; it is looked for again before the next step")
+
+    def _type(self, text: str, *, preserve_focus: bool = False) -> int:
+        if self.window and not preserve_focus:
+            self._focus(self.window)
+        self.input.post(OSEvent(kind="unicode", text=text))
+        time.sleep(0.2)  # the toolkit applies the keys before the next frame
+        return len(text)
+
+    def _press(self, key: str) -> None:
+        if key not in PRESS_KEYS:
+            raise Unsupported(f"the harness actor presses single keys, not {key!r}")
+        self.input.post(OSEvent(kind="key_down", key=key))
+        self.input.post(OSEvent(kind="key_up", key=key))
+        time.sleep(0.05)
+
+    def _point(self, x: int, y: int) -> None:
+        self.input.post(OSEvent(kind="mouse_move", x=float(x), y=float(y)))
+
+    def _click(self) -> None:
+        x, y = self._x.pointer()
+        self.input.post(OSEvent(kind="mouse_down", x=x, y=y, button="left"))
+        self.input.post(OSEvent(kind="mouse_up", x=x, y=y, button="left"))
+
+    def _click_inside(self, window: int) -> None:
+        rect = self.window_rect()
+        if rect is None:
+            return
+        left, top, right, bottom = rect
+        self._point((left + right) // 2, (top + bottom) // 2)
+
+    # -- windows ------------------------------------------------------------
+
+    def _windows(self) -> list[int]:
+        """Top-level windows, topmost last, with the 1x1 placeholders dropped."""
+        out = []
+        for window in self._x.children():
+            try:
+                left, top, width, height = self._x.rect(window)
+            except X11Error:
+                continue
+            if width <= 1 or height <= 1:
+                continue
+            out.append(window)
+        return out
+
+    def _title(self, window: int) -> str:
+        try:
+            return self._x.title(window)
+        except X11Error:
+            return ""
+
+    def _matches(self, window: int, needle: str) -> bool:
+        needle = needle.lower()
+        name, klass = self._x.wm_class(window)
+        if needle in (name.lower(), klass.lower()):
+            return True
+        if needle and needle in self._title(window).lower():
+            return True
+        return False
+
+    def _window_of(self, exe: str) -> int:
+        """The topmost window belonging to this app, or 0."""
+        wanted = os.path.basename(exe).lower()
+        wanted = LINUX_COMMANDS.get(wanted, wanted)
+        found = 0
+        for window in self._windows():
+            if self._matches(window, wanted):
+                found = window
+        return found
+
+    def _resolve_window(self) -> bool:
+        if self.window:
+            try:
+                self._x.rect(self.window)
+                return True
+            except X11Error:
+                self.window = 0
+        if not self.exe:
+            return False
+        window = self._window_of(self.exe)
+        if not window:
+            return False
+        self.window = window
+        self.title = self._title(window)
+        return True
+
+    def refresh_window(self) -> bool:
+        return self._resolve_window()
+
+    def windows_of(self, exe: str) -> list[dict[str, object]]:
+        wanted = os.path.basename(exe).lower()
+        out: list[dict[str, object]] = []
+        for window in self._windows():
+            if not self._matches(window, wanted):
+                continue
+            left, top, width, height = self._x.rect(window)
+            out.append(
+                {
+                    "handle": window,
+                    "title": self._title(window),
+                    "rect": (left, top, left + width, top + height),
+                    "pid": self._x.pid(window),
+                }
+            )
+        return out
+
+    def _focus(self, window: int) -> None:
+        self._x.raise_and_focus(window)
+
+    def window_rect(self) -> tuple[int, int, int, int] | None:
+        if not self.window:
+            return None
+        try:
+            left, top, width, height = self._x.rect(self.window)
+        except X11Error:
+            return None
+        return (left, top, left + width, top + height)
+
+    # -- read-back ----------------------------------------------------------
+
+    def _read_back(self, text: str) -> str | None:
+        """No read-back yet: AT-SPI is not written, and None says so.
+
+        `run()` treats None as "could not read", not as "it failed", so the
+        acknowledgement reports the characters posted and claims nothing about
+        where they landed. A wrong sentence here would be worse than a quiet one.
+        """
+        return None
+
+    def read_text(self) -> str | None:
+        return None
+
+    def close(self) -> None:
+        if self._input is not None:
+            self._input.close()
+            self._input = None
+        self._x.close()
+
+
+def linux_actor() -> DesktopActor:
+    """The actor for this session, refusing in words when there is no X server."""
+    return LinuxActor()
+
+
+def have_actor() -> bool:
+    """Whether a Linux actor can be built here: an X display with XTest."""
+    if not os.environ.get("DISPLAY"):
+        return False
+    try:
+        from .act.linux import available
+
+        return available()
+    except Exception:
+        return False

@@ -53,6 +53,41 @@ class XRRMonitorInfo(ctypes.Structure):
     ]
 
 
+class XWindowAttributes(ctypes.Structure):
+    """XGetWindowAttributes' struct. Only the fields we read are named; the rest is
+    padding of the right size, because the struct's layout is the Xlib header's."""
+
+    _fields_ = [
+        ("x", ctypes.c_int),
+        ("y", ctypes.c_int),
+        ("width", ctypes.c_int),
+        ("height", ctypes.c_int),
+        ("border_width", ctypes.c_int),
+        ("depth", ctypes.c_int),
+        ("visual", ctypes.c_void_p),
+        ("root", ctypes.c_ulong),
+        ("class_", ctypes.c_int),
+        ("bit_gravity", ctypes.c_int),
+        ("win_gravity", ctypes.c_int),
+        ("backing_store", ctypes.c_int),
+        ("backing_planes", ctypes.c_ulong),
+        ("backing_pixel", ctypes.c_ulong),
+        ("save_under", ctypes.c_int),
+        ("colormap", ctypes.c_ulong),
+        ("map_installed", ctypes.c_int),
+        ("map_state", ctypes.c_int),
+        ("all_event_masks", ctypes.c_long),
+        ("your_event_mask", ctypes.c_long),
+        ("do_not_propagate_mask", ctypes.c_long),
+        ("override_redirect", ctypes.c_int),
+        ("screen", ctypes.c_void_p),
+    ]
+
+
+class XClassHint(ctypes.Structure):
+    _fields_ = [("res_name", ctypes.c_char_p), ("res_class", ctypes.c_char_p)]
+
+
 class X11:
     """One open display, with the calls this product makes on it."""
 
@@ -121,6 +156,57 @@ class X11:
         randr.XRRGetMonitors.restype = ctypes.POINTER(XRRMonitorInfo)
         randr.XRRFreeMonitors.argtypes = [ctypes.POINTER(XRRMonitorInfo)]
         randr.XRRFreeMonitors.restype = None
+        lib.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        lib.XInternAtom.restype = ctypes.c_ulong
+        lib.XGetWindowProperty.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_ulong,
+            ctypes.c_long,
+            ctypes.c_long,
+            ctypes.c_int,
+            ctypes.c_ulong,
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte)),
+        ]
+        lib.XGetWindowProperty.restype = ctypes.c_int
+        lib.XFree.argtypes = [ctypes.c_void_p]
+        lib.XFree.restype = ctypes.c_int
+        lib.XQueryTree.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)),
+            ctypes.POINTER(ctypes.c_uint),
+        ]
+        lib.XQueryTree.restype = ctypes.c_int
+        lib.XGetWindowAttributes.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(XWindowAttributes)]
+        lib.XGetWindowAttributes.restype = ctypes.c_int
+        lib.XTranslateCoordinates.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_ulong,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_ulong),
+        ]
+        lib.XTranslateCoordinates.restype = ctypes.c_int
+        lib.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        lib.XRaiseWindow.restype = ctypes.c_int
+        lib.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+        lib.XSetInputFocus.restype = ctypes.c_int
+        lib.XGetInputFocus.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int)]
+        lib.XGetInputFocus.restype = ctypes.c_int
+        lib.XFetchName.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_char_p)]
+        lib.XFetchName.restype = ctypes.c_int
+        lib.XGetClassHint.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(XClassHint)]
+        lib.XGetClassHint.restype = ctypes.c_int
         xtst.XTestQueryExtension.argtypes = [
             ctypes.c_void_p,
             ctypes.POINTER(ctypes.c_int),
@@ -223,6 +309,122 @@ class X11:
 
     def key(self, keycode: int, press: bool) -> None:
         self.xtst.XTestFakeKeyEvent(self.display, keycode, 1 if press else 0, 0)
+
+    # -- windows ------------------------------------------------------------
+
+    def atom(self, name: str) -> int:
+        return int(self.lib.XInternAtom(self.display, name.encode("ascii"), 0))
+
+    def prop(self, window: int, name: str) -> tuple[int, int, bytes]:
+        """One property as (type, format, raw bytes); type 0 means it is not set.
+
+        EWMH is the only way a client can see another application's window, and it
+        is what every desktop sets: the window list, the pid, the name.
+        """
+        actual_type = ctypes.c_ulong()
+        actual_format = ctypes.c_int()
+        nitems = ctypes.c_ulong()
+        after = ctypes.c_ulong()
+        data = ctypes.POINTER(ctypes.c_ubyte)()
+        status = self.lib.XGetWindowProperty(
+            self.display,
+            window,
+            self.atom(name),
+            0,
+            65536,
+            0,
+            0,
+            ctypes.byref(actual_type),
+            ctypes.byref(actual_format),
+            ctypes.byref(nitems),
+            ctypes.byref(after),
+            ctypes.byref(data),
+        )
+        if status != 0 or not data:
+            return (0, 0, b"")
+        try:
+            size = int(nitems.value) * (int(actual_format.value) // 8 or 1)
+            return (int(actual_type.value), int(actual_format.value), bytes(data[:size]))
+        finally:
+            self.lib.XFree(data)
+
+    def prop_cardinals(self, window: int, name: str) -> list[int]:
+        _, fmt, raw = self.prop(window, name)
+        if fmt != 32:
+            return []
+        count = len(raw) // 4
+        return [int.from_bytes(raw[i * 4 : i * 4 + 4], "little") for i in range(count)]
+
+    def prop_text(self, window: int, name: str) -> str:
+        _, _, raw = self.prop(window, name)
+        return raw.decode("utf-8", "replace").rstrip("\x00")
+
+    def children(self, window: int | None = None) -> list[int]:
+        """The window's children in stacking order, bottom first."""
+        root_ret = ctypes.c_ulong()
+        parent_ret = ctypes.c_ulong()
+        kids = ctypes.POINTER(ctypes.c_ulong)()
+        n = ctypes.c_uint()
+        ok = self.lib.XQueryTree(
+            self.display, self.root if window is None else window,
+            ctypes.byref(root_ret), ctypes.byref(parent_ret), ctypes.byref(kids), ctypes.byref(n),
+        )
+        if not ok or not kids:
+            return []
+        try:
+            return [int(kids[i]) for i in range(int(n.value))]
+        finally:
+            self.lib.XFree(kids)
+
+    def title(self, window: int) -> str:
+        """_NET_WM_NAME (UTF-8), then WM_NAME, then nothing."""
+        name = self.prop_text(window, "_NET_WM_NAME")
+        if name:
+            return name
+        got = ctypes.c_char_p()
+        if self.lib.XFetchName(self.display, window, ctypes.byref(got)) and got.value:
+            try:
+                return got.value.decode("utf-8", "replace")
+            finally:
+                self.lib.XFree(got)
+        return ""
+
+    def wm_class(self, window: int) -> tuple[str, str]:
+        hint = XClassHint()
+        if not self.lib.XGetClassHint(self.display, window, ctypes.byref(hint)):
+            return ("", "")
+        return (
+            (hint.res_name or b"").decode("utf-8", "replace"),
+            (hint.res_class or b"").decode("utf-8", "replace"),
+        )
+
+    def pid(self, window: int) -> int | None:
+        found = self.prop_cardinals(window, "_NET_WM_PID")
+        return found[0] if found else None
+
+    def rect(self, window: int) -> tuple[int, int, int, int]:
+        """The window's frame in root coordinates: left, top, width, height."""
+        attrs = XWindowAttributes()
+        if not self.lib.XGetWindowAttributes(self.display, window, ctypes.byref(attrs)):
+            raise X11Error(f"window 0x{window:x} is gone")
+        x = ctypes.c_int()
+        y = ctypes.c_int()
+        child = ctypes.c_ulong()
+        self.lib.XTranslateCoordinates(
+            self.display, window, self.root, 0, 0, ctypes.byref(x), ctypes.byref(y), ctypes.byref(child)
+        )
+        return (int(x.value), int(y.value), int(attrs.width), int(attrs.height))
+
+    def raise_and_focus(self, window: int) -> None:
+        self.lib.XRaiseWindow(self.display, window)
+        self.lib.XSetInputFocus(self.display, window, 1, 0)  # RevertToPointerRoot
+        self.sync()
+
+    def focused(self) -> int:
+        win = ctypes.c_ulong()
+        revert = ctypes.c_int()
+        self.lib.XGetInputFocus(self.display, ctypes.byref(win), ctypes.byref(revert))
+        return int(win.value)
 
     def close(self) -> None:
         if getattr(self, "display", None):
