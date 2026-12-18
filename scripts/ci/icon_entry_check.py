@@ -154,9 +154,61 @@ def client_log(env: dict[str, str]) -> list[str]:
         return [f"(the log could not be read: {type(exc).__name__}: {exc})"]
 
 
+def process_tree(pid: int) -> set[int]:
+    """This process and every descendant. Never raises; returns just `pid` on failure.
+
+    A PyInstaller one-file exe re-execs: the process the check starts is a bootloader and the
+    window belongs to its child. Matching one pid therefore found nothing, and the assertion
+    "nothing else is open" passed on an empty list - a check that could not fail.
+    """
+    seen = {pid}
+    try:
+        class _Entry(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", ctypes.c_uint32),
+                ("cntUsage", ctypes.c_uint32),
+                ("th32ProcessID", ctypes.c_uint32),
+                ("th32DefaultHeapID", ctypes.c_void_p),
+                ("th32ModuleID", ctypes.c_uint32),
+                ("cntThreads", ctypes.c_uint32),
+                ("th32ParentProcessID", ctypes.c_uint32),
+                ("pcPriClassBase", ctypes.c_int32),
+                ("dwFlags", ctypes.c_uint32),
+                ("szExeFile", ctypes.c_char * 260),
+            ]
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        TH32CS_SNAPPROCESS = 0x00000002
+        snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if snapshot in (0, -1):
+            return seen
+        try:
+            entry = _Entry()
+            entry.dwSize = ctypes.sizeof(_Entry)
+            parents: dict[int, int] = {}
+            if kernel32.Process32First(snapshot, ctypes.byref(entry)):
+                while True:
+                    parents[int(entry.th32ProcessID)] = int(entry.th32ParentProcessID)
+                    if not kernel32.Process32Next(snapshot, ctypes.byref(entry)):
+                        break
+            changed = True
+            while changed:
+                changed = False
+                for child, parent in parents.items():
+                    if parent in seen and child not in seen:
+                        seen.add(child)
+                        changed = True
+        finally:
+            kernel32.CloseHandle(snapshot)
+    except Exception:
+        return seen
+    return seen
+
+
 def client_windows(pid: int) -> list[str]:
     """Visible top-level windows this process owns, by class name. Never raises."""
     found: list[str] = []
+    tree = process_tree(pid)
     try:
         user32 = ctypes.windll.user32  # type: ignore[attr-defined]
 
@@ -164,7 +216,7 @@ def client_windows(pid: int) -> list[str]:
         def each(hwnd: int, _param: int) -> bool:
             owner = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-            if int(owner.value) != pid or not user32.IsWindowVisible(hwnd):
+            if int(owner.value) not in tree or not user32.IsWindowVisible(hwnd):
                 return True
             buffer = ctypes.create_unicode_buffer(256)
             user32.GetClassNameW(hwnd, buffer, 256)
@@ -318,7 +370,10 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             return 1
         hwnd, klass = found[0]
         if not grab_window(hwnd, out / "0-rest.png"):
-            grab(out / "0-rest.png", rect_of(hwnd))
+            box = rect_of(hwnd)
+            grab(out / "0-rest.png", box)
+            if box is None:
+                print("(the pill's rect could not be read, so the rest shot is the whole screen)")
         shots.append(str(out / "0-rest.png"))
         print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
         # The client is a windowed exe: it has no console, so everything it would have
