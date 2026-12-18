@@ -220,6 +220,12 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         grab(out / "0-rest.png", rect_of(hwnd))
         shots.append(str(out / "0-rest.png"))
         print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
+        # What is already open BEFORE the press. Without this the check cannot tell a tab
+        # the press opened from a tab the client opened on its own at launch, and the first
+        # two runs could not answer that - the same browser would be reported either way.
+        already = browsers_before
+        at_rest = browser_processes()
+        print(f"browsers open with the icon at rest, before any press: {sorted(set(at_rest) - set(already)) or 'none'}")
 
         if not press(hwnd):
             print("FAIL: the icon's rect could not be read, so it could not be pressed")
