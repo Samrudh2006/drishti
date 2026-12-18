@@ -71,7 +71,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="print the licence and the upstream notices bundled in this build, exit 0",
     )
-    parser.add_argument("--log", default="", help="write what the client says to this file as well")
+    parser.add_argument(
+        "--log",
+        default="",
+        help="write what the client says to this file as well (default: the per-machine log; empty disables)",
+    )
     parser.add_argument(
         "--check-instruction",
         default="",
@@ -795,6 +799,28 @@ def practice_run(args: argparse.Namespace) -> int:
     return trouble.EXIT_PRACTICE_UNFINISHED
 
 
+def _effective_log(args: Any) -> str:
+    """The file the client and its brain write to: `--log` if given, else the machine's."""
+    given = str(getattr(args, "log", "") or "")
+    return given or _default_log()
+
+
+def _default_log() -> str:
+    """The log path this machine already has, so an installed client always writes one.
+
+    It defaulted to empty, and the brain's stderr went to DEVNULL unless `--log` was
+    given - and the Start menu shortcut passes no arguments, so on an installed machine
+    every failure was unreportable. The path is the one `client/applog.py` already uses,
+    which means the client's own lines and the brain's are in the same file.
+    """
+    try:
+        from drishti.client import applog
+
+        return str(applog.path())
+    except Exception:
+        return ""
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
     if args.log:
@@ -853,6 +879,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from drishti.client import applog
 
         applog.write(_started_line())
+        if not args.log:
+            # An installed client has no console, so the one thing a person needs when
+            # something breaks is a line in the file that says where the file is.
+            applog.write(f"log: {_effective_log(args)}")
     except Exception:  # a log that cannot even be imported must not stop the client
         pass
     # The face line goes to a console only when the run was given a --log file: an
@@ -894,7 +924,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Only when nothing answers on loopback and a brain shipped beside this
             # program: the step this removes is "start a brain in a terminal first",
             # and it removes no other caveat.
-            hosted = brainhost.start_if_needed(args.url, log=Path(args.log) if args.log else None)
+            hosted = brainhost.start_if_needed(args.url, log=Path(_effective_log(args)))
         except (OSError, RuntimeError, TimeoutError) as exc:
             sentence = trouble.failed_to_start(args.url, str(exc), args.log).sentence
             _report_failure(icon, sentence)
