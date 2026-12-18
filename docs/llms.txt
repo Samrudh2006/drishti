@@ -18,7 +18,7 @@ Status: pre-alpha. The brain runs and is tested; the Windows application has not
 - Windows only. The brain runs on Linux; there is no macOS or Linux application.
 - Telugu and Hindi speech are on by default, from an on-device model. Sample sizes with the numbers: Telugu 10.2% word error rate over 30 FLEURS sentences, against 87% and 96% for whisper on the two it finished; Hindi 6.9% over 30 sentences, against 37.6% for whisper on the same 30. English 6.8% over 30 sentences on whisper, which still takes it, and the best of the three at the same sample size (English 6.8%, Hindi 6.9%, Telugu 10.2%, 30 clips each, same machine). The model is 186 MB per language, fetched on first use, separately per language. Romanised Telugu (Tenglish) has not been measured because no open corpus of it was found.
 - Native Windows keystrokes, capture and the pill have run on the CI runner only. Nobody has driven them by hand on a real machine yet.
-- Nothing is downloadable yet: the Windows client is being rebuilt in-house. The vendored client in the repository is another project's release, pinned by SHA-256.
+- The packaged brain is built on Python 3.13 with the on-device speech extra, so the installer carries the recogniser. Model weights are not in it: 186 MB per language, fetched and hash-checked on first use (`drishti speech-model install swanada:te`). The vendored client in the repository is another project's release, pinned by SHA-256.
 - Windows that publish no accessibility tree and are not browsers fall back to pixel coordinates.
 
 ## Running it from the repository

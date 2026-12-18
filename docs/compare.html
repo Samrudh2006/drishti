@@ -124,6 +124,9 @@
   .sources li { font-size: 15px; color: var(--fg-muted); padding-bottom: 14px; border-bottom: 1px solid var(--line); }
   .sources li:last-child { border-bottom: 0; padding-bottom: 0; }
   .sources a { word-break: break-word; }
+  /* A 64-character hash is one unbreakable token: on a phone it pushes the page wider
+     than the screen, so every long token in the prose may break rather than overflow. */
+  .cmp p, .cmp td, .cmp dd, .cmp li, .behind__item, .behind__item p, .behind__item code { overflow-wrap: anywhere; }
   .sources .src-date { color: var(--fg-faint); }
 
   .rule { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; max-width: 80ch; counter-reset: r; }

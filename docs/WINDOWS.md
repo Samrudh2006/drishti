@@ -104,7 +104,11 @@ the same 30, which answered some of them in Korean and Tamil script.
 measured 0.0678 over 30 sentences, the best of the three at the same sample size. `DRISHTI_STT_CHAIN=0` turns the routing off
 and builds one backend, which is what a machine without the extra wants. The
 weights are 186 MB per language and are fetched separately, on the first
-utterance in that language. Romanised Telugu has no measurement yet: no open
+utterance in that language. The packaged brain is built on Python 3.13 with the
+`local-stt` extra, so the same commands work inside the exe:
+`drishti speech-model install swanada:te` fetches and hash-checks the Telugu
+model, and `drishti speech-model status` lists every model with `ready` or
+`missing`. Romanised Telugu has no measurement yet: no open
 corpus of it with transcripts was found, so nothing here claims it.
 
 ## The floating indicator
