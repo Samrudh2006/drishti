@@ -30,9 +30,35 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+
+# What a run's ending means for the row. The engine's own words for a run that
+# finished: `done` acted, `asked` put a question to the person, `planned` delivered a
+# plan and was never allowed to act. Every other status is a failure, and the session
+# says it in plain words from the same list.
+FINISHED = ("done", "asked", "planned")
+
+
+def said(result: Any) -> tuple[bool, str]:
+    """What one ask said, as (finished, summary), whichever shape answered.
+
+    The lane's `run_one` answers two ways: with a dict when the lane itself gave up
+    (a timeout, an exception), and with the engine's Result when a direct ask actually
+    ran. Reading `.get` off a Result raised AttributeError inside the task, and nothing
+    retrieved it: the row of a run that had finished stayed `running` for ever, and no
+    line anywhere said so.
+    """
+    if isinstance(result, Mapping):
+        return bool(result.get("ok")), str(result.get("summary", ""))
+    status = str(getattr(result, "status", ""))
+    ok = status in FINISHED
+    summary = str(getattr(result, "summary", "") or "")
+    if not ok and not summary:
+        summary = str(getattr(result, "error", "") or "") or status
+    return ok, summary
+
 
 # Three at once: a fourth file being written at the same time buys nothing a person
 # can feel, and each one holds a model call and a file handle while it runs.
@@ -218,8 +244,7 @@ class ParallelLane:
                 self.store.note_for(task.id, "needs the screen, so it is queued with the screen work")
                 self._changed()
                 return Ran(goal=goal, task=task, ok=False, summary="needs the screen", declined=True)
-            ok = bool(result.get("ok"))
-            summary = str(result.get("summary", ""))
+            ok, summary = said(result)
             self.store.note_for(task.id, ("ok: " if ok else "failed: ") + (summary or ("done" if ok else "failed")))
             if ok:
                 self.store.done(task.id)
