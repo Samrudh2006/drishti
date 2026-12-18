@@ -6,6 +6,12 @@ One parser for everything the product does. The commands the engine needs
 commands the product added (`make`, `do`, `status`, `skills`, `lessons`, `live`, `browser`
 and the rest) are ours and keep their behaviour. `serve` is the vendored session
 server, because `mcp` talks to the control channel it opens.
+
+`doctor` reports configuration and never calls a model, so every sentence it gives about
+a key is about a key that is not set - it cannot know that a key was rejected. A key that
+exists and is refused is a failure, and its sentence is the provider's own
+(`engine/provider/errors.py`). That is why the two cannot drift back together here, and
+why the fixes below name the keyless routes before the key.
 """
 
 from __future__ import annotations
@@ -510,7 +516,15 @@ def doctor_fixes(
         env = KEY_ENV_FOR.get(key_vendor, f"the {key_vendor} key")
         alt = next((DEFAULT_PING_MODELS[v] for v in DEFAULT_PING_MODELS if v in key_vendors), None)
         hint = f", or use a model you have a key for: --provider {alt}" if alt else ""
-        fix = f"The configured model {cfg.provider} needs {env}, which is not set. Set {env} in your environment{hint}."
+        # The same order as the no-model fix: the route with no key, then the key that is
+        # actually missing, then the one that bills nothing. Offering the key he already
+        # has for another vendor was this branch's version of telling him the key is the
+        # answer.
+        fix = (
+            f"The configured model {cfg.provider} needs {env}, which is not set. Run a model with no key "
+            f"at all: drishti local names one this machine can run. Set {env} in your environment{hint}. "
+            "drishti free-models lists the OpenRouter models that cost nothing."
+        )
         app_name = app[0]
         if app_name and APP_PROVIDERS.get(app_name.lower()) != key_vendor:
             fix += f" This is only for a brain you start in this terminal: Drishti.app uses {app_name}."
