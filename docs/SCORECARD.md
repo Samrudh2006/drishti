@@ -1,4 +1,4 @@
-# The 40 metrics
+# The 45 metrics
 
 Every row is measured against the live repository at github.com/Samrudh2006/drishti,
 and each row that depends on a commit names the commit and the date it was read at.
@@ -89,18 +89,18 @@ number.
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| H1 | One download that runs by itself | **part** | `.github/workflows/windows-zip.yml` builds the client with the frozen brain beside it, zips it, hashes it and keeps it as an artifact; it deliberately does not publish, so the live release still serves the earlier build |
+| H1 | One download that runs by itself | **pass** | the v0.1.3 release carries `Drishti-windows-x64-setup.exe`, one file that installs the client with the frozen brain beside it; `windows-installer` at bc1f3aa installed it silently on a Windows runner, launched the Start menu shortcut, left a client running with no error box and the first-run page answering 200, and uninstalled cleanly. Re-measured 2026-12-18 |
 | H2 | Checksum verified by downloading back | **pass** | asset downloaded back: `5a14ee18684c6a4f3148de0907ec0473e567db446bbe9b68222822d4383dfc72`, identical to `packaging/client.sha256` |
-| H3 | Version discipline | **pass** | `pyproject.toml` 0.1.0 = `src/drishti/__init__.py` 0.1.0 = tag `v0.1.0` = the URL in `install.bat` |
+| H3 | Version discipline | **part** | `pyproject.toml` reads the version from `drishti.__version__`, which is 0.1.3, and the tag is `v0.1.3`: the installer job reads the Add or remove programs entry and the program's own `--version` and both say 0.1.3, and it refuses a build that disagrees with the tag. The gap: `install.bat` still downloads from `v0.1.0`. Re-measured 2026-12-18 |
 | H4 | Rollback story | **pass**, with its limits named | `drishti update rollback` in `src/drishti/update.py` reads the previous entry from the record, refuses when that file is gone, and refuses unless the file's SHA-256 still matches the one recorded when its own download verified. The record is written only after a hash match, so a failed download never becomes the offer. Ten tests in `tests/test_update_characterization.py` cover it against a fake GitHub on 127.0.0.1, so the real HTTP path runs: sockets, redirects, the streaming download and the size cap. The limits, named: none of the ten is a download from a real published release, none runs on Windows, and nothing installs, because the command prints a path for a person to run. What would make it stronger is one run against the live feed on a Windows machine; the machine-level half, a versioned install with an atomic pointer, is separate work with the installer and does not supersede this record |
-| H5 | Published asset matches the tree | **unmeasured** | the release carries `drishti-windows-x64.proof.txt`, but matching it to a build of main needs the Windows builder |
+| H5 | Published asset matches the tree | **pass** | the v0.1.3 release carries `Drishti-windows-x64-setup.exe` (51,004,292 bytes, sha256 `e09760fd328c84cf0b530037e5bf5c4b9a995a1fc0e97b122635ed7fdef43acd`) and `drishti-windows-x64.zip` (63,823,282 bytes, sha256 `657d916af8ea0a4bd1929ee8a3d0498a149ffc91930fb029e9f6418d69e1e767`). Both were hashed from the build artifacts of tag `v0.1.3` (bc1f3aa), downloaded back from the release and hashed again, and the two agree. Re-measured 2026-12-18 |
 
 ## Where they stand
 
-- **pass (28):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, G1, G2, G3, H2, H3, H4
-- **part (7):** A6, B5, B6, C4, F4, G5, H1
+- **pass (29):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, G1, G2, G3, H1, H2, H4, H5
+- **part (7):** A6, B5, B6, C4, F4, G5, H3
 - **fail (2):** A5, B7
-- **unmeasured (8):** D2, D3, D4, F2, F3, F5, G4, H5
+- **unmeasured (7):** D2, D3, D4, F2, F3, F5, G4
 
 Forty-five rows: the forty the plan asked for in eight groups of five, plus five
 the measurement produced on its own (A6 OpenSSF Scorecard, B6 workflow minutes
