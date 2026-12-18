@@ -4,6 +4,17 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **A watch is a condition, not a clock.** "Tell me when this appears" is now
+  `drishti watch "download complete" --window Chrome`, `--title` for a window opening,
+  or `--file ~/Downloads` for a download finishing. A sighting has to survive to be
+  spoken: two independent reads at least two seconds apart, absent from the baseline
+  read, and for a file, a size that has stopped changing. Words match whole, in English
+  and Telugu, so "error" does not fire on "errors". Every read is passive - window
+  list, accessibility walk, folder listing - and a test checks the module's imports
+  rather than its docstring, because the promise is that it never takes the screen.
+  **Unexecuted on the machine this was built on:** the Win32 window list and the UI
+  Automation text read, which are exercised by the Windows live test rather than here.
+  Method and limits: `docs/WATCH-AND-HANDOFF.md`.
 - **The action journal can be asked a question.** "where did I put that file", "ninna
   em chesanu", "నిన్న ఏం చేశావ్", "when did I last open chrome", "which files did I change
   on Tuesday" - `drishti recall` answers from the journal's own lines, with no model and
@@ -72,7 +83,6 @@ Newest first. Versions follow the tags in this repository.
   this was built on:** `SendInput` for the media keys, the SMTC read, the foreground
   check and `os.startfile`. The routing, the arithmetic and the sentences are tested;
   those four syscalls are not. Method and limits: `docs/MEDIA.md`.
-
 - **Practice**: a first-run canvas with no model key, no network and no permission, so
   the first thing a person meets is the product working rather than five steps of setup.
   Three lessons - hold the keys, say what you want, watch it press the control you named -
