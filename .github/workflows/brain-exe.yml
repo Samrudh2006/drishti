@@ -93,13 +93,26 @@ jobs:
         # sentence. This reads the PYZ archive itself, which is the file a person runs.
         shell: pwsh
         run: |
+          # This spec uses COLLECT, so there is no separate PYZ-*.pyz file: the archive is
+          # inside drishti.exe. Look for the file first and fall back to the exe, because
+          # the check is about what ships and both layouts ship it in one of those two.
           $pyz = Get-ChildItem -Path dist\drishti -Recurse -Filter "PYZ-*.pyz" | Select-Object -First 1
-          if (-not $pyz) { throw "no PYZ archive in the build, so nothing can be read about what ships" }
+          if (-not $pyz) { $pyz = Get-Item dist\drishti\drishti.exe }
+          if (-not $pyz) { throw "no archive and no exe in the build, so nothing can be read about what ships" }
           Write-Host "archive $($pyz.FullName)"
           $check = @'
           import sys
-          from PyInstaller.archive.readers import ZlibArchiveReader
-          names = set(ZlibArchiveReader(sys.argv[1]).toc)
+          from PyInstaller.archive.readers import CArchiveReader, ZlibArchiveReader
+          path = sys.argv[1]
+          if path.lower().endswith(".exe"):
+              # The exe is a CArchive; its PYZ member is the one this check is about.
+              outer = CArchiveReader(path)
+              names = set()
+              for name in outer.toc:
+                  if name.startswith("PYZ-"):
+                      names |= set(ZlibArchiveReader(path, name).toc)
+          else:
+              names = set(ZlibArchiveReader(path).toc)
           missing = [m for m in ("swanada", "onnx_asr", "onnxruntime") if m not in names]
           print("swanada modules in the bundle:", len([n for n in names if n == "swanada" or n.startswith("swanada.")]))
           if missing:
