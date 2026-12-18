@@ -195,6 +195,12 @@ def normalize_key(name: str) -> str | None:
     key = name.strip().lower()
     if not key:
         return None
+    # A lone dash is not a key anybody typed: it is what is left of a bullet
+    # when `_clean` takes the marker off a line like "-hold-", and reading it as
+    # the dash key invents a command the model never asked for. `minus` is how
+    # that key is spelled, and it still works.
+    if key == "-":
+        return None
     if len(key) == 1 and key in KEY_CODES:
         return key
     # Windows has one key that deletes forwards and one that rubs out backwards;
