@@ -259,6 +259,31 @@ def _open_setup_surface(setup_page: Any) -> Any:
     return None
 
 
+def _started_line() -> str:
+    """What this run is, for the log. Every value is computed defensively.
+
+    This runs before the icon exists, so an exception here would be a client that never
+    shows anything - which is exactly what happened the first time this line was written
+    inline and one of the two calls raised on a fresh state folder. A log line is never
+    worth a client that does not start.
+    """
+    try:
+        state = os.environ.get("DRISHTI_STATE_DIR") or "default"
+    except Exception:
+        state = "unknown"
+    try:
+        installed: object = _is_installed()
+    except Exception as exc:
+        installed = f"unknown ({type(exc).__name__})"
+    try:
+        from drishti.client import setup as setupmod
+
+        seen: object = setupmod.seen()
+    except Exception as exc:
+        seen = f"unknown ({type(exc).__name__})"
+    return f"client starting: state={state} installed={installed} setup_seen={seen}"
+
+
 def _open_icon() -> Any:
     """The floating icon, wearing the face the model reading says.
 
@@ -588,12 +613,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     # person can always see whether it is ready and press it to set it up. Written but
     # unexecuted on Windows from the box this landed on; the runner step
     # (scripts/ci/icon_entry_check.py) is what tells us whether it appears.
-    from drishti.client import applog
+    try:
+        from drishti.client import applog
 
-    applog.write(
-        f"client starting: state={os.environ.get('DRISHTI_STATE_DIR') or 'default'} "
-        f"installed={_is_installed()} setup_seen={setupmod.seen()}"
-    )
+        applog.write(_started_line())
+    except Exception:  # a log that cannot even be imported must not stop the client
+        pass
     icon = _open_icon()
     applog.write(f"icon: {'shown' if icon is not None else 'not shown'}")
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
