@@ -249,8 +249,10 @@ class PillWindow:
             return None
         return None
 
-    def position(self, screen_width: int, screen_height: int, height: int | None = None) -> tuple[int, int]:
-        """Top centre, inside the work area, for the height actually being painted.
+    def position(
+        self, screen_width: int, screen_height: int, height: int | None = None, width: int | None = None
+    ) -> tuple[int, int]:
+        """Top centre, inside the work area, for the frame actually being painted.
 
         The panel is 159px tall while it is waiting and grows to hold a task and
         its steps. Placing it for the resting height puts the taller panel's bottom
@@ -263,7 +265,11 @@ class PillWindow:
         along the top is part of the screen, and a panel placed 24px below the
         screen's top edge would sit under it.
         """
-        width = self.theme.px_width
+        # The width and height of the frame about to be painted, not the theme's:
+        # the surface is the eye's own box at rest and opens to its full width when
+        # there is something to say, and centring the window on the theme's width
+        # would put the resting eye 130px off centre and then slide it as it opened.
+        width = max(1, int(self.theme.px_width if width is None else width))
         painted = max(1, int(self.theme.px_height if height is None else height))
         work = self._work_area()
         left, top, right, bottom = work if work is not None else (0, 0, screen_width, screen_height)
@@ -606,7 +612,7 @@ class PillWindow:
         premultiplied = to_premultiplied_bgra(image)
         gdi32.SetBitmapBits(bitmap, len(premultiplied), premultiplied)
         blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
-        x, y = self.position(*_screen_size(self), height=height)
+        x, y = self.position(*_screen_size(self), height=height, width=width)
         # A layered window does not grow with its surface: UpdateLayeredWindow
         # defines the picture, and Windows clips it to the window's own rect. The
         # panel is 159 tall at rest and taller once it carries a task and its

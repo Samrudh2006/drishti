@@ -130,9 +130,13 @@ def test_every_pill_phase_maps_onto_his_seven_drawings_one_to_one() -> None:
 # --- drawing ------------------------------------------------------------------
 
 
-def test_the_pill_is_the_size_the_theme_says() -> None:
+def test_the_resting_pill_is_the_eyes_own_box_and_not_a_bar() -> None:
+    """At rest the window hugs the eye: a 420-wide strip with an eye in it is a bar."""
+    theme = PillTheme()
     image = draw.render(PillModel())
-    assert image.size == (PillTheme().px_width, PillTheme().px_height)
+    geometry = draw.panel_geometry(PillModel(), theme)
+    assert image.size == (theme.px_rest_width(), int(round(float(geometry["height"]))))
+    assert image.width < theme.px_width, "the resting surface is still the full width"
     assert image.mode == "RGBA"
 
 
@@ -182,9 +186,12 @@ def test_every_state_renders_without_error() -> None:
         PillModel().stopped("you stopped it"),
         PillModel().failed("model down"),
     ]
+    theme = PillTheme()
     for model in states:
         image = draw.render(model, at=1.0)
-        assert image.size[0] == PillTheme().px_width
+        geometry = draw.panel_geometry(model, theme, 1.0)
+        assert image.size[0] == int(round(float(geometry["width"]))), model.phase
+        assert image.size[0] <= theme.px_width
 
 
 def test_a_long_transcript_is_cut_to_fit_the_pill() -> None:

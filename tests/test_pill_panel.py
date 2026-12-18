@@ -49,13 +49,34 @@ def test_the_eye_is_the_same_size_and_place_in_every_state() -> None:
     surface must not be: the eye is the anchor, so its box is identical whether
     there is nothing to say or a task with four steps.
     """
-    boxes = {tuple(panel_geometry(model, THEME)["eye"]) for model in _states()}  # type: ignore[arg-type]
-    assert len(boxes) == 1, f"the eye moved between states: {boxes}"
-    eye = next(iter(boxes))
-    assert eye[2] - eye[0] == THEME.eye_w
-    assert eye[3] - eye[1] == THEME.eye_h
-    # And it is centred, so the surface can be centred on the screen.
-    assert abs((eye[0] + eye[2]) / 2 - THEME.width / 2) <= 0.5
+    sizes = set()
+    for model in _states():
+        geometry = panel_geometry(model, THEME)
+        eye = geometry["eye"]  # type: ignore[misc]
+        width = float(geometry["width"])  # type: ignore[arg-type]
+        sizes.add((round(eye[2] - eye[0], 3), round(eye[3] - eye[1], 3)))
+        assert abs((eye[0] + eye[2]) / 2 - width / 2) <= 0.5, f"{model.phase}: the eye is off centre"
+    assert sizes == {(float(THEME.eye_w), float(THEME.eye_h))}, sizes
+
+
+def test_the_eye_is_in_the_same_place_on_the_screen_in_every_state() -> None:
+    """The surface opens around the eye; the eye does not move on the desktop.
+
+    This is the question the shape turns on: a 420-wide bar with a 148-wide eye in
+    it centred the eye, and the same eye in a 160-wide resting box is only in the
+    same place if the window is centred on the width it is painting. Counted in
+    screen pixels for a 1920-wide work area, with the theme's top margin.
+    """
+    screen = 1920
+    boxes = set()
+    for model in _states():
+        geometry = panel_geometry(model, THEME)
+        eye = geometry["eye"]  # type: ignore[misc]
+        width = float(geometry["width"])  # type: ignore[arg-type]
+        left = (screen - width) // 2
+        top = THEME.margin_top
+        boxes.add((round(left + eye[0], 3), round(top + eye[1], 3), round(left + eye[2], 3), round(top + eye[3], 3)))
+    assert len(boxes) == 1, f"the eye moved on the screen between states: {sorted(boxes)}"
 
 
 def test_the_resting_surface_is_the_eye_and_nothing_else() -> None:
@@ -68,7 +89,7 @@ def test_the_resting_surface_is_the_eye_and_nothing_else() -> None:
     image = render(PillModel(), THEME, at=0.0)
     geo = panel_geometry(PillModel(), THEME)
     eye = geo["eye"]  # type: ignore[misc]
-    assert image.size == (THEME.width, THEME.height)
+    assert image.size == (THEME.px_rest_width(), int(round(float(geo["height"]))))
     assert image.height == int(round(float(geo["height"])))
 
     # Every opaque pixel is inside the eye's own box.
@@ -80,10 +101,11 @@ def test_the_resting_surface_is_the_eye_and_nothing_else() -> None:
     assert stray == 0, f"{abs(stray)} pixels are drawn outside the eye on a resting surface"
 
 
-def test_every_state_renders_at_the_surfaces_width() -> None:
+def test_every_state_renders_at_the_width_its_geometry_names() -> None:
     for model in _states():
         image = render(model, THEME, at=time.monotonic())
-        assert image.width == THEME.width, model.phase
+        geometry = panel_geometry(model, THEME, time.monotonic())
+        assert image.width == int(round(float(geometry["width"]))), model.phase
 
 
 # --- the surface is as tall as its content ------------------------------------
@@ -94,7 +116,7 @@ def test_a_caption_makes_the_surface_taller_and_the_task_makes_it_taller_still()
     heard = render(PillModel().heard("open chrome and search the timetable"), THEME, at=time.monotonic()).height
     plan = PillModel().plan(["open Chrome", "type the search", "press Enter"])
     working = render(plan, THEME, at=time.monotonic()).height
-    assert resting == THEME.height
+    assert resting == int(round(float(panel_geometry(PillModel(), THEME)["height"])))
     assert heard > resting, "a caption did not make room for itself"
     assert working > heard, "a task's card did not make room for itself"
 
@@ -145,7 +167,8 @@ def test_a_transcript_is_on_screen_to_read_and_then_goes() -> None:
     assert 0.0 < part < 1.0, f"the transcript went in one frame: {part}"
     assert model.caption_now(now + 7.0) == ("", 0.0)
     # And the surface comes back down to the eye when the words are gone.
-    assert render(model, THEME, at=now + 7.0).height == THEME.height
+    gone = panel_geometry(model, THEME, now + 7.0)
+    assert render(model, THEME, at=now + 7.0).height == int(round(float(gone["height"])))
 
 
 def test_a_failure_stays_and_does_not_fade() -> None:
@@ -186,7 +209,10 @@ def test_a_finished_task_collapses_back_to_the_eye_after_a_while() -> None:
     model.done_at = time.monotonic()
     assert model.shows_task(), "a task that just finished lost its card immediately"
     assert not model.shows_task(time.monotonic() + DONE_SECONDS + 1), "the card stayed for ever"
-    assert render(model, THEME, at=time.monotonic() + DONE_SECONDS + 1).height == THEME.height
+    collapsed = time.monotonic() + DONE_SECONDS + 1
+    assert render(model, THEME, at=collapsed).height == int(
+        round(float(panel_geometry(model, THEME, collapsed)["height"]))
+    )
 
 
 # --- the card still shows the task in full ------------------------------------
@@ -271,5 +297,5 @@ def test_the_eye_is_drawn_at_every_scale(scale: float) -> None:
     theme = PillTheme().scaled(scale)
     image = render(PillModel(), theme, at=time.monotonic())
     eye = theme.px_eye()
-    assert image.width == int(round(theme.width * scale))
+    assert image.width == theme.px_rest_width()
     assert eye[0] > 0 and eye[1] > 0

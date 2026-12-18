@@ -42,10 +42,15 @@ DIM = rgba(CREAM, 190)
 class PillTheme:
     """Geometry and colour for the pill, at 100% scale."""
 
-    # The surface. One width for every state, so nothing slides sideways when the
-    # surface grows: it grows downwards, under an eye that does not move.
+    # The surface. It is the eye's own box at rest and the full width once there is
+    # something to say, and the eye is centred in it at both, so the eye never moves
+    # on screen: the surface opens around it rather than the eye sliding inside it.
     width: int = 420
-    # The resting surface: the eye and the padding around it, and nothing else.
+    # The resting box: the eye and a margin, and no bar. A 420-wide strip with an eye
+    # in the middle of it is a bar parked across the top of the screen, which is the
+    # thing he said no tool should do.
+    rest_margin: int = 6
+    # The resting surface: the eye and the margin around it, and nothing else.
     height: int = 112
     # Square corners on the card and on the decision buttons: the spacing does the
     # separating, not a radius. He asked for a square box plainly.
@@ -220,6 +225,10 @@ class PillTheme:
     @property
     def px_padding(self) -> int:
         return int(round(self.padding_x * self.scale))
+
+    def px_rest_width(self) -> int:
+        """The resting box's width: the eye and its margin, and no reserved space."""
+        return int(round((self.eye_w + self.rest_margin * 2) * self.scale))
 
     def px_eye(self) -> tuple[int, int]:
         """The living eye's box in pixels, at this theme's scale."""

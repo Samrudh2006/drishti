@@ -477,11 +477,16 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
     """
     pad = theme.padding_x
     eye_w, eye_h = theme.eye_w, theme.eye_h
-    top = theme.padding_y
-    eye = ((theme.width - eye_w) / 2, top, (theme.width + eye_w) / 2, top + eye_h)
+    # The resting box hugs the eye; the open one is the full width. The eye's own
+    # offset from the top is the same in both, because a surface that opens by
+    # nudging its eye down 8px is a surface whose eye moves.
+    resting = not model.question and not model.shows_task(now) and caption_height(model, theme, now) == 0
+    width = theme.eye_w + theme.rest_margin * 2 if resting else theme.width
+    top = theme.rest_margin
+    eye = ((width - eye_w) / 2, top, (width + eye_w) / 2, top + eye_h)
 
     geometry: dict[str, object] = {
-        "width": theme.width,
+        "width": width,
         "eye": eye,
         "caption": None,
         "card": None,
@@ -490,13 +495,13 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
         "queue_y": None,
         "decision_y": None,
         "footer_y": None,
-        "height": float(eye[3] + theme.padding_y),
+        "height": float(eye[3] + (theme.rest_margin if resting else theme.padding_y)),
     }
 
     y = eye[3] + theme.caption_gap
     height = caption_height(model, theme, now)
     if height:
-        geometry["caption"] = (pad, y, theme.width - pad, y + height)
+        geometry["caption"] = (pad, y, width - pad, y + height)
         y += height + theme.row_gap
         geometry["height"] = float(y - theme.row_gap + theme.padding_y)
 
@@ -519,7 +524,7 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
     # desktop's share of itself; one row always stays, because a card with no steps
     # in it says nothing.
     card_y = y
-    card_x0, card_x1 = pad, theme.width - pad
+    card_x0, card_x1 = pad, width - pad
     head_h = head_height(model, theme)
     geometry["head_h"] = head_h
 
@@ -911,7 +916,7 @@ def render(model: PillModel, theme: PillTheme | None = None, at: float | None = 
     theme = theme or PillTheme()
     now = _time.monotonic() if at is None else at
     geo = panel_geometry(model, theme, now)
-    width = theme.px_width
+    width = int(round(geometry_float(geo, "width") * theme.scale))
     height = int(round(geometry_float(geo, "height") * theme.scale))
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
