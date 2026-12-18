@@ -28,6 +28,10 @@ THUMB = (96, 60)
 JPEG_QUALITY = 70
 # What "no previous frame" scores. Not a real difference, just past any threshold.
 NO_COMPARISON = 255.0
+# The modes `Image.reduce` can average. Palette and bilevel images cannot: Pillow
+# raises "image has wrong mode" for them, so a frame in one of those modes takes
+# the single-step route and still comes out at the right size.
+REDUCIBLE = frozenset({"RGB", "RGBA", "L", "LA", "CMYK", "YCbCr"})
 
 
 def fit_size(width: int, height: int, max_edge: int) -> tuple[int, int]:
@@ -44,12 +48,35 @@ def fit_size(width: int, height: int, max_edge: int) -> tuple[int, int]:
     return max(1, round(width * scale)), max(1, round(height * scale))
 
 
+def area_average(img: Image.Image, size: tuple[int, int]) -> Image.Image:
+    """`img` at `size`, by averaging areas rather than sampling points.
+
+    In two steps, because Pillow's cheapest large-image reduction is a
+    whole-number one: `Image.reduce` averages by an integer factor in a single
+    pass, and `BOX` finishes whatever ratio is left over with the same area
+    average. On a 3840x2160 frame the two steps reach 1280 in about 4.8 ms,
+    against 25.5 ms for the BILINEAR resize this replaced (scripts/bench_capture.py),
+    and the picture is closer to a LANCZOS reference than BILINEAR's: 1.0 levels
+    of mean difference against 1.4 on a 4K text frame, with more of the text
+    contrast kept (43.5 against 39.8 of 255).
+
+    The average is the point, not an optimisation detail: a sampled downscale of
+    a 4K screen drops whole glyph strokes, and the model then reads a sentence it
+    cannot see.
+    """
+    factor = max(1, min(img.width // size[0], img.height // size[1])) if img.mode in REDUCIBLE else 1
+    small = img.reduce(factor) if factor > 1 else img
+    if small.size == size:
+        return small
+    return small.resize(size, Image.Resampling.BOX)
+
+
 def downscale(img: Image.Image, max_edge: int) -> Image.Image:
     """`img` capped at `max_edge`, or `img` itself when it already fits."""
     size = fit_size(img.width, img.height, max_edge)
     if size == img.size:
         return img
-    return img.resize(size, Image.Resampling.BILINEAR)
+    return area_average(img, size)
 
 
 def encode_jpeg(img: Image.Image, quality: int = JPEG_QUALITY) -> bytes:
@@ -67,8 +94,16 @@ def thumbnail(img: Image.Image) -> Image.Image:
     Gray first, then resized: a resize that has already mixed colour channels
     weights a red button and a blue one the same, which is not what the screen
     looks like to the person using it.
+
+    The frame is shrunk before it is turned gray. Converting a 1280-wide frame to
+    gray and resizing that costs about 1.2 ms per look; reducing it by a whole
+    number first and converting the small copy costs 0.4 ms, and the number the
+    gate compares is the same average. At four looks a second that is three
+    milliseconds a second given back to the capture thread for nothing.
     """
-    return img.convert("L").resize(THUMB, Image.Resampling.BILINEAR)
+    factor = max(1, min(img.width // THUMB[0], img.height // THUMB[1])) if img.mode in REDUCIBLE else 1
+    small = img.reduce(factor) if factor > 1 else img
+    return small.convert("L").resize(THUMB, Image.Resampling.BILINEAR)
 
 
 def diff_score(before: Image.Image | None, after: Image.Image) -> float:

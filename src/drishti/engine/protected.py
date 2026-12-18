@@ -219,6 +219,39 @@ def private_file(path: Path, extra_roots: tuple[Path, ...] = ()) -> bool:
         return True  # private state cannot be ruled out for an unreadable path
 
 
+# Names that are ours whatever the directory: opening one of these is opening our own
+# state, and a bare name is enough to say so.
+_PRIVATE_NAMES = frozenset({"drishti.toml", "vendored.toml", "update_keys.json", ".drishti"})
+
+
+def path_shaped(target: str) -> bool:
+    """Whether a target can name a file, rather than an application.
+
+    "Notepad" is an application name: Windows resolves it through PATH and App Paths,
+    and it never means a file in the current directory. Treating it as a path made
+    `open Notepad` resolve against whatever directory the client happened to start
+    in, so a client launched from inside its own state folder refused every `open`
+    with "Drishti does not open its own configuration or key files" - a sentence
+    about a file the person never mentioned, blocking the most ordinary action there
+    is. A separator, a drive letter, a leading tilde or a leading dot is what makes a
+    target a path.
+    """
+    text = target.strip().strip("\"'")
+    if not text:
+        return False
+    if text.startswith(("~", ".", "/", "\\")):
+        return True
+    if len(text) > 1 and text[1] == ":" and text[0].isalpha():
+        return True
+    return "/" in text or "\\" in text
+
+
+def private_name(target: str) -> bool:
+    """Whether a bare name is one of our own files."""
+    leaf = _fold(target.strip().strip("\"'")).replace("\\", "/").rsplit("/", 1)[-1]
+    return leaf in _PRIVATE_NAMES
+
+
 def _file_url_path(target: str) -> Path | None:
     """The local path a `file:` URL names, or None when it names none."""
     try:
@@ -248,7 +281,7 @@ def _open_refusal(target: str) -> str:
     if reason := app_refusal(target):
         return reason
     for spelling in {target, target.replace("\\", "/")}:
-        if spelling and private_file(Path(spelling)):
+        if spelling and (path_shaped(spelling) or private_name(spelling)) and private_file(Path(spelling)):
             return "Drishti does not open its own configuration or key files"
     return ""
 
