@@ -39,9 +39,9 @@ jobs:
       sha256: ${{ steps.pack.outputs.sha256 }}
       bytes: ${{ steps.pack.outputs.bytes }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -53,7 +53,6 @@ jobs:
 
       - name: install
         run: |
-          python -m pip install --upgrade pip
           python -m pip install -e ".[local-stt]" "uiautomation==2.0.29" pyinstaller
 
       - name: build both programs
@@ -139,7 +138,7 @@ jobs:
           "bytes=$bytes" >> $env:GITHUB_OUTPUT
 
       - name: keep the archive
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: one-download-asset
@@ -156,15 +155,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
           python-version: "3.11"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: one-download-asset
           path: asset
@@ -188,7 +187,7 @@ jobs:
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           }
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: release-check-report
@@ -215,9 +214,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: one-download-asset
           path: asset

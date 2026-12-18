@@ -32,7 +32,7 @@ jobs:
       matrix:
         python: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -40,7 +40,7 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -51,7 +51,6 @@ jobs:
           sudo apt-get install -y -qq ffmpeg xvfb at-spi2-core python3-gi gir1.2-gtk-3.0
       - name: install
         run: |
-          python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: ruff
         run: ruff check src/drishti tests
@@ -121,7 +120,7 @@ jobs:
     # the one that should fire first, and it now does.
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -147,7 +146,7 @@ jobs:
       # display affinity back from Windows. The image's cached 3.12.10 shipped a Tcl
       # without init.tcl, which is why every pin below is an exact patch release: a
       # pin makes setup-python fetch a real installer instead of the toolcache build.
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -164,7 +163,6 @@ jobs:
           python -c "import tkinter, tkinter.ttk; r = tkinter.Tk(); tkinter.ttk.Style(r); r.destroy(); print('tk ok')"
       - name: install (with the UIA client, so the element walk is real)
         run: |
-          python -m pip install --upgrade pip
           # `uia` is the Windows UI Automation client. Without it the element tests
           # skip and every one of them passes by not running - the walk that every
           # click is addressed from would be untested on the only platform that ships.
@@ -193,7 +191,7 @@ jobs:
     continue-on-error: true
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -201,14 +199,13 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
           python-version: "3.12.7"
       - name: install
         run: |
-          python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: pytest on 3.12.7 (tracks the abort, does not gate)
         timeout-minutes: 30
@@ -225,7 +222,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -233,7 +230,7 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -263,7 +260,6 @@ jobs:
           fi
       - name: install
         run: |
-          python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: the frameworks the macOS backends import actually load here
         run: python -c "import Quartz, ApplicationServices, ScreenCaptureKit, AVFoundation; print('pyobjc frameworks import')"
@@ -288,7 +284,7 @@ jobs:
     continue-on-error: true
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -296,14 +292,13 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
           python-version: "3.13"
       - name: install
         run: |
-          python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: pytest on 3.13 (tracks the shipped interpreter, does not gate)
         timeout-minutes: 30
@@ -312,22 +307,20 @@ jobs:
   wheel:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
           python-version: "3.12"
       - name: build the wheel
         run: |
-          python -m pip install --upgrade pip
           python -m pip wheel --no-deps . -w dist
       - name: install it in a clean venv, outside the repo, and use it
         # `pip install -e .` proves the source tree. This proves the artifact: the
         # console script, the import, and py.typed all come from the wheel.
         run: |
           python -m venv /tmp/clean
-          /tmp/clean/bin/python -m pip install --upgrade pip
           /tmp/clean/bin/python -m pip install dist/*.whl
           cp scripts/ci/wheel_check.py /tmp/wheel_check.py
           cd /tmp
