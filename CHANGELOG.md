@@ -15,6 +15,16 @@ Newest first. Versions follow the tags in this repository.
   **Unexecuted on the machine this was built on:** the Win32 window list and the UI
   Automation text read, which are exercised by the Windows live test rather than here.
   Method and limits: `docs/WATCH-AND-HANDOFF.md`.
+- **A stopped task can be handed back.** When a run stops without finishing and
+  something went out, `handoff.json` keeps the task, the ending, the lines that ran
+  (sent apart from verified) and a reading of the desktop. "Continue" then resumes it:
+  nothing moved means the task runs from the screen as it is with the verified lines
+  dropped rather than repeated, anything moved means the remaining plan is dropped and
+  the planner decides again, and a journal that does not follow refuses instead of
+  guessing. `drishti handoff` shows what is waiting and what changed since.
+  **Unexecuted on the machine this was built on:** the window list and the focused
+  field read, which need a Windows desktop. Method and limits:
+  `docs/WATCH-AND-HANDOFF.md`.
 - **The action journal can be asked a question.** "where did I put that file", "ninna
   em chesanu", "నిన్న ఏం చేశావ్", "when did I last open chrome", "which files did I change
   on Tuesday" - `drishti recall` answers from the journal's own lines, with no model and
