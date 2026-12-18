@@ -120,11 +120,13 @@ def test_typed_text_reaches_a_real_entry() -> None:
 def test_a_spare_keycode_press_delivers_its_keypress() -> None:
     """The remap path: a keycode bound to a keysym really types that keysym.
 
-    This is the half of typing that can be proven here. What cannot be proven on
-    this X server, and is therefore not claimed: a keysym outside ASCII does not
-    arrive in a Tk entry (it types nothing), so typing non-Latin text on Linux is
-    unverified until a GTK or Qt target is tried. Named keys and ASCII text are
-    the two things that are proven, and the second test above proves the first.
+    This is the half of typing that can be proven here. What cannot be, and is
+    therefore not claimed: a keysym outside ASCII types nothing into an
+    application on this X server. That was measured on Tk and on GTK 3.24 (a real
+    Gtk.Entry under Xvfb), so it is the server's keymap translation and not one
+    toolkit's quirk - the press arrives and the character does not. Typing
+    non-Latin text on Linux therefore needs a clipboard path, which is not
+    written yet. Named keys and ASCII text are what is proven here.
     """
     tk = pytest.importorskip("tkinter")
     backend = _backend()
