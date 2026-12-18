@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/brand/drishti-tile.png" alt="Drishti" width="112"></p>
+
 # Drishti
 
 A desktop agent for Windows that you talk to. Hold **Ctrl+Alt+Space**, say what you want, and it works the window in front of you: it reads the screen as a list of named controls, clicks or types the one you named, and takes several instructions in a row. Drishti is the Sanskrit word for sight.
@@ -7,21 +9,27 @@ A desktop agent for Windows that you talk to. Hold **Ctrl+Alt+Space**, say what 
 ![python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776ab)
 ![licence](https://img.shields.io/badge/licence-MIT-3da639)
 
-<img src="assets/screenshot-windows.png" alt="The packaged client on a Windows Server 2025 CI runner: Notepad in front holding the typed line, the runner's console with the run log behind it, and the Windows taskbar along the bottom" width="820">
+**Contents** - [What it does](#what-it-does) - [The mark](#the-mark) - [The seven states](#the-seven-states) - [The pill panel](#the-pill-panel) - [How a line reaches the screen](#how-a-line-reaches-the-screen) - [How it decides what to click](#how-it-decides-what-to-click) - [The site](#the-site) - [How it compares](#how-it-compares) - [Install](#install) - [What it needs from you](#what-it-needs-from-you) - [Where the code stands](#where-the-code-stands) - [What it does not do yet](#what-it-does-not-do-yet) - [Licence](#licence)
 
-The packaged client on a Windows runner. Notepad, opened by name, holds the line the run typed into it, `drishti click checkdrishti click check`, with the status bar reading Ln 1, Col 39. The console behind it is the runner's own log.
+<img src="assets/screenshot-windows-crop.png" alt="The packaged client on a Windows Server 2025 CI runner: Notepad with its status bar reading Ln 1, Col 39, the runner's console with the run log behind it, and the Windows taskbar along the bottom" width="820">
+
+The packaged client on a Windows runner, cropped from below the typed line down. The status bar reads Ln 1, Col 39, so the line is in the field and it is 38 characters long; the console behind it is the runner's own log, and the taskbar carries the `Test Mode` watermark because this is a CI runner and not a laptop.
+
+The line itself is out of the frame on purpose. In that build it came out doubled, `drishti click checkdrishti click check`, which is the typing defect 0.1.8 fixes; the whole capture is `assets/screenshot-windows.png` if you want to see it. The crop is honest about the frame and does not flatter the bug. It is temporary: the client job runs on every release, so the next clean capture replaces this crop with the full frame.
 
 What this run did: `drishti-client.exe` opened a session against Notepad, the brain captured its own desktop, the engine planned three steps and the client carried all three out, the click landed at the point the frame maps to, and the client exited 0. What it is not: a laptop (it is a CI runner desktop, taskbar and `Test Mode` watermark included, and nothing here is cropped out), and a demonstration of the confirmation path, because there is nobody on a runner to answer a confirmation, so that path is not shown.
 
-**Download the preview.** [Drishti-0.1.4-setup.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.1.4/Drishti-0.1.4-setup.exe), 86,199,224 bytes. The link starts the download. From a terminal, the same file:
+**Download the preview.** [Drishti-0.1.8-setup.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.1.8/Drishti-0.1.8-setup.exe), 92,979,721 bytes. The link starts the download. From a terminal, the same file:
 
 ```
-curl.exe -L -o Drishti-0.1.4-setup.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.4/Drishti-0.1.4-setup.exe
+curl.exe -L -o Drishti-0.1.8-setup.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.8/Drishti-0.1.8-setup.exe
 ```
 
 `curl.exe`, not `curl`: PowerShell aliases `curl` to `Invoke-WebRequest`, which does not take those flags. Then check what you downloaded before you run it:
 
-SHA-256 `0f537861e77f7d3d8b4d54509ea8dc9d4463758869de226d641fbfe7e8a7b514`
+SHA-256 `8e0fc6381d29e3de1a06fdd9ff79503c09dcadd4d684895befcbf9a2ef039743`
+
+0.1.8 is both what this README describes and what the tree holds: `src/drishti/__init__.py` reads `0.1.8`. Two things are worth saying plainly before you download it. The hotkey chord has not been seen working on a painted screen, because every Windows run so far has been on a runner with a scripted planner and nobody has held the keys. And the pill excludes itself from screen capture on purpose - `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE` in `src/drishti/pill/win.py`, so it never lands in a recording or a screenshot. That is a design property, not a fault, and it has a consequence worth knowing: no picture of it exists, and our automated checks cannot see it. It is drawn and proven to paint in a real window, but how it looks on a real desktop is something only a real desktop shows.
 
 It is unsigned, so Windows will warn you the first time you run it. It is a preview build, not a finished release.
 
@@ -121,6 +129,20 @@ There is no accuracy score for this, and this file will not invent one. What the
 
 [drishti-windows.pages.dev](https://drishti-windows.pages.dev/), captured in a browser. The nav, the hero in English and Telugu, the two buttons, the two check lines under them, and on the right the laptop frame the site uses for a Windows desktop with the pill running a plan; the site's own caption under that frame says the desktop is a Windows CI runner, not a mock-up. Along the bottom, the four claims the site leads with: Windows Native, Voice First, Named Controls, Speech.
 
+## How it compares
+
+Fifteen other open desktop agents were read for this, project by project, each cell carrying its source. This is the short version, and the last column is the one that matters.
+
+| Axis | Here | The other fifteen | Where we are behind |
+|---|---|---|---|
+| **Trust** | A step counts only when the gate saw the screen change; text typed into a field is read back out and retyped when it differs | DeskDive has a local Confirm gate that MCP cannot bypass; freefall asks before what cannot be undone | None of them publishes a step count verified this way - and neither do we for a model-driven run, only for a scripted one |
+| **Undo** | `drishti undo` takes back the last line typed, one backspace per character, reading the field before the first press and after each one | Nothing in the fifteen has an undo command | Ours refuses clicks, key presses, drags, scrolls and opens, and says why. It can only take back typing |
+| **Platform** | Windows is what ships: capture, input, the pill, the hotkey, the installer. Linux is proven by tests on a real X server | DeskDive, localdive, open-skydive and opensky claim all three systems; freefall ships macOS on Apple silicon | We ship Windows only. macOS runs the suite and fails seven tests there, and nobody has used the Linux path by hand |
+| **First run** | `--practice` opens a canvas inside our own window: no key, no network, no permission, and nothing on your desktop is touched | Most of the fifteen need a model key or a paid plan before anything happens; localdive is fully local | A real task still needs a key. Practice is the one-command path, and it is not a task |
+| **Measured** | Latency, speech and a 45-row scorecard, each row carrying its run id | - | Our own benchmark score stays in a private run, and there is no accuracy figure for the planner at all |
+
+Two of these are the ones to read twice: the platform row and the last one. A project that lists only its wins is not comparing, it is advertising.
+
 ## Install
 
 `drishti-client.exe` is the client: it is the window, and it needs a brain to talk to. With nothing listening on loopback it now starts the brain that shipped in the same folder, waits for it to listen, and stops it on exit; `--no-spawn` turns that off, and a brain that is already running is used and never touched. That path is tested against a stand-in brain on Linux and has not yet run from a packaged Windows build. With no brain beside it, the client still exits 4 with `the brain did not answer ...`, so a lone exe says why instead of opening a window onto nothing.
@@ -133,7 +155,7 @@ The first run from a checkout is five steps, in this order:
    winget install -e --id Python.Python.3.12
    ```
 
-2. `install.bat`. It creates `.venv`, installs the package and the speech library, then downloads the newest release's `drishti-windows-x64.zip` and the published `.sha256` beside it, refuses the zip unless the two agree, and unpacks it. The client lands in `drishti-windows-x64\drishti-client.exe` with the brain it starts in the same folder. There is no tag written in the script, so a new release needs no edit here.
+2. `install.bat`. It creates `.venv` and installs the package and the speech library, then reads the newest release's asset list and takes the `*-setup.exe` name from it. The name is read rather than written into the script, so a release cut differently cannot leave a dead link behind. It downloads that file with the published `.sha256` beside it, refuses it unless the two agree, and runs it silently, so the automated path installs the same installer a person would run by hand. No tag is written in the script, so a new release needs no edit here.
 
 3. A model: `OPENROUTER_API_KEY` in the environment, or Ollama if nothing should leave the machine. With neither, typing and the file tools still work and a task that needs a model fails with a sentence naming what is missing.
 
@@ -168,22 +190,118 @@ Keys live in the environment, never in a config file. To change the provider, pu
 
 ## Where the code stands
 
-Everything in this section is measured at `3ca80b4` on 2026-12-18, and each item names where the number comes from so it can be run again. The counts move with the tree, so re-run the script an item names in the tree you are reading rather than trusting the number here. The tag `v0.1.0` is `c655c0f`, where the first item's two counts read 37,206 and 13,273.
+Every number below was measured by this repository, and every row names the file, the run or the command it came from, so any of them can be checked or run again. Where there is no number, the row says **not measured** and says what would produce one. Nothing here is an estimate.
 
-- **How much of it is ours.** `scripts/engine_ratio.py` counts Python and Rust source in this tree, blank lines and whole-line comments excluded, and prints them; run `python scripts/engine_ratio.py` to see the counts for the tree you are in. At `3ca80b4`: 53,635 lines of ours in 237 files; 0 lines under `src/vendored`, a directory that no longer exists - the last module left it in `ea8d4b5`, its code had already been renamed into `src/drishti`, and how much of that tree is still upstream's is recorded in `docs/ATTRIBUTION.md`; and 13,428 lines of Rust in 59 files under `clients/`, kept as reference, because the client we ship is ours - ten of those files carry our changes, listed in `docs/ATTRIBUTION.md`. Three numbers and no percentage: one figure would fold code we import and code we only read into the same word.
-- **The gates.** `.github/workflows/ci.yml` runs `mypy --strict src/drishti`, the full test suite on Linux 3.11, Linux 3.12 and Windows, and `pytest --cov=drishti --cov-fail-under=80`. The badges at the top are live workflow badges, so they show the run at the commit you are reading rather than a count typed into this file. This file prints no pass count and no coverage figure: they move with every push, and a number written here is wrong the day after it is written.
-- **The benchmark.** `scripts/benchmark_desktop.py` runs 20 fixed desktop tasks offline against a scripted provider and a bounded desktop substitute, on loopback, with no model. It scores the harness and the routing, not a model and not a Windows desktop, and no score is quoted here: the one this file could print would be a fact about the machine it ran on.
-- **The measured numbers.** `docs/MEASURED.md` carries the four numbers this project has measured on a real Windows desktop: click latency, type latency, capture to plan, and by-name targeting accuracy, each with its sample size, the machine, and one sentence saying exactly what it spans. They are printed by `scripts/ci/measure_latency.py` in `.github/workflows/latency.yml` and copied from that run, and they are not repeated here for the same reason the pass count is not: a number typed into this file is wrong the day after. None of the four contains a model: the plans are scripted and the accuracy check needs none.
+### How much of it is ours
+
+| What | Number | Where it comes from |
+|---|---|---|
+| Our Python, under `src/drishti` | 62,256 lines in 261 files | `python scripts/engine_ratio.py` at `b28b5fa`, 18 December 2026; blank lines and whole-line comments excluded |
+| Code the product imports from upstream | 0 lines | the same run: `src/vendored` no longer exists, its last module left in `ea8d4b5` |
+| Rust under `clients/`, kept for reference | 13,428 lines in 59 files | the same run; ten of those files carry our changes, listed in `docs/ATTRIBUTION.md` |
+
+Three numbers and no percentage: one figure would fold code we import and code we only read into the same word. At the `v0.1.0` tag the first row read 37,206 and 13,273.
+
+### The gates
+
+| Gate | State | Where it comes from |
+|---|---|---|
+| `mypy --strict src/drishti` | 0 errors in 222 files | `docs/SCORECARD.md` B3, at `96b00bb` |
+| `pytest`, Linux 3.11, Linux 3.12 and Windows | 5,635 tests collected in 323 files | `docs/SCORECARD.md` D1, `pytest --collect-only -q` at `4f4b30d` |
+| Coverage floor | 80% enforced, 82.52% measured | `.github/workflows/ci.yml`; `docs/SCORECARD.md` B2, `ci` run 50117975875 at `5a217dd` |
+| The badges above | live | they show the run at the commit you are reading, which is why this file does not print a pass count it would have to keep true |
+
+### Latency
+
+<img src="assets/charts/latency.svg" alt="Bar chart: click 81.4 ms at p50 and 94.9 ms at p95, and capture to plan 46.7 ms and 78.7 ms, on a Windows CI runner" width="820">
+
+| what | p50 | p95 | n |
+|---|---|---|---|
+| click | 81.4 ms | 94.9 ms | 30 |
+| type | not measured on this build | - | - |
+| capture to plan | 46.7 ms | 78.7 ms | 10 |
+| by-name targeting | 20 of 20 | - | 20 |
+
+Printed by `scripts/ci/measure_latency.py` in `.github/workflows/latency.yml`, run `latency` #5 (50209018274) at `da6dc6c`, on a GitHub-hosted `windows-latest` runner: Windows-10-10.0.26100-SP0, 4 cores, 16378 MB RAM, 1024x768 at 100% scaling, provider scripted and every socket loopback. `docs/MEASURED.md` carries the same numbers split into their parts and the sample sizes.
+
+**The typing row is withdrawn.** Run #5 measured 156.2 ms on a build whose two fixed waits had become polls, and that change is not in this tree: `type_text()` in `src/drishti/client/win_input.py` types the line and then sleeps a fixed interval. The figure was real and its run is still in `docs/MEASURED.md`, but it no longer describes a build anyone can check out, so it is not printed here as if it did. Re-running the latency job against this commit is what puts it back.
+
+What each of them spans, because a latency figure without its span means nothing:
+
+- **click** is the whole wait a person has when they say "click Save": read the foreground window's UI Automation tree, match the name, send the click, read the pointer back within 8 px of the control's centre. 80.9 ms of it is the read and the match; the click itself is 0.4 ms. It is mostly looking.
+- **type** was one 38-character line into Notepad: bring the window forward and put the pointer in it (104.6 ms), send the line as unicode key events and wait for the field to hold them (51.8 ms), read the field back and compare (0.1 ms). Those parts belong to the withdrawn figure above and are kept as the record of what it covered, not as a claim about this build.
+- **capture to plan** is one screen capture, one frame and one instruction over loopback, and the first command arriving back at the client. The provider is scripted, so it contains no model inference at all: it is the floor, not the number a person sees with a model.
+- **by-name targeting** is 20 clicks issued by name at 20 distinct controls in one window, with deliberate near-duplicates ("Save", "Save as", "Save all", "Save and close"; "Settings" and "Advanced settings"; "Accept all" on both a button and a label). The named control has to run its own handler, which appends its own name to a file. Three names that match nothing must click nothing, and did. It measures the reader, the matcher and the click, not a model.
+
+The machine is a shared CI runner, named above, not a laptop: the click figure has read 73.6, 77.2, 81.4 and 124.6 ms on four instances of the same image, and the CPU is the difference. These are not a claim about your machine.
+
+### Speech
+
+<img src="assets/charts/wer.svg" alt="Bar chart of word error rate on 30 pinned clips: English with whisper-small 7.69%, Hindi with Swanada 9.51%, Telugu with Swanada 11.39%, Hindi with whisper-small 40.62%" width="820">
+
+FLEURS read sentences, 16 kHz, CPU-only int8, one thread, the clips pinned by SHA-256 in `evals/stt/manifest.json`. Corpus-level: edits summed over reference units before the ratio is taken.
+
+| Language | Engine | Clips | WER | CER |
+|---|---|---|---|---|
+| Telugu `te_in` | Swanada, on-device | 30 | 11.39% | 0.0663 |
+| Hindi `hi_in` | Swanada, on-device | 30 | 9.51% | 0.0524 |
+| Hindi `hi_in` | whisper-small int8 | 30 | 40.62% | 0.2893 |
+| English `en_us` | whisper-small int8 | 30 | 7.69% | 0.0364 |
+
+On 30 clips a WER near 7% carries roughly plus or minus 4 points, so these are the same order of figure as the earlier unpinned sample and not a contradiction of it: the difference is that these can be re-run. `evals/stt/RESULTS.md` holds the per-clip rows and the harness; the earlier numbers this file used to quote (6.8%, 6.9%, 37.6%) came from unpinned clips and are withdrawn there.
+
+Telugu on spontaneous 8 kHz telephone-band conversation, from the open CoSTA Telugu-English set (405 clips, 1.77 hours, 27,923 reference words), same model:
+
+| Scoring | WER | CER |
+|---|---|---|
+| strict, English words scored as written in the reference | 55.05% | 0.5644 |
+| script-normalised, English spellings transliterated into the script the model writes | 42.68% | 0.3159 |
+
+On the clips with almost no English the script-normalised figure is 32.10%. The distance between 11.39% and 32% is the condition, not the model: 8 kHz telephone audio and spontaneous speech are a harder test than read sentences, and the 11.39% figure should never be quoted without that sentence next to it. **Commands are not measured yet**; a 120-clip Tenglish command set is being recorded for that rung, and until it exists there is no command accuracy for this project to claim.
+
+### The scorecard
+
+`docs/SCORECARD.md` measures 45 things against the live repository, each with the command or run behind it, and each row is a pass, a part, a fail or **unmeasured**.
+
+| Result | Rows | What they are |
+|---|---|---|
+| pass | 30 | community health, licence and notice, contribution rules, CI gates, coverage floor, mypy, ruff, safety-gate tests, secrets scan, fail-closed capture, dependency audit, test count, platform coverage, docs accuracy, contrast, import time, doctor startup, memory at rest, the four installer and release rows |
+| part | 7 | OpenSSF Scorecard 5/10, latest-CI green on one commit only, 41.8 workflow minutes per push, one disclosure test file, pill states in prose not data, capture-to-plan latency, three named bench clocks |
+| fail | 2 | branch protection is off (needs repository admin), and `ruff format` would reformat 172 files (waits for an empty queue) |
+| not measured | 6 | suite runtime, flaky tests, mutation tests, keyboard reach, focus order, error sentences a person can act on |
+
+The six that are not measured are the ones that need a Windows desktop in the loop, which is the same gap the next section is about. A number invented for them would be worse than the gap.
+
+The benchmark in `evals/` is 20 fixed desktop tasks against a scripted provider and a bounded desktop substitute, offline, with no model. It scores the harness and the routing, not a model and not a desktop, so its score stays in the private run and is not printed here.
+
+### Reproduce any of it
+
+| To see | Run |
+|---|---|
+| the line counts | `python scripts/engine_ratio.py` |
+| the four latencies | `python scripts/ci/measure_latency.py --out latency.json`, on Windows |
+| the speech tables | `python evals/stt/bench.py` with the clips `evals/stt/fetch_fleurs.py` pins |
+| the 45 metrics | the commands in each row of `docs/SCORECARD.md` |
+| the charts above | `python scripts/readme_charts.py`, which reads those two records and draws them |
+| the whole gate | `make ci` |
+
+### Not measured at all
+
+- **Model latency.** No number here contains a model call: every plan in the latency run is scripted.
+- **A run on a laptop.** Every Windows figure is from a shared CI runner at 1024x768 and 100% scaling. Nothing has measured 150% scaling.
+- **A hand-driven session.** Nobody has sat in front of a Windows machine and used this yet; the one desktop that has run it was driven by a scripted planner.
+- **Microphone speech.** The recogniser is measured on recorded clips; the live path has not met a microphone in this build.
+- **Click accuracy under a model.** By-name targeting is 20 of 20 with a scripted planner. There is no accuracy score for the planner, and this file will not invent one.
 
 ## What it does not do yet
 
 - It has not been driven by hand on a real Windows machine. That is the next thing, and it is not a formality.
 - A confirmation has not been answered by a person in this build. On a runner the line is refused rather than clicked.
 - The pill is painted in `drishti talk`, which needs a Windows desktop and has not run on one. The pill's window itself has run there, in the `pill-clock` job (`docs/WINDOWS.md`); what has not is a session painting it. The `serve` path that `run.bat` starts has no pill: `pill/feed.py` is written and tested, and the session does not call it.
-- The installer is not code-signed, so Windows warns on the first run. Otherwise it is ours and it works: `packaging/drishti-installer.iss` builds the setup exe (this release: `Drishti-0.1.4-setup.exe`), and `windows-installer.yml` installed, launched and uninstalled it on a runner at `e27b1e4`.
+- The installer is not code-signed, so Windows warns on the first run. Otherwise it is ours and it works: `packaging/drishti-installer.iss` builds the setup exe (this release: `Drishti-0.1.8-setup.exe`), and `windows-installer.yml` installed, launched and uninstalled it on a runner at `e27b1e4`.
 - Voice has not met a microphone in this build.
-- Telugu first is the aim, and it now has a recogniser of its own: the on-device Swanada tier in `src/drishti/voice/` (MIT, 186 MB of weights per language, fetched on first use, no key) takes Telugu and Hindi by default. Telugu speech has been measured on three kinds of audio. On read 16 kHz sentences from FLEURS, 30 clips, the shipped on-device model gives 11.39% word error rate and CER 0.0663, from the committed wrapper `evals/stt/swanada.py`: onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature normalisation, greedy argmax over the model's own logits, blank index 0, one thread, onnxruntime 1.23.2, on the 30 clips pinned by SHA-256 in `evals/stt/manifest.json`. On spontaneous 8 kHz telephone-band conversation from the open CoSTA Telugu-English set, 405 clips and 1.77 hours, the same model gives 42.68% script-normalised, after English spellings are transliterated into the script the model writes, and 55.05% if English words are scored as written in the reference. Both are corpus-level: one aggregation over the same 405 clips and 27,923 reference words, scored two ways, so what differs is the scoring, not the statistic. On the clips in that set with almost no English the script-normalised figure is 32.10%. The difference between 11.39% and 32% is the condition, not the model: 8 kHz telephone audio and spontaneous speech are a harder test than read sentences, and the 11.39% figure should never be quoted without that sentence next to it. Commands are a fourth condition and are not measured yet; a 120-clip Tenglish command set is being recorded for that rung. The whisper model it used to fall through to is not close on the same read sentences: 87% and 96% on the two clips it finished, in Arabic and Devanagari script. Measured on 30 Hindi sentences: 6.9%, against 37.6% for whisper on the same 30. English stays on whisper and measured 6.8% over its own 30, the best of the three at that sample size, which is why the word for it here is not "exact". The harness and per-clip table are in `evals/stt/`. This file used to say that no open Tenglish corpus existed and that a measurement was running with no number quoted. The corpus exists (CoSTA, IIT Bombay, COLING 2025, github.com/csalt-research/CoSTA), the measurement is above, and it is worse than the FLEURS number, so both are written down rather than only the better one. The hosted model is still the default for the downloaded exe, whose brain is Python 3.11 and cannot run the on-device extra.
-- The on-device recogniser is in the published installer. v0.1.4's brain is Python 3.13 with the `local-stt` extra, and the release records the frozen exe hearing a Telugu clip at `b73ed6a`; v0.1.3's brain was Python 3.11 and sent speech to the hosted model. In a source install the `local-stt` extra builds it and `drishti speech-model` works:
+- Telugu first is the aim, and it now has a recogniser of its own: the on-device Swanada tier in `src/drishti/voice/` (MIT, 186 MB of weights per language, fetched on first use, no key) takes Telugu and Hindi by default, and English stays on whisper. The three languages measured on the same 30 pinned FLEURS clips each read 11.39% (Telugu), 9.51% (Hindi) and 7.69% (English) word error rate, and on 8 kHz spontaneous conversation Telugu reads 42.68% script-normalised: the tables, the conditions and the harness are in [the speech section](#speech) above and in `evals/stt/`. Commands are not measured yet. This file used to say that no open Tenglish corpus existed; it does (CoSTA, IIT Bombay, COLING 2025), and it is worse than the FLEURS number, so both are written down rather than only the better one. The hosted model is still what the downloaded exe answers with by default, even though its brain can run the on-device recogniser: speech is local in 0.1.8, the planning model is not.
+- The on-device recogniser is in the published installer, and has been since v0.1.4: that build's brain was Python 3.13 with the `local-stt` extra, and its release records the frozen exe hearing a Telugu clip at `b73ed6a`. v0.1.8's brain is Python 3.13 with `local-stt` and `voice`; v0.1.3's brain was Python 3.11 and sent speech to the hosted model. In a source install the `local-stt` extra builds it and `drishti speech-model` works:
 - A noise can cut a reply short. The protocol carries one voice message, `voice_out`, from the brain to the client, with no stop and no flush, and the client has no speech of its own, so when a cough stops the voice the audio that arrived while it was stopped is dropped and those few words are not spoken again: they stay on screen as text. Words are different from a cough: real words stop the voice, cancel the model's turn where the provider allows it, and become the next instruction.
 - The camera is never automatic. It turns on only when you ask, shows an indicator while it is on, and turns off with the task.
 

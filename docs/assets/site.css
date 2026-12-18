@@ -1525,6 +1525,12 @@ h1, h2, h3 { text-wrap: balance; }
   max-width: 62ch;
 }
 
+/* A limits entry can carry several short paragraphs under run-in heads
+   (the speech entry does). The page reset zeroes p margins, so space them
+   here rather than let seven paragraphs read as one block. */
+.limits dd p { margin: 0; }
+.limits dd p + p { margin-top: 0.75em; }
+
 .limits dd code {
   color: var(--fg);
 }
@@ -4569,8 +4575,12 @@ a.skip {
 }
 
 .bandlist__ev-list dt {
+  /* The label column is the one part of this record that is not output: it is
+     the name of the field, not a value. Set in the page's own face so the
+     coding font stops carrying text that is not code. The values stay mono. */
+  font-family: var(--sans);
   font-size: 10.5px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: rgba(233, 237, 245, 0.58);
 }
@@ -4985,7 +4995,7 @@ a.skip {
 
 .feat {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr);
   grid-template-rows: auto auto;
   column-gap: 14px;
   row-gap: 5px;
@@ -4998,10 +5008,10 @@ a.skip {
 
 .feat__mark {
   grid-row: 1 / span 2;
-  width: 22px;
-  height: 22px;
-  margin-top: 1px;
-  color: var(--marigold-text);
+  width: 40px;
+  height: 40px;
+  margin-top: -2px;
+  object-fit: contain;
 }
 
 .feat b {
@@ -6028,4 +6038,17 @@ a.skip { font-size: var(--t-small); }
    with no name beside it. */
 .masthead .brand {
   flex: 0 0 auto;
+}
+
+/* The eye is drawn for an ink ground: on the white bar its white sclera
+   disappears into the bar and the mark reads as an outline with a green ring.
+   The pill and the footer both place it on ink, so the header does too, in the
+   same near-black the footer uses. Nothing is cropped and nothing is redrawn:
+   the drawing keeps its own clear space inside the chip. */
+.masthead .brand__eye {
+  width: 30px;
+  box-sizing: content-box;
+  padding: 3px 4px;
+  background: var(--near-black);
+  border-radius: 7px;
 }
