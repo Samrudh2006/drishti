@@ -97,7 +97,16 @@ def make_video(exe: str, out: Path, seconds: float = 12.0) -> Path:
 
 
 def make_page(folder: Path, video: Path | str, name: str = "hero-video.html") -> Path:
-    """The page the browser shows: the video, big, with the browser's own controls."""
+    """The page the browser shows: the video, big, with the browser's own controls.
+
+    `muted` is not decoration. Chrome refuses to autoplay a video that carries sound
+    unless a person has interacted with the page, and on a runner nobody does: the
+    window shows the video at 00:00:00 with its play button up, two captures 1.5 s
+    apart are identical, and the check reads that as "the video is not playing". That
+    is what turned this step red on three commits in a row. A muted video autoplays,
+    and nothing about this check needs the sound - the report already says a
+    screenshot cannot prove audio, and the file keeps its tone.
+    """
     page = folder / name
     page.write_text(
         """<!doctype html>
@@ -112,7 +121,7 @@ def make_page(folder: Path, video: Path | str, name: str = "hero-video.html") ->
 </style>
 </head>
 <body>
-  <video id="hero" src="__VIDEO__" controls autoplay loop playsinline></video>
+  <video id="hero" src="__VIDEO__" controls autoplay loop playsinline muted></video>
 </body>
 </html>
 """.replace("__VIDEO__", video.name if isinstance(video, Path) else video),
