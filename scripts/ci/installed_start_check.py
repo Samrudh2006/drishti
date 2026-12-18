@@ -445,6 +445,14 @@ def check_installed(out: Path, timeout: float) -> int:
         return 1
     print(f"the client is running (pid {pid}); listening rows for it: {listening(pid) or 'none seen by netstat'}")
 
+    # The direct launch below is a *second* client on the same machine, and the client
+    # now refuses a second instance on purpose (the single-instance guard). So the one
+    # the shortcut started is stopped first, and the check says so - a check that wants
+    # a second client has to make room for it, or it is testing the guard by accident.
+    stopped = subprocess.run(["taskkill", "/PID", pid, "/T", "/F"], capture_output=True, text=True, timeout=60)
+    print(f"stopped the shortcut's client (pid {pid}): {'yes' if stopped.returncode == 0 else 'no'}")
+    time.sleep(1.0)
+
     url, status, body = first_run_page(out)
     if not url:
         print(f"FAIL: {body}")
