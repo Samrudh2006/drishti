@@ -2217,11 +2217,15 @@ def _screen_runner(instruction: str) -> dict[str, Any]:
 
 def _run_skill_with_browser(goal: str, skills_root: str) -> Any:
     """Run a recorded skill: on a live page when it is a browser task, else plainly."""
+    from .intelligence import open_skills
     from .record import Recording
     from .skillrun import browser_steps, recorded_url, run_skill
     from .skills import load_skills, match
 
-    catalogue = load_skills(Path(skills_root)) if Path(skills_root).is_dir() else []
+    # No --skills means every folder this machine reads, which includes the person's
+    # own - that is where a skill learned from a task lands, and `drishti do` has to
+    # find it there or the learning never reaches the command that runs skills.
+    catalogue = load_skills(Path(skills_root)) if skills_root else open_skills()
     found = match(goal, catalogue)
     if found is None:
         return run_skill(goal, root=skills_root, skills=catalogue)
@@ -2386,6 +2390,7 @@ def _cmd_disclosure(args: argparse.Namespace) -> int:
 
 def _cmd_skills(args: argparse.Namespace) -> int:
     from .config import load_config
+    from . import learning
     from .intelligence import open_skills, user_root
     from .record import Recording
     from .skills import SkillError, import_skill, load_skills, match, warnings_for
@@ -2394,9 +2399,31 @@ def _cmd_skills(args: argparse.Namespace) -> int:
     # the ones that shipped with the build. Naming a root still means exactly that root,
     # which is what the tests and a person debugging one folder want.
     root = str(getattr(args, "root", "") or "")
+    data_dir = getattr(load_config(getattr(args, "config", None)), "data_dir", "")
+
+    if getattr(args, "keep", False) or getattr(args, "drop", False):
+        # The answer to the sentence a run ended with. Nothing is written until this,
+        # which is the point: a skill is the person's to keep, not the product's to assume.
+        pending = learning.Offers.load(data_dir).pending()
+        if pending is None:
+            print("nothing was offered to keep")
+            return 1
+        try:
+            if getattr(args, "keep", False):
+                print(learning.accept(pending, data_dir=data_dir))
+            else:
+                print(learning.decline(pending, data_dir=data_dir))
+        except SkillError as exc:
+            print(f"could not keep it: {exc}")
+            return 1
+        return 0
+
+    waiting = learning.Offers.load(data_dir).pending()
+    if waiting is not None:
+        print(f"waiting on an answer: {waiting.sentence()}")
     if args.import_from:
         try:
-            target = Path(root) if root else user_root(load_config(getattr(args, "config", None)).data_dir)
+            target = Path(root) if root else user_root(data_dir)
             imported = import_skill(Path(args.import_from), target, overwrite=args.overwrite)
         except SkillError as exc:
             print(f"could not import: {exc}")
@@ -2406,7 +2433,10 @@ def _cmd_skills(args: argparse.Namespace) -> int:
             print(f"  note: {note}")
         return 0
 
-    skills = load_skills(Path(root)) if root else open_skills()
+    # `open_skills` is given the data folder so the list includes the one an import
+    # lands in; without it, `--import-from` wrote a skill into `<data_dir>/skills` that
+    # this very command then did not read.
+    skills = load_skills(Path(root)) if root else open_skills(data_dir)
     if not skills:
         print(f"no skills under {root}" if root else "no skills found: none shipped and none imported")
         return 0
@@ -3384,7 +3414,9 @@ def build_parser() -> argparse.ArgumentParser:
     do.add_argument("instruction")
     do.add_argument("--out", default=".")
     do.add_argument("--no-split", action="store_true")
-    do.add_argument("--skills", default="skills", help="folder of skills to match first")
+    do.add_argument(
+        "--skills", default="", help="folder of skills to match first (default: every folder this machine reads)"
+    )
     do.set_defaults(func=_cmd_do)
 
     free = sub.add_parser("free-models", help="the OpenRouter free models that can see a screen")
@@ -3406,6 +3438,8 @@ def build_parser() -> argparse.ArgumentParser:
     lessons.set_defaults(func=_cmd_lessons)
 
     skills = sub.add_parser("skills", help="list skills, match one to a request, or import one")
+    skills.add_argument("--keep", action="store_true", help="keep the skill the last run offered")
+    skills.add_argument("--drop", action="store_true", help="never offer that skill again")
     skills.add_argument("--import-from", dest="import_from", default="", help="a skill folder to import")
     skills.add_argument("--overwrite", action="store_true", help="replace an existing skill of the same name")
     skills.add_argument("request", nargs="?", default="")

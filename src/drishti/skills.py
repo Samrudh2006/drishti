@@ -20,18 +20,50 @@ Format (ours, deliberately small):
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
+# Words that say how a request is phrased rather than what it is about: "make me a
+# deck" is "make a deck" with two of them in it. The Tenglish ones are the possessives
+# and particles that every second sentence carries - "naa mail chudu" is "mail chudu".
+# The imperative itself stays a content word on purpose: "paata vey" is play the song
+# and "paata aapesi" is stop it, and dropping the verb would make the two one request.
 STOPWORDS = frozenset(
     "a an the me my i to of for on in and please can you could would with about".split()
-)
+) | frozenset("na naa aa ee oka lo ki ku ni nu tho ra mawa anta ani".split())
+
+
+def _tokens(text: str) -> list[str]:
+    """The words of a request, lower case, in any script, in order.
+
+    Written out rather than left to a pattern because a Telugu letter is a letter plus
+    its marks, and a word pattern does not match a combining mark: it split "రిపోర్ట్"
+    into pieces, so a Telugu trigger phrase could never be compared as words at all.
+    """
+    normalised = unicodedata.normalize("NFC", text or "").lower()
+    words: list[str] = []
+    current: list[str] = []
+    for character in normalised:
+        if character.isalnum() or unicodedata.category(character).startswith("M"):
+            current.append(character)
+        elif current:
+            words.append("".join(current))
+            current = []
+    if current:
+        words.append("".join(current))
+    return words
+
+
+def content_words(text: str) -> list[str]:
+    """The words that carry the subject: `_tokens` without the stopwords."""
+    return [word for word in _tokens(text) if word not in STOPWORDS]
 
 
 def _words(text: str) -> set[str]:
-    return {word for word in re.findall(r"[a-z0-9]+", text.lower()) if word not in STOPWORDS}
+    return set(content_words(text))
 
 
 class SkillError(ValueError):
