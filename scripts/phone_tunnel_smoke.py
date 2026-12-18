@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -59,10 +60,12 @@ class Control(socketserver.StreamRequestHandler):
         self.wfile.write(json.dumps({"value": value}).encode() + b"\n")
 
 
-def probe(child: subprocess.Popen[str]) -> None:
+def probe(child: subprocess.Popen[str], *, on_output: Callable[[str], None] | None = None) -> None:
     assert child.stdout is not None
     url, local = "", ""
     for line in child.stdout:
+        if on_output is not None:
+            on_output(line)
         if line.startswith("phone page: "):
             url = line.split()[-1]
             print(f"Public HTTPS endpoint: {url}", flush=True)
