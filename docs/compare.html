@@ -356,9 +356,9 @@
           <p>Not a low score. No score. Nothing has been run against Windows Agent Arena, OSWorld or ScreenSpot-Pro, and until someone runs a harness, any sentence about how Drishti compares on a shared benchmark is a guess with a chart drawn around it.</p>
         </div>
         <div class="behind__item">
-          <h3>The project's own scorecard is mostly gaps.</h3>
-          <p>Measured against main at 96b00bb on 17 December 2026 at 22:37: of 45 rows, 20 pass, 8 part, 6 fail and 11 unmeasured. The failures are branch protection, <code>ruff format</code> (172 files would be reformatted), 24 dangling documentation paths, an architecture map that describes a folder not in the tree, a missing changelog and no rollback story.</p>
-          <p>The changelog row is no longer true: <code>CHANGELOG.md</code> exists at HEAD. The rollback row is no longer true either: <code>294cf85</code> added the rollback path and the ten tests that cover it, which is why the item above puts the gap in the download rather than the tree. The rest stands as measured, and the unmeasured rows include coverage percentage, flaky rate and whether any test fails when its fix is removed.</p>
+          <h3>The project's own scorecard still has two failures and eight blanks.</h3>
+          <p>Re-measured in the repository against main at <code>4f4b30d</code> on 18 December 2026, and quoted here rather than counted again: of 45 rows, 28 pass, 7 part, 2 fail and 8 unmeasured. The two failures are branch protection, which needs repository admin and not code, and <code>ruff format</code>, where 172 files would be reformatted and nothing in CI checks it.</p>
+          <p>The eight unmeasured rows are the ones that need something this box does not have: suite runtime, flaky tests, tests that fail when the fix is removed, keyboard reach, focus order, the error sentences a person can act on, capture-to-plan latency, and whether the published asset matches the tree. None of them is a zero, and the scorecard itself says so rather than counting them as passes.</p>
         </div>
         <div class="behind__item">
           <h3>Nobody has used it by hand.</h3>
