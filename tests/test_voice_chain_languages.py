@@ -231,3 +231,121 @@ def test_the_chain_is_on_by_default_and_the_opt_out_is_one_value() -> None:
     assert chain_enabled({}) is True
     assert chain_enabled({"DRISHTI_STT_CHAIN": "1"}) is True
     assert chain_enabled({"DRISHTI_STT_CHAIN": "0"}) is False
+
+
+# ---------------------------------------------------------------- english is not a translation
+#
+# Measured 18 Dec 2026 on a Telugu clip (Indic-Speak, Sravani) through the exact
+# artifact the product pins (onnx-community/whisper-small, revision 36050c4):
+# whisper-small told `language="en"` does not transcribe Telugu, it translates it,
+# and `looks_wrong` passes the result because English has no script range to check.
+# The same clip auto-detected as Telugu at p 0.73-0.90, so the detector was right,
+# the router ignored it, and the product would have acted on a sentence the person
+# never said. These pin the behaviour that replaces it.
+
+TRANSLATION = "Namaskaram! This is a test from Fox Voice AI."
+
+
+def _router_with(detections, **kwargs):
+    """A router whose tiers record the language they were asked for, and whose
+    notes go into a list instead of a pill."""
+    calls: list[tuple[str, str]] = []
+    said: list[str] = []
+
+    def swanada_tier(pcm, rate, language):
+        calls.append(("swanada", language))
+        return TELUGU if language == "te" else HINDI
+
+    def whisper_tier(pcm, rate, language):
+        calls.append(("whisper", language))
+        return TRANSLATION
+
+    router = Router({"swanada": swanada_tier, "whisper": whisper_tier},
+                    detector=lambda pcm, rate: detections.pop(0),
+                    say=said.append, **kwargs)
+    return router, calls, said
+
+
+def test_english_is_not_run_on_audio_the_detector_called_telugu() -> None:
+    """The session holds English; the next sentence is Telugu at 0.73. It used to
+    run whisper in English mode and come back as a fluent translation."""
+    router, calls, said = _router_with([("en", 0.98), ("te", 0.73)])
+    first = router.transcribe(PCM)
+    assert (first.language, first.tier) == ("en", "whisper"), first
+    second = router.transcribe(PCM)
+    assert (second.language, second.tier) == ("te", "swanada"), second
+    assert second.text == TELUGU, second.text
+    assert calls == [("whisper", "en"), ("swanada", "te")], calls
+    assert said and "Telugu" in said[-1], said
+
+
+def test_the_translation_never_reaches_the_person() -> None:
+    """The measured shape: a fluent English sentence for Telugu audio, and the
+    only check there is (script) cannot see it."""
+    router, _, _ = _router_with([("en", 0.98), ("te", 0.80)])
+    router.transcribe(PCM)
+    rescued = router.transcribe(PCM)
+    assert TRANSLATION not in rescued.text
+    assert rescued.note and "Telugu" in rescued.note, rescued.note
+
+
+def test_a_rescued_utterance_does_not_move_the_session_language() -> None:
+    """The hold stays slow on purpose: one 0.73 sighting is not a switch, so both
+    utterances are rescued and the session is still English afterwards."""
+    router, calls, _ = _router_with([("en", 0.98), ("te", 0.73), ("te", 0.73)])
+    router.transcribe(PCM)
+    router.transcribe(PCM)
+    third = router.transcribe(PCM)
+    assert router.hold.language == "en", router.hold
+    assert (third.language, third.tier) == ("te", "swanada"), third
+    assert calls.count(("whisper", "en")) == 1, calls
+
+
+def test_hindi_is_rescued_out_of_an_english_session_too() -> None:
+    router, _, _ = _router_with([("en", 0.98), ("hi", 0.90)])
+    router.transcribe(PCM)
+    rescued = router.transcribe(PCM)
+    assert (rescued.language, rescued.tier) == ("hi", "swanada"), rescued
+    assert "Hindi" in rescued.note, rescued.note
+
+
+def test_a_language_nothing_supports_is_refused_instead_of_guessed() -> None:
+    """No hold, no preference, detection at 0.45: the shipped code forced the
+    detected tier and acted on whatever came back."""
+    router, calls, said = _router_with([("hi", 0.45)])
+    routed = router.transcribe(PCM)
+    assert routed.text == "" and routed.unclear is True, routed
+    assert calls == [], calls
+    assert said == ["Not sure which language that was. Say it again?"], said
+
+
+def test_a_grounded_english_utterance_still_runs_and_says_nothing() -> None:
+    router, _, said = _router_with([("en", 0.98)])
+    routed = router.transcribe(PCM)
+    assert (routed.language, routed.tier) == ("en", "whisper"), routed
+    assert routed.text == TRANSLATION and routed.unclear is False
+    assert said == [], said
+
+
+def test_a_detector_that_fails_still_transcribes_without_forcing_a_language() -> None:
+    """A broken detector is not a reason to stop transcribing: whisper's own
+    auto-detect does not force a language, so it cannot translate."""
+    def boom(pcm, rate):
+        raise RuntimeError("no detector")
+
+    calls: list[str] = []
+    router = Router({"whisper": lambda pcm, rate, lang: calls.append(lang) or ENGLISH},
+                    detector=boom)
+    routed = router.transcribe(PCM)
+    assert routed.text == ENGLISH and routed.language == "", routed
+    assert calls == [""], calls
+
+
+def test_the_backend_says_why_there_was_no_transcript() -> None:
+    from drishti.voice.chain import ChainBackend
+
+    router, _, said = _router_with([("hi", 0.45)])
+    backend = ChainBackend(router)
+    assert backend.transcribe(PCM) == ""
+    assert backend.last_unclear is True and backend.last_note == said[0]
+    assert backend.last_route is not None

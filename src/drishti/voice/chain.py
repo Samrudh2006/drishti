@@ -21,6 +21,19 @@ from typing import Any, Callable
 
 SCRIPT_RANGES = {"te": (0x0C00, 0x0C7F), "hi": (0x0900, 0x097F)}
 
+# The names `swanada.LANGUAGE_NAMES` carries, repeated here because this module
+# imports nothing from the package: the chain is testable without the models on disk.
+LANGUAGE_NAMES = {"te": "Telugu", "hi": "Hindi", "en": "English"}
+
+
+def refused_english_line(language: str) -> str:
+    name = LANGUAGE_NAMES.get(language, language)
+    return f"Heard {name}, not English. Using {name}."
+
+
+def unclear_line() -> str:
+    return "Not sure which language that was. Say it again?"
+
 
 def _letters(text: str) -> list[str]:
     return [c for c in text if unicodedata.category(c).startswith("L")]
@@ -147,6 +160,13 @@ class Routed:
     attempts: list[TierResult] = field(default_factory=list)
     held: bool = False  # the session language overrode the detection
     reason: str = ""  # why this language was used, for the log and for tests
+    # Nothing supported the language the chain was about to force, so nothing was
+    # transcribed and the person was asked instead of being acted on.
+    unclear: bool = False
+    # One short sentence for the person, "" when there is nothing to say. The
+    # language the chain used is the fact that decides whether a transcript is
+    # theirs or a translation of theirs, so it is said out loud, not only logged.
+    note: str = ""
 
 
 @dataclass
@@ -179,6 +199,7 @@ class Router:
         switch_now_confidence: float = 0.97,
         switch_streak: int = 2,
         preferred_language: str = "",
+        say: Callable[[str], None] | None = None,
     ) -> None:
         self.tiers = tiers
         self.detector = detector
@@ -197,6 +218,12 @@ class Router:
         self.switch_now_confidence = switch_now_confidence
         self.switch_streak = max(1, switch_streak)
         self.preferred_language = preferred_language
+        # The download keeper already speaks to the person on the same seam, so a
+        # router built with one gets its language notes said for free.
+        self.say = say or getattr(downloads, "say", None) or (lambda line: None)
+        # Whether the language the chain is about to force rests on anything: a
+        # detection we believe, the session's hold, or the configured preference.
+        self.last_grounded = True
         self.hold = LanguageHold()
         self._challenger = ""
         self._streak = 0
@@ -213,6 +240,7 @@ class Router:
         if detected not in TIER_ORDER:
             detected, confidence = "", 0.0
         hold = self.hold
+        self.last_grounded = True
         if not hold.language:
             if detected and confidence >= self.min_confidence:
                 hold.language, hold.confidence = detected, confidence
@@ -223,6 +251,9 @@ class Router:
                 # holding it is what stops the next quiet utterance flipping too.
                 hold.language, hold.confidence = self.preferred_language, 0.0
                 return self.preferred_language, f"preferred, detection was {confidence:.2f}"
+            # Nothing is held, no preference is set and the detection is not worth
+            # believing: whatever tier this language picks would be a guess.
+            self.last_grounded = False
             return detected, f"unsure, nothing held ({confidence:.2f})"
         if detected == hold.language:
             hold.confidence = max(hold.confidence, confidence)
@@ -245,12 +276,48 @@ class Router:
         self._challenger, self._streak = "", 0
         return hold.language, f"held, detection was {detected or 'none'} at {confidence:.2f}"
 
+    def guard(self, language: str, detected: str, confidence: float) -> tuple[str, str, str]:
+        """(the language to use, a refusal reason, the sentence to say).
+
+        Measured 18 Dec 2026 on a Telugu clip from Indic-Speak through the exact
+        whisper-small artifact this product pins (`onnx-community/whisper-small`,
+        revision 36050c4): told `language="en"` it does not transcribe Telugu, it
+        translates it - the sentence came back as "Namaskaram! This is a test from
+        Fox Voice AI." - and `looks_wrong` passed it, because English has no script
+        range to check. The same clip auto-detected named Telugu at p 0.73-0.90.
+        So the detector was right, the router ignored it, and the product would
+        have acted on a sentence the person never said.
+
+        The session's hold is deliberately slow to move (one English word inside a
+        Telugu sentence must not flip it), and that is right - but while it holds
+        English on Telugu audio, the tier it runs must not be the English one. The
+        conservative choice is "do not run English", not "run English anyway".
+        """
+        if language == "en" and detected in ("te", "hi") and confidence >= self.min_confidence:
+            return detected, "", refused_english_line(detected)
+        if not self.last_grounded and language in TIER_ORDER:
+            # Forcing a tier on a language nothing supports is a guess in either
+            # direction: Telugu at 0.45 sent to the Hindi model answers in
+            # Devanagari, and the same guess the other way runs English on Telugu
+            # and translates it. Neither is a transcript, so neither is acted on.
+            # A language nobody named at all ("") still goes to whisper as it
+            # shipped: that path does not force a language, so it cannot translate.
+            return language, "unclear", unclear_line()
+        return language, "", ""
+
     def transcribe(self, pcm: bytes, rate: int = 16000) -> Routed:
         try:
             detected, confidence = self.detector(pcm, rate)
         except Exception:  # noqa: BLE001 - a detector that fails must not end the turn
             detected, confidence = "", 0.0
         language, reason = self.choose(detected, confidence)
+        language, refusal, note = self.guard(language, detected, confidence)
+        if note:
+            self.say(note)
+        if refusal:
+            return Routed("", "", language, detected, confidence, [],
+                          held=bool(self.hold.language) and language != detected,
+                          reason=f"{reason}; refused: {refusal}", unclear=True, note=note)
         order = self.order(language)
         tiers = self.tiers
         if self.downloads is not None and language:
@@ -264,7 +331,8 @@ class Router:
                       timeouts_s=self.timeouts_s)
         text, tier = chain.transcribe(pcm, rate, language)
         return Routed(text, tier, language, detected, confidence, chain.attempts,
-                      held=bool(self.hold.language) and language != detected, reason=reason)
+                      held=bool(self.hold.language) and language != detected,
+                      reason=reason, note=note)
 
 
 class ChainBackend:
@@ -283,6 +351,10 @@ class ChainBackend:
         self.last_language_probability = 1.0
         self.last_route: Routed | None = None
         self.last_loanwords: list[str] = []
+        # Why this utterance produced no transcript, when the chain refused the
+        # language rather than failing to hear anything.
+        self.last_note = ""
+        self.last_unclear = False
 
     def transcribe(
         self, pcm: bytes, *, sample_rate: int = 16000, final: bool = True, language: str = ""
@@ -293,6 +365,8 @@ class ChainBackend:
         self.last_language = routed.detected
         self.last_language_probability = routed.confidence
         self.last_route = routed
+        self.last_note = routed.note
+        self.last_unclear = routed.unclear
         text = routed.text
         self.last_loanwords = []
         if text and routed.language in ("te", "hi"):
