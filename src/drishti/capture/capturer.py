@@ -16,6 +16,12 @@ from .mask import prepare
 from .ring import FrameRing
 
 
+# A look whose score is within this share of the gate's threshold is not called an
+# unchanged screen. The gate already decided not to keep the frame; what changes here
+# is the claim attached to the frame the model will read coordinates from.
+SURE_BELOW = 0.5
+
+
 class Capturer:
     """Grabs the chosen display at up to `fps`, keeps changed (or heartbeat)
     frames, encodes them to JPEG and pushes them into a FrameRing."""
@@ -78,11 +84,20 @@ class Capturer:
         # a matching frame are both a look at the pixels the caller will act on.
         self._looked_at = t
         if not keep:
-            # The screen still matches the newest kept frame: record that so the
-            # observation clock measures real staleness, not gate hold time.
             newest = self.ring.newest()
             if newest is not None:
-                newest.meta["verified_t"] = t
+                # A look that matched is a look, and it is only a verification when
+                # the picture was clearly the same one. `verified_t` says "these
+                # pixels are what the screen holds now", and that is a claim the
+                # comparison can only make with room to spare: a score sitting near
+                # the threshold is a change too small for the gate to call, and
+                # calling it unchanged would let a stale map pass every staleness
+                # check. The score is recorded either way, so a person reading the
+                # record can see which of the two happened.
+                newest.meta["looked_t"] = t
+                newest.meta["looked_score"] = round(score, 2)
+                if score < self.gate.threshold * SURE_BELOW:
+                    newest.meta["verified_t"] = t
             return None
         jpeg = encode_jpeg(img, self.jpeg_quality)
         self.stats["encode_ms"] = round((time.monotonic() - t1) * 1000, 1)
