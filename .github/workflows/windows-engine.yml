@@ -196,3 +196,48 @@ jobs:
           retention-days: 7
           name: windows-page-frames
           path: frames-page/
+
+  # A drawing in a real paint app, on a real Windows desktop.
+  #
+  # The decision is `src/drishti/paint.py` and the proof is the pixels: the script
+  # opens MS Paint, finds the page in the capture, posts the strokes as real input
+  # through SendInput, and reads the page back. A unit test cannot answer this one -
+  # what is in question is whether a stroke reaches a foreign window and leaves ink
+  # where the plan said, and that only a real window can answer.
+  #
+  # It also runs the same check against the unchanged capture and requires a refusal,
+  # because a check that cannot fail says nothing about the run that passed.
+  paint-donkey:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      # A bigger desktop than the default: the page has to be big enough that the
+      # figure is drawn at a size a person would call a drawing rather than a doodle.
+      - name: a bigger desktop to draw on
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-DisplayResolution
+      - name: draw a donkey in Paint
+        run: python scripts/ci/paint_donkey.py --app mspaint --out paint-donkey --report paint-donkey-report.txt
+      - name: keep the report and the captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: paint-donkey
+          path: |
+            paint-donkey-report.txt
+            paint-donkey/
+      - name: the unit tests behind it
+        run: python -m pytest -q tests/test_paint.py tests/test_paint_lane.py

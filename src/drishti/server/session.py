@@ -1418,6 +1418,12 @@ class Session:
             command = self.media_command(text)
             if command is not None:
                 return self.start_media(text, command, mode, user=user)
+            # A picture in a paint app: the figure and its coordinates are decided in
+            # code (src/drishti/paint.py), because a planner that guessed where a
+            # donkey's ear goes draws a scribble.
+            request = self.paint_request(text)
+            if request is not None:
+                return self.start_paint(text, request, mode, user=user)
             # Browser shortcuts need the app input goes to: the target, else
             # the app the client reports in front (None when it does not say).
             front = self.state.get("frontmost_app")
@@ -2366,6 +2372,114 @@ class Session:
         # queued behind it starts here. Without this the queue only advances
         # when the task ahead of it was planned, and a run that begins with an
         # instant command leaves every later instruction waiting forever.
+        await self._run_next_queued()
+
+    # ---------------------------------------------------------- paint commands
+    #
+    # "paint open chesi oka donkey image veyyi" is not a plan a model can make: the
+    # coordinates of a donkey's ear are not something to guess. So the drawing is
+    # decided in `src/drishti/paint.py` and this lane only carries it out - open the
+    # app, wait for a page, post the strokes, read the page back.
+
+    def paint_request(self, text: str) -> Any:
+        """The paint request `text` makes, when the paint lane serves it, else None.
+
+        Imported here for the same reason the media lane is: a session without the
+        module still runs, and the import cost is paid once by the process.
+        """
+        try:
+            from drishti import paint
+        except Exception:  # pragma: no cover - paint is always importable in practice
+            return None
+        try:
+            return paint.request(text)
+        except Exception:
+            return None
+
+    def start_paint(self, text: Any, request: Any, mode: Any = None, user: Any = False) -> Any:
+        """Draw a figure in a paint app as a task of its own: no model, no plan."""
+        why = self.controls.refuse("run_task")
+        if why:
+            raise ValueError(why)
+        self.mode = mode or self.mode
+        t = self.add_task(text, activate=True)
+        if user:
+            self.user_tasks.add(t.id)
+        if self.telemetry:
+            self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant="paint")
+        self.stopped.discard(t.id)
+        self.current = t.id
+        self.job = asyncio.create_task(self.run_paint(t, request))
+        return self.describe(t)
+
+    async def paint_page(self, after: int = -1, seconds: float = 20.0) -> Any:
+        """The first frame newer than `after` that has a paint window's page in it.
+
+        Waiting on a predicate rather than sleeping a fixed time: the app takes as
+        long as it takes to open, and a sleep long enough for a slow machine is a
+        delay on every fast one.
+        """
+        from drishti import paint
+
+        return await self.ring.wait_for(
+            lambda f: f.seq > after and paint.page_in_frame(f) is not None, seconds, poll=0.25
+        )
+
+    async def run_paint(self, t: Any, request: Any) -> Any:
+        """Open the paint app, draw the figure on its page, and check the ink.
+
+        Two frames, not one: the page cannot be found until the app has opened, so
+        the drawing is planned from the frame that arrives after the `open` and
+        checked against the frame that arrives after the last stroke. The lines are
+        ordinary ones (`open`, then `drag`), so the safety gate, the mode and the
+        client all see what they already know - Guide never draws, and Drive draws
+        what a person could.
+        """
+        from drishti import paint
+
+        ended = ""
+        try:
+            async with asyncio.timeout(self.cfg.max_seconds):
+                b = self.brain(model=NoModel())
+                await self.publish_tasks()
+                await b.raw([f'open "{request.app}"'])
+                frame = await self.paint_page()
+                if frame is None:
+                    raise paint.PaintError(f"{request.app} did not put a page on screen")
+                drawing = paint.from_frame(frame, request)
+                await b.raw(drawing.commands())
+                after = await self.paint_page(after=frame.seq, seconds=8.0)
+                if after is None:
+                    raise paint.PaintError("the screen stopped sending frames after the drawing")
+                report = paint.verify_frames(frame, after, drawing)
+                if report.ok:
+                    self.tasks.note(paint.describe(drawing), t.id)
+                else:
+                    self.tasks.note(f"unverified: {report.reason}", t.id)
+                    ended = "unverified"
+                    await self.emit("task.unverified", task=t.id, reason=report.reason)
+        except paint.PaintError as exc:
+            ended = "stopped"
+            self.stopped.add(t.id)
+            self.tasks.note(str(exc), t.id)
+            await self.emit("error", code="paint", message=str(exc))
+        except TimeoutError:
+            ended = "stopped"
+            self.stopped.add(t.id)
+            self.tasks.note("Task exceeded its time limit", t.id)
+            await self.emit("error", code="timeout", message="Task exceeded its time limit")
+        except Exception as exc:
+            ended = "stopped"
+            await self.task_crashed(t, exc)
+        if ended == "stopped":
+            self.tasks.stop(t.id)
+        elif ended == "unverified":
+            self.tasks.unverified(t.id)
+        else:
+            self.tasks.done(t.id)
+        self.current = None
+        await self.publish_tasks()
+        await self.label("Listening")
         await self._run_next_queued()
 
     # ------------------------------------------------------------- live mode
