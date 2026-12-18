@@ -359,17 +359,28 @@ def _report_failure(icon: Any, sentence: str, *, hold: float = 8.0) -> None:
     time.sleep(max(0.0, hold))
 
 
-def _asked_mode(mode: str) -> None:
-    """A mode tab on the panel was pressed.
+def _asked_mode(mode: str, client: Any) -> None:
+    """A mode tab on the panel was pressed: ask the session, and let it answer.
 
-    The mode a run is in belongs to the session, and the client has no path that changes
-    it: the panel is told the mode by the session (`session.set_mode`) and paints that.
-    So a press is recorded as a request and the panel keeps showing the mode the run is
-    really in - a panel that painted "Drive" over a session that is planning would be the
-    exact claim this product exists not to make. Giving the press a channel is the next
-    change, not a silent no-op now.
+    The mode belongs to the session, because the mode is what decides whether a line is
+    sent. So the press is a request on the session's own channel, and the panel paints the
+    mode the session says it is in - which is how a refused request (drive without consent,
+    a mode this client does not offer) leaves the panel telling the truth rather than
+    showing a mode nothing agreed to.
     """
-    print(f"[drishti] the panel asked for {mode}; this run takes its mode from the session", flush=True)
+    if client is None:
+        return
+    loop = getattr(client, "_loop", None)
+    sender = getattr(client, "set_mode", None)
+    if sender is None:
+        return
+    try:
+        if loop is not None:
+            loop.call_soon_threadsafe(lambda: asyncio.ensure_future(sender(mode)))
+        else:
+            print(f"[drishti] the panel asked for {mode}; the session is not open yet", flush=True)
+    except Exception as exc:
+        print(f"[drishti] the panel could not ask for {mode}: {exc}", flush=True)
 
 
 def _dismissed(icon: Any) -> None:
@@ -395,7 +406,7 @@ def _dismissed(icon: Any) -> None:
     os._exit(0)
 
 
-def _open_icon(*, notes: bool = False) -> Any:
+def _open_icon(*, notes: bool = False, box: list[Any]) -> Any:
     """The floating icon, wearing the face the model reading says.
 
     A missing model is the face of a fresh install, so the icon is shown in that state and
@@ -417,7 +428,7 @@ def _open_icon(*, notes: bool = False) -> Any:
         return indicator_module.build(notes=notes)
 
     # `on_dismiss` needs the icon itself, so it is wired after the icon exists.
-    icon = icon_module.Icon(build=build, on_mode=_asked_mode, on_dismiss=lambda: None)
+    icon = icon_module.Icon(build=build, on_mode=lambda mode: _asked_mode(mode, box[0]), on_dismiss=lambda: None)
     try:
         icon.show(model_ready=ready)
     except Exception:
@@ -744,7 +755,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     # The face line goes to a console only when the run was given a --log file: an
     # installed client has no console, and printing a face there put "[drishti] no model
     # yet" into the middle of the trouble sentence.
-    icon = _open_icon(notes=bool(args.log))
+    client_box: list[Any] = [None]
+    icon = _open_icon(notes=bool(args.log), box=client_box)
     try:
         from drishti.client import applog
 
@@ -787,6 +799,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         target_app=args.target_app,
     )
     setup_box["client"] = client
+    # The panel's mode tab and the session are now one path: the press asks the session,
+    # and the session's answer is what the panel paints.
+    client_box[0] = client
+    client.on_mode = icon.set_mode
     # Armed before run() and before anything else that can raise: a windowed build
     # that dies on an exception shows a dialog and waits for a person, and the
     # process then outlives a deadline that was only ever armed inside run().
