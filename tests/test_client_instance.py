@@ -68,6 +68,32 @@ def test_a_second_call_in_the_same_process_is_the_same_client(tmp_path, monkeypa
         instance.release()
 
 
+def test_a_lock_held_on_one_folder_does_not_answer_for_another(tmp_path, monkeypatch) -> None:
+    """The regression p37 caused and the family run caught.
+
+    `main` holds its lock for the life of the process, so a test that drives the entry
+    point leaves one held. A later test with its own state folder was then told "this
+    process already holds it" for a folder it had never locked, and a second client
+    could have started beside the first.
+    """
+    from drishti.client import applog, instance
+
+    monkeypatch.setattr(applog, "path", lambda: tmp_path / "first" / "drishti.log")
+    try:
+        assert instance.acquire() is True
+        monkeypatch.setattr(applog, "path", lambda: tmp_path / "second" / "drishti.log")
+        assert instance.lock_path() != tmp_path / "first" / "client.lock"
+        assert instance.acquire() is True, "a different folder is a different lock"
+        other = open(instance.lock_path(), "a+b")  # noqa: SIM115
+        try:
+            with pytest.raises(OSError):
+                fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            other.close()
+    finally:
+        instance.release()
+
+
 def test_an_unwritable_state_folder_does_not_refuse_to_start(tmp_path, monkeypatch) -> None:
     from drishti.client import applog, instance
 

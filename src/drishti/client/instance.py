@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 _held: list[BinaryIO] = []
+_held_path: Path | None = None
 _mutex: int | None = None
 
 # The name Inno Setup checks through `AppMutex`. The installer script carries the same
@@ -43,15 +44,20 @@ def lock_path() -> Path:
 def acquire() -> bool:
     """True when this process is the only client. False when another one holds it.
 
-    A second call in the same process is True. The lock says "one client on this
-    machine", not "one call to main", and the first version refused the second call:
-    anything that enters the entry point twice in one process - every parametrised test
-    that drives `main`, and a launcher that retries - was told Drishti was already
-    running when it was the same Drishti.
+    A second call for the same lock file in the same process is True. The lock says
+    "one client on this machine", not "one call to main", and the first version refused
+    the second call: anything that enters the entry point twice in one process - every
+    parametrised test that drives `main`, and a launcher that retries - was told Drishti
+    was already running when it was the same Drishti.
+
+    Keyed on the path, not on "we hold something": a process that holds one state
+    folder's lock has not locked another's, and answering True there would let a second
+    client into a folder nobody holds.
     """
-    if _held:
-        return True
+    global _held_path
     path = lock_path()
+    if _held and _held_path == path:
+        return True
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         handle = open(path, "a+b")  # noqa: SIM115 - held for the life of the process
@@ -72,6 +78,7 @@ def acquire() -> bool:
         handle.close()
         return False
     _held.append(handle)
+    _held_path = path
     hold_installer_mutex()
     return True
 
@@ -120,6 +127,8 @@ def hold_installer_mutex() -> bool:
 
 def release() -> None:
     """Drop the lock. The process ending does this too; this is for a clean exit."""
+    global _held_path
+    _held_path = None
     while _held:
         handle = _held.pop()
         try:
