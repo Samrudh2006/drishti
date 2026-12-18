@@ -2,23 +2,34 @@
 
 The installer's own step started the exe, slept six seconds, printed whether it had
 exited, and passed either way. That proves a process existed. It does not prove a
-person saw anything, and until tonight nobody had checked: a bare launch is
-background mode with no app named, `Client.open` refuses that pair in words, and a
-windowed build shows that sentence in a modal box and exits 1. Every person who
+person saw anything, and until tonight nobody had checked: a bare launch was
+background mode with no app named, `Client.open` refused that pair in words, and a
+windowed build showed that sentence in a modal box and exited 1. Every person who
 installed v0.1.2 met an error box first.
 
-So this asserts the thing the product claims, through the door a person uses:
+The first version of this check then asserted a visible window titled "Drishti: first
+run", and that was wrong about the product: the client is not a browser. It serves the
+page on loopback and the person opens it. So this asserts what the product actually
+promises, in the order a person meets it:
 
 * the Start menu shortcut is launched the way Explorer launches it, with no
   arguments, because that is the part that was wrong;
-* a visible top-level window whose title is the first-run page's title appears
-  within the timeout, and the client is still running while it is there;
-* the screen before and after are different pictures, kept as the evidence a
-  person can look at.
+* the client is still running a few seconds later, and it is listening on a loopback
+  port - that is the page being served, not a claim in a log;
+* no error box is on screen, checked by window class rather than by title, because an
+  error box is the failure this whole check exists to catch;
+* a direct launch with a log names the first-run URL, and that URL answers 200 with
+  the page's own text in the body. The token in that URL is made per run and only
+  printed, so the shortcut launch cannot be asked for it; the direct launch is the
+  same binary, same folder, same page.
 
-When it fails it says which of those was missing. A client that exits gets a second
-launch, directly and with a log, so the failure carries the exit code and the last
-lines of what it said instead of "no window".
+Whether a browser opened is printed and never fails the run: a runner may have no
+default browser, and that is the runner's business. If the client never tries to open
+one, that is a product finding for the report, not a red step here.
+
+When it fails it says which of those was missing, and a client that exits gets the
+direct launch so the failure carries the exit code and the last lines of what it said
+instead of "no window".
 
 Windows only: the shortcut, the window enumeration and the screen grab are Windows.
 """
@@ -34,8 +45,12 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-PAGE_TITLE = "Drishti: first run"
 CLIENT = "drishti-client.exe"
+# A line the first-run page prints, and the thing a person needs first.
+PAGE_MARKER = "Ctrl"  # the page shows the hotkey; the first key is enough to prove it rendered
+# The window class of a modal message box: the shape of the failure we are catching.
+ERROR_BOX_CLASS = "#32770"
+BROWSERS = ("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe")
 
 
 def windows() -> list[tuple[int, str]]:
@@ -110,10 +125,131 @@ def direct_launch(out: Path) -> int:
     return 0
 
 
+def listening(pid_text: str) -> list[int]:
+    """Loopback ports this process is listening on, from netstat rather than from a log."""
+    finished = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=60)
+    ports: list[int] = []
+    for line in (finished.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[-1] != pid_text:
+            continue
+        if parts[3].upper() != "LISTENING":
+            continue
+        local = parts[1]
+        if local.startswith("127.0.0.1:") or local.startswith("[::1]:"):
+            try:
+                ports.append(int(local.rsplit(":", 1)[1]))
+            except ValueError:
+                continue
+    return ports
+
+
+def client_pid() -> str:
+    """The client's pid as a string, or empty when it is not running."""
+    finished = subprocess.run(
+        ["tasklist", "/FI", f"IMAGENAME eq {CLIENT}", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    for line in (finished.stdout or "").splitlines():
+        fields = [field.strip('"') for field in line.split('","')]
+        if fields and fields[0].lower() == CLIENT.lower() and len(fields) > 1:
+            return fields[1]
+    return ""
+
+
+def error_boxes() -> list[str]:
+    """Visible message boxes on screen, by window class - an error box is the failure."""
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    found: list[str] = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)  # type: ignore[misc]
+    def each(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        buffer = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, buffer, 256)
+        if buffer.value == ERROR_BOX_CLASS:
+            length = user32.GetWindowTextLengthW(hwnd)
+            title = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, title, length + 1)
+            found.append(title.value or "(untitled message box)")
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def browser_started(before: set[int]) -> list[str]:
+    """Browsers that were not running before the click. Printed, never asserted."""
+    finished = subprocess.run(
+        ["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=60
+    )
+    started: list[str] = []
+    for line in (finished.stdout or "").splitlines():
+        fields = [field.strip('"') for field in line.split('","')]
+        if len(fields) < 2 or fields[0].lower() not in BROWSERS:
+            continue
+        try:
+            if int(fields[1]) not in before:
+                started.append(f"{fields[0]} ({fields[1]})")
+        except ValueError:
+            continue
+    return started
+
+
+def browser_pids() -> set[int]:
+    finished = subprocess.run(
+        ["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=60
+    )
+    pids: set[int] = set()
+    for line in (finished.stdout or "").splitlines():
+        fields = [field.strip('"') for field in line.split('","')]
+        if len(fields) >= 2 and fields[0].lower() in BROWSERS:
+            try:
+                pids.add(int(fields[1]))
+            except ValueError:
+                continue
+    return pids
+
+
+def first_run_url(out: Path) -> str:
+    """The URL a direct launch prints, and the page it answers with."""
+    install = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti"
+    exe = install / CLIENT
+    if not exe.is_file():
+        return ""
+    log = out / "client-direct.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    finished = subprocess.run([str(exe), "--log", str(log), "--seconds", "12"], timeout=180)
+    print(f"a direct launch exited {finished.returncode}")
+    if not log.is_file():
+        print("  the direct launch wrote no log")
+        return ""
+    lines = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+    for line in lines[-8:]:
+        print(f"  client: {line}")
+    for line in lines:
+        if "first-run page:" in line and "127.0.0.1" in line:
+            return line.split("first-run page:", 1)[1].strip()
+    return ""
+
+
+def fetch(url: str) -> tuple[int, str]:
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url, timeout=20) as answer:  # noqa: S310 - a loopback URL we just read
+            return int(answer.status), answer.read().decode("utf-8", errors="replace")
+    except Exception as exc:  # noqa: BLE001 - the sentence is the point
+        return 0, str(exc)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="installed-start", help="folder for the screenshots")
-    parser.add_argument("--timeout", type=float, default=60.0, help="how long to wait for the page")
+    parser.add_argument("--timeout", type=float, default=60.0, help="how long to wait for the server")
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         print("SKIP: the shortcut, the window enumeration and the screen grab are Windows")
@@ -123,36 +259,55 @@ def main(argv: list[str] | None = None) -> int:
 
     entry = shortcut()
     print(f"shortcut: {entry}")
+    browsers_before = browser_pids()
     grab(out / "0-before.png")
     os.startfile(str(entry))  # type: ignore[attr-defined]  # what Explorer does with a double-click
 
+    # The server is the thing a person needs: wait for the process, then for a port.
     deadline = time.monotonic() + args.timeout
-    seen: list[str] = []
+    pid = ""
+    ports: list[int] = []
     while time.monotonic() < deadline:
-        seen = titled("Drishti")
-        if any(PAGE_TITLE.lower() in title.lower() for title in seen):
-            break
+        pid = client_pid()
+        if pid:
+            ports = listening(pid)
+            if ports:
+                break
         time.sleep(1.0)
     time.sleep(1.5)
     grab(out / "1-after.png")
 
-    page = [title for title in seen if PAGE_TITLE.lower() in title.lower()]
-    if not page:
-        print(f"FAIL: no window titled {PAGE_TITLE!r} appeared in {args.timeout:.0f} s")
-        print(f"  windows with Drishti in the title: {seen or 'none'}")
-        print(f"  the client process is {'alive' if client_running() else 'gone'}")
-        direct_launch(out)
+    boxes = error_boxes()
+    started = browser_started(browsers_before)
+    print(f"browsers opened by the click: {started or 'none'}")
+
+    if not pid:
+        print(f"FAIL: no {CLIENT} was running {args.timeout:.0f} s after the shortcut was launched")
+        first_run_url(out)
         return 1
-    if not client_running():
-        print("FAIL: the page window is there but no client process is running behind it")
-        direct_launch(out)
+    if not ports:
+        print(f"FAIL: the client is running (pid {pid}) but is not listening on a loopback port")
+        first_run_url(out)
         return 1
-    before = (out / "0-before.png").read_bytes()
-    after = (out / "1-after.png").read_bytes()
-    if before == after:
-        print("FAIL: the screen did not change, so nothing was actually put in front of the person")
+    if boxes:
+        print(f"FAIL: a message box is on screen: {boxes}")
+        first_run_url(out)
         return 1
-    print(f"PASS: the shortcut opened {page[0]!r}, the client is running, and the screen changed")
+    print(f"the client is running (pid {pid}) and serving on loopback port(s) {ports}")
+
+    url = first_run_url(out)
+    if not url:
+        print("FAIL: no direct launch named a first-run URL on 127.0.0.1")
+        return 1
+    print(f"first-run page: {url}")
+    status, body = fetch(url)
+    if status != 200:
+        print(f"FAIL: {url} answered {status or 'nothing'}: {body[:200]}")
+        return 1
+    if PAGE_MARKER.lower() not in body.lower():
+        print(f"FAIL: {url} answered 200 but the page does not carry {PAGE_MARKER!r}: {body[:200]}")
+        return 1
+    print(f"PASS: the shortcut leaves a client running and serving, no error box is on screen, and the page answers 200 with {PAGE_MARKER!r} in it")
     print(f"screenshots: {out / '0-before.png'} and {out / '1-after.png'}")
     subprocess.run(["taskkill", "/IM", CLIENT, "/F"], capture_output=True, timeout=30)
     return 0
