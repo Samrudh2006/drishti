@@ -30,6 +30,12 @@ MODULE = "drishti.cli"
 
 cli = importlib.import_module(MODULE)
 
+# Captured before any test swaps it. A test below installs a stub and restores it in a
+# finally block; reading the attribute off the module at restore time returned the
+# stub itself, so it leaked into every test that ran afterwards - test_undo.py's CLI
+# tests got a `Cfg` where a config was expected and failed only in a full run.
+REAL_CONFIG_FROM_ARGS = cli._config_from_args
+
 
 # -- a stand-in for the config ----------------------------------------------
 
@@ -656,7 +662,7 @@ def test_notes_list_add_and_remove_in_plain_words(tmp_path: Path, capsys: pytest
         assert cli.cmd_notes(notes_args(notes_cmd="remove", app="Mail")) == 1
         assert "no notes for Mail" in capsys.readouterr().out
     finally:
-        cli._config_from_args = importlib.import_module(MODULE)._config_from_args  # type: ignore[assignment]
+        cli._config_from_args = REAL_CONFIG_FROM_ARGS  # type: ignore[assignment]
 
 
 def test_notes_json_is_one_ascii_object(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
