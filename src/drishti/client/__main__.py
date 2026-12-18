@@ -259,6 +259,28 @@ def _open_setup_surface(setup_page: Any) -> Any:
     return None
 
 
+def _build_line() -> str:
+    """The version and build sha, or a note when the log module cannot be imported."""
+    try:
+        from drishti.client import applog
+
+        return applog.build()
+    except Exception:
+        return "drishti (build unknown)"
+
+
+def _fresh(state: str) -> str:
+    """Whether the state folder was empty when this run began, which first-run bugs need."""
+    try:
+        from pathlib import Path
+
+        if state == "default":
+            return "default"
+        return "yes" if not any(Path(state).iterdir()) else "no"
+    except Exception:
+        return "unknown"
+
+
 def _started_line() -> str:
     """What this run is, for the log. Every value is computed defensively.
 
@@ -281,7 +303,10 @@ def _started_line() -> str:
         seen: object = setupmod.seen()
     except Exception as exc:
         seen = f"unknown ({type(exc).__name__})"
-    return f"client starting: state={state} installed={installed} setup_seen={seen}"
+    return (
+        f"client starting: {_build_line()} state={state} fresh={_fresh(state)} "
+        f"installed={installed} setup_seen={seen}"
+    )
 
 
 def _open_icon() -> Any:
