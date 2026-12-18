@@ -201,13 +201,14 @@ jobs:
           try { $brain.Kill() } catch { }
           if (-not $finished) { throw "the instruction check never finished" }
           if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
-      - name: a bare run with no mode says what it cannot do, and does not pretend
-        # What a person who unzips the download gets: no --mode argument at all. On this
-        # runner there is no desktop actor, so the default (background) is refused in one
-        # sentence - run 50024551700 showed exactly that, and the sentence is the product
-        # doing the right thing rather than planning silently. This step pins it: a bare
-        # run must exit non-zero AND say why. If a future default silently falls back to
-        # dry-run, this step goes red.
+      - name: a scripted check with no mode still names the flag it needs
+        # This step used to be called "a bare run with no mode says what it cannot do",
+        # and it ran the exe with --check-instruction. It was never a bare run: a
+        # scripted check that named an instruction and no app is a script, not a
+        # double-click, so it keeps the refusal (background mode with no app named) and
+        # this step pins that it says which flag it needs instead of planning silently.
+        # What a person who double-clicks the exe meets is the step below this one, and
+        # that is the step that would have caught the v0.1.2 error box.
         timeout-minutes: 3
         shell: pwsh
         run: |
@@ -234,8 +235,50 @@ jobs:
           # and none was named. Add --target-app <app>, or run with --mode drive to act
           # on the screen while you watch." - the two sentences this step used to pin are
           # gone for good, so they are not left here to rot.
-          if ($said -notmatch "--target-app") { throw "a bare run did not name the flag it needs: $said" }
-          if ($said -match "planned, not sent") { throw "a bare run planned silently instead of refusing" }
+          if ($said -notmatch "--target-app") { throw "a scripted check with no mode did not name the flag it needs: $said" }
+          if ($said -match "planned, not sent") { throw "a scripted check planned silently instead of refusing" }
+
+      # What a person who unzips the download actually does: double-click the exe, with
+      # no arguments at all. A bare launch used to be background mode with no app named,
+      # refused in one sentence and shown as a modal box, and the installer's step passed
+      # anyway because it only checked that a process existed. So this launches the real
+      # binary with nothing on the command line, keeps the desktop before and after, and
+      # fails if the process is gone, if an error box of ours is on screen, or if the
+      # first-run page does not answer with the page's own text.
+      - name: what a person sees when they double-click the exe, with no arguments
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          # A bare launch talks to the address the client was built with, and no brain is
+          # bundled beside this exe. Starting one is the runner's job: without it the
+          # client is right to say the brain is not there, and that is a fact about the
+          # runner, not about the launch.
+          $brain = Start-Process -FilePath python -ArgumentList "-m","drishti.cli","serve","--port","8765" `
+                     -RedirectStandardOutput bare-brain.log -RedirectStandardError bare-brain.err -NoNewWindow -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 1
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port 8765 -InformationLevel Quiet) { break }
+          }
+          if (-not (Test-NetConnection -ComputerName 127.0.0.1 -Port 8765 -InformationLevel Quiet)) {
+            Get-Content bare-brain.err -ErrorAction SilentlyContinue
+            throw "the brain never listened on 8765, so a bare launch had nothing to talk to"
+          }
+          python -u scripts/ci/installed_start_check.py --exe dist/drishti-client.exe --out bare-start 2>&1 | Tee-Object -FilePath bare-start.log
+          $code = $LASTEXITCODE
+          try { $brain.Kill() } catch { }
+          if ($code -ne 0) { throw "a bare launch did not come up to a working first run" }
+
+      - name: keep what the person would have seen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: bare-start
+          path: |
+            bare-start.log
+            bare-start/
+          if-no-files-found: warn
 
       - name: the exe types into Notepad and its click lands where the frame said
         # Bounded: on the first attempt the client never exited and the step ran
