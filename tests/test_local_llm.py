@@ -109,11 +109,11 @@ def test_the_size_class_a_measured_vram_gets(vram_gib: float | None, key: str) -
 def test_the_three_classes_the_person_asked_for_are_the_ones_offered() -> None:
     labels = {tier.key: tier.label for tier in local_llm.TIERS}
     assert "8B" in labels["8b"]
-    assert "14B-30B" in labels["mid"]
+    assert "8B-14B" in labels["mid"]
     assert labels["large"].startswith("30B+")
-    assert local_llm.tier_for(8 * GIB).models[0].startswith("qwen3:8b")
-    assert local_llm.tier_for(16 * GIB).models[0].startswith("qwen3:14b")
-    assert local_llm.tier_for(24 * GIB).models[0].startswith("qwen3:32b")
+    assert local_llm.tier_for(8 * GIB).models[0].startswith("qwen3-vl:8b")
+    assert local_llm.tier_for(16 * GIB).models[0].startswith("qwen3-vl:8b")
+    assert local_llm.tier_for(24 * GIB).models[0].startswith("qwen3-vl:32b")
 
 
 def test_an_unknown_tier_name_is_refused_with_the_ones_that_exist() -> None:
@@ -128,10 +128,10 @@ def test_an_unknown_tier_name_is_refused_with_the_ones_that_exist() -> None:
 
 def test_the_suggestion_is_one_spec_with_the_command_that_gets_it() -> None:
     suggestion = local_llm.suggest(Config(), measured=gpu(12))
-    assert suggestion.spec == "ollama:qwen3:14b"
+    assert suggestion.spec == "ollama:qwen3-vl:8b"
     assert suggestion.overridden is False
-    assert suggestion.commands == ("ollama pull qwen3:14b",)
-    assert "ollama pull qwen3:14b" in suggestion.line()
+    assert suggestion.commands == ("ollama pull qwen3-vl:8b",)
+    assert "ollama pull qwen3-vl:8b" in suggestion.line()
     assert "Drishti does not download models" in suggestion.line()
 
 
@@ -139,7 +139,7 @@ def test_a_tier_in_config_wins_over_the_measured_one() -> None:
     config = Config()
     config.local_tier = "cpu"
     suggestion = local_llm.suggest(config, measured=gpu(24))
-    assert (suggestion.spec, suggestion.tier.key, suggestion.overridden) == ("ollama:qwen3:4b", "cpu", True)
+    assert (suggestion.spec, suggestion.tier.key, suggestion.overridden) == ("ollama:qwen3-vl:2b", "cpu", True)
     assert "(set in config)" in suggestion.line()
 
 
@@ -170,14 +170,14 @@ def tags(*names: str) -> httpx.MockTransport:
 
 
 def test_a_running_ollama_says_which_models_it_has() -> None:
-    state = local_llm.probe("ollama:qwen3:8b", Config(), transport=tags("qwen3:8b", "qwen3-vl:8b"))
+    state = local_llm.probe("ollama:qwen3-vl:8b", Config(), transport=tags("qwen3-vl:8b", "gemma3:12b"))
     assert state.server == "ready"
-    assert state.has("qwen3:8b") is True
-    assert state.has("qwen3:14b") is False
+    assert state.has("qwen3-vl:8b") is True
+    assert state.has("moondream:1.8b") is False
 
 
 def test_a_tag_that_ollama_lists_with_its_latest_suffix_still_counts() -> None:
-    assert local_llm.LocalState("ready", ("qwen3:8b:latest",)).has("qwen3:8b") is True
+    assert local_llm.LocalState("ready", ("qwen3-vl:8b:latest",)).has("qwen3-vl:8b") is True
 
 
 def test_a_server_that_is_installed_but_not_running_says_so() -> None:
@@ -185,9 +185,9 @@ def test_a_server_that_is_installed_but_not_running_says_so() -> None:
         raise httpx.ConnectError("connection refused", request=request)
 
     transport = httpx.MockTransport(refused)
-    stopped = local_llm.probe("ollama:qwen3:8b", Config(), transport=transport, which=lambda name: "/usr/bin/ollama")
+    stopped = local_llm.probe("ollama:qwen3-vl:8b", Config(), transport=transport, which=lambda name: "/usr/bin/ollama")
     assert stopped == local_llm.LocalState("not running", ())
-    absent = local_llm.probe("ollama:qwen3:8b", Config(), transport=transport, which=lambda name: None)
+    absent = local_llm.probe("ollama:qwen3-vl:8b", Config(), transport=transport, which=lambda name: None)
     assert absent.server == "not installed"
 
 
@@ -220,25 +220,25 @@ def test_local_off_says_nothing_and_uses_the_hosted_provider() -> None:
 
 def test_a_ready_local_model_is_chosen_with_no_sentence() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:8b"
-    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3:8b",)), first_token_s=0.9)
-    assert (choice.spec, choice.local, choice.sentence) == ("ollama:qwen3:8b", True, "")
+    config.local_llm = "ollama:qwen3-vl:8b"
+    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3-vl:8b",)), first_token_s=0.9)
+    assert (choice.spec, choice.local, choice.sentence) == ("ollama:qwen3-vl:8b", True, "")
 
 
 def test_a_model_that_is_not_pulled_names_the_command_and_the_hosted_provider() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:8b"
-    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3:4b",)))
+    config.local_llm = "ollama:qwen3-vl:8b"
+    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3-vl:2b",)))
     assert (choice.local, choice.reason) == (False, "not_pulled")
-    assert "ollama pull qwen3:8b" in choice.sentence
+    assert "ollama pull qwen3-vl:8b" in choice.sentence
     assert config.provider in choice.sentence
     assert choice.sentence.endswith("Drishti does not download models for you.")
 
 
 def test_a_slow_local_model_is_named_with_its_seconds_and_the_budget() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:8b"
-    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3:8b",)), first_token_s=9.4)
+    config.local_llm = "ollama:qwen3-vl:8b"
+    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3-vl:8b",)), first_token_s=9.4)
     assert (choice.local, choice.reason) == (False, "too_slow")
     assert "9.4 s to its first token" in choice.sentence
     assert "4.0 s budget" in choice.sentence
@@ -247,7 +247,7 @@ def test_a_slow_local_model_is_named_with_its_seconds_and_the_budget() -> None:
 
 def test_a_local_server_that_is_not_there_is_one_sentence_not_a_failure() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:8b"
+    config.local_llm = "ollama:qwen3-vl:8b"
     choice = local_llm.choose(config, state=local_llm.LocalState("not running", ()))
     assert (choice.local, choice.reason) == (False, "not_running")
     assert "not answering" in choice.sentence
@@ -256,27 +256,27 @@ def test_a_local_server_that_is_not_there_is_one_sentence_not_a_failure() -> Non
 
 def test_the_budget_comes_from_config() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:8b"
+    config.local_llm = "ollama:qwen3-vl:8b"
     config.local_first_token_s = 20.0
-    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3:8b",)), first_token_s=9.4)
+    choice = local_llm.choose(config, state=local_llm.LocalState("ready", ("qwen3-vl:8b",)), first_token_s=9.4)
     assert choice.local is True
 
 
 def test_the_runtime_sentence_names_both_models_and_what_went_wrong() -> None:
     assert (
-        local_llm.handover("ollama:qwen3:8b", "timeout", "openrouter:google/gemini-3.1-flash-lite")
-        == "Local model ollama:qwen3:8b was too slow; answering with "
+        local_llm.handover("ollama:qwen3-vl:8b", "timeout", "openrouter:google/gemini-3.1-flash-lite")
+        == "Local model ollama:qwen3-vl:8b was too slow; answering with "
         "openrouter:google/gemini-3.1-flash-lite instead."
     )
-    assert "did not answer" in local_llm.handover("ollama:qwen3:8b", "something new", "hosted:m")
-    assert "unusable" in local_llm.handover("ollama:qwen3:8b", "unusable", "hosted:m")
+    assert "did not answer" in local_llm.handover("ollama:qwen3-vl:8b", "something new", "hosted:m")
+    assert "unusable" in local_llm.handover("ollama:qwen3-vl:8b", "unusable", "hosted:m")
 
 
 # ----------------------------------------------------------------- the local-first pair
 
 
 def test_a_local_answer_is_used_and_the_hosted_provider_is_never_called() -> None:
-    local = FakeProvider("ollama:qwen3:8b", chunks=["click ", "Save\n"])
+    local = FakeProvider("ollama:qwen3-vl:8b", chunks=["click ", "Save\n"])
     hosted = FakeProvider("hosted:model", chunks=["wrong"])
     told: list[str] = []
 
@@ -291,7 +291,7 @@ def test_a_local_answer_is_used_and_the_hosted_provider_is_never_called() -> Non
 
 
 def test_a_local_model_that_is_not_answering_hands_over_with_one_sentence() -> None:
-    local = FakeProvider("ollama:qwen3:8b", error="ollama did not answer at http://127.0.0.1:11434")
+    local = FakeProvider("ollama:qwen3-vl:8b", error="ollama did not answer at http://127.0.0.1:11434")
     hosted = FakeProvider("openrouter:hosted", chunks=["from the hosted model"])
     told: list[str] = []
 
@@ -300,13 +300,13 @@ def test_a_local_model_that_is_not_answering_hands_over_with_one_sentence() -> N
 
     pair = local_llm.LocalFirst(local, hosted, budget=5.0, tell=tell)
     assert collect(pair) == ["from the hosted model"]
-    assert told == ["Local model ollama:qwen3:8b did not answer; answering with openrouter:hosted instead."]
+    assert told == ["Local model ollama:qwen3-vl:8b did not answer; answering with openrouter:hosted instead."]
     assert pair.last_reason == "unavailable"
     assert pair.timing is hosted.timing
 
 
 def test_a_local_model_over_its_budget_hands_over_before_the_first_token() -> None:
-    local = FakeProvider("ollama:qwen3:8b", chunks=["too late"], delay=0.3)
+    local = FakeProvider("ollama:qwen3-vl:8b", chunks=["too late"], delay=0.3)
     hosted = FakeProvider("openrouter:hosted", chunks=["hosted answer"])
     told: list[str] = []
 
@@ -320,7 +320,7 @@ def test_a_local_model_over_its_budget_hands_over_before_the_first_token() -> No
 
 
 def test_a_local_model_that_says_nothing_is_unusable_and_hands_over() -> None:
-    local = FakeProvider("ollama:qwen3:8b")
+    local = FakeProvider("ollama:qwen3-vl:8b")
     hosted = FakeProvider("openrouter:hosted", chunks=["hosted answer"])
     pair = local_llm.LocalFirst(local, hosted, budget=5.0)
     assert collect(pair) == ["hosted answer"]
@@ -328,7 +328,7 @@ def test_a_local_model_that_says_nothing_is_unusable_and_hands_over() -> None:
 
 
 def test_a_failure_after_the_first_token_is_raised_not_replaced() -> None:
-    local = FakeProvider("ollama:qwen3:8b", chunks=["half an answer"], error="stream broke", fail_after_chunks=True)
+    local = FakeProvider("ollama:qwen3-vl:8b", chunks=["half an answer"], error="stream broke", fail_after_chunks=True)
     hosted = FakeProvider("openrouter:hosted", chunks=["a second answer"])
     pair = local_llm.LocalFirst(local, hosted, budget=5.0)
     with pytest.raises(ProviderError):
@@ -341,24 +341,24 @@ def test_a_failure_after_the_first_token_is_raised_not_replaced() -> None:
 
 def test_the_report_names_the_gpu_the_suggestion_and_the_state() -> None:
     lines = local_llm.report(
-        Config(), measured=gpu(8), state=local_llm.LocalState("ready", ("qwen3:8b", "qwen3-vl:8b"))
+        Config(), measured=gpu(8), state=local_llm.LocalState("ready", ("qwen3-vl:8b", "qwen3-vl:8b"))
     )
     text = "\n".join(lines)
     assert "GPU: Test GPU (8.0 GiB VRAM, from nvidia-smi)" in text
-    assert "suggests: 8B class (8 GB of VRAM): ollama:qwen3:8b" in text
-    assert "2 model(s): qwen3:8b, qwen3-vl:8b" in text
-    assert "qwen3:8b is there" in text
+    assert "suggests: 4B-8B quantized (8 GB of VRAM): ollama:qwen3-vl:8b" in text
+    assert "2 model(s): qwen3-vl:8b, qwen3-vl:8b" in text
+    assert "qwen3-vl:8b is there" in text
     assert "local_llm is off" in text
 
 
 def test_the_report_says_a_missing_model_is_not_downloaded_for_you() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:14b"
-    lines = local_llm.report(config, measured=gpu(16), state=local_llm.LocalState("ready", ("qwen3:8b",)))
+    config.local_llm = "ollama:qwen3-vl:8b"
+    lines = local_llm.report(config, measured=gpu(16), state=local_llm.LocalState("ready", ("gemma3:12b",)))
     text = "\n".join(lines)
-    assert "qwen3:14b is not there; run `ollama pull qwen3:14b` once" in text
-    assert "local_llm = ollama:qwen3:14b" in text
-    assert "ollama pull qwen3:14b" in text
+    assert "qwen3-vl:8b is not there; run `ollama pull qwen3-vl:8b` once" in text
+    assert "local_llm = ollama:qwen3-vl:8b" in text
+    assert "ollama pull qwen3-vl:8b" in text
 
 
 # -------------------------------------------------------------------------- the config
@@ -372,9 +372,9 @@ def test_the_local_defaults_are_off_and_the_gguf_server_has_a_loopback_home() ->
 
 def test_a_config_file_sets_the_local_model_and_its_tier(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    path.write_text('local_llm = "ollama:qwen3:8b"\nlocal_tier = "8b"\nlocal_first_token_s = 6\n', encoding="utf-8")
+    path.write_text('local_llm = "ollama:qwen3-vl:8b"\nlocal_tier = "8b"\nlocal_first_token_s = 6\n', encoding="utf-8")
     config = load_config(path)
-    assert (config.local_llm, config.local_tier, config.local_first_token_s) == ("ollama:qwen3:8b", "8b", 6.0)
+    assert (config.local_llm, config.local_tier, config.local_first_token_s) == ("ollama:qwen3-vl:8b", "8b", 6.0)
 
 
 def test_a_tier_name_that_does_not_exist_is_refused_where_the_file_is_read(tmp_path: Path) -> None:
@@ -400,7 +400,7 @@ def test_the_doc_names_every_class_and_both_servers() -> None:
     for tier in local_llm.TIERS:
         assert tier.models[0] in doc, tier.key
         assert f"ollama pull {tier.models[0]}" in doc or tier.key == "cpu" or tier.key == "mid", tier.key
-    assert "`ollama:qwen3:8b`" in doc
+    assert "`ollama:qwen3-vl:8b`" in doc
     assert "`llamacpp:local`" in doc
     assert "local_first_token_s" in doc
     assert "never downloads a model" in doc
@@ -423,9 +423,9 @@ def test_the_readme_states_the_thresholds_the_code_uses() -> None:
 
 def test_a_base_url_config_refuses_is_a_sentence_not_a_traceback() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:8b"
+    config.local_llm = "ollama:qwen3-vl:8b"
     config.base_urls["ollama"] = "http://example.com/v1"  # cleartext to another host
-    state = local_llm.probe("ollama:qwen3:8b", config)
+    state = local_llm.probe("ollama:qwen3-vl:8b", config)
     assert state.server.startswith("misconfigured: base URL for 'ollama'")
     choice = local_llm.choose(config)
     assert (choice.local, choice.reason) == (False, "misconfigured")
@@ -462,14 +462,14 @@ def test_the_report_survives_a_local_llm_that_is_not_a_local_backend() -> None:
 
 def test_the_report_does_not_ask_you_to_name_a_model_you_already_named() -> None:
     config = Config()
-    config.local_llm = "ollama:qwen3:8b"
-    text = "\n".join(local_llm.report(config, measured=gpu(8), state=local_llm.LocalState("ready", ("qwen3:8b",))))
-    assert "qwen3:8b is there. Drishti will use it." in text
+    config.local_llm = "ollama:qwen3-vl:8b"
+    text = "\n".join(local_llm.report(config, measured=gpu(8), state=local_llm.LocalState("ready", ("qwen3-vl:8b",))))
+    assert "qwen3-vl:8b is there. Drishti will use it." in text
     assert "when local_llm names it" not in text
 
 
 def test_the_latency_marks_belong_to_the_provider_that_answered() -> None:
-    local = FakeProvider("ollama:qwen3:8b", error="ollama did not answer")
+    local = FakeProvider("ollama:qwen3-vl:8b", error="ollama did not answer")
     hosted = FakeProvider("openrouter:hosted", chunks=["hosted answer"])
     pair = local_llm.LocalFirst(local, hosted, budget=5.0)
     assert collect(pair) == ["hosted answer"]
@@ -478,7 +478,7 @@ def test_the_latency_marks_belong_to_the_provider_that_answered() -> None:
 
 
 def test_a_local_answer_leaves_the_marks_on_the_local_provider() -> None:
-    local = FakeProvider("ollama:qwen3:8b", chunks=["local answer"])
+    local = FakeProvider("ollama:qwen3-vl:8b", chunks=["local answer"])
     hosted = FakeProvider("openrouter:hosted", chunks=["wrong"])
     pair = local_llm.LocalFirst(local, hosted, budget=5.0)
     assert collect(pair) == ["local answer"]

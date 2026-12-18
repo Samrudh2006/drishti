@@ -119,20 +119,33 @@ def device() -> Device:
 
 @dataclass(frozen=True)
 class Tier:
-    """One size class of model, with what it needs and how a person gets one."""
+    """One size class of model, with what it needs and how a person gets one.
+
+    `vision` is not decoration. This product acts on what is on the screen, so a model
+    that cannot read a picture is not a smaller answer to the same question - it is a
+    model that will be handed an element table and no frame, and cannot do the half of
+    the job that lives in the pixels. Every model in `models` is checked against the same
+    family list the provider gate uses (`provider.base.model_sees`), so a text-only model
+    cannot drift back into a recommendation.
+    """
 
     key: str
     label: str
     models: tuple[str, ...]
     approx_gib: float
     because: str
+    vision: bool = True
 
 
 TIERS: tuple[Tier, ...] = (
-    Tier("large", "30B+ class", ("qwen3:32b", "gemma3:27b"), 20.0, "24 GB of VRAM or more"),
-    Tier("mid", "14B-30B quantized", ("qwen3:14b", "gemma3:12b"), 10.0, "12 to 23 GB of VRAM"),
-    Tier("8b", "8B class", ("qwen3:8b", "llama3.1:8b"), 5.5, "8 GB of VRAM"),
-    Tier("cpu", "4B-8B quantized, at CPU speed", ("qwen3:4b",), 3.0, "no usable GPU memory"),
+    Tier("large", "30B+ class", ("qwen3-vl:32b", "gemma3:27b"), 20.0, "24 GB of VRAM or more"),
+    Tier("mid", "8B-14B quantized", ("qwen3-vl:8b", "gemma3:12b"), 10.0, "12 to 23 GB of VRAM"),
+    Tier("8b", "4B-8B quantized", ("qwen3-vl:8b", "gemma3:4b"), 5.5, "8 GB of VRAM"),
+    # The CPU tier used to name `qwen3:4b`, a text-only model. That made the tier this
+    # table recommends to every laptop with no discrete GPU a model that cannot see the
+    # screen, which is the one thing this product is for. A 2B vision model of the same
+    # family as the 8B the page offers is the smallest thing that can still do the job.
+    Tier("cpu", "2B-4B vision, at CPU speed", ("qwen3-vl:2b", "qwen3-vl:4b"), 3.0, "no usable GPU memory"),
 )
 TIER_KEYS: tuple[str, ...] = tuple(tier.key for tier in TIERS)
 

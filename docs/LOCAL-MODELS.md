@@ -18,17 +18,17 @@ The suggestion comes from the VRAM of the largest single GPU it can measure.
 
 | VRAM measured | Size class | Example model | Get it with |
 | --- | --- | --- | --- |
-| 24 GB and up | 30B+ class | `qwen3:32b` | `ollama pull qwen3:32b` |
-| 12 to 23 GB | 14B-30B quantized | `qwen3:14b` | `ollama pull qwen3:14b` |
-| 7 to 11 GB | 8B class | `qwen3:8b` | `ollama pull qwen3:8b` |
-| none usable | 4B-8B quantized, at CPU speed | `qwen3:4b` | `ollama pull qwen3:4b` |
+| 24 GB and up | 30B+ class | `qwen3-vl:32b` | `ollama pull qwen3-vl:32b` |
+| 12 to 23 GB | 8B-14B quantized | `qwen3-vl:8b` | `ollama pull qwen3-vl:8b` |
+| 7 to 11 GB | 4B-8B quantized | `qwen3-vl:8b` | `ollama pull qwen3-vl:8b` |
+| none usable | 2B-4B vision, at CPU speed | `qwen3-vl:2b` | `ollama pull qwen3-vl:2b` |
 
 It is a suggestion, not a decision. Two keys in `config.toml` override it, and
 the override always wins:
 
 ```toml
 # any spec you like, including one this machine's VRAM would not suggest
-local_llm = "ollama:qwen3:8b"
+local_llm = "ollama:qwen3-vl:8b"
 # or: pick the size class and let the model name follow
 local_tier = "8b"   # cpu | 8b | mid | large
 ```
@@ -38,7 +38,7 @@ a sentence rather than a silent fallback to the detected class.
 
 ## Which servers it speaks to
 
-- **Ollama**, over its own API (`/api/chat`, `/api/tags`): `ollama:qwen3:8b`.
+- **Ollama**, over its own API (`/api/chat`, `/api/tags`): `ollama:qwen3-vl:8b`.
   `drishti local` can tell a model that is not pulled yet from a server that is
   not running, because `/api/tags` says what is installed.
 - **llama.cpp**, one GGUF file served by `llama-server`: `llamacpp:local`, or
@@ -71,3 +71,10 @@ reply has started, switching would send the brain two answers to one request.
   and empty means off.
 - It adds no dependency. Both servers are reached with the HTTP client the tree
   already ships.
+
+
+Every model in this table can read a picture. That is not a preference: Drishti acts on
+what is on the screen, and a text-only model is handed the accessibility tree and no
+frame (`engine/provider/base.sees_images`), so it cannot do the half of the job that
+lives in the pixels. The table used to name `qwen3:4b` and `qwen3:8b`, which cannot see,
+and a test now holds every tier's models to the same family list the provider gate uses.
