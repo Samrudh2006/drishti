@@ -425,7 +425,19 @@ def test_nothing_reachable_gets_one_plain_fix_per_platform(monkeypatch: pytest.M
     assert fix.startswith("No model is reachable: no API key in the environment and no local server running.")
     monkeypatch.setattr(cli.sys, "platform", "win32")
     (windows,) = cli.doctor_fixes([], set(), set(), cfg)
-    assert windows.startswith("No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell")
+    assert windows.startswith("No model is reachable. Run a model with no key at all: drishti local")
+
+
+def test_the_no_model_fix_names_the_ways_that_need_no_key_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The key is the third route, not the first: he does not want keys and does not want paid."""
+    cfg = Cfg(keys={})
+    for platform in ("win32", "linux", "darwin"):
+        monkeypatch.setattr(cli.sys, "platform", platform)
+        (fix,) = cli.doctor_fixes([], set(), set(), cfg)
+        local = fix.index("drishti local")
+        free = fix.index("drishti free-models")
+        key = fix.index("OPENROUTER_API_KEY")
+        assert local < key < free, (platform, fix)
 
 
 def test_a_model_whose_own_key_is_missing_names_the_key_and_an_alternative() -> None:

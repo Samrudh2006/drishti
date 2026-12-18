@@ -480,23 +480,28 @@ def doctor_fixes(
     usable = bool(key_vendors) or bool(local_up)
     if not usable and sys.platform == "win32":
         fixes.append(
-            "No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell or start Ollama. "
+            "No model is reachable. Run a model with no key at all: drishti local names one this "
+            "machine can run (start it with ollama serve). Or set $env:OPENROUTER_API_KEY in "
+            "PowerShell. drishti free-models lists the OpenRouter models that cost nothing. "
             "For an offline demo run drishti run --provider fake:demo --text hi"
         )
     elif not usable and sys.platform != "darwin":
         fixes.append(
             "No model is reachable: no API key in the environment and no local server running. Pick one: "
-            "export OPENROUTER_API_KEY=... (one key, many models) or start Ollama (ollama serve). "
+            "drishti local names a model this machine can run with no key (start it with ollama serve), "
+            "export OPENROUTER_API_KEY=... (one key, many models), or drishti free-models for the "
+            "OpenRouter models that cost nothing. "
             "To try it with no model at all: drishti run --provider fake:demo --text hi"
         )
     elif not usable:
         fixes.append(
             "No model is reachable: no API key in the environment and no local server running. Pick one: "
-            "export OPENROUTER_API_KEY=... (one key, many models), start Ollama (ollama serve), or "
-            "use your ChatGPT plan: install the Codex CLI, run codex login, then --provider chatgpt:. "
-            "Using the app instead? Paste the key in Drishti.app > Settings > Models; the app hands it "
-            "only to the brain it starts, not to this terminal. To try it with no model at all: "
-            "drishti run --provider fake:demo --text hi"
+            "drishti local names a model this machine can run with no key (start it with ollama serve), "
+            "export OPENROUTER_API_KEY=... (one key, many models), drishti free-models for the OpenRouter "
+            "models that cost nothing, or use your ChatGPT plan: install the Codex CLI, run codex login, "
+            "then --provider chatgpt:. Using the app instead? Paste the key in Drishti.app > Settings > "
+            "Models; the app hands it only to the brain it starts, not to this terminal. To try it with no "
+            "model at all: drishti run --provider fake:demo --text hi"
         )
     elif not _vendor_has_key(cfg, cfg.provider):
         # The key's vendor, not the spec's: claude:... and openai-responses:...
