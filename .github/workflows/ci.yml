@@ -192,6 +192,15 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 35
+    env:
+      # DIAGNOSTIC, NOT A FIX. The abort this job tracks is raised inside a garbage
+      # collection (0x80000003, "Windows fatal exception"), so the Python-level trace
+      # only says which thread was collecting, never which object was being freed. The
+      # debug allocator turns that into a message naming the memory block and the
+      # operation that broke it - a buffer overrun, a use after free, a double free.
+      # It stays on this lane only: it slows the suite and it is here to answer one
+      # question. Remove it once the abort has a cause.
+      PYTHONMALLOC: debug
     steps:
       - uses: actions/checkout@v7
         with:
