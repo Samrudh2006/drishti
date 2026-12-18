@@ -5,8 +5,9 @@ dialog, which is exactly the friction that makes a personal tool feel unsafe.
 
 ## SignPath (free for open source)
 
-1. Apply at <https://signpath.org/> with the repository URL, the licence (MIT
-   for the vendored engine, Apache-2.0 for the rest) and the build workflow.
+1. Apply at <https://signpath.org/> with the repository URL, the licence (MIT,
+   throughout this repository; Apache-2.0 covers two ideas taken without code, not
+   any file here) and the build workflow.
 2. Once approved, add the project slug and policy slug as repository variables
    (`SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`)
    and `SIGNPATH_API_TOKEN` as a secret.
