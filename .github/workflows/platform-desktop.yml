@@ -1,0 +1,113 @@
+# Linux and macOS support, proved on the runner each one has.
+#
+# Two jobs, and they are not the same kind of proof:
+#
+# * `linux-real-task` proves the whole chain on a real X server and a real
+#   accessibility bus: a GTK window is read as named controls, a control is found by
+#   the name a person would say, XTest presses it and the application's own callback
+#   fires, a line is typed into an entry found the same way, and the line is read back
+#   out of the application's accessibility tree. Xvfb is a real X server with a real
+#   XTEST extension, and dbus-run-session gives the accessibility bus somewhere to live,
+#   so nothing in that chain is faked.
+#
+# * `macos-what-it-can-prove` measures what a macOS runner can actually establish. It
+#   cannot prove the tree read or the input, because both need grants a person gives in
+#   System Settings and a runner has nobody to click them. So the job proves the parts
+#   that do not need a grant - the frameworks load, Quartz enumerates the displays, the
+#   real pyobjc bindings accept the exact calls our backend makes - and then proves that
+#   the product refuses in words where it cannot act. A `COULD NOT PROVE` line here is
+#   the honest answer, not a failure; a `FALSE` line is a failure.
+name: platform-desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "platform/**"]
+    paths:
+      - "src/drishti/**"
+      - "scripts/ci/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/platform-desktop.yml"
+  pull_request:
+    paths:
+      - "src/drishti/**"
+      - "scripts/ci/**"
+      - "tests/**"
+      - ".github/workflows/platform-desktop.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-real-task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.12"
+      - name: the bus, the display and GTK, which the chain needs all three of
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb at-spi2-core python3-gi gir1.2-gtk-3.0 dbus
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      # -rs names every skip with its reason: a desktop test that quietly stopped
+      # running is worse than no test, and this step exists to be the place that shows.
+      - name: the real task, on a real X server with a real accessibility bus
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" \
+            pytest -q -rs tests/test_named_control_linux.py
+      - name: the desktop layer the rest of the suite covers, on the same bus
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" \
+            pytest -q -rs tests/test_act_linux.py tests/test_atspi_linux.py \
+              tests/test_atspi_live_reader.py tests/test_actor_linux.py \
+              tests/test_elements_linux.py tests/test_capture_linux.py \
+              tests/test_clipboard_linux.py
+      # The unit halves of the macOS code run on every platform, because they are
+      # about decisions - which attribute becomes which field, which event type a
+      # click is, how text is split - and those decisions are wrong on a Mac too if
+      # they are wrong here.
+      - name: the macOS code's decisions, which need no Mac to check
+        run: pytest -q -rs tests/test_ax_mac.py tests/test_act_macos.py tests/test_reader_dispatch.py
+
+  macos-what-it-can-prove:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          # 3.12, because the pyobjc frameworks this project pins ship cp312
+          # universal2 wheels - the same reason the ci workflow's macOS job uses it.
+          python-version: "3.12"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      # Not `|| true`, and not a step that can only pass: the script exits 2 when a
+      # claim it made is false, 3 when the real binding rejects a call our code makes,
+      # and 0 when everything this machine could prove was proved. The grants it does
+      # not have are printed as COULD NOT PROVE, which is the answer this job exists to
+      # record.
+      - name: what this Mac can prove, and what it cannot
+        run: python scripts/ci/macos_desktop_check.py
+      - name: the macOS code's decisions, on the OS they run on
+        run: pytest -q -rs tests/test_ax_mac.py tests/test_act_macos.py tests/test_reader_dispatch.py
