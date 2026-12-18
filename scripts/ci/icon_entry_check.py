@@ -178,6 +178,67 @@ def client_windows(pid: int) -> list[str]:
     return found
 
 
+def grab_window(hwnd: int, path: Path) -> bool:
+    """A window's own pixels, whether or not something is in front of it.
+
+    A screen grab cannot do this: on a runner the job's console is always in front, so the
+    first artifact showed the console inside the pill's own rect. PrintWindow asks the
+    window to draw itself into a bitmap.
+    """
+    try:
+        from PIL import Image
+
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        gdi32 = ctypes.windll.gdi32  # type: ignore[attr-defined]
+        box = rect_of(hwnd)
+        if box is None:
+            return False
+        _l, _t, width, height = box
+        if width <= 0 or height <= 0:
+            return False
+        window_dc = user32.GetWindowDC(hwnd)
+        if not window_dc:
+            return False
+        memory_dc = gdi32.CreateCompatibleDC(window_dc)
+        bitmap = gdi32.CreateCompatibleBitmap(window_dc, width, height)
+        gdi32.SelectObject(memory_dc, bitmap)
+        try:
+            # 2 = PW_RENDERFULLCONTENT, which is what captures a layered or DWM-composited
+            # window rather than its outline.
+            if not user32.PrintWindow(hwnd, memory_dc, 2):
+                return False
+            class _BMI(ctypes.Structure):
+                _fields_ = [
+                    ("biSize", ctypes.c_uint32), ("biWidth", ctypes.c_int32),
+                    ("biHeight", ctypes.c_int32), ("biPlanes", ctypes.c_uint16),
+                    ("biBitCount", ctypes.c_uint16), ("biCompression", ctypes.c_uint32),
+                    ("biSizeImage", ctypes.c_uint32), ("biXPelsPerMeter", ctypes.c_int32),
+                    ("biYPelsPerMeter", ctypes.c_int32), ("biClrUsed", ctypes.c_uint32),
+                    ("biClrImportant", ctypes.c_uint32),
+                ]
+            header = _BMI()
+            header.biSize = ctypes.sizeof(_BMI)
+            header.biWidth = width
+            header.biHeight = -height  # top-down
+            header.biPlanes = 1
+            header.biBitCount = 32
+            header.biCompression = 0
+            buffer = ctypes.create_string_buffer(width * height * 4)
+            if not gdi32.GetDIBits(memory_dc, bitmap, 0, height, buffer, ctypes.byref(header), 0):
+                return False
+            image = Image.frombuffer("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            image.convert("RGB").save(path)
+            return True
+        finally:
+            gdi32.DeleteObject(bitmap)
+            gdi32.DeleteDC(memory_dc)
+            user32.ReleaseDC(hwnd, window_dc)
+    except Exception as exc:  # a capture that cannot run is a note, not a crash
+        print(f"(PrintWindow could not capture hwnd {hwnd}: {type(exc).__name__}: {exc})")
+        return False
+
+
 def grab(path: Path, box: tuple[int, int, int, int] | None = None) -> None:
     """The screen, or just `box` (left, top, width, height).
 
@@ -256,7 +317,8 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             print(f"FAIL: no {PILL_CLASS} window appeared within {timeout:.0f} s")
             return 1
         hwnd, klass = found[0]
-        grab(out / "0-rest.png", rect_of(hwnd))
+        if not grab_window(hwnd, out / "0-rest.png"):
+            grab(out / "0-rest.png", rect_of(hwnd))
         shots.append(str(out / "0-rest.png"))
         print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
         # The client is a windowed exe: it has no console, so everything it would have
@@ -279,6 +341,16 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         if extra:
             print(f"FAIL: something other than the icon is open at rest: {extra}")
             return 1
+        if not ours:
+            # An empty list is a failure of the CHECK, not a pass: the pill is on screen and
+            # this process tree was supposed to own it. A PyInstaller one-file exe re-execs,
+            # so the pid held here is the bootloader and the window belongs to its child -
+            # which is why the list is empty and why this line exists.
+            print(
+                "FAIL: the check could not see the icon among this process tree's windows, "
+                "so 'nothing else is open' was not proved"
+            )
+            return 1
 
         if not press(hwnd):
             print("FAIL: the icon's rect could not be read, so it could not be pressed")
@@ -293,7 +365,9 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             if opened or panel:
                 break
             time.sleep(1.0)
-        grab(out / "1-pressed.png")
+        panel_hwnd = panel[0][0] if panel else 0
+        if not (panel_hwnd and grab_window(panel_hwnd, out / "1-pressed.png")):
+            grab(out / "1-pressed.png")
         shots.append(str(out / "1-pressed.png"))
 
         # The assertion this check exists for, over everything from launch to now. The
@@ -317,8 +391,15 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             time.sleep(hold)
             still = pill_windows()
             elapsed = time.monotonic() - launch
+            # Liveness first: "the window went away" and "the client died" are different bugs
+            # and the window alone cannot tell them apart.
+            alive = running.poll() is None
+            print(f"the client process is {'alive' if alive else 'GONE'} {elapsed:.0f} s after launch")
+            if not alive:
+                print(f"FAIL: the client exited {running.returncode} within {elapsed:.0f} s of launch")
+                return 1
             if not still:
-                print(f"FAIL: the icon was gone {elapsed:.0f} s after launch (it was there at the start)")
+                print(f"FAIL: the icon was gone {elapsed:.0f} s after launch (it was there at the start, and the client is still running)")
                 return 1
             print(f"the icon is still on screen {elapsed:.0f} s after launch: {still[0][1]}")
         return 0

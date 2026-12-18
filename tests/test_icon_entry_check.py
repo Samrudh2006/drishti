@@ -62,11 +62,21 @@ def fake(
     panel_answers = list(panel if panel is not None else [(9, "Drishti: first run")])
 
     def panel_windows() -> list[tuple[int, str]]:
+        # A list of (hwnd, title), which is what the real function returns. The first version
+        # returned the tuple itself, and nothing noticed until the check started reading the
+        # hwnd out of it - a fake that does not match its own annotation hides exactly the
+        # kind of bug it exists to catch.
         if not panel_answers:
             return []
-        return panel_answers.pop(0) if len(panel_answers) > 1 else panel_answers[0]
+        return [panel_answers.pop(0)] if len(panel_answers) > 1 else [panel_answers[0]]
 
     monkeypatch.setattr(icon_check, "panel_windows", panel_windows)
+    # The windows this process tree owns: the pill and nothing else, which is what a
+    # real launch shows. A test that left this to the real function would be testing
+    # the host it runs on.
+    monkeypatch.setattr(
+        icon_check, "client_windows", lambda pid: [f"{icon_check.PILL_CLASS}-test"]
+    )
     monkeypatch.setattr(icon_check, "rect_of", lambda hwnd: (10, 20, 120, 32))
     monkeypatch.setattr(icon_check, "press", lambda hwnd: calls["pressed"].append(hwnd) or True)
     monkeypatch.setattr(icon_check, "grab", lambda path, box=None: calls["grabbed"].append(path))
