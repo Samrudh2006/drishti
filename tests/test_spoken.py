@@ -124,7 +124,7 @@ def test_an_instant_turn_has_no_planning_segment_and_says_so_without_inventing_o
 
 
 def test_every_segment_is_a_gap_between_two_named_marks() -> None:
-    for name, (start, end) in spoken.SPANS.items():
+    for _name, (start, end) in spoken.SPANS.items():
         assert start in spoken.MARKS
         assert end in spoken.MARKS
         assert spoken.MARKS.index(start) < spoken.MARKS.index(end)
