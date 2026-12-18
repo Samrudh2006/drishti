@@ -69,28 +69,35 @@ jobs:
             echo "::warning::upstream checkout failed, so the provenance comparison will skip"
           fi
 
+      # These run before the coverage step, and they append to its data: the desktop
+      # layer is ~780 statements that only a display can execute, and measuring them
+      # as uncovered is what took the floor below 80 when this step came after it.
+      # The assertion each test makes is unchanged; only where the coverage lands is.
+      - name: the Linux desktop layer, on a real X server and a real session bus
+        # Input, capture, the actor, read-back and the clipboard: a click that fires a
+        # real control's own callback, a frame that carries a window's own colour, a
+        # plan line that becomes a click, text typed into a real GTK entry and read
+        # back over AT-SPI, and Telugu pasted and read back. dbus-run-session gives the
+        # accessibility bus somewhere to live; the GTK application those tests drive
+        # comes from the system python, which is where python3-gi is. They skip, named
+        # by -rs, without a display.
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" pytest -q -rs \
+            --cov=drishti --cov-append --cov-report= \
+            tests/test_act_linux.py tests/test_capture_linux.py tests/test_actor_linux.py \
+            tests/test_atspi_linux.py tests/test_clipboard_linux.py
+
       # The floor is not enough on its own: a run that imports nothing reports
       # 100 percent of nothing and can satisfy a floor it never measured. The XML
       # is checked for a real line-rate as well as the floor, so a green job that
       # measured nothing fails here instead of passing quietly.
       - name: pytest with coverage floor
-        run: pytest -rs --cov=drishti --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=80
+        run: pytest -rs --cov=drishti --cov-append --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=80
       # The suite above runs with no display, so tests/test_act_linux.py skips there
       # and says so in -rs. This step gives it a real X server. Xvfb has the XTEST
       # extension, so these are real clicks on real controls: a button's own callback
       # fires. Without this a platform can look supported while nothing has ever
       # clicked on it, which is the failure this step exists to prevent.
-      - name: the Linux desktop layer, on a real X server and a real session bus
-        # Input, capture, the actor and read-back: a click that fires a real control's
-        # own callback, a frame that carries a window's own colour, a plan line that
-        # becomes a click, and text typed into a real GTK entry then read back over
-        # AT-SPI. dbus-run-session gives the accessibility bus somewhere to live; the
-        # GTK application the read-back test drives comes from the system python,
-        # which is where python3-gi is. They skip, named by -rs, without a display.
-        run: |
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" pytest -q -rs \
-            tests/test_act_linux.py tests/test_capture_linux.py tests/test_actor_linux.py \
-            tests/test_atspi_linux.py tests/test_clipboard_linux.py
       - name: the coverage report is not empty
         run: |
           python -c "import sys, xml.etree.ElementTree as ET, pathlib; f=pathlib.Path('coverage.xml'); sys.exit('coverage.xml was not written: this job measured nothing') if not f.is_file() else None; r=ET.parse(f).getroot(); rate=r.get('line-rate'); n=int(r.get('lines-valid') or 0); sys.exit(f'coverage report is empty or tiny: line-rate={rate} lines={n}') if (rate is None or n < 1000) else print(f'coverage line rate {rate} over {n} statements')"
