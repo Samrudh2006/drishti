@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-STATES = ("idle", "listening", "thinking", "acting", "downloading", "stopped", "error")
+STATES = ("idle", "listening", "thinking", "acting", "downloading", "stopped", "error", "no-model")
 
 _LABELS = {
     "idle": "ready",
@@ -27,6 +27,9 @@ _LABELS = {
     "downloading": "downloading the speech model",
     "stopped": "stopped",
     "error": "error",
+    # The face of a fresh install. Not an error: the icon says what is missing and a
+    # press opens setup (pill.face decides which face and what a press means).
+    "no-model": "no model yet",
 }
 
 _COLORS = {
@@ -39,6 +42,8 @@ _COLORS = {
     "downloading": "#b7791f",
     "stopped": "#8b3a3a",
     "error": "#8b3a3a",
+    # Amber, not red: a missing model is something to do, not something broken.
+    "no-model": "#b7791f",
 }
 
 

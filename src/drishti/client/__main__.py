@@ -238,6 +238,26 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
     return page
 
 
+def _open_icon() -> Any:
+    """The floating icon, wearing the face the model reading says.
+
+    A missing model is the face of a fresh install, so the icon is shown in that state and
+    a press opens setup (pill.face decides both). The surface is the indicator's: the
+    layered pill window on Windows, tkinter, or one log line when neither can start - a
+    machine with no surface behaves as it did rather than failing.
+    """
+    from drishti.client import icon as icon_module, setup as first_page
+
+    try:
+        ready = bool(first_page.detect().ready)
+    except Exception:  # a broken config is a face, not a crash before the window opens
+        ready = False
+    try:
+        return icon_module.Icon().show(model_ready=ready)
+    except Exception:
+        return icon_module.Icon()
+
+
 def self_test(args: argparse.Namespace) -> int:
     """Connect, confirm the brain answered with a session, and close. Exit 0 or 1."""
     # Absolute, not relative: PyInstaller runs this file as __main__ with no
@@ -542,8 +562,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     setup_page: Any = None
     setup_box: dict[str, Any] = {}
+    # The icon is the app's face: shown on every run, not only while listening, so a
+    # person can always see whether it is ready and press it to set it up. Written but
+    # unexecuted on Windows from the box this landed on; the runner step
+    # (scripts/ci/icon_entry_check.py) is what tells us whether it appears.
+    icon = _open_icon()
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
         setup_page = _open_setup(args, setup_box)
+        icon.route(open_setup=lambda: setupmod.open_page(setup_page.url()) if setup_page is not None else None)
         if setup_page is not None and args.seconds_default:
             # Not an extension of somebody's deadline: no deadline was given, and
             # the page is the reason this run stays open.
@@ -617,6 +643,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             hosted.stop()
         if setup_page is not None:
             setup_page.stop()
+        icon.close()
     if setup_page is not None and report.done_titles:
         # A first task that finished is the first run succeeding, which is what the
         # page exists to get to. Nothing else is inferred from it: a session that
