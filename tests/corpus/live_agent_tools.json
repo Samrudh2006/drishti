@@ -416,7 +416,7 @@
 "result": {
 "ok": false,
 "done": [],
-"error": "bad line 'bogus': unknown verb 'bogus'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait"
+"error": "bad line 'bogus': unknown verb 'bogus'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write"
 }
 }
 ],
@@ -433,7 +433,7 @@
 "result": {
 "ok": false,
 "done": [],
-"error": "bad line 'bogus': unknown verb 'bogus'; the verbs are: answer, arrow, box, card, circle, clear, click, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, release, say, scroll, step, stroke, task, text, type, wait"
+"error": "bad line 'bogus': unknown verb 'bogus'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write"
 }
 }
 ],

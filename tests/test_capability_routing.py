@@ -17,7 +17,6 @@ FILE_REQUESTS = [
     ("create a deck about telugu", "pptx"),
     ("make slides for the standup", "pptx"),
     ("make a spreadsheet of my expenses", "xlsx"),
-    ("open google sheets and add a row", "xlsx"),
     ("make a csv of expenses", "csv"),
     ("write a python script to rename files", "py"),
     ("build a function that parses csv", "py"),
@@ -84,7 +83,18 @@ def test_a_sheet_request_makes_a_real_xlsx(tmp_path) -> None:
 
 def test_a_sheet_request_routes_to_xlsx_not_csv() -> None:
     assert capability("make a spreadsheet of my expenses") == "xlsx"
-    assert capability("open google sheets and add a row") == "xlsx"
+    assert route("make a spreadsheet of my expenses") == "artifact"
+
+
+def test_a_request_that_names_a_screen_verb_is_not_a_file() -> None:
+    """`open google sheets and add a row` used to build an xlsx.
+
+    It names an app and an action in it, so it is a screen task: building a local
+    workbook for it answers a question nobody asked, and leaves the person with a file
+    where their sheet should have a row. The making verb is what tells the two apart -
+    "make a spreadsheet" is a file, "open ... and add a row" is not.
+    """
+    assert route("open google sheets and add a row") == "screen"
     assert route("make a spreadsheet of my expenses") == "artifact"
 
 
