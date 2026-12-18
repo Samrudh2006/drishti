@@ -84,11 +84,17 @@ def desktop_actor(platform: str | None = None) -> Any:
 
     this = platform or sys.platform
     if this.startswith("linux"):
-        from drishti.actor_linux import LinuxActor
+        from drishti.actor_linux import LinuxActor, have_actor
 
+        # No X server is the ordinary headless case, not a failure to report: a
+        # client on such a box is a dry-run client, and printing a sentence about it
+        # would break the one-sentence contract a failed start has. Only an X server
+        # that is there and still cannot be driven is worth a line.
+        if not have_actor():
+            return None
         try:
             return LinuxActor(this)
-        except Exception as exc:  # a Linux session with no X server is still a client
+        except Exception as exc:
             print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
             return None
     if this != "win32":

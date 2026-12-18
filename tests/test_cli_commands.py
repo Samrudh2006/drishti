@@ -234,7 +234,9 @@ def test_the_doctor_reports_permissions_displays_keys_and_says_all_good(
     # measured in points, px where it is measured in physical pixels.
     from drishti.platforms import resolve_platform
 
-    unit = "px" if resolve_platform(None) == "windows" else "pt"
+    # Pixels on Windows and Linux, points on macOS: X11 has no backing scale, so a
+    # Linux screen is measured in pixels like a Windows one.
+    unit = "pt" if resolve_platform(None) == "macos" else "px"
     assert f"id 1 main: origin (0,0) 1920x1080 {unit} @2x" in out, "the unit follows the brain's own OS"
     assert "cursor at (10,20)" in out
     assert "Provider keys (env var names only, values never printed):" in out
@@ -281,7 +283,10 @@ def test_a_host_with_no_display_api_says_so_and_does_not_print_an_import_error(
     assert cli.cmd_doctor(args_for(["doctor"])) == 0
     out = capsys.readouterr().out
     assert "not listed on this host" in out, out
-    assert "capture needs Windows or macOS" in out, out
+    # The sentence names the module that is missing, not a platform claim: Linux has
+    # a display backend now (XRandR), so "capture needs Windows or macOS" was false.
+    assert "missing Quartz" in out, out
+    assert "ModuleNotFoundError" not in out, out
     assert "Displays: error" not in out, out
 
 

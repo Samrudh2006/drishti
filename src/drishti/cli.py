@@ -193,12 +193,15 @@ def _perm_checks() -> list[tuple[str, str, str]]:
             "capture (needs DISPLAY or WAYLAND_DISPLAY)",
         )
     ]
-    try:
-        import uiautomation  # type: ignore[import-not-found]  # noqa: F401
+    # Injection on Linux is XTest, so the question is whether this session has an X
+    # server that carries it - not whether a Windows module imported. Saying "needs a
+    # Windows desktop" on a Linux box with a working X server was a false row.
+    from drishti.act.linux import available as xtest_available
 
-        rows.append(("Input injection", "ok", "live injection"))
-    except Exception:
-        rows.append(("Input injection", "unavailable", "live injection needs a Windows or macOS desktop"))
+    if xtest_available():
+        rows.append(("Input injection", "ok", "live injection (XTest)"))
+    else:
+        rows.append(("Input injection", "unavailable", "live injection needs an X server with XTest"))
     return rows
 
 
@@ -666,6 +669,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     for name, status, why in perms:
         print(f"  {name:<17} {status:<14} {why}")
     try:
+        from drishti._x11 import X11Error
         from drishti.capture.displays import cursor_position, list_displays
         from drishti.platforms import local_platform
 
@@ -677,7 +681,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         # Not fixed here and not to be forgotten: when the client is a different
         # machine from the brain, this whole list is the brain's screens, so the
         # doctor is reporting the wrong displays, not merely the wrong unit.
-        unit = "px" if local_platform() == "windows" else "pt"
+        # Pixels on Windows and Linux, points on macOS: X11 has no backing scale.
+        unit = "pt" if local_platform() == "macos" else "px"
         for d in list_displays():
             main = " main" if d.is_main else ""
             print(
@@ -686,11 +691,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         cx, cy = cursor_position()
         print(f"  cursor at ({cx:.0f},{cy:.0f})")
     except ModuleNotFoundError as exc:
-        # The display list comes from Quartz on macOS and Win32 on Windows. On any
-        # other host the doctor printed the interpreter's import error as though it
-        # were a permission problem, which reads as "Drishti is broken here" rather
-        # than "this host has no screen to capture".
-        print(f"\nDisplays: not listed on this host (capture needs Windows or macOS; missing {exc.name})")
+        # The display list comes from Quartz on macOS, Win32 on Windows and XRandR on
+        # Linux. A host missing the framework printed the interpreter's import error
+        # as though it were a permission problem, which reads as "Drishti is broken
+        # here" rather than "this host has no screen to capture".
+        print(f"\nDisplays: not listed on this host (no display backend loaded; missing {exc.name})")
+    except X11Error as exc:
+        # Linux with no X server: the sentence a person can act on is the one that
+        # names DISPLAY, not a traceback from a shared library.
+        print(f"\nDisplays: not listed on this host ({exc})")
     except Exception as exc:
         print(f"\nDisplays: error {exc}")
     print("\nProvider keys (env var names only, values never printed):")
