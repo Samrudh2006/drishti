@@ -4,6 +4,8 @@
 
 import os
 
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+
 block_cipher = None
 
 _HERE = os.path.dirname(os.path.abspath(SPECPATH if "SPECPATH" in dir() else __file__))
@@ -12,11 +14,17 @@ _ROOT = os.path.dirname(_HERE)
 a = Analysis(
     ["entry.py"],
     pathex=["src"],
-    binaries=[],
+    # onnxruntime ships compiled extensions (.pyd) and its own DLLs beside them. hiddenimports
+    # brings in the Python modules and nothing else, which is why the frozen brain answered
+    # "needs-runtime" with swanada:te missing even though onnxruntime was installed and
+    # PyInstaller logged "Analyzing hidden import 'swanada'". collect_dynamic_libs finds the
+    # native half; collect_data_files finds the metadata onnx_asr reads at import time.
+    binaries=collect_dynamic_libs("onnxruntime"),
     # The update checker's trust anchor. A frozen build has no source tree to read it
     # from (update.py opens it next to itself), and a missing file answers no_key
     # forever without failing loudly. Paths here are relative to this spec's folder.
     datas=[
+        *collect_data_files("onnx_asr"),
         ("../src/drishti/pill/assets/*.png", "drishti/pill/assets"),
         ("../src/drishti/pill/assets/sky.jpg", "drishti/pill/assets"),
         ("../src/drishti/update_keys.json", "drishti"),
@@ -42,6 +50,8 @@ a = Analysis(
         "swanada",
         "onnx_asr",
         "onnxruntime",
+        "onnxruntime.capi",
+        "onnxruntime.capi.onnxruntime_pybind11_state",
     ],
     hookspath=[],
     runtime_hooks=[],
