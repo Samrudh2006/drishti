@@ -1,0 +1,122 @@
+"""The programmatic route, and the promise that it never becomes a click.
+
+The mechanism is proved against a page with the same two controls the real one has: a
+cell box and a grid. What is not proved here is Google's own markup, and the provider
+says so in the sentence it returns when it cannot find the controls.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from drishti.providers import base, web_sheet
+
+FIXTURE = """<!doctype html>
+<html><body>
+<input id="t-name-box" aria-label="Name Box">
+<div id="t-grid" contenteditable="true" tabindex="0"></div>
+</body></html>
+"""
+
+NO_BOX = """<!doctype html>
+<html><body><p>please sign in</p></body></html>
+"""
+
+
+def _page(tmp_path: Path, html: str) -> Any:
+    from drishti.browser import cdp
+
+    path = tmp_path / "sheet.html"
+    path.write_text(html, encoding="utf-8")
+    return cdp.open_page(f"file://{path}", headless=True)
+
+
+def test_a_row_lands_in_the_grid_and_is_read_back(tmp_path: Path) -> None:
+    from drishti.browser import cdp
+
+    if not cdp.available():
+        pytest.skip("no Chrome on this machine")
+    chrome, page = _page(tmp_path, FIXTURE)
+    try:
+        answer = web_sheet.append_rows(
+            "file:///ignored", [["one", "two"], ["three", "four"]], first_cell="A2", page=page
+        )
+        assert answer.ok, answer.said
+        assert "2 row(s) at A2" in answer.said
+        assert page.value_of("#t-name-box") == "A2"
+        assert "one\ttwo" in str(page.evaluate("document.querySelector('#t-grid').textContent"))
+    finally:
+        page.close()
+        chrome.close()
+
+
+def test_a_page_with_no_cell_box_is_refused_in_words(tmp_path: Path) -> None:
+    from drishti.browser import cdp
+
+    if not cdp.available():
+        pytest.skip("no Chrome on this machine")
+    chrome, page = _page(tmp_path, NO_BOX)
+    try:
+        answer = web_sheet.append_rows("file:///ignored", [["one"]], first_cell="A2", page=page)
+        assert not answer.ok
+        assert "no cell box" in answer.said
+    finally:
+        page.close()
+        chrome.close()
+
+
+def test_a_row_with_no_cell_is_refused_rather_than_guessed(tmp_path: Path) -> None:
+    answer = web_sheet.append_rows("file:///ignored", [["one"]], first_cell="")
+    assert not answer.ok
+    assert "needs the cell to start at" in answer.said
+
+
+def test_no_rows_is_a_refusal_not_an_empty_success() -> None:
+    assert not web_sheet.append_rows("file:///ignored", [], first_cell="A2").ok
+
+
+def test_the_provider_names_itself() -> None:
+    assert web_sheet.BrowserSheets().name == "browser-sheets"
+    assert base.Answer.refused("no").ok is False
+
+
+def test_a_sheet_line_is_served_without_touching_the_client(monkeypatch: Any) -> None:
+    """The whole claim: a row into a sheet never becomes a click."""
+    from drishti.engine import commands as c
+    from drishti.engine.sink import ClientSink
+
+    seen: dict[str, Any] = {}
+
+    class Fake:
+        name = "fake-sheets"
+
+        def serve(self, request: dict[str, Any]) -> base.Answer:
+            seen.update(request)
+            return base.Answer(True, "added 1 row at A2", {"cell": "A2"})
+
+    monkeypatch.setattr("drishti.providers.for_topic", lambda topic: Fake())
+    cmd = c.parse_line(
+        'sheet append "https://docs.google.com/spreadsheets/d/x" "A2" "one\ttwo"', width=1280, height=800
+    )
+    assert isinstance(cmd, c.Command)
+    sink = ClientSink.__new__(ClientSink)  # _serve uses no session at all
+    result = __import__("asyncio").run(ClientSink._serve(sink, cmd))
+    assert result.error is None
+    assert result.observed["did"] == "added 1 row at A2"
+    assert seen["rows"] == [["one", "two"]]
+    assert seen["cell"] == "A2"
+
+
+def test_a_provider_that_is_not_wired_is_named_rather_than_clicked(monkeypatch: Any) -> None:
+    from drishti.engine import commands as c
+    from drishti.engine.sink import ClientSink
+
+    monkeypatch.setattr("drishti.providers.for_topic", lambda topic: None)
+    cmd = c.parse_line('sheet append "https://example.com/s" "A2" "one"', width=1280, height=800)
+    sink = ClientSink.__new__(ClientSink)
+    result = __import__("asyncio").run(ClientSink._serve(sink, cmd))
+    assert result.error is not None
+    assert "no provider is wired for sheet" in result.error

@@ -65,6 +65,7 @@ VERBS = {
     "read",
     "write",
     "clipboard",
+    "sheet",
 } | INK_VERBS
 
 # The other names a model uses for a verb it means, each mapped to the verb that runs.
@@ -106,6 +107,7 @@ MUTATING = {
     "run",
     "write",
     "clipboard",
+    "sheet",
 } | ELEMENT_VERBS
 
 # Lines that put the pointer somewhere, with or without pressing.
@@ -801,6 +803,42 @@ def _run_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -
     return Command("run", args, raw, index)
 
 
+# The verbs a provider carries out instead of the client. A line here never reaches
+# the screen: it is a request to a program, and the program answers with what it did.
+API_VERBS = frozenset({"sheet"})
+
+
+def _sheet_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
+    """`sheet append "URL" "A2" "one\\ttwo"`: a row into a spreadsheet, by request.
+
+    Three strings, because each is a different thing: which sheet, where the row starts,
+    and the row itself with tabs between the cells. The cell is required and never
+    guessed - a row written at a guessed cell lands on top of somebody's data.
+    """
+    text = rest.strip()
+    operation, _, tail = text.partition(" ")
+    if operation.lower() != "append":
+        return bad("sheet needs append")
+    first = _split_quoted(tail)
+    if first is None:
+        return bad('sheet append needs the sheet address in quotes')
+    url, rest2 = first
+    second = _split_quoted(rest2)
+    if second is None:
+        return bad('sheet append needs the cell to start at, in quotes, like "A2"')
+    cell, rest3 = second
+    if not _is_quoted(rest3):
+        return bad('sheet append needs the row in quotes, with tabs between cells')
+    body = _unquote(rest3)
+    address = _unquote(url)
+    if not address.lower().startswith(("http://", "https://")):
+        return bad("sheet append needs an http or https address")
+    if len(body) > MAX_WRITE_CHARS:
+        return bad(f"a row takes at most {MAX_WRITE_CHARS} characters")
+    args = {"op": "append", "url": address, "cell": _unquote(cell), "text": body}
+    return Command("sheet", args, raw, index)
+
+
 def _clipboard_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
     """`clipboard read`, or `clipboard write "text"`.
 
@@ -1137,6 +1175,9 @@ def parse_line(
     if verb == "clipboard":
         return _clipboard_line(rest, raw, index, bad)
 
+    if verb == "sheet":
+        return _sheet_line(rest, raw, index, bad)
+
     return None
 
 
@@ -1173,6 +1214,7 @@ _FORMATTERS: dict[str, Callable[[str, dict[str, Any]], str]] = {
     "read": lambda verb, a: f"read {quote(a['path'])}",
     "write": lambda verb, a: f"write {quote(a['path'])} {quote(a['text'])}",
     "clipboard": lambda verb, a: "clipboard read" if a.get("op") == "read" else f"clipboard write {quote(a['text'])}",
+    "sheet": lambda verb, a: f"sheet append {quote(a['url'])} {quote(a['cell'])} {quote(a['text'])}",
     "drag": lambda verb, a: "drag "
     + " ".join(f"{x} {y}" for x, y in (a.get("points") or [(a["x1"], a["y1"]), (a["x2"], a["y2"])])),
     "scroll": lambda verb, a: f"scroll {a['x']} {a['y']} {a['dx']} {a['dy']}",

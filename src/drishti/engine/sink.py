@@ -20,7 +20,7 @@ from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
 from drishti.brain.loop import STOPPED_BEFORE_SEND
 from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
-from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
+from drishti.engine.commands import API_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
 from . import appperms, bridge, controlguard, tiers
 from .journal import Journal
@@ -237,6 +237,33 @@ class ClientSink(Executor):
         if isinstance(refusals, list):
             refusals.append({"line": cmd.raw, "task": getattr(self.s, "line_task", None)})
         return f"plan_changed: {why}"
+    async def _serve(self, cmd: Any) -> ExecResult:
+        """Carry out a line a provider owns, and answer with what it observed.
+
+        The line never reaches the client: a provider is a program on this machine doing
+        what an API does, and a screen agent clicking through the same work at one frame
+        a second is the thing this route exists to avoid. A provider that is not wired
+        here is a refusal that names it, not a quiet fall-through to the screen.
+        """
+        from drishti import providers
+
+        topic = "google_sheets" if cmd.verb == "sheet" else ""
+        provider = providers.for_topic(topic) if topic else None
+        if provider is None:
+            return ExecResult(cmd, error=f"no provider is wired for {cmd.verb} in this build")
+        request = dict(cmd.args)
+        if cmd.verb == "sheet":
+            request["rows"] = [
+                [cell for cell in line.split("\t")] for line in str(cmd.args.get("text", "")).splitlines()
+            ]
+        answer = provider.serve(request)
+        result = ExecResult(cmd, posted_t=None)
+        if not answer.ok:
+            result.error = f"provider_refused: {answer.said}"
+            return result
+        result.observed = dict(answer.data)
+        result.observed["did"] = answer.said
+        return result
 
     async def execute(self, cmd: Any, frame: Any) -> ExecResult:
         s = self.s
@@ -295,6 +322,9 @@ class ClientSink(Executor):
             if local.error is None:
                 self._record(cmd, frame, local)
             return local
+
+        if cmd.verb in API_VERBS:
+            return await self._serve(cmd)
 
         s.validate_mode(s.mode)
         if bridge.is_stale(cmd, frame, s.ring.newest(), s.clock.now()):

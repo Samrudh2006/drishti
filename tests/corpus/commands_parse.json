@@ -673,6 +673,39 @@
 ]
 },
 {
+"name": "a row into a sheet",
+"text": "sheet append \"https://docs.google.com/spreadsheets/d/x\" \"A2\" \"one\\ttwo\"",
+"options": {},
+"parsed": [
+{
+"kind": "command",
+"verb": "sheet",
+"args": {
+"op": "append",
+"url": "https://docs.google.com/spreadsheets/d/x",
+"cell": "A2",
+"text": "one\ttwo"
+},
+"raw": "sheet append \"https://docs.google.com/spreadsheets/d/x\" \"A2\" \"one\\ttwo\"",
+"index": 0,
+"source": null
+}
+]
+},
+{
+"name": "a sheet line with no cell",
+"text": "sheet append \"https://example.com/s\" \"one\"",
+"options": {},
+"parsed": [
+{
+"kind": "rejected",
+"raw": "sheet append \"https://example.com/s\" \"one\"",
+"reason": "sheet append needs the row in quotes, with tabs between cells",
+"index": 0
+}
+]
+},
+{
 "name": "write the clipboard",
 "text": "clipboard write \"hello\"",
 "options": {},
@@ -823,7 +856,7 @@
 {
 "kind": "rejected",
 "raw": "point_at 10 20",
-"reason": "unknown verb 'point_at'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'point_at'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 ]
@@ -951,7 +984,7 @@
 {
 "kind": "rejected",
 "raw": "el_press #3",
-"reason": "unknown verb 'el_press'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_press'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 ]
@@ -964,7 +997,7 @@
 {
 "kind": "rejected",
 "raw": "el_type #3 \"hi\"",
-"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 ]
@@ -977,7 +1010,7 @@
 {
 "kind": "rejected",
 "raw": "el_focus #3",
-"reason": "unknown verb 'el_focus'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_focus'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 ]
@@ -990,7 +1023,7 @@
 {
 "kind": "rejected",
 "raw": "el_point #3",
-"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 ]
@@ -1003,7 +1036,7 @@
 {
 "kind": "rejected",
 "raw": "teleport 1 2",
-"reason": "unknown verb 'teleport'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'teleport'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 ]
@@ -1196,7 +1229,7 @@
 {
 "kind": "rejected",
 "raw": "tap 100 200",
-"reason": "unknown verb 'tap'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'tap'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 ]
@@ -2525,7 +2558,7 @@
 "parsed": {
 "kind": "rejected",
 "raw": "el_press #2",
-"reason": "unknown verb 'el_press'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_press'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 },
@@ -2534,7 +2567,7 @@
 "parsed": {
 "kind": "rejected",
 "raw": "el_type #2 \"x\"",
-"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 },
@@ -2543,7 +2576,7 @@
 "parsed": {
 "kind": "rejected",
 "raw": "el_focus #2",
-"reason": "unknown verb 'el_focus'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_focus'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 },
@@ -2552,7 +2585,7 @@
 "parsed": {
 "kind": "rejected",
 "raw": "el_point #2",
-"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 },
@@ -2655,7 +2688,7 @@
 "parsed": {
 "kind": "rejected",
 "raw": "el_type #2 hello",
-"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_type'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 },
@@ -2741,7 +2774,7 @@
 "parsed": {
 "kind": "rejected",
 "raw": "el_point #2 \"a label\"",
-"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, step, stroke, task, text, type, wait, write",
+"reason": "unknown verb 'el_point'; the verbs are: answer, arrow, box, card, circle, clear, click, clipboard, copy, done, double, drag, ellipse, erase, focus, highlight, hold, ink, inspect, label, line, marker, move, note, open, pen, point, press, read, release, run, say, scroll, sheet, step, stroke, task, text, type, wait, write",
 "index": 0
 }
 },
