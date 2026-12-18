@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
 from .. import driving as drive
+from .desktop import desktop, on_the_desktop
 from .lines import BadLine, Line, parse
 
 # The protocol's client error codes, so a refusal reads the same here as in any
@@ -93,7 +94,9 @@ def desktop_actor(platform: str | None = None) -> Any:
         if not have_actor():
             return None
         try:
-            return LinuxActor(this)
+            # Built on the desktop thread, like the Windows actor: the object that
+            # drives the desktop is made where it is used, not handed across.
+            return desktop().build(LinuxActor, this)
         except Exception as exc:
             print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
             return None
@@ -102,7 +105,11 @@ def desktop_actor(platform: str | None = None) -> Any:
     from drishti.actor import DesktopActor
 
     try:
-        return DesktopActor()
+        # The actor is built on the one thread that owns the COM apartment, and every
+        # call to it is handed back to that thread. Built here instead, its handles
+        # belong to a thread the apartment does not own, which is what the frozen
+        # build refused when the call was moved to a pool thread and nothing else was.
+        return desktop().build(DesktopActor)
     except Exception as exc:  # a Windows session with no desktop is still a client
         print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
         return None
@@ -301,7 +308,9 @@ class Dispatcher:
         if "confirmed_target" in cmd or "expected_text_focus" in cmd:
             item["preserve_focus"] = True
         try:
-            done = self.actor.run(item)
+            # Off the loop: the line takes as long as the desktop takes, and the loop
+            # has a socket to keep answering - the keepalive included - while it does.
+            done = await on_the_desktop(self.actor.run, item)
         except Exception as exc:
             return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
         observed = dict(done)

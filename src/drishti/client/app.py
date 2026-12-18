@@ -29,6 +29,7 @@ from typing import Any, Callable, cast
 
 from . import selection as selection_client
 from . import trouble
+from .desktop import on_the_desktop
 from .dispatch import Dispatcher
 from drishti.engine import selectionwire
 from drishti.engine.confirmtarget import CAPABILITY as CONFIRM_TARGET_CAPABILITY
@@ -943,7 +944,10 @@ class Client:
                 await self._reply_to_ask(asked)
         elif kind in (selectionwire.READ, selectionwire.REPLACE):
             source = self._selection_source(replace=kind == selectionwire.REPLACE)
-            reply = selection_client.answer(kind, dict(data), source)
+            # A selection is an accessibility read, and a replace writes into the
+            # person's field. Both are desktop calls: they belong to the thread that
+            # owns the apartment, and neither may hold this loop while it works.
+            reply = await on_the_desktop(selection_client.answer, kind, dict(data), source)
             if reply is not None:
                 await self.send(reply[0], reply[1])
         elif kind == "say":
