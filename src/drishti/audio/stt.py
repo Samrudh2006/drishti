@@ -22,6 +22,7 @@ means the service detects it.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import ipaddress
@@ -44,7 +45,16 @@ def _local_speech() -> Any:
     return local_speech
 
 
+def _indic() -> Any:
+    """The on-device Indic tier: one model per language, Telugu and Hindi."""
+    from drishti.voice import swanada
+
+    return swanada
+
+
 LOCAL_VENDOR = "whisper-local"
+# The Indic tier's vendor id: `swanada:te`, `swanada:hi`. A vendor, like every other spec.
+INDIC_VENDOR = "swanada"
 LOCAL_RATE = 16000  # what Whisper models take; resampling here keeps the server simple
 LOCAL_DEFAULT_MODEL = "whisper-1"  # whisper.cpp ignores the name; faster-whisper servers want a real one
 
@@ -286,6 +296,35 @@ def loopback_url(url: str) -> str:
     return str(u).rstrip("/")
 
 
+class IndicTranscription:
+    """Speech-to-text on the on-device Indic tier, one model per language.
+
+    The tier loads on first use and takes int16 PCM at the rate it is given, exactly as the
+    router calls it, so this is the same code path a Telugu utterance takes in a session -
+    only reachable by name from `--stt swanada:te`.
+    """
+
+    def __init__(self, spec: str, language: str) -> None:
+        self.name = spec
+        self.language = language
+        self.last_ms = 0.0
+        self._tier: Any = None
+
+    def _engine(self) -> Any:
+        if self._tier is None:
+            self._tier = _indic().tier()
+        return self._tier
+
+    async def warm(self) -> None:
+        await asyncio.to_thread(self._engine().model, self.language)
+
+    async def transcribe(self, pcm: bytes, rate: int) -> str:
+        t0 = time.perf_counter()
+        text = await asyncio.to_thread(self._engine(), pcm, rate, self.language)
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        return str(text)
+
+
 class LocalWhisper(OpenAITranscription):
     """OpenAI-compatible transcription on a Whisper server bound to loopback.
 
@@ -445,6 +484,15 @@ def make_stt(spec: str, config: Config) -> STT:
         )
     if vendor == "deepseek":
         return DeepSeekTranscription(config.api_key("deepseek"), config.base_url("deepseek"))
+    if vendor == INDIC_VENDOR:
+        # The Indic tier is a family with one model per language, and it is the one Telugu
+        # and Hindi actually run on. It was reachable from `speech-model status|install` and
+        # from the router's tier order, and NOT from here - so `--stt swanada:te` answered
+        # "unknown STT" in a build whose recogniser was installed and ready. That is the gap
+        # the packaged-brain Telugu check found.
+        if model not in _indic().WEIGHTS:
+            raise ValueError(f"unknown STT {spec!r}")
+        return cast(STT, IndicTranscription(spec, model))
     if _local_speech().is_local(spec):
         return cast(STT, _local_speech().LocalTranscription(spec, normalize_language(language)))
     if vendor == "gemini":
