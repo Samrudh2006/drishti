@@ -10,11 +10,23 @@ name: client-exe
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # Every branch, not just main. This job runs on main only, and that made every
+    # attempt at a packaged-client fix cost a merge to main and a revert if it failed:
+    # twice on 18 December, once for the typing revert and once for the desktop-thread
+    # merge that came straight back. A check that can only judge a fix after it has
+    # landed is a check that judges it too late.
+    #
+    # The same reasoning as the path list below: naming a set of branches is a guess
+    # about where a fix will live, and the guess is wrong as soon as someone names a
+    # branch something new. The path list is what keeps the volume down, and it is the
+    # part that actually knows which changes can alter what this job proves.
+    branches: ["**"]
     # Anything that could change what this job proves. A file-by-file list is a guess
     # about where a fix lands, and the guess was wrong once already: the fix for this
     # job's own failure landed in src/drishti/actor.py, which the list did not name, so
     # the commit that fixed the failure could not re-run the job that found it.
+    # This file names itself, so a change to the trigger below re-runs the job that the
+    # trigger decides.
     paths:
       - "src/drishti/**"
       - "scripts/ci/**"
