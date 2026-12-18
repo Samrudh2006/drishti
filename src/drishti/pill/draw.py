@@ -674,13 +674,20 @@ def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, g
     """The microphone, the line, and the hotkey: the row you speak through."""
     scale = theme.scale
     row = _row_box(theme, geometry_float(geo, "voice_y") * scale, geometry_float(geo, "voice_h") * scale)
-    draw.rounded_rectangle(
-        row,
-        radius=theme.inner_radius * scale,
-        fill=theme.row_fill,
-        outline=theme.row_border,
-        width=max(1, int(round(theme.scale))),
-    )
+    # The prompt is not a text field, so it is not drawn as one. It used to be a rounded
+    # box with placeholder-grey text in it, which is exactly what an input looks like: he
+    # clicked it and typed, because nothing on screen said otherwise. A box means "type
+    # here"; the row you speak to is the microphone and a line of words, and no frame.
+    # A row that is carrying the run's own words keeps its frame, because then it is a
+    # message and not an invitation.
+    if not model.voice_is_prompt():
+        draw.rounded_rectangle(
+            row,
+            radius=theme.inner_radius * scale,
+            fill=theme.row_fill,
+            outline=theme.row_border,
+            width=max(1, int(round(theme.scale))),
+        )
     cy = (row[1] + row[3]) / 2
     pad = theme.padding_x * scale
 
