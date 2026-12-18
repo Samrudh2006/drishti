@@ -1333,6 +1333,42 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return 0 if ending.kind == "fired" else 1
 
 
+# --------------------------------------------------------------------- handoff
+def cmd_handoff(args: argparse.Namespace) -> int:
+    """Show the task that was stopped part-way, and what changed since.
+
+    Read-only unless `--clear`. What resuming means is decided when the person says
+    "continue": this command is how they can see what is waiting before they do, in the
+    same words the model will be told.
+    """
+    from .engine.handoff import Store, WindowsDesk, drift
+
+    cfg = _config_from_args(args)
+    store = Store(Path(cfg.runs_dir) / "handoff.json")
+    if args.clear:
+        store.clear()
+        print("forgotten: there is nothing waiting to be handed back")
+        return 0
+    checkpoint = store.load()
+    if checkpoint is None:
+        print("nothing is waiting to be handed back")
+        return 1
+    print(f"stopped: {checkpoint.task!r} ({checkpoint.reason})")
+    for step in checkpoint.steps:
+        mark = "done" if step.verified else ("sent, not confirmed" if step.sent else "failed")
+        print(f"  {mark}: {step.line}")
+    if sys.platform != "win32":
+        # The window list and the focused field are Windows reads. On a machine without
+        # them the checkpoint is still readable and the drift is not, and saying "these
+        # windows closed" about a desktop nothing could read would be a lie.
+        print("since then: I cannot read this machine's windows, so I cannot say what changed")
+    else:
+        moved = drift(checkpoint.screen, WindowsDesk().screen())
+        print("since then: " + ("; ".join(moved.sentences()) or "nothing moved"))
+    print('say "continue" to hand it back')
+    return 0
+
+
 # ---------------------------------------------------------------------- replay
 def cmd_replay(args: argparse.Namespace) -> int:
     from drishti.brain import timing_table
@@ -3182,6 +3218,11 @@ def build_parser() -> argparse.ArgumentParser:
     w.add_argument("--repeat", action="store_true", help="speak for every appearance, not only the first")
     w.set_defaults(func=cmd_watch)
 
+    h = sub.add_parser("handoff", help="show the task that was stopped part-way, and what changed since")
+    common(h)
+    h.add_argument("--clear", action="store_true", help="forget it instead of showing it")
+    h.add_argument("--runs-dir")
+    h.set_defaults(func=cmd_handoff)
 
     d = sub.add_parser("doctor", help="check permissions, keys and providers")
     common(d)

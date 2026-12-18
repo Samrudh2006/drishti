@@ -258,6 +258,106 @@ class OurBrain:
         except OSError:
             return None
 
+    # -- handing a stopped task back --------------------------------------
+
+    def _handoff_store(self) -> Any:
+        """Where the stopped task is kept, or None when this run keeps nothing.
+
+        The same folder as the journal, one slot, because a handoff is about the task
+        that was just stopped rather than a stack of old work.
+        """
+        folder = str(getattr(self.cfg, "runs_dir", "") or "").strip()
+        if not folder:
+            return None
+        from .handoff import Store
+
+        return Store(Path(folder) / "handoff.json")
+
+    def _journal_broken(self) -> int | None:
+        """The first journal line that does not follow, or None when it does.
+
+        A resume that cannot tell which lines already ran is a resume that would
+        repeat work, so the chain is checked before the checkpoint is believed.
+        """
+        folder = str(getattr(self.cfg, "runs_dir", "") or "").strip()
+        if not folder:
+            return None
+        try:
+            return Journal(Path(folder) / "journal.jsonl").verify()
+        except OSError:
+            return None
+
+    def _handed_back(self, request: str) -> Any:
+        """What to run when this request is a stopped task being handed back.
+
+        Three answers. None: the request is a new task, which is every request that is
+        not a continuation. A `Result`: there is a checkpoint and resuming it would be
+        a guess, so the person hears why instead of watching a fresh run of the task.
+        A `(task, note)` pair: resume that task, with the note as the first thing the
+        model reads.
+        """
+        from .handoff import continuation, observe, resume
+
+        if not continuation(request):
+            return None
+        store = self._handoff_store()
+        if store is None:
+            return None
+        checkpoint = store.load()
+        if checkpoint is None:
+            return None
+        plan = resume(checkpoint, observe(_SessionDesk(self)), journal_ok=self._journal_broken() is None)
+        if plan.kind == "refuse":
+            self._say(plan.sentence)
+            return Result("error", error=plan.sentence)
+        self._say(plan.sentence)
+        return plan.task, plan.note
+
+    def _remember_handoff(self, task: str, run: Any) -> None:
+        """Keep what a stopped run was doing, so it can be handed back.
+
+        Written only for a run that sent something and did not finish. A run that never
+        touched the machine has nothing to hand back, and a finished task kept as
+        resumable is work the person would be asked to do twice.
+        """
+        from .handoff import Checkpoint, Step as HandoffStep, observe
+
+        store = self._handoff_store()
+        if store is None or not any(step.sent for step in run.steps):
+            # Nothing went out, so there is nothing to hand back: a resumed run of a run
+            # that never touched the machine would just be the same task again.
+            return
+        steps = tuple(
+            HandoffStep(
+                line=step.raw or step.summary,
+                verb=(step.raw.split(" ", 1)[0].lower() if step.raw else ""),
+                sent=bool(step.sent),
+                verified=bool(step.verified),
+                detail=str(step.detail or ""),
+            )
+            for step in run.steps
+        )
+        try:
+            store.save(
+                Checkpoint(
+                    task=task,
+                    at=time.monotonic(),
+                    reason=str(run.stopped or "stopped"),
+                    steps=steps,
+                    remaining=(),
+                    screen=observe(_SessionDesk(self)),
+                )
+            )
+        except OSError as exc:
+            # The record of the work is not a condition of the work.
+            _trace(f"could not keep the stopped task for a handoff: {exc}")
+
+    def _forget_handoff(self) -> None:
+        """A finished task is not a task to hand back."""
+        store = self._handoff_store()
+        if store is not None:
+            store.clear()
+
     def _min_area(self) -> float:
         return float(getattr(self.config, "replan_min_area", 0.004) or 0.004)
 
@@ -1276,6 +1376,12 @@ class OurBrain:
 
     async def run(self, task: str) -> Result:
         """Run one task, and return a result the caller can compare with the default."""
+        handed_back = self._handed_back(task)
+        if isinstance(handed_back, Result):
+            return handed_back
+        briefing = ""
+        if handed_back is not None:
+            task, briefing = handed_back
         frame = self._next_frame()
         if frame is None:
             # The capture starts when the task starts, so the first frame is not
@@ -1321,6 +1427,9 @@ class OurBrain:
             verify=self._done_verdict(task) if (live and self._rows()) else None,
             done_threshold=float(getattr(self.config, "done_threshold", 0.5) or 0.5),
             journal=self._journal(),
+            # What a handed-back task knows before its first turn: the lines that
+            # already ran and what changed while the person had the machine.
+            briefing=briefing,
         )
         # The engine loop is synchronous and the session's loop must keep
         # reading the client while it runs: a line is only posted once the
@@ -1418,6 +1527,12 @@ class OurBrain:
         # it was not marked done: the client shows that sentence and the History note
         # keeps it as "Not verified: <claim>". A refusal nobody is shown is the same
         # silent drop as a drawing line that vanishes.
+        if status == "done":
+            self._forget_handoff()
+        elif any(step.sent for step in run.steps):
+            # A run that stopped without finishing and touched the machine is the one a
+            # person can hand back. Anything else has nothing to hand back.
+            self._remember_handoff(task, run)
         error = run.detail if status in ("unverified", "stuck", "nothing sent") else None
         return Result(
             status=status,
@@ -2059,3 +2174,31 @@ def deterministic_verdict(before: Any, after: Any, task: str, summary: str) -> b
     if summary and any(word in summary.lower() for word in ("opened", "saved", "played", "paused", "typed")):
         return False
     return None
+
+
+class _SessionDesk:
+    """The session's own look at the desktop, for a checkpoint and for a resume.
+
+    The reading is the Windows desk's, with one addition: on a machine whose window list
+    cannot be read, the window in front is what the client last reported, and that is
+    used rather than an empty answer. The folder is the one this session writes files to,
+    so a file the person saved while they had the machine shows up as drift.
+
+    Nothing here posts input: it is the same passive reading the watch does.
+    """
+
+    def __init__(self, brain: Any) -> None:
+        self.brain = brain
+
+    def screen(self) -> Any:
+        from .handoff import Screen, WindowsDesk
+
+        folder = getattr(self.brain, "artifact_dir", None)
+        desk = WindowsDesk(files_folder=folder() if callable(folder) else "")
+        seen = desk.screen()
+        if seen.front:
+            return seen
+        reported = str(self.brain._front_app() or "")
+        if not reported:
+            return seen
+        return Screen(at=seen.at, front=reported, windows=(reported,), field=seen.field, files=seen.files)

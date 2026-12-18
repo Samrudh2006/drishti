@@ -454,6 +454,7 @@ class EngineLoop:
         max_still: int = 1,
         max_repairs: int = 2,
         journal: Callable[[dict[str, Any]], None] | None = None,
+        briefing: str = "",
     ) -> None:
         self.capture = capture
         self.decide = decide
@@ -509,6 +510,11 @@ class EngineLoop:
         # wrote itself could not be tested without one, and the session is the side
         # that knows where the person's runs live.
         self.journal = journal
+        # What the caller knows before the first turn: a task that was handed back
+        # carries what already ran and what changed while the person had the machine.
+        # It goes in as the first thing the model reads, which is the same channel the
+        # loop uses for every other correction, and it is empty for an ordinary run.
+        self.briefing = briefing
         # The settle that produced the frame the model is about to see, when the loop
         # had to wait for one. Kept so the difference can be handed back as feedback.
         self.last_settle: Settled | None = None
@@ -605,6 +611,8 @@ class EngineLoop:
 
     def run(self, task: str) -> Run:
         run = Run(task=task)
+        if self.briefing:
+            run.said.append(self.briefing)
         base: Frame | None = None
         refusals = 0
         steps = 0
