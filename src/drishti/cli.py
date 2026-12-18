@@ -2954,7 +2954,7 @@ def _cmd_media(args: argparse.Namespace) -> int:
     instruction and prints the key it would press, and presses nothing. `--keys`
     sends the real media keys, which only works on Windows.
     """
-    from .media import MediaRouter, WindowsSession, parse, press_count
+    from .media import WindowsSession, parse, presses_for
 
     if getattr(args, "selftest", False):
         return _media_selftest(send=bool(args.keys))
@@ -2974,17 +2974,20 @@ def _cmd_media(args: argparse.Namespace) -> int:
         if command.action == "now":
             print(state.line())
             return 0
-        if command.action == "play_track":
+        if command.action in ("play_track", "play_mood"):
             where = f" in {command.app}" if command.app else ""
             print(f"would search{where} for {command.query!r}, then confirm from the session reader")
             return 0
-        count = press_count(command.action, state)
+        count = presses_for(command, state)
         print(f"would press {command.action} {count} time(s) (nothing pressed: pass --keys to send it)")
         return 0
 
-    from .media import WindowsTransport
+    from .media import router_for
 
-    router = MediaRouter(WindowsTransport(), session)
+    # The same parts the session uses. A CLI that took the old callback route would
+    # press keys while the product opens a watch URL, and the check would prove a
+    # path nobody runs.
+    router = router_for()
     result = router.run(command)
     print(result.said)
     return 0 if result.ok else 1

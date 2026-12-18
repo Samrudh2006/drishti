@@ -1139,9 +1139,10 @@ def test_with_keys_the_router_runs_and_its_answer_is_printed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     media = media_module(monkeypatch, command=type("C", (), {"action": "pause", "app": "", "query": ""})())
-    monkeypatch.setattr(media, "WindowsTransport", lambda: object())
+    # The CLI builds the same router the session does (`router_for`), so the fast
+    # path is what --keys exercises; the stub stands in for that whole router.
     monkeypatch.setattr(
-        media, "MediaRouter", lambda transport, session: type("R", (), {"run": lambda self, c: type("X", (), {"said": "paused it", "ok": True})()})()
+        media, "router_for", lambda: type("R", (), {"run": lambda self, c: type("X", (), {"said": "paused it", "ok": True})()})()
     )
     assert cli._cmd_media(media_args(text="pause", keys=True)) == 0
     assert "paused it" in capsys.readouterr().out
@@ -1151,9 +1152,8 @@ def test_a_media_command_that_failed_returns_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     media = media_module(monkeypatch, command=type("C", (), {"action": "pause", "app": "", "query": ""})())
-    monkeypatch.setattr(media, "WindowsTransport", lambda: object())
     monkeypatch.setattr(
-        media, "MediaRouter", lambda transport, session: type("R", (), {"run": lambda self, c: type("X", (), {"said": "nothing is playing", "ok": False})()})()
+        media, "router_for", lambda: type("R", (), {"run": lambda self, c: type("X", (), {"said": "nothing is playing", "ok": False})()})()
     )
     assert cli._cmd_media(media_args(text="pause", keys=True)) == 1
     assert "nothing is playing" in capsys.readouterr().out

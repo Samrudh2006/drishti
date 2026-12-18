@@ -266,6 +266,67 @@
   {
    "text": "emi paata vastundi",
    "action": "now"
+  },
+  {
+   "text": "play kesariya",
+   "action": "play_track",
+   "query": "kesariya"
+  },
+  {
+   "text": "kesariya vey",
+   "action": "play_track",
+   "query": "kesariya"
+  },
+  {
+   "text": "tum hi ho esey",
+   "action": "play_track",
+   "query": "tum hi ho"
+  },
+  {
+   "text": "play something telugu",
+   "action": "play_mood",
+   "query": "telugu"
+  },
+  {
+   "text": "telugu paata vey",
+   "action": "play_mood",
+   "query": "telugu"
+  },
+  {
+   "text": "కొంచెం తెలుగు పాట వెయ్",
+   "action": "play_mood",
+   "query": "telugu"
+  },
+  {
+   "text": "play something hindi",
+   "action": "play_mood",
+   "query": "hindi"
+  },
+  {
+   "text": "hindi songs play chey",
+   "action": "play_mood",
+   "query": "hindi"
+  },
+  {
+   "text": "spotify lo paata vey",
+   "action": "play",
+   "app": "Spotify"
+  },
+  {
+   "text": "konchem volume penchu",
+   "action": "volume_up"
+  },
+  {
+   "text": "volume konchem taggu",
+   "action": "volume_down"
+  },
+  {
+   "text": "paata maru",
+   "action": "next"
+  },
+  {
+   "text": "venakki paata",
+   "action": "previous"
   }
  ],
  "skills": [
