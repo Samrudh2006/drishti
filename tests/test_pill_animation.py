@@ -25,23 +25,23 @@ def test_idle_does_not_animate() -> None:
     assert pulse_progress(model.mark(), PillTheme()) is None
 
 
-def test_the_thinking_state_is_a_still_picture_of_his_own_mark() -> None:
-    """The panel draws his seven drawings, so a working run is a still picture.
-
-    The model still knows which phase it is in, and mark.py still describes the
-    motion that phase used to have; the panel no longer draws that motion, because
-    the mark in the panel is his artwork. Two frames a third of a second apart are
-    the same pixels, and that is the truth the clock has to follow.
-    """
+def test_the_thinking_eye_turns_its_ring_and_the_resting_eye_does_not() -> None:
+    """Motion follows the state, and the state is the run's, not the clock's."""
     from drishti.pill.draw import render
+    from drishti.pill.eye import BLINK_SECONDS, GLANCE_SECONDS, blink_start
 
-    model = PillModel()
-    model.heard("open Notepad")
+    theme = PillTheme()
+    thinking = PillModel().heard("open Notepad")
     now = time.monotonic()
-    first = render(model, PillTheme(), at=now)
-    later = render(model, PillTheme(), at=now + 0.4)
-    assert model.mark(now).animates() is True
-    assert first.tobytes() == later.tobytes(), "his marks are still pictures"
+    assert render(thinking, theme, at=now).tobytes() != render(thinking, theme, at=now + 0.4).tobytes(), (
+        "the thinking ring did not turn"
+    )
+
+    resting = PillModel()
+    resting._phase_started = now
+    seed = int(now * 1000) & 0xFFFF
+    quiet = blink_start(seed, 1) + BLINK_SECONDS / 2 + GLANCE_SECONDS + 0.1
+    assert render(resting, theme, at=now + quiet).tobytes() == render(resting, theme, at=now + quiet + 0.8).tobytes()
 
 
 def test_two_actions_inside_one_frame_both_pulse() -> None:
@@ -149,13 +149,8 @@ def _settled(recorder: object, quiet: float = 0.25, timeout: float = 3.0) -> int
     return last
 
 
-def test_the_clock_paints_only_while_a_tasks_own_clock_is_running() -> None:
-    """His marks are still pictures, so the only thing that repaints is a task's timer.
-
-    A working state with no task draws the same picture forever; painting it again
-    would be motion where there is none. A task's elapsed time and the countdown to
-    the next step change once a second, and those are what the clock is for.
-    """
+def test_the_clock_paints_while_the_eye_moves_and_stops_when_it_does_not() -> None:
+    """The frame clock follows the eye, not the window being open."""
     from drishti.indicator import IndicatorState, PillIndicator
 
     pill = PillIndicator()
@@ -165,25 +160,15 @@ def test_the_clock_paints_only_while_a_tasks_own_clock_is_running() -> None:
 
     pill.show(IndicatorState(state="thinking", detail="open Notepad"))
     painted = pill._window.count()
-    assert painted == 1, f"the state was painted {painted} times, not once"
-    still = _settled(pill._window)
-    time.sleep(0.25)
-    print(f"a still picture: {still} paints, then {pill._window.count()} after a quarter second")
-    assert pill._window.count() == still, "the clock painted a still picture"
+    moving = _wait_for_paints(pill._window, painted + 2)
+    print(f"a thinking eye: {painted} paints, {moving} once its ring turned")
+    assert moving > painted + 2, "the clock did not paint a moving eye"
 
-    plan = PillModel().heard("open Notepad").plan(["open Notepad", "type the notes"])
-    pill._model = plan
-    pill._start_clock()
-    before = pill._window.count()
-    running = _wait_for_paints(pill._window, before + 2)
-    print(f"a running task: {before} paints, {running} once its timer moved")
-    assert running > before + 2, "the clock did not paint a running task's timer"
-
-    pill._model = PillModel()
+    pill.show(IndicatorState(state="error", detail="the browser would not start"))
     stopped = _settled(pill._window)
     time.sleep(0.25)
-    print(f"after the task ended: {stopped} paints, then {pill._window.count()} after a quarter second")
-    assert pill._window.count() == stopped, "the clock kept painting after the task ended"
+    print(f"a stopped eye: {stopped} paints, then {pill._window.count()} after a quarter second")
+    assert pill._window.count() == stopped, "the clock kept painting a stopped eye"
     pill._stop_clock()
 
 

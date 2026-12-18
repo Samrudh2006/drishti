@@ -10,7 +10,7 @@ from typing import Any
 
 from drishti.engine.confirmtarget import NoConfirmationWindow
 from drishti.killswitch import KillSwitch
-from drishti.pill.draw import decision_boxes, render, text_width, voice_line_width, voice_lines
+from drishti.pill.draw import caption_lines, caption_width, decision_boxes, render, text_width
 from drishti.pill.model import PillModel
 from drishti.pill.theme import PillTheme
 from drishti.pill.win import PillWindow, has_input_desktop
@@ -33,11 +33,11 @@ class DesktopConfirmation:
         question = "Run this? " + " ".join(summary.split())
         theme = PillTheme()
         model = PillModel().set_mode(self.mode).ask(question, deadline)
-        lines = voice_lines(model, theme)
+        lines = caption_lines(model, theme, time.monotonic())
         # The person must be able to read the whole thing they would approve.
         # Neither an ellipsis nor a single word clipped at the edge is acceptable.
         if " ".join(lines) != question or any(
-            text_width(line, theme.type_scale["prompt"]) > voice_line_width(theme) for line in lines
+            text_width(line, theme.size("caption")) > caption_width(theme) for line in lines
         ):
             return False
         window = PillWindow(theme, interactive=True)

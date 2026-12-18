@@ -288,10 +288,14 @@ class PillIndicator:
     its own capture (see `drishti.pill.win`).
     """
 
-    # 30 frames a second: fast enough that the sweep reads as movement rather than
-    # a sequence of stills, slow enough that the repaint is a few percent of a core
-    # (measured: 1.3 ms a frame on this box, see the note on to_premultiplied_bgra).
-    FRAME_SECONDS = 1.0
+    # Sixty frames a second while something is actually moving: the eye's sweep,
+    # the ring's breath, a blink. A resting eye is not polled at all - the clock
+    # sleeps until the next blink is due (`pill.eye.next_frame_at`) - so this is the
+    # ceiling on an animated panel's cost, not its resting cost.
+    FRAME_SECONDS = 1.0 / 60
+    # A sleeping clock is woken by the next state change rather than by a timer, so
+    # this only bounds the wait for a blink.
+    SLEEP_MAX = 3600.0
 
     def __init__(self) -> None:
         self._window: Any = None
@@ -305,6 +309,14 @@ class PillIndicator:
         self._pulses: list[float] = []
         self._clock: Any = None
         self._stopping = threading.Event()
+        self._stop_event: threading.Event | None = None
+        # The clock sleeps on this between frames; a state change sets it so the
+        # next frame is drawn for the new state rather than up to a blink later.
+        self._wake = threading.Event()
+        # One painter at a time: the clock thread and the thread delivering engine
+        # states both paint the same window, and two threads inside one layered
+        # window's buffer is a torn frame, not a race worth having.
+        self._lock = threading.Lock()
         self._mode = "dry-run"
         # Whether a face with no window to draw it is worth a line on stderr. It is
         # worth one when the run has a log file to land in, because then the line is
@@ -403,49 +415,69 @@ class PillIndicator:
 
         if self._window is None or self._model is None:
             return
-        # The pulses live on the indicator, not on the model, because a model is
-        # built per state and an action's pulse has to outlive the state change
-        # that reported it.
-        now = time.monotonic() if at is None else at
-        window = self._theme.pulse_seconds * 4
-        self._pulses = [when for when in self._pulses if when > now - window][-4:]
-        self._model.pulses = tuple(self._pulses)
-        self._window.show(render(self._model, self._theme, at=now))
+        with self._lock:
+            # The pulses live on the indicator, not on the model, because a model
+            # is built per state and an action's pulse has to outlive the state
+            # change that reported it.
+            now = time.monotonic() if at is None else at
+            window = self._theme.pulse_seconds * 4
+            self._pulses = [when for when in self._pulses if when > now - window][-4:]
+            self._model.pulses = tuple(self._pulses)
+            self._window.show(render(self._model, self._theme, at=now))
 
-    def _picture_changes_over_time(self, model: Any) -> bool:
-        """Whether anything the panel draws will differ a moment from now.
+    def _next_frame(self, model: Any, now: float) -> float | None:
+        """When the panel could next differ, or None when nothing will change.
 
-        The pill's mark is Samrudh's own artwork: seven drawings, every one of them
-        a still picture. So the only thing on the panel that changes on its own is a
-        running task's own clock - the elapsed time and the countdown to the step
-        that is about to act. With no task there is nothing to repaint, and the
-        clock stays off rather than painting one picture thirty times a second.
+        The eye owns this answer (`pill.eye.next_frame_at`): an active eye asks for
+        the next frame immediately, a blink asks for one when it is due, a task's
+        own clock asks for one on the next second, and a stopped eye asks for
+        nothing at all - which is what stops the clock instead of polling it.
         """
-        return bool(model.has_task())
+        from .pill.eye import next_frame_at
 
-    def _animate(self) -> None:  # pragma: no cover - needs a window
+        return next_frame_at(model, now, self._theme)
+
+    def _animate(self, stop: threading.Event) -> None:  # pragma: no cover - needs a window
         """Repaint only while the picture is changing, and stop when it stops.
 
         Driven by what the panel actually draws, never by the window being open and
-        never by a timer: a still state leaves the clock stopped, which is the whole
-        difference between a widget that works and a widget that costs battery.
+        never by a timer: between two blinks the clock sleeps until the exact moment
+        the next frame is due, so a resting Drishti costs nothing to leave on screen
+        and a moving one is drawn at the frame rate instead of a second late.
+
+        `stop` belongs to this clock rather than to the indicator: a clock that is
+        being replaced has to be able to end, and a flag shared with the next one
+        would be cleared under it and leave two threads painting.
         """
-        while not self._stopping.is_set():
-            if self._model is None or not self._picture_changes_over_time(self._model):
+        while not stop.is_set():
+            self._wake.clear()
+            model = self._model
+            if model is None:
                 return
-            self._paint()
-            if self._stopping.wait(self.FRAME_SECONDS):
+            now = time.monotonic()
+            due = self._next_frame(model, now)
+            if due is None:
                 return
+            if due > now:
+                self._wake.wait(min(due - now, self.SLEEP_MAX))
+                continue
+            self._paint(now)
+            self._wake.wait(self.FRAME_SECONDS)
 
     def _start_clock(self) -> None:  # pragma: no cover - needs a window
-        if self._clock is not None and self._clock.is_alive():
+        thread = self._clock
+        if thread is not None and thread.is_alive():
             return
-        self._stopping.clear()
-        self._clock = threading.Thread(target=self._animate, name="pill-clock", daemon=True)
+        stop = threading.Event()
+        self._stop_event = stop
+        self._clock = threading.Thread(target=self._animate, args=(stop,), name="pill-clock", daemon=True)
         self._clock.start()
 
     def _stop_clock(self) -> None:  # pragma: no cover - needs a window
-        self._stopping.set()
+        stop, self._stop_event = self._stop_event, None
+        if stop is not None:
+            stop.set()
+        self._wake.set()
         self._clock = None
 
     def show(self, state: IndicatorState) -> None:  # pragma: no cover - needs Windows
@@ -484,7 +516,8 @@ class PillIndicator:
                 print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
             return
         self._paint()
-        if self._picture_changes_over_time(model):
+        self._wake.set()
+        if self._next_frame(model, time.monotonic()) is not None:
             self._start_clock()
         else:
             self._stop_clock()

@@ -27,6 +27,19 @@ from .mark import MarkState, mark_from_phase
 
 PHASES = ("hold", "listen", "confirm", "say", "plan", "stopped", "error")
 
+# How long a microphone sample counts as the current reading. See `level_now`.
+LEVEL_FRESH = 0.35
+
+# How long a line the eye said stays on screen before it starts to go, and how
+# long the going takes. A transcript is worth reading and then worth clearing; a
+# failure is not on a timer at all (see `caption_holds`).
+CAPTION_SECONDS = 6.0
+CAPTION_FADE = 0.6
+# How long a finished task keeps its card before the surface collapses back to the
+# eye. Long enough to read the steps it ran, short enough that the surface is the
+# eye again by the time the person looks up.
+DONE_SECONDS = 8.0
+
 HOLD_TEXT = "Hold Ctrl+Alt+Space to talk"
 MUTED_TEXT = "Microphone muted"
 STOPPED_TEXT = "Stopped"
@@ -167,11 +180,25 @@ class PillModel:
     # Full scale for the level: RMS above this counts as a loud voice.
     full_scale: float = 0.25
     _last_level: float = 0.0
+    # When the last real microphone sample arrived. The eye's ring breathes on a
+    # level only while it is fresh: a sample from four seconds ago is not the
+    # microphone's reading any more, and an eye pulsing on it would be showing
+    # motion that nothing is producing.
+    level_at: float = 0.0
     cursor: tuple[float, float] = (0.0, 0.0)
     camera: bool = False
     # What is playing, as one line from the media layer. Shown while the pill is
     # waiting, so "pause" can be checked against the screen before it is said.
     now_playing: str = ""
+    # The line under the eye: what it heard, what it said, or why it stopped. It is
+    # the only text on a surface with no task to show, and `caption_holds` says
+    # whether it is on a timer (a transcript) or not (an ending).
+    caption: str = ""
+    caption_at: float = 0.0
+    caption_holds: bool = False
+    # When the last step finished, so the surface knows how long it has been
+    # showing a finished task. None while anything is still running.
+    done_at: float | None = None
     _phase_started: float = 0.0
     _blink_at: float | None = None
     # The times of actions that have not finished pulsing. Bounded by pulse().
@@ -185,6 +212,8 @@ class PillModel:
 
     def _enter(self, phase: str) -> None:
         self.question = ""
+        self.caption = ""
+        self.caption_holds = False
         if phase != self.phase:
             self.phase = phase
             self._phase_started = time.monotonic()
@@ -225,23 +254,62 @@ class PillModel:
         """The user let go: show what was heard, before anything is done with it."""
         self._enter("confirm")
         self.transcript = clean_transcript(transcript)
+        self.said(self.transcript)
         return self
+
+    def said(self, line: str, *, holds: bool = False, at: float | None = None) -> PillModel:
+        """One line under the eye, and how long it stays.
+
+        `holds` is the whole difference between a transcript and an ending. A
+        transcript is worth reading and then worth clearing, so it fades; a failure
+        or a question stays until the next state, because the one thing this
+        surface may never do is go quiet while something is wrong.
+        """
+        self.caption = clean_transcript(line, 160)
+        self.caption_at = time.monotonic() if at is None else float(at)
+        self.caption_holds = bool(holds)
+        return self
+
+    def caption_now(self, now: float | None = None) -> tuple[str, float]:
+        """The line under the eye and its opacity: what it says, and how far it has faded.
+
+        A held line never fades. A spoken one is at full strength for
+        `CAPTION_SECONDS` and then goes over `CAPTION_FADE`, which is the only
+        timed thing on this surface apart from the eye itself.
+        """
+        if not self.caption:
+            return ("", 0.0)
+        if self.caption_holds:
+            return (self.caption, 1.0)
+        at = time.monotonic() if now is None else float(now)
+        age = max(0.0, at - self.caption_at)
+        if age <= CAPTION_SECONDS:
+            return (self.caption, 1.0)
+        if age >= CAPTION_SECONDS + CAPTION_FADE:
+            return ("", 0.0)
+        return (self.caption, 1.0 - (age - CAPTION_SECONDS) / CAPTION_FADE)
 
     def ask(self, question: str, answer_by: float) -> PillModel:
         """A safety decision, distinct from confirming what the mic heard."""
         self._enter("confirm")
         self.question = question
         self.answer_by = answer_by
+        self.said(question, holds=True)
         return self
 
     def answer_seconds(self, now: float) -> int:
         return max(0, math.ceil(self.answer_by - now))
 
     def say(self, text: str) -> PillModel:
-        """One line, in its own words: a refusal, or a question back to the user."""
+        """One line, in its own words: a refusal, or a question back to the user.
+
+        It holds: it is waiting for the person, and a question that fades is a
+        question they have to be watching for.
+        """
         self._enter("say")
         self.transcript = clean_transcript(text, 120)
         self.steps = []
+        self.said(self.transcript, holds=True)
         return self
 
     def plan(self, steps: Sequence[str], *, queue: Sequence[str] | None = None) -> PillModel:
@@ -252,6 +320,7 @@ class PillModel:
             # picture never changed, and the clock looked stopped while a task ran.
             self.task_started = time.monotonic()
         self._enter("plan")
+        self.done_at = None
         if queue is not None:
             self.queue = [str(item) for item in queue if str(item).strip()]
         self.steps = [Step(text=str(s)) for s in steps]
@@ -281,19 +350,25 @@ class PillModel:
             if not failed and following < len(self.steps):
                 self.steps[following].state = "running"
             elif not failed:
-                # The last step finished: one blink, which is the only motion
-                # that says "that action completed".
+                # The last step finished: one blink, which is the only motion that
+                # says "that action completed", and the moment the surface starts
+                # counting towards collapsing back to the eye.
+                self.done_at = time.monotonic()
                 self.blink()
         return self
 
     def stopped(self, reason: str = "") -> PillModel:
         self._enter("stopped")
         self.reason = clean_transcript(reason, 60)
+        # An ending is not on a timer: it stays until the next state, so a person
+        # who looked away for ten seconds still finds out what happened.
+        self.said(self.reason or STOPPED_TEXT, holds=True)
         return self
 
     def failed(self, reason: str = "") -> PillModel:
         self._enter("error")
         self.reason = clean_transcript(reason, 60)
+        self.said(self.reason or STATE_WORDS["error"], holds=True)
         return self
 
     def set_now_playing(self, line: str) -> PillModel:
@@ -325,11 +400,6 @@ class PillModel:
             return "Stopped"
         return STATE_WORDS.get(self.phase, STATE_WORDS["hold"])
 
-    def refused_note(self, reason: str) -> PillModel:
-        """The session refused a mode: the note line says why, in the session's words."""
-        self.refused = reason
-        return self
-
     def set_mode(self, mode: str) -> PillModel:
         """The run's mode, as the client and the brain know it."""
         if mode not in MODES:
@@ -343,6 +413,18 @@ class PillModel:
     def mode_name(self) -> str:
         """The active mode's name, as the segmented row draws it."""
         return MODE_NAMES.get(self.mode, MODE_NAMES["dry-run"])
+
+    def refused_note(self, reason: str) -> PillModel:
+        """The session refused a mode: the surface says why, in the session's words.
+
+        This surface has no note row, so the sentence goes where anything the run
+        says goes: the line under the eye. It is a transcript, not an ending, so it
+        fades - the footer's mode word already says which mode the run is really in.
+        """
+        self.refused = reason
+        if reason:
+            self.said(reason)
+        return self
 
     def mode_note(self) -> str:
         """What the active mode means for the person, in one line.
@@ -358,10 +440,10 @@ class PillModel:
         return MODE_NOTES.get(self.mode, MODE_NOTES["dry-run"])
 
     def voice_line(self) -> str:
-        """The voice row's words: what it is saying, or what to say to it.
+        """The line the run would say if this surface had a voice row.
 
-        Empty while listening, because the waveform takes the row's width and the
-        header already says "Listening".
+        The eye surface paints the caption instead, but the model still answers the
+        question: the confirmation writer and the tests ask it what was said.
         """
         if self.question:
             return self.question
@@ -382,8 +464,23 @@ class PillModel:
         return self.voice_line() in (VOICE_PROMPT, MUTED_TEXT)
 
     def has_task(self) -> bool:
-        """Whether the panel has a task to show: a plan, or a run that stopped."""
+        """Whether the surface has a task to show: a plan, or a run that stopped."""
         return self.phase == "plan" or bool(self.steps)
+
+    def shows_task(self, now: float | None = None) -> bool:
+        """Whether the card is on screen: a task in flight, or a finished one still readable.
+
+        A finished task keeps its card for `DONE_SECONDS` and then the surface
+        collapses back to the eye, because a card that stays is a surface that
+        covers someone's work to say nothing new. A run that stopped keeps its card:
+        an ending is not on a timer.
+        """
+        if not self.has_task():
+            return False
+        if self.phase == "plan" and self.worst() == "done" and self.done_at is not None:
+            at = time.monotonic() if now is None else float(now)
+            return (at - self.done_at) < DONE_SECONDS
+        return True
 
     def elapsed_at(self, now: float) -> float:
         """The run's own clock, frozen at the moment it stopped."""
@@ -453,6 +550,7 @@ class PillModel:
 
     def level(self, rms: float) -> PillModel:
         """One microphone sample (RMS, 0..1) becomes one bar on the right."""
+        self.level_at = time.monotonic()
         value = max(0.0, float(rms))
         if value < self.floor:
             value = 0.0
@@ -469,6 +567,7 @@ class PillModel:
 
     def silent(self) -> PillModel:
         """No microphone data at all this tick: let every bar fall."""
+        self.level_at = 0.0
         self._last_level = 0.0
         self.levels = [max(0.0, value * self.decay) for value in self.levels]
         for i, value in enumerate(self.levels):
@@ -479,6 +578,23 @@ class PillModel:
     def is_still(self) -> bool:
         """True when the waveform carries no movement: the mic is not hearing anything."""
         return max(self.levels, default=0.0) <= 0.02
+
+    def level_now(self, now: float) -> float:
+        """The microphone's level at `now`, or 0 when the last sample is stale.
+
+        The eye's ring breathes on this and nothing else. A level that stopped
+        arriving is not a level, so the ring goes still rather than pulsing on
+        the last number it happened to see.
+        """
+        if not self.level_at or not self.levels or now - self.level_at > LEVEL_FRESH:
+            return 0.0
+        return float(self.levels[-1])
+
+    def eye(self, now: float | None = None, theme: Any = None) -> Any:
+        """The living mark's frame for this state, at `now`. See `pill.eye`."""
+        from .eye import pose
+
+        return pose(self, time.monotonic() if now is None else float(now), theme)
 
     # -- what to draw ------------------------------------------------------
 
@@ -527,18 +643,6 @@ class PillModel:
         if self.phase in ("hold", "confirm") and self.now_playing:
             return self.now_playing
         return ""
-
-    def shows_stop(self) -> bool:
-        return self.phase == "plan"
-
-    def shows_wave(self) -> bool:
-        return self.phase == "listen"
-
-    def shows_mic(self) -> bool:
-        # The mic mark is the hold prompt's icon, and it is what carries the
-        # muted state. While listening, the waveform is the microphone indicator.
-        return self.phase == "hold" or self.muted
-
 
 class Clock:
     """Wall-clock helper so the model can be driven by a test without sleeping."""

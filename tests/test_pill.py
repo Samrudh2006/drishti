@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import sys
 from typing import Any
 
@@ -18,16 +20,21 @@ from drishti.pill.theme import PillTheme
 
 
 def test_it_starts_on_the_hold_prompt() -> None:
+    """At rest the surface says nothing: the eye carries the state, not a row of words."""
+    from drishti.pill.eye import state_for
+
     model = PillModel()
     assert model.phase == "hold"
-    assert model.headline() == HOLD_TEXT
-    assert model.shows_mic() and not model.shows_wave() and not model.shows_stop()
+    assert model.caption_now() == ("", 0.0)
+    assert state_for(model) == "idle"
 
 
-def test_muting_changes_the_words_and_the_mic_mark() -> None:
+def test_muting_changes_the_words_and_keeps_the_eye_at_rest() -> None:
+    from drishti.pill.eye import state_for
+
     model = PillModel().set_muted(True)
     assert model.headline() == MUTED_TEXT
-    assert model.shows_mic()
+    assert state_for(model) == "idle"
 
 
 def test_a_transcript_is_flattened_and_cut() -> None:
@@ -48,7 +55,7 @@ def test_the_plan_shows_the_running_step_and_counts() -> None:
     assert model.phase == "plan"
     assert model.headline() == "open chrome"
     assert model.detail() == "step 1 of 3"
-    assert model.shows_stop()
+    assert model.shows_task()
     model.step_done(0)
     assert model.headline() == "type the search"
     assert model.detail() == "step 2 of 3"
@@ -129,8 +136,12 @@ def test_the_pill_is_the_size_the_theme_says() -> None:
     assert image.mode == "RGBA"
 
 
-def test_the_panel_has_square_corners() -> None:
-    """A square box, not a rounded one: he asked for it plainly."""
+def test_the_surface_has_no_panel_behind_it() -> None:
+    """There is no box any more: the eye floats, and the corners are transparent.
+
+    The surface used to be an opaque panel with square corners. Now it is the eye on
+    the desktop, so every corner is clear and the only opaque pixels are the eye's.
+    """
     image = draw.render(PillModel())
     for corner in (
         (0, 0),
@@ -138,8 +149,7 @@ def test_the_panel_has_square_corners() -> None:
         (0, image.height - 1),
         (image.width - 1, image.height - 1),
     ):
-        assert image.getpixel(corner)[3] > 200, corner
-    assert image.getpixel((image.width // 2, image.height // 2))[3] > 200
+        assert image.getpixel(corner)[3] == 0, corner
 
 
 def test_the_plan_pill_is_taller_than_the_others() -> None:
@@ -217,7 +227,9 @@ def test_the_placed_pill_is_inside_the_work_area_in_every_state() -> None:
     theme = PillTheme()
     work = (0, 0, 1366, 720)
     window = win.PillWindow(theme, dlls=fake_loader(*with_work_area(*work)))
-    tallest = theme.plan_height(plan_module.MAX_STEPS, queued=2)
+    tallest = theme.height_for(
+        PillModel().plan([f"step {index}" for index in range(plan_module.MAX_STEPS)], queue=["one", "two"])
+    )
     assert tallest > theme.px_height  # the state that broke it
     for height in (theme.px_height, tallest):
         _, y = window.position(1366, 768, height=height)
@@ -393,7 +405,8 @@ def test_the_preview_shows_every_state() -> None:
     captions = [caption for caption, _, _ in preview.state_models()]
     assert len(captions) == 7
     assert captions[0].startswith("1") and captions[-1].startswith("7")
-    assert any("camera" in caption.lower() for caption in captions)
+    assert any("rest" in caption.lower() for caption in captions)
+    assert any("failed" in caption.lower() for caption in captions)
 
 
 # --- the brand palette --------------------------------------------------------
@@ -439,29 +452,34 @@ def test_colours_that_carry_information_are_legible_on_the_pill() -> None:
 
     ink = palette.rgb(palette.INK)
     theme = PillTheme()
-    for name in ("text", "confirm", "wave_colour", "mark_lens", "icon_body", "stop_colour", "step_done"):
+    for name in ("text", "confirm", "step_done", "step_running", "camera_colour"):
         ratio = palette.contrast(getattr(theme, name)[:3], ink)
         assert ratio >= 3.0, f"{name} is {ratio:.2f}:1 against the pill"
 
 
 def test_listening_is_marigold_because_leaf_is_too_dark_on_ink() -> None:
+    """The ring that means "it is hearing you" is the one colour that reads on any ground."""
     from drishti.pill import palette
 
     ink = palette.rgb(palette.INK)
     assert palette.contrast(palette.rgb(palette.LEAF), ink) < 3.0
     assert palette.contrast(palette.rgb(palette.MARIGOLD), ink) >= 7.0
-    assert PillTheme().wave_colour[:3] == palette.rgb(palette.MARIGOLD)
+    from drishti.pill.eye import pose
+
+    model = PillModel().listening()
+    assert pose(model, time.monotonic()).ring_colour[:3] == palette.rgb(palette.MARIGOLD)
 
 
-def test_error_is_kumkum_and_thinking_and_blink_are_cream() -> None:
+def test_error_is_kumkum_and_waiting_is_a_deeper_amber() -> None:
+    """The two rings a person must not confuse: something failed, or something waits."""
     from drishti.pill import palette
+    from drishti.pill.eye import pose
 
-    theme = PillTheme()
-    assert theme.mark_error[:3] == palette.rgb(palette.KUMKUM)
-    assert theme.mark_acting[:3] == palette.rgb(palette.CREAM)
-    # The mark itself is his drawing now, so the only colours left to check here
-    # are the ones the theme still owns: the error's ink and the working state's.
-    assert theme.mark_error[:3] == palette.rgb(palette.KUMKUM)
+    now = time.monotonic()
+    assert pose(PillModel().failed("it broke"), now).ring_colour[:3] == palette.rgb(palette.KUMKUM)
+    waiting = pose(PillModel().ask("Run this?", now + 20), now).ring_colour[:3]
+    assert waiting == palette.rgb(PillTheme().eye_approval_colour)
+    assert waiting != palette.rgb(palette.MARIGOLD)
 
 
 def test_the_error_reason_appears_exactly_once() -> None:
