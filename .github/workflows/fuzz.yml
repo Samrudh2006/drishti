@@ -50,7 +50,12 @@ jobs:
           # Without this, the build prunes every target it cannot prove was
           # touched by the diff - and with one target and no coverage history,
           # that is all of them ("No fuzz targets found in out dir").
+          # The v1 build image does not honour keep-unaffected-fuzz-targets
+          # (the run still logs "Removing unaffected fuzz targets"), so the
+          # pruning is avoided the other way cifuzz documents: a build that is
+          # uploaded keeps every target.
           keep-unaffected-fuzz-targets: true
+          upload-build: true
       - name: run the fuzzers
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
         with:
