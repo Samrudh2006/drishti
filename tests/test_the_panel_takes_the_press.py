@@ -223,3 +223,20 @@ def test_the_client_dismisses_through_the_icon() -> None:
     icon.hide()
 
     assert surface.dismissed == 1, "the icon's hide did not reach the panel"
+
+
+# ------------------------------------------------------------- the row's glyph
+
+def test_the_microphone_is_drawn_only_on_the_row_that_is_listening() -> None:
+    """It used to be on every row, so a brain error was illustrated with a microphone."""
+    from drishti.pill.draw import voice_glyph
+    from drishti.pill.model import PillModel
+
+    assert voice_glyph(PillModel()) == "mic", "the invitation lost its microphone"
+    assert voice_glyph(PillModel().heard("open chrome")) == "", "a transcript row still carries the mic"
+    assert voice_glyph(PillModel().failed("the brain did not answer")) == "", (
+        "a failure row is illustrated with a microphone"
+    )
+    # While a plan is waiting the row is still the invitation, so the microphone is
+    # honest there: it is the row you speak to, not a row carrying words back.
+    assert voice_glyph(PillModel().plan(["open chrome"])) == "mic"

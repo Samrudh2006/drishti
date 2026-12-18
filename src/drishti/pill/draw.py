@@ -670,6 +670,20 @@ def _key_caps(draw: ImageDraw.ImageDraw, theme: PillTheme, right: float, cy: flo
     return left
 
 
+def voice_glyph(model: PillModel) -> str:
+    """The row's leading glyph, and only when the row is that thing.
+
+    The microphone is the row's invitation and its listening state, and that is the only
+    place it is true. It used to be drawn on every row, so a brain error was illustrated
+    with a microphone - a small lie on the screen, and the kind that costs trust in
+    everything else the panel says. A row carrying the run's own words is not listening,
+    so it carries no glyph and gets the width back.
+    """
+    if model.voice_is_prompt() or model.phase == "listen":
+        return "mic"
+    return ""
+
+
 def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object]) -> None:
     """The microphone, the line, and the hotkey: the row you speak through."""
     scale = theme.scale
@@ -692,16 +706,18 @@ def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, g
     pad = theme.padding_x * scale
 
     # The microphone sits in a ring: it is the thing the user presses to be
-    # heard, and the ring is the live colour while the pill is listening.
+    # heard, and the ring is the live colour while the pill is listening. Only while the
+    # row is the microphone's row: see `voice_glyph`.
     mic_ring = 13 * scale
     mic_cx = pad + 10 * scale + mic_ring
-    draw.ellipse(
-        (mic_cx - mic_ring, cy - mic_ring, mic_cx + mic_ring, cy + mic_ring),
-        outline=theme.mic_ring if model.phase in ("listen", "confirm") else theme.chip_border,
-        width=max(1, int(round(1.4 * scale))),
-    )
-    glyph = 13 * scale
-    _draw_mic(draw, (mic_cx - glyph / 2, cy - glyph / 2, mic_cx + glyph / 2, cy + glyph / 2), theme, model.muted)
+    if voice_glyph(model) == "mic":
+        draw.ellipse(
+            (mic_cx - mic_ring, cy - mic_ring, mic_cx + mic_ring, cy + mic_ring),
+            outline=theme.mic_ring if model.phase in ("listen", "confirm") else theme.chip_border,
+            width=max(1, int(round(1.4 * scale))),
+        )
+        glyph = 13 * scale
+        _draw_mic(draw, (mic_cx - glyph / 2, cy - glyph / 2, mic_cx + glyph / 2, cy + glyph / 2), theme, model.muted)
 
     # No key badge. The panel used to invite a person to hold Ctrl Alt Space, and the
     # installed client does not register that chord at all: `client/hotkey.py` is wired
@@ -715,7 +731,7 @@ def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, g
         text_right = badge_left - 10 * scale
     else:
         text_right = row[2] - 10 * scale
-    text_x = mic_cx + mic_ring + 10 * scale
+    text_x = mic_cx + mic_ring + 10 * scale if voice_glyph(model) == "mic" else row[0] + 10 * scale
 
     if model.phase == "listen" and not model.muted:
         _draw_wave(draw, model, theme, text_x, cy, bars=theme.voice_bars)
