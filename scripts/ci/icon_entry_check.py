@@ -154,6 +154,30 @@ def client_log(env: dict[str, str]) -> list[str]:
         return [f"(the log could not be read: {type(exc).__name__}: {exc})"]
 
 
+def client_windows(pid: int) -> list[str]:
+    """Visible top-level windows this process owns, by class name. Never raises."""
+    found: list[str] = []
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)  # type: ignore[misc]
+        def each(hwnd: int, _param: int) -> bool:
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if int(owner.value) != pid or not user32.IsWindowVisible(hwnd):
+                return True
+            buffer = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, buffer, 256)
+            if buffer.value:
+                found.append(buffer.value)
+            return True
+
+        user32.EnumWindows(each, 0)
+    except Exception:
+        return found
+    return found
+
+
 def grab(path: Path, box: tuple[int, int, int, int] | None = None) -> None:
     """The screen, or just `box` (left, top, width, height).
 
@@ -198,7 +222,7 @@ def panel_windows() -> list[tuple[int, str]]:
     return found
 
 
-def check(out: Path, exe: Path, timeout: float) -> int:
+def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
     """The icon, the press, and whether a tab opened. Returns the exit status."""
     out.mkdir(parents=True, exist_ok=True)
     if not exe.is_file():
@@ -213,6 +237,7 @@ def check(out: Path, exe: Path, timeout: float) -> int:
     state = out / "state"
     state.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "DRISHTI_STATE_DIR": str(state)}
+    launch = time.monotonic()
     running = subprocess.Popen([str(exe)], env=env)  # no arguments: a double-click
     try:
         deadline = time.monotonic() + timeout
@@ -244,6 +269,16 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         already = browsers_before
         at_rest = browser_processes()
         print(f"browsers open with the icon at rest, before any press: {sorted(set(at_rest) - set(already)) or 'none'}")
+        # The requirement in his words is "the moment the installer finishes, the floating
+        # icon is on screen, and nothing else opens". Saying which windows our own process
+        # has open proves the second half directly instead of leaving it to be inferred
+        # from a screenshot that would not show an absence.
+        ours = client_windows(running.pid)
+        print(f"windows open with the icon at rest: {ours or 'none'} (ours, by process {running.pid})")
+        extra = [w for w in ours if not w.startswith(PILL_CLASS)]
+        if extra:
+            print(f"FAIL: something other than the icon is open at rest: {extra}")
+            return 1
 
         if not press(hwnd):
             print("FAIL: the icon's rect could not be read, so it could not be pressed")
@@ -272,6 +307,20 @@ def check(out: Path, exe: Path, timeout: float) -> int:
             return 1
         print(f"the icon is on screen and a press opened our own window: {panel}")
         print("no browser was started at any point between the launch and that window")
+
+        # The icon has to still be there later, not only at second zero. He asked for it to
+        # be on screen the moment the installer finishes, and an icon that quietly goes away
+        # half an hour later fails that silently - the person does not learn why the
+        # assistant left. This waits and looks again, so a lifetime regression shows up here
+        # rather than on his desktop.
+        if hold > 0:
+            time.sleep(hold)
+            still = pill_windows()
+            elapsed = time.monotonic() - launch
+            if not still:
+                print(f"FAIL: the icon was gone {elapsed:.0f} s after launch (it was there at the start)")
+                return 1
+            print(f"the icon is still on screen {elapsed:.0f} s after launch: {still[0][1]}")
         return 0
     finally:
         stop()
@@ -286,12 +335,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="icon-entry")
     parser.add_argument("--exe", default="")
     parser.add_argument("--timeout", type=float, default=45.0)
+    parser.add_argument("--hold", type=float, default=0.0, help="seconds to wait before asserting the icon is still there")
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         print("SKIP: the window enumeration, the click and the screen grab are Windows")
         return 0
     exe = Path(args.exe) if args.exe else Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti" / CLIENT
-    return check(Path(args.out), exe, args.timeout)
+    return check(Path(args.out), exe, args.timeout, args.hold)
 
 
 if __name__ == "__main__":
