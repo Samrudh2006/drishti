@@ -26,6 +26,12 @@ from drishti.redact import redact, redact_record
 
 QUEUED = "queued"
 ACTIVE = "active"
+# A task being carried out beside the active one, by the parallel lane
+# (`drishti.parallel`). The store has one active slot and the screen work owns it;
+# a file being written is neither queued (nobody is waiting to start it) nor active
+# (it is not the task the screen belongs to), and saying either would put a false
+# word in front of the person. Only the lane sets it.
+RUNNING = "running"
 DONE = "done"
 # A task whose own evidence does not support "done": the screen did not change, or the
 # change could not be read. Not a failure - a truthful third state.
@@ -43,7 +49,7 @@ STOPPED = "stopped"
 # work and hiding it would lose it.
 ABANDONED = "abandoned"
 
-STATUSES = (ACTIVE, QUEUED, DONE, STOPPED, ABANDONED)
+STATUSES = (ACTIVE, QUEUED, RUNNING, DONE, STOPPED, ABANDONED)
 
 # How old a lock file may be before it is treated as left behind by a process that is
 # gone. A save takes milliseconds, so anything near this is a crash, not a slow writer.
@@ -370,7 +376,7 @@ class TaskStore:
         """
         changed = False
         for task in self.tasks:
-            if task.status in (ACTIVE, QUEUED) and task.owner and task.owner not in self.live:
+            if task.status in (ACTIVE, QUEUED, RUNNING) and task.owner and task.owner not in self.live:
                 task.status = ABANDONED
                 self._log("task_abandoned", "", task.id)
                 changed = True
@@ -409,6 +415,37 @@ class TaskStore:
         self._deactivate()
         task.status = ACTIVE
         self._log("task_activate", "", task.id)
+        self.save()
+        return self._copy(task)
+
+    def running(self, task_id: int) -> Task | None:
+        """Mark a task as being carried beside the active one, by the parallel lane.
+
+        Deliberately not `activate`: that would take the screen's slot away from the
+        task the person is watching, which is the opposite of running beside it.
+        """
+        self._open()
+        task = self._find(task_id)
+        if task is None:
+            return None
+        task.status = RUNNING
+        self._log("task_running", "", task.id)
+        self.save()
+        return self._copy(task)
+
+    def requeue(self, task_id: int) -> Task | None:
+        """Put a task back in the queue: it was started and turned out to need the screen.
+
+        The row stays where the person can see it, in its own place in the order, and
+        the queue drain picks it up when the screen work reaches it. Ending it as
+        stopped would say it failed; it did not, it has not run yet.
+        """
+        self._open()
+        task = self._find(task_id)
+        if task is None:
+            return None
+        task.status = QUEUED
+        self._log("task_requeue", "", task.id)
         self.save()
         return self._copy(task)
 

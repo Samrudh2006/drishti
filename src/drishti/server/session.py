@@ -373,6 +373,10 @@ class Session:
         # Push to talk ran past MAX_TALK_S: the rest is dropped and input.audio.end says so.
         self.audio_overflow = False
         self.job: asyncio.Task[Any] | None = None
+        # The lane that carries direct-tool asks beside the screen task
+        # (`drishti.parallel`). Built on first use, so a session that never splits an
+        # utterance never imports it.
+        self._parallel: Any = None
         # A plan shown and waiting for the user's go: (task id, steps). While it
         # is set, no acting line may be sent, whatever the client says.
         self.pending_plan: tuple[int, list[str]] | None = None
@@ -1339,12 +1343,41 @@ class Session:
         if self.turn_busy() and key is None:
             from drishti.tasks import split_tasks
 
-            goals = split_tasks(text) or [text]
-            made = [self.add_task(goal) for goal in goals]
+            asked = split_tasks(text) or [text]
+            # The screen is busy. A file ask does not need it, so it starts now instead
+            # of waiting behind work that has nothing to do with it; the rest queue in
+            # the order they were said.
+            beside, behind = self._partition(asked)
+            rows = self._launch_parallel(beside, user=user)
+            made = [self.add_task(goal) for goal in behind]
             await self.publish_tasks()
-            return self.describe(made[0])
+            if made:
+                return self.describe(made[0])
+            if rows:
+                return self.describe(rows[0])
+            return self.describe(self.add_task(text))
         self.idle()
         self.validate_mode(mode or self.mode)
+        # Several asks in one breath: the ones the direct lanes answer run together,
+        # here, and only the screen work takes the queue. `goals` is what `_enqueue`
+        # will add, so the two cannot disagree about what was said.
+        goals: list[str] = []
+        if key is None and provider is None and self.cfg.queue_split:
+            from drishti.tasks import split_tasks
+
+            try:
+                goals = split_tasks(text) or [text]
+            except Exception:
+                goals = []
+        if len(goals) > 1:
+            beside, behind = self._partition(goals)
+            if beside:
+                rows = self._launch_parallel(beside, user=user)
+                if not behind:
+                    await self.publish_tasks()
+                    return self.describe(rows[0])
+                text = behind[0]
+                goals = behind
         routine = None
         if user and key is None and provider is None:
             routine = routines.match(self.routines, text)
@@ -1402,7 +1435,7 @@ class Session:
         except Exception:
             self.mode = previous
             raise
-        t = self.tasks.activate(key) if key else self._enqueue(text)
+        t = self.tasks.activate(key) if key else self._enqueue(text, goals=goals or None)
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
         if user:
@@ -1424,25 +1457,97 @@ class Session:
                 raise ValueError("waiting for a fresh frame")
             self.fresh_after = None
 
-    def _enqueue(self, text: str) -> Any:
+    def _enqueue(self, text: str, goals: list[str] | None = None) -> Any:
         """One utterance can carry several instructions: queue them, run the first.
 
         Drishti's splitter (tested in tests/test_scheduler.py against this very
         TaskStore) turns "open chrome, then search flights, then email me" into
         three tasks. The first is active immediately; the rest wait in the
         engine's own queue and are started by _run_next_queued when a task ends.
+
+        `goals` is what `start()` already split and partitioned: the asks that need
+        the screen, in the order they were said. The direct-tool ones are already
+        running in the parallel lane and are not added again here.
         """
         if not self.cfg.queue_split:
             return self.add_task(text, activate=True)
-        try:
-            from drishti.scheduler import Scheduler
+        if goals is None:
+            try:
+                from drishti.scheduler import Scheduler
 
-            tasks = Scheduler(self.tasks).submit(text)
-        except Exception:
-            tasks = []
-        if not tasks:
-            return self.add_task(text, activate=True)
-        return tasks[0]
+                tasks = Scheduler(self.tasks).submit(text)
+            except Exception:
+                tasks = []
+            if not tasks:
+                return self.add_task(text, activate=True)
+            return tasks[0]
+        from drishti.tasks import MAX_TASKS
+
+        made = [self.add_task(goal) for goal in goals[:MAX_TASKS]]
+        return made[0] if made else self.add_task(text, activate=True)
+
+    # -- several asks at once ------------------------------------------------
+
+    def parallel(self) -> Any:
+        """The lane that carries direct-tool asks beside the screen task."""
+        if self._parallel is None:
+            from drishti.parallel import ParallelLane
+
+            self._parallel = ParallelLane(
+                self.tasks,
+                run_one=self._run_direct,
+                owner=self.id,
+                on_change=self._parallel_changed,
+            )
+        return self._parallel
+
+    def _partition(self, goals: list[str]) -> tuple[list[str], list[str]]:
+        """The asks that may run together, and the ones that take the screen in turn."""
+        try:
+            from drishti.parallel import partition
+
+            return partition(goals)
+        except Exception as exc:  # a classifier that will not load must not split a task
+            log(f"parallel: could not partition the utterance ({type(exc).__name__}): {exc}")
+            return [], list(goals)
+
+    def _launch_parallel(self, goals: list[str], *, user: bool = False) -> list[Any]:
+        """Start the file asks of this utterance now, and hand back their rows."""
+        if not goals:
+            return []
+        try:
+            rows: list[Any] = list(self.parallel().start(goals))
+        except Exception as exc:
+            log(f"parallel: could not start {goals!r} ({type(exc).__name__}): {exc}")
+            return []
+        if user:
+            self.user_tasks.update(task.id for task in rows)
+        if self.telemetry:
+            for task in rows:
+                self.telemetry.event("task_start", task_id=task.id, mode=self.mode, parallel=True)
+        return rows
+
+    async def _run_direct(self, goal: str, task: Any) -> Any:
+        """One ask the parallel lane carries: the direct lanes only, never the screen.
+
+        None means the ask needs the screen after all, and the lane puts its row back
+        in the queue. That is the whole reason this does not call `run`: a fall-through
+        to the screen here would put a second task on a window the active task is using.
+        """
+        b = self.brain(None, None, planning=True)
+        run = getattr(b, "direct", None)
+        if run is None:
+            # The vendored loop has no direct lanes: every ask of its is a screen ask.
+            return None
+        return await run(goal)
+
+    def _parallel_changed(self) -> None:
+        """A row in the lane changed: show it, on the loop this session runs on."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.create_task(self.publish_tasks())
 
     def add_task(self, text: str, activate: bool = False) -> Any:
         """Add a task, saying which session owns it when the store keeps that.
@@ -2421,6 +2526,10 @@ class Session:
         async with AsyncExitStack() as cleanup:
             if self.telemetry:
                 cleanup.callback(self.telemetry.close)
+            # The lane's asks are ours to stop: a file being written when the session
+            # closes must not go on holding the store open behind a shutdown.
+            if self._parallel is not None:
+                cleanup.callback(self._parallel.cancel)
             cleanup.callback(self._close_store)
             if (indicator := getattr(self, "indicator", None)) is not None and callable(
                 getattr(indicator, "close", None)
