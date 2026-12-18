@@ -21,13 +21,25 @@ class DryRunBackend:
 
 
 def live_backend() -> Any:
-    """The backend that really moves the pointer and types, on the platform we ship.
+    """The backend that really moves the pointer and types, on each platform we ship.
 
-    There is one: SendInput on Windows. Live input on another platform has no
-    backend here, and saying so is better than reaching for one that cannot load.
+    Windows posts SendInput. Linux asks the X server to synthesize the event
+    through XTest, which is the only way an X client can produce a click a
+    toolkit sees as real; a Wayland session has no X server to extend, so it is
+    refused in words rather than half-working. macOS has no backend here yet, and
+    saying so is better than reaching for one that cannot load.
     """
+    if sys.platform.startswith("linux"):
+        from .linux import LinuxBackend, available as linux_available
+
+        if not linux_available():
+            raise RuntimeError(
+                "live input on Linux needs an X server with the XTest extension; "
+                "this session has no DISPLAY, or it is Wayland without one"
+            )
+        return LinuxBackend()
     if sys.platform != "win32":
-        raise RuntimeError(f"live input is Windows only; this is {sys.platform}")
+        raise RuntimeError(f"live input has no backend on {sys.platform} yet")
     from .windows import WindowsBackend
 
     return WindowsBackend()

@@ -428,8 +428,15 @@ def test_a_dry_run_ask_gets_the_dry_run_backend() -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="this is the other platform's path")
-def test_live_input_off_windows_says_so_instead_of_reaching_for_a_mac_framework() -> None:
-    with pytest.raises(RuntimeError):
+def test_live_input_on_a_platform_with_no_backend_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """macOS has no input backend yet, and reaching for a framework would hide that.
+
+    Linux is no longer this test's subject: it has a backend (act/linux.py), and
+    tests/test_act_linux.py proves it by clicking a real control. What is left is
+    the platform that genuinely has nothing, which must say so in words.
+    """
+    monkeypatch.setattr(sys, "platform", "darwin")
+    with pytest.raises(RuntimeError, match="no backend on darwin"):
         sub("backend").live_backend()
 
 
