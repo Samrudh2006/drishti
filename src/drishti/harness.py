@@ -113,6 +113,16 @@ class Harness:
         self.recv_cancels = 0
         self.last_event_at: float | None = None
         self.opened_at: float | None = None
+        # The client's half of the same report: what it sent, what completed, what is
+        # still pending, and how many connections this stand-in ever opened - because a
+        # client that reads one socket and writes another would explain both logs at once.
+        self.sends_started = 0
+        self.sends_done = 0
+        self.sends_pending = 0
+        self.last_send_at: float | None = None
+        self.last_send_kind = ""
+        self.connections_opened = 0
+        self.connection_id = ""
         self._ws: Any = None
         self._seq = 0
         self._standin: tuple[bytes, float] | None = None
@@ -131,11 +141,15 @@ class Harness:
         age = "unknown" if self.opened_at is None else f"{now - self.opened_at:.1f}s"
         since = "never" if self.last_event_at is None else f"{now - self.last_event_at:.1f}s"
         latency = getattr(self._ws, "latency", None)
+        sent_since = "never" if self.last_send_at is None else f"{now - self.last_send_at:.1f}s"
         return (
             f"harness report, about this stand-in client and not the product: the session was open "
             f"for {age}; the last event arrived {since} before the close; the pump cancelled its "
             f"read {self.recv_cancels} time(s); the socket's own latency reading was "
-            f"{latency if latency is not None else 'not available'}"
+            f"{latency if latency is not None else 'not available'}. Sent: {self.sends_started} "
+            f"message(s) started, {self.sends_done} completed, {self.sends_pending} still pending, "
+            f"the last a {self.last_send_kind!r} {sent_since} before the close. Connections opened: "
+            f"{self.connections_opened}, this one {self.connection_id or 'none'}"
         )
 
     # ------------------------------------------------------------- lifecycle
@@ -143,6 +157,8 @@ class Harness:
         import websockets
 
         self._ws = await asyncio.wait_for(websockets.connect(self.url, max_size=8 << 20), timeout)
+        self.connections_opened += 1
+        self.connection_id = f"0x{id(self._ws):x}"
         await self.send(
             "session.create",
             {
@@ -183,7 +199,24 @@ class Harness:
 
     # ---------------------------------------------------------------- sending
     async def send(self, kind: str, data: dict[str, Any]) -> None:
-        await self._ws.send(json.dumps({"type": kind, "data": data}))
+        """Send one message, counting it and saying whether it ever completed.
+
+        The server's log for run 50358696609 shows four client frames and never a fifth,
+        while this client read for fifty seconds and heard nothing for forty-eight of them.
+        Those two logs together cannot say whether the fifth frame was never written or was
+        written and never arrived - so every send is counted, and the count is in the
+        report. A send that is still pending when the session closes is the one number that
+        separates a client that stopped talking from a transport that stopped delivering.
+        """
+        self.sends_started += 1
+        self.sends_pending += 1
+        self.last_send_kind = kind
+        try:
+            await self._ws.send(json.dumps({"type": kind, "data": data}))
+        finally:
+            self.sends_pending -= 1
+        self.sends_done += 1
+        self.last_send_at = time.monotonic()
 
     async def frame(
         self,
