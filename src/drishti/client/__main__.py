@@ -598,7 +598,7 @@ def click_table() -> int:
     from drishti.client import trouble
 
     try:
-        from drishti.structure.uia_win import read_elements
+        from drishti.structure.reader import read_elements
 
         elements = read_elements()
     except Exception as exc:
@@ -622,7 +622,7 @@ def click_by_name(args: argparse.Namespace) -> int:
 
     name = args.click_name
     try:
-        from drishti.structure.uia_win import read_elements
+        from drishti.structure.reader import read_elements
 
         elements = read_elements()
     except Exception as exc:  # no reader, no Windows: say which, do not invent

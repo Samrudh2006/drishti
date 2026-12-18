@@ -62,11 +62,11 @@ def _args(**kw: Any) -> argparse.Namespace:
 
 def test_the_trace_names_what_it_hit_and_where_the_pointer_went(monkeypatch: Any, capsys: Any) -> None:
     import drishti.client.win_input as win_input
-    import drishti.structure.uia_win as uia_win
+    import drishti.structure.reader as reader_mod
 
     import drishti.client.dpi as dpi
 
-    monkeypatch.setattr(uia_win, "read_elements", lambda *a, **k: [el("Reject all", x=0, y=0), el("Accept all", x=100, y=200)])
+    monkeypatch.setattr(reader_mod, "read_elements", lambda *a, **k: [el("Reject all", x=0, y=0), el("Accept all", x=100, y=200)])
     monkeypatch.setattr(dpi, "desktop", lambda: type("Screen", (), {"x": 0, "y": 0, "width": 1920, "height": 1080})())
     clicked: list[tuple[int, int]] = []
     monkeypatch.setattr(win_input, "click", lambda x, y, desktop, **k: clicked.append((x, y)) or 0)
@@ -83,9 +83,9 @@ def test_the_trace_names_what_it_hit_and_where_the_pointer_went(monkeypatch: Any
 
 def test_a_missing_control_exits_ten_and_never_clicks(monkeypatch: Any, capsys: Any) -> None:
     import drishti.client.win_input as win_input
-    import drishti.structure.uia_win as uia_win
+    import drishti.structure.reader as reader_mod
 
-    monkeypatch.setattr(uia_win, "read_elements", lambda *a, **k: [el("Reject all")])
+    monkeypatch.setattr(reader_mod, "read_elements", lambda *a, **k: [el("Reject all")])
     clicked: list[tuple[int, int]] = []
     monkeypatch.setattr(win_input, "click", lambda x, y, desktop, **k: clicked.append((x, y)) or 0)
 
@@ -124,7 +124,7 @@ def test_the_pass_sentence_claims_what_was_measured_and_no_more(monkeypatch: Any
 
     from drishti.client import win_input
 
-    monkeypatch.setattr("drishti.structure.uia_win.read_elements", lambda: [el("Save")], raising=False)
+    monkeypatch.setattr("drishti.structure.reader.read_elements", lambda: [el("Save")], raising=False)
     monkeypatch.setattr(win_input, "pointer", lambda: (30, 20), raising=False)
     monkeypatch.setattr(win_input, "click", lambda *a, **k: 3, raising=False)
     monkeypatch.setattr(
