@@ -24,6 +24,7 @@ import sys
 import types
 from pathlib import Path
 from typing import Any, Sequence
+from urllib.parse import urlsplit
 
 from drishti.platforms import local_platform
 
@@ -1238,7 +1239,9 @@ def test_a_live_session_sends_its_setup_and_waits_for_the_ack(monkeypatch: pytes
     ws = FakeWS([{"setupComplete": {}}])
     session, connect = live_session(monkeypatch, ws, system_instruction="hi")
     asyncio.run(session.connect())
-    assert connect.calls[0][0].startswith("wss://generativelanguage.googleapis.com/")
+    live = urlsplit(connect.calls[0][0])
+    assert live.scheme == "wss"
+    assert live.hostname == "generativelanguage.googleapis.com"
     assert connect.calls[0][1]["additional_headers"] == {"x-goog-api-key": "k"}
     assert ws.sent[0]["setup"]["model"] == "models/gemini-4-live"
     asyncio.run(session.close())

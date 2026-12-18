@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib
 import os
 from typing import Any
+from urllib.parse import SplitResult, urlsplit
 
 import pytest
 
@@ -20,6 +21,16 @@ REDACT = os.environ.get("DRISHTI_REDACT_MODULE", "drishti.redact")
 
 def mod() -> Any:
     return importlib.import_module(REDACT)
+
+
+def the_url_in(text: str) -> SplitResult:
+    """The one URL in `text`, parsed. A host is compared as a host: a substring
+    test also passes for `proxy.example.com.attacker.test`, which is exactly the
+    mistake this file exists to catch."""
+    for word in text.split():
+        if "://" in word:
+            return urlsplit(word)
+    raise AssertionError(f"no URL in {text!r}")
 
 
 def fresh(monkeypatch: pytest.MonkeyPatch) -> Any:
@@ -85,7 +96,9 @@ def test_an_api_key_header_is_scrubbed(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_credentials_in_a_url_lose_the_password_and_keep_the_host(monkeypatch: pytest.MonkeyPatch) -> None:
     out = fresh(monkeypatch).redact("cannot connect to http://user:hunter2pass@proxy.example.com:8080/v1")
     assert "hunter2pass" not in out
-    assert "proxy.example.com:8080" in out
+    kept = the_url_in(out)
+    assert kept.hostname == "proxy.example.com"
+    assert kept.port == 8080
 
 
 # ------------------------------------------------------- values from the machine
@@ -186,7 +199,7 @@ def test_a_provider_error_is_shown_as_it_is(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_a_url_in_an_error_is_cut_to_its_origin(monkeypatch: pytest.MonkeyPatch) -> None:
     out = fresh(monkeypatch).error_text(RuntimeError("failed at https://api.example.com/v1/chat?key=abcdef123456"))
-    assert "api.example.com" in out
+    assert the_url_in(out).hostname == "api.example.com"
     assert "/v1/chat" not in out
     assert "abcdef123456" not in out
 
