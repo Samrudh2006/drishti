@@ -15,6 +15,8 @@ import secrets
 import struct
 import sys
 import tempfile
+import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -193,6 +195,35 @@ def ws_logger() -> logging.Logger:
     return log
 
 
+# How long this loop may go unserved before it is written to the log. The session's
+# keepalive is answered from this loop, so a gap longer than the keepalive's own window is
+# the difference between a live session and a client that closes it with 1011. One second
+# is far below any keepalive window and far above the cost of an ordinary turn, so a line
+# here is a block, not noise.
+LOOP_GAP_S = 1.0
+
+
+async def _watch_the_loop(gap_s: float = LOOP_GAP_S) -> None:
+    """Write a line whenever this loop goes unserved for longer than `gap_s`.
+
+    The three Windows lanes that fail with `1011 keepalive ping timeout` have been blamed
+    on the client, on the desktop and on COM, and none of it could be checked: a blocked
+    loop leaves no trace of itself. This does. A gap here means the brain could not answer
+    a ping while it was inside something, and the number says how long - which is the one
+    fact that tells a blocked brain from a client that closed a healthy connection.
+    """
+    from .session import log
+
+    last = time.monotonic()
+    while True:
+        await asyncio.sleep(0.05)
+        now = time.monotonic()
+        gap = now - last
+        last = now
+        if gap >= gap_s:
+            log(f"loop: the brain's event loop went {gap:.1f}s without running; nothing on it answered a ping in that time")
+
+
 async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = False) -> Any:
     hub = Hub(cfg, scripted_no_confirm=scripted_no_confirm)
     path = socket_path(port)
@@ -202,7 +233,9 @@ async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = F
         from .session import log
 
         warmup = asyncio.create_task(chains.prewarm(lambda event, **data: log(f"{event} {data}")))
+    watcher: asyncio.Task[None] | None = None
     try:
+        watcher = asyncio.create_task(_watch_the_loop())
         async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
             if sys.platform == "win32":
                 control = await _start_windows_control(hub, path)
@@ -217,6 +250,10 @@ async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = F
                     )
                 await asyncio.Future()
     finally:
+        if watcher is not None:
+            watcher.cancel()
+            with suppress(asyncio.CancelledError):
+                await watcher
         # warmup is only created inside `if chains`, so a set warmup means chains is
         # set too; the second test is what tells the checker that.
         if warmup is not None and chains is not None:
