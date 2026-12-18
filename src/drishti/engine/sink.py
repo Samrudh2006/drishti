@@ -134,6 +134,22 @@ class ClientSink(Executor):
         owner = getattr(session, "line_task", None)
         return owner is None or owner == pending[0]
 
+    def _action_list(self, frame: Any) -> Any:
+        """The list the line is checked against: cached while young, re-read when not.
+
+        The session owns the bound, because it owns the reader and the cache. A session
+        that does not offer one (a harness, or a stub in a test) keeps the old answer:
+        the newest table the store holds, and no re-read.
+        """
+        s = self.s
+        ask = getattr(s, "list_for_action", None)
+        if ask is not None:
+            return ask(frame.width, frame.height)
+        from drishti.elements import ActionList
+
+        store = getattr(s, "elements", None)
+        return ActionList(store.for_frame(frame.width, frame.height) if store is not None else None)
+
     def _control_moved(self, cmd: Any, frame: Any) -> ExecResult | None:
         """The refusal when the control a line names is not the control it named.
 
@@ -144,19 +160,33 @@ class ClientSink(Executor):
         (a harness, or a client that never sent a table) cannot re-read anything, and
         the line goes out as it did before - the client still resolves #N itself and
         refuses a stale one with `stale_target`.
+
+        The newest list is only a re-read while it is young. Past three seconds the
+        session reads the window again before the comparison (`list_for_action`), and
+        the comparison is against that read - so a control that moved while the list sat
+        still is refused, not pressed. When that read cannot happen at all, there is
+        nothing to compare with and the line is refused: an old list is not a second
+        opinion, and acting on one is the mistake this whole check exists to stop.
         """
         s = self.s
         element = cmd.args.get("element")
         store = getattr(s, "elements", None)
         if not isinstance(element, dict) or store is None or frame is None:
             return None
+        answer = self._action_list(frame)
+        if getattr(answer, "refusal", ""):
+            return ExecResult(cmd, error=str(answer.refusal))
         state = getattr(s, "state", None)
         front = state.get("frontmost_app") if isinstance(state, dict) else None
         app = getattr(s, "target_app", None) or (front if isinstance(front, str) else None)
         windows = (getattr(frame, "meta", None) or {}).get("windows")
         before = controlguard.read(element, int(cmd.args.get("el", 0) or 0), app=app, windows=windows)
-        fresh = store.for_frame(frame.width, frame.height)
-        verdict = controlguard.recheck(before, fresh, table_id=cmd.args.get("table"), app=app, windows=windows)
+        fresh = getattr(answer, "table", None)
+        # A list read again just now is compared in full. One the line itself was
+        # written from has not been re-read at all, and `recheck` says so rather than
+        # pretending the same read is a second opinion.
+        table_id = None if getattr(answer, "reread", False) else cmd.args.get("table")
+        verdict = controlguard.recheck(before, fresh, table_id=table_id, app=app, windows=windows)
         if verdict.ok:
             return None
         return ExecResult(cmd, error=f"control_changed ({verdict.state}): {verdict.sentence}")

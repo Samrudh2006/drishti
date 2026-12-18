@@ -30,6 +30,11 @@ MAX_ELEMENTS = 150  # what the prompt may carry; the client sends at most this m
 MAX_WIRE_ELEMENTS = 300  # a table longer than this is refused outright
 MAX_TEXT = 200
 PROMPT_VALUE_CHARS = 60
+# How old a table may be and still be used to check an element line against. The
+# same three seconds the reader's cache uses (structure/uia_watch.MAX_AGE_S), said
+# again here because this is where a line is refused: a table older than this is
+# re-read before the line goes out, and a line that cannot be re-read is not sent.
+STALE_AFTER_S = 3.0
 # help: the AX help text (tooltip); ancestor: the nearest named ancestor of an
 # element without a name of its own; dialog: the title and text of the dialog,
 # sheet or alert around it. The safety gate reads all three.
@@ -80,6 +85,26 @@ def _clean_text(v: Any) -> str | None:
 
 def _int(v: Any) -> int | None:
     return v if type(v) is int and -(2**31) <= v < 2**31 else None
+
+
+@dataclass(frozen=True)
+class ActionList:
+    """The element list a line may be checked against, and how it was come by.
+
+    Three answers, and the caller treats them differently on purpose:
+
+    * `table` set, `reread` False - the newest list, young enough to act on. The
+      line's own table may be that very list, and `recheck` says so instead of
+      inventing a second opinion out of the same read.
+    * `table` set, `reread` True - a list read just now, because the one the session
+      held was past the bound. It is compared against in full: this is the read the
+      bound exists to force.
+    * `refusal` set - no list could be made safe to act on. The line is refused.
+    """
+
+    table: Any = None
+    reread: bool = False
+    refusal: str = ""
 
 
 @dataclass
@@ -232,6 +257,21 @@ class ElementStore:
     def for_frame(self, width: int, height: int) -> ElementTable | None:
         t = self.latest
         return t if t is not None and t.fits(width, height) else None
+
+    def fresh_for_frame(
+        self, width: int, height: int, *, now: float | None = None, bound: float = STALE_AFTER_S
+    ) -> ElementTable | None:
+        """The newest table for this frame, only while it is young enough to act on.
+
+        `for_frame` answers "is there a table for this frame"; this answers "is there
+        one I would bet a click on". They are different questions and the second is
+        the one an element line asks before it goes out.
+        """
+        t = self.for_frame(width, height)
+        if t is None:
+            return None
+        age = (time.monotonic() if now is None else now) - t.t
+        return t if age <= bound else None
 
     async def next_table(self, previous: ElementTable | None) -> ElementTable:
         """Wait for new contents. An `unchanged` update only advances frame_seq."""

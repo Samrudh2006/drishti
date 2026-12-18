@@ -36,7 +36,7 @@ from drishti.decide import Question, get_decider
 from drishti.engine.provider import get_provider
 from drishti.redact import error_text, redact
 from drishti.engine.routines import Recording
-from drishti.elements import ElementStore
+from drishti.elements import STALE_AFTER_S, ActionList, ElementStore
 from drishti.engine.types import Frame
 from drishti.server.dispatch import DryRunOnly, MissingKey, scripted
 from drishti.server import routines
@@ -289,6 +289,20 @@ class _PlanWaiting:
     turns: int = 0
     commands: int = 0
     error: str | None = None
+
+
+def _window_key(window: Any) -> str:
+    """Which window a cached element list belongs to.
+
+    The handle, when the client gives one: two calls for the same window hand back two
+    wrapper objects and one HWND, so the handle is the only stable name. A window with
+    no handle gets a key of its own object, which means a cache that re-reads every
+    time - slower, never wrong, and never a list about one window used for another.
+    """
+    handle = getattr(window, "NativeWindowHandle", None)
+    if handle:
+        return f"hwnd:{handle}"
+    return f"obj:{id(window)}"
 
 
 def _is_loopback(ws: Any) -> bool:
@@ -2117,12 +2131,93 @@ class Session:
             return True
         return bool(self.platform == "windows" and not self.client_frames)
 
-    def refresh_elements(self) -> None:
+    def _elements_read(self, *, force: bool) -> list[Any]:
+        """The front window's elements, from a cache bounded at three seconds.
+
+        One reader and one cache per session, because that is what makes a repeat read
+        cheap: the same window read again inside the bound is the list we already have,
+        and the walk only happens when the bound or a UI Automation event says it must.
+        A fresh `UiaReader()` per turn - which is what this was - made every turn pay for
+        a walk it did not need.
+
+        `force` reads the window now whatever the cache says. That is the read an
+        element line is checked against when the table the session holds is older than
+        the bound: the one case where the speed is not worth the doubt.
+        """
+        from drishti.structure.uia_watch import MAX_AGE_S, ElementCache
+        from drishti.structure.uia_win import UiaReader
+
+        reader = getattr(self, "_element_reader", None)
+        if reader is None:
+            reader = UiaReader()
+            self._element_reader = reader
+        cache = getattr(self, "_element_cache", None)
+        if cache is None:
+            cache = ElementCache(reader, clock=getattr(self, "element_clock", time.monotonic))
+            self._element_cache = cache
+        window = getattr(reader, "window", None)
+        if window is None:
+            # A reader that cannot name its window cannot be watched either: read it
+            # directly, as before, rather than caching a list against nothing.
+            return list(reader.read())
+        root = window()
+        key = _window_key(root)
+        if key != getattr(self, "_element_window_key", None):
+            cache.attach(root)
+            self._element_window_key = key
+        found = cache.elements_fresh() if force else cache.elements()
+        if cache.last_was_reuse:
+            age = cache.age()
+            log(
+                f"elements: reused the list read {0.0 if age is None else age:.2f}s ago "
+                f"(the bound is {MAX_AGE_S:.0f}s)"
+            )
+        return list(found)
+
+    def list_for_action(self, width: int, height: int, *, now: float | None = None) -> ActionList:
+        """The element list a line may be checked against, re-read when it is too old.
+
+        The cache may hand a list up to three seconds old to a model. It may not hand one
+        to a click. So a table younger than the bound is used as it is, and one older than
+        the bound is read again first: the fresh read is what the line is compared
+        against, and a line whose control moved in the meantime is refused rather than
+        guessed at.
+
+        When that read does not happen - the reader is gone, the window closed, the walk
+        failed - there is no list to check against and the answer is a refusal. Acting
+        on the list we already distrusted is the one thing this must never do.
+        """
+        store = getattr(self, "elements", None)
+        if store is None:
+            return ActionList()
+        current = store.for_frame(width, height)
+        if current is None:
+            # No table for this frame at all: nothing here is stale, and `recheck`
+            # says what it always said about a control it cannot find.
+            return ActionList()
+        if store.fresh_for_frame(width, height, now=now) is not None:
+            return ActionList(current)
+        self.refresh_elements(force=True)
+        after = store.for_frame(width, height)
+        if after is None or after is current:
+            return ActionList(
+                refusal=(
+                    "stale_target: the element list is older than "
+                    f"{STALE_AFTER_S:.0f}s and could not be read again, so the line was not sent"
+                )
+            )
+        return ActionList(after, reread=True)
+
+    def refresh_elements(self, *, force: bool = False) -> None:
         """Read the window in front and keep its element table for the next turn.
 
         A local brain has no client sending `ax.elements`, so on a box that has UIA
         it reads the tree itself. Off Windows, or with no reader installed, this
         does nothing: an empty table is honest, a made-up one is not.
+
+        The read is cached for up to three seconds (see `_elements_read`): a repeat
+        action against the same window reuses the list, and anything older than the
+        bound is read again before it can be acted on.
         """
         # Every reason this does nothing is written down. The first client-exe run that
         # could act reported `elements: 0` and there was no way to tell from outside
@@ -2137,9 +2232,8 @@ class Session:
             return
         try:
             from drishti.client.ax import actionable, table_payload
-            from drishti.structure.uia_win import UiaReader
 
-            found = UiaReader().read()
+            found = self._elements_read(force=force)
         except Exception as exc:
             log(f"elements: the reader could not run ({type(exc).__name__}: {exc})")
             return
