@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+from pathlib import Path
 import sys
 
 import pytest
@@ -134,7 +135,12 @@ def test_a_real_excluded_window_reports_itself_capturable_after_a_clear() -> Non
         # Not a product failure: this Python has no usable Tcl/Tk runtime, so there
         # is no real window to ask. Skipped by name, with the reason, so it shows in
         # the report instead of reading as a regression or passing by luck.
-        pytest.skip(f"no usable Tcl/Tk on this machine: {exc}"[:200])
+        # "is unavailable here" is one of STATED_CAPABILITY's phrases in conftest, and the
+        # allowance needs BOTH the name in STATED_GAP_TESTS and one of those phrases in this
+        # message. It said "no usable Tcl/Tk on this machine" for weeks, which matched none of
+        # them: the allowance was only ever reachable on runners where Tcl/Tk exists and the
+        # test does not skip, so it read as an intermittent failure rather than a broken guard.
+        pytest.skip(f"Tcl/Tk is unavailable here: {exc}"[:200])
     try:
         applied = overlay.prepare_tk_window(root, exclude=True)
         assert applied is not None and applied.excluded is True
@@ -226,3 +232,26 @@ def test_a_window_that_could_not_be_prepared_is_a_failed_result_not_a_none(monke
     assert applied.ok is False
     assert applied.exclusion.startswith("failed")
     assert "could not be applied" in overlay.failure_note(applied, "indicator")
+
+
+def test_the_stated_gap_skip_message_speaks_the_gates_language() -> None:
+    """The allowance needs a named test AND a recognised phrase in the message.
+
+    It has been named in conftest's STATED_GAP_TESTS since it was added, and for weeks its
+    message said "no usable Tcl/Tk on this machine", which contains none of STATED_CAPABILITY's
+    phrases. So the allowance was only reachable on runs where Tcl/Tk exists and the test does
+    not skip: the guard read as an intermittent Windows failure rather than a broken allowance.
+    This keeps the two halves agreeing, and it fails here rather than in a run.
+    """
+    # conftest is loaded by pytest, not importable as a module from here, so the phrase list is
+    # read the same way the gate reads it: out of the file.
+    conftest_source = (Path(__file__).with_name("conftest.py")).read_text(encoding="utf-8")
+    phrases = next(
+        line for line in conftest_source.splitlines() if line.startswith("STATED_CAPABILITY = ")
+    )
+    source = Path(__file__).read_text(encoding="utf-8")
+    skip = next(line for line in source.splitlines() if "pytest.skip(" in line and "Tcl/Tk" in line)
+    assert any(phrase in skip for phrase in phrases), (
+        f"the skip message {skip.strip()!r} carries none of the phrases in {phrases}, "
+        "so the Tcl/Tk allowance in conftest.STATED_GAP_TESTS can never match it"
+    )

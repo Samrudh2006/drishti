@@ -87,7 +87,10 @@ STATED_GAP_TESTS: dict[str, str] = {
         "this Python has no usable Tcl/Tk runtime, so there is no window to ask whether it can "
         "be excluded from capture. The capability VARIES between runner images - the same tests "
         "were green at 7dc0e84 and red at b9c7c8d - which is why this is an allowance and not a "
-        "fix. Do not delete it because it has been quiet for a week."
+        "fix. Do not delete it because it has been quiet for a week. The skip message in "
+        "test_overlay.py must keep one of STATED_CAPABILITY's phrases - it says 'Tcl/Tk is "
+        "unavailable here' for that reason - or this allowance stops being reachable and the "
+        "symptom is a flake, not a failure."
     ),
     "test_the_probe_says_yes_where_ffmpeg_can_burn": (
         "this machine's ffmpeg has no libass, so the probe correctly says no and the test "
