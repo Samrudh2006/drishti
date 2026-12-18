@@ -30,6 +30,13 @@ When it fails it says which of those was missing, and a client that exits gets t
 direct launch so the failure carries the exit code and the last lines of what it said
 instead of "no window".
 
+A warning for whoever touches this next. Four versions of this check failed on the
+runner rather than on the product, and every one of them measured the environment and
+called it the product: a loopback filter that skipped a socket bound to 0.0.0.0, a
+netstat row that was not there, a window title the client never claimed to make, and a
+dialog the runner had left open. Before adding an assertion here, ask whether it is a
+fact about Drishti or a fact about the machine it is running on.
+
 Windows only: the shortcut, the window enumeration and the screen grab are Windows.
 """
 
@@ -160,8 +167,33 @@ def client_pid() -> str:
     return ""
 
 
-def error_boxes() -> list[str]:
-    """Visible message boxes on screen, by window class - an error box is the failure."""
+def client_pids() -> set[int]:
+    """Every process running the client, by name."""
+    finished = subprocess.run(
+        ["tasklist", "/FI", f"IMAGENAME eq {CLIENT}", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    pids: set[int] = set()
+    for line in (finished.stdout or "").splitlines():
+        fields = [field.strip('"') for field in line.split('","')]
+        if len(fields) > 1 and fields[0].lower() == CLIENT.lower():
+            try:
+                pids.add(int(fields[1]))
+            except ValueError:
+                continue
+    return pids
+
+
+def error_boxes(ours: set[int]) -> list[str]:
+    """Message boxes belonging to the client - an error box of ours is the failure.
+
+    A hosted runner's desktop carries windows that are not ours: the third v0.1.3 build
+    failed with "a message box is on screen: ['System Properties']", which is the
+    runner's own dialog. The assertion is about what Drishti puts in front of a person,
+    so a box only counts when its window belongs to a process running the client.
+    """
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
     found: list[str] = []
 
@@ -171,11 +203,34 @@ def error_boxes() -> list[str]:
             return True
         buffer = ctypes.create_unicode_buffer(256)
         user32.GetClassNameW(hwnd, buffer, 256)
-        if buffer.value == ERROR_BOX_CLASS:
-            length = user32.GetWindowTextLengthW(hwnd)
-            title = ctypes.create_unicode_buffer(length + 1)
-            user32.GetWindowTextW(hwnd, title, length + 1)
-            found.append(title.value or "(untitled message box)")
+        if buffer.value != ERROR_BOX_CLASS:
+            return True
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if int(owner.value) not in ours:
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        title = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, title, length + 1)
+        # If this ever fires for real, the next person should not have to reproduce the
+        # runner to find out what the client said: the title and the first child's text
+        # go into the failure.
+        body: list[str] = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)  # type: ignore[misc]
+        def child(inner: int, _inner_param: int) -> bool:
+            size = user32.GetWindowTextLengthW(inner)
+            if size:
+                text = ctypes.create_unicode_buffer(size + 1)
+                user32.GetWindowTextW(inner, text, size + 1)
+                if text.value.strip():
+                    body.append(text.value.strip())
+                    return False
+            return True
+
+        user32.EnumChildWindows(hwnd, child, 0)
+        said = f": {body[0]}" if body else ""
+        found.append(f"{title.value or '(untitled message box)'}{said}")
         return True
 
     user32.EnumWindows(each, 0)
@@ -278,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     time.sleep(1.5)
     grab(out / "1-after.png")
 
-    boxes = error_boxes()
+    boxes = error_boxes(client_pids())
     started = browser_started(browsers_before)
     print(f"browsers opened by the click: {started or 'none'}")
 
