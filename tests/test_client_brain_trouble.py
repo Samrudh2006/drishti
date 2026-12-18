@@ -318,4 +318,4 @@ def test_say_writes_which_path_it_took(tmp_path: Path, monkeypatch: pytest.Monke
     trouble.reset_said()
     trouble.say("the brain did not answer")
     lines = marker.read_text(encoding="utf-8").splitlines()
-    assert "path: no stream, drawing a box" in lines, lines
+    assert any(line.startswith("path: no stream, drawing a box") for line in lines), lines

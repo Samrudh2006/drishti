@@ -175,7 +175,14 @@ def say(text: str, *, title: str = "Drishti") -> None:
     stream = sys.stdout if sys.stdout is not None else sys.stderr
     # Which path was taken, in one line. A check that reads this no longer has to infer
     # from the absence of a box whether the box was never drawn or drawn and not seen.
-    _marker("path: " + ("printed to a stream" if stream is not None else "no stream, drawing a box"))
+    # The stream's own repr goes in the line. A run that says "printed" without saying what it
+    # printed to leaves the next person guessing whether the child inherited a console, opened a
+    # file, or had something else handed to it - and the first fix for this guessed wrong.
+    _marker(
+        "path: "
+        + ("printed to a stream" if stream is not None else "no stream, drawing a box")
+        + f" (stdout={sys.stdout!r}, stderr={sys.stderr!r})"[:160]
+    )
     if stream is not None:
         try:
             print(text, file=stream, flush=True)
