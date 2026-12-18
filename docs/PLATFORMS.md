@@ -26,6 +26,7 @@ sentence instead of doing nothing.
 | Read a text field back after typing | yes, UI Automation | yes, AT-SPI through `gdbus`; text typed into a real GTK entry is read back in a test | yes, the focused element's `AXValue`; a secure field is never read |
 | Floating indicator (the pill) | yes | yes, a depth-32 override-redirect X window the pill's own BGRA buffer is blitted into; proved by reading the pixel back out of the window. Not yet wired to the client's talk loop | no |
 | Global hotkey | yes, low-level keyboard hook | yes, a passive grab on Ctrl+Alt+Space (XGrabKey); the grab delivers the chord to us and to nobody else, so those keys do not reach the focused window while it is held. Not yet wired into the client's talk loop | no |
+| The client drives (open, type, press, click) | yes, `actor.py` | yes, `actor_linux.py`; proved on a real X11 window | yes, `actor_mac.py`: `open -a`, CGEvent, and AX for the window it raises. **Not executed on a Mac** - see below |
 | The driving border | yes | yes, a Tk window on X11 | untested |
 | Generate files (pptx, docx, xlsx, png, video) | yes | yes; a 36 KB .docx from the installed wheel is checked in CI | untested |
 | Voice in, speech out | yes | yes, portable (sounddevice, the same providers) | untested |
@@ -79,11 +80,21 @@ enumerates the displays, the real pyobjc calls our backend makes are accepted, a
 product refuses in words where it cannot act.
 
 What a macOS runner cannot prove, and this page will not pretend it does: reading the
-real tree, pressing a control, and typing into an application. All three need the
-Accessibility grant, which is a person switching an app on in System Settings >
-Privacy & Security; a headless runner has nobody to click it. Without the grant macOS
-accepts a posted CGEvent and silently drops it, which is why `act/macos.py` refuses
-before posting rather than reporting a click that never happened. The check prints
-those as `COULD NOT PROVE` and names the pane. Running the same script on a Mac with
-the grants, with TextEdit as the application, is what turns that column into a proof,
-and it is the one step left.
+real tree, pressing a control, typing into an application, and the client driving. All
+four need the Accessibility grant, which is a person switching an app on in System
+Settings > Privacy & Security; a headless runner has nobody to click it. Without the
+grant macOS accepts a posted CGEvent and silently drops it, which is why `act/macos.py`
+refuses before posting rather than reporting a click that never happened, and why
+`client/dispatch.py` hands a Mac client no actor at all until the grant is there. The
+check prints those as `COULD NOT PROVE` and names the pane. Running the same script on
+a Mac with the grants, with TextEdit as the application, is what turns that column into
+a proof, and it is the one step left.
+
+The client drives on macOS through `actor_mac.py`; it has not been executed on a Mac,
+and the runner cannot execute it because the Accessibility grant needs a person. What is
+proved on every runner is that its verbs are the base class's own code rather than a
+second copy, and that its decisions - which window a name resolves to, what `open`'s
+refusal says, which keycode a pressed key becomes, what the read-back is - are the
+right ones, against a fake Quartz and a fake AX layer. A Mac client without the grant
+is not a broken client: `desktop_actor` hands it nothing, it runs dry-run, and the
+refusal sentence names the pane.

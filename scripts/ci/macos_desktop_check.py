@@ -31,9 +31,7 @@ every Mac and is printed with the exception.
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
-import time
 
 FAILED: list[str] = []
 COULD_NOT_PROVE: list[str] = []
@@ -131,7 +129,7 @@ def events() -> None:
     """
     import Quartz as Q
 
-    from drishti.act.macos import HID_EVENT_TAP, MOUSE_MOVED, SIGNATURE
+    from drishti.act.macos import MOUSE_MOVED, SIGNATURE
 
     try:
         mouse = Q.CGEventCreateMouseEvent(None, MOUSE_MOVED, (120.0, 90.0), 0)
@@ -165,12 +163,24 @@ def events() -> None:
 
 
 def tree(grants: dict[str, bool]) -> None:
-    """The reader's dispatch, and - only with the grant - a real tree."""
+    """The reader's dispatch, the actor's dispatch, and - only with the grant - a tree."""
     from drishti.act.backend import live_backend
+    from drishti.client.dispatch import desktop_actor
     from drishti.structure.reader import make_reader, read_elements
 
     reader = make_reader("darwin")
     say("reader dispatch", "ok", f"darwin answers {type(reader).__name__}")
+    actor = desktop_actor("darwin")
+    granted = grants["accessibility"] and grants["post events"]
+    if granted:
+        if actor is None:
+            wrong("the actor", "the grants are there and the dispatch still handed out no actor")
+        else:
+            say("the actor", "ok", f"{type(actor).__name__} can drive this desktop")
+    elif actor is None:
+        say("the actor", "refused", "no grant, so the client runs dry-run instead of posting into nothing")
+    else:
+        wrong("the actor", "an actor was handed out on a machine where macOS drops posted events")
     if not grants["accessibility"]:
         # The two claims that matter without the grant: the tree read fails soft, and a
         # live backend refuses in words rather than posting events macOS will drop.
@@ -188,61 +198,46 @@ def tree(grants: dict[str, bool]) -> None:
         else:
             wrong("live input", "a backend was handed out on a machine where events are dropped")
         return
-    from drishti.structure import ax_mac
-
     say("tree", "ok", f"{len(read_elements())} elements in the focused window")
 
 
 def real_task() -> None:
-    """Read the tree, press a control by name, type a line, read the line back.
+    """The client's own path: open a document, type a line, read the line back.
 
-    TextEdit is used because it is on every Mac and is a real AppKit application: its
-    text area is an `AXTextArea`, so the typed line is read back out of the same tree a
-    planner would have clicked in.
+    This goes through `actor_mac` rather than through the backend directly, so what is
+    proved is the path the client drives with - `open` for the launch, Quartz for the
+    window, CGEvent for the keys, AX for the read-back - and the acknowledgement it
+    prints is the one a person would see.
     """
-    from drishti.act import ax
-    from drishti.act.events import OSEvent
-    from drishti.act.backend import live_backend
+    from drishti.actor import WindowsRefused
+    from drishti.client.dispatch import desktop_actor
     from drishti.structure import ax_mac
 
-    document = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".macos-check.txt")
-    document = os.path.abspath(document)
-    if os.path.exists(document):
-        os.remove(document)
-    subprocess.run(["open", "-a", "TextEdit", document], check=False)
-    deadline = time.monotonic() + 20.0
-    while time.monotonic() < deadline and ax_mac.focused_window() is None:
-        time.sleep(0.25)
-    window = ax_mac.focused_window()
-    if window is None:
-        wrong("the real task", "TextEdit never came to the front, so there is no window to read")
+    actor = desktop_actor("darwin")
+    if actor is None:
+        wrong("the real task", "the grants are there and there is still no actor")
         return
-    elements = ax_mac.elements()
-    say("the real task", "tree", f"{len(elements)} elements: {[(e['role'], e['name']) for e in elements][:6]}")
-    found = [e for e in elements if e["role"] == "edit"]
-    if not found:
-        wrong("the real task", f"no editable control in TextEdit's tree: {[(e['role'], e['name']) for e in elements]}")
+    document = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".macos-check.txt"))
+    with open(document, "w", encoding="utf-8") as handle:
+        handle.write("")
+    try:
+        opened = actor.run({"line": f"open {document}"})
+        say("the real task", "opened", str(opened.get("window") or "a window"))
+        elements = ax_mac.elements()
+        say("the real task", "tree", f"{len(elements)} elements: {[(e['role'], e['name']) for e in elements][:6]}")
+        line = "hello from macos"
+        done = actor.run({"line": f"type {line}"})
+    except WindowsRefused as exc:
+        wrong("the real task", f"refused: {exc}")
         return
-    backend = live_backend()
-    from drishti.act.target import click_rect
-
-    if click_rect(backend, found[0]["rect"]) is None:
-        wrong("the real task", "the text area has no box to click")
-        return
-    time.sleep(0.3)
-    line = "hello from macos"
-    backend.post(OSEvent(kind="unicode", text=line))
-    shown = None
-    deadline = time.monotonic() + 10.0
-    while time.monotonic() < deadline:
-        shown = ax.focused_text()
-        if shown == line:
-            break
-        time.sleep(0.2)
-    if shown == line:
-        say("the real task", "ok", f"clicked {found[0]['role']} {found[0]['name']!r}, typed, read back {shown!r}")
+    finally:
+        if os.path.exists(document):
+            os.remove(document)
+    shown = str(done.get("text") or "")
+    if line in shown:
+        say("the real task", "ok", f"{done.get('did')}, and the field shows {shown!r}")
     else:
-        wrong("the real task", f"the field shows {shown!r} after typing {line!r}")
+        wrong("the real task", f"typed {line!r} and the field shows {shown!r}")
 
 
 def main() -> int:

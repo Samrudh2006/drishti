@@ -97,6 +97,20 @@ def desktop_actor(platform: str | None = None) -> Any:
         except Exception as exc:
             print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
             return None
+    if this == "darwin":
+        from drishti.actor_mac import MacActor, have_actor
+
+        # A Mac without the Accessibility grant is the ordinary first-run case, not a
+        # failure: the client is a dry-run client until the person grants it, and the
+        # doctor names the pane. Only a grant that is there and still cannot drive is
+        # worth a line.
+        if not have_actor():
+            return None
+        try:
+            return MacActor(this)
+        except Exception as exc:
+            print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
+            return None
     if this != "win32":
         return None
     from drishti.actor import DesktopActor

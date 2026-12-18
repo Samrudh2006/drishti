@@ -4,6 +4,19 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **The client drives on macOS.** `actor_mac.py` is the third actor and the last piece
+  of macOS support: the same five verbs as Windows and Linux, reached by inheriting
+  `DesktopActor` rather than copying its grammar, with `open -a` to launch an app,
+  Quartz's window list to find it, CGEvent to click and type, and AX to raise a window
+  and to read the field back. `client/dispatch.py` answers darwin with it, so a Mac
+  client is a driving client instead of a dry-run one - once the Accessibility grant is
+  there, because without it macOS drops what we post and the client is handed no actor
+  at all. **Unexecuted on a Mac:** all of it. The decisions are proved against a fake
+  Quartz and a fake AX layer on every runner, and `scripts/ci/macos_desktop_check.py`
+  measures on a real macOS runner what a machine with nobody at it can establish. The
+  client drives on macOS through this path; it has not been executed on a Mac, and the
+  runner cannot execute it because the Accessibility grant needs a person. One run of
+  that script on a Mac with the grants turns that column into a proof.
 - **Linux and macOS, in our own Python.** macOS now has the three pieces the Windows
   client has, written fresh rather than ported: `structure/ax_mac.py` walks the AX tree
   into the same numbered vocabulary UI Automation and AT-SPI fill, `act/macos.py` posts

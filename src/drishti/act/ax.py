@@ -197,6 +197,41 @@ def focused_application() -> Any:
     return app if err == 0 else None
 
 
+def application(pid: int) -> Any:
+    """The AX element for a running process, or None.
+
+    A window id from Quartz names an application by its pid; this is the bridge from
+    that number to the AX tree, which is how a window found by CGWindowList is focused
+    and read.
+    """
+    AS = application_services()
+    if AS is None or pid <= 0:
+        return None
+    try:
+        return AS.AXUIElementCreateApplication(pid)
+    except Exception:
+        return None
+
+
+def windows(app: Any) -> list[Any]:
+    """An application's windows, or an empty list."""
+    got = attr(app, "AXWindows")
+    if isinstance(got, (list, tuple)):
+        return [window for window in got if window is not None]
+    return []
+
+
+def set_attribute(elem: Any, name: str, value: Any) -> bool:
+    """Set one attribute, such as `AXFocusedWindow`. True when AX accepted it."""
+    AS = application_services()
+    if AS is None or elem is None:
+        return False
+    try:
+        return bool(AS.AXUIElementSetAttributeValue(elem, name, value) == 0)
+    except Exception:
+        return False
+
+
 def focused_window(app: Any) -> Any:
     """That application's front window, or None."""
     if app is None:
