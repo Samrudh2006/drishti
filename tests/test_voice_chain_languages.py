@@ -198,6 +198,33 @@ def test_english_and_unknown_languages_keep_whisper_first(language: str) -> None
     assert router.order(language) == ("whisper", "swanada")
 
 
+def test_the_shipped_session_wires_a_fetcher_for_the_indic_model(monkeypatch) -> None:
+    """Without this the tier answers "this build cannot download it" forever.
+
+    Measured on the shipped path before the fix: `Downloads(say=...)` was built
+    with no `stream`, so `request("te")` set FAILED and said the unwired line,
+    and every Telugu utterance went to whisper, which cannot hear it.
+    """
+    from drishti.session_build import _chain_backend
+
+    monkeypatch.setenv("DRISHTI_PREFETCH", "")
+
+    class Whisper:
+        def transcribe(self, pcm, rate, final=True, language=""):
+            return ""
+
+    backend = _chain_backend(Whisper(), say=lambda line: None)
+    assert backend.router.downloads.stream is not None
+
+
+def test_the_cli_offers_the_indic_models() -> None:
+    """A model nobody can install before the first utterance is a first-utterance wait."""
+    from drishti import cli
+
+    args = cli.build_parser().parse_args(["speech-model", "status", "swanada:te"])
+    assert args.model == "swanada:te" and args.action == "status"
+
+
 def test_the_chain_is_on_by_default_and_the_opt_out_is_one_value() -> None:
     from drishti.session_build import chain_enabled
 

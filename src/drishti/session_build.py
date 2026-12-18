@@ -232,7 +232,9 @@ def _chain_backend(whisper: Any, say: Callable[[str], None] | None = None) -> An
     """The chain: Swanada first for Telugu, whisper for English and Hindi.
 
     On by default (`chain_enabled`); DRISHTI_STT_CHAIN=0 builds the single
-    backend instead.
+    backend instead. The download worker gets `swanada.http_stream`, so a model
+    that is not on disk is fetched on the first utterance in that language
+    instead of the tier answering "this build cannot download it".
     """
     from .voice import swanada as indic
     from .voice.chain import ChainBackend, Router
@@ -245,7 +247,7 @@ def _chain_backend(whisper: Any, say: Callable[[str], None] | None = None) -> An
         # "TypeError: 'WhisperSTT' object is not callable".
         return str(whisper.transcribe(pcm, rate, final=True, language=language or ""))
 
-    downloads = Downloads(say=say or _say)
+    downloads = Downloads(say=say or _say, stream=indic.http_stream)
     _prefetch(downloads)
     return ChainBackend(
         Router(

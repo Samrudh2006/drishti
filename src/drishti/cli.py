@@ -10,6 +10,8 @@ server, because `mcp` talks to the control channel it opens.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import argparse
 import asyncio
 import ctypes
@@ -1634,7 +1636,10 @@ def cmd_speech_model(args: argparse.Namespace) -> int:
     import threading
 
     from drishti.audio import local_speech
+    from drishti.voice import swanada as indic
 
+    if args.model.startswith("swanada:"):
+        return _speech_model_indic(args, indic)
     if args.action == "remove":
         try:
             local_speech.remove(args.model)
@@ -1653,6 +1658,11 @@ def cmd_speech_model(args: argparse.Namespace) -> int:
             print("needs-runtime", flush=True)
         for spec in local_speech.MODELS:
             print(spec, "ready" if runtime and local_speech.installed(spec) else "missing", flush=True)
+        # The Indic tier is a separate family with its own folder per language, and
+        # it is the one Telugu and Hindi actually run on, so it belongs in the same
+        # list rather than being invisible to the app and to CI.
+        for language in indic.WEIGHTS:
+            print(f"swanada:{language}", "ready" if indic.installed(language) else "missing", flush=True)
         return 0
     # Cancel in the app is a SIGTERM: exit through the cleanup, which deletes
     # the partial file.
@@ -1673,6 +1683,50 @@ def cmd_speech_model(args: argparse.Namespace) -> int:
             raise local_speech.LocalSpeechError(local_speech.NO_RUNTIME)
         local_speech.install(args.model, progress)
     except local_speech.LocalSpeechError as exc:
+        print(f"error {exc}", flush=True)
+        return 1
+    print("ready", flush=True)
+    return 0
+
+
+def _speech_model_indic(args: argparse.Namespace, indic: Any) -> int:
+    """The Indic tier's own install/status/remove, in the same short lines.
+
+    It is a different model family with a different layout (one folder per
+    language, five pinned files each), so it is handled here rather than bent
+    into local_speech's four-spec catalog.
+    """
+    language = args.model.split(":", 1)[1]
+    if args.action == "status":
+        print(args.model, "ready" if indic.installed(language) else "missing", flush=True)
+        return 0
+    if args.action == "remove":
+        import shutil
+
+        folder = indic.folder(language)
+        try:
+            shutil.rmtree(folder)
+        except FileNotFoundError:
+            pass
+        print("missing", flush=True)
+        return 0
+    shown = -1
+    total = indic.WEIGHTS[language].total
+    sent = 0
+
+    def counted(remote: str) -> Iterator[bytes]:
+        nonlocal sent, shown
+        for block in indic.http_stream(remote):
+            sent += len(block)
+            percent = int(sent * 100 / total) if total else 0
+            if percent > shown:
+                shown = percent
+                print(f"progress {min(0.99, sent / total):.2f}", flush=True)
+            yield block
+
+    try:
+        indic.fetch(language, stream=counted)
+    except indic.SwanadaUnavailable as exc:
         print(f"error {exc}", flush=True)
         return 1
     print("ready", flush=True)
@@ -2755,7 +2809,14 @@ def build_parser() -> argparse.ArgumentParser:
         "model",
         nargs="?",
         default="parakeet:v3",
-        choices=["parakeet:v3", "canary:180m-flash", "whisper:small", "whisper:turbo"],
+        choices=[
+            "parakeet:v3",
+            "canary:180m-flash",
+            "whisper:small",
+            "whisper:turbo",
+            "swanada:te",
+            "swanada:hi",
+        ],
     )
     speech.set_defaults(func=cmd_speech_model)
     mcp = sub.add_parser("mcp", help="expose local brain tools over stdio or HTTP")

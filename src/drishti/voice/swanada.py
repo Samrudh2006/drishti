@@ -199,6 +199,21 @@ def unwired_line(language: str) -> str:
     )
 
 
+def http_stream(remote: str, *, timeout: float = 60.0, chunk: int = 1 << 20) -> Iterator[bytes]:
+    """One pinned file's bytes from the hub, for `fetch`.
+
+    The session passed no fetcher before this, so `Downloads.request()` answered
+    "this build cannot download it" and Telugu fell through to whisper on every
+    utterance. Nothing in the tree could fetch the weights a person needs.
+    """
+    import httpx
+
+    url = f"https://huggingface.co/{REPO}/resolve/{REVISION}/{remote}"
+    with httpx.stream("GET", url, follow_redirects=True, timeout=timeout) as response:
+        response.raise_for_status()
+        yield from response.iter_bytes(chunk)
+
+
 def _save(chunks: Iterable[bytes], target: Path, size: int, sha256: str) -> bool:
     """Write to a .part beside the target and rename only when the hash matches."""
     digest, got = hashlib.sha256(), 0
