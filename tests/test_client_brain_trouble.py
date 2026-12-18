@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -291,3 +292,30 @@ def test_the_sentence_carries_the_code_and_the_meaning_and_no_class_name() -> No
     assert "WinError 1225" in said, said
     assert "remote computer refused the network connection" in said.lower(), said
     assert "ws://127.0.0.1:9/v1/session" in said and "drishti serve" in said, said
+
+
+def test_say_writes_which_path_it_took(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One line says whether the sentence was printed or a box was drawn.
+
+    Without it a check has to infer from the absence of a box whether the box was never
+    drawn or drawn and not seen - and the dead-brain check spent weeks reporting the second
+    while the first was true, because the child had inherited a console and printed.
+    """
+    from drishti.client import trouble
+
+    marker = tmp_path / "markers.txt"
+    monkeypatch.setenv("DRISHTI_CLIENT_MARKER", str(marker))
+    monkeypatch.setattr(trouble, "_message_box", lambda text, title: None)
+    trouble.reset_said()
+
+    trouble.say("the brain did not answer")
+    lines = marker.read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("path: ") and "stream" in line for line in lines), lines
+
+    marker.write_text("", encoding="utf-8")
+    monkeypatch.setattr(trouble.sys, "stdout", None)
+    monkeypatch.setattr(trouble.sys, "stderr", None)
+    trouble.reset_said()
+    trouble.say("the brain did not answer")
+    lines = marker.read_text(encoding="utf-8").splitlines()
+    assert "path: no stream, drawing a box" in lines, lines

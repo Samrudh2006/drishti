@@ -173,6 +173,9 @@ def say(text: str, *, title: str = "Drishti") -> None:
     _said = text
     _marker(f"decided: {text[:120]}")
     stream = sys.stdout if sys.stdout is not None else sys.stderr
+    # Which path was taken, in one line. A check that reads this no longer has to infer
+    # from the absence of a box whether the box was never drawn or drawn and not seen.
+    _marker("path: " + ("printed to a stream" if stream is not None else "no stream, drawing a box"))
     if stream is not None:
         try:
             print(text, file=stream, flush=True)

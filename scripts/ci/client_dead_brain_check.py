@@ -193,8 +193,18 @@ def main(argv: list[str] | None = None) -> int:
     # never reached. Run 50035997652 found exactly that box - "Drishti cannot do that on
     # this machine" - which the bare-run step already covers. This check is about the
     # brain that is not there, so the mode has to be one this machine offers.
+    # DETACHED_PROCESS | CREATE_NO_WINDOW: the child gets no console, so a windowed build's
+    # sys.stdout is None and the box path is the one that runs. Without this the child
+    # inherits the runner's console, prints the sentence into it, and returns before the
+    # box - so the check asserted a box that its own launch made unreachable, and reported
+    # "no dialog appeared at all" while the product was doing exactly what it should.
+    DETACHED_PROCESS = 0x00000008
+    CREATE_NO_WINDOW = 0x08000000
     process = subprocess.Popen(
-        [str(exe), "--mode", "dry-run", "--url", address, "--seconds", "5"], env=environment
+        [str(exe), "--mode", "dry-run", "--url", address, "--seconds", "5"],
+        env=environment,
+        creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW,
+        close_fds=True,
     )
     report["pid"] = process.pid
     deadline = time.monotonic() + args.wait
