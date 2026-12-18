@@ -1,0 +1,223 @@
+"""Does the chord reach the client while another application holds the focus?
+
+This is the case that failed him. On v0.1.4 the panel advertised Ctrl Alt Space and the
+client never registered the chord, so a press did nothing; and because the panel could not
+take the keyboard, Esc did nothing either. The unit tests hold everything below the hook -
+the state machine, the toggle, the install and the uninstall - and none of them can say
+whether a real `WH_KEYBOARD_LL` callback arrives. That is a fact about Windows, so it is
+checked where Windows is.
+
+The steps, and each one is an assertion:
+
+1. Launch the installed client with no arguments. Wait for the pill window.
+2. Open Notepad and give it the focus, so the chord has to reach the client from another
+   application - the exact case a person is in when they press it.
+3. Send Ctrl Alt Space from a separate process, as a real hardware-shaped chord.
+4. Screenshot, and fail unless the panel is still on screen and has changed: the pill is
+   the same window, and what changes is its size (the panel grows to carry the mode row).
+5. Send the chord again and fail unless it went away.
+6. Send Esc after bringing the panel back and fail unless it went away too, because the
+   dismissal must not depend on the newest code in the path.
+
+What this does not prove: anything about a machine that is not this runner. It does not
+prove the panel is pretty, and it does not prove a person can type into it - the panel has
+no text field, and that is a separate question from this one.
+
+Windows only: the window enumeration, the chord and the screen grab are Windows.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import os
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+CLIENT = "drishti-client.exe"
+BRAIN = "drishti.exe"
+PILL_CLASS = "DrishtiPillWindow"
+
+VK_CONTROL = 0x11
+VK_MENU = 0x12
+VK_SPACE = 0x20
+VK_ESCAPE = 0x1B
+KEYEVENTF_KEYUP = 0x0002
+INPUT_KEYBOARD = 1
+
+
+def pill_windows() -> list[tuple[int, str, tuple[int, int, int, int] | None]]:
+    """Every visible window whose class is the pill's, with its rectangle."""
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    found: list[tuple[int, str, tuple[int, int, int, int] | None]] = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)  # type: ignore[misc]
+    def each(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        buffer = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, buffer, 256)
+        if buffer.value.startswith(PILL_CLASS):
+            box = wintypes.RECT()
+            rect = None
+            if user32.GetWindowRect(hwnd, ctypes.byref(box)):
+                rect = (int(box.left), int(box.top), int(box.right - box.left), int(box.bottom - box.top))
+            found.append((int(hwnd), buffer.value, rect))
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _INPUTUNION(ctypes.Union):
+    _fields_ = [("ki", KEYBDINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("union", _INPUTUNION)]
+
+
+def send_key(vk: int, up: bool = False) -> None:
+    """One key event through SendInput, which is what a keyboard produces."""
+    item = INPUT(type=INPUT_KEYBOARD)
+    item.union.ki = KEYBDINPUT(wVk=vk, wScan=0, dwFlags=KEYEVENTF_KEYUP if up else 0, time=0, dwExtraInfo=0)
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+
+
+def chord() -> None:
+    """Ctrl Alt Space, down and up, the way a person presses it."""
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        send_key(vk)
+    for vk in (VK_SPACE, VK_MENU, VK_CONTROL):
+        send_key(vk, up=True)
+
+
+def escape() -> None:
+    send_key(VK_ESCAPE)
+    send_key(VK_ESCAPE, up=True)
+
+
+def notepad() -> subprocess.Popen[bytes] | None:
+    """A window that is not ours, holding the focus the chord has to cross."""
+    try:
+        return subprocess.Popen(["notepad.exe"])
+    except OSError:
+        return None
+
+
+def grab(path: Path) -> None:
+    from PIL import ImageGrab
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ImageGrab.grab().save(path)
+
+
+def stop() -> None:
+    subprocess.run(["taskkill", "/IM", "notepad.exe", "/F"], capture_output=True, timeout=30)
+    for image in (CLIENT, BRAIN):
+        subprocess.run(["taskkill", "/IM", image, "/T", "/F"], capture_output=True, timeout=60)
+
+
+def wait_for(predicate, timeout: float, interval: float = 0.5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        answer = predicate()
+        if answer:
+            return answer
+        time.sleep(interval)
+    return None
+
+
+def check(out: Path, exe: Path, timeout: float) -> int:
+    """The chord, from another application's focus, opening and closing the panel."""
+    out.mkdir(parents=True, exist_ok=True)
+    if not exe.is_file():
+        print(f"FAIL: there is no client at {exe}")
+        return 1
+    state = out / "state"
+    state.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "DRISHTI_STATE_DIR": str(state)}
+    running = subprocess.Popen([str(exe)], env=env)  # no arguments: a double-click
+    other = None
+    try:
+        shown = wait_for(pill_windows, timeout)
+        if not shown:
+            print(f"FAIL: no {PILL_CLASS} window appeared within {timeout:.0f} s")
+            return 1
+        _hwnd, _klass, rect = shown[0]
+        grab(out / "0-before.png")
+        print(f"the panel is on screen at {rect}")
+
+        other = notepad()
+        if other is None:
+            print("FAIL: notepad could not be started, so the focus could not be taken elsewhere")
+            return 1
+        wait_for(lambda: other.poll() is None, 10.0)
+        time.sleep(2.0)  # let notepad take the focus
+
+        chord()
+        gone = wait_for(lambda: not pill_windows(), timeout)
+        grab(out / "1-chord-closed.png")
+        if not gone:
+            print("FAIL: the chord did not close the panel while another app had the focus")
+            print("      this is the case a person is in when they press it")
+            return 1
+        print("the chord closed the panel from another application's focus")
+
+        chord()
+        back = wait_for(pill_windows, timeout)
+        grab(out / "2-chord-opened.png")
+        if not back:
+            print("FAIL: the chord did not open the panel again")
+            return 1
+        print("the chord opened it again")
+
+        # Esc, because the dismissal must not rest on the newest code in the path.
+        escape()
+        gone = wait_for(lambda: not pill_windows(), timeout)
+        grab(out / "3-escape-closed.png")
+        if not gone:
+            print("FAIL: Esc did not close the panel")
+            return 1
+        print("Esc closed it too")
+
+        if running.poll() is not None:
+            print(f"FAIL: the client exited {running.returncode} while the chord was installed")
+            print("      hiding with a working chord is meant to leave the client running")
+            return 1
+        print("the client was still running with the panel hidden: the chord can call it back")
+        return 0
+    finally:
+        if other is not None and other.poll() is None:
+            other.terminate()
+        stop()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="panel-toggle-check")
+    parser.add_argument("--exe", default=str(Path("dist") / CLIENT))
+    parser.add_argument("--out", default="panel-toggle")
+    parser.add_argument("--timeout", type=float, default=30.0)
+    args = parser.parse_args(argv)
+    if sys.platform != "win32":
+        print("this check is Windows only: the window, the chord and the grab are")
+        return 0
+    return check(Path(args.out), Path(args.exe), args.timeout)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

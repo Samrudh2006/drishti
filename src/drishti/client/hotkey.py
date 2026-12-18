@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import threading
+from ctypes import wintypes
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -38,6 +40,7 @@ VK_SPACE = 0x20
 VK_SHIFT = 0x10
 
 WH_KEYBOARD_LL = 13
+WM_QUIT = 0x0012
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
@@ -188,3 +191,96 @@ class KeyboardHook:
 
 def make_hotkey(on_start: Callable[[], None], on_end: Callable[[], None]) -> HotkeyState:
     return HotkeyState(on_start=on_start, on_end=on_end)
+
+
+class HotkeyHook:
+    """The chord installed on a thread of its own, with a real message pump.
+
+    A low-level keyboard hook is delivered to the thread that installed it, and that
+    thread has to be pumping: `GetMessageW` is what hands the callback its events. Calling
+    `KeyboardHook.install()` on the client's own thread would install a hook that is never
+    called - installed, and deaf - which is the same shape of failure as a panel that is
+    painted and deaf. So the hook gets a thread whose only job is the pump, and it is
+    taken down through `WM_QUIT` rather than by abandoning the thread.
+
+    `installed` is the truth about the hook, not about the thread: it is set only after
+    `SetWindowsHookExW` answered with a handle, and cleared the moment the hook is
+    removed - including when the pump ends for any reason, because a hook that outlives
+    its pump is a callback into a thread that no longer exists.
+    """
+
+    def __init__(
+        self,
+        state: HotkeyState,
+        dlls: DllLoader | None = None,
+        thread_factory: Callable[..., Any] | None = None,
+    ) -> None:
+        self.state = state
+        self._dlls: DllLoader = dlls or _dll
+        self._thread_factory = thread_factory or threading.Thread
+        self._hook = KeyboardHook(state, dlls=self._dlls)
+        self._thread: Any = None
+        self._thread_id = 0
+        self._ready = threading.Event()
+        self.installed = False
+        self.error = ""
+        self.calls: list[str] = []
+
+    def start(self, timeout: float = 2.0) -> bool:
+        """Install the hook on its own thread. False, with `error`, when it cannot be."""
+        if self._dlls is _dll and not _on_windows():
+            self.error = "the hotkey needs Windows"
+            return False
+        self._thread = self._thread_factory(target=self._run, name="drishti-hotkey", daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout)
+        if not self.installed and not self.error:
+            self.error = "the hotkey thread did not start in time"
+        self.calls.append("start" if self.installed else "start_failed")
+        return self.installed
+
+    def _run(self) -> None:
+        user32 = self._dlls("user32")
+        kernel32 = self._dlls("kernel32")
+        msg = wintypes.MSG()
+        try:
+            # This thread's queue has to exist before anything can post WM_QUIT to it.
+            user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
+            self._thread_id = int(kernel32.GetCurrentThreadId())
+            self.installed = bool(self._hook.install())
+            if not self.installed:
+                self.error = "the keyboard hook could not be installed"
+                return
+            self._ready.set()
+            while True:
+                got = int(user32.GetMessageW(ctypes.byref(msg), None, 0, 0))
+                if got in (0, -1):  # WM_QUIT, or the queue failed
+                    return
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        except Exception as exc:  # a DLL that is not there, or a thread that was torn down
+            self.error = f"the hotkey hook failed ({type(exc).__name__}: {exc})"
+        finally:
+            # The hook goes with the pump, whatever ended it.
+            self.installed = False
+            self._ready.set()
+            try:
+                self._hook.uninstall()
+            except Exception:
+                pass
+            self.calls.append("unhook")
+
+    def stop(self, timeout: float = 1.0) -> None:
+        """Take the hook down: quit the pump, join the thread, and say what happened."""
+        if self._thread_id:
+            try:
+                self._dlls("user32").PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
+            except Exception:
+                pass
+        if self._thread is not None:
+            try:
+                self._thread.join(timeout)
+            except RuntimeError:  # joining from the hook thread itself
+                pass
+        self.installed = False
+        self.calls.append("stop")

@@ -54,9 +54,13 @@ class Icon:
         self._build = build or indicator_module.build
         self._indicator: Any = None
         self.face = face_module.NO_MODEL
+        # The reading this icon was last shown with. A panel reopened by the hotkey has to
+        # paint the same truth it painted the first time, not an assumption about it.
+        self.model_ready = False
 
     def show(self, *, model_ready: bool, busy: bool = False, stopped: bool = False) -> "Icon":
         """Put the icon on screen wearing the face the reading says, and return it."""
+        self.model_ready = bool(model_ready)
         self.face = face_module.face_for(model_ready=model_ready, busy=busy, stopped=stopped)
         if self._indicator is None:
             self._indicator = self._build()

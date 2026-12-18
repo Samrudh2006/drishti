@@ -383,15 +383,57 @@ def _asked_mode(mode: str, client: Any) -> None:
         print(f"[drishti] the panel could not ask for {mode}: {exc}", flush=True)
 
 
-def _dismissed(icon: Any) -> None:
+def _toggle(icon: Any, shown: list[bool]) -> None:
+    """One chord press: open the panel, or close it if it is already open."""
+    if shown[0]:
+        icon.hide()
+        shown[0] = False
+        return
+    icon.show(model_ready=bool(getattr(icon, "model_ready", False)))
+    shown[0] = True
+
+
+def _start_hotkey(icon: Any) -> Any:
+    """The chord the panel used to advertise, now real.
+
+    `HotkeyHook` installs the hook on a thread with its own message pump; without the pump
+    a low-level hook is installed and never called, which is the same shape of failure as
+    a panel that is painted and deaf. The press toggles the panel: the first opens it, the
+    next closes it. Returns the hook, or None when this machine cannot have one - and the
+    caller then keeps the older rule, where dismissing the panel ends the client because
+    there is no way back to it.
+    """
+    from drishti.client.hotkey import HotkeyHook, make_hotkey
+
+    shown = [True]
+    state = make_hotkey(lambda: _toggle(icon, shown), lambda: None)
+    hook = HotkeyHook(state)
+    if not hook.start():
+        return None
+    return hook
+
+
+def _dismissed(icon: Any, hook: Any = None) -> None:
     """The panel was dismissed: Esc, Alt+F4 or its own close box.
 
-    The window is already hidden when this runs, so nothing here can leave it on top of
-    the desktop. The client then leaves with it: a dismissed panel with a client still
-    running behind it is a process a person cannot see and cannot reach, and v0.1.4
-    shipped a panel that could not be dismissed at all, which is worse than one that
-    never opened. Said plainly rather than hidden: dismissing the panel ends the client.
+    The window is already hidden when this runs, so nothing here can put it back on top of
+    the desktop. What happens next depends on whether the chord is installed: with a
+    working chord the panel can be called back, so the client stays and says how; without
+    one, hiding would leave a process he cannot see or reach, so the client closes.
+
+    The hook is stopped on both paths, before the decision is acted on. A hook that
+    outlives its pump is a callback into a thread that no longer exists, and that is the
+    one failure worse than the bug being fixed.
     """
+    live = bool(getattr(hook, "installed", False)) if hook is not None else False
+    if hook is not None:
+        try:
+            hook.stop()
+        except Exception:
+            pass
+    if live:
+        print("[drishti] the panel is hidden; Ctrl Alt Space brings it back", flush=True)
+        return
     print("[drishti] the panel was dismissed; the client is closing", flush=True)
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -427,13 +469,13 @@ def _open_icon(*, notes: bool = False, box: list[Any]) -> Any:
         # is output the person did not ask for and a check cannot tell apart.
         return indicator_module.build(notes=notes)
 
-    # `on_dismiss` needs the icon itself, so it is wired after the icon exists.
+    # `on_dismiss` needs the icon and the hook, and the hook needs the icon, so the
+    # dismissal is wired by the caller once both exist.
     icon = icon_module.Icon(build=build, on_mode=lambda mode: _asked_mode(mode, box[0]), on_dismiss=lambda: None)
     try:
         icon.show(model_ready=ready)
     except Exception:
         pass
-    icon.route(on_dismiss=lambda: _dismissed(icon))
     return icon
 
 
@@ -763,6 +805,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         applog.write(f"icon: {'shown' if icon is not None else 'not shown'}")
     except Exception:
         pass
+    # The chord is installed before the panel can be dismissed, so a dismissal knows
+    # whether there is a way back. `--unattended` keeps its hands off the keyboard.
+    hotkey = None if args.unattended else _start_hotkey(icon)
+    icon.route(on_dismiss=lambda: _dismissed(icon, hotkey))
+    if hotkey is None and not args.unattended:
+        print("[drishti] the Ctrl Alt Space chord is not installed on this machine", flush=True)
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
         setup_page = _open_setup(args, setup_box)
         icon.route(open_setup=lambda: _open_setup_surface(setup_page))
