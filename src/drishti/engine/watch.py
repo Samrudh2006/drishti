@@ -575,7 +575,7 @@ class WindowsDesk:
         if not title_words:
             return ()
         try:
-            from drishti.structure.uia_win import read_elements
+            from drishti.structure.reader import read_elements
 
             elements = read_elements(title_contains=title_words)
         except Exception:
