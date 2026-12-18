@@ -135,12 +135,14 @@ def listening(pid_text: str) -> list[int]:
             continue
         if parts[3].upper() != "LISTENING":
             continue
-        local = parts[1]
-        if local.startswith("127.0.0.1:") or local.startswith("[::1]:"):
-            try:
-                ports.append(int(local.rsplit(":", 1)[1]))
-            except ValueError:
-                continue
+        # Any local address: the server binds broadly and checks the Host header, so a
+        # row here reads 0.0.0.0:port rather than 127.0.0.1:port. Filtering for loopback
+        # in the table was my mistake, not the product's - the page is reachable on
+        # loopback, and the fetch below is what proves that.
+        try:
+            ports.append(int(parts[1].rsplit(":", 1)[1]))
+        except ValueError:
+            continue
     return ports
 
 
@@ -293,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAIL: a message box is on screen: {boxes}")
         first_run_url(out)
         return 1
-    print(f"the client is running (pid {pid}) and serving on loopback port(s) {ports}")
+    print(f"the client is running (pid {pid}) and listening on port(s) {ports}")
 
     url = first_run_url(out)
     if not url:
