@@ -1,6 +1,9 @@
 FROM gcr.io/oss-fuzz-base/base-builder-python
 
-RUN git clone --depth 1 https://github.com/Samrudh2006/drishti.git $SRC/drishti
+# The tree is copied in from the build context, not cloned: a clone would fetch
+# the default branch, so a run on any other branch would build a tree that does
+# not contain the harness it is meant to build.
+COPY . $SRC/drishti
 
 WORKDIR $SRC/drishti
 
