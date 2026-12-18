@@ -415,9 +415,11 @@ def _listening(client: Any, icon: Any) -> Any:
         except Exception:
             pass
 
+    # Deferred, not bound here: the entry point must not require a client to have an audio
+    # method before anything is spoken, and a stand-in client in a test does not.
     return Listening(
-        send_block=client.audio_threadsafe,
-        send_end=client.audio_end_threadsafe,
+        send_block=lambda pcm: client.audio_threadsafe(pcm),
+        send_end=lambda: client.audio_end_threadsafe(),
         on_level=lambda level: None,  # the eye takes the level once its surface lands
         on_error=failed,
         open_mic=open_microphone,
