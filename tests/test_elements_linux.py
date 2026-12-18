@@ -19,7 +19,13 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.skipif(shutil.which("Xvfb") is None, reason="no X server to read a tree from")
+# A display has to be running, not merely installed: the runner image has Xvfb on it
+# and runs this file in a step that has no display, where the old condition let the
+# test run and fail on an empty tree instead of skipping.
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("DISPLAY") or shutil.which("Xvfb") is None,
+    reason="no X display to read a tree from",
+)
 
 APP = '''
 import gi
@@ -96,26 +102,60 @@ GAP = (
 )
 
 
-def test_the_walk_reports_the_gap_instead_of_a_tree(gtk_window) -> None:
-    """Today the tree is empty and that is the finding, not a regression to be papered over."""
-    if gtk_window:
-        # If a later change makes the walk produce a tree, this test must be replaced by the two
-        # assertions it used to make rather than left to pass on either answer.
-        pytest.fail(
-            "the walk produced a tree, so the gap it was stating has closed: restore the button, "
-            "box and action assertions this file used to make"
-        )
-    assert gtk_window == [], GAP
+def test_the_tree_names_the_button_and_the_box_it_sits_in(gtk_window) -> None:
+    """The gap this file used to state has closed: the walk follows the tree.
+
+    What closed it: a child index past the end answers a reference to
+    `/org/a11y/atspi/null` rather than failing, and `Action.GetActions` kills the GTK
+    application it is asked about - both of which made every tree look empty.
+    """
+    tree = gtk_window
+    buttons = [element for element in tree if element["role"] == "button" and element["name"] == "Save"]
+    assert buttons, f"no button named Save in {[(e['role'], e['name']) for e in tree]}"
+    button = buttons[0]
+    assert button["rect"] and button["rect"][2] > 0 and button["rect"][3] > 0, (
+        "a control with no box cannot be clicked"
+    )
+    assert "click" in button["actions"]
+
+    edits = [element for element in tree if element["role"] == "edit"]
+    assert edits, "the entry is missing from the tree"
+    assert "type" in edits[0]["actions"]
 
 
-def test_the_vocabulary_is_not_usable_yet(gtk_window) -> None:
-    """The numbered vocabulary follows the walk, so it is empty for the same reason."""
+def test_the_vocabulary_numbers_what_the_walk_found(gtk_window) -> None:
     from drishti.structure import atspi_linux
 
     parsed = atspi_linux.vocabulary(gtk_window)
-    if parsed:
-        pytest.fail(
-            "the vocabulary numbered a tree, so the gap it was stating has closed: restore the "
-            "clickable-element assertions this file used to make"
-        )
-    assert parsed == [], GAP
+    assert parsed, "the vocabulary came back empty"
+    clickable = [element for element in parsed if "click" in element.supported()]
+    assert clickable, "nothing in the numbered tree can be clicked"
+    assert any(element.name == "Save" for element in clickable), [e.name for e in clickable]
+
+
+def test_the_walk_never_asks_for_actions(gtk_window) -> None:
+    """`Action.GetActions` kills the GTK application it is asked about.
+
+    Measured, not inferred: the process is gone by the next call and every later node
+    answers nothing, which reads as a tree of anonymous panes. The walk infers actions
+    from the role instead, and this fails if anyone reintroduces the query.
+    """
+    from drishti.structure import atspi_linux
+
+    original = atspi_linux.reader._call
+    asked: list[str] = []
+
+    def watched(address, dest, path, method, *args):
+        if "GetActions" in method:
+            asked.append(method)
+            raise AssertionError("the walk asked for actions; that kills the application")
+        return original(address, dest, path, method, *args)
+
+    atspi_linux.reader._call = watched
+    try:
+        tree = atspi_linux.elements()
+    finally:
+        atspi_linux.reader._call = original
+    # A guard that passes because nothing ran is not a guard.
+    assert tree, "the walk produced nothing, so this test proves nothing"
+    assert not asked, asked

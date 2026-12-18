@@ -10,11 +10,15 @@ test the absence of a compositor, not the blit.
 from __future__ import annotations
 
 import ctypes
+import os
 import shutil
 
 import pytest
 
-pytestmark = pytest.mark.skipif(shutil.which("Xvfb") is None, reason="no X server to float a pill on")
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("DISPLAY") or shutil.which("Xvfb") is None,
+    reason="no X display to float a pill on",
+)
 
 
 def test_the_pill_is_undecorated_and_shows_its_buffer() -> None:

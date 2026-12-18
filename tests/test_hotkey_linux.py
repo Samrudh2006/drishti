@@ -11,11 +11,15 @@ directly would prove the callbacks work and nothing about the grab.
 
 from __future__ import annotations
 
+import os
 import shutil
 
 import pytest
 
-pytestmark = pytest.mark.skipif(shutil.which("Xvfb") is None, reason="no X server to grab on")
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("DISPLAY") or shutil.which("Xvfb") is None,
+    reason="no X display to grab on",
+)
 
 
 def _display():
