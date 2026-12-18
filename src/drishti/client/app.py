@@ -43,6 +43,7 @@ CLIENT_NAME = "drishti-client/0.1"
 CONFIRM_ANSWER_S = 60.0
 FRAME_HEADER = ">BdI"
 FRAME_KIND = 1
+AUDIO_KIND = 2
 DONE_STATES = ("done", "stopped", "failed", "error", "planned")
 
 
@@ -91,6 +92,10 @@ class ClientReport:
     confirms: list[dict[str, Any]] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
     frames: int = 0
+    # Blocks of speech the client sent for this run. A run that heard nothing says 0, and
+    # a run where the microphone never opened says 0 too - which is why the report also
+    # carries whether the device opened at all.
+    audio_blocks: int = 0
     closed: str = ""
     # What the brain said it read, when it says it. None means it did not say, which
     # is not the same as zero and must never be reported as zero.
@@ -265,6 +270,7 @@ class Client:
         # The session's own sentence when it refuses a mode. A press that changes nothing
         # and says nothing is the complaint, so this is not optional.
         self.on_refused: Callable[[str], None] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._cmds = 0
         self._reported_app: str | None = None
         self.report_windows_focus = report_windows_focus and sys.platform == "win32"
@@ -510,6 +516,24 @@ class Client:
         await self.state()
         self.report.frames += 1
 
+    async def audio(self, pcm: bytes, *, captured: float | None = None) -> None:
+        """One block of speech, in the same envelope the brain already reads frames in.
+
+        Kind 2 is audio: the brain has decoded it since push to talk existed, and the
+        client had never sent one. The timestamp is when the block was captured, so a
+        block that queues behind a screenshot is still ordered by when it was spoken.
+        """
+        import struct
+
+        self._seq += 1
+        stamp = time.time() if captured is None else float(captured)
+        await self._ws.send(struct.pack(FRAME_HEADER, AUDIO_KIND, stamp, self._seq) + pcm)
+        self.report.audio_blocks += 1
+
+    async def audio_end(self) -> None:
+        """The take is over: this is what makes the brain transcribe it."""
+        await self.send("input.audio.end", {"seq": self._seq})
+
     async def state(self, *, force: bool = False) -> None:
         """Report the actual foreground app and its focused control, never its value."""
         from .win_input import foreground_app
@@ -584,9 +608,38 @@ class Client:
         self._deadline_timer = timer
         return timer
 
+    def audio_threadsafe(self, pcm: bytes) -> None:
+        """One block from the microphone's thread, onto the client's own loop.
+
+        The microphone reads on its own thread and the socket belongs to the loop, so the
+        block is handed across rather than awaited from the wrong thread. A block that
+        arrives before the session is open is dropped, not queued: a take that started
+        before the brain answered is a take nobody can transcribe.
+        """
+        loop = self._loop
+        if loop is None or not pcm:
+            return
+        try:
+            loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.audio(pcm)))
+        except RuntimeError:  # the loop closed while a block was in flight
+            pass
+
+    def audio_end_threadsafe(self) -> None:
+        """The take is over, from the microphone's thread."""
+        loop = self._loop
+        if loop is None:
+            return
+        try:
+            loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.audio_end()))
+        except RuntimeError:
+            pass
+
     async def run(self) -> ClientReport:
         """Open, say the thing if there is one, and answer until the time is up."""
         timer = self.arm_deadline()
+        # The microphone's thread needs the loop this client runs on, and it has to be
+        # the loop that owns the socket: one loop, one sender.
+        self._loop = asyncio.get_running_loop()
         started = time.monotonic()
         frames: asyncio.Task[None] | None = None
         front: asyncio.Task[None] | None = None

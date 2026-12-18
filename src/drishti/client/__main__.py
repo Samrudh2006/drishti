@@ -393,20 +393,65 @@ def _toggle(icon: Any, shown: list[bool]) -> None:
     shown[0] = True
 
 
-def _start_hotkey(icon: Any) -> Any:
-    """The chord the panel used to advertise, now real.
+def _listening(client: Any, icon: Any) -> Any:
+    """The microphone, joined to the session the client already has open.
 
-    `HotkeyHook` installs the hook on a thread with its own message pump; without the pump
-    a low-level hook is installed and never called, which is the same shape of failure as
-    a panel that is painted and deaf. The press toggles the panel: the first opens it, the
-    next closes it. Returns the hook, or None when this machine cannot have one - and the
-    caller then keeps the older rule, where dismissing the panel ends the client because
-    there is no way back to it.
+    The device and the pump are the ones `drishti talk` uses - `open_microphone` and
+    `MicPump` - so there is one capture path in the product and not two. What the client
+    adds is where the blocks go: the session it already holds.
+    """
+    from drishti.client.listen import Listening
+    from drishti.voice.mic import MicPump, open_microphone
+
+    def failed(reason: str) -> None:
+        # The panel says it, not the console: a person who pressed the chord is looking at
+        # the screen, and a silent chord is the worst version of this.
+        print(f"[drishti] {reason}", flush=True)
+        try:
+            icon.say(reason)
+        except Exception:
+            pass
+
+    return Listening(
+        send_block=client.audio_threadsafe,
+        send_end=client.audio_end_threadsafe,
+        on_level=lambda level: None,  # the eye takes the level once its surface lands
+        on_error=failed,
+        open_mic=open_microphone,
+        pump_factory=MicPump,
+    )
+
+
+def _start_hotkey(icon: Any, box: list[Any]) -> Any:
+    """The chord, installed on a thread with its own message pump, holding to talk.
+
+    The chord is push to talk, the way the product has always described it: a press opens
+    the microphone and shows the panel, a release ends the take and leaves the panel up
+    with what it heard and what it plans. The panel is not toggled by the chord any more -
+    a chord that closed the panel could not also open a take - so a dismissed panel comes
+    back on the next press, and the exit or hide it goes to is `_dismissed`.
+
+    `box` holds the microphone once the session exists: the chord is installed before the
+    client is built, and a press before then has nothing to send to.
     """
     from drishti.client.hotkey import HotkeyHook, make_hotkey
 
     shown = [True]
-    state = make_hotkey(lambda: _toggle(icon, shown), lambda: None)
+
+    def pressed() -> None:
+        if not shown[0]:
+            icon.show(model_ready=bool(getattr(icon, "model_ready", False)))
+            shown[0] = True
+        listening = box[0]
+        if listening is not None:
+            listening.press()
+
+    def released() -> None:
+        listening = box[0]
+        if listening is not None:
+            listening.release()
+
+    state = make_hotkey(pressed, released)
     hook = HotkeyHook(state)
     if not hook.start():
         return None
@@ -807,9 +852,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         pass
     # The chord is installed before the panel can be dismissed, so a dismissal knows
     # whether there is a way back. `--unattended` keeps its hands off the keyboard.
-    hotkey = None if args.unattended else _start_hotkey(icon)
+    listening_box: list[Any] = [None]
+    hotkey = None if args.unattended else _start_hotkey(icon, listening_box)
     icon.route(on_dismiss=lambda: _dismissed(icon, hotkey))
-    if hotkey is None and not args.unattended:
+    if hotkey is None and args.log:
+        # Only into a log file: a console run prints the sentences a person reads, and a
+        # check that holds the entry point to one sentence must not be handed a second.
         print("[drishti] the Ctrl Alt Space chord is not installed on this machine", flush=True)
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
         setup_page = _open_setup(args, setup_box)
@@ -852,6 +900,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     client_box[0] = client
     client.on_mode = icon.set_mode
     client.on_refused = icon.refuse
+    # The microphone, once there is a session to send it to. The chord was installed
+    # before this line, so a press before now had nothing to send to and dropped the take
+    # rather than opening a device nobody was reading from.
+    listening_box[0] = _listening(client, icon)
     # Armed before run() and before anything else that can raise: a windowed build
     # that dies on an exception shows a dialog and waits for a person, and the
     # process then outlives a deadline that was only ever armed inside run().
