@@ -140,6 +140,20 @@ def tabs_opened(before: set[int], after: list[tuple[int, str, str]], url: str = 
     ]
 
 
+def client_log(env: dict[str, str]) -> list[str]:
+    """The client's own log, if it wrote one. Never raises: a missing log is not a failure."""
+    try:
+        local = env.get("LOCALAPPDATA") or os.environ.get("LOCALAPPDATA", "")
+        if not local:
+            return []
+        target = Path(local) / "Drishti" / "drishti.log"
+        if not target.exists():
+            return ["(no log file: the client wrote none)"]
+        return target.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]
+    except Exception as exc:  # a log we cannot read is a note, not a failed run
+        return [f"(the log could not be read: {type(exc).__name__}: {exc})"]
+
+
 def grab(path: Path, box: tuple[int, int, int, int] | None = None) -> None:
     """The screen, or just `box` (left, top, width, height).
 
@@ -220,6 +234,10 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         grab(out / "0-rest.png", rect_of(hwnd))
         shots.append(str(out / "0-rest.png"))
         print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
+        # The client is a windowed exe: it has no console, so everything it would have
+        # printed goes to its own log file. Read it here rather than needing a console.
+        for line in client_log(env):
+            print(f"client log: {line}")
         # What is already open BEFORE the press. Without this the check cannot tell a tab
         # the press opened from a tab the client opened on its own at launch, and the first
         # two runs could not answer that - the same browser would be reported either way.
@@ -259,6 +277,8 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         stop()
         (out / "shots.json").write_text(json.dumps({"screenshots": shots}, indent=2), encoding="utf-8")
         print(f"screenshots, in order: {shots}")
+        for line in client_log(env):
+            print(f"client log (after the press): {line}")
 
 
 def main(argv: list[str] | None = None) -> int:

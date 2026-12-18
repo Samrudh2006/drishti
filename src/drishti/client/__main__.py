@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -587,7 +588,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     # person can always see whether it is ready and press it to set it up. Written but
     # unexecuted on Windows from the box this landed on; the runner step
     # (scripts/ci/icon_entry_check.py) is what tells us whether it appears.
+    from drishti.client import applog
+
+    applog.write(
+        f"client starting: state={os.environ.get('DRISHTI_STATE_DIR') or 'default'} "
+        f"installed={_is_installed()} setup_seen={setupmod.seen()}"
+    )
     icon = _open_icon()
+    applog.write(f"icon: {'shown' if icon is not None else 'not shown'}")
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
         setup_page = _open_setup(args, setup_box)
         icon.route(open_setup=lambda: _open_setup_surface(setup_page))

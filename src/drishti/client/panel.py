@@ -125,5 +125,9 @@ def open_panel(url: str, *, panel: Panel | None = None) -> Panel | None:
     # to a tab and the tab is indistinguishable from a defect when nothing says why. On the
     # icon-entry runner the difference between "pywebview is not in this build" and "the
     # WebView2 runtime is not on this machine" is the whole diagnosis, and it was invisible.
-    print(f"the setup window did not open: {_why(made.error)}", file=sys.stderr)
+    sentence = f"the setup window did not open: {_why(made.error)}"
+    print(sentence, file=sys.stderr)
+    from drishti.client import applog
+
+    applog.write(sentence)
     return None
