@@ -282,9 +282,16 @@ class Harness:
         self._seq += 1
         await self._ws.send(HEADER.pack(2, time.time(), self._seq) + pcm)
 
-    async def audio_end(self) -> None:
-        """The push-to-talk key was released: transcribe what arrived."""
-        await self.send("input.audio.end", {})
+    async def audio_end(self, *, speech_end: float | None = None) -> None:
+        """The push-to-talk key was released: transcribe what arrived.
+
+        `speech_end` is when the person stopped talking, as the shipped client stamps it.
+        A stand-in that leaves it out is timed from the brain's receipt instead, which is
+        the same number only when the audio was already on the socket.
+        """
+        await self.send(
+            "input.audio.end", {} if speech_end is None else {"speech_end": float(speech_end)}
+        )
 
     async def stop(self) -> None:
         """The user stops: end the running task now, leave the queue alone."""
@@ -361,6 +368,7 @@ class Harness:
 
     async def _answer(self, cmd: dict[str, Any]) -> None:
         self._cmd_seq += 1
+        started = time.time()
         ok = True
         observed: dict[str, Any] = {"via": "harness", "planned": [cmd.get("line", "")]}
         if self.actor is not None and cmd.get("mode") != "dry-run":
@@ -406,6 +414,9 @@ class Harness:
                         "cmd_id": cmd.get("cmd_id", str(self._cmd_seq)),
                         "ok": ok,
                         "at": time.time(),
+                        # When this client began to carry the line out, on the wall clock
+                        # the brain times a spoken turn with (the shipped client sends it too).
+                        "started": started,
                         "observed": observed,
                         # The brain reports a refusal's words from here; without
                         # it every refusal reads as "no acknowledgement".

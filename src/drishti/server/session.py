@@ -19,6 +19,7 @@ from PIL import Image
 
 from drishti import draw
 from drishti import instant
+from drishti import spoken
 from drishti.engine import pii
 from drishti import intelligence
 from drishti.app_notes import AppNotes
@@ -515,8 +516,17 @@ class Session:
             from drishti.telemetry import Telemetry
 
             self.telemetry = Telemetry(cfg.runs_dir, self.clock, session_id=self.id)
+        # The spoken turn being timed, or None. Only a spoken request sets it, and only
+        # while DRISHTI_TIMING is on: every mark site checks this one attribute, so a
+        # build with timing off pays a comparison and nothing else (drishti/spoken.py).
+        self.spoken: Any = None
+        self.spoken_log = spoken.Log.from_env() if spoken.enabled() else None
 
     async def emit(self, kind: Any, **data: Any) -> Any:
+        if kind == "confirm.request" and self.spoken is not None:
+            # A turn that stopped to ask is timed to the question, not to the action, and
+            # the wait after it is the person's. Recorded so it is refused, not averaged.
+            self.spoken.confirmed = True
         if self.ws is not None:
             await self.ws.send(
                 json.dumps(
@@ -800,15 +810,43 @@ class Session:
     def guard_tripped(self) -> Any:
         return self.frame_guard is not None and bool(self.frame_guard.tripped)
 
+    # ------------------------------------------------------------------ spoken
+    def _spoken_routed(self, lane: str, *, model: str = "") -> None:
+        """The request has a lane and is allowed to run: `gate` ends here."""
+        if self.spoken is None:
+            return
+        self.spoken.lane = lane
+        if model and not self.spoken.model:
+            self.spoken.model = model
+        self.spoken.mark("routed")
+
+    def _spoken_end(self, why: str) -> None:
+        """Finish a spoken turn that reached no action, and say why in the record."""
+        if self.spoken is None:
+            return
+        self.spoken.outcome = why
+        self._spoken_finish()
+
+    def _spoken_finish(self) -> None:
+        turn, self.spoken = self.spoken, None
+        if turn is not None and self.spoken_log is not None:
+            self.spoken_log.add(turn)
+
     async def listen(self, pcm: Any, *, speech_end: float | None = None) -> Any:
         try:
             failure = None
             # Silence is never transcribed (nor sent to a cloud speech service).
             text = await make_stt(self.cfg.stt, self.cfg).transcribe(pcm, 24000) if heard_speech(pcm, 24000) else ""
+            if self.spoken is not None:
+                # The transcript is in hand: the recogniser has run, the upload is behind
+                # it, and the noise tags are cleaned next. This is the end of `recognition`.
+                self.spoken.mark("recognised")
+                self.spoken.recogniser = str(getattr(self.cfg, "stt", ""))
             # Speech-to-text writes noise as tags ("[BLANK_AUDIO]", "(coughing)"):
             # those are not a request, so nothing is planned for them.
             text = clean_transcript(text)
             if not text:
+                self._spoken_end("no speech in the recording")
                 await self.emit("error", code="audio", message="No speech heard")
                 return
             failure = "Speech recognized. Task did not start."
@@ -816,6 +854,7 @@ class Session:
                 # "stop", "arrête", "توقف" ...: stop like Esc twice, even while
                 # a task runs (a new task would only be refused as busy).
                 failure = "Heard stop. Could not stop the task."
+                self._spoken_end("a stop word: nothing was planned")
                 await self.stop()
                 return
             if not self.guard_tripped():
@@ -888,6 +927,16 @@ class Session:
                 # its capture time is known (_settle, ring.shows_after).
                 self.ring.notify()
             case "input.audio.end":
+                if self.spoken_log is not None:
+                    # The person stopped talking. The client stamps that where it happened
+                    # and sends it; without it the clock would start at the brain's receipt
+                    # of the last block, which hides the upload.
+                    self.spoken = spoken.Turn()
+                    heard = d.get("speech_end")
+                    self.spoken.mark(
+                        "heard_end",
+                        heard if isinstance(heard, (int, float)) and not isinstance(heard, bool) else None,
+                    )
                 if self.audio_overflow:
                     self.audio_overflow = False
                     self.audio.clear()
@@ -1546,6 +1595,7 @@ class Session:
         # The brain's first act in a run is to wait for a frame, and a task does not
         # go through call(), which is the only place capture used to start.
         self.start_capture("run_task")
+        self._spoken_routed("planned", model=str(getattr(b, "name", "") or ""))
         self.job = asyncio.create_task(self.plan(b, t, routine))
         return self.describe(t)
 
@@ -1946,6 +1996,10 @@ class Session:
                 await self.publish_tasks(force=True)
                 posted_before = len(getattr(self, "posted_lines", None) or [])
                 self.planning = b
+                if self.spoken is not None:
+                    # The evidence is in hand (a fresh frame, the element table) and the
+                    # model is about to be asked. `context` ends here and `planning` starts.
+                    self.spoken.mark("asked")
                 try:
                     if routine is None:
                         result = await self._preview_then_run(b, t)
@@ -2351,6 +2405,13 @@ class Session:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant=intent.kind)
         self.stopped.discard(t.id)
         self.current = t.id
+        # No model is asked on this lane: the line is already decided. `asked` and
+        # `planned` are marked at the same instant so the total is still the sum of its
+        # segments, and the table prints `context` and `planning` as absent, not as zero.
+        self._spoken_routed("instant")
+        if self.spoken is not None:
+            self.spoken.mark("asked")
+            self.spoken.mark("planned")
         self.job = asyncio.create_task(self.run_instant(t, intent, decider))
         return self.describe(t)
 

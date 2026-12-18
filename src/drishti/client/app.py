@@ -535,8 +535,14 @@ class Client:
         self.report.audio_blocks += 1
 
     async def audio_end(self) -> None:
-        """The take is over: this is what makes the brain transcribe it."""
-        await self.send("input.audio.end", {"seq": self._seq})
+        """The take is over: this is what makes the brain transcribe it.
+
+        The wall-clock time is when the person stopped talking - the talk keys came up,
+        or the voice gate closed the utterance. The brain times a spoken turn from it,
+        so a block still queued on the way to the socket is part of the wait rather than
+        something the clock hides.
+        """
+        await self.send("input.audio.end", {"seq": self._seq, "speech_end": time.time()})
 
     async def state(self, *, force: bool = False) -> None:
         """Report the actual foreground app and its focused control, never its value."""
@@ -1000,6 +1006,7 @@ class Client:
 
     async def _carry(self, cmd: dict[str, Any]) -> None:
         """Carry out one line and acknowledge it, whatever happens."""
+        started = time.time()
         self._cmds += 1
         from .dispatch import Outcome
 
@@ -1041,6 +1048,9 @@ class Client:
             "cmd_id": cmd.get("cmd_id", str(self._cmds)),
             "ok": outcome.ok,
             "at": time.time(),
+            # When this client began to carry the line out, on the same wall clock the
+            # brain stamps a spoken turn with. The brain's own clock stops here.
+            "started": started,
             "observed": outcome.observed,
         }
         if not outcome.ok and outcome.error:

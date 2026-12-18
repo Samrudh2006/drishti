@@ -240,6 +240,11 @@ class ClientSink(Executor):
 
     async def execute(self, cmd: Any, frame: Any) -> ExecResult:
         s = self.s
+        if getattr(s, "spoken", None) is not None and cmd.verb not in ("say", "note"):
+            # The first command of a spoken turn: the model (or the instant lane) has
+            # produced it. `planning` ends here, before the per-line gate is paid for, so
+            # the gate is a bar of its own rather than part of the model's time.
+            s.spoken.mark("planned")
         if self.scripted and not s.scripted_ok(s.mode):
             return ExecResult(cmd, error="dry_run_only")
         pending = getattr(s, "pending_plan", None)
@@ -345,7 +350,18 @@ class ClientSink(Executor):
         if s.mode != "dry-run" and not self.rate.take(cmd, s.clock.now()):
             return ExecResult(cmd, error=ACTION_LIMIT_ERROR)
         s.sent_cmd_id = s.cmd_id
+        if getattr(s, "spoken", None) is not None:
+            # The line is about to go out. `dispatch` (the gate, the rate limit, the
+            # label) ends here and the wire starts.
+            s.spoken.mark("sent")
         reply = await s.request(s.cmd_id, "computer.commands", ACK_TIMEOUT_S, cmds=[item])
+        if getattr(s, "spoken", None) is not None:
+            started = (reply or {}).get("started")
+            if isinstance(started, (int, float)) and not isinstance(started, bool):
+                # The client's own stamp, on the wall clock both ends share: the moment it
+                # began to carry the line out. The turn is complete at the first one.
+                s.spoken.mark("executed", float(started))
+                s._spoken_finish()
         if not reply or reply.get("ok") is not True:
             return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
 
