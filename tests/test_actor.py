@@ -209,6 +209,35 @@ def test_a_file_it_cannot_read_or_write_is_refused_by_name(tmp_path: Path) -> No
         actor._write({"path": str(tmp_path / "no-folder" / "out.txt"), "text": "x"})
 
 
+def test_the_clipboard_is_read_and_written() -> None:
+    class Clipped(Recorder):
+        def __init__(self) -> None:
+            super().__init__()
+            self.board = ""
+
+        def _clipboard_write(self, text: str) -> None:
+            self.board = text
+
+        def _clipboard_read(self) -> str:
+            return self.board
+
+    actor = Clipped()
+    written = actor.run({"line": 'clipboard write "one two"'})
+    assert "put 7 characters on the clipboard" in written["did"]
+    read = actor.run({"line": "clipboard read"})
+    assert read["text"] == "one two"
+    assert read["bytes"] == 7
+
+
+def test_a_clipboard_that_cannot_be_read_says_why() -> None:
+    class Broken(Recorder):
+        def _clipboard_read(self) -> str:
+            raise Unsupported("the clipboard is open in another program, so it could not be read")
+
+    with pytest.raises(Unsupported, match="open in another program"):
+        Broken().run({"line": "clipboard read"})
+
+
 def test_the_model_is_told_what_a_command_said() -> None:
     from drishti.engine.loop import output_note
 

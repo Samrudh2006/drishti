@@ -308,6 +308,11 @@ def output_note(verb: str, observed: Any) -> str:
         return f"read: {size} bytes{more}: {text[:MAX_FILE_CHARS]}"
     if verb == "write":
         return f"write: {observed.get('bytes', 0)} bytes written"
+    if verb == "clipboard":
+        text = str(observed.get("text") or "")
+        if not text:
+            return ""
+        return f"clipboard: {observed.get('bytes', len(text))} bytes: {text[:MAX_FILE_CHARS]}"
     return ""
 
 
@@ -992,7 +997,7 @@ class EngineLoop:
                         # no other trace, and history then shows a task that failed for
                         # no stated cause.
                         run.refusals.append(f"{decision.summary()}: {outcome.detail}")
-                    if outcome.ok and decision.verb in ("run", "read", "write"):
+                    if outcome.ok and decision.verb in ("run", "read", "write", "clipboard"):
                         # The output is the result, and it goes back to the model as the
                         # next turn's feedback: a build log has scrolled past by the time
                         # the next screenshot is taken, and the whole reason to read a

@@ -106,6 +106,13 @@ def test_a_command_and_a_file_are_their_own_lane() -> None:
     assert parse('write "hello"').verb == "type"
 
 
+def test_the_clipboard_is_a_file_lane_verb() -> None:
+    assert parse("clipboard read").args == {"op": "read"}
+    assert parse('clipboard write "hello"').args == {"op": "write", "text": "hello"}
+    with pytest.raises(BadLine, match="read or write"):
+        parse("clipboard wipe")
+
+
 def test_element_lines_are_their_own_lane() -> None:
     press = parse("press #2")
     assert (press.verb, press.lane, press.element) == ("press #", "element", 2)

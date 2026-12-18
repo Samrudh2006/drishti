@@ -191,7 +191,13 @@ def route(instruction: str) -> str:
 
     if parse_media(text) is not None:
         return "media"
-    if acts_on_the_screen(text):
+    # The verbs that act on the screen, checked before anything about nouns. "Click the
+    # save button in google sheets" was routed to the artifact lane, because "sheets" is
+    # a file noun and the artifact check came first: a click that built a file instead
+    # is the worst kind of wrong, because it looks like work.
+    from . import capabilities as capability_route
+
+    if acts_on_the_screen(text) or capability_route.acts_on_the_screen(text):
         return "screen"
     if acts_on_something_that_exists(text):
         return "screen"

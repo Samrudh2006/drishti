@@ -54,6 +54,7 @@ SUPPORTED = (
     "run",
     "read",
     "write",
+    "clipboard",
 )
 
 # The named keys a plan can press, as Windows virtual-key codes. A key, not a
@@ -444,6 +445,8 @@ class DesktopActor:
             return self._read(args)
         if verb == "write":
             return self._write(args)
+        if verb == "clipboard":
+            return self._clipboard(args)
         raise Unsupported(f"{verb!r} is not a verb this actor carries out")
 
     # -- the OS calls -------------------------------------------------------
@@ -659,6 +662,82 @@ class DesktopActor:
             "did": f"wrote {written} characters to {path}",
             "bytes": len(text.encode("utf-8")),
         }
+
+    def _clipboard(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Read the clipboard, or put text on it.
+
+        This is how one app's answer reaches another app's box: a generated prompt copied
+        out of a page and pasted into an editor is a paste, not a typing job, and typing a
+        long answer character by character is slow and loses characters on a loaded
+        machine.
+        """
+        operation = str(args.get("op") or "")
+        if operation == "write":
+            text = str(args.get("text", ""))
+            self._clipboard_write(text)
+            return {
+                "via": "harness-actor",
+                "did": f"put {len(text)} characters on the clipboard",
+                "bytes": len(text.encode("utf-8")),
+            }
+        if operation == "read":
+            text = self._clipboard_read()
+            return {
+                "via": "harness-actor",
+                "did": f"read {len(text)} characters from the clipboard",
+                "text": text[:MAX_READ_TEXT],
+                "bytes": len(text.encode("utf-8")),
+                "truncated": len(text) > MAX_READ_TEXT,
+            }
+        raise Unsupported(f"clipboard {operation!r} is not something this actor can do")
+
+    def _clipboard_write(self, text: str) -> None:  # pragma: no cover - Windows only
+        """Put text on the Windows clipboard as CF_UNICODETEXT."""
+        user32 = self._user32()
+        kernel32 = self._kernel32()
+        GMEM_MOVEABLE = 0x0002
+        CF_UNICODETEXT = 13
+        data = (text + "\0").encode("utf-16-le")
+        if not user32.OpenClipboard(None):
+            raise WindowsRefused("the clipboard is open in another program, so nothing was put on it")
+        try:
+            if not user32.EmptyClipboard():
+                raise WindowsRefused("the clipboard could not be emptied")
+            handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not handle:
+                raise WindowsRefused("there was no memory to put the text on the clipboard")
+            pointer = kernel32.GlobalLock(handle)
+            if not pointer:
+                raise WindowsRefused("the clipboard memory could not be written")
+            try:
+                ctypes.memmove(pointer, data, len(data))
+            finally:
+                kernel32.GlobalUnlock(handle)
+            if not user32.SetClipboardData(CF_UNICODETEXT, handle):
+                raise WindowsRefused("Windows refused the text for the clipboard")
+        finally:
+            user32.CloseClipboard()
+
+    def _clipboard_read(self) -> str:  # pragma: no cover - Windows only
+        """What the Windows clipboard holds as text, or a refusal naming the reason."""
+        user32 = self._user32()
+        kernel32 = self._kernel32()
+        CF_UNICODETEXT = 13
+        if not user32.OpenClipboard(None):
+            raise WindowsRefused("the clipboard is open in another program, so it could not be read")
+        try:
+            handle = user32.GetClipboardData(CF_UNICODETEXT)
+            if not handle:
+                raise WindowsRefused("the clipboard holds no text")
+            pointer = kernel32.GlobalLock(handle)
+            if not pointer:
+                raise WindowsRefused("the clipboard memory could not be read")
+            try:
+                return str(ctypes.wstring_at(pointer))
+            finally:
+                kernel32.GlobalUnlock(handle)
+        finally:
+            user32.CloseClipboard()
 
     # -- holding, and waiting ----------------------------------------------
 

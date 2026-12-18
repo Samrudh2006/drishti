@@ -163,6 +163,10 @@ OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
+    'run "command" [in "folder"] (a shell command; you are told its exit code and what it printed)\n'
+    'read "path"               (a file, straight from the disk and not from the screen)\n'
+    'write "path" "text"       (put text in a file; the folder has to exist)\n'
+    'clipboard read | clipboard write "text"  (move an answer between apps without typing it)\n'
 )
 
 # Background mode acts inside one app at a time without the user's focus or

@@ -177,6 +177,44 @@ class LinuxActor(DesktopActor):
         x, y = self._x.pointer()
         self.input.post(OSEvent(kind="mouse_up", x=x, y=y, button=button))
 
+    def _clipboard_write(self, text: str) -> None:
+        """Put text on the X clipboard with xclip, or refuse and say what is missing."""
+        tool = shutil.which("xclip") or shutil.which("xsel")
+        if tool is None:
+            raise Unsupported(
+                "this computer has neither xclip nor xsel, so nothing can be put on the clipboard"
+            )
+        command = (
+            [tool, "-selection", "clipboard", "-in"]
+            if tool.endswith("xclip")
+            else [tool, "--clipboard", "--input"]
+        )
+        try:
+            done = subprocess.run(command, input=text, text=True, timeout=5, check=False)
+        except OSError as exc:
+            raise Unsupported(f"the clipboard could not be written: {exc}") from None
+        if done.returncode != 0:
+            raise Unsupported(f"{tool} refused the text (exit {done.returncode})")
+
+    def _clipboard_read(self) -> str:
+        tool = shutil.which("xclip") or shutil.which("xsel")
+        if tool is None:
+            raise Unsupported(
+                "this computer has neither xclip nor xsel, so the clipboard cannot be read"
+            )
+        command = (
+            [tool, "-selection", "clipboard", "-out"]
+            if tool.endswith("xclip")
+            else [tool, "--clipboard", "--output"]
+        )
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, timeout=5, check=False)
+        except OSError as exc:
+            raise Unsupported(f"the clipboard could not be read: {exc}") from None
+        if done.returncode != 0:
+            raise Unsupported(f"{tool} refused to read the clipboard (exit {done.returncode})")
+        return done.stdout
+
     def _wheel(self, lines_x: int, lines_y: int) -> None:
         """Turn the wheel by whole notches. The backend takes the same units."""
         if lines_y or lines_x:

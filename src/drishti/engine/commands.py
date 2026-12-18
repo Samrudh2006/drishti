@@ -64,6 +64,7 @@ VERBS = {
     "run",
     "read",
     "write",
+    "clipboard",
 } | INK_VERBS
 
 # The other names a model uses for a verb it means, each mapped to the verb that runs.
@@ -92,7 +93,20 @@ ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
 # A shell command and a file write change the machine as surely as a click does, so
 # they are in this set: the safety gate and the confirmation read it, and a verb that
 # acts outside this process but is not listed here would be treated as harmless.
-MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy", "run", "write"} | ELEMENT_VERBS
+MUTATING = {
+    "click",
+    "double",
+    "drag",
+    "type",
+    "press",
+    "hold",
+    "scroll",
+    "open",
+    "copy",
+    "run",
+    "write",
+    "clipboard",
+} | ELEMENT_VERBS
 
 # Lines that put the pointer somewhere, with or without pressing.
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
@@ -787,6 +801,31 @@ def _run_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -
     return Command("run", args, raw, index)
 
 
+def _clipboard_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
+    """`clipboard read`, or `clipboard write "text"`.
+
+    The clipboard is how one app's answer reaches another app's box: a generated prompt
+    copied out of a page and pasted into an editor is a paste, not a typing job, and a
+    long answer typed character by character is slow and lossy. Reading it is how a
+    check can see what a copy actually put there.
+    """
+    text = rest.strip()
+    operation, _, argument = text.partition(" ")
+    operation = operation.lower()
+    if operation == "read":
+        if argument.strip():
+            return bad("clipboard read takes nothing after it")
+        return Command("clipboard", {"op": "read"}, raw, index)
+    if operation == "write":
+        if not _is_quoted(argument.strip()):
+            return bad('clipboard write needs the text in quotes, like clipboard write "hello"')
+        body = _unquote(argument.strip())
+        if len(body) > MAX_WRITE_CHARS:
+            return bad(f"clipboard write takes at most {MAX_WRITE_CHARS} characters")
+        return Command("clipboard", {"op": "write", "text": body}, raw, index)
+    return bad("clipboard needs read or write")
+
+
 def _file_line(verb: str, rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
     """`read "path"` and `write "path" "text"`.
 
@@ -1095,6 +1134,9 @@ def parse_line(
     if verb in {"read", "write"}:
         return _file_line(verb, rest, raw, index, bad)
 
+    if verb == "clipboard":
+        return _clipboard_line(rest, raw, index, bad)
+
     return None
 
 
@@ -1130,6 +1172,7 @@ _FORMATTERS: dict[str, Callable[[str, dict[str, Any]], str]] = {
     "run": lambda verb, a: f"run {quote(a['command'])}" + (f" in {quote(a['dir'])}" if a.get("dir") else ""),
     "read": lambda verb, a: f"read {quote(a['path'])}",
     "write": lambda verb, a: f"write {quote(a['path'])} {quote(a['text'])}",
+    "clipboard": lambda verb, a: "clipboard read" if a.get("op") == "read" else f"clipboard write {quote(a['text'])}",
     "drag": lambda verb, a: "drag "
     + " ".join(f"{x} {y}" for x, y in (a.get("points") or [(a["x1"], a["y1"]), (a["x2"], a["y2"])])),
     "scroll": lambda verb, a: f"scroll {a['x']} {a['y']} {a['dx']} {a['dy']}",

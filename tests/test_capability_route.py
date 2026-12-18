@@ -51,6 +51,15 @@ def test_a_file_the_person_asked_to_be_built_is_still_built_here() -> None:
     assert deliver.route("make me a spreadsheet of the numbers") == "artifact"
 
 
+def test_an_instruction_that_names_a_click_never_builds_a_file() -> None:
+    """The misroute: "sheets" is a file noun, so a click used to become an artifact."""
+    assert deliver.route("click the save button in google sheets") == "screen"
+    assert deliver.route("type the total into the google sheet") == "screen"
+    assert deliver.route("scroll down the google doc") == "screen"
+    # And the file the person actually asked for is still a file.
+    assert deliver.route("make me a spreadsheet of the numbers") == "artifact"
+
+
 def test_a_topic_nobody_listed_cannot_be_registered() -> None:
     with pytest.raises(ValueError, match="not a topic"):
         capabilities.register("frobnicate", "fake")

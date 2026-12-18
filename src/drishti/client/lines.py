@@ -54,6 +54,7 @@ LANES = {
     "run": "file",
     "read": "file",
     "write": "file",
+    "clipboard": "file",
     # nothing to do at all: the brain says these to itself
     "say": "silent",
     "inspect": "silent",
@@ -347,6 +348,25 @@ def _file(verb: str, rest: str, text: str) -> Line:
     return Line("write", "file", {"path": path, "text": body}, text)
 
 
+def _clipboard(rest: str, text: str) -> Line:
+    """`clipboard read`, or `clipboard write "text"`."""
+    operation, _, argument = rest.strip().partition(" ")
+    operation = operation.lower()
+    if operation == "read":
+        if argument.strip():
+            raise BadLine("clipboard read takes nothing after it")
+        return Line("clipboard", "file", {"op": "read"}, text)
+    if operation == "write":
+        body = argument.strip()
+        if not body or body[0] not in "\"'":
+            raise BadLine('clipboard write needs the text in quotes, like clipboard write "hello"')
+        written = _quoted(body)
+        if len(written) > MAX_WRITE_CHARS:
+            raise BadLine(f"clipboard write takes at most {MAX_WRITE_CHARS} characters")
+        return Line("clipboard", "file", {"op": "write", "text": written}, text)
+    raise BadLine("clipboard needs read or write")
+
+
 def parse(line: str) -> Line:
     """Read one line. Raises `BadLine` with words worth sending back."""
     text = str(line).strip()
@@ -513,6 +533,8 @@ def parse(line: str) -> Line:
         return _run(rest, text)
     if verb in ("read", "write"):
         return _file(verb, rest, text)
+    if verb == "clipboard":
+        return _clipboard(rest, text)
     if verb in ("say", "inspect", "done", "note", "task", "point"):
         return Line(verb, "silent", {"raw": rest}, text)
     raise BadLine(f"{verb!r} is not a verb I know")
