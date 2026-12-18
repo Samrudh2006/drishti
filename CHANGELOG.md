@@ -24,7 +24,7 @@ Newest first. Versions follow the tags in this repository.
 - The action journal is kept for every served session, not only when `log_sessions` is on: it is the record of
   what the agent did and the file undo reads back. `log_sessions` still turns on its own per-session timing log.
 - `docs/SCORECARD.md`: the 45 rows this project is measured on, each with the
-  command, file, URL or run id behind it, and eleven rows marked unmeasured
+  command, file, URL or run id behind it, and seven rows marked unmeasured
   rather than counted as passes.
 - A `Makefile`, because `pyproject.toml`, `clients/rustfmt.toml` and
   `clients/deny.toml` all name a make target and the file did not exist.

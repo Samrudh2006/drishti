@@ -5,9 +5,11 @@ user can press, the app in front, the app being targeted, the recording a sessio
 keeps. This is the same list on our engine, and it is deliberately explicit: each hook
 below says what it answers and where the answer comes from.
 
-It is not the default and it is not wired into the server yet. It exists so the hooks
-can be implemented and tested against a fake session, and so the next commit is a
-switch rather than a rewrite.
+It is the default: `drishti.engine.select.session_brain_class` builds this class unless
+`DRISHTI_ENGINE=vendored` names the old loop in a checkout, a name the switch cannot
+read is answered with this class, and only an import that fails falls back to the
+vendored brain. The default moved in afa4b34, after our engine drove the packaged
+client on a real Windows desktop twice.
 """
 
 from __future__ import annotations

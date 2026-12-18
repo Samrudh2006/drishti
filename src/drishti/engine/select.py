@@ -1,14 +1,14 @@
 """Which engine runs a session: the vendored one, ours, or a named one.
 
-The selection point exists before the switch does, so the default is explicit and a
-mistake is a one-line diff rather than a hunt. The default is ours: our engine drove a
+The selection point is one function, so the default is explicit and a mistake is a
+one-line diff rather than a hunt. The default is ours: our engine drove a
 packaged client on a real Windows desktop with the done check live, and the vendored
 loop is still reachable by name for a run that wants the behaviour it had. Which one ran
 is never a guess - `resolve` answers it and `report` prints it.
 
-`choice` is the string a command line or a config carries: "", "default" or "vendored"
-for the default engine; "ours" for our own loop. A config saved before the rename may
-carry an older word for the default; it is accepted and never advertised.
+`choice` is the string a command line or a config carries: "", "ours" or "default" for
+our engine; "vendored" for the loop it replaced. The word a config saved before the
+rename may still carry names that same loop; it is accepted and never advertised.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def resolve(choice: str = "") -> str:
 
 
 def brain_class(choice: str = "") -> Any:
-    """The class a session should build. The vendored one unless asked otherwise."""
+    """The class a session should build: ours unless the vendored loop is named."""
     resolved = resolve(choice)
     if resolved == VENDORED:
         from drishti.server.dispatch import SessionBrain

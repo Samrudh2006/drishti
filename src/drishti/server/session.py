@@ -331,7 +331,7 @@ class Session:
         self.clock = SessionClock()
         self.ring = FrameRing(cfg.ring_size)
         self._validated_jpeg: tuple[bytes, int, int] | None = None
-        # Drishti: our task store when DRISHTI_ENGINE=ours, the vendored one otherwise,
+        # Drishti: the task store is ours whichever loop runs (engine/select.task_store_class),
         # opened once per process on the file the CLI already uses.
         self.tasks = _shared_task_store(self.cfg)
         # This session is alive, and the store has to know it: the store is one file for
@@ -1067,13 +1067,14 @@ class Session:
                 decision = get_decider(decider or cfg.decider, cfg)
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
-        # Drishti: our sink when DRISHTI_ENGINE=ours, the vendored one otherwise.
+        # Drishti: our sink unless the vendored loop is named (engine/select.sink_class).
         from drishti.engine.select import engine_from_env as _engine_choice, gate_class as _gate_class, sink_class
 
         sink = sink_class(_engine_choice())(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
-        # Drishti: our own engine when DRISHTI_ENGINE=ours, the vendored one otherwise.
+        # Drishti: our own engine unless the vendored loop is named
+        # (engine/select.session_brain_class).
         # One line, no branching here: the choice is resolved where it is documented.
         from drishti.engine.select import VENDORED, engine_from_env, resolve, session_brain_class
 

@@ -117,7 +117,7 @@ class Chain:
 # split, 30 clips, 349 s, CPU int8): whisper-small gave WER 0.96 and 0.87 on the
 # two clips that finished in the time box, at RTF 7.3 and 8.1, and answered
 # Telugu speech in Arabic and Devanagari script; the Swanada Telugu model gave
-# WER 0.102 at RTF 0.08 over all 30. English is the other way round. So the tier
+# WER 0.114 at RTF 0.08 over all 30. English is the other way round. So the tier
 # that runs has to follow the language that is being spoken, not a default.
 #
 # Hindi moves too, on the same measurement: 30 Hindi clips gave whisper-small

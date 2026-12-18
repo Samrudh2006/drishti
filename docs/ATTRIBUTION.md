@@ -8,20 +8,44 @@ next to Drishti's own MIT licence in LICENSE.
 Upstream project: freefall
   Source:  https://github.com/walidboulanouar/freefall
   Commit:  027b9aa6bb363acadb06f3843113fe5f9ee093ae (see docs/PINNED.txt)
-  Licence: MIT (the upstream notice is reproduced verbatim in NOTICE)
+  Licence: MIT (the upstream notice - its copyright line, permission text and
+  warranty - is reproduced verbatim in NOTICE; the one line not carried is the
+  heading "MIT License", which NOTICE replaces with its own header)
   What we use: the whole source tree. Its Python brain was renamed into the
   product as src/drishti and is being rewritten there module by module; how much
   of it is still upstream's is recorded below. Its Rust clients sit in clients/
   (Windows client: Windows.Graphics.Capture, UI Automation, PostMessage
   background input, SendInput drive mode), kept as reference. Its wire protocol
-  is protocol/drishti-protocol.v1.json, the pinned document byte for byte under
-  our name.
+  is protocol/drishti-protocol.v1.json: the pinned document under our name, with
+  the events we have added since (see "Kept as reference" below).
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT), byte for byte in all 84 files. Nothing in this product builds, imports or
-  ships them; they are kept to read, and scripts/engine_ratio.py counts them
-  separately from product code for that reason.
+  MIT). 74 of the 84 files are byte for byte; ten carry our changes, and each is
+  named here with the commit that changed it:
+    clients/Cargo.toml                 rust-version 1.88, which the crate needs
+                                       (80e4075)
+    clients/MONOREPO.md                the protocol file's new name (caa786a)
+    clients/README.md                  the Linux e2e script's path (60547cc)
+    clients/core/src/lines.rs          the protocol file's new name, in a comment
+                                       (caa786a)
+    clients/core/src/session.rs        "Model busy" joins the labels that end a task
+                                       (2802952), then "Needs a model" and
+                                       "Allowance used up" (62f040b); the four
+                                       selection events, and the answer a client
+                                       gives when it cannot serve one (ca5ca1a)
+    clients/core/tests/session_fake.rs a test per ending label (62f040b), and for
+                                       the selection answers (ca5ca1a)
+    clients/core/tests/spec.rs         the protocol file's new name (caa786a) and
+                                       the selection events (ca5ca1a)
+    clients/protocol/src/brain.rs      the selection payloads (ca5ca1a)
+    clients/protocol/src/lib.rs        the protocol file's new name and the
+                                       selection event names (caa786a, ca5ca1a)
+    clients/protocol/tests/spec.rs     the protocol file's new name (caa786a) and
+                                       the selection events (ca5ca1a)
+  Nothing in this product builds, imports or ships them; they are kept to read,
+  and scripts/engine_ratio.py counts them separately from product code for that
+  reason.
 
 Idea only, no code: mouse takeover
   Source:  https://github.com/wr-web/openskydive (commit fc4362a4f1d60e9e933a5f11f6c4d4cb8077796f)
@@ -55,9 +79,21 @@ Which file covers which tree:
                        any code. It is a record, not a licence.
 
 Patched upstream files (our changes, not upstream's)
-  Every upstream file we changed is recorded here, with the commit that changed it
-  and the pinned commit it sits on top of. Eleven entries over eight files, with each
-  path written as it was when that change landed:
+  Every upstream Python file we changed is recorded here, with the commit that
+  changed it and the pinned commit it sits on top of. Eleven entries over eight
+  files, with each path written as it was when that change landed. The ten Rust
+  files we changed, and the protocol document, are listed under "Kept as
+  reference" above:
+
+  Four of the commits named below - badeba5, cb4ee2d, 0d7b632 and 07b2f85 - are not
+  in this repository. Checked on 2026-12-18 by fetching every branch and running
+  `git cat-file -e <hash>^{commit}` on each: none of the four resolves, on main or on
+  any of the fifteen branches. They read as commits from the history the tree was
+  imported from, before its first commit bcc2890, but that is a reading and not a
+  check. What follows from it can be checked: those hashes cannot be resolved here,
+  so the line counts beside them cannot be re-derived here either. Each entry still
+  names the file its change is in, and that file is in the tree. The other entries
+  name commits a reader can open.
 
   1. src/freefall/audio/stt.py (Drishti: priming for mixed-language speech)
      Change: `OpenAITranscription` takes a `prompt` and sends it in `form()` as the
@@ -72,11 +108,14 @@ Patched upstream files (our changes, not upstream's)
      drishti.indicator and builds the floating strip; `_feed_indicator(value)` maps
      the brain's labels to indicator states; `_enqueue` and the drain replace the
      single `tasks.add(text, activate=True)` at the task-start site.
-  4. src/freefall/server/session.py, +6 / -1 (Drishti engine switch)
+  4. src/freefall/server/session.py, +6 / -1, from 46efa1f (Drishti engine switch)
      Change: the brain is built through `drishti.engine.select.session_brain_class(
      engine_from_env())` instead of the class name directly, so DRISHTI_ENGINE=ours
-     selects our engine and unsetting it restores the vendored one. The default is
-     unchanged: with no variable set, the class returned is the vendored SessionBrain.
+     selects our engine and unsetting it restores the vendored one. At that commit
+     the default was unchanged: with no variable set, the class returned was the
+     vendored SessionBrain. That stopped being true in afa4b34 (2026-12-17), when
+     the two Windows runs emptied MISSING_HOOKS and the default moved to ours; the
+     line this entry describes is otherwise still in place.
   5. src/freefall/capture/backends.py, +6 / -0, from cb4ee2d
      Change: `make_backend(prefer=...)` accepts "ladder" and returns
      `drishti.capture.win_capture.default_ladder()`. Opt-in only: "auto" still picks
@@ -302,11 +341,15 @@ Patched upstream files (our changes, not upstream's)
       __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
       capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 52, engine/point/dexter.py was at 93 and is at 78.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
-      four that were (audio/vad.py, capture/gate.py, act/__init__.py and
+      four files that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
-    * All 84 files under clients/ are byte-identical to the pinned commit, and
-      protocol/drishti-protocol.v1.json is the pinned protocol document byte for
-      byte.
+    * 74 of the 84 files under clients/ are byte-identical to the pinned commit;
+      the ten that are not, and the commits that changed them, are listed under
+      "Kept as reference" above. protocol/drishti-protocol.v1.json began as the
+      pinned document, renamed with nothing else changed (88cda93), then took our
+      own name in its ids (ae29ec6), the selection events (9d89213), the confirm
+      fields (2e871cf) and the focus fields (4f4b30d), so it is no longer the
+      pinned bytes.
 
     Those counts are a record of the tree that ported the first four, not a claim
     about the commit you are reading: they fall as each module is rewritten, and
@@ -318,6 +361,13 @@ Patched upstream files (our changes, not upstream's)
     It prints the count at 50 and at 90 percent, the files still byte-identical, and
     with --list every module with its share, so two runs are comparable and anyone
     can check the sentence above.
+
+    Not re-derived since. The script reads `tokenize.FSTRING_START`, which needs
+    Python 3.12, and the only run available on 2026-12-18 was a copy patched for
+    3.10: it gives 219 modules, 63 at 50 percent and 15 at 90 at `3ca80b4`, and 172,
+    75 and 32 at `1f16cb4`. Those are not the 176, 70 and 18 above, so treat the
+    numbers in that bullet as inherited rather than checked, and re-run the script
+    on 3.12 before quoting them.
 
   How this list is checked: a tree diff against upstream at the pinned commit. A
   `git log` over the derived tree cannot see a patch that was already in the tree

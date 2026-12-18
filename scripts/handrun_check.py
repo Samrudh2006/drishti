@@ -78,7 +78,7 @@ def config_checks(env: dict[str, str] | None = None) -> list[Check]:
         Check(
             "engine switch",
             PROVED,
-            f"DRISHTI_ENGINE={engine}" if engine else "DRISHTI_ENGINE unset: the vendored engine runs",
+            f"DRISHTI_ENGINE={engine}" if engine else "DRISHTI_ENGINE unset: our engine runs",
         )
     )
     return found

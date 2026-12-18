@@ -32,9 +32,12 @@ ARROW = "#9a8f7a"
 SANS = "DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif"
 MONO = "DejaVu Sans Mono, Consolas, Menlo, monospace"
 
-# status: solid = a test on every push runs it; dashed = written, its first real
-# run is on a Windows desktop (or it is built and not wired in yet); hollow = not
-# written. The words are the legend's, and they are what the marker means.
+# status, one axis: has it run on a real Windows desktop in CI, on every push?
+# solid = a job in ci.yml, windows-session.yml, windows-engine.yml or client-exe.yml
+# drives it on a runner's real desktop on every push; dashed = exercised on every
+# push, but through tests, fakes, a stub client or a simulated screen; hollow =
+# written, not gated on every push, and nothing drives it. The words are the
+# legend's, and they are what the marker means.
 Row = tuple[str, str, str, tuple[str, ...]]
 
 ROWS: list[tuple[str, str, list[Row]]] = [
@@ -44,8 +47,8 @@ ROWS: list[tuple[str, str, list[Row]]] = [
         [
             ("Hold chord", "Ctrl+Alt+Space, held down", "dashed", ("client/hotkey.py",)),
             ("Microphone", "level, then speech", "dashed", ("voice/mic.py", "audio/vad.py")),
-            ("Recogniser", "openai:gpt-4o-mini-transcribe", "solid", ("audio/stt.py",)),
-            ("Utterance", "silence is never transcribed", "solid", ("audio/utterance.py",)),
+            ("Recogniser", "openai:gpt-4o-mini-transcribe", "dashed", ("audio/stt.py",)),
+            ("Utterance", "silence is never transcribed", "dashed", ("audio/utterance.py",)),
             ("Typed line", "the same path as speech", "solid", ("cli.py",)),
         ],
     ),
@@ -63,11 +66,11 @@ ROWS: list[tuple[str, str, list[Row]]] = [
         "a frame in, a typed line out",
         [
             ("Session", "the socket a client opens", "solid", ("server/session.py",)),
-            ("Which engine", "vendored by default; ours on request", "solid", ("engine/select.py",)),
-            ("Our loop", "capture, gate, decide, act, verify", "dashed", ("engine/loop.py", "engine/adapter.py")),
-            ("Change gate", "did anything that matters move", "dashed", ("engine/gate.py",)),
+            ("Which engine", "ours by default; vendored on request", "solid", ("engine/select.py",)),
+            ("Our loop", "capture, gate, decide, act, verify", "solid", ("engine/loop.py", "engine/adapter.py")),
+            ("Change gate", "did anything that matters move", "solid", ("engine/gate.py",)),
             ("Model", "vendor:model to an adapter", "dashed", ("engine/decide.py", "engine/provider/__init__.py")),
-            ("Direct tools", "a document instead of a click", "solid", ("deliver.py", "browser/cdp.py")),
+            ("Direct tools", "a document instead of a click", "dashed", ("deliver.py", "browser/cdp.py")),
         ],
     ),
     (
@@ -75,22 +78,22 @@ ROWS: list[tuple[str, str, list[Row]]] = [
         "on the window in front of you",
         [
             ("Element table", "role, name, box: a name, not a pixel", "solid", ("structure/elements.py",)),
-            ("Reader", "the app's own tree, or the DOM", "dashed", ("client/ax.py", "structure/uia_win.py")),
-            ("Post the line", "an id, an ack, a staleness check", "dashed", ("engine/sink.py", "engine/bridge.py", "engine/wire.py")),
+            ("Reader", "the app's own tree, or the DOM", "solid", ("client/ax.py", "structure/uia_win.py")),
+            ("Post the line", "an id, an ack, a staleness check", "solid", ("engine/sink.py", "engine/bridge.py", "engine/wire.py")),
             ("The client", "one socket, every line answered", "solid", ("client/app.py", "client/dispatch.py")),
-            ("Input", "SendInput on the real desktop", "dashed", ("client/win_input.py", "act/executor.py")),
-            ("Capture", "mss, PrintWindow, BitBlt, DXGI", "dashed", ("capture/backends.py", "capture/ladder.py")),
+            ("Input", "SendInput on the real desktop", "solid", ("client/win_input.py", "act/executor.py")),
+            ("Capture", "mss, PrintWindow, BitBlt, DXGI", "solid", ("capture/backends.py", "capture/ladder.py")),
         ],
     ),
     (
         "5  SHOWN",
         "the pill, and only what happened",
         [
-            ("Pill state", "the loop fills it as steps run", "solid", ("live.py", "pill/model.py")),
-            ("The eye", "one mark, five drawings", "solid", ("pill/mark.py", "pill/draw.py")),
-            ("Feed", "a posted line and its ack, as a step", "solid", ("pill/feed.py",)),
-            ("The window", "no focus, click-through, out of our capture", "dashed", ("pill/win.py",)),
-            ("Not written", "a Telugu recogniser of our own", "hollow", ()),
+            ("Pill state", "the loop fills it as steps run", "dashed", ("live.py", "pill/model.py")),
+            ("The eye", "one mark, seven drawings", "solid", ("pill/mark.py", "pill/draw.py")),
+            ("Feed", "a posted line and its ack, as a step", "dashed", ("pill/feed.py",)),
+            ("The window", "no focus, click-through, out of our capture", "solid", ("pill/win.py",)),
+            ("The on-device recogniser", "Telugu and Hindi, weights on first use", "hollow", ("voice/swanada.py",)),
         ],
     ),
 ]
@@ -242,9 +245,9 @@ def build() -> str:
 
     legend_y = TOP + panel_h + 40
     entries = [
-        ("solid", "a test runs it on every push"),
-        ("dashed", "written, and not yet run on a real Windows desktop"),
-        ("hollow", "not written"),
+        ("solid", "a CI job drives it on a real Windows desktop, every push"),
+        ("dashed", "tests only: fakes, stubs or a simulated screen"),
+        ("hollow", "written, not gated, and nothing drives it"),
     ]
     x = MARGIN
     for kind, label in entries:
@@ -256,9 +259,9 @@ def build() -> str:
         x += 40 + len(label) * 6.4
     parts.append(
         f'<text x="{MARGIN}" y="{legend_y + 34}" font-family="{SANS}" font-size="11.5" fill="{MUTED}">'
-        "The vendored loop in <tspan font-family='" + MONO + "'>server/dispatch.py</tspan> is what a session runs "
-        "unless <tspan font-family='" + MONO + "'>DRISHTI_ENGINE=ours</tspan> is set; the rows marked dashed in "
-        "column 3 are the second half of that switch.</text>"
+        "Our loop in <tspan font-family='" + MONO + "'>engine/loop.py</tspan> is what a session runs; "
+        "<tspan font-family='" + MONO + "'>server/dispatch.py</tspan> is the vendored loop it replaced, "
+        "reached by name with <tspan font-family='" + MONO + "'>DRISHTI_ENGINE=vendored</tspan>.</text>"
     )
     parts.append("</svg>")
     return "\n".join(parts) + "\n"

@@ -10,7 +10,7 @@ A target is a name, not a point. One interface, four resolvers, tried in order:
 
 | Order | Resolver | What it gives | Fails when |
 |---|---|---|---|
-| 1 | App HTTP surface (opt-in adapter) | the exact object, no screen at all | the app has no API |
+| 1 | App HTTP surface (opt-in adapter) | the exact object, no screen at all | the target app has no API |
 | 2 | DOM over CDP, for Chromium browsers and Electron apps | selector, box, and a click that never touches the pointer | not a browser window |
 | 3 | UIA, for native windows | name, role, patterns, box | canvas apps that publish no tree |
 | 4 | Pixel point from the vision model | something, at least | always, eventually |

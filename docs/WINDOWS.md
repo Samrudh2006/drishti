@@ -93,17 +93,36 @@ command = ["C:\\tools\\mytts.exe"]
 
 On `small`, measured: English 0.0678 word error rate over 30 FLEURS sentences,
 and Telugu fails outright - it answers in Arabic and Devanagari script. Seen by
-hand, not measured: Tenglish keeps the English words and the intent; there is no
-open Tenglish corpus with transcripts here, so that stays an observation and is
-not quoted as a number. So Telugu does not go to `small`: the Swanada tier
-(`src/drishti/voice/`, MIT, its weights fetched on first use) takes it, and it is
-on by default, and so does Hindi. Measured on one CPU core: 30 FLEURS Telugu
-sentences gave word error rate 0.102 in Telugu script at RTF 0.08, against 0.87
-and 0.96 at RTF 7-8 for whisper-small on the two it finished; 30 Hindi
-sentences gave 0.0693 for the Indic model against 0.3755 for whisper-small on
-the same 30, which answered some of them in Korean and Tamil script.
-`evals/stt/RESULTS.md` has the per-clip table. English stays on whisper, where it
-measured 0.0678 over 30 sentences, the best of the three at the same sample size. `DRISHTI_STT_CHAIN=0` turns the routing off
+hand, not measured: Tenglish keeps the English words and the intent. It is
+measured now on CoSTA, and the paragraph below has the numbers and the
+conditions behind them. So Telugu does not go to `small`: the Swanada tier
+(`src/drishti/voice/`, MIT, its weights fetched on first use) takes it, and it
+is on by default, and so does Hindi. Measured on one CPU core: 30 FLEURS Telugu sentences gave word error rate 0.102
+in Telugu script at RTF 0.08, against 0.87 and 0.96 at RTF 7-8 for
+whisper-small on the two it finished; 30 Hindi sentences gave 0.0693 for the
+Indic model against 0.3755 for whisper-small on the same 30, which answered
+some of them in Korean and Tamil script. Telugu speech has been measured on three kinds of audio. On read 16 kHz
+sentences from FLEURS, 30 clips, the shipped on-device model gives 11.39% word
+error rate and CER 0.0663, from the committed wrapper `evals/stt/swanada.py`:
+onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature
+normalisation, greedy argmax over the model's own logits, blank index 0, one
+thread, onnxruntime 1.23.2, on the 30 clips pinned by SHA-256 in
+`evals/stt/manifest.json`. On spontaneous 8 kHz telephone-band conversation
+from the open CoSTA Telugu-English set, 405 clips and 1.77 hours, the same
+model gives 42.68% script-normalised, after English spellings are
+transliterated into the script the model writes, and 55.05% if English words
+are scored as written in the reference. Both are corpus-level: one aggregation
+over the same 405 clips and 27,923 reference words, scored two ways, so what
+differs is the scoring, not the statistic. On the clips in that set with almost
+no English the script-normalised figure is 32.10%. The difference between
+11.39% and 32% is the condition, not the model: 8 kHz telephone audio and
+spontaneous speech are a harder test than read sentences, and the 11.39% figure
+should never be quoted without that sentence next to it. Commands are a fourth
+condition and are not measured yet; a 120-clip Tenglish command set is being
+recorded for that rung. `evals/stt/RESULTS.md` has the per-clip table. English
+stays on whisper, where it measured 0.0678 over 30 sentences, the best of the
+three at the same sample size.
+`DRISHTI_STT_CHAIN=0` turns the routing off
 and builds one backend, which is what a machine without the extra wants. The
 weights are 186 MB per language and are fetched separately, on the first
 utterance in that language. The packaged brain is built on Python 3.13 with the

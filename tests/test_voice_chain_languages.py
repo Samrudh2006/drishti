@@ -169,7 +169,7 @@ def test_a_very_confident_sighting_switches_at_once() -> None:
 #
 # Measured 18 Dec 2026 on 30 FLEURS Telugu sentences (evals/stt/RESULTS.md):
 # whisper-small WER 0.87-0.96 at RTF 7-8 and answering in Arabic/Devanagari,
-# Swanada Telugu WER 0.102 at RTF 0.08. The order below is what the measurement
+# Swanada Telugu WER 0.114 at RTF 0.08. The order below is what the measurement
 # bought: Telugu goes to the tier that can hear it, and the other two languages
 # keep the tier they shipped with.
 

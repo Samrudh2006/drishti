@@ -6,13 +6,18 @@ lines and whole-line comments excluded, from `scripts/engine_ratio.py`; the
 per-package numbers below are raw `wc -l` and include comments, so they read
 slightly higher than the ratio's total.
 
-Ours today: 48,056 lines in `src/drishti` across 219 files. Vendored code the
-product imports: none - `src/vendored` was replaced module by module and is gone.
-The 13,273 lines of Rust in `clients/` are kept as reference: not built, not
-imported, not shipped.
+Ours at `3ca80b4` (2026-12-18): 53,635 lines in `src/drishti` across 237 files.
+Vendored code the product imports: none - `src/vendored` was replaced module by
+module and is gone. The 13,428 lines of Rust in `clients/` are kept as reference:
+not built, not imported, not shipped. Re-run `python scripts/engine_ratio.py` for
+the tree you are in; the counts move with it.
 
 The table below is the map of what the vendored Python brain contained and where
-each part went. It is a record of the replacement, not a list of what is left.
+each part went. It is a record of the replacement, not a list of what is left. The
+status column is the state of the replacement when each row was written, not
+today's tree: `src/vendored` is gone and the product imports none of it, so a row
+that says "none" or "theirs" is describing the hole that row was written about.
+Which modules still carry upstream text, and how much, is `docs/ATTRIBUTION.md`.
 
 ## What is vendored, what it does, and what we have
 
@@ -108,6 +113,6 @@ obligation and stays.
 - Vendored Python the product imports: 0 lines, 0 files. Every module was replaced
   with ours, with the tests as the specification, and the vendored file went in the
   same commit that made ours live.
-- Reference: 13,273 lines of Rust in `clients/`, kept to read. Nothing builds it.
-- Ours: 47,269 lines. The three numbers are separate on purpose, and `python
+- Reference: 13,428 lines of Rust in `clients/`, kept to read. Nothing builds it.
+- Ours: 53,635 lines. The three numbers are separate on purpose, and `python
   scripts/engine_ratio.py` prints them for the tree you are in.

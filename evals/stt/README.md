@@ -1,9 +1,11 @@
 # Speech recognition, measured on real audio
 
 This is the harness behind the sentence in the docs and on the site that says what
-Telugu speech costs and what it gets. Every number in `RESULTS.md` came out of
-`bench.py` on the clips `fetch_fleurs.py` puts on disk, and nothing here is
-estimated.
+Telugu speech costs and what it gets. The whisper and Hindi numbers in
+`RESULTS.md` came out of `bench.py` on the clips `fetch_fleurs.py` puts on disk,
+and nothing here is estimated. The Telugu row came from the committed wrapper
+the session itself calls, and the CoSTA section records a measurement made
+outside this folder; both sections of `RESULTS.md` say so.
 
 ## What it measures
 
@@ -23,8 +25,8 @@ the SHA-256 of its WAV bytes, so a rerun measures the same audio and
 
 It is read speech, not commands. That is a real limit: the product hears
 "open the settings window", and FLEURS hears a news sentence. It was chosen
-because it is the only open, transcript-paired Telugu corpus found here that
-could be pinned this way, and a number on the wrong register beats no number.
+because it is open, transcript-paired and pinnable by hash, which is what a rerun
+needs, and a number on the wrong register beats no number.
 
 ## Running it
 

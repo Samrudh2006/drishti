@@ -13,11 +13,16 @@ python3 -m http.server 8000
 
 Or drop the folder on any static host. `index.html` is the only page; every path is relative, so it works from a subdirectory too.
 
-## The one asset that is missing
+## The recording the page does not use yet
 
-The hero shows the interface drawn in HTML: the window it is working in, the two controls it numbered, the pill with what it heard, and the plan it runs. It is labelled "Placeholder frame" in the caption and it is not a screenshot.
+The hero is a still now: `assets/hero-run.png`, a Windows desktop with Notepad open on the
+four lines the product typed and the pill showing the plan and the two tasks queued behind
+it, in the laptop frame. There is no `<video id="hero">` element on the page and no
+`Placeholder frame` caption. The two recordings in `docs/assets/` are unreferenced, as
+`## Before it went live` says.
 
-**When the first real Windows recording exists: put it at `assets/hero.mp4` and add `src="assets/hero.mp4"` to the `<video id="hero">` element. Nothing else changes.** The script waits for `loadeddata` before revealing it, and swaps the caption to the recorded-on-Windows wording. With no `src` there is no request, no 404 and no broken player.
+The spec below is what a recording would have to be, and what the page would need before
+it could show one: a `<video>` element, its `src`, and the caption it swaps to.
 
 What the recording has to be, because it is the only honest hero asset:
 
@@ -50,11 +55,18 @@ ffmpeg -i raw-capture.mkv \
 
 Aim for under 6 MB.
 
-## Before this goes live
+## Before it went live
 
-- **The domain.** There is no `<link rel="canonical">` and no `og:url`, on purpose: guessing a domain would point search engines at a page that is not ours. Add both, plus the absolute `og:image` URL, once the domain is chosen.
-- **The repository link.** The footer credits the engine but does not link a repository, because the repository is private. Add the link when it opens.
-- **The recording.** Above.
+- **The domain.** Done: `<link rel="canonical">`, `og:url` and the absolute `og:image`
+  URL all name `https://drishti-windows.pages.dev/`. A domain of our own replaces them.
+- **The repository link.** Done: the nav and the footer link
+  `https://github.com/Samrudh2006/drishti`, and the repository is public.
+- **The recording.** Not done. The hero is a still, `assets/hero-run.png`, and the page
+  has no `<video>` element. Two recordings sit unused in `docs/assets/` -
+  `drishti-hero.mp4` (12,112,674 bytes) and `drishti-hero-sound.mp4` (14,124,995 bytes)
+  - and nothing in the tree references either: not `index.html`, not a script. They are
+  dead weight until the page carries a player, and the spec below is what a recording
+  would have to be.
 - **The mark.** Peak, from the brand bundle. The header and footer use the real lockups (`assets/lockup-horizontal-light.svg` and `-dark.svg`, swapped by `prefers-color-scheme`); the app frame and the pill read from one `<symbol id="mark">` in `index.html`, which carries the same Peak geometry. Do not redraw the mark in CSS or recolour it.
 - **Favicons and app icons.** From the bundle, unmodified: `favicon.ico`, `favicon-16/24/32/48.png`, `favicon.svg`, `apple-touch-icon.png` (180), `assets/icon-192.png` and `assets/icon-512.png` for the manifest. The head block is the bundle's own `docs/favicon-snippet.html` with the paths rewritten to `assets/`. Regenerate from `src/build2.py` in the brand project, never by scaling a PNG.
 
@@ -63,10 +75,10 @@ Aim for under 6 MB.
 Every claim traces to the repository, not to a marketing template:
 
 - The three states in the strip under the hero (proven / written with the first run pending / not written) are the README's own three tables, and the dots use the colours the pill uses for the same meanings.
-- `502 tests collected, 497 passing, 5 skipped as Windows-only` is the count in the README's status section.
+- `502 tests collected, 497 passing, 5 skipped as Windows-only` was the count in the README's status section at `573077e`; the README has printed no count since `fb4faec`, and the page carries none.
 - The element vocabulary in section 02 is the format from `docs/STRUCTURE-AND-SKILLS.md`, and the four resolvers are its table in its order.
 - The install commands are the ones in `README.md` and `docs/WINDOWS.md`, unchanged.
-- The engine is credited plainly, near the install steps and in the footer: the vendored engine, MIT, pinned at a commit; the layer in `src/drishti` is ours.
+- The engine is credited as MIT in the footer (`MIT licence, ours and the engine's`) and in the hero's check line (`Open Source (MIT)`); the page does not name the upstream project, which `NOTICE` and `docs/ATTRIBUTION.md` do.
 - No testimonials, no user counts, no benchmarks, no star counts. There are none to report yet, so there are none on the page.
 
 ## Measured

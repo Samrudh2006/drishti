@@ -33,9 +33,10 @@ on a machine that is not Windows, says plainly which pieces it could only assume
 
 4. **Start it in dry run.** Run `run.bat`. It starts the brain on port 8765 and the
    client in `--mode dry-run`: it looks and plans, it does not click. Decision: which
-   engine. Safe default: the first run uses the vendored engine, because if something
-   is wrong with the machine the client is the piece to trust first; the second run
-   sets `set DRISHTI_ENGINE=ours` to use ours.
+   engine. Safe default: leave it unset - our engine has been the default since
+   `afa4b34` (2026-12-17), and it is the loop the Windows runner drives.
+   `set DRISHTI_ENGINE=vendored` runs the old loop instead, which is worth one run if
+   you want to compare them.
 
 5. **Type one instruction**, in the client window: `open Notepad`. Watch three things:
    the pill appears at the top centre of the work area, `theme.margin_top` below the

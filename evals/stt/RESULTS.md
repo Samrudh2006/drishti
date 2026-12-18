@@ -1,7 +1,9 @@
 # Results, 18 December 2026
 
-One CPU core, CPU-only int8, no GPU, on the clips `fetch_fleurs.py` pins. Full
-per-clip rows came from `bench.py` / `resume.py`; this is the record the docs and
+One CPU core, CPU-only int8, no GPU, on the clips `fetch_fleurs.py` pins. The
+whisper and Hindi per-clip rows came from `bench.py` / `resume.py`, the Telugu
+row from the committed wrapper the session itself calls, and the CoSTA rows from
+the measurement lane; each section says which. This is the record the docs and
 the site cite.
 
 ## FLEURS, all three languages on 30 unique pinned clips, 18 December 2026
@@ -38,6 +40,73 @@ In all three languages the wrapper and the settings were never the problem. Ever
 
 Per-clip rows: `fleurs_swanada_hi_in_perclip.jsonl`, `fleurs_whisper_hi_in_perclip.jsonl`, `fleurs_whisper_en_us_perclip.jsonl`.
 
+## Telugu on telephone-band conversation (CoSTA)
+
+Telugu speech has been measured on three kinds of audio. On read 16 kHz
+sentences from FLEURS, 30 clips, the shipped on-device model gives 11.39% word
+error rate and CER 0.0663, from the committed wrapper `evals/stt/swanada.py`:
+onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature
+normalisation, greedy argmax over the model's own logits, blank index 0, one
+thread, onnxruntime 1.23.2, on the 30 clips pinned by SHA-256 in
+`evals/stt/manifest.json`. On spontaneous 8 kHz telephone-band conversation
+from the open CoSTA Telugu-English set, 405 clips and 1.77 hours, the same
+model gives 42.68% script-normalised, after English spellings are
+transliterated into the script the model writes, and 55.05% if English words
+are scored as written in the reference. Both are corpus-level: one aggregation
+over the same 405 clips and 27,923 reference words, scored two ways, so what
+differs is the scoring, not the statistic. On the clips in that set with almost
+no English the script-normalised figure is 32.10%. The difference between
+11.39% and 32% is the condition, not the model: 8 kHz telephone audio and
+spontaneous speech are a harder test than read sentences, and the 11.39% figure
+should never be quoted without that sentence next to it. Commands are a fourth
+condition and are not measured yet; a 120-clip Tenglish command set is being
+recorded for that rung.
+
+The FLEURS rows above are read 16 kHz sentences. This section is spontaneous
+8 kHz audio from a different corpus, and the two are not comparable without that
+difference written next to them. Both CoSTA numbers are recorded because one is
+what a scorer sees and one is what a person hears, and both are corpus-level:
+the errors and the reference words are summed over the whole set before the
+ratio is taken, so the two rows differ in the scoring and not in the statistic.
+
+| Scoring | WER | CER |
+| --- | --- | --- |
+| strict, English words scored as written in the reference | 0.5505 | 0.5644 |
+| script-normalised, English spellings transliterated into the script the model writes | 0.4268 | 0.3159 |
+
+Spelling is worth 12.4 WER points on this run (55.05 strict against 42.68
+script-normalised), not 13.
+
+By how much English the clip carries, script-normalised WER, with strict
+unchanged at every cut:
+
+| English in the reference | Clips | WER, script-normalised |
+| --- | --- | --- |
+| under 10% | 25 | 0.3210 |
+| 10 to 25% | 248 | 0.4034 |
+| over 25% | 132 | 0.5462 |
+
+whisper-small int8 on 40 of the same clips: WER 0.9272 strict and 0.9088
+script-normalised, CER 0.9203 strict.
+
+This section replaces an earlier version of this record: its 0.4182
+script-normalised WER weighted a per-clip rate by strict word counts, and its
+CERs, 0.5931 strict and 0.3371 script-normalised, were means of per-clip CERs.
+The figures above are corpus-level, one run aggregated once, and they are
+correct rather than better. The earlier 10.23% on the same 30 FLEURS clips, and
+the 0.1053 cross-check on the first ten, came from a harness that was not
+committed and cannot be reproduced, so they are withdrawn rather than defended.
+
+The CoSTA run was made by the measurement lane rather than in this folder, and it
+is reproducible from a fresh clone: `evals/stt/costa_manifest.json` pins the 405
+clips by SHA-256, `evals/stt/fetch_costa.py` fetches and verifies them, and
+`evals/stt/score_costa.py` scores both engines over the per-clip rows in
+`evals/stt/costa_swanada_perclip.csv` and `evals/stt/costa_whisper_perclip.jsonl`.
+The figures above are the ones those rows recompute to. The date at the top of
+this file is the FLEURS runs'; the CoSTA run's own date is not recorded here.
+The FLEURS numbers are reproducible the same way: the committed wrapper on the
+clips `fetch_fleurs.py` pins prints them.
+
 ## End to end through the shipped code
 
 The chain, with the real Swanada tier and a whisper tier that records whether it
@@ -52,8 +121,6 @@ text: మీరు మీ స్వంతం ఆలోచనలతో కాక�
 Every word of the reference appears in the transcript, whisper was never asked,
 and the language was adopted from detection rather than forced.
 
-## What is not measured here
-
 ## What the second language costs
 
 Each language is its own model and its own fetch: `models_root()/swanada-te` and
@@ -64,12 +131,17 @@ loaded models stay in memory for the session. Only Telugu is prefetched at start
 (`DRISHTI_PREFETCH`, default `te`); Hindi is fetched on the first Hindi utterance
 with the same 186 MB start line, so a Telugu-only user never pays for Hindi and a
 Hindi speaker waits once.
-- **Romanised Telugu (Tenglish).** No open corpus of Tenglish speech with
-  transcripts was found, so nothing here measures it. What is known from these
-  runs: neither engine emits romanised Telugu for Telugu speech - whisper emitted
-  Arabic/Devanagari, swanada emits Telugu script - so romanised output would need
-  a transliteration layer on the output, which is a separate decision because it
-  changes what the planner reads.
-- **Commands.** FLEURS is read sentences. The product hears commands.
+
+## What is not measured here
+
+- **Romanised output.** The FLEURS numbers above are Telugu script, and the
+  CoSTA numbers are the model's own script with English spellings transliterated
+  for scoring. Neither engine emits romanised Telugu for Telugu speech - whisper
+  emitted Arabic/Devanagari, swanada emits Telugu script - so romanised output
+  would need a transliteration layer on the output, which is a separate decision
+  because it changes what the planner reads.
+- **Commands.** FLEURS is read sentences and CoSTA is conversation; neither is
+  a command. A 120-clip Tenglish command set is being recorded, and no command
+  number is quoted until it lands.
 - **A microphone.** This is files through the model, not the audio path.
 

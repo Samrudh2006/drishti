@@ -218,7 +218,7 @@ def chain_enabled(environ: dict[str, str] | None = None) -> bool:
     """Whether the session routes by language. On, unless DRISHTI_STT_CHAIN=0.
 
     It sat behind DRISHTI_STT_CHAIN=1 until the Telugu tier had been measured on
-    real Telugu audio, and it has been (evals/stt/RESULTS.md: WER 0.102 for the
+    real Telugu audio, and it has been (evals/stt/RESULTS.md: WER 0.114 for the
     Swanada Telugu model against 0.87-0.96 for whisper-small on the same clips).
     Telugu now takes the tier that can hear it without anyone setting a variable.
     DRISHTI_STT_CHAIN=0 is the opt-out, for a machine that wants one backend and
