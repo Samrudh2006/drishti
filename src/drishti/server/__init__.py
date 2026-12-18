@@ -276,21 +276,24 @@ def _awaiting(task: Any) -> str:
 
 def _backlog(ws: Any) -> str:
     """What is waiting to be read, in the library's own queue, when that is readable."""
-    for name in ("recv_messages", "messages"):
-        queue = getattr(ws, name, None)
-        if queue is not None:
-            try:
-                return f"{len(queue)} message(s) waiting to be read"
-            except TypeError:  # an async iterator is not a queue: nothing to count
-                continue
-    protocol = getattr(ws, "protocol", None)
-    for name in ("messages", "recv_queue"):
-        queue = getattr(protocol, name, None) if protocol is not None else None
-        if queue is not None:
-            try:
-                return f"{len(queue)} message(s) waiting to be read"
-            except TypeError:
-                continue
+    try:
+        for name in ("recv_messages", "messages"):
+            queue = getattr(ws, name, None)
+            if queue is not None:
+                try:
+                    return f"{len(queue)} message(s) waiting to be read"
+                except TypeError:  # an async iterator is not a queue: nothing to count
+                    continue
+        protocol = getattr(ws, "protocol", None)
+        for name in ("messages", "recv_queue"):
+            queue = getattr(protocol, name, None) if protocol is not None else None
+            if queue is not None:
+                try:
+                    return f"{len(queue)} message(s) waiting to be read"
+                except TypeError:
+                    continue
+    except Exception as exc:  # a library that raises here must not silence the line
+        return f"not readable ({type(exc).__name__})"
     return "not readable on this library build"
 
 
@@ -311,6 +314,13 @@ async def _report_a_slow_answer(task: Any, seconds: float, since_read: Any, ws: 
     await asyncio.sleep(seconds)
     if task.done():
         return
+    try:
+        _say_how_long_one_message_took(task, seconds, since_read, ws, log)
+    except Exception as exc:  # an instrument that can die silently is worse than none
+        log(f"read loop quiet, a report and not a verdict: the report itself failed ({type(exc).__name__}); the session is still answering one message")
+
+
+def _say_how_long_one_message_took(task: Any, seconds: float, since_read: Any, ws: Any, log: Any) -> None:
     log(
         "read loop quiet, a report and not a verdict: one message has been answered for "
         f"{seconds:.0f}s, so nothing else on this connection is being read - not even a "
@@ -339,13 +349,20 @@ async def _report_a_quiet_connection(last_message: Any, seconds: float, ws: Any)
         quiet = time.monotonic() - last_message[0]
         if quiet < seconds:
             continue
-        log(
-            "connection quiet, a report and not a verdict: this session has heard nothing for "
-            f"{quiet:.0f}s and is waiting for the next message, so the session itself is not "
-            f"stuck in a call - either the client stopped sending or the transport stopped "
-            f"pulling from the socket. Backlog: {_backlog(ws)}"
-        )
+        try:
+            _say_how_long_a_connection_was_quiet(quiet, ws, log)
+        except Exception as exc:  # an instrument that can die silently is worse than none
+            log(f"connection quiet, a report and not a verdict: the report itself failed ({type(exc).__name__}); this session has heard nothing for {quiet:.0f}s")
         return
+
+
+def _say_how_long_a_connection_was_quiet(quiet: float, ws: Any, log: Any) -> None:
+    log(
+        "connection quiet, a report and not a verdict: this session has heard nothing for "
+        f"{quiet:.0f}s and is waiting for the next message, so the session itself is not "
+        f"stuck in a call - either the client stopped sending or the transport stopped "
+        f"pulling from the socket. Backlog: {_backlog(ws)}"
+    )
 
 
 async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = False) -> Any:
