@@ -12,7 +12,41 @@ them looks at pixels:
 
 `drishti media` prints the current line. `drishti media "pause chey"` parses the
 instruction and prints the key it would press without pressing anything;
-`--keys` sends it, which is Windows-only.
+`--keys` sends it, which is Windows-only. `drishti media --selftest` runs the fixed
+set of spoken commands (38 rows, `SPOKEN_SET` in `src/drishti/media.py`) and prints
+what each one becomes and which path serves it; `--selftest --keys` runs the same
+rows for real and prints what the session reader saw afterwards.
+
+## The fast path: no window is found, clicked or scrolled
+
+A media command is answered by a route that does not look at the screen. There are
+four, and which one serves a command is decided before anything is done:
+
+| what he says | route | cost (ms) | what happens |
+|---|---|---|---|
+| "pause chey", "next paata", "volume penchu", "mute" | `keys` | 40 (740 for play/pause, which must read the state first because the key toggles) | one `SendInput` media key; nothing has to be focused |
+| "what is playing" | `read` | 700 | one read of the system media session |
+| "youtube lo kesariya play chey" | `resolved` | ~2100 typical, 4600 ceiling | YouTube's own search page is read over HTTPS, the top result's `watch?v=` URL is opened, and the player starts it |
+| "youtube music lo ...", "spotify lo ..." | `search` / `spotify` | ~1200 typical | the player's own search deep link, then the session reader |
+| "vlc lo ..." | `planner` | - | no fast path for that player: the planner drives the screen, as before |
+
+The two measured numbers are the YouTube search page (651 ms, 731 ms and 1484 ms for
+three queries on the build box, with the right top result each time) and the SMTC
+read, whose cost is a PowerShell start-up. The rest are the shape of the call they
+describe and are estimates until `--selftest --keys` runs them on his laptop. The
+route table is in `route_for()`; `tests/test_media_fast_path.py` asserts every row of
+the fixed set has one that is not `planner`.
+
+Two decisions in the fast path are worth stating:
+
+- **A name is not a click.** Spotify's deep link `spotify:search:<q>` puts the query
+  in the app; the app's own confirm key plays the top result. That key is pressed
+  **only when Spotify owns the keyboard focus**, checked by process name, because a
+  stray Enter lands in whatever does have it. `spotify:track:<id>` and
+  `spotify:playlist:<id>` skip the search entirely when he names an id.
+- **No fast path is not a silent plan.** A player we cannot drive quickly is left to
+  the planner exactly as before, and a request that cannot be served says so in one
+  sentence rather than starting a plan that wanders.
 
 ## Why the media keys, and not a click
 
@@ -62,6 +96,8 @@ counts as done.
 | SMTC JSON parsing, including broken replies | `tests/test_media.py` | passing |
 | Sending real media keys (`WindowsTransport`) | needs Windows | **unexecuted** |
 | Reading a real SMTC session (`WindowsSession`) | needs Windows | **unexecuted** |
+| The fixed set of 38 spoken commands, and the route and cost of each | `tests/test_media_fast_path.py`, `drishti media --selftest` | passing |
+| The top result for a query, read from YouTube's search page | measured on the build box, 651-1484 ms | **measured here** |
 | Opening a player and driving its own search | needs Windows and a player | **unexecuted** |
 
 ## The words it knows

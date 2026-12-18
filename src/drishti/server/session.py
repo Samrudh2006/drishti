@@ -470,6 +470,17 @@ class Session:
         self.routines: dict[str, Any] = {}  # supplied by this client only, never read from another session
         self.displays: dict[Any, Any] = {}  # display id -> session.create display info (origin, size in points)
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
+        # What the opener resolved the last "open" to, in the words the pill shows
+        # ("Opening Chrome."). Set while the line is being planned, read once.
+        self.open_said = ""
+        # Names are resolved to programs, sites and settings pages where those things
+        # are: on the machine that opens them. The brain and the client are the same
+        # Windows machine in the shipped product; on a machine that is not Windows
+        # (the harness, CI, a bench) there is nothing to scan, so a name goes to the
+        # client exactly as it always did.
+        self.opens_resolve = sys.platform == "win32"
+        self._apps: list[Any] | None = None
+        self._media: Any = None
         self.request_pointer: dict[str, float] | None = None  # {x, y} global points sent with the current request
         self.telemetry = None  # also set by the bench for planner runs
         if getattr(cfg, "log_sessions", False):
@@ -1341,6 +1352,13 @@ class Session:
         # A task re-activated from the list or sent to a named provider is
         # always planned by the model.
         if routine is None and key is None and provider is None:
+            # Music and video are the one job where the screen is the wrong route:
+            # a media key reaches whatever is playing with nothing focused, and a
+            # watch URL starts the video. So these are answered here, with no model,
+            # no frame and no plan - and only when a fast path can serve them.
+            command = self.media_command(text)
+            if command is not None:
+                return self.start_media(text, command, mode, user=user)
             # Browser shortcuts need the app input goes to: the target, else
             # the app the client reports in front (None when it does not say).
             front = self.state.get("frontmost_app")
@@ -1742,6 +1760,120 @@ class Session:
         log(f"task {t.id} failed: {message}")
         await self.emit("error", code="task", message=message)
 
+    # ---------------------------------------------------------- media commands
+    def media_command(self, text: str) -> Any:
+        """The media command `text` is, when a fast path serves it, else None.
+
+        Imported here so a session without the media module still runs, and so the
+        import cost is paid once by the process rather than per session.
+        """
+        try:
+            from drishti import media
+        except Exception:  # pragma: no cover - media is always importable in practice
+            return None
+        try:
+            return media.lane(text)
+        except Exception:
+            return None
+
+    def media_router(self) -> Any:
+        """The media router for this session: keys, the session reader, the shell."""
+        if self._media is None:
+            from drishti import media
+
+            self._media = media.router_for()
+        return self._media
+
+    def start_media(self, text: str, command: Any, mode: Any = None, user: Any = False) -> Any:
+        """Run a media command as a task of its own, with no model and no frame."""
+        why = self.controls.refuse("run_task")
+        if why:
+            raise ValueError(why)
+        self.mode = mode or self.mode
+        t = self.add_task(text, activate=True)
+        if user:
+            self.user_tasks.add(t.id)
+        if self.telemetry:
+            self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant="media")
+        self.stopped.discard(t.id)
+        self.current = t.id
+        self.job = asyncio.create_task(self.run_media(t, command))
+        return self.describe(t)
+
+    async def run_media(self, t: Any, command: Any) -> Any:
+        """One media command: run it, say what happened, advance the queue.
+
+        The router blocks - a PowerShell read of the media session, a shell launch -
+        so it runs in a worker thread and the session stays able to answer a stop.
+        The task's state comes from the router's own confirmation: a command it could
+        not confirm is "unverified" with the sentence it gave, never "done".
+        """
+        ended = ""
+        try:
+            async with asyncio.timeout(min(self.cfg.max_seconds or 25, 25)):
+                if self.mode == "guide" and command.action != "now":
+                    raise ValueError(self.INSTANT_ERRORS["guide_mode"])
+                result = await asyncio.to_thread(self.media_router().run, command)
+                self.tasks.note(result.said, t.id)
+                if result.ok:
+                    self.tasks.done(t.id)
+                else:
+                    ended = "unverified"
+                    self.tasks.note(f"unverified: {result.said}", t.id)
+                    self.tasks.unverified(t.id)
+                    await self.emit("task.unverified", task=t.id, reason=result.said)
+        except ValueError as exc:
+            ended = "stopped"
+            self.stopped.add(t.id)
+            self.tasks.note(str(exc), t.id)
+            await self.emit("error", code="media", message=str(exc))
+        except (OSError, RuntimeError) as exc:
+            ended = "stopped"
+            self.stopped.add(t.id)
+            message = f"media: {type(exc).__name__}: {exc}"[:300]
+            self.tasks.note(message, t.id)
+            await self.emit("error", code="media", message=message)
+        except TimeoutError:
+            ended = "stopped"
+            self.stopped.add(t.id)
+            self.tasks.note("Task exceeded its time limit", t.id)
+            await self.emit("error", code="timeout", message="Task exceeded its time limit")
+        except Exception as exc:
+            ended = "stopped"
+            await self.task_crashed(t, exc)
+        if ended == "stopped":
+            self.tasks.stop(t.id)
+        self.current = None
+        await self.publish_tasks()
+        await self.label("Listening")
+        await self._run_next_queued()
+
+    # ---------------------------------------------------------- opening things
+    def app_index(self) -> Any:
+        """The apps installed on this machine, scanned once a day and cached."""
+        if self._apps is None:
+            from drishti import opening
+
+            self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None)
+        return self._apps
+
+    def open_target(self, name: str) -> str:
+        """The concrete thing to open for a spoken name (src/drishti/opening.py).
+
+        Raises InstantError carrying the sentence a person reads when nothing is
+        close enough or two things are equally close. A wrong launch is worse than
+        a question: it is loud, it is slow to undo, and it teaches him not to trust
+        the product.
+        """
+        from drishti import opening
+        from drishti.instant import InstantError
+
+        opened = opening.resolve(name, apps=self.app_index())
+        self.open_said = opened.said
+        if not opened.ok or opened.target is None:
+            raise InstantError(opened.said)
+        return opened.target.target
+
     # ------------------------------------------------------- instant commands
     INSTANT_ERRORS = {
         "open_scheme_refused": "only HTTP, HTTPS and mailto drafts are supported",
@@ -1795,12 +1927,25 @@ class Session:
                 # family, and the numbered family refuses in words.
                 store = getattr(self, "elements", None)
                 table = store.for_frame(frame.width, frame.height) if store is not None else None
-                lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame), table)
+                lines = instant.plan(
+                    intent,
+                    frame.width,
+                    frame.height,
+                    self.pointer_px(frame),
+                    table,
+                    opener=(
+                        self.open_target
+                        if getattr(intent, "kind", "") == "open" and self.opens_resolve
+                        else None
+                    ),
+                )
                 b = self.brain(decider=decider, model=NoModel())
                 await self.publish_tasks()
                 await b.raw(lines)
             failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
-            self.tasks.note("instant: " + "; ".join(b.confirmed), t.id)
+            spoken = getattr(self, "open_said", "")
+            self.open_said = ""
+            self.tasks.note(spoken or ("instant: " + "; ".join(b.confirmed)), t.id)
             if failed or len(b.timings) < len(lines):
                 self.stopped.add(t.id)
                 ended = "stopped"

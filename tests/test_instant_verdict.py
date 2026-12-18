@@ -125,7 +125,9 @@ def run(verdict: Any, *, lines: list[str] | None = None, reason: str = "", human
     brain_session = Session(verdict, reason, human)
     lines = lines or ['open "Notepad"']
 
-    def plan(_intent: Any, *_args: Any) -> list[str]:
+    def plan(_intent: Any, *_args: Any, **_kwargs: Any) -> list[str]:
+        # The real plan() takes `opener` for an open; this stub answers with the
+        # lines the test wants and does not care what else the session passes.
         return lines
 
     original = session_module.instant.plan

@@ -4,6 +4,28 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Opening things is a fast path, not a plan.** `src/drishti/opening.py` resolves a
+  spoken name to the program, the site, the Windows settings page or the folder it is,
+  and the instant lane writes that one line: no model, no screenshot, no click. It
+  answers the way he talks - "crome", "notpad", "yutub", "settigs", in Telugu script
+  and Hindi script as well as English - because the match is on the consonants, which
+  is what survives an accent. A wrong launch is worse than a refusal, so the fuzzy
+  match is bounded: a name must be exact, clearly the best, or a close misspelling of
+  exactly one thing, and anything else is a question or a sentence. The installed-app
+  list is scanned once a day and cached. `drishti open "crome"` resolves without
+  opening; `drishti open --selftest` runs 40 real phrasings against this machine and
+  names the ones that did not resolve. Method and limits: `docs/OPENING.md`.
+- **Music and video are a lane of their own.** A media command no longer goes to the
+  planner: the media keys change playback with nothing focused, and a named song on
+  YouTube is the top result's `watch?v=` URL, read from YouTube's own search page and
+  opened, so the player starts it. Spotify and YouTube Music open their own search,
+  and Spotify's confirm key is pressed only when Spotify owns the focus. Every path
+  ends at the system media session, so a track it cannot see is reported as the search
+  it opened rather than claimed. `drishti media --selftest [--keys]` runs 38 spoken
+  commands in four languages and prints the route, the cost and the outcome of each.
+  Measured on the build box: the YouTube search page in 651-1484 ms with the right top
+  result; the Windows calls are unexecuted here. Method and limits: `docs/MEDIA.md`.
+
 - **Practice**: a first-run canvas with no model key, no network and no permission, so
   the first thing a person meets is the product working rather than five steps of setup.
   Three lessons - hold the keys, say what you want, watch it press the control you named -

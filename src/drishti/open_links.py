@@ -38,8 +38,15 @@ _FILE_SUFFIXES = (".app", ".exe", ".txt", ".md", ".pdf", ".docx", ".xlsx")
 REFUSED = "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
 INVALID = "open_invalid_url: check the address and encode spaces as %20"
 
-# The only schemes that may reach the operating system.
-_ALLOWED_SCHEMES = frozenset({"http", "https", "mailto"})
+# The only schemes that may reach the operating system. `ms-settings` is Windows'
+# own settings protocol: it opens a settings page and can do nothing else, which is
+# why "open bluetooth" is a link rather than an app called Bluetooth. Its shape is
+# checked below, because "ms-settings:" plus anything at all is not the same thing.
+_ALLOWED_SCHEMES = frozenset({"http", "https", "mailto", "ms-settings"})
+
+# A settings page: the protocol, then a page name of letters, digits and hyphens.
+# No query, no fragment, no second colon, no path traversal.
+_SETTINGS_PAGE = re.compile(r"^ms-settings:[a-z0-9-]{0,40}$", re.I)
 # A mailto draft may carry these fields and nothing else: no cc, bcc or arbitrary
 # mail-client options.
 _DRAFT_FIELDS = frozenset({"subject", "body"})
@@ -117,6 +124,8 @@ def link_error(name: str) -> str | None:
     # and a percent sign must start an escape rather than sit there.
     if re.search(r'[\s\\"<>]|%(?![0-9a-fA-F]{2})', name) or not unquote(name).isprintable():
         return INVALID
+    if scheme == "ms-settings":
+        return None if _SETTINGS_PAGE.fullmatch(name) else INVALID
     try:
         url = urlsplit(name)
         if scheme == "mailto":

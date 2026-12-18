@@ -2611,6 +2611,114 @@ def _cmd_draft(args: argparse.Namespace) -> int:
         chrome.close()
 
 
+def _media_selftest(send: bool) -> int:
+    """Run the fixed set of media instructions, and say what each one did.
+
+    Without --keys nothing is pressed: each row is parsed, its route and its cost
+    are printed, and the run proves the understanding. With --keys the same rows run
+    for real through the media keys and the deep links, and each one prints what the
+    session reader saw afterwards - which is the only way to know whether "play
+    kesariya on youtube" actually plays it.
+    """
+    from .media import SPOKEN_SET, parse, route_for
+
+    router = None
+    if send:
+        from .media import router_for
+
+        router = router_for()
+
+    understood = 0
+    worked = 0
+    rows: list[str] = []
+    for text, action, app, query in SPOKEN_SET:
+        command = parse(text)
+        right = command is not None and command.action == action and command.app == app and command.query == query
+        understood += bool(right)
+        line = f"{'ok  ' if right else 'FAIL'}  {text!r:42}"
+        if command is None:
+            rows.append(line + " -> not a media command")
+            continue
+        route = route_for(command)
+        line += f" -> {command.action:12} {route.path:9} ~{route.cost_ms:>5} ms"
+        if router is not None:
+            try:
+                result = router.run(command)
+            except (OSError, RuntimeError) as exc:
+                rows.append(line + f"  RAN  {type(exc).__name__}: {exc}")
+                continue
+            worked += bool(result.ok)
+            line += f"  {'RAN ' if result.ok else 'MISS'} {result.ms:>5} ms  {result.said}"
+        rows.append(line)
+
+    print("\n".join(rows))
+    print(f"\n{understood}/{len(SPOKEN_SET)} understood")
+    if router is not None:
+        print(f"{worked}/{len(SPOKEN_SET)} played and confirmed by the session reader")
+    else:
+        print("nothing was pressed: pass --keys to send the real keys and links")
+    return 0 if understood == len(SPOKEN_SET) else 1
+
+
+def _open_selftest(go: bool) -> int:
+    """Resolve the fixed set of real phrasings against this machine's own apps.
+
+    The point is not the percentage: it is which rows did not resolve, named. A
+    machine that has no Spotify installed will fail the Spotify row, and that is
+    information rather than a regression.
+    """
+    from . import opening
+
+    apps = opening.app_index(refresh=go)
+    passed = 0
+    rows: list[str] = []
+    for phrase, _kind, name in opening.SPOKEN_OPEN_SET:
+        opened = opening.resolve(phrase, apps=apps)
+        found = opened.target
+        good = bool(found) and found.name.lower() == name.lower()
+        passed += good
+        where = f"{found.kind}: {found.name} -> {found.target}" if found else opened.said
+        rows.append(f"{'ok  ' if good else 'FAIL'}  {phrase!r:44} {opened.score:4.2f}  {where}")
+    print("\n".join(rows))
+    print(f"\n{passed}/{len(opening.SPOKEN_OPEN_SET)} resolved to the thing he meant, "
+          f"against {len(apps)} installed apps")
+    if sys.platform != "win32":
+        # The built-in table names Windows programs, so on another machine some rows
+        # are answered by it rather than by anything installed. Say so: a number that
+        # reads like a Windows result and is not one is worse than no number.
+        print("this machine is not Windows: the built-in Windows entries answer some rows, "
+              "so this checks the tables rather than an installed-app scan")
+    return 0 if passed == len(opening.SPOKEN_OPEN_SET) else 1
+
+
+def _cmd_open(args: argparse.Namespace) -> int:
+    """What "open <name>" resolves to on this machine, and optionally open it.
+
+    Resolution is the whole point: "crome", "yutub" and "bluetooth settings" have
+    to land on Chrome, YouTube and the Bluetooth page, and a name nothing resembles
+    has to be a sentence rather than a guess. Nothing is opened unless --go.
+    """
+    from . import opening
+
+    if args.selftest:
+        return _open_selftest(go=args.refresh)
+
+    if not args.name:
+        print("say what to open: drishti open chrome")
+        return 2
+    opened = opening.resolve(args.name, apps=opening.app_index(refresh=args.refresh))
+    print(opened.said)
+    if opened.target is not None:
+        print(f"  {opened.target.kind}: {opened.target.name} -> {opened.target.target} (score {opened.score:.2f})")
+    if not opened.ok:
+        return 1
+    if not args.go:
+        print("  nothing opened: pass --go to open it")
+        return 0
+    opening.open_uri(opened.target.target) if opened.target else None
+    return 0
+
+
 def _cmd_media(args: argparse.Namespace) -> int:
     """What is playing, and the media keys that change it.
 
@@ -2619,6 +2727,9 @@ def _cmd_media(args: argparse.Namespace) -> int:
     sends the real media keys, which only works on Windows.
     """
     from .media import MediaRouter, WindowsSession, parse, press_count
+
+    if getattr(args, "selftest", False):
+        return _media_selftest(send=bool(args.keys))
 
     session = WindowsSession()
     state = session.now_playing()
@@ -3087,9 +3198,17 @@ def build_parser() -> argparse.ArgumentParser:
     draft.add_argument("--headed", action="store_true")
     draft.set_defaults(func=_cmd_draft)
 
+    op = sub.add_parser("open", help='resolve "open <name>" on this machine, and open it with --go')
+    op.add_argument("name", nargs="?", default="", help='what to open, e.g. "crome" or "bluetooth settings"')
+    op.add_argument("--go", action="store_true", help="actually open it")
+    op.add_argument("--selftest", action="store_true", help="resolve the fixed set of real phrasings")
+    op.add_argument("--refresh", action="store_true", help="rescan the installed apps instead of using the day-old list")
+    op.set_defaults(func=_cmd_open)
+
     media = sub.add_parser("media", help="what is playing, and the keys that change it")
     media.add_argument("text", nargs="?", default="", help='an instruction, e.g. "pause chey"')
     media.add_argument("--keys", action="store_true", help="send the real media keys (Windows only)")
+    media.add_argument("--selftest", action="store_true", help="run the fixed set of spoken media commands")
     media.set_defaults(func=_cmd_media)
 
     live = sub.add_parser("live", help="run the whole loop; a dry run unless --listen")

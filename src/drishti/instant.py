@@ -1227,12 +1227,40 @@ def _element_line(intent: Intent, elements: Any) -> str:
     return f"press #{intent.index}"
 
 
-def _open_line(intent: Intent) -> str:
+# A Windows path: a drive letter, a colon, then a separator. Not a scheme.
+_WINDOWS_PATH = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+def _open_line(intent: Intent, opener: Callable[[str], str] | None = None) -> str:
+    """The command line for an open, resolved to a real target when we can.
+
+    `opener` is the session's resolver (src/drishti/opening.py): it turns "notpad"
+    into the program, "yutub" into the site and "bluetooth settings" into the
+    settings page, and raises InstantError with the sentence a person reads when
+    nothing is close enough. Without one the name goes to the client as it always
+    did, which is what the tests and the harness use.
+    """
     if error := link_error(intent.text):
         raise InstantError(error)
     if len(intent.text) > MAX_LINK_CHARS:
         raise InstantError(f"open address exceeds {MAX_LINK_CHARS} characters")
-    return "open " + quote(intent.text)
+    target = intent.text
+    if opener is not None:
+        target = opener(intent.text)
+        # What the resolver returns is opened too, so an address among it gets the
+        # same check: a resolver is not allowed to smuggle in a scheme the product
+        # refuses. A path is not an address - "C:\\Program Files\\..." starts with
+        # something that looks like a scheme and is a drive letter.
+        if not _WINDOWS_PATH.match(target):
+            if error := link_error(target):
+                raise InstantError(error)
+        if len(target) > MAX_LINK_CHARS:
+            raise InstantError(f"open target exceeds {MAX_LINK_CHARS} characters")
+        if _WINDOWS_PATH.match(target):
+            # Forward slashes, so the path needs no escaping inside the quotes and
+            # every reader of the line sees the same string. Windows takes them.
+            target = target.replace("\\", "/")
+    return "open " + quote(target)
 
 
 def plan(
@@ -1241,6 +1269,7 @@ def plan(
     height: int,
     pointer: tuple[int, int] | None = None,
     elements: Any = None,
+    opener: Callable[[str], str] | None = None,
 ) -> list[str]:
     """Command lines for `intent` on a frame of `width` x `height` pixels.
 
@@ -1270,7 +1299,7 @@ def plan(
     if kind == "type":
         return ["type " + quote(intent.text)]
     if kind == "open":
-        return [_open_line(intent)]
+        return [_open_line(intent, opener)]
     if kind == "click":
         return [_click_line(intent, x, y, pointer)]
     raise InstantError(f"unknown instant command {kind!r}")

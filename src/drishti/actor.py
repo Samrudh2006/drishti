@@ -25,7 +25,7 @@ import time
 from ctypes import wintypes
 from typing import Any
 
-from drishti import readback
+from drishti import opening, readback
 from drishti._win32 import OUR_TAG
 
 __all__ = ["DesktopActor", "INPUT", "Unsupported"]
@@ -261,8 +261,21 @@ class DesktopActor:
         return ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
 
     def _open(self, target: str) -> None:
-        """Start an app by name, or focus the window it already has."""
-        name, _, argument = target.partition(" ")
+        """Start an app by name, or focus the window it already has.
+
+        What the opener resolved arrives concrete: a page, a settings page, a
+        folder or a program's own path. The shell opens the first three and there
+        is no window of ours to wait for; a program path goes through the launch
+        below so its window can be found, focused and captured.
+        """
+        if opening.is_uri(target) or os.path.isdir(target):
+            opening.open_uri(target)
+            self.notes.append(f"opened {target}")
+            return
+        if os.path.isfile(target):
+            name, argument = target, ""
+        else:
+            name, _, argument = target.partition(" ")
         name = name.strip()
         exe = resolve_executable(EXECUTABLES.get(name.lower(), name))
         argv = [exe]

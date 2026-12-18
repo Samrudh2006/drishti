@@ -23,11 +23,14 @@ stop listening.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from typing import Callable, Iterable, Protocol
+from urllib.parse import quote_plus
 
 # ---------------------------------------------------------------------------
 # What is playing
@@ -203,6 +206,8 @@ VK_MEDIA_PLAY_PAUSE = 0xB3
 VK_VOLUME_MUTE = 0xAD
 VK_VOLUME_DOWN = 0xAE
 VK_VOLUME_UP = 0xAF
+# Not a transport action: the confirm key a player's own search box takes.
+VK_RETURN = 0x0D
 
 TRANSPORT_ACTIONS = (
     "play",
@@ -259,20 +264,28 @@ def press_count(action: str, state: NowPlaying) -> int:
 class Transport(Protocol):
     def press(self, action: str, count: int = 1) -> None: ...
 
+    def press_key(self, code: int) -> None: ...
+
 
 @dataclass
 class RecordingTransport:
     """A transport that records what it was asked to do. Used by tests and demos."""
 
     pressed: list[tuple[str, int]] = None  # type: ignore[assignment]
+    keys: list[int] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
         if self.pressed is None:
             self.pressed = []
+        if self.keys is None:
+            self.keys = []
 
     def press(self, action: str, count: int = 1) -> None:
         key_code(action)
         self.pressed.append((action, count))
+
+    def press_key(self, code: int) -> None:
+        self.keys.append(code)
 
 
 @dataclass
@@ -284,7 +297,9 @@ class WindowsTransport:
     """
 
     def press(self, action: str, count: int = 1) -> None:
-        code = key_code(action)
+        self.press_key(key_code(action), count)
+
+    def press_key(self, code: int, count: int = 1) -> None:
         if sys.platform != "win32":
             raise OSError("media keys need Windows")
         import ctypes
@@ -308,20 +323,40 @@ class MediaCommand:
     app: str = ""
     query: str = ""
     language: str = "en"
+    # "playlist" when he said the word: it changes which deep link is the right
+    # one, and it must not end up inside the search text.
+    kind: str = ""
 
     def line(self) -> str:
         if self.action == "play_track":
             where = f" on {self.app}" if self.app else ""
-            return f"Play {self.query!r}{where}"
+            what = f"playlist {self.query!r}" if self.kind == "playlist" else repr(self.query)
+            return f"Play {what}{where}"
         return self.action.replace("_", " ")
 
 
+# The apps he names, in the letters his speech-to-text produces for each one: he
+# says the app in English and the rest of the sentence in Telugu or Hindi, and
+# whisper writes the app in that script when he says it that way. A name in a
+# script is matched as a substring, because Telugu glues the case ending on
+# ("యూట్యూబ్లో" is "in YouTube").
 _APP_WORDS = {
     "spotify": "Spotify",
+    "స్పాటిఫై": "Spotify",
+    "స్పాటిఫాయ్": "Spotify",
+    "स्पॉटिफ़ाई": "Spotify",
+    "स्पॉटिफाई": "Spotify",
+    "youtube music": "YouTube Music",
+    "యూట్యూబ్ మ్యూజిక్": "YouTube Music",
+    "यूट्यूब म्यूजिक": "YouTube Music",
     "youtube": "YouTube",
+    "యూట్యూబ్": "YouTube",
+    "యూట్యూబ": "YouTube",
+    "यूट्यूब": "YouTube",
     "yt": "YouTube",
     "vlc": "VLC",
     "wynk": "Wynk",
+    "గానా": "Gaana",
     "gaana": "Gaana",
     "jiosaavn": "JioSaavn",
     "saavn": "JioSaavn",
@@ -329,6 +364,20 @@ _APP_WORDS = {
     "apple music": "Apple Music",
     "chrome": "Chrome",
 }
+
+
+def _in_text(text: str, word: str) -> bool:
+    """Is `word` in `text`? A Latin word whole, a word in a script as a prefix."""
+    if re.fullmatch(r"[a-z0-9 ]+", word):
+        return re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(word), text) is not None
+    return word in text
+
+
+def _app_in(text: str) -> str:
+    """The media app named in `text`. The longest name wins, so 'youtube music'
+    is not read as 'youtube'."""
+    hits = [(len(word), name) for word, name in _APP_WORDS.items() if _in_text(text, word)]
+    return max(hits)[1] if hits else ""
 
 # Verb families. Telugu and Hindi appear in both scripts and romanised, because
 # speech-to-text for this user produces either.
@@ -384,10 +433,28 @@ _FAMILIES: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 # Words that are part of a media phrase and must not end up in a track name.
+# The postpositions are here because the sentence is Telugu or Hindi around an
+# English app name: "youtube par kesariya chalao" is a song, not a song called
+# "par kesariya".
 _FILLER = (
     "please", "chey", "cheyyi", "cheyandi", "karo", "kijiye", "kar do", "lo", "mein",
     "me", "on", "the", "song", "paata", "paat", "gaana", "gana", "music", "track",
     "video", "పాట", "గానం", "गाना", "संगीत", "ప్లే", "cheyyu", "ఒక", "ek", "a", "an",
+    # Telugu: the imperative endings and the case endings that ride the app name.
+    "చెయ్", "చేయి", "చెయ్యి", "చెయ్యండి", "కో", "లో", "పై", "నుంచి", "వెయ్",
+    # Hindi: the same, plus the postpositions his sentences put after the app.
+    "करो", "कर", "दो", "चलाओ", "बजाओ", "पर", "में", "से", "को",
+    # Romanised Hindi postpositions.
+    "par", "pe", "se", "ka", "ki", "ke", "wala", "wali",
+    # A named playlist is a kind, not part of the search text.
+    "playlist", "प्लेलिस्ट", "ప్లేలిస్ట్", "प्लेलिस्ट्",
+)
+
+# "open spotify and play kesariya" is one request to play, not a launcher job.
+# These words are the joining half of that sentence.
+_OPENING_WORDS = (
+    "open", "opens", "launch", "kholo", "khol", "kholke", "chesi", "cheyyi", "karke",
+    "తెరిచి", "తెరిచే", "खोल", "खोलो", "खोलकर",
 )
 
 # Words that are only about media when something else says so.
@@ -454,11 +521,10 @@ def parse(text: str, *, language: str = "") -> MediaCommand | None:
     if _NOW_PLAYING.search(lowered):
         return MediaCommand("now", language=lang)
 
-    app = ""
-    for word, name in _APP_WORDS.items():
-        if re.search(r"\b%s\b" % re.escape(word), lowered):
-            app = name
-            break
+    app = _app_in(lowered)
+    kind = "playlist" if _in_text(lowered, "playlist") or any(
+        word in lowered for word in ("प्लेलिस्ट", "ప్లేలిస్ట్")
+    ) else ""
 
     action = ""
     for name, phrases in _FAMILIES:
@@ -477,7 +543,7 @@ def parse(text: str, *, language: str = "") -> MediaCommand | None:
     if action in ("play", "pause") and app:
         query = _track_from(raw, action=action, app=app)
         if query:
-            return MediaCommand("play_track", app=app, query=query, language=lang)
+            return MediaCommand("play_track", app=app, query=query, language=lang, kind=kind)
 
     if action == "play":
         query = _track_from(raw, action=action, app=app)
@@ -486,7 +552,7 @@ def parse(text: str, *, language: str = "") -> MediaCommand | None:
         # "play kesariya" with no app is still a track request: it goes to
         # whatever is playing, or the browser's own search if nothing is.
         if query:
-            return MediaCommand("play_track", app=app, query=query, language=lang)
+            return MediaCommand("play_track", app=app, query=query, language=lang, kind=kind)
 
     # A bare word that could be about something else is not a media command:
     # "stop" on its own means stop the agent, "play" could be a game, "next"
@@ -520,6 +586,14 @@ def _guess_language(text: str) -> str:
     return "en"
 
 
+def _drop(word: str, text: str) -> str:
+    """Remove one filler word from `text`, whole-word in Latin and by prefix in
+    a script (Telugu carries its case ending on the end of the word)."""
+    if re.fullmatch(r"[a-z0-9 ]+", word):
+        return re.sub(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(word), " ", text, flags=re.IGNORECASE)
+    return text.replace(word, " ")
+
+
 def _track_from(text: str, *, action: str, app: str) -> str:
     """The words that are the track name, with the verbs and filler removed."""
     working = text.strip()
@@ -527,10 +601,15 @@ def _track_from(text: str, *, action: str, app: str) -> str:
         hit = _has(_fold(working), phrases)
         if hit:
             working = re.sub(re.escape(hit), " ", working, flags=re.IGNORECASE)
-    for word in _APP_WORDS:
-        working = re.sub(r"\b%s\b" % re.escape(word), " ", working, flags=re.IGNORECASE)
+    for word in sorted(_APP_WORDS, key=len, reverse=True):
+        working = _drop(word, working)
     for word in sorted(_FILLER, key=len, reverse=True):
-        working = re.sub(r"\b%s\b" % re.escape(word), " ", working, flags=re.IGNORECASE)
+        working = _drop(word, working)
+    if app:
+        # "open spotify and play X" / "spotify open chesi X play chey": the
+        # opening words are the sentence's glue, not the song's name.
+        for word in sorted(_OPENING_WORDS, key=len, reverse=True):
+            working = _drop(word, working)
     working = re.sub(r"[.!?,]+", " ", working)
     return " ".join(working.split()).strip()
 
@@ -567,6 +646,11 @@ class MediaResult:
     said: str
     state: NowPlaying
     pressed: tuple[tuple[str, int], ...] = ()
+    # Which route served it and what it cost: a media key and a browser trip are
+    # both "worked", and only these two fields tell them apart afterwards.
+    path: str = ""
+    ms: int = 0
+    title: str = ""
 
     @property
     def confirmed(self) -> bool:
@@ -585,17 +669,37 @@ class MediaRouter:
         transport: Transport,
         session: SessionReader,
         *,
+        launcher: "Launcher | None" = None,
+        resolver: "TrackResolver | None" = None,
+        foreground: "Foreground | None" = None,
+        confirm_key: bool = True,
         open_app: Callable[[str], bool] | None = None,
         search_track: Callable[[str, str], bool] | None = None,
         settle: Callable[[int], None] | None = None,
     ) -> None:
         self.transport = transport
         self.session = session
+        # The fast path needs a way to open a link. Without one - a test that only
+        # wants the keys, or a caller that still passes the old callbacks - the
+        # router keeps the app-open-and-search route it had.
+        self.launcher = launcher
+        self.resolver = resolver
+        self.foreground = foreground
+        self.confirm_key = confirm_key
         self.open_app = open_app
         self.search_track = search_track
         self._settle = settle or _no_wait
 
     def run(self, command: MediaCommand) -> MediaResult:
+        """Run one command, and stamp which route served it and what it cost."""
+        started = time.monotonic()
+        result = self._run(command)
+        result.ms = int((time.monotonic() - started) * 1000)
+        if not result.path:
+            result.path = "keys" if command.action in _KEY_FOR else "read"
+        return result
+
+    def _run(self, command: MediaCommand) -> MediaResult:
         if command.action == "now":
             state = self.session.now_playing()
             return MediaResult(True, state.line(), state)
@@ -616,6 +720,12 @@ class MediaRouter:
         return MediaResult(True, after.line(), after, ((command.action, count),))
 
     def _play_track(self, command: MediaCommand) -> MediaResult:
+        """A named track: the fast path when there is a launcher, else the old one."""
+        if self.launcher is not None:
+            return self._play_track_fast(command)
+        return self._play_track_callback(command)
+
+    def _play_track_callback(self, command: MediaCommand) -> MediaResult:
         pressed: list[tuple[str, int]] = []
         before = self.session.now_playing()
 
@@ -653,6 +763,90 @@ class MediaRouter:
         )
         return MediaResult(False, said, after, tuple(pressed))
 
+    # -- the fast path ------------------------------------------------------
+
+    def _play_track_fast(self, command: MediaCommand) -> MediaResult:
+        """A named track without the screen: a deep link, then the session reader.
+
+        The whole point is that no window has to be found, clicked or scrolled: a
+        watch URL starts the video, the player's own search link puts the query in
+        front of the app, and the media keys change playback. What the fast path
+        cannot do is pretend: every path here ends at the session reader, and a
+        track it cannot see is reported as the search it actually opened.
+        """
+        assert self.launcher is not None
+        before = self.session.now_playing()
+        pressed: list[tuple[str, int]] = []
+
+        # Already the right track: do not restart it. Resume if paused.
+        if before.matches(command.query):
+            if not before.playing:
+                self.transport.press("play", 1)
+                pressed.append(("play", 1))
+                self._settle(400)
+            after = self.session.now_playing()
+            return MediaResult(True, after.line(), after, tuple(pressed), path="already")
+
+        app = command.app
+        served = ""
+        title = ""
+        try:
+            if app in _BROWSER_MEDIA:
+                if app == YOUTUBE and self.resolver is not None:
+                    found = self.resolver.resolve(command.query)
+                    if found is not None:
+                        self.launcher.open_uri(found.url)
+                        served, title = "resolved", found.title
+                if not served:
+                    self.launcher.open_uri(search_url(app, command.query))
+                    served = "search"
+            elif app == SPOTIFY:
+                self.launcher.open_uri(spotify_uri(command.query, command.kind))
+                served = "spotify"
+                self._settle(600)
+                # The desktop client's search box takes the query, and its own
+                # confirm key plays the top result. Pressed only when Spotify owns
+                # the focus: a stray Enter lands in whatever does.
+                if (
+                    self.confirm_key
+                    and self.foreground is not None
+                    and _same_app(self.foreground.app(), SPOTIFY)
+                ):
+                    self.transport.press_key(VK_RETURN)
+            else:
+                said = NO_FAST_PATH.get(command.language, NO_FAST_PATH["en"]).format(app=app)
+                return MediaResult(False, said, before, (), path="refused")
+        except OSError:
+            said = CANNOT_OPEN.get(command.language, CANNOT_OPEN["en"]).format(app=app or "the player")
+            return MediaResult(False, said, before, (), path="failed")
+
+        after = self._confirm(command.query)
+        if after.matches(command.query):
+            if not after.playing:
+                self.transport.press("play", 1)
+                pressed.append(("play", 1))
+                self._settle(400)
+                after = self.session.now_playing()
+            return MediaResult(True, after.line(), after, tuple(pressed), path=served, title=title)
+
+        if served == "resolved" and title:
+            said = OPENED_WATCH.get(command.language, OPENED_WATCH["en"]).format(title=title)
+        else:
+            said = OPENED_SEARCH.get(command.language, OPENED_SEARCH["en"]).format(
+                app=app or "the player", query=command.query
+            )
+        return MediaResult(False, said, after, tuple(pressed), path=served, title=title)
+
+    def _confirm(self, query: str, tries: int = 6, step: int = 300) -> NowPlaying:
+        """Read the session until it shows `query`, or give up and say what it shows."""
+        state = self.session.now_playing()
+        for _ in range(max(0, tries - 1)):
+            if state.matches(query):
+                return state
+            self._settle(step)
+            state = self.session.now_playing()
+        return state
+
 
 def _no_wait(_seconds: int) -> None:
     """Default settle: do nothing. Tests pass a recorder instead of sleeping."""
@@ -662,11 +856,421 @@ def _no_wait(_seconds: int) -> None:
 def router_for(
     transport: Transport | None = None,
     session: SessionReader | None = None,
+    launcher: "Launcher | None" = None,
+    resolver: "TrackResolver | None" = None,
+    foreground: "Foreground | None" = None,
     **kwargs: object,
 ) -> MediaRouter:
-    """A router on this platform's real transport and reader, or injected ones."""
+    """A router on this platform's real parts, or the ones passed in.
+
+    The defaults are the Windows ones: media keys, the system media session, the
+    shell's protocol handler, and a YouTube search page read over HTTPS. A caller
+    that wants the old callback route passes no launcher.
+    """
     if transport is None:
         transport = WindowsTransport()
     if session is None:
         session = WindowsSession()
-    return MediaRouter(transport, session, **kwargs)  # type: ignore[arg-type]
+    return MediaRouter(
+        transport,
+        session,
+        launcher=launcher if launcher is not None else WindowsLauncher(),
+        resolver=resolver if resolver is not None else YouTubeResolver(),
+        foreground=foreground if foreground is not None else WindowsForeground(),
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+# ---------------------------------------------------------------------------
+# The fast path: what serves each command, and what it costs
+# ---------------------------------------------------------------------------
+
+# Milliseconds from the instruction reaching this module to the answer the pill
+# shows. Two are measured (the YouTube search page, 651-1484 ms over three
+# queries on the build box); the rest are the shape of the call they describe and
+# are estimates until they run on his laptop, which is what `drishti media
+# --selftest --keys` is for. Stated as a number because "fast" is not a unit.
+KEYS_MS = 40  # one SendInput key pair: no window, no screenshot, no frame
+SMTC_READ_MS = 700  # an SMTC read is a PowerShell start-up, which dominates it
+URI_MS = 300  # os.startfile -> the shell's protocol handler
+RESOLVE_MS = 900  # measured: 651-1484 ms for youtube.com/results
+SETTLE_MS = 900  # a player loading a page and starting to play
+CONFIRM_TRIES = 6  # reads after a deep link, 300 ms apart, before giving up
+
+YOUTUBE = "YouTube"
+YOUTUBE_MUSIC = "YouTube Music"
+SPOTIFY = "Spotify"
+
+# The two players whose playback starts from a page rather than from the app's own
+# search: a watch URL autoplays, and a search page does not.
+_BROWSER_MEDIA = frozenset({YOUTUBE, YOUTUBE_MUSIC})
+
+# A YouTube watch URL is what makes the difference between "opened a search" and
+# "playing": the player starts the video, so nothing has to be clicked.
+WATCH_URL = "https://www.youtube.com/watch?v="
+
+
+def search_url(app: str, query: str) -> str:
+    """The player's own search page for `query`, or "" for an app with none."""
+    if app == YOUTUBE_MUSIC:
+        return "https://music.youtube.com/search?q=" + quote_plus(query)
+    if app == YOUTUBE:
+        return "https://www.youtube.com/results?search_query=" + quote_plus(query)
+    return ""
+
+
+# A Spotify URI for the thing he named: an id or a URI plays directly, and a name
+# becomes the app's own search, which is the closest thing Spotify offers without
+# an API key.
+_SPOTIFY_ITEM = re.compile(
+    r"^(?:https?://open\.spotify\.com/)?(track|playlist|album|artist|episode)[/:]([A-Za-z0-9]{16,})$"
+)
+
+
+def spotify_uri(query: str, kind: str = "") -> str:
+    """The Spotify deep link for a named track, playlist or search."""
+    text = (query or "").strip()
+    found = _SPOTIFY_ITEM.match(text)
+    if found:
+        return f"spotify:{found[1]}:{found[2]}"
+    if text.startswith("spotify:"):
+        return text
+    return "spotify:search:" + quote_plus(text)
+
+
+@dataclass(frozen=True)
+class Route:
+    """Which path serves a command, what it costs, and what it cannot do."""
+
+    path: str  # keys | read | resolved | search | spotify | planner
+    cost_ms: int
+    ceiling_ms: int
+    detail: str
+
+    @property
+    def fast(self) -> bool:
+        return self.path != "planner"
+
+
+def route_for(command: MediaCommand, *, can_resolve: bool = True) -> Route:
+    """The path that serves `command`, before anything is done.
+
+    This is the answer to "what does this cost": a volume change is one key, and a
+    named song on YouTube is a search page, a watch URL and a read of the session.
+    """
+    if command.action == "now":
+        return Route("read", SMTC_READ_MS, SMTC_READ_MS, "one read of the system media session")
+    if command.action in _KEY_FOR:
+        if command.action in ("play", "pause"):
+            # The key toggles, so the state has to be read before it is pressed.
+            return Route(
+                "keys",
+                SMTC_READ_MS + KEYS_MS,
+                SMTC_READ_MS + KEYS_MS,
+                "one media key, after reading whether it is playing (the key toggles)",
+            )
+        return Route("keys", KEYS_MS, KEYS_MS, "one media key; nothing has to be focused")
+    if command.action == "play_track":
+        if command.app == YOUTUBE and can_resolve:
+            return Route(
+                "resolved",
+                RESOLVE_MS + URI_MS + SETTLE_MS,
+                RESOLVE_MS + URI_MS + SETTLE_MS + CONFIRM_TRIES * 300 + SMTC_READ_MS,
+                "YouTube's search page -> the top video's watch URL -> the player starts it",
+            )
+        if command.app in _BROWSER_MEDIA:
+            return Route(
+                "search",
+                URI_MS + SETTLE_MS,
+                URI_MS + SETTLE_MS + CONFIRM_TRIES * 300 + SMTC_READ_MS,
+                f"{command.app}'s search page; the first result needs a click",
+            )
+        if command.app == SPOTIFY:
+            return Route(
+                "spotify",
+                URI_MS + 600 + SETTLE_MS,
+                URI_MS + 600 + SETTLE_MS + CONFIRM_TRIES * 300 + SMTC_READ_MS,
+                "Spotify's own search deep link, then its top result",
+            )
+        return Route("planner", 0, 0, "no fast path for this player: the planner drives the screen")
+    return Route("planner", 0, 0, "not a media command")
+
+
+def lane(text: str, *, can_resolve: bool = True) -> MediaCommand | None:
+    """The media command `text` is, when a fast path can serve it.
+
+    The session asks this before it plans anything. None means "not mine": either
+    it is not a media instruction, or the player it names has no fast path and the
+    planner should drive the screen as it always did.
+    """
+    command = parse(text)
+    if command is None:
+        return None
+    if not route_for(command, can_resolve=can_resolve).fast:
+        return None
+    return command
+
+
+# -- opening a link ---------------------------------------------------------
+
+
+class Launcher(Protocol):
+    """Hands a URI to the operating system."""
+
+    def open_uri(self, uri: str) -> None: ...
+
+
+@dataclass
+class RecordingLauncher:
+    """A launcher that records what it was asked to open."""
+
+    opened: list[str] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.opened is None:
+            self.opened = []
+
+    def open_uri(self, uri: str) -> None:
+        self.opened.append(uri)
+
+
+@dataclass
+class WindowsLauncher:
+    """`os.startfile`, which is the shell's own protocol handler.
+
+    No command line and no shell: the URI goes to the registered handler, so a
+    query containing `&` or a quote cannot become a second command. Unexecuted on
+    the build box; there is no Windows here.
+    """
+
+    def open_uri(self, uri: str) -> None:
+        if sys.platform != "win32":
+            raise OSError("opening a link needs Windows")
+        os.startfile(uri)  # type: ignore[attr-defined]  # noqa: S606
+
+
+# -- resolving a YouTube query to the video that plays -----------------------
+
+
+@dataclass(frozen=True)
+class Resolved:
+    """A video that a query resolves to, and its title."""
+
+    url: str
+    title: str = ""
+
+
+class TrackResolver(Protocol):
+    def resolve(self, query: str) -> Resolved | None: ...
+
+
+# A browser's user agent, because youtube.com answers a script with a page that
+# carries no results at all.
+_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+# YouTube's own JSON is written without spaces, but a re-serialised copy may carry
+# them, so the colon may be followed by whitespace.
+_VIDEO_ID = re.compile(r'"videoId":\s*"([A-Za-z0-9_-]{11})"')
+# A title is JSON, so a quote inside one is escaped: the capture has to allow
+# `\"` rather than stop at it, or "Tum Hi Ho" loses everything after the quote.
+_VIDEO_TITLE = re.compile(r'"title":\s*\{\s*"runs":\s*\[\s*\{\s*"text":\s*"((?:[^"\\]|\\.)*)"')
+
+
+def first_video(page: str) -> Resolved | None:
+    """The first result on a YouTube search page, or None when there is none.
+
+    YouTube puts its results in the page's own JSON, so the first `videoId` is the
+    top result. A consent wall, an error page or a blocked request carries none,
+    and that is the case this returns None for rather than guessing.
+    """
+    found = _VIDEO_ID.search(page or "")
+    if not found:
+        return None
+    title = ""
+    named = _VIDEO_TITLE.search(page)
+    if named:
+        raw = named[1]
+        try:
+            title = str(json.loads('"%s"' % raw))
+        except ValueError:
+            title = raw
+    return Resolved(WATCH_URL + found[1], title)
+
+
+@dataclass
+class YouTubeResolver:
+    """The top result for a query, read from YouTube's own search page.
+
+    Measured on the build box: 651 ms, 731 ms and 1484 ms for three queries, and
+    the top video each time. It is one HTTPS GET with no key and no dependency,
+    and it fails closed: no id in the page means no resolution, and the caller
+    opens the search page instead of a video it made up.
+    """
+
+    timeout: float = 4.0
+
+    def resolve(self, query: str) -> Resolved | None:
+        import urllib.error
+        import urllib.request
+
+        url = search_url(YOUTUBE, query)
+        request = urllib.request.Request(
+            url, headers={"User-Agent": _UA, "Accept-Language": "en-US,en;q=0.9"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as reply:  # noqa: S310
+                body = reply.read(2_000_000).decode("utf-8", "replace")
+        except (urllib.error.URLError, OSError, ValueError):
+            return None
+        return first_video(body)
+
+
+@dataclass
+class NoResolver:
+    """A resolver that never resolves: the search page is the whole path."""
+
+    def resolve(self, query: str) -> Resolved | None:
+        return None
+
+
+# -- which app has the focus ------------------------------------------------
+
+
+class Foreground(Protocol):
+    def app(self) -> str: ...
+
+
+@dataclass
+class StaticForeground:
+    name: str = ""
+
+    def app(self) -> str:
+        return self.name
+
+
+@dataclass
+class WindowsForeground:
+    """The app with the keyboard focus, by process name, in about a millisecond.
+
+    Used for one decision only: whether it is safe to press a player's confirm
+    key. A keystroke goes to whatever has the focus, so the check comes before the
+    press, not after. Unexecuted on the build box; there is no Windows here.
+    """
+
+    def app(self) -> str:
+        if sys.platform != "win32":
+            return ""
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ""
+        try:
+            buffer = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(1024)
+            if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                return ""
+        finally:
+            kernel32.CloseHandle(handle)
+        return os.path.splitext(os.path.basename(buffer.value))[0]
+
+
+def _same_app(reported: str, wanted: str) -> bool:
+    """Is `reported` (a process name, an app id) the app `wanted`?"""
+    return _fold(reported) == _fold(wanted) or _fold(reported).startswith(_fold(wanted))
+
+
+# -- what it says when the fast path cannot finish the job ------------------
+
+OPENED_SEARCH = {
+    "en": "Opened {app} search for {query!r}. It is not playing yet.",
+    "tenglish": "{app} lo {query!r} search open chesanu. Inka play avvatledu.",
+    "te": "{app} లో {query!r} వెతికాను. ఇంకా ప్లే అవ్వట్లేదు.",
+    "hi": "{app} में {query!r} खोज खोल दी। अभी चल नहीं रहा।",
+}
+OPENED_WATCH = {
+    "en": "Opened YouTube: {title}. The player is loading; I could not confirm it started.",
+    "tenglish": "YouTube lo {title} open chesanu. Player load avutundi; start ayyindo confirm cheyyaleka poyanu.",
+    "te": "YouTube లో {title} తెరిచాను. ప్లేయర్ లోడ్ అవుతోంది; మొదలైందో నిర్ధారించలేకపోయాను.",
+    "hi": "YouTube में {title} खोल दिया। प्लेयर लोड हो रहा है; शुरू हुआ या नहीं, पक्का नहीं कर सका।",
+}
+NO_FAST_PATH = {
+    "en": "I have no fast path for {app}: that one needs the screen, so I am not starting it.",
+    "tenglish": "{app} ki fast path ledu. Adi screen tho ne cheyyali, so nenu start cheyyatledu.",
+    "te": "{app} కి ఫాస్ట్ పాత్ లేదు. అది స్క్రీన్ తోనే చేయాలి, అందుకే మొదలుపెట్టలేదు.",
+    "hi": "{app} के लिए तेज़ रास्ता नहीं है। वह स्क्रीन से ही होगा, इसलिए शुरू नहीं कर रहा।",
+}
+CANNOT_OPEN = {
+    "en": "I could not open {app}. Is it installed?",
+    "tenglish": "{app} open cheyyaleka poyanu. Install ayyinda?",
+    "te": "{app} తెరవలేకపోయాను. ఇన్‌స్టాల్ అయిందా?",
+    "hi": "{app} नहीं खोल सका। क्या वह इंस्टॉल है?",
+}
+
+
+# ---------------------------------------------------------------------------
+# The fixed set this is tested with: what he actually says
+# ---------------------------------------------------------------------------
+
+# One row per instruction: what is said, the action it must become, the app and the
+# track. It is a fixed set on purpose - a percentage of an unstated set says
+# nothing, and every row here is a sentence someone would really say to this
+# product in Telugu, Tenglish, Hindi or English. `tests/test_media_fast_path.py`
+# asserts every row, and `drishti media --selftest` runs the same rows on a
+# machine with a player.
+SPOKEN_SET: tuple[tuple[str, str, str, str], ...] = (
+    # play a named song, the four ways he says it
+    ("play kesariya on youtube", "play_track", "YouTube", "kesariya"),
+    ("youtube lo kesariya play chey", "play_track", "YouTube", "kesariya"),
+    ("యూట్యూబ్ లో కేసరియా ప్లే చెయ్", "play_track", "YouTube", "కేసరియా"),
+    ("youtube par kesariya chalao", "play_track", "YouTube", "kesariya"),
+    ("यूट्यूब पर केसरिया चलाओ", "play_track", "YouTube", "केसरिया"),
+    ("youtube music lo lofi beats play chey", "play_track", "YouTube Music", "lofi beats"),
+    # Spotify
+    ("play arijit singh on spotify", "play_track", "Spotify", "arijit singh"),
+    ("spotify lo arijit singh play chey", "play_track", "Spotify", "arijit singh"),
+    ("spotify open chesi kesariya play chey", "play_track", "Spotify", "kesariya"),
+    # pause and resume
+    ("pause", "pause", "", ""),
+    ("pause chey", "pause", "", ""),
+    ("aagipo", "pause", "", ""),
+    ("पॉज़ करो", "pause", "", ""),
+    ("resume chey", "play", "", ""),
+    ("play chey", "play", "", ""),
+    ("चलाओ", "play", "", ""),
+    # next and previous
+    ("next song", "next", "", ""),
+    ("next paata", "next", "", ""),
+    ("తదుపరి పాట", "next", "", ""),
+    ("अगला गाना", "next", "", ""),
+    ("previous song", "previous", "", ""),
+    ("mundu paata", "previous", "", ""),
+    ("पिछला गाना", "previous", "", ""),
+    # volume and mute
+    ("volume up", "volume_up", "", ""),
+    ("volume penchu", "volume_up", "", ""),
+    ("శబ్దం పెంచు", "volume_up", "", ""),
+    ("आवाज़ बढ़ाओ", "volume_up", "", ""),
+    ("volume down", "volume_down", "", ""),
+    ("sound taggu", "volume_down", "", ""),
+    ("आवाज़ कम करो", "volume_down", "", ""),
+    ("mute", "mute", "", ""),
+    ("mute chey", "mute", "", ""),
+    ("మ్యూట్ చెయ్", "mute", "", ""),
+    ("म्यूट करो", "mute", "", ""),
+    # stop, and asking what is playing
+    ("stop the music", "stop", "", ""),
+    ("paata aapu", "stop", "", ""),
+    ("పాట ఆపు", "stop", "", ""),
+    ("what is playing", "now", "", ""),
+)
