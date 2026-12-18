@@ -140,7 +140,7 @@ def _combo_tier(cmd: Command, held: Iterable[str], platform: str | None) -> str:
     if not keys:
         return ""
     not_mac = (platform or "") != "macos"
-    confirm = rules.CONFIRM_COMBOS + (rules.WINDOWS_CONFIRM_COMBOS if not_mac else ())
+    confirm = rules.CONFIRM_COMBOS + (rules.WINDOWS_CONFIRM_COMBOS if not_mac else [])
     sends = rules.WINDOWS_SEND_COMBOS if not_mac else rules.SEND_COMBOS
     if any(set(combo) <= keys for combo in confirm):
         return IRREVERSIBLE
@@ -229,7 +229,10 @@ def of(
             return LOCAL, _TIER_REASON[LOCAL]
     if verb in ("type", "el_type") and _ordinary_field(element):
         return LOCAL, _TIER_REASON[LOCAL]
-    if verb == "el_press" and (_ordinary_control(element) or (_backs_out(element) and not any(risky(n) for n in element_names(element)))):
+    backs_out = element is not None and _backs_out(element) and not any(
+        risky(name) for name in element_names(element)
+    )
+    if verb == "el_press" and (_ordinary_control(element) or backs_out):
         return LOCAL, _TIER_REASON[LOCAL]
 
     # 7. Acting, but on something we cannot name: a pixel click, an unnamed control, a
