@@ -106,13 +106,19 @@ jobs:
           path = sys.argv[1]
           if path.lower().endswith(".exe"):
               # The exe is a CArchive; its PYZ member is the one this check is about.
+              # open_embedded_archive is the call that knows the member's offset - passing
+              # the member name as ZlibArchiveReader's second argument silently reads from
+              # the wrong place and reports an empty archive, which is what the first run of
+              # this fix did: "swanada modules in the bundle: 0" while the modules were in.
               outer = CArchiveReader(path)
-              names = set()
-              for name in outer.toc:
-                  if name.startswith("PYZ-"):
-                      names |= set(ZlibArchiveReader(path, name).toc)
+              member = next((n for n in outer.toc if n.startswith("PYZ-")), None)
+              if member is None:
+                  sys.exit("the exe carries no PYZ member, so nothing can be read about what ships")
+              names = set(outer.open_embedded_archive(member).toc)
           else:
               names = set(ZlibArchiveReader(path).toc)
+          if not names:
+              sys.exit("the archive read as empty, so this check proved nothing")
           missing = [m for m in ("swanada", "onnx_asr", "onnxruntime") if m not in names]
           print("swanada modules in the bundle:", len([n for n in names if n == "swanada" or n.startswith("swanada.")]))
           if missing:
