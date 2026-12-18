@@ -146,6 +146,18 @@ replay that hid a tampered line would be worth less than the file it read. The
 journal holds no run or session id, so a replay chooses a window of time rather than
 a named run, and a gap between two lines is shown as the gap it is.
 
+`drishti recall` is the second reader, and it is a reader too. It answers one question
+from the lines in the file - where a file went, what a day held, when something was last
+opened - and it opens the journal with the same reader and the same chain check, so the
+answer carries the chain's state with it. It imports that reader and two word helpers
+from `opening` and nothing else, which `tests/test_history.py` holds with an import
+allowlist, and answering writes nothing: the test compares the journal's bytes, its
+modification time and the folder's listing before and after an answer. It adds one rule
+to what a reader may do, because it puts a path in front of a person as a fact: a path
+it prints is checked against the disk and printed as gone when it is gone, and a name the
+record never wrote is answered with "nothing" rather than with the nearest line that
+looks like it.
+
 ## What the tests do not show
 
 These are claims this document makes, or that a reader would reasonably take from

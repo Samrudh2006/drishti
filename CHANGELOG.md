@@ -4,6 +4,20 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **The action journal can be asked a question.** "where did I put that file", "ninna
+  em chesanu", "నిన్న ఏం చేశావ్", "when did I last open chrome", "which files did I change
+  on Tuesday" - `drishti recall` answers from the journal's own lines, with no model and
+  no screen, and `drishti do` answers the same questions through the instruction lane. A
+  day, a weekday and an explicit date are read in English, Tenglish and Telugu script,
+  and the connective sentences answer in the language the question was asked in. Three
+  rules decide what an answer may say: it is in the record or it is not an answer; a path
+  is checked against the disk and printed as gone when it is gone; a dry run is reported
+  as planned rather than as things that happened. What the journal cannot say - the file
+  a `type` went into, an app opened by hand, a save - is said as a gap rather than filled
+  in from the nearest line. The six questions, the three languages and the refusals:
+  `docs/HISTORY.md`. **Unexecuted on the machine this was built on:** a live Windows
+  session's journal. The loop, the reader and the command are tested end to end with a
+  scripted screen; there is no desktop or client on the build machine.
 - **Skills reach the planner, and the machine learns from its own failed lines.**
   Two things make the second attempt at a job better than the first, and neither is the
   model. A skill that covers the task now has its steps put in front of the plan, in
