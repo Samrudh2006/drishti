@@ -74,6 +74,7 @@ class Harness:
         target_app: str = "",
         approve: bool = True,
         recapture: Callable[[], bytes | None] | None = None,
+        line_budget: float | None = None,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -96,6 +97,15 @@ class Harness:
         # None means this harness photographs nothing, which is the older behaviour
         # the protocol tests that predate this rely on.
         self.recapture = recapture
+        # How long one desktop line may take before this stand-in says so. None means
+        # no bound, which is what every caller had before run 50355215878: the
+        # harness awaited `actor.run` with nothing timing it out, so a desktop call
+        # that never returned stopped the session silently and twenty seconds later
+        # the socket's own keepalive closed the connection and reported the server
+        # as silent. The server was answering; the client was waiting on a call that
+        # had not come back. This is an instrument, not a fix: it names the verb and
+        # keeps the run red rather than turning a hang into a refusal that passes.
+        self.line_budget = line_budget
         self._ws: Any = None
         self._seq = 0
         self._standin: tuple[bytes, float] | None = None
@@ -258,9 +268,24 @@ class Harness:
             # The client's job: carry the line out, then say what was done. Off the
             # loop, on the one thread that owns the desktop: a line takes as long as
             # the desktop takes, and this loop is the one answering the session.
+            verb = str(cmd.get("line", "")).partition(" ")[0].strip()
+            started = time.monotonic()
             try:
-                done = await on_the_desktop(self.actor.run, cmd)
+                if self.line_budget is None:
+                    done = await on_the_desktop(self.actor.run, cmd)
+                else:
+                    done = await asyncio.wait_for(on_the_desktop(self.actor.run, cmd), self.line_budget)
                 observed = dict(done)
+            except asyncio.TimeoutError:
+                # Said as a failure, not sent as a refusal: a lane that reads this as
+                # an ordinary refusal would go green on a desktop call that never
+                # came back, which is the one outcome that would tell us nothing.
+                elapsed = time.monotonic() - started
+                raise RuntimeError(
+                    f"the desktop call for {verb!r} did not return after {elapsed:.1f}s "
+                    f"(budget {self.line_budget:.0f}s); the session was still open and the "
+                    "brain was still answering, so this is the client side of the line"
+                ) from None
             except Exception as exc:  # a refused command is a refusal, not a success
                 ok = False
                 observed = {"via": "harness-actor", "error": f"{type(exc).__name__}: {exc}"}

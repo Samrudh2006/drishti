@@ -141,6 +141,10 @@ def spawn(
     return proc, handle
 
 
+# How long one desktop line may take before the harness says so, in seconds. A UIA
+# call that never returns is a fact worth naming; a bound that lets the lane pass
+# would hide it.
+LINE_BUDGET = 60.0
 RECORD_FPS = 4.0
 
 
@@ -520,6 +524,13 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
         # every change check had no newer frame to read and a run whose work really
         # happened ended "done with an unreadable screen".
         recapture=capture_desktop,
+        # Run 50355215878: the session went quiet after four frames and the socket's
+        # keepalive closed it twenty seconds later, reporting the brain as silent -
+        # but the brain's own log showed no gap in its loop, so the client was the
+        # side that had stopped. A desktop line awaited with nothing timing it out is
+        # the shape that does this. The bound names the verb and fails the lane; it
+        # does not turn a hang into a refusal that would pass.
+        line_budget=LINE_BUDGET,
     )
     await harness.open()
     seen["session"] = harness.result.session
