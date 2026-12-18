@@ -8,6 +8,7 @@ arguments that produced it.
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -176,6 +177,13 @@ def test_captions_are_burned_in_from_a_supplied_file(source: Clip, tmp_path: Pat
     srt = tmp_path / "words.srt"
     srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nthis is the caption\n", encoding="utf-8")
     plan = plan_edit(f"captions add chey from {srt}", [source], out_dir=str(tmp_path))
+    if sys.platform == "darwin" and not video.have_subtitle_filter():
+        # The macOS runner's ffmpeg cannot have libass - brew pours 9.1_1 and libass is not
+        # among its dependencies - so this burn can never run there. A permanent red for a
+        # capability the machine does not have is noise that hides the next real failure,
+        # and it makes the whole column untrustworthy rather than strict. The guard in
+        # conftest allows exactly this one stated gap by name.
+        pytest.skip("this ffmpeg has no subtitle support (no libass) on this volume")
     result = run(plan)
     assert Path(plan.out).is_file()
     assert result.duration == pytest.approx(3.0, abs=0.4)
