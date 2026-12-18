@@ -84,3 +84,15 @@ def test_the_detail_cards_start_hidden_and_are_opened_by_a_row() -> None:
 def test_the_demo_is_still_the_first_thing_on_the_panel() -> None:
     demo = setup.PAGE.index("Try it now, with the demo")
     assert demo < setup.PAGE.index('id="rows"'), "the rows come before the demo again"
+
+
+def test_the_two_no_key_needed_cards_say_which_one_is_real() -> None:
+    """They sit next to each other and both say "no key needed", so the copy has to carry
+    the difference: the practice card is the product doing the thing, the demo is a script
+    that says what it would do."""
+    page = setup.PAGE
+    practice = page.index("Start here: three minutes, no key needed")
+    demo = page.index("Try it now, with the demo")
+    assert practice < demo, "the real thing comes first"
+    assert "This is the real thing" in page[practice:demo], "the practice card does not say it is real"
+    assert "scripted, not a real model" in page[demo : demo + 400], "the demo card does not say it is scripted"

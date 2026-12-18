@@ -116,6 +116,7 @@ PAGE = """<!doctype html>
   <h2>Start here: three minutes, no key needed</h2>
   <p class="sub">Hold the keys, say what you want, and watch it press the control you named - inside
      Drishti's own window. Nothing on your desktop is touched, and it needs no model.</p>
+  <p class="sub"><b>This is the real thing:</b> a real control, found and pressed for real.</p>
   <div class="row"><button class="small" id="practice">Start practice</button>
     <span class="muted" style="align-self:center" id="practicenote"></span></div>
 </div>
@@ -125,7 +126,8 @@ PAGE = """<!doctype html>
 <div class="card" id="card-demo">
   <div class="row" style="padding:0">
     <button class="small" id="demo">Try it now, with the demo</button>
-    <span class="muted" style="align-self:center">a scripted model: no key, no network, nothing is clicked</span>
+    <span class="muted" style="align-self:center"><b>This one is scripted, not a real model:</b> no key,
+      no network, and it describes what it would do instead of clicking anything</span>
   </div>
 </div>
 
