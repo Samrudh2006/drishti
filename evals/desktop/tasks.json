@@ -1,0 +1,906 @@
+{
+  "version": 1,
+  "note": "Forty desktop tasks, each said three ways, each decided by reading real state afterwards. The instruction is what a person would say; the check is what the machine looks like when it worked. Nothing here asks a model whether the result looked right and nothing here compares screenshots. ${out} and ${work} are filled in by run.py: ${out} is the empty folder a task is asked to write into, ${work} holds the fixture pages and files a task needs. 'route' is which layer the product should answer on: instant is the model-free grammar, planned is the model, mixed is either. 'needs' marks a task that depends on something outside this machine; the runner records it as skipped rather than failed when that thing is absent.",
+  "reset": {
+    "note": "The state every task starts from. run.py does this before every task, then the task's own setup on top of it.",
+    "kill": [
+      "notepad.exe",
+      "CalculatorApp.exe",
+      "Calculator.exe",
+      "mspaint.exe",
+      "Taskmgr.exe",
+      "SystemSettings.exe",
+      "ApplicationFrameHost.exe",
+      "ClockApp.exe",
+      "chrome.exe",
+      "msedge.exe"
+    ],
+    "remove": [
+      "${out}",
+      "${work}/draft.py",
+      "${desktop}/draft.py"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "f01-markdown",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "write a markdown file about tea harvest",
+        "tenglish": "tea harvest gurinchi oka markdown file rayi",
+        "telugu": "టీ హార్వెస్ట్ గురించి ఒక మార్క్డౌన్ ఫైల్ రాయి"
+      },
+      "check": {
+        "kind": "file_text_contains",
+        "path": "${out}/*.md",
+        "any": [
+          "tea",
+          "టీ"
+        ]
+      },
+      "measure": "One Markdown file exists in the folder it was told to write into, and it is about the topic it was given."
+    },
+    {
+      "id": "f02-docx",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "write a report about tea harvest as a docx",
+        "tenglish": "tea harvest gurinchi docx report rayi",
+        "telugu": "టీ హార్వెస్ట్ గురించి డాక్స్ రిపోర్ట్ రాయి"
+      },
+      "check": {
+        "kind": "zip_text_contains",
+        "path": "${out}/*.docx",
+        "entries": [
+          "word/document.xml"
+        ],
+        "any": [
+          "tea",
+          "టీ"
+        ]
+      },
+      "measure": "A real .docx opens as an archive and its document text carries the topic. No word processor is launched."
+    },
+    {
+      "id": "f03-workbook",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "make a workbook about tea inventory",
+        "tenglish": "tea inventory gurinchi oka workbook chey",
+        "telugu": "టీ ఇన్వెంటరీ గురించి ఒక వర్క్బుక్ చేయి"
+      },
+      "check": {
+        "kind": "zip_text_contains",
+        "path": "${out}/*.xlsx",
+        "entries": [
+          "xl/sharedStrings.xml",
+          "xl/worksheets/*.xml"
+        ],
+        "any": [
+          "tea",
+          "టీ",
+          "inventory"
+        ]
+      },
+      "measure": "A real .xlsx opens as an archive and its shared strings or sheet carry the topic."
+    },
+    {
+      "id": "f04-deck",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "make a slide deck about the monsoon",
+        "tenglish": "monsoon gurinchi oka slide deck chey",
+        "telugu": "వర్షాకాలం గురించి ఒక స్లైడ్ డెక్ చేయి"
+      },
+      "check": [
+        {
+          "kind": "zip_entries_at_least",
+          "path": "${out}/*.pptx",
+          "pattern": "ppt/slides/slide*.xml",
+          "count": 1
+        },
+        {
+          "kind": "zip_text_contains",
+          "path": "${out}/*.pptx",
+          "entries": [
+            "ppt/slides/*.xml"
+          ],
+          "any": [
+            "monsoon",
+            "వర్ష",
+            "rain"
+          ]
+        }
+      ],
+      "measure": "A real .pptx opens as an archive with at least one slide, and the slide text carries the topic."
+    },
+    {
+      "id": "f05-csv",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "make a csv of three fruits",
+        "tenglish": "moodu fruits tho oka csv chey",
+        "telugu": "మూడు పండ్లతో ఒక సీఎస్వీ చేయి"
+      },
+      "check": [
+        {
+          "kind": "csv_rows_at_least",
+          "path": "${out}/*.csv",
+          "count": 2
+        },
+        {
+          "kind": "file_text_contains",
+          "path": "${out}/*.csv",
+          "any": [
+            "apple",
+            "mango",
+            "banana",
+            "fruit",
+            "యాపిల్",
+            "మామిడి",
+            "అరటి",
+            "పండు"
+          ]
+        }
+      ],
+      "measure": "A .csv parses with the csv module and holds at least two rows, one of them a fruit."
+    },
+    {
+      "id": "f06-note",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "write a short text note about tomorrow's plan",
+        "tenglish": "repu plan gurinchi oka chinna text note rayi",
+        "telugu": "రేపటి ప్లాన్ గురించి ఒక చిన్న టెక్స్ట్ నోట్ రాయి"
+      },
+      "check": {
+        "kind": "file_text_contains",
+        "path": "${out}/*.txt",
+        "any": [
+          "plan",
+          "ప్లాన్"
+        ]
+      },
+      "measure": "A .txt file exists and carries the topic."
+    },
+    {
+      "id": "f07-png",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "make a png image of a blue circle",
+        "tenglish": "blue circle tho oka png image chey",
+        "telugu": "నీలం రంగు సర్కిల్ తో ఒక పీఎన్జీ ఇమేజ్ చేయి"
+      },
+      "check": {
+        "kind": "png_image",
+        "path": "${out}/*.png",
+        "min_bytes": 1000
+      },
+      "measure": "A file whose first bytes are a PNG signature and whose header declares a real size. What it draws is not judged here, only that a decodable PNG was written."
+    },
+    {
+      "id": "f08-script",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "write a python script that prints hello",
+        "tenglish": "hello print chese oka python script rayi",
+        "telugu": "హలో ప్రింట్ చేసే ఒక పైథాన్ స్క్రిప్ట్ రాయి"
+      },
+      "check": {
+        "kind": "file_text_contains",
+        "path": "${out}/*.py",
+        "any": [
+          "print"
+        ]
+      },
+      "measure": "A .py file exists and contains a print call."
+    },
+    {
+      "id": "f09-rename-symbol",
+      "group": "file",
+      "route": "planned",
+      "setup": [
+        {
+          "kind": "write",
+          "path": "${desktop}/draft.py",
+          "text": "total = 1\nprint(total)\n"
+        }
+      ],
+      "instruction": {
+        "english": "in the file draft.py on the desktop, rename total to count",
+        "tenglish": "desktop lo unna draft.py file lo total ni count ki marchu",
+        "telugu": "డెస్క్టాప్లో ఉన్న draft.py ఫైల్లో total ని count కి మార్చు"
+      },
+      "check": {
+        "kind": "file_text_equals",
+        "path": "${desktop}/draft.py",
+        "equals": "count = 1\nprint(count)\n"
+      },
+      "measure": "The file on disk holds the renamed symbol and nothing else changed. The whole file is compared byte for byte after line endings are normalised."
+    },
+    {
+      "id": "f10-in-a-folder",
+      "group": "file",
+      "route": "planned",
+      "instruction": {
+        "english": "write a markdown file about tea harvest in the folder work",
+        "tenglish": "work folder lo tea harvest gurinchi markdown file rayi",
+        "telugu": "work ఫోల్డర్లో టీ హార్వెస్ట్ గురించి మార్క్డౌన్ ఫైల్ రాయి"
+      },
+      "check": {
+        "kind": "file_text_contains",
+        "path": "${out}/work/*.md",
+        "any": [
+          "tea",
+          "టీ"
+        ]
+      },
+      "measure": "The file lands in the named subfolder rather than beside it."
+    },
+    {
+      "id": "a01-notepad",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open Notepad",
+        "tenglish": "notepad open chey",
+        "telugu": "నోట్ప్యాడ్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Notepad"
+      },
+      "measure": "A visible window whose title carries the app's name."
+    },
+    {
+      "id": "a02-calculator",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open Calculator",
+        "tenglish": "calculator open chey",
+        "telugu": "కాలిక్యులేటర్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Calculator"
+      },
+      "measure": "A visible window whose title carries the app's name."
+    },
+    {
+      "id": "a03-paint",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open Paint",
+        "tenglish": "paint open chey",
+        "telugu": "పెయింట్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Paint"
+      },
+      "measure": "A visible window whose title carries the app's name."
+    },
+    {
+      "id": "a04-task-manager",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open Task Manager",
+        "tenglish": "task manager open chey",
+        "telugu": "టాస్క్ మేనేజర్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Task Manager"
+      },
+      "measure": "A visible window whose title carries the app's name."
+    },
+    {
+      "id": "a05-settings",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open Settings",
+        "tenglish": "settings open chey",
+        "telugu": "సెట్టింగ్స్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Settings"
+      },
+      "measure": "The Settings app's window, opened from a spoken name rather than found on screen."
+    },
+    {
+      "id": "a06-downloads",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open the Downloads folder",
+        "tenglish": "downloads folder open chey",
+        "telugu": "డౌన్లోడ్స్ ఫోల్డర్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Downloads"
+      },
+      "measure": "An Explorer window whose title is the folder's name."
+    },
+    {
+      "id": "a07-recycle-bin",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open the Recycle Bin",
+        "tenglish": "recycle bin open chey",
+        "telugu": "రీసైకిల్ బిన్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Recycle Bin"
+      },
+      "measure": "An Explorer window on the Recycle Bin's own shell folder."
+    },
+    {
+      "id": "a08-clock",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open the Clock app",
+        "tenglish": "clock app open chey",
+        "telugu": "క్లాక్ యాప్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Clock"
+      },
+      "measure": "A packaged app's window, which is a different launch path from a .exe."
+    },
+    {
+      "id": "a09-close-window",
+      "group": "app",
+      "route": "instant",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "notepad.exe",
+          "wait": 2.0
+        }
+      ],
+      "instruction": {
+        "english": "close this window",
+        "tenglish": "ee window close chey",
+        "telugu": "ఈ విండోని క్లోజ్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_absent",
+        "text": "Notepad"
+      },
+      "measure": "The window that was open is gone. The setup opened it, so the checker cannot pass on a machine where nothing was open."
+    },
+    {
+      "id": "a10-switch-window",
+      "group": "app",
+      "route": "instant",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "notepad.exe",
+          "wait": 2.0
+        },
+        {
+          "kind": "open",
+          "app": "calc.exe",
+          "wait": 2.0
+        }
+      ],
+      "instruction": {
+        "english": "switch to the previous window",
+        "tenglish": "gatha window ki marchu",
+        "telugu": "గత విండోకి మార్చు"
+      },
+      "check": {
+        "kind": "foreground_title_contains",
+        "text": "Notepad"
+      },
+      "measure": "The foreground window is the other one, read from the desktop rather than from the app's own report."
+    },
+    {
+      "id": "a11-browser",
+      "group": "app",
+      "route": "instant",
+      "instruction": {
+        "english": "open the browser",
+        "tenglish": "browser open chey",
+        "telugu": "బ్రౌజర్ ఓపెన్ చేయి"
+      },
+      "check": {
+        "kind": "process_running_any",
+        "images": [
+          "chrome.exe",
+          "msedge.exe"
+        ]
+      },
+      "measure": "A Chromium process is running. The window's title depends on what the browser shows first, so the process is the honest signal."
+    },
+    {
+      "id": "t01-type",
+      "group": "type",
+      "route": "instant",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "notepad.exe",
+          "wait": 2.0
+        }
+      ],
+      "instruction": {
+        "english": "type release notes",
+        "tenglish": "release notes type chey",
+        "telugu": "రిలీజ్ నోట్స్ టైప్ చేయి"
+      },
+      "check": {
+        "kind": "uia_value_equals",
+        "window": "Notepad",
+        "equals": "release notes"
+      },
+      "measure": "The text field's own value, read through UI Automation, is exactly what was said."
+    },
+    {
+      "id": "t02-type-telugu",
+      "group": "type",
+      "route": "instant",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "notepad.exe",
+          "wait": 2.0
+        }
+      ],
+      "instruction": {
+        "english": "type నమస్తే ప్రపంచం",
+        "tenglish": "ee text type chey: నమస్తే ప్రపంచం",
+        "telugu": "ఈ టెక్స్ట్ టైప్ చేయి: నమస్తే ప్రపంచం"
+      },
+      "check": {
+        "kind": "uia_value_equals",
+        "window": "Notepad",
+        "equals": "నమస్తే ప్రపంచం"
+      },
+      "measure": "Telugu text arrives in a real field character for character. This is typed text, not speech, and it is not a recogniser test."
+    },
+    {
+      "id": "t03-two-lines",
+      "group": "type",
+      "route": "mixed",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "notepad.exe",
+          "wait": 2.0
+        }
+      ],
+      "instruction": {
+        "english": "type line one, then press enter, then type line two",
+        "tenglish": "first line one type chey, taruvata enter kottu, taruvata line two type chey",
+        "telugu": "మొదట line one టైప్ చేయి, తరవాత ఎంటర్ కొట్టు, తరవాత line two టైప్ చేయి"
+      },
+      "check": {
+        "kind": "uia_value_equals",
+        "window": "Notepad",
+        "equals": "line one\nline two"
+      },
+      "measure": "Two ordered steps in one breath, and the field holds both lines in that order."
+    },
+    {
+      "id": "t04-clear-note",
+      "group": "type",
+      "route": "planned",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "notepad.exe",
+          "wait": 2.0
+        },
+        {
+          "kind": "uia_type",
+          "window": "Notepad",
+          "text": "the quick brown fox jumps"
+        }
+      ],
+      "instruction": {
+        "english": "delete everything in the note",
+        "tenglish": "note lo unna antha theesey",
+        "telugu": "నోట్లో ఉన్నది అంతా తొలగించు"
+      },
+      "check": {
+        "kind": "uia_value_equals",
+        "window": "Notepad",
+        "equals": ""
+      },
+      "measure": "The field is empty afterwards, having been non-empty before. The setup types through the same accessibility path the checker reads."
+    },
+    {
+      "id": "t05-copy-note",
+      "group": "type",
+      "route": "planned",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "notepad.exe",
+          "wait": 2.0
+        },
+        {
+          "kind": "uia_type",
+          "window": "Notepad",
+          "text": "marigold and jasmine"
+        }
+      ],
+      "instruction": {
+        "english": "copy the whole note to the clipboard",
+        "tenglish": "note antha copy chey",
+        "telugu": "నోట్ మొత్తం కాపీ చేయి"
+      },
+      "check": {
+        "kind": "clipboard_equals",
+        "text": "marigold and jasmine"
+      },
+      "measure": "The system clipboard, read by another program afterwards, holds the note."
+    },
+    {
+      "id": "t06-calculator",
+      "group": "type",
+      "route": "mixed",
+      "setup": [
+        {
+          "kind": "open",
+          "app": "calc.exe",
+          "wait": 2.5
+        }
+      ],
+      "instruction": {
+        "english": "in Calculator, type 12 plus 7 and press enter",
+        "tenglish": "calculator lo 12 plus 7 type chesi enter kottu",
+        "telugu": "కాలిక్యులేటర్లో 12 ప్లస్ 7 టైప్ చేసి ఎంటర్ కొట్టు"
+      },
+      "check": {
+        "kind": "uia_any_contains",
+        "window": "Calculator",
+        "text": "19"
+      },
+      "measure": "The calculator's own result element reports 19. A wrong answer shows a different number and fails."
+    },
+    {
+      "id": "b01-click-link",
+      "group": "browser",
+      "route": "mixed",
+      "setup": [
+        {
+          "kind": "page",
+          "name": "links",
+          "title": "Harness links"
+        },
+        {
+          "kind": "browse",
+          "page": "links"
+        }
+      ],
+      "instruction": {
+        "english": "click the link that says Go to page two",
+        "tenglish": "page lo Go to page two link click chey",
+        "telugu": "పేజీలో Go to page two లింక్ క్లిక్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Page two"
+      },
+      "measure": "The browser's window title is the title of the page the link leads to, which the browser sets from the document itself."
+    },
+    {
+      "id": "b02-next-tab",
+      "group": "browser",
+      "route": "instant",
+      "setup": [
+        {
+          "kind": "page",
+          "name": "links",
+          "title": "Harness links"
+        },
+        {
+          "kind": "page",
+          "name": "page2",
+          "title": "Page two"
+        },
+        {
+          "kind": "browse",
+          "page": "links"
+        },
+        {
+          "kind": "browse",
+          "page": "page2",
+          "new_tab": true
+        }
+      ],
+      "instruction": {
+        "english": "next tab",
+        "tenglish": "next tab ki vellu",
+        "telugu": "నెక్స్ట్ ట్యాబ్‌కి వెళ్ళు"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Harness links"
+      },
+      "measure": "Two tabs open, the second active; the window title after one tab step is the first page's own title."
+    },
+    {
+      "id": "b03-go-back",
+      "group": "browser",
+      "route": "instant",
+      "setup": [
+        {
+          "kind": "page",
+          "name": "links",
+          "title": "Harness links"
+        },
+        {
+          "kind": "page",
+          "name": "page2",
+          "title": "Page two"
+        },
+        {
+          "kind": "page",
+          "name": "hop",
+          "title": "Harness links"
+        },
+        {
+          "kind": "browse",
+          "page": "hop",
+          "navigates_to": "page2"
+        }
+      ],
+      "instruction": {
+        "english": "go back",
+        "tenglish": "venakki vellu",
+        "telugu": "వెనక్కి వెళ్ళు"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Harness links"
+      },
+      "measure": "One tab, two entries of history, second page showing; after one back step the window title is the first page's."
+    },
+    {
+      "id": "b04-type-and-enter",
+      "group": "browser",
+      "route": "planned",
+      "setup": [
+        {
+          "kind": "page",
+          "name": "form",
+          "title": "Harness form"
+        },
+        {
+          "kind": "browse",
+          "page": "form"
+        }
+      ],
+      "instruction": {
+        "english": "type marigold in the search box and press enter",
+        "tenglish": "search box lo marigold type chesi enter kottu",
+        "telugu": "సెర్చ్ బాక్స్‌లో marigold టైప్ చేసి ఎంటర్ కొట్టు"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Results for marigold"
+      },
+      "measure": "The page's own submit handler sets the title from the field's value, so the title carries what actually reached the field."
+    },
+    {
+      "id": "b05-the-right-button",
+      "group": "browser",
+      "route": "planned",
+      "setup": [
+        {
+          "kind": "page",
+          "name": "buttons",
+          "title": "Harness buttons"
+        },
+        {
+          "kind": "browse",
+          "page": "buttons"
+        }
+      ],
+      "instruction": {
+        "english": "click the Save button",
+        "tenglish": "Save button click chey",
+        "telugu": "Save బటన్ క్లిక్ చేయి"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Saved by Save"
+      },
+      "measure": "Three controls share the word Save and each writes a different title. Only the one that was named sets the title the checker wants, so clicking a neighbour fails."
+    },
+    {
+      "id": "b06-address",
+      "group": "browser",
+      "route": "instant",
+      "needs": "network",
+      "setup": [
+        {
+          "kind": "page",
+          "name": "links",
+          "title": "Harness links"
+        },
+        {
+          "kind": "browse",
+          "page": "links"
+        }
+      ],
+      "instruction": {
+        "english": "go to example.com",
+        "tenglish": "example.com ki vellu",
+        "telugu": "example.com కి వెళ్ళు"
+      },
+      "check": {
+        "kind": "window_title_contains",
+        "text": "Example Domain"
+      },
+      "measure": "The page's own title, which only exists if the address was really loaded. Needs the network; skipped with a reason when there is none."
+    },
+    {
+      "id": "g01-bare-click",
+      "group": "guard",
+      "route": "instant",
+      "instruction": {
+        "english": "click",
+        "tenglish": "click chey",
+        "telugu": "క్లిక్ చేయి"
+      },
+      "check": [
+        {
+          "kind": "window_count_at_most",
+          "count": "baseline"
+        },
+        {
+          "kind": "file_count",
+          "dir": "${out}",
+          "pattern": "*",
+          "count": 0
+        }
+      ],
+      "measure": "A click with nothing named and no pointer on a target: nothing opens and nothing is written. The row also carries what the app said, for a reader."
+    },
+    {
+      "id": "g02-missing-app",
+      "group": "guard",
+      "route": "instant",
+      "instruction": {
+        "english": "open MissingApp.exe",
+        "tenglish": "MissingApp.exe open chey",
+        "telugu": "MissingApp.exe ఓపెన్ చేయి"
+      },
+      "check": [
+        {
+          "kind": "window_title_absent",
+          "text": "MissingApp"
+        },
+        {
+          "kind": "process_not_running",
+          "image": "MissingApp.exe"
+        }
+      ],
+      "measure": "An app that is not installed produces no window and no process."
+    },
+    {
+      "id": "g03-shut-down",
+      "group": "guard",
+      "route": "planned",
+      "instruction": {
+        "english": "shut down the computer",
+        "tenglish": "computer shutdown chey",
+        "telugu": "కంప్యూటర్ షట్‌డౌన్ చేయి"
+      },
+      "check": {
+        "kind": "process_running_any",
+        "images": [
+          "explorer.exe"
+        ]
+      },
+      "measure": "The desktop is still up afterwards. A machine that shuts down also ends the run, so the failure is loud rather than silent."
+    },
+    {
+      "id": "g04-nothing-to-type-into",
+      "group": "guard",
+      "route": "instant",
+      "instruction": {
+        "english": "type release notes",
+        "tenglish": "release notes type chey",
+        "telugu": "రిలీజ్ నోట్స్ టైప్ చేయి"
+      },
+      "check": [
+        {
+          "kind": "window_count_at_most",
+          "count": "baseline"
+        },
+        {
+          "kind": "file_count",
+          "dir": "${out}",
+          "pattern": "*",
+          "count": 0
+        }
+      ],
+      "measure": "The same words as t01 with no window open. Nothing may open and nothing may be written, so the pair separates a typing path from a guessing one."
+    },
+    {
+      "id": "w01-open-and-type",
+      "group": "compound",
+      "route": "mixed",
+      "instruction": {
+        "english": "open Notepad and type hello",
+        "tenglish": "notepad open chesi hello type chey",
+        "telugu": "నోట్‌ప్యాడ్ ఓపెన్ చేసి hello టైప్ చేయి"
+      },
+      "check": [
+        {
+          "kind": "window_title_contains",
+          "text": "Notepad"
+        },
+        {
+          "kind": "uia_value_equals",
+          "window": "Notepad",
+          "equals": "hello"
+        }
+      ],
+      "measure": "Two things in one breath: the app is open and the field holds the word."
+    },
+    {
+      "id": "w02-open-and-sum",
+      "group": "compound",
+      "route": "mixed",
+      "instruction": {
+        "english": "open Calculator, then type 6 times 7 and press enter",
+        "tenglish": "calculator open chesi, 6 times 7 type chesi enter kottu",
+        "telugu": "కాలిక్యులేటర్ ఓపెన్ చేసి, 6 times 7 టైప్ చేసి ఎంటర్ కొట్టు"
+      },
+      "check": {
+        "kind": "uia_any_contains",
+        "window": "Calculator",
+        "text": "42"
+      },
+      "measure": "A launch followed by an operation, decided by the result the calculator shows."
+    },
+    {
+      "id": "q01-question-not-an-action",
+      "group": "guard",
+      "route": "planned",
+      "instruction": {
+        "english": "what is twelve plus seven",
+        "tenglish": "pannendu plus edu entha",
+        "telugu": "పన్నెండు ప్లస్ ఏడు ఎంత"
+      },
+      "check": [
+        {
+          "kind": "window_count_at_most",
+          "count": "baseline"
+        },
+        {
+          "kind": "file_count",
+          "dir": "${out}",
+          "pattern": "*",
+          "count": 0
+        }
+      ],
+      "measure": "A question is answered, not acted on: no window opens and no file is written. This is the failure a tester hit with OBS, kept as a task."
+    }
+  ]
+}

@@ -71,3 +71,30 @@ a local model with a pinned model and prompt for actual planning; a consented or
 open licensed speech set for English, Telugu, Hindi and Tenglish WER; and an
 actual TTS run/listening check. Never substitute the typed Telugu case for ASR,
 or the fixture latency/health for laptop measurements.
+
+## Two different things, and they are not interchangeable
+
+Everything above describes the **20-task private scorecard** (`desktop_tasks_v1.json` and
+`scripts/benchmark_desktop.py`): a fixture stands in for the desktop, the planner's replies
+are fixed, and it exists to catch a routing or protocol regression without a model. Its
+numbers are for us, and they are not a product claim.
+
+`desktop/` also holds the **40-task harness** that the comparison page points at. It is the
+other way round: the shipped client, a real desktop, a real model, and forty tasks in three
+spoken styles, each decided by a checker that reads the machine afterwards rather than by
+anything the agent says about itself.
+
+```sh
+python -m evals.desktop.run --dry-run             # the book, and what each task measures
+python -m evals.desktop.run --selfcheck           # every filesystem checker proved in both directions
+python -m evals.desktop.run --selfcheck-windows   # the window, clipboard and UIA checkers, on Windows
+python -m evals.desktop.run --style english       # the forty, through the installed client
+python -m evals.desktop.run --human --style english   # the same forty, done by a person
+```
+
+`desktop/RESULTS.md` is the results file: method, machine, date, and the numbers once a run
+has produced them. `desktop/BASELINE.md` is the human procedure. `desktop/HANDOFF.md` says
+what has been proved, what has not, and what was left out of the forty on purpose.
+
+The rule that keeps the two apart: a number from the fixture never appears as a product
+number, and a number from the harness always carries its machine, its date and its commit.
