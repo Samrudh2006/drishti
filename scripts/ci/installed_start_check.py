@@ -1,4 +1,4 @@
-"""What a person sees when they click Start Drishti.
+"""What a person sees when they click Start Drishti, or double-click the exe.
 
 The installer's own step started the exe, slept six seconds, printed whether it had
 exited, and passed either way. That proves a process existed. It does not prove a
@@ -6,6 +6,18 @@ person saw anything, and until tonight nobody had checked: a bare launch was
 background mode with no app named, `Client.open` refused that pair in words, and a
 windowed build showed that sentence in a modal box and exited 1. Every person who
 installed v0.1.2 met an error box first.
+
+Two ways in, one set of facts:
+
+* `--exe PATH` launches that client with no arguments at all - the zip's exe, which is
+  what a person double-clicks before anything is installed - and judges the launch.
+* with no `--exe`, the installed check launches the Start menu shortcut the way
+  Explorer launches it, with no arguments, because that is the part that was wrong.
+
+Both then require: the client is still running a few seconds later; no error box of
+ours is on screen, checked by window class and by the pid that owns it, because an
+error box is the failure this whole check exists to catch; and the first-run page
+answers 200 with the page's own text in it.
 
 The first version of this check then asserted a visible window titled "Drishti: first
 run", and that was wrong about the product: the client is not a browser. It serves the
@@ -339,17 +351,20 @@ def stop_installed() -> list[str]:
     return stopped
 
 
-def first_run_page(out: Path) -> tuple[str, int, str]:
+def first_run_page(out: Path, exe: Path | None = None) -> tuple[str, int, str]:
     """The URL a direct launch prints, and the page it answers with while still up.
 
     Returns (url, status, body). An empty url means no launch named one, and the
     body carries the sentence to print. The client is stopped before this returns,
     so nothing is left running past the check's own end.
+
+    `exe` is the client to launch: the installed one by default, or the copy a person
+    would unzip when the check is run against a build (`--exe`).
     """
-    install = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti"
-    exe = install / CLIENT
+    if exe is None:
+        exe = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti" / CLIENT
     if not exe.is_file():
-        return "", 0, f"the installed client is not at {exe}"
+        return "", 0, f"the client to check is not at {exe}"
     log = out / "client-direct.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     if log.is_file():
@@ -446,10 +461,73 @@ def check_installed(out: Path, timeout: float) -> int:
     return 0
 
 
+def check_exe(exe: Path, out: Path, timeout: float) -> int:
+    """The same facts for a client that was built and not installed.
+
+    The installed check proves the Start menu shortcut; this proves the binary itself,
+    because the same exe is what a person who unzips the download double-clicks. It is
+    launched with no arguments at all - the shortcut's launch without an installer -
+    and judged on the three things a person meets: it is still running, no error box of
+    ours is on screen, and the first-run page answers.
+
+    What must not be asserted here is anything about the machine. A bare launch needs a
+    brain at the address it was built with, so the step that calls this starts one; with
+    no brain the client is right to say so, and that would be a fact about the runner.
+
+    A windowed build has no stdout, so the URL it serves cannot be read from a bare
+    launch. The page is fetched from a second launch of the same binary with --log, the
+    way the installed check does it, and the marker for this run is not written by
+    either launch: the page is not finished and neither launch says it is.
+    """
+    if not exe.is_file():
+        print(f"FAIL: there is no client to launch at {exe}")
+        return 1
+    print(f"client: {exe}")
+    grab(out / "0-before.png")
+    running = subprocess.Popen([str(exe)])  # no arguments at all: what a double-click does
+    try:
+        time.sleep(timeout)
+        grab(out / "1-after.png")
+        # The handle, not the image name: a client left running from another step would
+        # make any launch look alive, and a onefile bootloader that exits takes its child
+        # with it. The image name is still read for the error box, which needs the pids.
+        alive = running.poll() is None
+        boxes = error_boxes(client_pids())
+        if not alive:
+            print(f"FAIL: a bare launch exited within {timeout:.0f} s and no client is running")
+            return 1
+        if boxes:
+            print(f"FAIL: a message box is on screen: {boxes}")
+            return 1
+        print(f"the client is still running {timeout:.0f} s after a bare launch, with no message box")
+    finally:
+        for pid in client_pids():
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=60)
+    url, status, body = first_run_page(out, exe)
+    if not url:
+        print(f"FAIL: {body}")
+        return 1
+    print(f"first-run page: {url}")
+    if status != 200:
+        print(f"FAIL: {url} answered {status or 'nothing'}: {body[:200]}")
+        return 1
+    if PAGE_MARKER.lower() not in body.lower():
+        print(f"FAIL: {url} answered 200 but the page does not carry {PAGE_MARKER!r}: {body[:200]}")
+        return 1
+    print(f"PASS: a bare launch leaves a client running, shows no error box, and the first-run page answers 200 with {PAGE_MARKER!r} in it")
+    print(f"screenshots: {out / '0-before.png'} and {out / '1-after.png'}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="installed-start", help="folder for the screenshots")
     parser.add_argument("--timeout", type=float, default=60.0, help="how long to wait for the server")
+    parser.add_argument(
+        "--exe",
+        default="",
+        help="check this client instead of the installed shortcut: launched with no arguments",
+    )
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         print("SKIP: the shortcut, the window enumeration and the screen grab are Windows")
@@ -458,6 +536,11 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     try:
+        if args.exe:
+            # The wait is short on purpose: a launch that is going to die of a refusal
+            # dies in the first second, and a check that waits a minute to notice costs
+            # a minute of every run.
+            return check_exe(Path(args.exe), out, min(args.timeout, 8.0))
         return check_installed(out, args.timeout)
     finally:
         stop_installed()
