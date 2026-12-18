@@ -12,6 +12,7 @@ import threading
 import time
 
 from drishti.session_build import AudioBridge
+from tests.threads_alive import live, outlived
 
 
 class SlowSession:
@@ -31,6 +32,7 @@ class SlowSession:
 
 
 def test_the_audio_callback_returns_before_the_model_does() -> None:
+    before = live()
     session = SlowSession()
     bridge = AudioBridge(session).start()
     block = b"\x00\x00" * 320  # 20 ms at 16 kHz
@@ -42,9 +44,11 @@ def test_the_audio_callback_returns_before_the_model_does() -> None:
     bridge.close()
     assert session.seen == [block], "the block never reached the session"
     assert session.levels == [0.4]
+    assert not outlived(before), f"the worker outlived the bridge: {outlived(before)}"
 
 
 def test_a_full_queue_drops_a_block_rather_than_blocking_the_callback() -> None:
+    before = live()
     session = SlowSession()
     bridge = AudioBridge(session, max_blocks=2).start()
     block = b"\x00\x00" * 320
@@ -54,6 +58,7 @@ def test_a_full_queue_drops_a_block_rather_than_blocking_the_callback() -> None:
     assert bridge.dropped == 1, bridge.dropped
     session.release.set()
     bridge.close()
+    assert not outlived(before), f"the worker outlived a full-queue bridge: {outlived(before)}"
 
 
 def test_a_download_sentence_reaches_the_pill_once_the_session_exists() -> None:

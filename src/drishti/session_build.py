@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from contextlib import contextmanager
 import os
 from dataclasses import dataclass
@@ -84,11 +85,18 @@ class AudioBridge:
         if self._closed:
             return
         self._closed = True
+        deadline = time.monotonic() + timeout_s
+        # The sentinel has to get in even when the queue is full. `put_nowait` raises Full
+        # there and the sentinel is lost, which leaves the worker parked for ever with
+        # blocks still queued - the same leak this class exists to remove, and one a test
+        # caught: a bridge with a full queue was closed and its worker was still running
+        # after the test. Waiting for room is bounded by the same deadline as the join, so
+        # a worker that never drains is reported rather than hung on.
         try:
-            self.blocks.put_nowait(None)
+            self.blocks.put(None, timeout=max(0.0, deadline - time.monotonic()))
         except queue.Full:
             pass
-        self._worker.join(timeout_s)
+        self._worker.join(max(0.0, deadline - time.monotonic()))
         if self._worker.is_alive():
             print(
                 f"[voice] the transcription worker was still running {timeout_s:.1f}s after close",
