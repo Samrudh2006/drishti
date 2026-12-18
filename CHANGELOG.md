@@ -4,6 +4,15 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Closing is in the same lane as opening, and asks first.** "close chrome",
+  "notpad close chey", "క్లోజ్ చెయ్", "बंद करो" - no model and no plan, but nothing is
+  closed until he says yes, because open can be undone and close cannot. An app with
+  several windows says how many and asks rather than choosing; a force close has its
+  own question and is never the fallback for a close that did not work; and the app's
+  own "save changes?" dialog is his answer to give, so the close stops there and says
+  so rather than pressing a button. `drishti open --selftest` now covers the close
+  phrasings too. **Unexecuted on the machine this was built on:** `EnumWindows`,
+  `PostMessage(WM_CLOSE)` and `TerminateProcess`. Method and limits: `docs/CLOSING.md`.
 - **Opening things is a fast path, not a plan.** `src/drishti/opening.py` resolves a
   spoken name to the program, the site, the Windows settings page or the folder it is,
   and the instant lane writes that one line: no model, no screenshot, no click. It
@@ -14,7 +23,10 @@ Newest first. Versions follow the tags in this repository.
   exactly one thing, and anything else is a question or a sentence. The installed-app
   list is scanned once a day and cached. `drishti open "crome"` resolves without
   opening; `drishti open --selftest` runs 40 real phrasings against this machine and
-  names the ones that did not resolve. Method and limits: `docs/OPENING.md`.
+  names the ones that did not resolve. **Unexecuted on the machine this was built on:**
+  `os.startfile` and the scan of a real Windows Start Menu, App Paths and install roots.
+  The tables, the matching, the sentences and the caching are tested; the two syscalls
+  are not. Method and limits: `docs/OPENING.md`.
 - **Music and video are a lane of their own.** A media command no longer goes to the
   planner: the media keys change playback with nothing focused, and a named song on
   YouTube is the top result's `watch?v=` URL, read from YouTube's own search page and
@@ -23,8 +35,11 @@ Newest first. Versions follow the tags in this repository.
   ends at the system media session, so a track it cannot see is reported as the search
   it opened rather than claimed. `drishti media --selftest [--keys]` runs 38 spoken
   commands in four languages and prints the route, the cost and the outcome of each.
-  Measured on the build box: the YouTube search page in 651-1484 ms with the right top
-  result; the Windows calls are unexecuted here. Method and limits: `docs/MEDIA.md`.
+  Measured on the build box: the YouTube search page in 621-886 ms with the right top
+  result, including a Telugu-script and a Hindi-script query. **Unexecuted on the machine
+  this was built on:** `SendInput` for the media keys, the SMTC read, the foreground
+  check and `os.startfile`. The routing, the arithmetic and the sentences are tested;
+  those four syscalls are not. Method and limits: `docs/MEDIA.md`.
 
 - **Practice**: a first-run canvas with no model key, no network and no permission, so
   the first thing a person meets is the product working rather than five steps of setup.

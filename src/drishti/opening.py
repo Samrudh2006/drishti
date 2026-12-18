@@ -432,6 +432,12 @@ def _name_of(text: str) -> str:
     return _norm(_bare(text))
 
 
+# The same two the lane beside it needs: "close chrome" is stripped and folded the
+# way "open chrome" is, so the two verbs cannot disagree about what a name is.
+bare = _bare
+norm = _norm
+
+
 def _ratio(a: str, b: str) -> float:
     import difflib
 

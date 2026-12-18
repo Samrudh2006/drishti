@@ -479,6 +479,10 @@ class Session:
         # (the harness, CI, a bench) there is nothing to scan, so a name goes to the
         # client exactly as it always did.
         self.opens_resolve = sys.platform == "win32"
+        # A close that has been asked about and not yet answered. Close cannot be
+        # undone, so nothing is closed until he says yes: this is the question, and
+        # the next thing he says is the answer.
+        self.pending_close: Any = None
         self._apps: list[Any] | None = None
         self._media: Any = None
         self.request_pointer: dict[str, float] | None = None  # {x, y} global points sent with the current request
@@ -1356,6 +1360,15 @@ class Session:
             # a media key reaches whatever is playing with nothing focused, and a
             # watch URL starts the video. So these are answered here, with no model,
             # no frame and no plan - and only when a fast path can serve them.
+            # Closing is the same lane as opening and the opposite permission: open
+            # can be undone and close cannot, so open acts and close asks first.
+            if self.opens_resolve and self.pending_close is not None:
+                answer = self.close_answer(text)
+                if answer is not None:
+                    return answer
+            command = self.close_command(text)
+            if command is not None:
+                return self.start_close(text, command, mode, user=user)
             command = self.media_command(text)
             if command is not None:
                 return self.start_media(text, command, mode, user=user)
@@ -1759,6 +1772,147 @@ class Session:
         self.tasks.note(message, t.id)
         log(f"task {t.id} failed: {message}")
         await self.emit("error", code="task", message=message)
+
+    # ---------------------------------------------------------- closing things
+    def close_command(self, text: str) -> Any:
+        """The close `text` asks for, or None. Imported here so a session without it runs."""
+        try:
+            from drishti import closing
+        except Exception:  # pragma: no cover - always importable in practice
+            return None
+        try:
+            command = closing.parse(text)
+        except Exception:
+            return None
+        if command is None:
+            return None
+        # A name that resolves to nothing is the planner's job, not a refusal from
+        # here: "close the dialog" is about a window on the screen, and saying "I
+        # could not find anything called dialog" would be a wrong answer rather than
+        # a fast one.
+        try:
+            from drishti import opening
+
+            resolved = opening.resolve(command.target, apps=self.app_index())
+        except Exception:
+            return None
+        if not resolved.ok or resolved.target is None:
+            return None
+        return command
+
+    def windowing(self) -> Any:
+        """This machine's windows. A test replaces it with a recorded list."""
+        if getattr(self, "_windows", None) is None:
+            from drishti import closing
+
+            self._windows = closing.WindowsWindows()
+        return self._windows
+
+    def close_answer(self, text: str) -> Any:
+        """Yes or no to the close we asked about, or None when it is neither.
+
+        Anything that is not an answer leaves the question standing and goes on to be
+        read as a new instruction, because a person who says something else has
+        changed their mind about the close without having to say so.
+        """
+        from drishti import closing
+
+        plan = self.pending_close
+        if plan is None:
+            return None
+        if closing.is_no(text):
+            self.pending_close = None
+            return self._note_only(text, f"Left {plan.target.name if plan.target else 'it'} open.",
+                                   "close_cancelled")
+        if closing.is_yes(text):
+            self.pending_close = None
+            return self.start_close(text, closing.CloseCommand(
+                target=(plan.target.name if plan.target else ""),
+                force=plan.force,
+                language=plan.language,
+                phrase=text,
+            ), None, user=True, planned=plan)
+        return None
+
+    def _note_only(self, text: str, said: str, code: str) -> Any:
+        """A one-line answer with no action: the close that was declined."""
+        t = self.add_task(text, activate=True)
+        self.tasks.note(said, t.id)
+        self.tasks.done(t.id)
+        self.job = asyncio.create_task(self._finish_note(t, said, code))
+        return self.describe(t)
+
+    async def _finish_note(self, t: Any, said: str, code: str) -> None:
+        await self.publish_tasks()
+        await self.emit("task.note", task=t.id, text=said, code=code)
+        await self.label("Listening")
+
+    def start_close(self, text: str, command: Any, mode: Any = None, user: Any = False,
+                    planned: Any = None) -> Any:
+        """Run a close as a task of its own: no model, no frame, and it asks first."""
+        why = self.controls.refuse("run_task")
+        if why:
+            raise ValueError(why)
+        self.mode = mode or self.mode
+        t = self.add_task(text, activate=True)
+        if user:
+            self.user_tasks.add(t.id)
+        if self.telemetry:
+            self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant="close")
+        self.stopped.discard(t.id)
+        self.current = t.id
+        self.job = asyncio.create_task(self.run_close(t, command, planned))
+        return self.describe(t)
+
+    async def run_close(self, t: Any, command: Any, planned: Any = None) -> Any:
+        """Plan the close, ask, and close only when the answer is already yes.
+
+        The task that asks is `stopped` rather than `done`, because nothing happened:
+        the question is the whole result, and the answer arrives as the next turn.
+        """
+        try:
+            from drishti import closing
+
+            async with asyncio.timeout(min(self.cfg.max_seconds or 20, 20)):
+                if self.mode == "guide":
+                    raise ValueError(self.INSTANT_ERRORS["guide_mode"])
+                plan = planned or await asyncio.to_thread(
+                    closing.plan, command, apps=self.app_index(), windowing=self.windowing()
+                )
+                if plan.ok and plan.needs_confirmation:
+                    self.pending_close = plan
+                    self.tasks.note(plan.said, t.id)
+                    self.stopped.add(t.id)
+                    self.tasks.stop(t.id)
+                elif plan.ok:
+                    said = await asyncio.to_thread(closing.run, plan, self.windowing())
+                    self.tasks.note(said, t.id)
+                    self.tasks.done(t.id)
+                else:
+                    self.tasks.note(plan.said, t.id)
+                    self.stopped.add(t.id)
+                    self.tasks.stop(t.id)
+        except ValueError as exc:
+            self.stopped.add(t.id)
+            self.tasks.note(str(exc), t.id)
+            self.tasks.stop(t.id)
+            await self.emit("error", code="close", message=str(exc))
+        except (OSError, RuntimeError) as exc:
+            self.stopped.add(t.id)
+            message = f"close: {type(exc).__name__}: {exc}"[:300]
+            self.tasks.note(message, t.id)
+            self.tasks.stop(t.id)
+            await self.emit("error", code="close", message=message)
+        except TimeoutError:
+            self.stopped.add(t.id)
+            self.tasks.stop(t.id)
+            await self.emit("error", code="timeout", message="Task exceeded its time limit")
+        except Exception as exc:
+            await self.task_crashed(t, exc)
+        self.current = None
+        await self.publish_tasks()
+        await self.label("Listening")
+        await self._run_next_queued()
 
     # ---------------------------------------------------------- media commands
     def media_command(self, text: str) -> Any:

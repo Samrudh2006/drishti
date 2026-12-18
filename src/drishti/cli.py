@@ -2612,13 +2612,17 @@ def _cmd_draft(args: argparse.Namespace) -> int:
 
 
 def _media_selftest(send: bool) -> int:
-    """Run the fixed set of media instructions, and say what each one did.
+    """Run the fixed set of media instructions, one line each, in words.
 
-    Without --keys nothing is pressed: each row is parsed, its route and its cost
-    are printed, and the run proves the understanding. With --keys the same rows run
-    for real through the media keys and the deep links, and each one prints what the
-    session reader saw afterwards - which is the only way to know whether "play
-    kesariya on youtube" actually plays it.
+    Without --keys nothing is pressed: each line says what the sentence was understood
+    to mean and which path would serve it. With --keys the same lines run for real and
+    each says what actually happened - the sentence the pill would show, and how long
+    it took - because the only way to know whether "play kesariya on youtube" plays it
+    is to run it and read the session afterwards.
+
+    The output is written for a person reading it once, not for a table to decode:
+    every line is "what he said -> what it did", and the ones that did not work are
+    named at the end.
     """
     from .media import SPOKEN_SET, parse, route_for
 
@@ -2626,38 +2630,48 @@ def _media_selftest(send: bool) -> int:
     if send:
         from .media import router_for
 
+        print("This will change what is playing on this machine: it presses the media")
+        print("keys and opens pages. Say stop, or close this window, to end it.")
+        print()
         router = router_for()
 
     understood = 0
     worked = 0
-    rows: list[str] = []
-    for text, action, app, query in SPOKEN_SET:
+    missed: list[str] = []
+    for number, (text, action, app, query) in enumerate(SPOKEN_SET, start=1):
         command = parse(text)
         right = command is not None and command.action == action and command.app == app and command.query == query
         understood += bool(right)
-        line = f"{'ok  ' if right else 'FAIL'}  {text!r:42}"
+        label = f"{number:>2}. {text!r}"
         if command is None:
-            rows.append(line + " -> not a media command")
+            print(f"{label:46} -> not a media command at all")
+            missed.append(text)
             continue
         route = route_for(command)
-        line += f" -> {command.action:12} {route.path:9} ~{route.cost_ms:>5} ms"
-        if router is not None:
-            try:
-                result = router.run(command)
-            except (OSError, RuntimeError) as exc:
-                rows.append(line + f"  RAN  {type(exc).__name__}: {exc}")
-                continue
-            worked += bool(result.ok)
-            line += f"  {'RAN ' if result.ok else 'MISS'} {result.ms:>5} ms  {result.said}"
-        rows.append(line)
+        meant = command.line()
+        if router is None:
+            print(f"{label:46} -> {meant}. {route.detail}. About {route.cost_ms} ms.")
+            continue
+        try:
+            result = router.run(command)
+        except (OSError, RuntimeError) as exc:
+            print(f"{label:46} -> could not run: {exc}")
+            missed.append(text)
+            continue
+        worked += bool(result.ok)
+        if not result.ok:
+            missed.append(text)
+        print(f"{label:46} -> {result.said} ({result.ms} ms, {result.path})")
 
-    print("\n".join(rows))
-    print(f"\n{understood}/{len(SPOKEN_SET)} understood")
-    if router is not None:
-        print(f"{worked}/{len(SPOKEN_SET)} played and confirmed by the session reader")
-    else:
-        print("nothing was pressed: pass --keys to send the real keys and links")
-    return 0 if understood == len(SPOKEN_SET) else 1
+    print()
+    print(f"{understood} of {len(SPOKEN_SET)} sentences were understood as the right command.")
+    if router is None:
+        print("Nothing was pressed. Run it again with --keys to try them for real.")
+        return 0 if understood == len(SPOKEN_SET) else 1
+    print(f"{worked} of {len(SPOKEN_SET)} played and were confirmed by the system media session.")
+    if missed:
+        print("These did not work: " + ", ".join(repr(text) for text in missed))
+    return 0 if worked == len(SPOKEN_SET) else 1
 
 
 def _open_selftest(go: bool) -> int:
@@ -2680,7 +2694,20 @@ def _open_selftest(go: bool) -> int:
         where = f"{found.kind}: {found.name} -> {found.target}" if found else opened.said
         rows.append(f"{'ok  ' if good else 'FAIL'}  {phrase!r:44} {opened.score:4.2f}  {where}")
     print("\n".join(rows))
-    print(f"\n{passed}/{len(opening.SPOKEN_OPEN_SET)} resolved to the thing he meant, "
+    from . import closing
+
+    for phrase, name, force in closing.SPOKEN_CLOSE_SET:
+        command = closing.parse(phrase)
+        resolved = opening.resolve(command.target, apps=apps) if command is not None else None
+        found = resolved.target if resolved is not None else None
+        good = bool(found) and found.name.lower() == name.lower() and bool(command.force) == force
+        passed += good
+        where = f"{found.kind}: {found.name}" if found else (resolved.said if resolved else "not a close")
+        verb = "force close" if force else "close"
+        rows.append(f"{'ok  ' if good else 'FAIL'}  {phrase!r:44} {verb:11} {where}")
+    print("\n".join(rows[-len(closing.SPOKEN_CLOSE_SET):]))
+    total = len(opening.SPOKEN_OPEN_SET) + len(closing.SPOKEN_CLOSE_SET)
+    print(f"\n{passed}/{total} resolved to the thing he meant, "
           f"against {len(apps)} installed apps")
     if sys.platform != "win32":
         # The built-in table names Windows programs, so on another machine some rows
@@ -2688,15 +2715,15 @@ def _open_selftest(go: bool) -> int:
         # reads like a Windows result and is not one is worse than no number.
         print("this machine is not Windows: the built-in Windows entries answer some rows, "
               "so this checks the tables rather than an installed-app scan")
-    return 0 if passed == len(opening.SPOKEN_OPEN_SET) else 1
+    return 0 if passed == total else 1
 
 
 def _cmd_open(args: argparse.Namespace) -> int:
     """What "open <name>" resolves to on this machine, and optionally open it.
 
-    Resolution is the whole point: "crome", "yutub" and "bluetooth settings" have
-    to land on Chrome, YouTube and the Bluetooth page, and a name nothing resembles
-    has to be a sentence rather than a guess. Nothing is opened unless --go.
+    Resolution is the whole point: "crome", "yutub" and "bluetooth settings" have to
+    land on Chrome, YouTube and the Bluetooth page, and a name nothing resembles has
+    to be a sentence rather than a guess. Nothing is opened unless --go.
     """
     from . import opening
 

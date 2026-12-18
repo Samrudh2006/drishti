@@ -328,6 +328,8 @@ class MediaCommand:
     kind: str = ""
 
     def line(self) -> str:
+        if self.action == "now":
+            return "what is playing"
         if self.action == "play_track":
             where = f" on {self.app}" if self.app else ""
             what = f"playlist {self.query!r}" if self.kind == "playlist" else repr(self.query)
