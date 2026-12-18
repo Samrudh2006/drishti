@@ -139,7 +139,14 @@ def test_the_exe_carries_the_on_device_recogniser_and_the_readme_says_so() -> No
     )
     for workflow in ("brain-exe.yml", "windows-zip.yml", "windows-installer.yml"):
         text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
-        assert 'pip install -e ".[local-stt]"' in text, f"{workflow} does not install the local-stt extra"
+        # The install line may ask for more extras than this one - the installer asks for
+        # voice as well - so the assertion is about the extra being in the list, not about
+        # the line matching one exact spelling.
+        installs = re.findall(r'pip install -e "\.\[([^\]]*)\]"', text)
+        assert installs, f"{workflow} installs the project without any extras"
+        assert any("local-stt" in line.split(",") for line in installs), (
+            f"{workflow} installs the project with {installs}, which leaves out the local-stt extra"
+        )
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     extra = re.search(r"local-stt = \[(.*?)\]", pyproject, re.S)
     assert extra, "pyproject has no local-stt extra"
