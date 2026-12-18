@@ -1068,13 +1068,17 @@ class Client:
         # This field is local state only; the wire cannot supply it to Dispatcher.
         cmd = {k: v for k, v in cmd.items() if k not in {"confirmed_target", "expected_text_focus"}}
         if self._kill.stopped:
-            reason = "Esc pressed twice"
+            # Every refusal here is one a person reads, so each carries the next thing
+            # they can do: start again, answer what is on screen, or answer the right
+            # confirmation. A bare "Esc pressed twice" left them with a line that did
+            # not run and no way to tell whether saying it again would work.
+            reason = "stopped: Esc was pressed twice, so this line did not run"
         elif self._ask_task is not None:
-            reason = "confirmation is still pending"
+            reason = "confirmation_pending: a confirmation is on screen and unanswered, so this line did not run"
         elif approved is not None:
             self._approved_ask = None
             if approved["cmd_id"] != cmd.get("cmd_id") or approved["line"] != cmd.get("line"):
-                reason = "confirmation was for a different command"
+                reason = "confirmation_mismatch: the confirmation you answered was for a different line, so this one did not run"
             elif "binding" in approved:
                 cmd["confirmed_target"] = approved["binding"]
         elif "native_focus_id" in cmd:

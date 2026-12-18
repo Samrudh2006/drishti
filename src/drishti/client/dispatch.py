@@ -397,7 +397,7 @@ class Dispatcher:
             if not await matches_binding(cmd["confirmed_target"]):
                 return _refused(STALE_TARGET, "the control changed after it was confirmed")
         if self.stopped():
-            return _refused("stopped", "Esc pressed twice")
+            return _refused("stopped", "Esc was pressed twice, so this line did not run")
         item = {"line": line.text, "mode": cmd.get("mode") or self.mode}
         if "element" in cmd:
             item["element"] = cmd["element"]
