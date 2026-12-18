@@ -43,6 +43,13 @@ PAGE = """<!doctype html>
   .example { color:var(--dim); font-size:15px; margin:0; }
   #herostatus { margin:14px 0 0; font-size:15px; font-weight:600; color:var(--accent); }
   #herostatus.bad { color:var(--warn); font-weight:500; }
+  .check { list-style:none; margin:16px 0 0; padding:0; }
+  .check li { display:flex; gap:10px; align-items:flex-start; padding:7px 0; font-size:14.5px;
+    border-top:1px solid var(--line); }
+  .check .mark { width:18px; flex:0 0 auto; color:var(--dim); font-weight:700; }
+  .check .mark.on { color:var(--accent); }
+  .check .why { display:block; color:var(--dim); font-size:13px; margin-top:1px; }
+  #machine { color:var(--warn); font-size:13px; margin-top:10px; white-space:pre-wrap; }
   .example b { color:var(--text); font-weight:500; }
   .status { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-radius:12px;
     background:var(--code); border:1px solid var(--line); margin-bottom:14px; }
@@ -102,6 +109,8 @@ PAGE = """<!doctype html>
   <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
      Hold the keys again while it works to stop it.</p>
   <p id="herostatus">checking what this run can do&hellip;</p>
+  <ul class="check" id="checklist"></ul>
+  <div id="machine"></div>
 </div>
 
 <div class="card">
@@ -173,8 +182,8 @@ PAGE = """<!doctype html>
 </div>
 
 <footer>
-  <span class="grow">This page is served on this PC only, at 127.0.0.1, and it will not open again.</span>
-  <button class="ghost small" id="done">Done</button>
+  <span class="grow">This page is served on this PC only, at 127.0.0.1. It closes when a request has worked.</span>
+  <button class="ghost small" id="done">Close for now</button>
 </footer>
 
 <script>
@@ -233,6 +242,36 @@ function renderPhone(p) {
   text("phonestate", p.paired ? ("Paired: " + (p.label || "your phone")) : (p.error || "waiting for your phone"));
 }
 
+function renderSteps(steps) {
+  const box = $("checklist");
+  box.innerHTML = "";
+  (steps || []).forEach((step) => {
+    const li = document.createElement("li");
+    const mark = document.createElement("span");
+    mark.className = "mark" + (step.done ? " on" : "");
+    mark.textContent = step.done ? "\u2713" : "\u2022";
+    const body = document.createElement("span");
+    const title = document.createElement("b");
+    title.textContent = step.title || "";
+    body.appendChild(title);
+    if (step.evidence) {
+      const why = document.createElement("span");
+      why.className = "why";
+      why.textContent = step.evidence;
+      body.appendChild(why);
+    }
+    li.appendChild(mark);
+    li.appendChild(body);
+    box.appendChild(li);
+  });
+}
+
+function renderMachine(m) {
+  const box = $("machine");
+  if (!m || m.ready) { box.textContent = ""; return; }
+  box.textContent = "This machine is missing: " + (m.missing || []).join("; ");
+}
+
 function renderTask(t) {
   const box = $("said");
   box.innerHTML = "";
@@ -257,12 +296,19 @@ function renderTask(t) {
 function render(s) {
   state = s;
   renderKeys(s.hotkey || []);
+  renderSteps(s.steps);
+  renderMachine(s.machine);
   // Three states, one sentence each: the hero must not say "no model" over a card
   // that has just found one.
   const status = $("herostatus");
   const pr = s.practice || {available: false};
   status.className = "";
-  if (s.model.ready) {
+  if (s.complete) {
+    // The run has a request that worked. Saying anything else here is the page
+    // telling someone to keep setting up after it already works.
+    status.textContent = "It works: " + (s.steps.find((step) => step.key === "first-task") || {}).evidence +
+      ". Close this page and use it.";
+  } else if (s.model.ready) {
     status.textContent = "Ready. Hold the keys and say what you want.";
   } else if (pr.available && !pr.done) {
     // Not the same sentence as "nothing can run yet": the practice runs now, and saying
@@ -286,8 +332,13 @@ function render(s) {
   renderModel(s.model);
   renderPhone(s.phone);
   renderTask(s.task);
-  $("chip").className = s.model.ready ? "on" : "";
-  text("chip", s.model.ready ? "ready" : "first run");
+  // The button says what it does. It closes the page; it does not finish setup,
+  // which only a request that worked can do.
+  const done = $("done");
+  if (s.closed) { done.textContent = "Closed"; done.disabled = true; }
+  else { done.textContent = s.complete ? "Done" : "Close for now"; done.disabled = false; }
+  $("chip").className = s.complete ? "on" : (s.model.ready ? "on" : "");
+  text("chip", s.complete ? "working" : (s.model.ready ? "ready" : "first run"));
 }
 
 async function load() {
@@ -345,7 +396,15 @@ document.querySelectorAll("[data-copy]").forEach((button) => {
   };
 });
 
-$("done").onclick = async () => { await post("/api/done"); $("done").textContent = "Closed"; $("done").disabled = true; };
+$("done").onclick = async () => {
+  const data = await post("/api/done");
+  $("done").disabled = true;
+  if (data.done) { $("done").textContent = "Closed"; return; }
+  $("done").textContent = "Closed for now";
+  const note = $("machine");
+  note.textContent = "Not finished yet: " + (data.blocked_by || "a request that worked") +
+    ". This page opens again next time, at that step.";
+};
 
 load();
 setInterval(load, 1500);

@@ -42,6 +42,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from .. import config as config_module
+from .. import readiness
 from . import firstrun
 from .practice_page import PAGE as PRACTICE_PAGE
 from .setup_page import PAGE
@@ -297,6 +298,76 @@ class Phones:
 # ----------------------------------------------------------------- the page
 
 
+# ----------------------------------------------------------------- the steps
+
+# The two things a first run has to get to. Not a checklist a person ticks: each one
+# is answered by a reading of this machine or of the run itself, and the page has no
+# way to mark either one done by a press.
+MODEL_STEP = "model"
+TASK_STEP = "first-task"
+
+
+@dataclass(frozen=True)
+class Step:
+    """One thing the first run has to get to, and the reading that says it did."""
+
+    key: str
+    title: str
+    done: bool
+    evidence: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"key": self.key, "title": self.title, "done": self.done, "evidence": self.evidence}
+
+
+def worked(task: dict[str, Any], mode: str) -> tuple[bool, str]:
+    """Whether the session's own record holds a request that worked, and what it says.
+
+    `done` is a request the run finished. `planned` is what a dry run ends as: it read
+    the screen and formed a plan and was never allowed to act, so it proves the pipeline
+    and not the click, and the page says which of the two it got. A dry run that could
+    never finish this step would leave the page coming back for a reason the person
+    cannot fix from the page, so in dry-run mode a finished plan counts - with the word
+    "planned" in the evidence rather than the word "did".
+    """
+    states = ("done", "planned") if mode == "dry-run" else ("done",)
+    for entry in reversed(list(task.get("tasks") or [])):
+        state = str(entry.get("state") or "")
+        if state not in states:
+            continue
+        title = str(entry.get("title") or "").strip()
+        verb = "planned" if state == "planned" else "did"
+        return True, f'{verb} "{title}"' if title else verb
+    return False, ""
+
+
+def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
+    """The first run's steps, each answered by a reading rather than a press.
+
+    The second one is the signal that matters, and opensky uses the same one: its main
+    process calls `setup.ended(kind)` from `end()`, the one place a request says how it
+    went ("the practice in setup moves on when a request has worked"), so its setup
+    advances on a request that worked and never on a button. Ours advanced on the
+    checklist: a person could click through without knowing whether anything worked, and
+    a person whose first request had worked was still told to keep setting up.
+    """
+    found, evidence = worked(task, mode)
+    return [
+        Step(
+            MODEL_STEP,
+            "A model to think with",
+            model.ready,
+            model.label if model.ready else model.detail,
+        ),
+        Step(
+            TASK_STEP,
+            "One request that worked",
+            found,
+            evidence or "no request has finished yet: hold the keys and say something",
+        ),
+    ]
+
+
 def task_state(report: Any) -> dict[str, Any]:
     """What the session has actually done, for the page's last card."""
     tasks = []
@@ -452,6 +523,7 @@ class SetupServer:
         host: str = "127.0.0.1",
         mode: str = "background",
         practice: Any = None,
+        pieces: Callable[[], list[Any]] | None = None,
     ) -> None:
         self.cfg = cfg
         # The practice canvas, when this launch offers one. It is a reading like the
@@ -467,6 +539,9 @@ class SetupServer:
         self.phones = phones
         self._say = say
         self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
+        # The readiness report, injected so a test does not read the machine it runs on.
+        self._pieces = pieces
+        self._found: list[Any] | None = None
         self.token = token or secrets.token_urlsafe(16)
         self.host = host
         self.port = port
@@ -474,6 +549,9 @@ class SetupServer:
         self._thread: threading.Thread | None = None
         self._model: Model | None = None
         self.done = False
+        # The page was closed. Not the same as the first run being finished: a page that
+        # was closed without a request that worked comes back next launch.
+        self.closed = False
 
     # -- the reading the page shows
     def model(self, *, again: bool = False) -> Model:
@@ -484,14 +562,35 @@ class SetupServer:
                 self._model = Model("none", "the model check failed", f"{type(exc).__name__}: {exc}")
         return self._model
 
+    def machine(self, *, again: bool = False) -> dict[str, Any]:
+        """What this machine can do, from the readiness report.
+
+        The page shows this next to the steps rather than as one of them: a missing
+        microphone library is why a request would fail, not a hoop to click through, and
+        a person who does not want voice should still be able to finish the first run.
+        """
+        if self._found is None or again:
+            try:
+                self._found = list(self._pieces() if self._pieces is not None else readiness.pieces())
+            except Exception as exc:  # a check that cannot run is not a machine that is ready
+                return {"ready": False, "missing": [f"the readiness check could not run ({exc})"], "count": 0}
+        missing = [piece.line() for piece in self._found if not piece.ok]
+        return {"ready": not missing, "missing": missing[:4], "count": len(self._found)}
+
     def state(self) -> dict[str, Any]:
+        task = self._task()
+        found = steps(self.model(), task, self.mode)
         return {
             "hotkey": list(HOTKEY_KEYS),
             "mode": self.mode,
             "model": self.model().as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
-            "task": self._task(),
+            "task": task,
+            "steps": [step.as_dict() for step in found],
+            "complete": all(step.done for step in found),
+            "machine": self.machine(),
             "done": self.done,
+            "closed": self.closed,
             "pull": LOCAL_PULL,
             "practice": self.practice_summary(),
         }
@@ -699,6 +798,7 @@ class SetupServer:
                 body = self._body()
                 if rest == "api/check":
                     setup.model(again=True)
+                    setup.machine(again=True)
                     self._json(HTTPStatus.OK, {"state": setup.state()})
                     return
                 if rest == "api/use-local":
@@ -733,9 +833,24 @@ class SetupServer:
                     self._practice(rest[len("api/practice/") :], body)
                     return
                 if rest == "api/done":
-                    mark_seen()
-                    setup.done = True
-                    self._json(HTTPStatus.OK, {"done": True, "state": setup.state()})
+                    # The page closes either way. What the press cannot do is mark the
+                    # first run finished: that comes from the run's own record of a
+                    # request that worked, so the marker is written only when the steps
+                    # are all done. A first run that is not finished comes back next
+                    # launch, at the step it is on, which is what a setup page is for.
+                    now = setup.state()
+                    complete = bool(now["complete"])
+                    if complete:
+                        mark_seen()
+                    setup.closed = True
+                    setup.done = complete
+                    blocked = "" if complete else next(
+                        (str(step["title"]) for step in now["steps"] if not step["done"]), ""
+                    )
+                    self._json(
+                        HTTPStatus.OK,
+                        {"done": complete, "closed": True, "blocked_by": blocked, "state": now},
+                    )
                     return
                 self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
 

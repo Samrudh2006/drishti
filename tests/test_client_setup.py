@@ -286,13 +286,17 @@ def test_the_phone_server_starts_on_the_press_and_not_before(server: Any) -> Non
     assert json.loads(get(url + "api/state")[1])["phone"]["started"] is True
 
 
-def test_done_writes_the_marker_so_the_page_comes_back_only_once(server: Any) -> None:
+def test_a_press_alone_does_not_finish_the_first_run(server: Any) -> None:
+    """The page closes; the first run does not finish. Only a request that worked does."""
     page, url, _, _ = server
     assert setup.seen() is False
     code, payload = post(url + "api/done")
-    assert code == 200 and payload["done"] is True
-    assert setup.seen() is True
-    assert page.state()["done"] is True
+    assert code == 200
+    assert payload["done"] is False, "a press marked the first run finished"
+    assert payload["closed"] is True, "the page cannot be closed"
+    assert payload["blocked_by"] == "A model to think with"
+    assert setup.seen() is False, "the marker was written by a click"
+    assert page.state()["closed"] is True and page.state()["done"] is False
 
 
 def test_a_body_that_is_not_json_is_ignored_rather_than_guessed(server: Any) -> None:
