@@ -58,7 +58,9 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--utterance", default="", help="say this instead of waiting for the microphone")
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=None, help="how long to stay open")
-    parser.add_argument("--unattended", action="store_true", help="do not show prompts; refuse actions that still require an answer")
+    parser.add_argument(
+        "--unattended", action="store_true", help="do not show prompts; refuse actions that still require an answer"
+    )
     # The first run shows a page, and the page is the reason to stay open. Recorded
     # separately so an explicit --seconds is never stretched by the setup.
     parser.add_argument("--setup", action="store_true", help="show the first-run page even if it has been seen")
@@ -327,9 +329,10 @@ def _started_line() -> str:
     except Exception as exc:
         seen = f"unknown ({type(exc).__name__})"
     return (
-        f"client starting: {_build_line()} state={state} fresh={_fresh(state)} "
-        f"installed={installed} setup_seen={seen}"
+        f"client starting: {_build_line()} state={state} fresh={_fresh(state)} installed={installed} setup_seen={seen}"
     )
+
+
 def _report_failure(icon: Any, sentence: str, *, hold: float = 8.0) -> None:
     """Say why this run cannot start, on the panel when there is one.
 
@@ -508,6 +511,7 @@ def _open_icon(*, notes: bool = False, box: list[Any]) -> Any:
         ready = bool(first_page.detect().ready)
     except Exception:  # a broken config is a face, not a crash before the window opens
         ready = False
+
     def build() -> Any:
         # The face line goes to stderr only when this run has a log file to land in: a
         # console run prints the sentences a person reads, and a face line among them
@@ -519,6 +523,16 @@ def _open_icon(*, notes: bool = False, box: list[Any]) -> Any:
     icon = icon_module.Icon(build=build, on_mode=lambda mode: _asked_mode(mode, box[0]), on_dismiss=lambda: None)
     try:
         icon.show(model_ready=ready)
+    except Exception:
+        pass
+    icon.route(on_dismiss=lambda: _dismissed(icon))
+    # The eye's spot is kept in the client's own state folder, beside its markers: where
+    # the person put the eye survives a restart. Best effort - a profile that cannot be
+    # written puts the eye where it always opened.
+    try:
+        from drishti.client import firstrun
+
+        icon.remember_place(firstrun.state_dir())
     except Exception:
         pass
     return icon
@@ -870,9 +884,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Only when nothing answers on loopback and a brain shipped beside this
             # program: the step this removes is "start a brain in a terminal first",
             # and it removes no other caveat.
-            hosted = brainhost.start_if_needed(
-                args.url, log=Path(args.log) if args.log else None
-            )
+            hosted = brainhost.start_if_needed(args.url, log=Path(args.log) if args.log else None)
         except (OSError, RuntimeError, TimeoutError) as exc:
             sentence = trouble.failed_to_start(args.url, str(exc), args.log).sentence
             _report_failure(icon, sentence)

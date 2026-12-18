@@ -35,14 +35,24 @@ import time
 import ctypes
 from ctypes import wintypes
 import sys
+from pathlib import Path
 from typing import Any, Callable
 
 from PIL import Image, ImageChops
 
+from .hit import EYE
 from .theme import PillTheme
 
 WM_MOUSEACTIVATE = 0x0021
 WM_LBUTTONDOWN = 0x0201
+WM_MOUSEMOVE = 0x0200
+WM_LBUTTONUP = 0x0202
+# How far the pointer has to travel before a press on the eye is a drag. Under this it
+# is a press that did nothing, which is what the eye's own press is for: a person who
+# taps the eye to wake the surface must not find it has crept two pixels sideways.
+DRAG_SLOP = 3
+IDC_ARROW = 32512
+IDC_SIZEALL = 32646
 MA_NOACTIVATE = 3
 MA_ACTIVATE = 1
 WM_KEYDOWN = 0x0100
@@ -230,6 +240,21 @@ class PillWindow:
         # The geometry of the last frame painted. A press is answered from this rather
         # than from a guess, so the target cannot drift from the picture.
         self._geometry: dict[str, Any] | None = None
+        # Where the person put the eye: its own top-left on the desktop, not the
+        # window's. The window changes width and height as the surface opens, and the
+        # eye must not, so the spot that is remembered is the eye's.
+        self._anchor: tuple[int, int] | None = None
+        # The file the spot is kept in, from the caller: the client's own state folder.
+        self._place: Path | None = None
+        # A drag in progress: the cursor where the press landed, and the anchor it
+        # started from. None between drags.
+        self._drag: tuple[int, int, int, int] | None = None
+        self._dragged = False
+        # The size of the frame on screen, so a drag can move the window without
+        # repainting it: UpdateLayeredWindow has already put the picture there.
+        self._frame: tuple[int, int] | None = None
+        # Where the eye was dropped, for the caller that wants to hear about it.
+        self.on_moved: Callable[[int, int], None] | None = None
 
     # -- placement ---------------------------------------------------------
 
@@ -250,20 +275,30 @@ class PillWindow:
         return None
 
     def position(
-        self, screen_width: int, screen_height: int, height: int | None = None, width: int | None = None
+        self,
+        screen_width: int,
+        screen_height: int,
+        height: int | None = None,
+        width: int | None = None,
+        eye: tuple[float, float] | None = None,
     ) -> tuple[int, int]:
-        """Top centre, inside the work area, for the frame actually being painted.
+        """Where to put this frame, inside the work area, for the size being painted.
 
-        The panel is 159px tall while it is waiting and grows to hold a task and
-        its steps. Placing it for the resting height puts the taller panel's bottom
-        edge past the bottom of a short work area, so the height is the height
-        being painted, and both edges are kept inside the work area: the top edge
-        first, because that is where the panel lives, then the bottom, for a work
-        area too short to give it its margin at all.
+        Two placements, and the difference is whether the person has moved the eye:
 
-        The top margin is measured from the work area, not the screen: a taskbar
-        along the top is part of the screen, and a panel placed 24px below the
-        screen's top edge would sit under it.
+        * Untouched, the frame sits top centre, `margin_top` below the top of the work
+          area, which is where it has always been.
+        * Once the eye has been dragged, the frame is placed around the eye's own
+          remembered spot, so the eye is where it was put whatever the surface is
+          doing. The spot is the eye's, not the window's, because the window's width
+          and height change as the surface opens and the eye does not.
+
+        Both placements then keep the whole frame inside the work area, top edge first
+        because that is where the surface lives, then the bottom for a work area too
+        short to give it its margin at all. Near an edge that last clamp wins over the
+        remembered spot: the frame is pulled inside and the eye comes with it, because
+        a card half off the screen is worse than an eye a few pixels from where it was
+        dropped, and the eye is still fully on screen either way.
         """
         # The width and height of the frame about to be painted, not the theme's:
         # the surface is the eye's own box at rest and opens to its full width when
@@ -274,11 +309,45 @@ class PillWindow:
         work = self._work_area()
         left, top, right, bottom = work if work is not None else (0, 0, screen_width, screen_height)
         margin = int(round(self.theme.margin_top * self.theme.scale))
-        x = max(left, min((screen_width - width) // 2, max(left, right - width)))
-        y = top + margin
+        if self._anchor is not None:
+            eye_w, eye_h = self.theme.px_eye()
+            # The eye's own offset inside the frame, from the geometry that was painted
+            # when the caller had it; the theme's numbers otherwise.
+            eye_x, eye_y = eye if eye is not None else ((width - eye_w) / 2, float(self._rest_offset()))
+            ax = min(max(int(self._anchor[0]), left), max(left, right - eye_w))
+            ay = min(max(int(self._anchor[1]), top), max(top, bottom - eye_h))
+            x = int(round(ax - eye_x))
+            y = int(round(ay - eye_y))
+        else:
+            x = max(left, min((screen_width - width) // 2, max(left, right - width)))
+            y = top + margin
+        x = max(left, min(x, max(left, right - width)))
         y = min(y, bottom - painted)
         y = max(y, top)
         return (x, y)
+
+    def _rest_offset(self) -> int:
+        """The eye's own distance from the top of the frame, which is the same in every state."""
+        return int(round(self.theme.rest_margin * self.theme.scale))
+
+    # -- where the eye was left -------------------------------------------
+
+    def set_place(self, path: Path) -> None:
+        """Keep the eye's spot in this file, and take the spot it holds, if any."""
+        from .face import restore
+
+        self._place = path
+        screen = _screen_size(self)
+        eye_w, eye_h = self.theme.px_eye()
+        self._anchor = restore(path, eye_w, eye_h, screen[0], screen[1])
+
+    def anchor(self) -> tuple[int, int] | None:
+        """The eye's own top-left on the desktop, or None while it has not been moved."""
+        return self._anchor
+
+    def set_anchor(self, x: int, y: int) -> None:
+        """Put the eye here, without saving: the caller decides whether a spot is kept."""
+        self._anchor = (int(x), int(y))
 
     def style(self) -> int:
         """The window's extended style.
@@ -382,6 +451,15 @@ class PillWindow:
                     pass  # cannot establish a real mouse input source
                 self._pressed(point)
                 return 0
+            if msg == WM_MOUSEMOVE:
+                if self._drag is not None:
+                    self._drag_move()
+                else:
+                    self._hover(_point(int(lparam or 0)))
+                return 0
+            if msg == WM_LBUTTONUP:
+                self._drag_end()
+                return 0
             if msg == WM_KEYDOWN:
                 if int(wparam or 0) == VK_ESCAPE:
                     # Esc closes the panel. It is the key a person tries first, and the
@@ -444,11 +522,124 @@ class PillWindow:
         except (AttributeError, OSError):
             pass  # activation is best effort; the press is still reported
         target = self.hit_target(*point)
+        if target == EYE:
+            # The eye is the handle: a press here starts a drag and nothing else. A press
+            # that never moves does nothing, which is what makes dragging and clicking
+            # impossible to confuse: the answers are pressed on mouse-down as they always
+            # were, and the eye is never an answer.
+            self._begin_drag()
+            return
         if target and self.on_click is not None:
             try:
                 self.on_click(target)
             except Exception:
                 pass  # a click handler that raises is not a window that dies
+
+    # -- moving the eye ----------------------------------------------------
+
+    def _cursor(self) -> tuple[int, int] | None:
+        """Where the pointer is on the desktop, or None when it cannot be read."""
+        try:
+            point = wintypes.POINT()
+            if self._dlls("user32").GetCursorPos(ctypes.byref(point)):
+                return (int(point.x), int(point.y))
+        except (AttributeError, OSError, TypeError):
+            return None
+        return None
+
+    def _begin_drag(self) -> None:
+        """Take hold of the eye: remember where the pointer and the eye were."""
+        hwnd = self._hwnd
+        cursor = self._cursor()
+        if hwnd is None or cursor is None or self._frame is None:
+            return
+        anchor = self._anchor
+        if anchor is None:
+            # Nothing has been moved yet, so the eye is where the frame puts it: a drag
+            # must start from the spot the person is looking at, not from the default.
+            x, y = self.position(*_screen_size(self), height=self._frame[1], width=self._frame[0])
+            anchor = (x + int(round(self._eye_offset(self._frame)[0])), y + self._rest_offset())
+        self._drag = (cursor[0], cursor[1], anchor[0], anchor[1])
+        self._dragged = False
+        try:
+            self._dlls("user32").SetCapture(hwnd)
+        except (AttributeError, OSError, TypeError):
+            pass  # without capture the drag still works inside the window
+
+    def _eye_offset(self, frame: tuple[int, int]) -> tuple[float, float]:
+        """The eye's own top-left inside a frame of this size."""
+        eye = self._geometry.get("eye") if isinstance(self._geometry, dict) else None
+        if isinstance(eye, tuple) and len(eye) == 4:
+            return (float(eye[0]) * self.theme.scale, float(eye[1]) * self.theme.scale)
+        eye_w, _ = self.theme.px_eye()
+        return ((frame[0] - eye_w) / 2, float(self._rest_offset()))
+
+    def _drag_move(self) -> None:
+        """The pointer moved while the eye was held: move the frame with it."""
+        hwnd = self._hwnd
+        if self._drag is None or self._frame is None or hwnd is None:
+            return
+        cursor = self._cursor()
+        if cursor is None:
+            return
+        press_x, press_y, anchor_x, anchor_y = self._drag
+        dx, dy = cursor[0] - press_x, cursor[1] - press_y
+        if not self._dragged and abs(dx) + abs(dy) <= DRAG_SLOP:
+            return
+        self._dragged = True
+        self._anchor = (anchor_x + dx, anchor_y + dy)
+        width, height = self._frame
+        x, y = self.position(*_screen_size(self), height=height, width=width)
+        try:
+            # Move, do not repaint: the picture is already on the layered window, and a
+            # drag that repainted every mouse move would put the frame clock and the
+            # pointer in a fight over the same pixels.
+            self._dlls("user32").SetWindowPos(hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            self.calls.append("moved")
+        except (AttributeError, OSError, TypeError):
+            pass
+
+    def _drag_end(self) -> None:
+        """Let go: a drag that moved keeps the spot, and a press that did not keeps nothing."""
+        if self._drag is None:
+            return
+        self._drag = None
+        try:
+            self._dlls("user32").ReleaseCapture()
+        except (AttributeError, OSError, TypeError):
+            pass
+        if not self._dragged or self._anchor is None:
+            self._dragged = False
+            return
+        self._dragged = False
+        # The spot that is kept is the one the frame was actually placed at, clamped to
+        # the work area, so a drop over the edge of the screen does not remember a place
+        # the eye was never shown at.
+        if self._frame is not None:
+            width, height = self._frame
+            x, y = self.position(*_screen_size(self), height=height, width=width)
+            eye_x, eye_y = self._eye_offset(self._frame)
+            self._anchor = (x + int(round(eye_x)), y + int(round(eye_y)))
+        if self._place is not None:
+            from .face import remember
+
+            remember(self._place, *self._anchor)
+        if self.on_moved is not None:
+            try:
+                self.on_moved(*self._anchor)
+            except Exception:
+                pass  # a listener that raises is not a window that dies
+
+    def _hover(self, point: tuple[int, int]) -> None:
+        """The pointer over the eye says it can be taken hold of; anywhere else, it does not."""
+        try:
+            user32 = self._dlls("user32")
+            grab = self.hit_target(*point) == EYE
+            cursor = user32.LoadCursorW(None, ctypes.c_void_p(IDC_SIZEALL if grab else IDC_ARROW))
+            if cursor:
+                user32.SetCursor(cursor)
+        except (AttributeError, OSError, TypeError):
+            pass  # a cursor is a nicety; a window that fails over one is not
 
     def hide(self) -> None:
         """Take the panel off the screen, and tell the caller it was dismissed."""
@@ -612,7 +803,11 @@ class PillWindow:
         premultiplied = to_premultiplied_bgra(image)
         gdi32.SetBitmapBits(bitmap, len(premultiplied), premultiplied)
         blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
-        x, y = self.position(*_screen_size(self), height=height, width=width)
+        # The size of the frame on screen, so a drag can move the window without
+        # repainting it, and so the eye's own offset inside the frame is known.
+        self._frame = (width, height)
+        eye = self._eye_offset((width, height))
+        x, y = self.position(*_screen_size(self), height=height, width=width, eye=eye)
         # A layered window does not grow with its surface: UpdateLayeredWindow
         # defines the picture, and Windows clips it to the window's own rect. The
         # panel is 159 tall at rest and taller once it carries a task and its

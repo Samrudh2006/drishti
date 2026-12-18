@@ -10,7 +10,7 @@ from typing import Any
 
 from drishti.engine.confirmtarget import NoConfirmationWindow
 from drishti.killswitch import KillSwitch
-from drishti.pill.draw import caption_lines, caption_width, decision_boxes, render, text_width
+from drishti.pill.draw import caption_lines, caption_width, decision_boxes, panel_geometry, render, text_width
 from drishti.pill.model import PillModel
 from drishti.pill.theme import PillTheme
 from drishti.pill.win import PillWindow, has_input_desktop
@@ -43,8 +43,16 @@ class DesktopConfirmation:
         window = PillWindow(theme, interactive=True)
         try:
             window.open()
+            # The question opens where the eye is, and can be moved the same way: a
+            # question that appeared top centre while the eye sat somewhere else would
+            # be a second surface that does not know about the first.
+            with suppress(Exception):
+                from drishti.client import firstrun
+
+                window.set_place(firstrun.state_dir())
             now = time.monotonic()
-            window.show(render(model, theme, at=now))
+            geometry = panel_geometry(model, theme, now)
+            window.show(render(model, theme, at=now), geometry)
             window.arm_decision(decision_boxes(model, theme), deadline)
             shown = model.answer_seconds(now)
             while not self.stop.stopped and (now := time.monotonic()) < deadline:
@@ -53,7 +61,7 @@ class DesktopConfirmation:
                     return window.answer and not self.stop.stopped and time.monotonic() < deadline
                 left = model.answer_seconds(now)
                 if left != shown:
-                    window.show(render(model, theme, at=now))
+                    window.show(render(model, theme, at=now), geometry)
                     shown = left
                 await asyncio.sleep(0.02)
         except Exception as exc:

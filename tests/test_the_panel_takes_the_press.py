@@ -120,7 +120,7 @@ def test_a_press_brings_the_panel_forward_before_it_reports() -> None:
 
 
 def test_the_hit_test_answers_from_the_boxes_that_were_painted() -> None:
-    """Yes and No answer where they are drawn, and everything else is nothing."""
+    """Yes and No answer where they are drawn, the eye is the handle, and the rest is nothing."""
     from drishti.pill.model import PillModel
 
     model = PillModel().ask("Run this? open chrome", time.monotonic() + 20)
@@ -128,12 +128,19 @@ def test_the_hit_test_answers_from_the_boxes_that_were_painted() -> None:
     for approved, name in ((True, hit.YES), (False, hit.NO)):
         box = geometry["decision"] if approved else geometry["decision_no"]
         assert hit.hit_test(geometry, theme, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2) == name
-    assert hit.hit_test(geometry, theme, theme.width / 2, theme.eye_h / 2) == hit.NOTHING, "the eye is not a button"
+    eye = geometry["eye"]
+    assert hit.hit_test(geometry, theme, (eye[0] + eye[2]) / 2, (eye[1] + eye[3]) / 2) == hit.EYE, (
+        "the eye is the handle that moves the surface"
+    )
     assert hit.hit_test(geometry, theme, 1, 1) == hit.NOTHING, "a point outside the surface hit something"
 
     resting, _ = _geometry(PillModel())
-    assert hit.hit_test(resting, theme, theme.width / 2, theme.height / 2) == hit.NOTHING, (
-        "a surface with no question answered with a target"
+    resting_eye = resting["eye"]
+    assert hit.hit_test(
+        resting, theme, (resting_eye[0] + resting_eye[2]) / 2, (resting_eye[1] + resting_eye[3]) / 2
+    ) == (hit.EYE), "the resting eye is the handle, and the only thing on a resting surface"
+    assert hit.hit_test(resting, theme, resting_eye[2] + 4, resting_eye[1] + 4) == hit.NOTHING, (
+        "the margin around the resting eye is not a handle"
     )
 
 

@@ -126,6 +126,22 @@ class Icon:
         except Exception:
             pass
 
+    def remember_place(self, folder: Any) -> None:
+        """Keep the eye's spot in the client's state folder, and take the saved one.
+
+        The folder is the client's, not the surface's: the client already has one for its
+        markers and its logs. A surface that cannot remember a spot is not an error - the
+        eye then opens where it always did.
+        """
+        surface = self._indicator
+        setter = getattr(surface, "remember_place", None)
+        if setter is None:
+            return
+        try:
+            setter(folder)
+        except Exception:
+            pass
+
     def refuse(self, reason: str) -> None:
         """The session refused a mode: the panel says why, in the session's own words."""
         surface = self._indicator

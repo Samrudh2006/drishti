@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 STATES = ("idle", "listening", "thinking", "acting", "downloading", "stopped", "error", "no-model")
@@ -76,6 +77,9 @@ class Indicator:
         self._on_change = on_change
         self._on_close: Callable[[], None] | None = None
         self._on_mode: Callable[[str], None] | None = None
+        # Where the eye's spot is kept. The surface that has an eye is the pill, and
+        # build() points this at it; the other surfaces have nothing to place.
+        self._on_place: Callable[[Any], None] | None = None
         # Whether the stderr fallback says which face it would have worn. It lives here as
         # well as on PillIndicator because build() sets it on whichever surface it returns,
         # and the note is worth a line only when the run has a log file to land in.
@@ -99,6 +103,16 @@ class Indicator:
         self.mode = mode
         if self._on_mode is not None:
             self._on_mode(mode)
+
+    def remember_place(self, folder: Any) -> None:
+        """Keep the eye's spot in the client's state folder, and take the saved one.
+
+        The folder is the caller's: the client already has one for its markers and its
+        logs. A surface with no eye to place ignores this, which is why it is a callback
+        rather than a method on every surface.
+        """
+        if self._on_place is not None:
+            self._on_place(folder)
 
     def _set(self, state: str, detail: str = "") -> IndicatorState:
         requested = state
@@ -322,6 +336,10 @@ class PillIndicator:
         # window's buffer is a torn frame, not a race worth having.
         self._lock = threading.Lock()
         self._mode = "dry-run"
+        # Where the eye's own spot is kept, when the client has told us where its state
+        # folder is. None until then: a surface that invents a folder writes in the wrong
+        # place on a machine with a real profile.
+        self._place: Path | None = None
         # Whether a face with no window to draw it is worth a line on stderr. It is
         # worth one when the run has a log file to land in, because then the line is
         # the only evidence there is; on a console run the client already prints the
@@ -360,8 +378,24 @@ class PillIndicator:
         self._window = window
         self._model = PillModel()
         self._theme = PillTheme()
+        if self._place is not None:
+            # The eye comes back where the person left it, not at the default.
+            window.set_place(self._place)
         self._paint()
         return True
+
+    def remember_place(self, folder: Any) -> None:
+        """Keep the eye's spot in the client's own state folder, and take the saved one.
+
+        The folder is the caller's, because the client already has one for its markers
+        and its logs; the surface does not invent a second place to write. Called before
+        or after `open()`: a window that is already on screen takes the spot now.
+        """
+        from .pill import face
+
+        self._place = face.store(Path(folder))
+        if self._window is not None:
+            self._window.set_place(self._place)
 
     def refuse(self, reason: str) -> None:
         """The session refused a mode: say why under the eye, in the session's words."""
@@ -573,6 +607,7 @@ def build(
             indicator._on_change = pill.show
             indicator._on_close = pill.close
             indicator._on_mode = pill.set_mode
+            indicator._on_place = pill.remember_place
             return indicator
         window = TkIndicator()
         if window.open():
