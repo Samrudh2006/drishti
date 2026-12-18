@@ -205,6 +205,31 @@ def test_the_caption_filter_quotes_its_path_for_ffmpegs_filter_parser(source: Cl
     assert not vf.startswith("subtitles=/"), "the bare path is what the filter parser refused"
 
 
+@requires_ffmpeg
+def test_captions_refuse_in_words_when_ffmpeg_has_no_subtitle_filter(
+    source: Clip, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An ffmpeg without libass answers a burn with "No such filter: 'subtitles'".
+
+    That is a line for someone who already knows what libass is. A darwin runner
+    failed exactly that way while the same test passed on Windows, so the refusal
+    now names the missing capability and what to do about it. The filter check is
+    faked rather than found, so the assertion holds on a machine whose ffmpeg does
+    have the filter - which is the point: the sentence must not depend on the host.
+    """
+    from drishti import video as video_module
+
+    srt = tmp_path / "words.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nhello\n", encoding="utf-8")
+    monkeypatch.setattr(video_module, "have_subtitle_filter", lambda: False)
+    with pytest.raises(video_module.VideoError) as caught:
+        video_module.plan_edit(f"captions add chey from {srt}", [source], out_dir=str(tmp_path))
+    sentence = str(caught.value)
+    assert "no subtitle support (no libass)" in sentence
+    assert "Install an ffmpeg built with libass" in sentence
+    assert "No such filter" not in sentence, "the raw ffmpeg line is not the sentence a person gets"
+
+
 def test_a_plan_with_nothing_in_it_is_refused() -> None:
     with pytest.raises(VideoError):
         run(EditPlan())

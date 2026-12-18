@@ -18,6 +18,7 @@ import json
 import re
 import shutil
 import subprocess
+from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,27 @@ class VideoError(RuntimeError):
 
 def have_ffmpeg() -> bool:
     return bool(shutil.which(FFMPEG) and shutil.which(FFPROBE))
+
+
+@lru_cache(maxsize=1)
+def have_subtitle_filter() -> bool:
+    """Whether this ffmpeg can burn subtitles at all.
+
+    The `subtitles` filter needs an ffmpeg built with libass, and a build without it
+    answers a burn with "[AVFilterGraph] No such filter: 'subtitles' ... Filter not
+    found" - a line for someone who already knows what libass is. Asking once, up
+    front, is what lets the refusal below be a sentence instead. Cached because the
+    answer cannot change while the process runs and the probe costs a subprocess.
+    """
+    if not shutil.which(FFMPEG):
+        return False
+    try:
+        out = subprocess.run(  # noqa: S603 - a fixed argv, no shell
+            [FFMPEG, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=20
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(line.split()[1:2] == ["subtitles"] for line in out.stdout.splitlines() if line.strip())
 
 
 @dataclass(frozen=True)
@@ -209,6 +231,12 @@ def plan_edit(instruction: str, clips: list[Clip], *, out_dir: str = "") -> Edit
             raise VideoError(
                 "captions need the words: give me the transcript or a .srt file, "
                 "because I will not guess what is being said"
+            )
+        if not have_subtitle_filter():
+            raise VideoError(
+                "this ffmpeg has no subtitle support (no libass), so captions cannot be burned here: "
+                f"{shutil.which(FFMPEG) or FFMPEG} has no `subtitles` filter. Install an ffmpeg built "
+                "with libass, or give me the clip and the .srt and burn them somewhere that has it"
             )
         out = str(base / (Path(source.path).stem + "-captioned.mp4"))
         return EditPlan(
