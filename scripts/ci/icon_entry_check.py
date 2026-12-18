@@ -442,6 +442,15 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
     if not exe.is_file():
         print(f"FAIL: there is no client at {exe}")
         return 1
+    # The check's own words go to a file, and the pipe is only a convenience. On run
+    # 50329361361 the last line the step ever printed was at 15:45:48 and then the pipe
+    # went quiet for ten minutes, while the check's own deadline should have printed a
+    # FAIL at eight seconds. A print that blocks on a pipe that nobody is draining is
+    # indistinguishable from a hang, and it hides the sentence that would have explained
+    # it. The artifact uploads `icon-entry/`, so the file survives a step that is killed.
+    words = open(out / "check.log", "w", encoding="utf-8", buffering=1)
+    spoken = sys.stdout
+    sys.stdout = words
     shots: list[str] = []
     where = ["starting up"]
     watch_the_clock(BUDGET_SECONDS, lambda: where[0], os._exit)
@@ -617,6 +626,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         return 0
     finally:
         where[0] = "cleaning up"
+        sys.stdout = spoken
         stop()
         (out / "shots.json").write_text(json.dumps({"screenshots": shots}, indent=2), encoding="utf-8")
         print(f"screenshots, in order: {shots}")
@@ -624,6 +634,11 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             print(f"client log (after the press): {line}")
         for line in console_log(out):
             print(f"client console (after the press): {line}")
+        # Everything the check said, now that it has said it. The file is written as it
+        # went, so a killed step still has every line in the artifact.
+        words.close()
+        for line in (out / "check.log").read_text(encoding="utf-8").splitlines():
+            print(line)
 
 
 def main(argv: list[str] | None = None) -> int:
