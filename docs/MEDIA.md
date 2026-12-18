@@ -127,11 +127,22 @@ because the first one makes the user stop checking. This is the same rule as a
 wrong transcript or a wrong dose: the wrong thing has to be visible before it
 counts as done.
 
-The comparison is across scripts. He says "కేసరియా" or "केसरिया" and the player shows
-"Kesariya", so a query in either script is also compared as the Latin a person would
-type, through `drishti/voice/romanise.py` - the same mapping a transcript already goes
-through. Without it the right song would be reported as unconfirmed, which is the
-failure the confirmation exists to prevent.
+Two things count as confirmation, and the order matters:
+
+- **The video we opened.** A resolved play knows the video's title, because YouTube's
+  own page gave it to us, and the session reports the title of what is playing. So the
+  two titles are compared. This needs no transliteration, which is the point: the words
+  he said may be in Telugu or Hindi script and the title is in Latin, and a confirmation
+  that depends on translating them can fail for a reason that has nothing to do with
+  whether the song started. On a machine where the romaniser could not be imported, that
+  is exactly what happened - the right video opened and the answer was "I could not tell
+  if it started", which tells the user the product does not know whether it worked.
+- **His words.** For a player with no title to compare - Spotify's search link names no
+  track - the session's track is matched against what he said, and a query in either
+  script is also compared as the Latin a person would type, through
+  `drishti/voice/romanise.py`, with the transliterator alone as a fallback when that
+  package cannot be imported. Without that, the right song would be reported as
+  unconfirmed.
 
 ## What was measured here, and what was not
 

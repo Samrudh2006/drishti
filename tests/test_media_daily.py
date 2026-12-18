@@ -197,6 +197,52 @@ def test_a_named_song_opens_the_top_video_and_confirms_it(text: str) -> None:
     assert result.said.startswith("Playing: Kesariya")
 
 
+def test_a_telugu_song_confirms_even_when_the_transliterator_cannot_be_imported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The failure this was fixed for.
+
+    On a machine where the romaniser could not be imported, the right video opened and
+    the answer was "I could not confirm it started". Confirmation now reads the title of
+    the video it opened, which needs no transliteration at all.
+    """
+    import drishti.media as media
+
+    monkeypatch.setattr(media, "_latin", lambda _text: "")
+    started = NowPlaying("Kesariya - Brahmastra", "", "Chrome", playing=True)
+    router, _ = build(
+        [NOTHING, NOTHING, started], resolver=Youtube(title="Kesariya - Brahmastra")
+    )
+    result = router.run(parse("యూట్యూబ్ లో కేసరియా ప్లే చెయ్"))
+    assert result.ok and result.path == "resolved"
+    assert result.said.startswith("Playing: Kesariya")
+
+
+def test_a_different_video_does_not_confirm_by_title() -> None:
+    """The title comparison must fail for the video that was already playing."""
+    already = NowPlaying("Tum Hi Ho", "", "Chrome", playing=True)
+    router, _ = build([already, already], resolver=Youtube(title="Kesariya - Brahmastra"))
+    result = router.run(parse("youtube lo kesariya play chey"))
+    assert not result.ok
+
+
+def test_the_transliteration_fallback_reads_the_words() -> None:
+    """The fallback the confirmation uses when the voice package cannot be imported."""
+    from drishti.media import _transliterate
+
+    assert _transliterate("కేసరియా") == "kesariya"
+    assert _transliterate("केसरिया") == "kesariya"
+
+
+def test_a_telugu_song_on_spotify_confirms_by_the_track_it_plays() -> None:
+    """Spotify's search link carries no title, so this path confirms the way it always
+    did - the track matching his words, across scripts."""
+    playing = NowPlaying("Kesariya", "Arijit Singh", "Spotify", playing=True)
+    router, _ = build([NOTHING, NOTHING, playing], foreground="Spotify")
+    result = router.run(parse("spotify lo కేసరియా play chey"))
+    assert result.ok and result.path == "spotify"
+
+
 # -- a kind of music, not a title ------------------------------------------
 
 

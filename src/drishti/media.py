@@ -115,7 +115,30 @@ def _latin(text: str) -> str:
 
         return _fold(to_latin(text))
     except Exception:
+        # `drishti.voice` pulls in the streaming stack, and the audio path being
+        # importable on this machine has nothing to do with a song title. Fall back to
+        # the transliterator alone rather than reporting the right song as unconfirmed.
+        return _fold(_transliterate(text))
+
+
+def _transliterate(text: str) -> str:
+    """The words in Latin, through the transliterator and nothing else."""
+    try:
+        import unicodedata
+
+        from indic_transliteration import sanscript  # type: ignore[import-untyped]
+        from indic_transliteration.sanscript import transliterate  # type: ignore[import-untyped]
+    except Exception:
         return ""
+    scheme = sanscript.TELUGU if re.search(r"[\u0c00-\u0c7f]", text) else sanscript.DEVANAGARI
+    try:
+        raw = transliterate(text, scheme, sanscript.ITRANS)
+    except Exception:
+        return ""
+    plain = unicodedata.normalize("NFKD", raw)
+    # Lowercased because this is only ever compared: ITRANS writes a long vowel as a
+    # capital ("kesariyA") and the title it is compared against does not.
+    return "".join(ch for ch in plain if ch.isascii()).lower()
 
 
 class SessionReader(Protocol):
@@ -1030,8 +1053,8 @@ class MediaRouter:
             said = CANNOT_OPEN.get(command.language, CANNOT_OPEN["en"]).format(app=app or "the player")
             return MediaResult(False, said, before, (), path="failed")
 
-        after = self._confirm(command.query)
-        if after.matches(command.query):
+        after = self._confirm(command.query, title=title)
+        if after.matches(command.query) or shows_video(after, title):
             if not after.playing:
                 self.transport.press("play", 1)
                 pressed.append(("play", 1))
@@ -1047,11 +1070,16 @@ class MediaRouter:
             )
         return MediaResult(False, said, after, tuple(pressed), path=served, title=title)
 
-    def _confirm(self, query: str, tries: int = 6, step: int = 300) -> NowPlaying:
-        """Read the session until it shows `query`, or give up and say what it shows."""
+    def _confirm(self, query: str, tries: int = 6, step: int = 300, title: str = "") -> NowPlaying:
+        """Read the session until it shows what was asked for, or give up and say what is there.
+
+        Two things count as confirmation: the session matching his words, and the
+        session showing the video whose title we just read off YouTube. The second one
+        is what makes a play in Telugu or Hindi script confirmable at all.
+        """
         state = self.session.now_playing()
         for _ in range(max(0, tries - 1)):
-            if state.matches(query):
+            if state.matches(query) or shows_video(state, title):
                 return state
             self._settle(step)
             state = self.session.now_playing()
@@ -1171,7 +1199,7 @@ class MediaRouter:
             return MediaResult(False, said, before, (), path="failed")
 
         after = self._confirm_playing(before)
-        if started(before, after):
+        if started(before, after) or shows_video(after, title):
             return MediaResult(True, after.line(), after, tuple(pressed), path=served, title=title)
         if title:
             said = OPENED_WATCH.get(command.language, OPENED_WATCH["en"]).format(title=title)
@@ -1303,6 +1331,31 @@ def needs_yield(state: NowPlaying, app: str) -> bool:
     if player_of(state.app) != player_of(app):
         return True
     return app in _BROWSER_MEDIA
+
+
+def shows_video(state: NowPlaying, title: str) -> bool:
+    """Is the session showing the video we just opened?
+
+    A resolved play knows the video's title, because YouTube's own page gave it to us,
+    and the session reports the title of what is playing. So the confirmation compares
+    two titles instead of comparing his words to a title: the words may be in Telugu or
+    Hindi script and the title is in Latin, and a confirmation that depends on
+    transliterating them is a confirmation that can fail for a reason that has nothing
+    to do with whether the song started.
+    """
+    if state.idle or not title:
+        return False
+    shown = _fold(state.title)
+    wanted = _fold(title)
+    if not shown or not wanted:
+        return False
+    if shown.startswith(wanted) or wanted.startswith(shown):
+        return True
+    # A browser's session title sometimes carries the site's name on the end, and a
+    # player's sometimes carries the channel: three words of the video's own title is
+    # specific enough to be the same video and loose enough to survive that.
+    words = wanted.split()
+    return len(words) >= 3 and shown.startswith(" ".join(words[:3]))
 
 
 def started(before: NowPlaying, after: NowPlaying) -> bool:

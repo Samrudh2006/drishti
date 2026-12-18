@@ -16,7 +16,10 @@ Newest first. Versions follow the tags in this repository.
   the player ignores is paused and then reported as still playing; and a play with
   nothing playing is a refusal rather than a tick. A query written in Telugu or Hindi
   script now confirms against a Latin title through the romaniser, so the right song
-  is not reported as unconfirmed. The Tenglish and Hindi phrasings he actually uses
+  is not reported as unconfirmed - and a resolved YouTube play is confirmed against the
+  title of the video it opened, so the confirmation does not depend on transliteration
+  at all and cannot tell the user "I could not tell if it started" about a video it
+  demonstrably opened. The Tenglish and Hindi phrasings he actually uses
   ("kesariya vey", "paata maru", "venakki paata", "konchem penchu") are in the fixed
   set, now 53 rows, and `tests/test_media_daily.py` runs the eight daily requests end
   to end in all four ways he says them. `drishti media --keys` builds the same router
