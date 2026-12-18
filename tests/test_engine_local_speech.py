@@ -205,15 +205,51 @@ def test_the_language_is_the_first_preferred_one_the_model_knows(monkeypatch: py
 
 
 def test_a_regional_tag_is_reduced_to_its_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    # These two tests are about the LANG fallback, so they run the branch that reads
+    # LANG. On darwin the function deliberately asks the Mac for the person's own
+    # preferred languages FIRST and only then looks at LANG - a desktop app should
+    # follow the system language, not an environment variable - so on a Mac runner
+    # this answers "en" and the test fails for being about the wrong branch.
+    #
+    # Do not "fix" audio/local_speech.py to make this pass: that would make the app
+    # ignore the language of the person using it. The platform is patched here
+    # because the platform IS the function's input, not to simulate a missing module.
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.delenv("DRISHTI_SPEECH_LANGUAGE", raising=False)
     monkeypatch.setenv("LANG", "pt_BR.UTF-8")
     assert local().language(("pt", "en")) == "pt"
 
 
 def test_a_model_that_knows_none_of_the_preferences_gets_its_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Same branch, same reason as above: this is the LANG path, not the Mac's own.
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.delenv("DRISHTI_SPEECH_LANGUAGE", raising=False)
     monkeypatch.setenv("LANG", "fr_FR.UTF-8")
     assert local().language(("en", "es")) == "en"
+
+
+def test_the_mac_asks_the_system_for_the_persons_language_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The darwin branch, tested by making it the live one and giving it an answer.
+
+    This is the behaviour the two tests above must not break: on a Mac, the system's
+    preferred languages come before LANG. Foundation is faked so the assertion does
+    not depend on what this machine's language happens to be.
+    """
+    import types
+
+    fake = types.ModuleType("Foundation")
+
+    class NSLocale:
+        @staticmethod
+        def preferredLanguages() -> list[str]:
+            return ["pt-BR", "en-US"]
+
+    fake.NSLocale = NSLocale  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "Foundation", fake)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.delenv("DRISHTI_SPEECH_LANGUAGE", raising=False)
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+    assert local().language(("pt", "en")) == "pt"
 
 
 def test_the_environment_beats_the_locale(monkeypatch: pytest.MonkeyPatch) -> None:
