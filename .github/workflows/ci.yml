@@ -201,7 +201,7 @@ jobs:
       # It stays on this lane only: it slows the suite and it is here to answer one
       # question. Remove it once the abort has a cause.
       PYTHONMALLOC: debug
-      DRISHTI_TEST_LIMIT: "857"
+      DRISHTI_NO_PILL: "1"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -222,10 +222,10 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: pytest on 3.12.7 (tracks the abort, does not gate)
         timeout-minutes: 30
-        # DIAGNOSTIC RUN: the whole collection, so every test module is imported exactly
-        # as it is in a full run, and only the first 857 tests executed - the point at
-        # which this lane has aborted every time. DRISHTI_TEST_LIMIT is read by
-        # tests/conftest.py, which drops the items after that index. Both come back out.
+        # DIAGNOSTIC RUN: the full suite with the pill never constructed. The abort is a
+        # collection on the loop thread, and the pill's window is the one native object
+        # that the loop thread started reaching when the loop moved off the main thread.
+        # DRISHTI_NO_PILL is read by indicator.build. Both come back out.
         run: pytest -q -rs
 
   macos:
