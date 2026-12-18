@@ -101,8 +101,14 @@ jobs:
           if (-not $clip) { throw "no Telugu clip was fetched, so nothing could be heard" }
           Write-Host "clip $($clip.Name) $($clip.Length) bytes"
           $heard = & .\dist\drishti\drishti.exe run --voice-file $clip.FullName --stt swanada:te --stt-language te --provider fake: --decider local 2>&1 | Out-String
+          # The run exits 1 when nothing was addressed to the agent, which is the expected
+          # outcome here: this check is about the recogniser, not the decider. Without this
+          # the step inherits that 1 and fails on the native exit code before the assertion
+          # below is read - which is what happened on the run that first transcribed Telugu.
+          $global:LASTEXITCODE = 0
           Write-Host $heard
           if ($heard -notmatch "[\u0C00-\u0C7F]") { throw "the packaged brain did not answer in Telugu script: the recogniser is not wired into this build" }
+          Write-Host "the packaged brain transcribed Telugu script"
 
       - name: lay them out exactly as the zip does
         shell: pwsh
