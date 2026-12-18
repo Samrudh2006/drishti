@@ -22,10 +22,11 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 import time
 from contextlib import aclosing
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, TextIO, cast
 
 from . import APP_NAME, __version__
 from .config import Config, ConfigError, ensure_config_dir, load_config, split_spec
@@ -2800,10 +2801,15 @@ def _cmd_media(args: argparse.Namespace) -> int:
 
 def _cmd_client(args: argparse.Namespace) -> int:
     """Run our client against a brain: the executable a person launches."""
-    from .client.app import Client
+    from .client.app import Client, ClientReport
+    from .client.desktop import desktop
     from .client.dispatch import Dispatcher, desktop_actor
     from .client.trouble import BrainTrouble
 
+    # The main thread keeps the desktop, as in the packaged entry point: claimed before
+    # the actor is built, so the actor is made and driven on this thread, while the
+    # asyncio loop below runs on one of its own. `client/desktop.py` has the reasoning.
+    desktop().served_here()
     # --desktop used to be the only way to get an actor, so `drishti client --mode
     # drive` offered dry-run and then refused to open. Asking to drive implies the
     # desktop, and both this and the packaged entry point ask the same function.
@@ -2819,8 +2825,24 @@ def _cmd_client(args: argparse.Namespace) -> int:
         frames=args.frames,
         target_app=args.target_app,
     )
+    outcome: dict[str, Any] = {}
+
+    def run_the_loop() -> None:
+        try:
+            outcome["report"] = asyncio.run(client.run())
+        except BaseException as exc:  # carried to the main thread and answered there
+            outcome["error"] = exc
+        finally:
+            desktop().stop()
+
+    loop_thread = threading.Thread(target=run_the_loop, name="drishti-loop", daemon=True)
     try:
-        report = asyncio.run(client.run())
+        loop_thread.start()
+        desktop().serve_here()
+        loop_thread.join(20.0)
+        if "error" in outcome:
+            raise outcome["error"]
+        report = cast("ClientReport", outcome["report"])
     except BrainTrouble as exc:
         # The same three failures, the same sentences and the same statuses as the
         # packaged entry point: `drishti client` is the scriptable path to the same
