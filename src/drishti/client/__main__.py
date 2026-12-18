@@ -252,11 +252,13 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         task=lambda: first_page.task_state(box.get("client")),
         practice=canvas,
     )
-    page.start()
-    # The caller shows the surface: _open_setup_surface puts the page in our own window and
-    # only falls back to a tab when no window can start. Opening a tab here as well was the
-    # defect he photographed - a fresh install put the setup page in Edge while the icon sat
-    # on the desktop beside it, so the app's face was still a browser tab.
+    url = page.start()
+    # The address is printed whether or not a window opens: it is what the client-exe check
+    # reads to know a first run served a page at all, and it is what a person needs when the
+    # panel cannot start. Printing it is not opening it - the caller shows the surface, and
+    # opening a tab here as well was the defect he photographed.
+    if sys.stdout is not None:
+        print(f"first-run page: {url}", flush=True)
     return page
 
 
