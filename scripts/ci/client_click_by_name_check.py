@@ -93,17 +93,31 @@ def main(argv: list[str] | None = None) -> int:
     try:
         time.sleep(4)  # the form has to be up and in front before the reader looks
         print("--- 0. the table the tie needs ---")
-        code, said = run(args.exe, "", extra="--click-table")
-        print(said)
-        check(code == 0, f"printing the element table exited {code}, not 0", said)
-        rows = [line for line in said.splitlines() if line.startswith("click-table: #")]
-        named = [line for line in rows if "'Accept all'" in line]
-        buttons = [line for line in named if "role=button" in line]
-        others = [line for line in named if "role=button" not in line]
+        # Polled, not read once. The form is a separate process and its controls reach
+        # the accessibility tree a moment after the window appears; a single read four
+        # seconds in reported a tie that had not been built yet and failed the run on
+        # the harness rather than on the product. The fixture always has the tie - it is
+        # the same form every time - so the check waits for it to be visible.
+        buttons: list[str] = []
+        others: list[str] = []
+        named: list[str] = []
+        said = ""
+        for attempt in range(1, 11):
+            code, said = run(args.exe, "", extra="--click-table")
+            print(said)
+            check(code == 0, f"printing the element table exited {code}, not 0", said)
+            rows = [line for line in said.splitlines() if line.startswith("click-table: #")]
+            named = [line for line in rows if "'Accept all'" in line]
+            buttons = [line for line in named if "role=button" in line]
+            others = [line for line in named if "role=button" not in line]
+            print(f"attempt {attempt}: {len(rows)} elements, {len(named)} carry 'Accept all'")
+            if len(buttons) == 1 and bool(others):
+                break
+            time.sleep(3)
         check(
             len(buttons) == 1 and bool(others),
             "the tie was never exercised: 'Accept all' is not carried by both a button "
-            f"and another control in this table ({len(named)} rows carried it)",
+            f"and another control in this table after 10 reads ({len(named)} rows carried it)",
             said,
         )
         print(f"the tie is real: {len(buttons)} button(s) and {len(others)} other control(s) carry the name")
