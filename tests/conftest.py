@@ -65,6 +65,26 @@ def a_data_folder_of_its_own(
     monkeypatch.setenv("DRISHTI_DATA_DIR", str(home / "data"))
 
 
+def pytest_collection_modifyitems(
+    session: pytest.Session, config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """DIAGNOSTIC, comes back out: run only the first N tests of the whole suite.
+
+    `--ignore` is not the same experiment: an ignored file is never collected, so its
+    module is never imported, and pytest imports every test module before it runs the
+    first test. The abort on the windows-312 lane lands in the 63rd file of 412, and that
+    file passes when it is the only one collected - so the question is whether something
+    the other 349 modules do at import time is what the abort needs. Dropping items here
+    keeps every import and shortens only the run.
+    """
+    limit = os.environ.get("DRISHTI_TEST_LIMIT")
+    if not limit:
+        return
+    keep = int(limit)
+    if len(items) > keep:
+        del items[keep:]
+
+
 def is_windows_only(report: pytest.TestReport) -> bool:
     """A test that is meant to run on Windows, by marker or by its reason."""
     if "windows" in report.keywords:
