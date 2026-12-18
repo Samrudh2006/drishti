@@ -50,6 +50,13 @@ ROLES: dict[str, tuple[str, str]] = {
     "log_sessions": ("this machine", ""),
     "display": ("this machine", ""),
     "app_notes": ("planner", "the notes you wrote for that app, in the prompt"),
+    # Kept on this machine and sent only to the planner, as part of the prompt: the
+    # app's name and the error code of a line that failed there, and the steps of a
+    # skill that matches the task. Neither carries what was typed - a lesson keeps the
+    # code, not the client's sentence - and neither leaves for a hosted service except
+    # inside the prompt the planner already receives.
+    "lessons": ("planner", "what this machine learned from a failed line in that app, in the prompt"),
+    "skills": ("planner", "the steps of the skill that matches the task, in the prompt"),
     "reasoning_effort": ("planner", ""),
     "pointer_guard_box": ("this machine", ""),
     # These select loopback ports for the phone tunnel, not an external recipient.

@@ -4,6 +4,24 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Skills reach the planner, and the machine learns from its own failed lines.**
+  Two things make the second attempt at a job better than the first, and neither is the
+  model. A skill that covers the task now has its steps put in front of the plan, in
+  both prompt builders, with a stricter match than `skills.match()`: a trigger phrase has
+  to be in the request whole, or every content word of one has to be - loose overlap put
+  the form-reading skill on "what is the weather". And every failed line is written to
+  `<data_dir>/lessons.json` (per app, verb and error code, capped, atomic, owner-only),
+  with one line saying what to do instead; a line that fails and succeeds on the retry
+  records that, because the retry is the only evidence about what actually fixes that
+  code. Only the error code is kept, never the client's sentence, which can carry what
+  was typed. `drishti lessons` prints them and `--forget <app>` drops them;
+  `drishti skills` reads every root (the user's folder first, then the ones the build
+  ships) and an import lands in the user's folder so an update does not replace it.
+  The skills are also bundled into the brain exe, which they were not: a frozen build had
+  no `skills/` beside it, so "built-in skills" was a claim only a source checkout could
+  keep. **Not proven here:** a desktop run. The store, the matching, both prompt
+  sections and the session's recording are tested on Linux; no test touches a window.
+  Method and limits: `docs/SKILLS-AND-LEARNING.md`.
 - **Closing is in the same lane as opening, and asks first.** "close chrome",
   "notpad close chey", "క్లోజ్ చెయ్", "बंद करो" - no model and no plan, but nothing is
   closed until he says yes, because open can be undone and close cannot. An app with

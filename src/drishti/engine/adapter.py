@@ -709,6 +709,21 @@ class OurBrain:
             out.append(line)
         return out
 
+    def _learned_lines(self, task: str, app: str) -> list[str]:
+        """A skill that covers this task, and what this machine has already got wrong in
+        this app. Never raises: a lesson file that cannot be read is no lines."""
+        from drishti.intelligence import brief
+
+        try:
+            return brief(
+                task=task,
+                app=app,
+                lessons=getattr(self, "lessons", None),
+                skills=getattr(self, "skills", None),
+            )
+        except Exception:
+            return []
+
     def _front_app(self) -> str:
         """The app the client reports in front; the base brain has no client to ask."""
         return ""
@@ -784,6 +799,10 @@ class OurBrain:
             hints=hints,
             elements=elements,
             space=space,
+            # The skill that covers this task and the failures this machine has already
+            # had in this app: read here, from the objects the session handed the brain,
+            # so the engine and the vendored loop tell the planner the same thing.
+            intelligence=self._learned_lines(task, app),
         )
         return [Message(role="system", content=system), Message(role="user", content=context_text)]
 

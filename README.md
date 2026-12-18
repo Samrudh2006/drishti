@@ -115,6 +115,14 @@ When the control is not there, the answer is a refusal and not a guess: `element
 
 There is no accuracy score for this, and this file will not invent one. What the checks prove is the plumbing: that the reader returns a non-empty table, and that a click written in frame coordinates lands on the screen point that frame corresponds to. The Windows runner above is that second check passing end to end for the first time. Read the click path as designed, built, and run once under a scripted planner, not as a proven agent.
 
+## Skills, and what it learns
+
+A skill is a folder with a `SKILL.md`: a name, the phrases that select it, and the steps to run. Nine of them ship in `skills/`, and a skill someone imports lands in the data folder and replaces the shipped one by name. When a request matches a skill, the planner is given its steps in order as the plan to follow - not a replay of recorded clicks, because replaying clicks under a request that only resembles the one they were recorded for is how a script types into the wrong window.
+
+Every failed line is also written down: one entry per app, verb and error code, with a count and one line saying what to do instead. A line that fails and succeeds on the retry records that, because the retry is the only evidence about what actually fixes that code. The lessons file keeps the error code and never the client's sentence, since the sentence can carry what was typed. `drishti lessons` prints them, `drishti lessons --forget <app>` drops them, and the prompt says plainly that a lesson is never a reason to skip a confirmation.
+
+The format, the storage, the error-code table and exactly what has been run are in [Skills, and what this machine learns](docs/SKILLS-AND-LEARNING.md).
+
 ## The site
 
 <img src="assets/screenshot-site.png" alt="The Drishti site: nav with Compare, Limits, Install from source and GitHub, the hero reading It sees. It does. with the Telugu line under it, and on the right a laptop frame around a Windows desktop with the pill showing a plan" width="820">

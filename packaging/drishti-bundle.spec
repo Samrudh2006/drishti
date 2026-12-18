@@ -32,6 +32,12 @@ a = Analysis(
         # read it from (update.py opens it next to itself), and a missing file
         # answers no_key forever without failing loudly.
         (str(ROOT / "src" / "drishti" / "update_keys.json"), "drishti"),
+        # The skills the build ships with, beside the package where
+        # `intelligence.roots()` looks for them. Without this the one-file build carries
+        # a brain with no skills at all, and the nine folders in the repo are read only
+        # by a source checkout.
+        (str(ROOT / "skills" / "*" / "SKILL.md"), "skills"),
+        (str(ROOT / "skills" / "*" / "replay.json"), "skills"),
     ],
     hiddenimports=[
         # the brain the child process runs

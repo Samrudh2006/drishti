@@ -36,6 +36,13 @@ a = Analysis(
         ("../src/drishti/pill/assets/*.png", "drishti/pill/assets"),
         ("../src/drishti/pill/assets/sky.jpg", "drishti/pill/assets"),
         ("../src/drishti/update_keys.json", "drishti"),
+        # The skills the build ships with. Without this line a frozen brain has no
+        # `skills/` beside it, `load_skills` finds nothing, and "built-in skills" is a
+        # claim the installed product cannot keep: the nine folders in the repo were
+        # only ever read by a source checkout running from its own root. They land
+        # beside the package, which is where `intelligence.roots()` looks for them.
+        ("../skills/*/SKILL.md", "skills"),
+        ("../skills/*/replay.json", "skills"),
     ],
     hiddenimports=[
         "vendored",

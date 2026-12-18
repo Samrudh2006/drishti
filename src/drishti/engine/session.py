@@ -114,6 +114,10 @@ class SessionOurBrain(OurBrain):
     def __init__(self, **kwargs: Any) -> None:
         for key in self.UNUSED:
             kwargs.pop(key, None)
+        # Read before the base constructor: our engine's fields are its own, and the
+        # session hands these two in beside the arguments both engines share.
+        self.lessons = kwargs.pop("lessons", None)
+        self.skills = kwargs.pop("skills", None)
         super().__init__(**kwargs)
         # The vendored brain collects per-turn hints here and hands them to the
         # model. Our engine builds its own prompt, so it has never needed them -
@@ -147,6 +151,11 @@ class SessionOurBrain(OurBrain):
             client_check = getattr(self.executor, "stopping", None)
             self.executor.stopping = lambda: bool(self._stopped) or (callable(client_check) and bool(client_check()))
 
+    # What this machine has learned (lessons.Lessons) and the skills it can see (a list
+    # of skills.Skill): handed in by the session that builds the brain. None in a test
+    # that does not care, which is why nothing below assumes either is there.
+    lessons: Any = None
+    skills: Any = None
     # A session keeps a recording of what it ran; ours is the loop's own trace.
     recording: Any = None
     wire: Wire | None = None
@@ -572,12 +581,53 @@ class SessionOurBrain(OurBrain):
         # second look, and stop with the client's own words otherwise.
         verdict = self.recovery.judge(decision, str(outcome.detail))
         if not verdict.retry:
+            self._learn(decision, str(outcome.detail))
             return Outcome(False, detail=verdict.reason)
         sent_again, reason_again = wire.post(decision)
         if not sent_again:
+            self._learn(decision, str(outcome.detail))
             return Outcome(False, detail=reason_again)
         again = super()._execute(decision)
-        return again if again.ok else Outcome(False, detail=verdict.reason)
+        if again.ok:
+            # The retry worked: that is the best evidence there is about what fixes this
+            # code, so it replaces the table's guess in the lesson.
+            self._learn(decision, str(outcome.detail), retry_worked=True)
+            return again
+        self._learn(decision, str(outcome.detail))
+        return Outcome(False, detail=verdict.reason)
+
+    def lesson_app(self) -> str:
+        """The app a lesson is filed under: the session's target app, else the one the
+        client last reported in front. Empty when neither is known, and a lesson with no
+        app to attach it to is not kept - it could never be read back in the right one."""
+        session = getattr(self.executor, "s", None)
+        name = getattr(session, "target_app", "") or ""
+        if not name:
+            state = getattr(session, "state", None)
+            name = state.get("frontmost_app") if isinstance(state, dict) else ""
+        return name if isinstance(name, str) else ""
+
+    def _learn(self, decision: Any, detail: str, *, retry_worked: bool = False) -> None:
+        """Write one failed line into the lessons file, if this session has one.
+
+        The client's sentence is read for its error code and nothing else: the code is
+        what the next plan can act on, and the sentence can carry what was typed. A
+        lesson that cannot be written never fails the line that produced it.
+        """
+        if self.lessons is None:
+            return
+        try:
+            from drishti.lessons import record_failure
+
+            record_failure(
+                self.lessons,
+                self.lesson_app(),
+                str(getattr(decision, "verb", "") or ""),
+                detail,
+                retry_worked=retry_worked,
+            )
+        except Exception:
+            return
 
     async def raw(self, lines: Any) -> Any:
         """Run lines the owner wrote, with no planner and no provider.
