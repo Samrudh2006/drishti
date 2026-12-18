@@ -43,6 +43,17 @@ PAGE = """<!doctype html>
   .example { color:var(--dim); font-size:15px; margin:0; }
   #herostatus { margin:14px 0 0; font-size:15px; font-weight:600; color:var(--accent); }
   #herostatus.bad { color:var(--warn); font-weight:500; }
+  ul.rows { list-style:none; margin:0; padding:0; }
+  ul.rows li { border-top:1px solid var(--line); }
+  ul.rows li:first-child { border-top:0; }
+  .row { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:none;
+    color:var(--text); font:inherit; padding:13px 2px; border:0; border-radius:10px; cursor:pointer; }
+  .row:hover, .row:focus-visible { background:#1d232c; outline:none; }
+  .rowname { font-weight:600; font-size:14.5px; }
+  .rowvalue { margin-left:auto; color:var(--dim); font-size:13.5px; text-align:right;
+    max-width:58%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gear { color:var(--dim); font-size:15px; }
+  .close { margin-left:8px; padding:6px 11px; font-size:16px; line-height:1; }
   .check { list-style:none; margin:16px 0 0; padding:0; }
   .check li { display:flex; gap:10px; align-items:flex-start; padding:7px 0; font-size:14.5px;
     border-top:1px solid var(--line); }
@@ -98,6 +109,7 @@ PAGE = """<!doctype html>
   <div class="eye"></div>
   <h1>Drishti</h1>
   <div id="chip">first run</div>
+  <button class="ghost small close" id="panelclose" title="Close (Esc)" aria-label="Close">&#215;</button>
 </header>
 
 <div class="card" id="practicecard">
@@ -108,7 +120,37 @@ PAGE = """<!doctype html>
     <span class="muted" style="align-self:center" id="practicenote"></span></div>
 </div>
 
-<div class="card">
+<!-- First on the panel, before anything is configured: the question in a person's first
+     minute is "does this work", not "which provider do I want". -->
+<div class="card" id="card-demo">
+  <div class="row" style="padding:0">
+    <button class="small" id="demo">Try it now, with the demo</button>
+    <span class="muted" style="align-self:center">a scripted model: no key, no network, nothing is clicked</span>
+  </div>
+</div>
+
+<!-- The panel is a list of rows, each showing what it is set to. opensky's bar is this
+     list and freefall puts its settings inside the same panel; both learned the same
+     things, which is why the rows are here and the detail is behind them: a person asks
+     "what is it set to" far more often than "change it", and nothing important may live
+     behind a hover. -->
+<div class="card" id="rows">
+  <ul class="rows" id="rowlist">
+    <li><button class="row" id="row-model" data-detail="card-model">
+      <span class="rowname">Model</span><span class="rowvalue" id="modelvalue">checking&hellip;</span>
+      <span class="gear" aria-hidden="true">&#9881;</span></button></li>
+    <li><button class="row" id="row-phone" data-detail="card-phone">
+      <span class="rowname">Phone</span><span class="rowvalue" id="pairvalue">not paired</span>
+      <span class="gear" aria-hidden="true">&#9881;</span></button></li>
+    <li><button class="row" id="row-hotkey" data-detail="card-hotkey">
+      <span class="rowname">Hotkey</span><span class="rowvalue" id="hotkeyvalue">Ctrl + Alt + Space</span>
+      <span class="gear" aria-hidden="true">&#9881;</span></button></li>
+  </ul>
+</div>
+
+<div class="card hidden" id="card-hotkey">
+  <h2>Hold these three keys</h2>
+ (setup page: rows that answer what it is set to, and three ways out)
   <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
   <p class="lead">Hold those three keys, say what you want, then let go.</p>
   <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
@@ -118,7 +160,7 @@ PAGE = """<!doctype html>
   <div id="machine"></div>
 </div>
 
-<div class="card">
+<div class="card hidden" id="card-model">
   <h2>What it thinks with</h2>
   <p class="sub">Drishti never spends money. Both ways below are free.</p>
   <div class="status">
@@ -138,10 +180,6 @@ PAGE = """<!doctype html>
   </div>
 
   <div id="ways">
-    <div class="row" style="margin:0 0 14px">
-      <button class="small" id="demo">Try it now, with the demo</button>
-      <span class="muted" style="align-self:center">a scripted model: no key, no network, nothing is clicked</span>
-    </div>
     <ol class="steps">
       <li><b>On this machine, nothing leaves it.</b>
         <span id="localhave" class="hidden">It is already running here. Press <b>Use this model</b> above,
@@ -170,7 +208,7 @@ PAGE = """<!doctype html>
   </div>
 </div>
 
-<div class="card">
+<div class="card hidden" id="card-phone">
   <h2>Your phone</h2>
   <p class="sub">Same Wi-Fi, nothing else. Your phone shows the screen and says what to do; this PC does the work.</p>
   <div class="row"><button class="small" id="pair">Show the pairing code</button></div>
@@ -183,7 +221,7 @@ PAGE = """<!doctype html>
   </div>
 </div>
 
-<div class="card">
+<div class="card hidden" id="card-task">
   <h2>Your first task</h2>
   <p class="sub">Or type it here, if talking is not convenient yet.</p>
   <textarea id="ask" placeholder="open Notepad and type the shopping list"></textarea>
@@ -255,6 +293,34 @@ function renderPhone(p) {
   if (p.consent) { $("consenturl").textContent = "the pairing page on this PC"; $("consenturl").href = p.consent; }
   text("phonestate", p.paired ? ("Paired: " + (p.label || "your phone")) : (p.error || "waiting for your phone"));
 }
+
+function openDetail(id) {
+  ["card-model", "card-phone", "card-hotkey", "card-task"].forEach((card) => {
+    const el = $(card);
+    if (el) el.classList.toggle("hidden", card !== id);
+  });
+  const wanted = $(id);
+  if (wanted) wanted.scrollIntoView({block: "nearest", behavior: "smooth"});
+}
+
+document.querySelectorAll(".row").forEach((row) => {
+  row.onclick = () => openDetail(row.dataset.detail);
+});
+
+function closePanel() {
+  // The panel is a window in the app now, so closing means asking the page to close.
+  try { window.close(); } catch (e) { /* a tab that refuses is still dismissable */ }
+  document.body.classList.add("hidden");
+}
+
+$("panelclose").onclick = closePanel;
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") closePanel(); });
+document.addEventListener("mousedown", (event) => {
+  // A click anywhere outside the panel's cards closes it: opensky had to fix people
+  // getting stuck inside their own panel, and the fix is that anywhere-else works.
+  const inside = event.target.closest && event.target.closest(".card, header, footer");
+  if (!inside) closePanel();
+});
 
 function renderSteps(steps) {
   const box = $("checklist");
@@ -373,6 +439,10 @@ function render(s) {
   }
   renderPractice(pr);
   renderModel(s.model);
+  text("modelvalue", s.model && s.model.ready ? (s.model.label || "ready") : "not set");
+  text("pairvalue", s.phone && s.phone.paired ? ("paired: " + (s.phone.label || "your phone"))
+    : (s.phone && s.phone.started ? "waiting for your phone" : "not paired"));
+  text("hotkeyvalue", (s.hotkey || []).join(" + "));
   renderLocal(s.local, s.pull);
   renderPhone(s.phone);
   renderTask(s.task);
