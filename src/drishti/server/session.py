@@ -2471,12 +2471,12 @@ class Session:
         element line is checked against when the table the session holds is older than
         the bound: the one case where the speed is not worth the doubt.
         """
+        from drishti.structure.reader import make_reader
         from drishti.structure.uia_watch import MAX_AGE_S, ElementCache
-        from drishti.structure.uia_win import UiaReader
 
         reader = getattr(self, "_element_reader", None)
         if reader is None:
-            reader = UiaReader()
+            reader = make_reader()
             self._element_reader = reader
         cache = getattr(self, "_element_cache", None)
         if cache is None:

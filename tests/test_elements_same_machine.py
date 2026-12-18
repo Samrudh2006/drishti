@@ -86,9 +86,9 @@ def session_with(client: Any) -> Any:
 
 
 def test_a_loopback_client_gets_a_real_element_read(monkeypatch: Any) -> None:
-    import drishti.structure.uia_win as uia
+    import drishti.structure.reader as seam
 
-    monkeypatch.setattr(uia, "UiaReader", lambda: SimpleNamespace(read=lambda: [Element()]))
+    monkeypatch.setattr(seam, "make_reader", lambda: SimpleNamespace(read=lambda: [Element()]))
     s = session_with(ws("127.0.0.1"))
     Session.refresh_elements(s)
     assert s.elements.payload is not None, "a loopback client on Windows got no element table"
@@ -96,9 +96,9 @@ def test_a_loopback_client_gets_a_real_element_read(monkeypatch: Any) -> None:
 
 
 def test_a_client_elsewhere_gets_none(monkeypatch: Any) -> None:
-    import drishti.structure.uia_win as uia
+    import drishti.structure.reader as seam
 
-    monkeypatch.setattr(uia, "UiaReader", lambda: SimpleNamespace(read=lambda: [Element()]))
+    monkeypatch.setattr(seam, "make_reader", lambda: SimpleNamespace(read=lambda: [Element()]))
     s = session_with(ws("10.1.2.3"))
     Session.refresh_elements(s)
     assert s.elements.payload is None, "a remote client's brain read a screen that is not its own"
@@ -106,9 +106,9 @@ def test_a_client_elsewhere_gets_none(monkeypatch: Any) -> None:
 
 def test_a_loopback_client_on_a_non_windows_host_still_gets_none(monkeypatch: Any) -> None:
     """Same machine is necessary, not sufficient: the reader is Windows-only."""
-    import drishti.structure.uia_win as uia
+    import drishti.structure.reader as seam
 
-    monkeypatch.setattr(uia, "UiaReader", lambda: SimpleNamespace(read=lambda: [Element()]))
+    monkeypatch.setattr(seam, "make_reader", lambda: SimpleNamespace(read=lambda: [Element()]))
     s = session_with(ws("127.0.0.1"))
     s.platform = "linux"
     Session.refresh_elements(s)

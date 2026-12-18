@@ -106,12 +106,32 @@ def _actions_for(role: str) -> list[str]:
     return actions
 
 
-def elements(limit: int = MAX_NODES) -> list[dict[str, Any]]:
-    """The focused application's tree, in the shape `structure/elements.py` reads."""
+def focused_application() -> tuple[str, str] | None:
+    """The application the desktop has focused, as (bus name, path).
+
+    This is the key a session's cache is held against: the bus name changes with the
+    application, so a window that changed is a different key, and a cache cannot go on
+    serving the previous application's tree under the new one's name.
+    """
+    address = reader._address()
+    if address is None:
+        return None
+    return _child(address, reader.REGISTRY, reader.REGISTRY_ROOT, 0)
+
+
+def elements(limit: int = MAX_NODES, root: tuple[str, str] | None = None) -> list[dict[str, Any]]:
+    """A tree, in the shape `structure/elements.py` reads.
+
+    `root` is `(bus name, path)` from `focused_application()`; the default asks for the
+    focused application, which is what a one-shot read wants. A live reader passes the
+    root it already holds, so a read follows the window it was attached to instead of
+    whatever is focused at the moment of the read.
+    """
     address = reader._address()
     if address is None:
         return []
-    root = _child(address, reader.REGISTRY, reader.REGISTRY_ROOT, 0)
+    if root is None:
+        root = focused_application()
     if root is None:
         return []
 
@@ -147,6 +167,30 @@ def elements(limit: int = MAX_NODES) -> list[dict[str, Any]]:
                 break
             queue.append((child[0], child[1], depth + 1))
     return out
+
+
+class AtspiReader:
+    """The same tree, as an object that can be asked again.
+
+    `UiaReader` on Windows is built once per session and answers two questions: which
+    window, and that window's elements. The session's cache holds a list against the
+    window key, so a live read is cheap and a changed window is noticed. This is the
+    AT-SPI half of that, with the same two answers, because a session that cannot read
+    its screen's tree mid-run is a session that cannot check anything it did.
+    """
+
+    def __init__(self, limit: int = MAX_NODES) -> None:
+        self.limit = limit
+
+    def window(self, title_contains: str = "") -> tuple[str, str] | None:
+        """The application to read. AT-SPI has no window title to match here, so this
+        is the focused application and `title_contains` is unused."""
+        return focused_application()
+
+    def read(self, root: tuple[str, str] | None = None) -> list[Any]:
+        from .elements import tree_from_json
+
+        return tree_from_json(elements(limit=self.limit, root=root))
 
 
 def vocabulary(tree: list[dict[str, Any]] | None = None) -> list[Any]:

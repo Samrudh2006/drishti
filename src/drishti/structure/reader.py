@@ -45,6 +45,27 @@ def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int 
     )
 
 
+def make_reader(platform: str | None = None) -> Any:
+    """A reader object for this desktop: what a session holds and asks again.
+
+    `read_elements` answers once. A session needs the same reader across a run, because
+    its cache is held against the window the reader names.
+    """
+    which = platform or sys.platform
+    if which == "win32":
+        from .uia_win import UiaReader
+
+        return UiaReader()
+    if which.startswith("linux"):
+        from .atspi_linux import AtspiReader
+
+        return AtspiReader()
+    raise ReaderUnavailable(
+        f"there is no element reader for {which}: the Windows one needs UI Automation "
+        "and the Linux one needs AT-SPI"
+    )
+
+
 def reader_for(platform: str) -> Callable[..., list[Element]] | None:
     """The function a platform would use, or None. Kept apart so it can be asked."""
     if platform == "win32":
