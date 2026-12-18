@@ -218,7 +218,7 @@ class LinuxActor(DesktopActor):
     def _wheel(self, lines_x: int, lines_y: int) -> None:
         """Turn the wheel by whole notches. The backend takes the same units."""
         if lines_y or lines_x:
-            self.input.post(OSEvent(kind="scroll", dx=float(lines_x), dy=float(lines_y)))
+            self.input.post(OSEvent(kind="scroll", dx=int(lines_x), dy=int(lines_y)))
 
     def _point(self, x: int, y: int) -> None:
         self.input.post(OSEvent(kind="mouse_move", x=float(x), y=float(y)))

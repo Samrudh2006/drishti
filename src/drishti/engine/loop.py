@@ -1002,7 +1002,7 @@ class EngineLoop:
                         # next turn's feedback: a build log has scrolled past by the time
                         # the next screenshot is taken, and the whole reason to read a
                         # file is not having to scroll an editor to see it.
-                        said = output_note(decision.verb, outcome.observed)
+                        said = output_note(decision.verb, getattr(outcome, "observed", None))
                         if said:
                             run.said.append(said)
                     if outcome.ok:

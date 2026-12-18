@@ -92,7 +92,7 @@ def numbered(
     """
     from drishti.engine.framespace import scale_for
 
-    scale_x, scale_y = scale_for(frame, display) if frame is not None else (1.0, 1.0)
+    scale_x, scale_y = (scale_for(frame, display) or (1.0, 1.0)) if frame is not None else (1.0, 1.0)
     frame_w = int(getattr(frame, "width", 0) or 0)
     frame_h = int(getattr(frame, "height", 0) or 0)
     kept: list[Any] = []
