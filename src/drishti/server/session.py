@@ -913,9 +913,11 @@ class Session:
                 # here and the panel goes on showing the mode the run is really in.
                 wanted = d.get("mode")
                 self.validate_mode(wanted)
-                if wanted != self.mode:
+                # validate_mode has refused anything that is not a mode, so this is a str.
+                mode: str = wanted if isinstance(wanted, str) else ""
+                if mode != self.mode:
                     self.idle()
-                    self.mode = wanted
+                    self.mode = mode
                     await self.emit("mode", mode=self.mode)
             case "plan.reply":
                 # The user read the plan: a yes runs it, anything else leaves it
