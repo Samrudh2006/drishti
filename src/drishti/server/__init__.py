@@ -377,6 +377,20 @@ async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = F
     watcher: asyncio.Task[None] | None = None
     try:
         watcher = asyncio.create_task(_watch_the_loop())
+        # Said once, at startup, so an artifact can be read without inference: which build
+        # this process is, and that the watches are armed. Run 50361024749 had no quiet
+        # line in its brain log and there was no way to tell "the watch never fired" from
+        # "this process is not that build". Now the log answers it in one line.
+        from .session import log
+
+        try:
+            from drishti import __version__
+
+            version = f"drishti {__version__}"
+        except Exception:
+            version = "drishti unknown version"
+        log(f"watches armed: loop gap at {LOOP_GAP_S:.0f}s, quiet answer at {ANSWER_QUIET_S:.0f}s, "
+            f"quiet connection at {CONNECTION_QUIET_S:.0f}s; this brain is {version}")
         async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
             if sys.platform == "win32":
                 control = await _start_windows_control(hub, path)

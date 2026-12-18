@@ -123,6 +123,16 @@ class Harness:
         self.last_send_kind = ""
         self.connections_opened = 0
         self.connection_id = ""
+        # The read discipline. The shipped client reads its socket continuously and never
+        # cancels a read; this stand-in used to call recv() inside a half-second wait_for,
+        # so it cancelled the read twice a second for a whole session. Runs 50358696609,
+        # 50359998778 and 50361024749 all closed with `sent 1011 keepalive ping timeout`
+        # while the packaged client's own session (ours-through-the-client) was green on
+        # the same runner with the same brain. So the reader runs on its own, the same way
+        # the real client's does, and everything else drains what it brings.
+        self._inbox: asyncio.Queue[Any] = asyncio.Queue()
+        self._reader: asyncio.Task[Any] | None = None
+        self._reader_error: BaseException | None = None
         self._ws: Any = None
         self._seq = 0
         self._standin: tuple[bytes, float] | None = None
@@ -159,6 +169,7 @@ class Harness:
         self._ws = await asyncio.wait_for(websockets.connect(self.url, max_size=8 << 20), timeout)
         self.connections_opened += 1
         self.connection_id = f"0x{id(self._ws):x}"
+        self._reader = asyncio.create_task(self._read_forever())
         await self.send(
             "session.create",
             {
@@ -193,6 +204,11 @@ class Harness:
         return self.result.session
 
     async def close(self) -> None:
+        if self._reader is not None:
+            self._reader.cancel()
+            with __import__("contextlib").suppress(BaseException):
+                await self._reader
+            self._reader = None
         if self._ws is not None:
             await self._ws.close()
             self._ws = None
@@ -274,9 +290,28 @@ class Harness:
         await self.send("stop", {})
 
     # ---------------------------------------------------------------- reading
+    async def _read_forever(self) -> None:
+        """Read the socket continuously, the way the shipped client does.
+
+        Nothing here cancels a read: the loop runs until the connection ends, and what it
+        receives is queued for whoever is pumping. That is the difference the packaged
+        client proved on the same runner - its transport held where this one closed.
+        """
+        try:
+            while True:
+                message = await self._ws.recv()
+                await self._inbox.put(message)
+        except asyncio.CancelledError:
+            raise
+        except BaseException as exc:  # the close is delivered to whoever is pumping
+            self._reader_error = exc
+            await self._inbox.put(None)
+
     async def _next_json(self) -> dict[str, Any]:
         while True:
-            message = await self._ws.recv()
+            message = await self._inbox.get()
+            if message is None:  # the reader ended: hand its reason to the caller
+                raise self._reader_error or RuntimeError("the connection ended")
             if isinstance(message, bytes):
                 continue
             return cast("dict[str, Any]", json.loads(message))
