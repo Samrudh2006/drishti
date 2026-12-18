@@ -74,6 +74,20 @@ def scan_within(seconds: float, work: Callable[[], T]) -> T | None:
     return box[0] if box else None
 
 
+def scan_failed(seconds: float) -> str:
+    """What the check says when a window scan did not come back. It carries the duration.
+
+    The first version of this check hung for ten minutes and printed one line, so nobody
+    could tell a desktop that was not answering from a scan that was never reached. The
+    number is in the sentence because "it hung" is not a diagnosis and "it hung for 8 s"
+    is.
+    """
+    return (
+        f"FAIL: the window scan did not return in {seconds:.0f} s, so a window on this desktop "
+        "is not answering and the icon could not be looked for"
+    )
+
+
 def pill_windows() -> list[tuple[int, str]]:
     """Every visible top-level window whose class is the pill's."""
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
@@ -417,6 +431,10 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
     # nothing it says is lost either.
     console = out / "client-console.log"
     stdout_handle = open(console, "w", encoding="utf-8", errors="replace")
+    # Printed before the launch and again after it, so the log can tell the two failures
+    # apart: no pid line means the launch itself never came back, a pid line and no scan
+    # sentence means the process started and the scan is where it stopped.
+    print(f"launching {exe} with no arguments, from {out}")
     running = subprocess.Popen(  # no arguments: a double-click
         [str(exe)], env=env, stdout=stdout_handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
     )
@@ -427,10 +445,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         while time.monotonic() < deadline:
             scanned = scan_within(SCAN_SECONDS, pill_windows)
             if scanned is None:
-                print(
-                    f"FAIL: the window scan did not return in {SCAN_SECONDS:.0f} s, so a window on "
-                    "this desktop is not answering and the icon could not be looked for"
-                )
+                print(scan_failed(SCAN_SECONDS))
                 return 1
             found = scanned
             if found:
