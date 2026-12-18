@@ -1315,6 +1315,47 @@ def cmd_replay(args: argparse.Namespace) -> int:
     return 1 if incomplete else 0
 
 
+# --------------------------------------------------------------------- journal
+def cmd_journal(args: argparse.Namespace) -> int:
+    """Read the action journal back, in order, and do nothing else.
+
+    This is the read side of the file `drishti replay` does not touch: one line per
+    action, each chained to the one before it. The only things it can do are print
+    the lines and write the page it was asked for - it sends no input, calls no
+    model and looks at no screen - so a person can look back at a run without the
+    look being able to change anything.
+    """
+    from drishti.journal_view import as_dict, moment, read, render_text, write_html
+
+    if args.last is not None and args.last < 0:
+        print("error: --last takes a count, and a negative one is not a count", file=sys.stderr)
+        return 2
+    if args.journal_path:
+        path = Path(args.journal_path)
+    else:
+        path = Path(_config_from_args(args).runs_dir) / "journal.jsonl"
+    try:
+        since = moment(args.since) if args.since else None
+        until = moment(args.until) if args.until else None
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    replay = read(path).within(since, until, args.last)
+    if args.json:
+        print(json.dumps(as_dict(replay), ensure_ascii=False, indent=1))
+        return 1 if replay.missing else 0
+    if args.html:
+        if replay.missing:
+            print(f"no journal at {path}: nothing to replay, and no page written")
+            return 1
+        out = write_html(replay, Path(args.html))
+        print(f"{len(replay.steps)} actions, chain {replay.chain}")
+        print(f"wrote {out}")
+        return 0
+    print(render_text(replay))
+    return 1 if replay.missing else 0
+
+
 # ----------------------------------------------------------------------- bench
 def cmd_bench(args: argparse.Namespace) -> int:
     if args.target == "live" and sys.platform == "win32":
@@ -2807,6 +2848,17 @@ def build_parser() -> argparse.ArgumentParser:
     rp = sub.add_parser("replay", help="print a recorded run (JSONL) with its timing table")
     rp.add_argument("run", nargs="?", default="runs", help="run file or runs/ directory (latest)")
     rp.set_defaults(func=cmd_replay)
+
+    jr = sub.add_parser("journal", help="read the action journal back in order; sends nothing, runs nothing")
+    jr.add_argument("journal_path", nargs="?", default="", metavar="JOURNAL", help="journal.jsonl (default: the runs dir's)")
+    jr.add_argument("--html", metavar="OUT", default="", help="write a self-contained page instead of printing")
+    jr.add_argument("--last", type=int, default=None, metavar="N", help="only the most recent N actions")
+    jr.add_argument("--since", default="", metavar="TIME", help="only actions at or after this local time (2026-12-18T07:12)")
+    jr.add_argument("--until", default="", metavar="TIME", help="only actions at or before this local time")
+    jr.add_argument("--json", action="store_true", help="one JSON object, for a caller that wants the fields")
+    jr.add_argument("--config", help="TOML config path")
+    jr.add_argument("--runs-dir", help="where the journal is, when no path is given")
+    jr.set_defaults(func=cmd_journal)
 
     b = sub.add_parser("bench", help="measure capture and provider latency, or Live mode vs the planner (bench live)")
     common(b)

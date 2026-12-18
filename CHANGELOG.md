@@ -4,6 +4,10 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- `drishti journal`: the action journal read back in order, as text or as one
+  self-contained page, with the hash chain checked line by line and every line that
+  carries no frame evidence saying so. Read-only: it sends no input, calls no model,
+  looks at no screen, and writes nothing but the page it was asked for.
 - `drishti undo [--last N]`: the last action the agent took, or the last few, taken back through the same
   executor a live run uses. A typed line is reversed exactly - one backspace per character, the field read before
   the first press and after every one - and the reversal is written into the same hash-chained journal as its own

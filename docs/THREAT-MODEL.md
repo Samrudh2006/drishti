@@ -85,3 +85,15 @@ not undone, so a failed append is a gap in the record rather than a rollback. If
 filesystem silently ignores locks, concurrent integrity is not guaranteed. A
 hash chain is not a signature: it cannot prove which records were originally
 present. Verify a finished journal or a copy, not a file being appended to.
+
+Reading the journal back (`drishti journal`) is a reader and nothing else: it opens
+the file, checks the chain line by line, and prints the lines or writes one
+self-contained page. It imports nothing that can post an input, ask a model or open
+a socket, and `tests/test_journal_view.py` holds that by trapping the socket, the
+subprocess and the journal's own append before a replay runs. The page carries no
+script, link, form, image or remote reference, so opening it cannot fetch or submit
+anything. A line with no frame evidence is shown as a line with no frame evidence,
+and a line whose hash does not match is named at its own number and still shown: a
+replay that hid a tampered line would be worth less than the file it read. The
+journal holds no run or session id, so a replay chooses a window of time rather than
+a named run, and a gap between two lines is shown as the gap it is.
