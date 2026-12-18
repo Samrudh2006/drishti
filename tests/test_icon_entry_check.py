@@ -78,7 +78,9 @@ def fake(
         icon_check, "client_windows", lambda pid: [f"{icon_check.PILL_CLASS}-test"]
     )
     monkeypatch.setattr(icon_check, "rect_of", lambda hwnd: (10, 20, 120, 32))
-    monkeypatch.setattr(icon_check, "press", lambda hwnd: calls["pressed"].append(hwnd) or True)
+    monkeypatch.setattr(
+        icon_check, "press", lambda hwnd: calls["pressed"].append(hwnd) or "a test point"
+    )
     monkeypatch.setattr(icon_check, "grab", lambda path, box=None: calls["grabbed"].append(path))
     monkeypatch.setattr(icon_check, "stop", lambda: calls["killed"].append(True))
     monkeypatch.setattr(icon_check.subprocess, "Popen", lambda argv, **kwargs: Process(exit_code))

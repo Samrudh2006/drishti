@@ -38,6 +38,9 @@ BROWSERS = ("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe")
 # WebView2 hosts our own panel in a browser-shaped process. Counting it as a tab would
 # report the panel we just built as the defect it replaced, so it is named and excluded.
 WEBVIEW_HOST = "msedgewebview2.exe"
+# The pill's own drawing size, from pill/win.py. Used only when a rect cannot be read.
+PILL_WIDTH = 420
+PILL_HEIGHT = 175
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 
@@ -69,17 +72,32 @@ def rect_of(hwnd: int) -> tuple[int, int, int, int] | None:
     return int(box.left), int(box.top), int(box.right - box.left), int(box.bottom - box.top)
 
 
-def press(hwnd: int) -> bool:
-    """A left click at the middle of the icon, the way a person presses it."""
-    box = rect_of(hwnd)
-    if box is None:
-        return False
-    _left, _top, width, height = box
+def press(hwnd: int) -> str:
+    """A left click at the middle of the icon. Returns how it pressed, or "" for failure.
+
+    Two paths, because the runner does not always let us read a window's screen rect: at
+    3651df1 the pill reported (604, 24, 420, 175) and the press worked; at 87af1ef the same
+    check got None for the same window and could not aim. GetWindowRect is the part that
+    varies, so the press does not depend on it: PostMessage takes a CLIENT-relative point,
+    and a client-relative point needs no screen position at all. The screen-point path stays
+    as the fallback when a rect is available, and the caller says which one ran, because a
+    press by client point and a press by screen point are not the same evidence.
+    """
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
-    point = ((height // 2) << 16) | (width // 2)
-    user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point)
+    box = rect_of(hwnd)
+    if box is not None:
+        _left, _top, width, height = box
+        point = ((height // 2) << 16) | (width // 2)
+        user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point)
+        user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
+        return f"screen point {width // 2},{height // 2} of a {width}x{height} rect"
+    # The pill is 420x175 by its own drawing code; a client point inside that is the middle
+    # of the icon whether or not this session can read where the window is.
+    point = ((PILL_HEIGHT // 2) << 16) | (PILL_WIDTH // 2)
+    if not user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point):
+        return ""
     user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
-    return True
+    return f"client point {PILL_WIDTH // 2},{PILL_HEIGHT // 2} (no rect readable)"
 
 
 def browser_processes() -> list[tuple[int, str, str]]:
@@ -410,9 +428,11 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
                 "window ownership"
             )
 
-        if not press(hwnd):
-            print("FAIL: the icon's rect could not be read, so it could not be pressed")
+        how = press(hwnd)
+        if not how:
+            print("FAIL: the icon could not be pressed, by a rect or by a client point")
             return 1
+        print(f"pressed the icon by {how}")
         # The setup surface, and any browser that came with it, over the whole wait.
         deadline = time.monotonic() + timeout
         opened: list[tuple[int, str]] = []
