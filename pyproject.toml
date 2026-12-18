@@ -19,6 +19,11 @@ classifiers = [
 # Exact pins on purpose: this tool injects input into your computer, so the
 # dependency set is fixed and reviewed. Bump deliberately.
 dependencies = [
+  # The setup panel: our own window over the loopback page, instead of a browser tab.
+  # WebView2 is the runtime (present on Windows 10/11); pywebview is the thin MIT wrapper.
+  # A build without either still opens the page, so this is a dependency of the nicer
+  # path and never of the product working at all.
+  "pywebview>=5.4",
   "python-pptx>=1.0",
   "python-docx>=1.1",
   # Sheets: a real .xlsx, because a CSV is a downgrade for someone who said

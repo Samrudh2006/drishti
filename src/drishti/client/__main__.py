@@ -238,6 +238,26 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
     return page
 
 
+def _open_setup_surface(setup_page: Any) -> Any:
+    """Setup, in our own window when one can start, in the page when it cannot.
+
+    The panel is the primary path: pressing the icon shows a window of ours with the page
+    inside it, and nothing is handed to the shell. A machine without the WebView2 runtime
+    gets the page in a tab, which is what it did before the icon existed - a fallback, and
+    the return value says which one happened.
+    """
+    if setup_page is None:
+        return None
+    from drishti.client import panel as panel_module, setup as setupmod
+
+    url = setup_page.url()
+    made = panel_module.open_panel(url)
+    if made is not None:
+        return made
+    setupmod.open_page(url)
+    return None
+
+
 def _open_icon() -> Any:
     """The floating icon, wearing the face the model reading says.
 
@@ -561,6 +581,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _say_how_it_opens(chosen)
 
     setup_page: Any = None
+    setup_surface: Any = None
     setup_box: dict[str, Any] = {}
     # The icon is the app's face: shown on every run, not only while listening, so a
     # person can always see whether it is ready and press it to set it up. Written but
@@ -569,7 +590,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     icon = _open_icon()
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
         setup_page = _open_setup(args, setup_box)
-        icon.route(open_setup=lambda: setupmod.open_page(setup_page.url()) if setup_page is not None else None)
+        icon.route(open_setup=lambda: _open_setup_surface(setup_page))
+        setup_surface = _open_setup_surface(setup_page)
         if setup_page is not None and args.seconds_default:
             # Not an extension of somebody's deadline: no deadline was given, and
             # the page is the reason this run stays open.
@@ -644,6 +666,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if setup_page is not None:
             setup_page.stop()
         icon.close()
+        if setup_surface is not None:
+            setup_surface.close()
     if setup_page is not None and report.done_titles:
         # A first task that finished is the first run succeeding, which is what the
         # page exists to get to. Nothing else is inferred from it: a session that

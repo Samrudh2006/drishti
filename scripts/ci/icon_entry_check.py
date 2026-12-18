@@ -35,6 +35,9 @@ CLIENT = "drishti-client.exe"
 BRAIN = "drishti.exe"
 PILL_CLASS = "DrishtiPillWindow"
 BROWSERS = ("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe")
+# WebView2 hosts our own panel in a browser-shaped process. Counting it as a tab would
+# report the panel we just built as the defect it replaced, so it is named and excluded.
+WEBVIEW_HOST = "msedgewebview2.exe"
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 
@@ -79,17 +82,62 @@ def press(hwnd: int) -> bool:
     return True
 
 
-def browser_pids() -> set[int]:
-    finished = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=60)
-    pids: set[int] = set()
+def browser_processes() -> list[tuple[int, str, str]]:
+    """Browser-shaped processes as (pid, executable, command line).
+
+    One query, because the command line is what tells a real browser from the WebView2
+    runtime hosting our own window: both are `msedge*.exe`-shaped, and only one of them is
+    a tab. A process whose command line cannot be read comes back with an empty one, which
+    `is_real_browser` treats as not a tab - the check must not fail on a permission.
+    """
+    script = (
+        "Get-CimInstance Win32_Process | "
+        "Where-Object { $_.Name -match 'chrome|msedge|firefox|brave|opera' } | "
+        "ForEach-Object { \"$($_.ProcessId)`t$($_.Name)`t$($_.CommandLine)\" }"
+    )
+    finished = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True, timeout=120
+    )
+    found: list[tuple[int, str, str]] = []
     for line in (finished.stdout or "").splitlines():
-        fields = [field.strip('"') for field in line.split('","')]
-        if len(fields) >= 2 and fields[0].lower() in BROWSERS:
-            try:
-                pids.add(int(fields[1]))
-            except ValueError:
-                continue
-    return pids
+        parts = line.split("\t")
+        if len(parts) < 2 or not parts[0].strip().isdigit():
+            continue
+        found.append((int(parts[0].strip()), parts[1].strip().lower(), parts[2] if len(parts) > 2 else ""))
+    return found
+
+
+def is_our_panel(exe: str, command_line: str) -> bool:
+    """Whether this process is the WebView2 runtime hosting our own setup window."""
+    return exe.lower() == WEBVIEW_HOST
+
+
+def is_real_browser(exe: str, command_line: str, url: str = "") -> bool:
+    """Whether this process is a browser a person would call a tab.
+
+    The WebView2 host is not one. A browser whose command line carries our loopback URL is
+    one, and so is a browser that was launched with any http address; a process whose
+    command line could not be read is not counted, because a permission problem is not a
+    tab.
+    """
+    name = exe.lower()
+    if name == WEBVIEW_HOST:
+        return False
+    if name not in BROWSERS:
+        return False
+    line = command_line or ""
+    if not line.strip():
+        return False
+    if url and url.split("/s/")[0] in line:
+        return True
+    return "http://" in line or "https://" in line
+
+
+def tabs_opened(before: set[int], after: list[tuple[int, str, str]], url: str = "") -> list[tuple[int, str]]:
+    """The browsers that are new since `before` and are real browsers, as (pid, exe)."""
+    return [
+        (pid, exe) for pid, exe, line in after if pid not in before and is_real_browser(exe, line, url)
+    ]
 
 
 def grab(path: Path) -> None:
@@ -104,6 +152,27 @@ def stop() -> None:
         subprocess.run(["taskkill", "/IM", image, "/T", "/F"], capture_output=True, timeout=60)
 
 
+def panel_windows() -> list[tuple[int, str]]:
+    """Visible windows titled with the setup panel's title."""
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    found: list[tuple[int, str]] = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)  # type: ignore[misc]
+    def each(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length:
+            buffer = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buffer, length + 1)
+            if "drishti" in buffer.value.lower():
+                found.append((int(hwnd), buffer.value))
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
 def check(out: Path, exe: Path, timeout: float) -> int:
     """The icon, the press, and whether a tab opened. Returns the exit status."""
     out.mkdir(parents=True, exist_ok=True)
@@ -111,7 +180,7 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         print(f"FAIL: there is no client at {exe}")
         return 1
     shots: list[str] = []
-    browsers_before = browser_pids()
+    browsers_before = {pid for pid, _exe, _line in browser_processes()}
     print(f"browsers running before the launch: {sorted(browsers_before) or 'none'}")
 
     # A genuine first run: the state folder holds no marker, so this is what a person
@@ -144,21 +213,28 @@ def check(out: Path, exe: Path, timeout: float) -> int:
             return 1
         # The setup surface, and any browser that came with it, over the whole wait.
         deadline = time.monotonic() + timeout
-        opened: set[int] = set()
+        opened: list[tuple[int, str]] = []
+        panel: list[tuple[int, str]] = []
         while time.monotonic() < deadline:
-            opened = browser_pids() - browsers_before
-            if opened:
+            opened = tabs_opened(browsers_before, browser_processes())
+            panel = panel_windows()
+            if opened or panel:
                 break
             time.sleep(1.0)
         grab(out / "1-pressed.png")
         shots.append(str(out / "1-pressed.png"))
 
-        # The assertion this check exists for, over everything from launch to now.
+        # The assertion this check exists for, over everything from launch to now. The
+        # panel is our own window; the WebView2 runtime hosting it is not a tab.
         if opened:
-            print(f"FAIL: pressing the icon opened a browser: {sorted(opened)}")
+            print(f"FAIL: pressing the icon opened a browser: {opened}")
             print("      the icon is the entry point, so a press must open setup inside it")
             return 1
-        print("the icon is on screen, a press opened no browser, and the client is still running")
+        if not panel:
+            print("FAIL: pressing the icon opened neither a browser nor a setup window")
+            return 1
+        print(f"the icon is on screen and a press opened our own window: {panel}")
+        print("no browser was started at any point between the launch and that window")
         return 0
     finally:
         stop()

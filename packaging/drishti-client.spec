@@ -43,6 +43,10 @@ a = Analysis(
         "drishti.client.overlay",
         "drishti.client.win_input",
         "drishti.client.dispatch",
+        # The setup panel's window (pywebview over WebView2). Named because PyInstaller
+        # cannot see an import that only happens when a person presses the icon.
+        "webview",
+        "webview.platforms.winforms",
         "drishti.client.lines",
     ],
     hookspath=[],

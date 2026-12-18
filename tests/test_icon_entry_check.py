@@ -40,22 +40,33 @@ def fake(
     monkeypatch: pytest.MonkeyPatch,
     *,
     windows: list[tuple[int, str]] | None = None,
-    browsers: list[set[int]] | None = None,
+    browsers: list[list[tuple[int, str, str]]] | None = None,
+    panel: list[tuple[int, str]] | None = None,
     exit_code: int | None = None,
 ) -> dict[str, list[Any]]:
     """The window list, the browser list over time, and what was pressed."""
     calls: dict[str, list[Any]] = {"pressed": [], "grabbed": [], "killed": []}
     window_answers = list(windows if windows is not None else [[(77, "DrishtiPillWindow-abc")]])
-    browser_answers = list(browsers if browsers is not None else [set()])
+    browser_answers = list(browsers if browsers is not None else [[]])
 
     def pill_windows() -> list[tuple[int, str]]:
         return window_answers.pop(0) if len(window_answers) > 1 else window_answers[0]
 
-    def browser_pids() -> set[int]:
+    def browser_processes() -> list[tuple[int, str, str]]:
+        if not browser_answers:
+            return []
         return browser_answers.pop(0) if len(browser_answers) > 1 else browser_answers[0]
 
     monkeypatch.setattr(icon_check, "pill_windows", pill_windows)
-    monkeypatch.setattr(icon_check, "browser_pids", browser_pids)
+    monkeypatch.setattr(icon_check, "browser_processes", browser_processes)
+    panel_answers = list(panel if panel is not None else [(9, "Drishti: first run")])
+
+    def panel_windows() -> list[tuple[int, str]]:
+        if not panel_answers:
+            return []
+        return panel_answers.pop(0) if len(panel_answers) > 1 else panel_answers[0]
+
+    monkeypatch.setattr(icon_check, "panel_windows", panel_windows)
     monkeypatch.setattr(icon_check, "rect_of", lambda hwnd: (10, 20, 120, 32))
     monkeypatch.setattr(icon_check, "press", lambda hwnd: calls["pressed"].append(hwnd) or True)
     monkeypatch.setattr(icon_check, "grab", lambda path: calls["grabbed"].append(path))
@@ -95,15 +106,38 @@ def test_a_browser_that_opens_late_still_fails_the_run(tmp_path: Path, monkeypat
     """The defect he photographed: a tab, whenever it appears."""
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
-    fake(monkeypatch, browsers=[set(), set(), set(), {4242}])
+    fake(
+        monkeypatch,
+        browsers=[[], [], [], [(4242, "msedge.exe", 'msedge.exe "http://127.0.0.1:5/s/tok/"')]],
+        panel=[],
+    )
     assert icon_check.check(tmp_path, exe, 5.0) == 1, "a late tab passed the check"
+
+
+def test_our_own_panel_is_not_a_tab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The WebView2 runtime hosting our window is browser-shaped and is not a browser."""
+    exe = tmp_path / "drishti-client.exe"
+    exe.write_bytes(b"MZ")
+    fake(
+        monkeypatch,
+        browsers=[[], [(500, "msedgewebview2.exe", "msedgewebview2.exe --embedded-browser")]],
+        panel=[(9, "Drishti: first run")],
+    )
+    assert icon_check.check(tmp_path, exe, 5.0) == 0, "our own panel was reported as a tab"
 
 
 def test_a_browser_that_was_already_running_is_not_counted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
-    fake(monkeypatch, browsers=[{11}, {11}])
+    fake(monkeypatch, browsers=[[(11, "chrome.exe", "chrome.exe")], [(11, "chrome.exe", "chrome.exe")]])
     assert icon_check.check(tmp_path, exe, 5.0) == 0, "the runner's own browser failed the check"
+
+
+def test_a_press_that_opens_nothing_is_a_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe = tmp_path / "drishti-client.exe"
+    exe.write_bytes(b"MZ")
+    fake(monkeypatch, browsers=[[]], panel=[])
+    assert icon_check.check(tmp_path, exe, 5.0) == 1
 
 
 def test_the_screenshots_are_written_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
