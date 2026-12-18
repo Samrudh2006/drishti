@@ -1127,7 +1127,16 @@ class Session:
         # the provider is exactly what it was before this existed.
         from drishti.engine.local_llm import pair
 
-        hosted = get_provider(provider or cfg.provider, cfg)
+        # The first run's demo, when a person pressed that row: a scripted model with no
+        # key and no network, so the pipeline can be seen working before anything is
+        # configured. It is the whole provider - nothing is handed on to a hosted model -
+        # and its name says what it is in every line the run prints.
+        if getattr(cfg, "demo", False) and not provider:
+            from drishti.engine.provider.fake import DEMO_SPEC
+
+            hosted = get_provider(DEMO_SPEC, cfg)
+        else:
+            hosted = get_provider(provider or cfg.provider, cfg)
         # Only a planning brain is worth a local probe. An instant command builds a
         # brain per command (`brain().raw(...)`) and must never wait on a local
         # server that may be down: that lane is the fastest thing in the app.

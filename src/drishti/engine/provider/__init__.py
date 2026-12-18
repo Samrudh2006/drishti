@@ -49,6 +49,10 @@ VENDORS: dict[str, str] = {
     "chatgpt": "chatgpt",
     "codex": "chatgpt",
     "fake": "fake",
+    # The first run's demo: a scripted model with no key and no network, so a stranger
+    # can see the pipeline work before configuring anything. Same adapter as `fake`,
+    # named differently because the label a person reads must say what it is.
+    "demo": "fake",
 }
 
 

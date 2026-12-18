@@ -33,6 +33,14 @@ def _demo_script(frame: Frame | None = None) -> str:
 DEMO_SCRIPT = _demo_script()
 SCRIPTS = {"demo": DEMO_SCRIPT}
 
+# What the demo says it is, in the words a person reads. Scripted, not a model: it plans
+# from a fixed script so the first minute after an install can show the pipeline working
+# with no key, no network and no download - and it must never read as the product
+# thinking. `dry_run` is the mode it is offered in, because a script that posted clicks
+# would be automation nobody asked for.
+DEMO_SPEC = "demo:scripted"
+DEMO_LABEL = "demo: a scripted model for a first look. No key, no network, nothing is clicked."
+
 
 class FakeProvider:
     supports_images = True
@@ -47,7 +55,9 @@ class FakeProvider:
         first_token_s: float = 0.0,
     ):
         self.model = model or "scripted"
-        self.name = f"fake:{self.model}"
+        # The demo's own name says what it is, in every log line and every sentence the
+        # product prints: a scripted model, not a model that thought about the screen.
+        self.name = f"demo:{self.model}" if model in ("scripted", "demo") else f"fake:{self.model}"
         self.scripts = [script] if isinstance(script, str) else list(script or [DEFAULT_SCRIPT])
         self.chunk = chunk
         self.delay_s = delay_s

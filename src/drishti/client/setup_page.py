@@ -138,6 +138,10 @@ PAGE = """<!doctype html>
   </div>
 
   <div id="ways">
+    <div class="row" style="margin:0 0 14px">
+      <button class="small" id="demo">Try it now, with the demo</button>
+      <span class="muted" style="align-self:center">a scripted model: no key, no network, nothing is clicked</span>
+    </div>
     <ol class="steps">
       <li><b>On this machine, nothing leaves it.</b>
         <span id="localhave" class="hidden">It is already running here. Press <b>Use this model</b> above,
@@ -440,6 +444,14 @@ $("download").onclick = async () => {
   $("download").disabled = true;
   const data = await post("/api/pull");
   if (!data.started) { $("localnote").textContent = data.error || "the download did not start"; $("download").disabled = false; }
+};
+
+$("demo").onclick = async () => {
+  const data = await post("/api/use-demo");
+  const note = $("machine");
+  note.textContent = data.saved
+    ? "The demo is on. Close Drishti and open it again, then hold the keys and say something: it will follow a fixed script and click nothing."
+    : (data.error || "the demo could not be saved");
 };
 
 $("usekey").onclick = async () => {

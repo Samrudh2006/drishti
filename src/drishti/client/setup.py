@@ -264,6 +264,9 @@ MAX_BODY = 8 << 10
 # --------------------------------------------------------------- what is here
 
 
+DEMO_LABEL = "no key, no network, nothing is clicked: it follows a fixed script so you can see it work"
+
+
 @dataclass(frozen=True)
 class Model:
     """The answer to "can this thing think", with the sentence that says why."""
@@ -278,7 +281,9 @@ class Model:
 
     @property
     def ready(self) -> bool:
-        return self.kind in ("key", "local")
+        # The demo is ready on purpose: it is what makes the first minute show the
+        # pipeline instead of a page saying nothing can run yet.
+        return self.kind in ("key", "local", "demo")
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -332,6 +337,10 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
     is not configured, which the page can save in one press.
     """
     cfg = cfg or config_module.load_config()
+    if getattr(cfg, "demo", False):
+        # The demo a person chose on this page: a scripted model, no key, no network.
+        # Ready, and labelled so nobody mistakes it for the product thinking.
+        return Model("demo", "demo: a scripted model", DEMO_LABEL, "demo = true")
     configured = str(getattr(cfg, "local_llm", "") or "").strip()
     if configured:
         vendor, _, model = configured.partition(":")
@@ -368,6 +377,43 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
 
 
 # ------------------------------------------------------- saving a local choice
+
+
+def _save_line(line: str, key: str, expected: Any, path: Path | None = None) -> Path:
+    """One top-level `key = value` line, written and read back."""
+    target = Path(path) if path is not None else config_module.config_dir() / "config.toml"
+    try:
+        current = target.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        current = ""
+    except OSError as exc:
+        raise ValueError(f"{target} cannot be read ({exc})") from exc
+    if current.strip():
+        try:
+            tomllib.loads(current)
+        except tomllib.TOMLDecodeError as exc:
+            raise ValueError(f"{target} is not valid TOML, so it was left alone ({exc})") from exc
+    lines = current.splitlines()
+    replaced = False
+    for index, existing in enumerate(lines):
+        stripped = existing.strip()
+        if stripped.startswith("[") or stripped.startswith("#"):
+            continue
+        if stripped.split("=", 1)[0].strip() == key:
+            lines[index] = line
+            replaced = True
+            break
+    if not replaced:
+        lines.insert(0, line)
+    body = "\n".join(lines).rstrip("\n") + "\n"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".new")
+    temporary.write_text(body, encoding="utf-8")
+    os.replace(temporary, target)
+    saved = tomllib.loads(target.read_text(encoding="utf-8"))
+    if saved.get(key) != expected:
+        raise ValueError(f"{target} did not keep the {key} line")
+    return target
 
 
 def save_local_model(spec: str, path: Path | None = None) -> Path:
@@ -415,6 +461,16 @@ def save_local_model(spec: str, path: Path | None = None) -> Path:
     if saved.get("local_llm") != spec:
         raise ValueError(f"{target} did not keep the model line")
     return target
+
+
+def save_demo(path: Path | None = None) -> Path:
+    """Put `demo = true` in the person's config, and nothing else.
+
+    The same rules as `save_local_model`: the line goes above the first table header, an
+    existing one is replaced rather than duplicated, and the file is read back so a saved
+    line nobody can parse is an error instead of a silent no.
+    """
+    return _save_line("demo = true", "demo", True, path)
 
 
 # ----------------------------------------------------------------- the phone
@@ -1020,6 +1076,14 @@ class SetupServer:
                             "state": setup.state(),
                         },
                     )
+                    return
+                if rest == "api/use-demo":
+                    try:
+                        demo_path = save_demo()
+                    except ValueError as exc:
+                        self._json(HTTPStatus.OK, {"saved": False, "error": str(exc), "state": setup.state()})
+                        return
+                    self._json(HTTPStatus.OK, {"saved": True, "path": str(demo_path), "state": setup.state()})
                     return
                 if rest == "api/use-key":
                     try:

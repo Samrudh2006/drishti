@@ -227,6 +227,10 @@ class Config:
     adaptive_chains: RoleChains | None = field(default=None, init=False, repr=False)  # runtime only
     status_tts: Any = field(default=None, init=False, repr=False)  # shipping voice output backend
     provider: str = "openrouter:google/gemini-3.1-flash-lite"
+    # The first run's demo: a scripted model, no key and no network, offered before a key
+    # or a download so the first minute can show the pipeline working. Off unless a person
+    # presses the demo row, and it never becomes the provider for a real task.
+    demo: bool = False
     decider: str = "openai:gpt-6-luna"
     dry_run: bool = True
 
