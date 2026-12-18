@@ -17,7 +17,7 @@ sentence instead of doing nothing.
 | Press named keys | yes | yes, XTest | **no backend** |
 | Type ASCII text | yes | yes, XTest | **no backend** |
 | Type text that is not on the layout (Telugu, emoji) | yes, Unicode key events | yes, by pasting it: a non-ASCII keysym types nothing on this server, so the text goes on the clipboard, the paste key is sent, and the clipboard is handed back afterwards | **no** |
-| Read elements (accessibility tree) | yes, UI Automation | partial: the tree is walked to find the focused text control, which is what read-back needs; it is not exposed to the planner as a numbered vocabulary | code (AX), never run |
+| Read elements (accessibility tree) | yes, UI Automation | yes: the AT-SPI tree becomes the same numbered vocabulary - role, name, box and actions - proved on a real GTK window with a button named Save and its box. Actions are inferred from the role rather than asked for: `Action.GetActions` once per node killed the test application | code (AX), never run |
 | Press a named element | yes | **no**: it needs the tree above | code (AX), never run |
 | Read a text field back after typing | yes, UI Automation | yes, AT-SPI through `gdbus`; text typed into a real GTK entry is read back in a test | code (AX), never run |
 | Floating indicator (the pill) | yes | yes, a depth-32 override-redirect X window the pill's own BGRA buffer is blitted into; proved by reading the pixel back out of the window. Not yet wired to the client's talk loop | no |

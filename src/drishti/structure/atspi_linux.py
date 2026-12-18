@@ -1,0 +1,159 @@
+"""The numbered element vocabulary on Linux, from the AT-SPI tree.
+
+Windows reads its tree through UI Automation. This is the same idea through AT-SPI,
+emitting the same dump shape, so `structure/elements.py` - the numbering, the action
+grammar, the renderer - works unchanged, and an index from an old snapshot can be
+refused on Linux for the same reason it can on Windows.
+
+Four facts about AT-SPI2 cost a session to find and explain the shape of this file:
+
+* `Name` and `ChildCount` are D-Bus PROPERTIES, not methods. `Accessible.GetName` is
+  an unknown method, and asking for it reads as "this element has no name".
+* gdbus prints a property as a variant - `(<'Save'>,)` - with single angle brackets.
+  `act/atspi_linux.py`'s `parse` reads it; `ast.literal_eval` does not.
+* A child index past the end does not fail. It answers
+  `(':1.0', objectpath '/org/a11y/atspi/null')`, a well-formed reference to nothing.
+  A walk that trusts it invents eight panes per container and never reaches the
+  control it was looking for. The null path is the only signal.
+* `Action.GetActions` is not asked for. Asking it once per node killed the GTK test
+  application here - the process was gone by the next call, and every later node
+  answered nothing, which reads as a tree full of anonymous panes. What can be done
+  to an element is therefore inferred from its role, exactly as `structure/elements.py`
+  already does when an element reports no actions of its own. That is a real trade:
+  an application with a custom action on a role this table does not know will not
+  advertise it.
+
+The walk is bounded in depth and node count, so a window with a thousand controls
+costs a bounded number of calls.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from drishti.act import atspi_linux as reader
+
+ACCESSIBLE = "org.a11y.atspi.Accessible"
+COMPONENT = "org.a11y.atspi.Component"
+PROPERTIES = "org.freedesktop.DBus.Properties"
+NULL_PATH = "/org/a11y/atspi/null"
+
+MAX_NODES = 120
+MAX_DEPTH = 6
+MAX_CHILDREN = 12
+
+ROLES = {
+    "push button": "button",
+    "toggle button": "button",
+    "entry": "edit",
+    "text": "edit",
+    "password text": "edit",
+    "check box": "checkbox",
+    "radio button": "radio",
+    "combo box": "combobox",
+    "menu item": "menuitem",
+    "menu": "menu",
+    "page tab": "tabitem",
+    "page tab list": "tab",
+    "list": "list",
+    "list item": "listitem",
+    "tree": "tree",
+    "tree item": "treeitem",
+    "table": "table",
+    "link": "hyperlink",
+    "slider": "slider",
+    "scroll bar": "scrollbar",
+    "document text": "document",
+    "document frame": "document",
+    "frame": "pane",
+    "panel": "pane",
+    "filler": "pane",
+    "label": "text",
+    "static": "text",
+}
+
+PRESSABLE = frozenset({"button", "checkbox", "radio", "menuitem", "tabitem", "hyperlink", "listitem"})
+TYPEABLE = frozenset({"edit"})
+
+
+def _property(address: str, dest: str, path: str, name: str) -> object | None:
+    got = reader._call(address, dest, path, f"{PROPERTIES}.Get", ACCESSIBLE, name)
+    if isinstance(got, tuple) and got:
+        return got[0]
+    return None
+
+
+def _child(address: str, dest: str, path: str, index: int) -> tuple[str, str] | None:
+    got = reader._call(address, dest, path, f"{ACCESSIBLE}.GetChildAtIndex", str(index))
+    # A reference arrives as a struct inside a variant; the parser unwraps the variant
+    # and leaves the struct as a one-element tuple.
+    if isinstance(got, tuple) and len(got) == 1 and isinstance(got[0], tuple):
+        got = got[0]
+    if not (isinstance(got, tuple) and len(got) == 2 and got[0]):
+        return None
+    if str(got[1]) == NULL_PATH:
+        return None
+    return str(got[0]), str(got[1])
+
+
+def _actions_for(role: str) -> list[str]:
+    actions: list[str] = []
+    if role in PRESSABLE:
+        actions.append("click")
+    if role in TYPEABLE:
+        actions.extend(["type", "click", "focus"])
+    return actions
+
+
+def elements(limit: int = MAX_NODES) -> list[dict[str, Any]]:
+    """The focused application's tree, in the shape `structure/elements.py` reads."""
+    address = reader._address()
+    if address is None:
+        return []
+    root = _child(address, reader.REGISTRY, reader.REGISTRY_ROOT, 0)
+    if root is None:
+        return []
+
+    out: list[dict[str, Any]] = []
+    queue: list[tuple[str, str, int]] = [(root[0], root[1], 0)]
+    while queue and len(out) < limit:
+        dest, path, depth = queue.pop(0)
+        raw_role = reader._role(address, dest, path)
+        if raw_role in reader.NEVER_READ:
+            continue  # a password field is never described, never mind read
+        role = ROLES.get(raw_role, raw_role or "pane")
+        name = _property(address, dest, path, "Name")
+        entry: dict[str, Any] = {
+            "eid": f"atspi:{path}",
+            "role": role,
+            "name": name if isinstance(name, str) else "",
+            "depth": depth,
+            "enabled": True,
+            "actions": _actions_for(role),
+        }
+        extents = reader._call(address, dest, path, f"{COMPONENT}.GetExtents", "0")
+        if isinstance(extents, tuple) and extents and isinstance(extents[0], tuple) and len(extents[0]) == 4:
+            try:
+                entry["rect"] = [int(value) for value in extents[0]]
+            except (TypeError, ValueError):
+                pass
+        out.append(entry)
+        if depth >= MAX_DEPTH:
+            continue
+        for index in range(MAX_CHILDREN):
+            child = _child(address, dest, path, index)
+            if child is None:
+                break
+            queue.append((child[0], child[1], depth + 1))
+    return out
+
+
+def vocabulary(tree: list[dict[str, Any]] | None = None) -> list[Any]:
+    """The same tree as the vocabulary's own `Element` objects, numbered by index.
+
+    A tree already read can be passed in: every walk is a subprocess per call, and a
+    caller that has just read the tree should not pay for it twice.
+    """
+    from drishti.structure import elements as vocab
+
+    return vocab.tree_from_json({"elements": elements() if tree is None else tree})
