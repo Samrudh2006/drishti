@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,18 @@ assert spec is not None and spec.loader is not None
 icon_check = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = icon_check
 spec.loader.exec_module(icon_check)
+
+
+def run_check(out: Any, exe: Any, timeout: float, hold: float = 0.0, gave_up: list[int] | None = None) -> int:
+    """`check` with the watchdog's give-up recorded instead of ending pytest.
+
+    The watchdog is real and stays real: it calls `os._exit` in the shipped check. Here it
+    is handed a recorder, because these tests stub `time.sleep` to keep themselves fast,
+    which makes the watchdog fire immediately, and a real `os._exit` took pytest with it
+    before it could print a single line.
+    """
+    given: list[int] = gave_up if gave_up is not None else []
+    return icon_check.check(out, exe, timeout, hold, give_up=given.append)
 
 
 class Process:
@@ -103,7 +116,7 @@ def test_the_icon_that_is_pressed_is_the_pill_window(tmp_path: Path, monkeypatch
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
     calls = fake(monkeypatch)
-    assert icon_check.check(tmp_path, exe, 5.0) == 0
+    assert run_check(tmp_path, exe, 5.0) == 0
     assert calls["pressed"] == [77], "the window pressed was not the icon"
 
 
@@ -111,7 +124,7 @@ def test_a_client_that_dies_before_the_icon_appears_fails(tmp_path: Path, monkey
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
     fake(monkeypatch, windows=[[]], exit_code=1)
-    assert icon_check.check(tmp_path, exe, 5.0) == 1
+    assert run_check(tmp_path, exe, 5.0) == 1
 
 
 def test_a_browser_that_opens_late_still_fails_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,7 +136,7 @@ def test_a_browser_that_opens_late_still_fails_the_run(tmp_path: Path, monkeypat
         browsers=[[], [], [], [(4242, "msedge.exe", 'msedge.exe "http://127.0.0.1:5/s/tok/"')]],
         panel=[],
     )
-    assert icon_check.check(tmp_path, exe, 5.0) == 1, "a late tab passed the check"
+    assert run_check(tmp_path, exe, 5.0) == 1, "a late tab passed the check"
 
 
 def test_our_own_panel_is_not_a_tab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -135,32 +148,61 @@ def test_our_own_panel_is_not_a_tab(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         browsers=[[], [(500, "msedgewebview2.exe", "msedgewebview2.exe --embedded-browser")]],
         panel=[(9, "Drishti: first run")],
     )
-    assert icon_check.check(tmp_path, exe, 5.0) == 0, "our own panel was reported as a tab"
+    assert run_check(tmp_path, exe, 5.0) == 0, "our own panel was reported as a tab"
 
 
 def test_a_browser_that_was_already_running_is_not_counted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
     fake(monkeypatch, browsers=[[(11, "chrome.exe", "chrome.exe")], [(11, "chrome.exe", "chrome.exe")]])
-    assert icon_check.check(tmp_path, exe, 5.0) == 0, "the runner's own browser failed the check"
+    assert run_check(tmp_path, exe, 5.0) == 0, "the runner's own browser failed the check"
 
 
 def test_a_press_that_opens_nothing_is_a_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
     fake(monkeypatch, browsers=[[]], panel=[])
-    assert icon_check.check(tmp_path, exe, 5.0) == 1
+    assert run_check(tmp_path, exe, 5.0) == 1
 
 
 def test_the_screenshots_are_written_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
     fake(monkeypatch)
-    icon_check.check(tmp_path, exe, 5.0)
+    run_check(tmp_path, exe, 5.0)
     shots = json.loads((tmp_path / "shots.json").read_text(encoding="utf-8"))["screenshots"]
     assert [Path(shot).name for shot in shots] == ["0-rest.png", "1-pressed.png"]
 
 
 def test_a_client_that_is_not_there_is_a_failure_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake(monkeypatch)
-    assert icon_check.check(tmp_path, tmp_path / "missing.exe", 5.0) == 1
+    assert run_check(tmp_path, tmp_path / "missing.exe", 5.0) == 1
+
+
+def test_the_watchdog_hands_the_budget_over_instead_of_ending_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The guard for the reason this file used to exit 1 with no output.
+
+    The shipped default is `os._exit`, and it has to be: a check that outlives its budget
+    is the hang the watchdog exists for. What it must also be is injectable, so a test can
+    see the give-up rather than be ended by it.
+    """
+    given: list[int] = []
+    real_sleep = icon_check.time.sleep
+    monkeypatch.setattr(icon_check.time, "sleep", lambda seconds: None)  # the watchdog fires at once
+    try:
+        icon_check.watch_the_clock(240.0, lambda: "the phase it died in", given.append)
+        for _ in range(100):
+            if given:
+                break
+            threading.Event().wait(0.01)
+    finally:
+        monkeypatch.setattr(icon_check.time, "sleep", real_sleep)
+    assert given == [1], "the watchdog did not report a give-up to the recorder"
+
+
+def test_the_shipped_check_still_gives_up_by_exiting() -> None:
+    """The other direction: the default must stay the real thing."""
+    from inspect import signature as _signature
+
+    signature = _signature(icon_check.check)
+    assert signature.parameters["give_up"].default is icon_check.os._exit

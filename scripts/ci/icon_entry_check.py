@@ -441,8 +441,19 @@ def panel_windows() -> list[tuple[int, str]]:
     return found
 
 
-def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
-    """The icon, the press, and whether a tab opened. Returns the exit status."""
+def check(
+    out: Path, exe: Path, timeout: float, hold: float = 0.0, give_up: Callable[[int], None] = os._exit
+) -> int:
+    """The icon, the press, and whether a tab opened. Returns the exit status.
+
+    `give_up` is what the watchdog calls when the budget runs out, and it defaults to
+    `os._exit` because in the real check the process has to die: a check that outlives its
+    budget is the hang this watchdog exists for. It is a parameter so the tests can hand it
+    a recorder instead. They could not before, and the result was worse than no test: the
+    tests stub `time.sleep` to a no-op to keep themselves fast, which made the 240 s
+    watchdog fire at once, so `os._exit(1)` killed pytest before it printed anything and
+    the file exited 1 with no output at all - a check that answered by dying quietly.
+    """
     out.mkdir(parents=True, exist_ok=True)
     if not exe.is_file():
         print(f"FAIL: there is no client at {exe}")
@@ -458,7 +469,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
     sys.stdout = words
     shots: list[str] = []
     where = ["starting up"]
-    watch_the_clock(BUDGET_SECONDS, lambda: where[0], os._exit)
+    watch_the_clock(BUDGET_SECONDS, lambda: where[0], give_up)
     where[0] = "reading the browser list before the launch"
     browsers_before = {pid for pid, _exe, _line in browser_processes()}
     print(f"browsers running before the launch: {sorted(browsers_before) or 'none'}")
@@ -655,7 +666,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             print(line)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, give_up: Callable[[int], None] = os._exit) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="icon-entry")
     parser.add_argument("--exe", default="")
@@ -666,7 +677,7 @@ def main(argv: list[str] | None = None) -> int:
         print("SKIP: the window enumeration, the click and the screen grab are Windows")
         return 0
     exe = Path(args.exe) if args.exe else Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti" / CLIENT
-    return check(Path(args.out), exe, args.timeout, args.hold)
+    return check(Path(args.out), exe, args.timeout, args.hold, give_up=give_up)
 
 
 if __name__ == "__main__":
