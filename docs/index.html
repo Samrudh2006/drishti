@@ -640,7 +640,7 @@
         </thead>
         <tbody>
           <tr><td>A hosted model<br><span style="font-weight:400;color:var(--ink-55)">the default</span></td><td>What that model is sent: screen frames, the voice audio while you hold the keys, and the element text of the window it is acting on. The default provider is <code>openrouter:google/gemini-3.1-flash-lite</code>.</td></tr>
-          <tr><td>A local model<br><span style="font-weight:400;color:var(--ink-55)">optional</span></td><td>Nothing. Screen frames, audio and the element text all stay on your disk. This is the setting to choose if nothing should leave the machine.</td></tr>
+          <tr><td>A local model<br><span style="font-weight:400;color:var(--ink-55)">optional</span></td><td>Nothing. Screen frames, audio and the element text all stay on your disk. This is the setting to choose if nothing should leave the machine. <!-- Same marker: delete "and it needs the next build" below once a build carries dea6f74. -->It needs the next build, though: the installed v0.1.4 cannot find Ollama, so a pull fails even when Ollama is installed and running.</td></tr>
           <tr><td>A free OpenRouter model<br><span style="font-weight:400;color:var(--ink-55)">optional, needs your key</span></td><td>Screen frames, the voice audio while you hold the keys, and the element text of the window it is acting on. Nothing else, and only to that provider.</td></tr>
           <tr><td>Your own <code>command</code> backend</td><td>Whatever your program does with the audio file it is handed. That part is yours to read.</td></tr>
         </tbody>
@@ -665,6 +665,7 @@
           <div>
             <h3><span class="step__panel"><img src="assets/brand/ollama-mark.png?v=5c552850" alt="" width="17" height="24" decoding="async"></span>Ollama</h3>
             <p>Optional, and the way to keep everything on your machine: point the config at a local model. It is not the default.</p>
+            <!-- Stale the moment a build carries dea6f74: the client then names the Ollama path it tried, or says there is no Ollama on PATH. Delete "and the message it prints does not say where it looked" and "Local models need the next build" from this paragraph then. -->
             <p><b>Not in this build.</b> The installed v0.1.4 client cannot find Ollama, so a pull fails even when Ollama is installed and running, and the message it prints does not say where it looked. Local models need the next build; the key route works today.</p>
             <div class="cmd"><code>winget install -e --id Ollama.Ollama</code><button class="copy" type="button" aria-label="Copy the Ollama install command">Copy</button></div>
           </div>
