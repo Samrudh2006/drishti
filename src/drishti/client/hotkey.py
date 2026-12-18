@@ -74,9 +74,15 @@ class HotkeyState:
     ended: int = 0
     ignored: int = 0
     # Injected by something other than us: a remapped key, the on-screen keyboard, a
-    # Remote Desktop session. Ignored like every injection, and counted apart so the
-    # reason a hotkey did nothing can be seen instead of guessed.
+    # Remote Desktop session. Ignored like every injection unless the person has said
+    # otherwise, and counted apart so the reason a hotkey did nothing can be seen
+    # instead of guessed.
     foreign: int = 0
+    # `--allow-injected-chord`: accept a chord that arrived injected. Off by default,
+    # because accepting it means any program on this machine can open the microphone.
+    allow_injected: bool = False
+    # Accepted injections, so a run with the opt-in on can say the chord came from there.
+    accepted_injected: int = 0
 
     def chord(self) -> bool:
         return VK_CONTROL in self.keys and VK_MENU in self.keys and VK_SPACE in self.keys
@@ -104,14 +110,25 @@ class HotkeyState:
             self.on_end()
 
     def handle(self, vk: int, down: bool, *, injected: bool = False, ours: bool = True) -> bool:
-        """One keyboard event. Returns whether it was ours to ignore."""
+        """One keyboard event. Returns whether it was ours to ignore.
+
+        Injected keys are ignored because the chord opens the microphone, and a program
+        that can inject keys could otherwise open it. Remote Desktop and remapping tools
+        deliver every key as injected, so those setups have no chord at all unless the
+        person turns that off with `allow_injected` - a decision they make, with the cost
+        in the flag's own help, rather than one made for them either way.
+        """
         if injected:
-            # The agent's own injected keys must never trigger the hotkey, and neither
-            # may another program's: the chord opens the microphone.
-            self.ignored += 1
-            if not ours:
+            if ours:
+                # The agent's own injected keys are never the person at the keyboard,
+                # whatever the setting says.
+                self.ignored += 1
+                return True
+            if not self.allow_injected:
+                self.ignored += 1
                 self.foreign += 1
-            return True
+                return True
+            self.accepted_injected += 1
         if down:
             self.key_down(vk)
         else:
@@ -189,8 +206,28 @@ class KeyboardHook:
                 self.calls.append("uninstall")
 
 
-def make_hotkey(on_start: Callable[[], None], on_end: Callable[[], None]) -> HotkeyState:
-    return HotkeyState(on_start=on_start, on_end=on_end)
+def make_hotkey(
+    on_start: Callable[[], None], on_end: Callable[[], None], *, allow_injected: bool = False
+) -> HotkeyState:
+    return HotkeyState(on_start=on_start, on_end=on_end, allow_injected=allow_injected)
+
+
+def chord_unreachable(state: HotkeyState) -> str | None:
+    """What to say when the chord cannot fire where this person is working.
+
+    Remote Desktop, a remapping tool and the on-screen keyboard all deliver keys marked
+    as injected, and an injected chord is ignored because it opens the microphone. When
+    that is what happened the counters say so, and the person is told the way back that
+    does work instead of being left pressing a chord that is never going to fire.
+    """
+    if state.started or state.accepted_injected or not state.foreign:
+        return None
+    return (
+        f"the Ctrl Alt Space chord has not fired: {state.foreign} key events arrived injected "
+        "(Remote Desktop, a remapping tool or an on-screen keyboard), and an injected chord is "
+        "ignored because it opens the microphone. Press the Drishti icon instead, or start the "
+        "client with --allow-injected-chord if you trust everything on this machine."
+    )
 
 
 class HotkeyHook:

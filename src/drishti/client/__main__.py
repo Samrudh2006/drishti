@@ -67,6 +67,12 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-setup", action="store_true", help="never show the first-run page")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
     parser.add_argument(
+        "--allow-injected-chord",
+        action="store_true",
+        help="accept a chord that arrived injected (Remote Desktop, a remapping tool); "
+        "any program on this machine could then open the microphone",
+    )
+    parser.add_argument(
         "--autostart",
         choices=("on", "off", "status"),
         help="start Drishti when you sign in: turn it on, off, or say which it is, then exit",
@@ -436,7 +442,7 @@ def _listening(client: Any, icon: Any) -> Any:
     )
 
 
-def _start_hotkey(icon: Any, box: list[Any]) -> Any:
+def _start_hotkey(icon: Any, box: list[Any], *, allow_injected: bool = False) -> Any:
     """The chord, installed on a thread with its own message pump, holding to talk.
 
     The chord is push to talk, the way the product has always described it: a press opens
@@ -465,7 +471,7 @@ def _start_hotkey(icon: Any, box: list[Any]) -> Any:
         if listening is not None:
             listening.release()
 
-    state = make_hotkey(pressed, released)
+    state = make_hotkey(pressed, released, allow_injected=allow_injected)
     hook = HotkeyHook(state)
     if not hook.start():
         return None
@@ -492,6 +498,13 @@ def _dismissed(icon: Any, hook: Any = None) -> None:
             pass
     if live:
         print("[drishti] the panel is hidden; Ctrl Alt Space brings it back", flush=True)
+        state = getattr(hook, "state", None)
+        if state is not None:
+            from drishti.client.hotkey import chord_unreachable
+
+            note = chord_unreachable(state)
+            if note is not None:
+                print(f"[drishti] {note}", flush=True)
         return
     print("[drishti] the panel was dismissed; the client is closing", flush=True)
     for stream in (sys.stdout, sys.stderr):
@@ -941,7 +954,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     # The chord is installed before the panel can be dismissed, so a dismissal knows
     # whether there is a way back. `--unattended` keeps its hands off the keyboard.
     listening_box: list[Any] = [None]
-    hotkey = None if args.unattended else _start_hotkey(icon, listening_box)
+    hotkey = (
+        None
+        if args.unattended
+        else _start_hotkey(icon, listening_box, allow_injected=bool(getattr(args, "allow_injected_chord", False)))
+    )
     icon.route(on_dismiss=lambda: _dismissed(icon, hotkey))
     if hotkey is None and args.log:
         # Only into a log file: a console run prints the sentences a person reads, and a
