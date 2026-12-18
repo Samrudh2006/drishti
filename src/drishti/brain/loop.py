@@ -1713,6 +1713,12 @@ class Brain:
 
     async def _run(self, task: str) -> RunResult:
         self.task = task
+        begin = getattr(getattr(self, "gate", None), "begin_task", None)
+        if begin is not None:
+            # The ask-once rule is per task, so the gate has to be told where a task
+            # starts. Asked of the gate rather than assumed: a gate without the rule
+            # simply has nothing to reset.
+            begin(task)
         start = self.clock.now()
         if self.tasks.active() is None:
             if self.note_task_id is None:

@@ -155,3 +155,33 @@ def test_the_report_says_so_when_every_piece_is_here(monkeypatch: pytest.MonkeyP
     text = firstrun.report(firstrun.run(fix=False))
     assert "every piece is here" in text
     assert "drishti live --listen" in text
+
+
+def test_the_installer_runs_only_its_own_argument_vectors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--fix` runs an executable argument vector, and only one of its own.
+
+    The vectors are built here, not pasted together, and the runner refuses anything
+    that is not one of them: a string, a vector from somewhere else, or a vector with
+    one more element in it. That refusal is what makes "fixed argument vectors" a
+    property of the code rather than a hope about its callers.
+    """
+    from types import SimpleNamespace
+
+    ran: list[Any] = []
+
+    def run(*args: Any, **kwargs: Any) -> Any:
+        ran.append((args, kwargs))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(firstrun.subprocess, "run", run)
+    for argv in (
+        (sys.executable, "-m", "pip", "install", "requests"),
+        (sys.executable, "-m", "pip", "install", "-e", ".[voice]", "--index-url", "https://example.invalid"),
+        "pip install requests",
+    ):
+        ok, why = firstrun.default_installer(argv)  # type: ignore[arg-type]
+        assert ok is False and "argument vector" in why, (argv, ok, why)
+    assert ran == [], ran
+    ok, _ = firstrun.default_installer(firstrun._pip_argv("voice"))
+    assert ok is True and len(ran) == 1
+    assert ran[0][1].get("shell") is False, "the installer must not ask a shell to read the vector"

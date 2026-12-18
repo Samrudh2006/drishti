@@ -25,37 +25,85 @@ Security requirements: block automation for credential entry, elevated prompts,
 terminals, installers, and Drishti configuration and key files. Use executable
 argument vectors, never shell text. Bound desktop effects and model usage before
 the next operation. Strip recognized credentials before logging and do not log
-raw clipboard or screen data as proof of intent. A local machine already
+raw clipboard or screen data as proof of intent. Redaction is tested for key-shaped
+and configured secrets; no test shows clipboard or screen text being kept out of a
+log, and the rule about not logging it as proof of intent is a policy the tests do
+not enforce. A local machine already
 controlled by malicious software is outside this boundary; logs and text filters
 are not a substitute for OS isolation.
 
 ## Coverage and limits
 
 The target gate denies known protected process names and reported secure controls.
-The file tools reject Drishti configuration and data directories, checking the
-resolved destination as well as the name given. The gate does not treat app text
-as process identity. It cannot prove a missing native accessibility report or
+The file tools reject Drishti configuration and data directories by filesystem
+identity, not by the spelling of a path: the path and its deepest existing parent
+are compared with the OS's own `samefile` against the private roots and the files
+inside them, and the existing prefix is re-spelled by the OS before containment is
+checked. A hard link, an 8.3 alias, a junction or symlink, a `subst` drive, a mapped
+share and a `file:` URL therefore all resolve to the file they name, and a spelling
+that does not match no longer lets an action through. Three limits belong with that:
+the check runs at one moment and does not make the write that follows atomic, so a
+local process that swaps the path between the check and the write is outside this
+boundary; the identity comparison reads at most 2,048 entries inside the private
+roots, so a link to a private file past that bound is caught only by the spelling
+locks; and the 8.3, `subst`, UNC and case-folding spellings are covered by tests that
+run only on Windows and macOS, so they were not exercised on the Linux lane that
+wrote this. The gate does not treat app text as process identity. It cannot prove a missing native accessibility report or
 know a protected control that the platform does not report. Native last-moment
 checks are still needed for coverage when the foreground changes or the client
 does not report its focused element. Runtime coverage is not a claim of OS isolation.
 
-The first-run installer uses only fixed argument vectors. The Windows inventory
-and media integrations still use fixed, product-authored PowerShell scripts;
-these do not accept model output as code. Replacing them with native calls is
+The first-run installer builds its install vectors itself and its runner refuses
+any vector that is not one of them, so `--fix` cannot be steered into running a
+different command; a test asserts the refusal and that nothing runs. The media
+integration's Windows reader runs one fixed, product-authored PowerShell script, and
+a test compares its argument vector exactly, so a change that interpolates a track,
+app or window name into the script fails instead of shipping. The "Windows
+inventory" script this paragraph used to name is not in the tree; a script added
+later needs the same test before it is claimed. Replacing these with native calls is
 separate from blocking shell strings on agent-controlled paths.
 
 Screen-based planner proposals cannot carry user authority. Known protected
 targets are refused and recognized consequential actions require the local
-Yes/No prompt. A model score cannot lower a deterministic risk floor. The
-regular planning loop does not read raw clipboard text; pasting it asks even on
-the direct-command path.
+Yes/No prompt. A model score cannot lower a deterministic risk floor. No code path
+in the planning loop reads clipboard content, and pasting asks even on the
+direct-command path. The notice about untrusted sources in the prompt is asserted by
+a test; the absence of clipboard content from a prompt is true by construction and no
+test asserts it, so it is unproven in the sense this document uses.
 
 An arbitrary app can label a committing button innocuously, so a trusted label
-is not proof of intent. Until per-operation authorization exists, only the
-deterministic protected-target rules and the risk class are load-bearing.
+is not proof of intent.
+
+The per-operation authorisation is now deterministic rules (`engine/committing.py`):
+three ask classes (send and submit; destroy, overwrite or close with unsaved state;
+money and commitments), one ask-once class (a committing keystroke in a composing
+field, asked once per field per task), and two refusals rather than questions
+(credential and identity fields; permission and security dialogs, where a yes would
+grant standing authority). Ordinary work, pointer movement, scrolling, a search-box
+keystroke and opening an installed app never ask, and the tests assert that as a
+count: an ordinary task prompts zero times, a task that sends one message prompts
+once, and filling a form prompts once rather than once per keystroke.
+
+It ships on (`strict_action_provenance`), because the measured cost is zero prompts
+for an ordinary task, one for a task that sends, and one for a form; the counts are
+asserted by tests, including one that walks a multi-step task across apps - open,
+switch windows, search, type, tab between fields, copy a region, scroll - and
+requires zero prompts. The question a person reads names the control and what
+pressing it does ("pressing 'Close' deletes or closes something that may not come
+back"), not "confirm action", and a test compares the text the pill is sent. A client
+that cannot show a required question refuses the action instead of running it.
+Three limits belong with it. Only the send class has field evidence behind it; the
+destroy and money classes rest on harm reasoning, not on user reports. The
+security-dialog and control-name rules are word lists, so a dialog or a button an app
+words differently is not caught, and a control named in another language is caught
+only if it is in the list. And a test that shows a credential field prompting is a
+failure, not a pass: those are refusals, and they must never become questions.
 
 The desktop sinks allow at most 40 counted actions per rolling minute in one
-session. Cleanup can release inputs even after the cap. The planner shares a
+session. The burst that stops at the limit is tested, and so is the release of held
+input after it; the expiry of the window, and the reset at the next minute, are not
+tested, so "rolling minute" is a reading of the code rather than a demonstrated
+behaviour. Cleanup can release inputs even after the cap. The planner shares a
 3,600-token requested completion allowance per task across turns and supported
 fallbacks. This is not a billing meter: provider-side reasoning, input tokens,
 vision tokens, and separate auxiliary/live model paths are not priced or counted
@@ -97,3 +145,31 @@ and a line whose hash does not match is named at its own number and still shown:
 replay that hid a tampered line would be worth less than the file it read. The
 journal holds no run or session id, so a replay chooses a window of time rather than
 a named run, and a gap between two lines is shown as the gap it is.
+
+## What the tests do not show
+
+These are claims this document makes, or that a reader would reasonably take from
+it, that no test demonstrates. They are listed here rather than left to be inferred,
+because a threat model read as a guarantee is worse than no threat model.
+
+- **A model's claim of approval is refused.** The document says a model's statement
+  that the person approved is not accepted. No test shows a model asserting approval
+  and the gate refusing it; the confirmations are bound to a client reply by
+  construction, and that construction is what the tests check.
+- **An authenticated phone is limited to its granted operations.** The tunnel tests
+  show that no route serves without auth, that only a desktop approval issues the
+  cookie, and that revoke invalidates it. They do not show a per-operation grant
+  being enforced, so "only its granted operations" is not demonstrated.
+- **A credential field with no accessible name and no password flag.** The denial
+  needs one of those two signals; a secure field that reports neither is not caught.
+- **A permission dialog the app words differently.** The refusal list is a word list
+  (see above), so wording outside it is not caught.
+- **An untrusted observation cannot supply the authority to disclose.** The send,
+  delete, pay, submit and install half is covered: a screen-based plan that would
+  commit reaches the pill first, and the protected targets are refused. The disclose
+  half has no test. Nothing shows an observation asking for data to be sent out and
+  the gate refusing it, so the sentence in this document stands as an intention
+  rather than as a demonstrated defence.
+- **The Windows and macOS path spellings.** 8.3, `subst`, UNC and case-folding are
+  covered by tests that do not run on Linux; they were written, not run, on the lane
+  that added the identity check.

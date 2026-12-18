@@ -41,7 +41,7 @@ from drishti.decide.base import Answer, Decider, MalformedDecision
 from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
 from drishti.platforms import resolve_platform
 
-from . import gate_rules as rules
+from . import committing, gate_rules as rules
 from .commands import (
     Command,
     command_element,
@@ -294,6 +294,20 @@ class SafetyGate:
         # assumption, which is how a gate quietly stops being a gate.
         self.session_mode: Callable[[], str] | None = None
         self.desktop_app: Callable[[], str] = lambda: ""
+        # Whether a committing target asks for its own confirmation. On: the measured
+        # cost is zero prompts for an ordinary task, one for a task that sends, and one
+        # for a form. A safety feature that ships off protects nobody, and the reason
+        # this one was parked was noise that the counts show is not there.
+        self.strict_action_provenance = True
+        # The field the last line typed into, by the name the app gives it. A Return
+        # straight after typing is a committing keystroke in *this* field, which is
+        # what makes "ask once per field" possible.
+        self.typed_field = ""
+        # Which task these lines belong to. The ask-once rule is per task, so the
+        # question is asked again in the next task: state that outlived its task would
+        # be a promise nobody made.
+        self.task_epoch = 0
+        self._asked_commits: set[tuple[int, str, str]] = set()
 
     # -- what is held down --------------------------------------------------
     def keys_down(self, cmd: Command, held: Iterable[str] = ()) -> set[str]:
@@ -491,7 +505,29 @@ class SafetyGate:
         return score, (time.perf_counter() - started) * 1000, backend
 
     # -- putting it together ------------------------------------------------
-    def provenance_verdict(self, cmd: Command, held: Iterable[str]) -> Verdict | None:
+    def begin_task(self, task: str = "") -> None:
+        """A new task starts: nothing asked in the last one counts as asked in this one."""
+        self.task_epoch += 1
+        self._asked_commits.clear()
+        self.typed_field = ""
+
+    def _ask_once(self, commitment: committing.Commitment) -> bool:
+        """Whether this question was already answered for this field in this task."""
+        if not commitment.once:
+            return False
+        key = (self.task_epoch, _unside(self.desktop_app() or ""), commitment.target)
+        if key in self._asked_commits:
+            return True
+        self._asked_commits.add(key)
+        return False
+
+    def provenance_verdict(
+        self,
+        cmd: Command,
+        held: Iterable[str],
+        targets: Sequence[dict[str, Any]] = (),
+        under: str = "",
+    ) -> Verdict | None:
         if not self.live:
             return None
         keys = self.keys_down(cmd, held)
@@ -500,7 +536,12 @@ class SafetyGate:
             cmd.origin = Source.CLIPBOARD
         if cmd.origin == Source.CLIPBOARD:
             return Verdict("confirm", "clipboard text is not permission to paste it here", code=PROVENANCE_CONFIRM)
-        return None
+        if not self.strict_action_provenance:
+            return None
+        found = committing.commitment(cmd, keys=keys, targets=targets, under=under, field=self.typed_field)
+        if found is None or self._ask_once(found):
+            return None
+        return Verdict("confirm", found.reason, code=PROVENANCE_CONFIRM)
 
     async def assess(
         self,
@@ -526,7 +567,7 @@ class SafetyGate:
         verdict = self.rule_check(cmd, held)
         if verdict is not None and verdict.action == "deny":
             return verdict
-        if required := self.provenance_verdict(cmd, held):
+        if required := self.provenance_verdict(cmd, held, targets, under):
             return required
         screen_proposal = self.live and cmd.origin == Source.SCREEN_PROPOSAL
         if screen_proposal and self.needs_risk_check(cmd, held):
@@ -545,6 +586,17 @@ class SafetyGate:
         # request with "the focused element is unknown": the second half of a
         # compound ask was typed and then never sent.
         typed_now = bool(cmd.verb in TEXT_VERBS)
+        if typed_now:
+            # Which field this was, so a Return after it is a keystroke in a field we
+            # can name rather than a blind press on whatever has focus.
+            typed = command_element(cmd)
+            if typed is None and len(targets) == 1:
+                typed = targets[0]
+            described = element_describe(typed) if isinstance(typed, dict) else ""
+            # A keystroke in a search box is a search, not a send: it is the one
+            # keystroke the authorisation names as never asking.
+            searching = isinstance(typed, dict) and "search" in described.casefold()
+            self.typed_field = "" if searching else described
         assumed_focus = False
         # A press leaves the memory alone, so a line assessed twice (the loop asks
         # again when a score needs a second look) is answered the same way both times.

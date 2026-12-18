@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from typing import Any
 
 import pytest
 
@@ -426,3 +427,28 @@ def test_the_cli_parses_and_presses_nothing_unless_asked(
 
     assert main(["media", "make a deck"]) == 2
     assert "not a media instruction" in capsys.readouterr().out
+
+
+def test_the_windows_reader_runs_one_fixed_script_and_takes_no_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PowerShell script is a constant, not a template.
+
+    Nothing a model writes can reach it: the reader takes no argument, the script is
+    the module's own constant, and the vector is a list. If a future change starts
+    interpolating a track name, an app name or a window title into the script, this
+    fails, because the vector is compared exactly.
+    """
+    from types import SimpleNamespace
+
+    import drishti.media as media
+
+    seen: list[tuple[Any, dict[str, Any]]] = []
+
+    def run(argv: Any, **kwargs: Any) -> Any:
+        seen.append((argv, kwargs))
+        return SimpleNamespace(stdout="", returncode=0)
+
+    monkeypatch.setattr(media.subprocess, "run", run)
+    assert not media.WindowsSession().now_playing().playing
+    [(argv, kwargs)] = seen
+    assert argv == ["powershell", "-NoProfile", "-NonInteractive", "-Command", media._SMTC_SCRIPT]
+    assert kwargs.get("shell") in (None, False)
