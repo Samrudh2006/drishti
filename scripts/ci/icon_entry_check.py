@@ -650,20 +650,33 @@ def check(
             print(f"the icon is still on screen {elapsed:.0f} s after launch: {still[0][1]}")
         return 0
     finally:
+        # Nothing in here may change the answer. The check's exit code is a finding -
+        # 0 proved, 1 failed, 2 could not prove - and an exception raised while tidying up
+        # replaces it with 1. That is what happened on run 50345785515: the check printed
+        # COULD NOT PRESS, which is its deliberate 2, and the step reported exit code 1
+        # because a cleanup call raised on the way out. So each step is guarded, and the
+        # return value decides the run.
         where[0] = "cleaning up"
-        sys.stdout = spoken
-        stop()
-        (out / "shots.json").write_text(json.dumps({"screenshots": shots}, indent=2), encoding="utf-8")
-        print(f"screenshots, in order: {shots}")
-        for line in client_log(env):
-            print(f"client log (after the press): {line}")
-        for line in console_log(out):
-            print(f"client console (after the press): {line}")
-        # Everything the check said, now that it has said it. The file is written as it
-        # went, so a killed step still has every line in the artifact.
-        words.close()
-        for line in (out / "check.log").read_text(encoding="utf-8").splitlines():
-            print(line)
+        try:
+            sys.stdout = spoken
+            stop()
+            (out / "shots.json").write_text(json.dumps({"screenshots": shots}, indent=2), encoding="utf-8")
+            print(f"screenshots, in order: {shots}")
+            for line in client_log(env):
+                print(f"client log (after the press): {line}")
+            for line in console_log(out):
+                print(f"client console (after the press): {line}")
+        except Exception as exc:  # a cleanup that fails is a note, never the verdict
+            print(f"cleanup: {type(exc).__name__}: {exc}")
+        finally:
+            # Everything the check said, now that it has said it. The file is written as
+            # it went, so a killed step still has every line in the artifact.
+            try:
+                words.close()
+                for line in (out / "check.log").read_text(encoding="utf-8").splitlines():
+                    print(line)
+            except Exception as exc:
+                print(f"cleanup: the log could not be printed: {type(exc).__name__}: {exc}")
 
 
 def main(argv: list[str] | None = None, give_up: Callable[[int], None] = os._exit) -> int:
