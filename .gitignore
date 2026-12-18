@@ -16,3 +16,6 @@ build/
 
 # Real-model benchmark results stay private and out of git.
 bench-results/
+
+# A run the tests start writes here; the journal is the user's, never the repo's.
+/runs/

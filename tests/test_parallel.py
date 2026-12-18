@@ -123,6 +123,35 @@ def test_one_failed_ask_does_not_take_the_others_with_it(store: TaskStore) -> No
     assert any("model went away" in note for note in store.notes())
 
 
+def test_an_ask_that_answers_as_the_engines_result_finishes_its_row(store: TaskStore) -> None:
+    """A direct ask answers with the engine's Result, not with a dict.
+
+    Reading `.get` off it raised AttributeError inside the lane's own task, which
+    nothing retrieved: the row of a run that had finished stayed `running` for ever.
+    Seen on the macos lane of run 50407607478 on 9bd5d7f.
+    """
+    from drishti.engine.adapter import Result
+
+    async def run_one(goal: str, task) -> Result:
+        await asyncio.sleep(0.01)
+        if "sheet" in goal:
+            return Result(status="error", summary="", error="the model went away")
+        return Result(status="done", summary="wrote the document")
+
+    lane = ParallelLane(store, run_one=run_one)
+    goals = ["make me a docx about tea", "make me a sheet about rent"]
+
+    async def go() -> list:
+        return await lane.run(goals)
+
+    results = asyncio.run(go())
+    assert [r.ok for r in results] == [True, False]
+    statuses = {t.title: t.status for t in store.list()}
+    assert statuses["make me a docx about tea"] == "done"
+    assert statuses["make me a sheet about rent"] == "stopped"
+    assert any("the model went away" in note for note in store.notes())
+
+
 def test_an_ask_the_direct_lanes_decline_goes_back_to_the_queue(store: TaskStore) -> None:
     async def run_one(goal: str, task):
         return None

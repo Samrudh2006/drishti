@@ -16,6 +16,7 @@ import struct
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -366,7 +367,21 @@ def _say_how_long_a_connection_was_quiet(quiet: float, ws: Any, log: Any) -> Non
     )
 
 
-async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = False) -> Any:
+async def serve(
+    host: Any,
+    port: Any,
+    cfg: Any,
+    *,
+    scripted_no_confirm: bool = False,
+    on_listening: Callable[[], None] | None = None,
+) -> Any:
+    """Serve until stopped. `on_listening` runs once the port is bound.
+
+    The line that says where the brain listens is printed from here, not before
+    `serve()` is called: printed earlier it claimed a port nothing was listening on
+    yet, and a client that read it and connected at once was refused (macos lane of
+    run 50407607478).
+    """
     hub = Hub(cfg, scripted_no_confirm=scripted_no_confirm)
     path = socket_path(port)
     chains = getattr(cfg, "adaptive_chains", None)
@@ -393,6 +408,9 @@ async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = F
         log(f"watches armed: loop gap at {LOOP_GAP_S:.0f}s, quiet answer at {ANSWER_QUIET_S:.0f}s, "
             f"quiet connection at {CONNECTION_QUIET_S:.0f}s; this brain is {version}")
         async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
+            if on_listening is not None:
+                # Bound: a client that connects from here on is answered.
+                on_listening()
             if sys.platform == "win32":
                 control = await _start_windows_control(hub, path)
             else:
