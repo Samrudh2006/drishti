@@ -231,9 +231,6 @@ def test_the_numbers_in_the_documents_are_what_the_scripts_print(tmp_path: Path)
     checked += 1
 
     scorecard = _flat(ROOT / "docs" / "SCORECARD.md")
-    quoted, documents, unexplained = _numbers(
-        scorecard, r"(\d+) references in (\d+) documents, (\d+) unexplained", "docs/SCORECARD.md"
-    )
     run = subprocess.run(
         [sys.executable, "scripts/ci/doc_refs_check.py"],
         cwd=str(ROOT),
@@ -243,10 +240,15 @@ def test_the_numbers_in_the_documents_are_what_the_scripts_print(tmp_path: Path)
     )
     live = re.search(r"(\d+) references in (\d+) documents, (\d+) unexplained", run.stdout)
     assert live, f"doc_refs_check.py printed nothing this test can read: {run.stdout!r}"
-    assert (quoted, documents, unexplained) == live.groups(), (
-        f"SCORECARD.md quotes {quoted} references in {documents} documents with {unexplained} "
-        f"unexplained; the checker says {live.group(1)} in {live.group(2)} with {live.group(3)}. "
-        "Run `python scripts/ci/doc_refs_check.py` and update E1."
+    # E1 states the outcome, not a total. A total here counts the document this row
+    # is written in, so quoting it makes the row wrong the moment anyone edits it -
+    # three separate people measured 278, 272 and 256 on the same check and all three
+    # were right. What the row must not do is claim the check passes when it does not.
+    assert "nothing unexplained" in scorecard, (
+        "SCORECARD.md E1 no longer says the reference check reports nothing unexplained"
+    )
+    assert live.group(3) == "0", (
+        f"SCORECARD.md E1 says nothing is unexplained; doc_refs_check.py reports {live.group(3)}: {run.stdout}"
     )
     # A red checker is allowed only when the row names every path it could not
     # resolve, so the document discloses the gap instead of the test hiding it.
