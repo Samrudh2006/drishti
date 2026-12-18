@@ -251,6 +251,22 @@ class PillTheme:
             return int(round(panel_height(model, self)))
         return self.height
 
+    def plan_height(self, step_count: int, queued: int = 0) -> int:
+        """The panel with a task of this many steps, and this many waiting behind it.
+
+        The eye redesign rewrote `draw.py` around `height_for` and dropped this on the
+        way past; the page's hero check still asks the question it answers, and so does
+        anyone sizing a panel before they have a model.
+        """
+        from .model import PillModel
+
+        # The step's name, not a Step: `plan` takes the words and builds the steps,
+        # and it str()s whatever it is given, so a Step here made every sample step
+        # carry the dataclass's own repr as its text.
+        steps = [f"step {index + 1}" for index in range(max(1, step_count))]
+        model = PillModel().plan(steps, queue=[f"queued {index + 1}" for index in range(queued)] if queued else None)
+        return self.height_for(model)
+
     def font(self, size: int | None = None) -> tuple[str, int]:
         return (self.font_family, int(round((size or self.font_size) * self.scale)))
 
