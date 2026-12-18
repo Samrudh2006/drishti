@@ -265,7 +265,7 @@
         <div class="fig__row fig__row--sub"><span class="fig__lab">4,650 passed</span><span class="fig__val">25 skipped</span></div>
         <figcaption id="fig-tests-cap">pytest on Linux at <code>6c76536</code>: 4,650 passed, 25 skipped, 0 failed, 0 errors, with <code>src/vendored</code> absent from the tree, so nothing can import it. Coverage is 81.89% (statement and branch over <code>src/drishti</code>), measured on the same run. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
       </figure>
-      <p class="statrow__note">The Telugu recogniser has been measured on real Telugu audio, 30 FLEURS sentences at 10.2% word error rate, and it is on by default. The downloadable EXE carries the same runtime; the weights are fetched on first use, which is why the download stays under 70 MB instead of growing by 186 MB per language. The client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
+      <p class="statrow__note">The Telugu recogniser has been measured on real Telugu audio, 30 FLEURS sentences at 10.2% word error rate, and it is on by default. The published v0.1.3 installer predates that: its brain is built on Python 3.11, so it still sends speech to the hosted recogniser. The tree after the tag carries the recogniser and the next published build will have it, with the weights fetched on first use rather than shipped inside it. The client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
   </section>
 
@@ -476,7 +476,7 @@
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Offline speech</dt>
-          <dd>Speech runs on your machine once the model is downloaded, including the Telugu and Hindi models, which are on by default and need no key. The installer carries the runtime for them; the weights are 186 MB per language and are fetched on first use rather than shipped inside it, so the download you double-click does not grow by a third of a gigabyte. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
+          <dd>Speech runs on your machine once the model is downloaded, including the Telugu and Hindi models, which are on by default and need no key. The published v0.1.3 installer predates that runtime, so it sends speech to the hosted recogniser; the tree after the tag carries it, and the next published build will, with the weights fetched on first use rather than shipped inside it. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Some windows cannot be read</dt>

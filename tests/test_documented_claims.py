@@ -148,4 +148,11 @@ def test_the_exe_carries_the_on_device_recogniser_and_the_readme_says_so() -> No
     assert "carries the on-device recogniser" in README
     assert "local-stt" in README
     assert "186 MB" in README, "the README no longer says the weights are fetched rather than bundled"
+    # The drift this test exists to stop: a sentence about the tree read as a sentence
+    # about the file on the releases page. v0.1.3 was built at bc1f3aa on Python 3.11,
+    # before this change, so the published installer does not carry the recogniser and
+    # the README has to say so in the same breath as the capability.
+    assert "The published v0.1.3 installer predates this" in README, (
+        "the README claims the recogniser without saying the published build predates it"
+    )
     print(f"the exe is built on Python {build} with the local-stt extra; the weights download on first use")
