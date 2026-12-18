@@ -191,6 +191,10 @@ class Run:
     detail: str = ""
     # How many times a done was refused because the effect did not match the ask.
     unverified_dones: int = 0
+    # How many times a done was refused because the last thing that happened was typing
+    # into a field and nothing sent it. One per run: the model is asked to look once, and
+    # a model that says it was already sent is believed rather than looped.
+    typed_unsent: int = 0
     # How many turns wrote the same actions as the turn before them.
     repeats: int = 0
     # How many times a failed step bought the run another look at the screen instead
@@ -399,6 +403,34 @@ def unverified_typing(task: str, steps: list[Step]) -> str | None:
         if typed_as_asked(wanted, text, shown):
             return None
     return f"typed {pairs[-1][0]!r} but the request was {wanted!r}"
+
+
+def typed_not_sent(steps: list[Step]) -> str | None:
+    """Why the last thing that happened was typing nobody sent, or None.
+
+    A model that types into a box and then says done has finished the typing, not the
+    task. A search field, a message box and a form are all sent by a key or a button, and
+    a field holding the text is the screen looking right while the task is not done - the
+    failure this loop's own journal keeps recording. So the done is not accepted on the
+    first claim; the model is asked to look again, once.
+
+    None when nothing was typed, when something was sent after the typing, and when the
+    text was already sent by something this run did not do.
+    """
+    last_typed = None
+    for index, step in enumerate(steps):
+        if step.typed is not None:
+            last_typed = index
+    if last_typed is None:
+        return None
+    for step in steps[last_typed + 1 :]:
+        if step.sent and step.typed is None:
+            return None
+    typed = steps[last_typed].typed or ""
+    return (
+        f"the last thing that happened was typing {typed!r} into a field and nothing sent it: "
+        "no key was pressed and nothing was clicked after it"
+    )
 
 
 class EngineLoop:
@@ -732,6 +764,18 @@ class EngineLoop:
                                 run.detail = mismatch
                                 return run
                             run.said.append(f"Not done: {mismatch}. Do that, then say done.")
+                            continue
+                        # Typing into a field is not sending it. This is the
+                        # commonest false done in this loop's own journal, and it costs
+                        # one turn to ask: the model is told what it left out and gets
+                        # one chance to say the text was already sent some other way.
+                        unsent = typed_not_sent(run.steps)
+                        if unsent is not None and run.typed_unsent == 0:
+                            run.typed_unsent += 1
+                            run.said.append(
+                                f"Not done: {unsent}. Send it - press Enter or click the button that "
+                                "submits the field - then say done. If it was already sent, say done again."
+                            )
                             continue
                         # A task that says it is done without one line having gone
                         # out is a false success, and a false success is worse than

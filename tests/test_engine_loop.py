@@ -212,10 +212,16 @@ def test_a_done_is_refused_when_the_typed_text_is_not_what_was_asked_for() -> No
 
 
 def test_a_done_is_accepted_when_the_text_matches() -> None:
-    engine, _ = loop([[decision('type "first draft"'), decision('done "typed the draft"')]])
+    # The send is in the transcript because this test is about the text check, and a task
+    # that ends on a bare type is now asked about sending first (see the nudge tests
+    # below). Without it, the done that is accepted is the one after the nudge.
+    engine, _ = loop(
+        [[decision('type "first draft"'), decision("click #4"), decision('done "typed the draft"')]]
+    )
     run = engine.run('type "first draft"')
     assert run.finished
     assert run.done_summary == "typed the draft"
+    assert run.typed_unsent == 0
 
 
 def test_extra_spacing_and_case_still_count_as_the_same_text() -> None:
@@ -229,6 +235,40 @@ def test_no_literal_asked_for_means_no_refusal() -> None:
     engine, _ = loop([[decision('type "anything at all"'), decision('done "typed it"')]])
     run = engine.run("type the draft")
     assert run.finished
+
+
+def test_a_done_after_typing_that_nobody_sent_is_asked_about_once() -> None:
+    """The commonest false "done": text typed into a box, and nothing sent it.
+
+    A field holding the text is the screen looking right while the task is not done -
+    the search was never run, the message never went. The loop does not accept the done;
+    it tells the model to look again, and only once, so a model that answers "it was
+    already sent" is believed rather than looped.
+    """
+    engine, executed = loop(
+        [
+            [decision('type "quarterly numbers"'), decision('done "searched"')],
+            [decision('done "the search ran when I typed it"')],
+        ]
+    )
+    run = engine.run("search for the quarterly numbers")
+    assert run.finished
+    assert run.typed_unsent == 1, "the done after typing was accepted without a second look"
+    assert any("sent" in line for line in run.said), run.said
+    assert executed == ['type "quarterly numbers"'], "the nudge must not send anything by itself"
+    assert run.turns == 2, "the nudge costs exactly one extra turn"
+
+
+def test_a_done_after_a_real_send_costs_no_extra_turn() -> None:
+    """The nudge must not fire when something did send the text."""
+    engine, executed = loop(
+        [[decision('type "quarterly numbers"'), decision("click #4"), decision('done "searched"')]]
+    )
+    run = engine.run("search for the quarterly numbers")
+    assert run.finished
+    assert run.typed_unsent == 0
+    assert run.turns == 1
+    assert executed == ['type "quarterly numbers"', "click #4"]
 
 
 def test_a_step_that_did_not_type_at_all_is_not_a_done() -> None:
