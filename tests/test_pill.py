@@ -12,7 +12,7 @@ from PIL import Image
 
 from drishti.engine import plan as plan_module
 from drishti.pill import draw, mark, preview, win
-from drishti.pill.model import HOLD_TEXT, MUTED_TEXT, PillModel, clean_transcript
+from drishti.pill.model import MUTED_TEXT, PillModel, clean_transcript
 from drishti.pill.theme import PillTheme
 
 

@@ -145,7 +145,7 @@ def build_preview(scale: float = 1.5) -> Image.Image:
     for caption, model, detail in state_models():
         draw.text((70, y + 6), caption, font=caption_font, fill=TITLE)
         draw.text((70, y + 30), detail, font=detail_font, fill=CAPTION)
-        surface = render_scaled(model, scale, at=100.0)
+        surface = render_scaled(model, scale, at=time.monotonic())
         canvas.alpha_composite(surface, (420, y))
         # A hairline box marks the widget's exact bounds, so the size is visible.
         draw.rounded_rectangle(

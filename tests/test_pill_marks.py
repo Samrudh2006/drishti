@@ -13,7 +13,6 @@ from PIL import Image, ImageDraw
 
 from drishti.pill import draw
 from drishti.pill.mark import STEP_MARKS, MarkState, step_mark
-from drishti.pill.model import PillModel
 from drishti.pill.theme import PillTheme
 
 THEME = PillTheme()

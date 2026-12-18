@@ -45,7 +45,7 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw
 
-from .palette import CREAM, INK, KUMKUM, LEAF, MARIGOLD, rgb, rgba
+from .palette import CREAM, KUMKUM, MARIGOLD, rgb, rgba
 from .theme import PillTheme
 
 # The eye's seven states, in the order a person meets them.
@@ -218,7 +218,7 @@ class Pose:
     # The ring around the iris: opacity, colour, how far its dashes have turned,
     # whether it is dashed at all, and how much the real microphone level widens it.
     ring: float = 0.0
-    ring_colour: tuple[int, int, int, int] = MARIGOLD
+    ring_colour: tuple[int, int, int, int] = rgba(MARIGOLD, 255)
     ring_spin: float = 0.0
     ring_dashed: bool = False
     ring_level: float = 0.0

@@ -27,7 +27,6 @@ that makes their words readable on whatever is behind them.
 
 from __future__ import annotations
 
-import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -36,7 +35,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .eye import draw as draw_eye
 from .eye import pose as eye_pose
 from .mark import MarkState
-from .model import MODES, PillModel, step_time
+from .model import PillModel, step_time
 from .palette import CREAM, INK, KUMKUM, MARIGOLD, rgba
 from .theme import PillTheme
 
@@ -426,6 +425,20 @@ def geometry_float(geo: dict[str, object], key: str) -> float:
     return float(value)
 
 
+def box_of(geometry: dict[str, object], key: str) -> tuple[float, float, float, float]:
+    """A four-sided box out of the surface's geometry, narrowed once.
+
+    The geometry's values are `object` because its rows are not all the same shape,
+    so every reader would otherwise unpack `object` and hope. A wrong one is a
+    programming error inside this module, and it says so here rather than three
+    frames later.
+    """
+    value = geometry.get(key)
+    if not (isinstance(value, tuple) and len(value) == 4):
+        raise TypeError(f"geometry {key} is not a box: {value!r}")
+    return (float(value[0]), float(value[1]), float(value[2]), float(value[3]))
+
+
 def caption_width(theme: PillTheme) -> float:
     """How much width the words under the eye get, in device-independent pixels."""
     return theme.width - theme.padding_x * 2
@@ -510,9 +523,15 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
         geometry["height"] = float(y - theme.row_gap + theme.padding_y)
 
     if model.question:
-        y = (float(geometry["height"]) - pad) + theme.row_gap
-        geometry["decision_y"] = float(y)
-        geometry["height"] = float(y + 32 + pad)
+        decision_y = geometry_float(geometry, "height") - pad + theme.row_gap
+        geometry["decision_y"] = float(decision_y)
+        geometry["height"] = float(decision_y + 32 + pad)
+        # The answers' own boxes, in the geometry rather than worked out again by
+        # whoever needs them: the painter draws these and the hit test answers from
+        # them, so a button cannot move without its target moving with it.
+        boxes = decision_boxes_at(geometry, theme)
+        geometry["decision"] = boxes[True]
+        geometry["decision_no"] = boxes[False]
         return geometry
 
     if not model.shows_task(now):
@@ -526,7 +545,9 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
     head_h = head_height(model, theme)
     geometry["head_h"] = head_h
 
-    def card(shown_count: int) -> tuple[list[dict[str, float]], float | None, float | None, float]:
+    def card(
+        shown_count: int,
+    ) -> tuple[list[dict[str, float]], float | None, float | None, float, float]:
         """The card for this many step rows: the rows, the two foot lines, its height."""
         shown = model.steps[:shown_count]
         rows: list[dict[str, float]] = []
@@ -584,7 +605,7 @@ def _draw_eye(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
     microphone or pass light across itself once per step. The drawing itself is
     `pill.eye`, and the colours are his, sampled from the artwork this replaces.
     """
-    x0, y0, x1, y1 = geo["eye"]  # type: ignore[misc]
+    x0, y0, x1, y1 = box_of(geo, "eye")
     scale = theme.scale
     box = (x0 * scale, y0 * scale, x1 * scale, y1 * scale)
     draw_eye(draw, box, eye_pose(model, now, theme), theme)
@@ -613,7 +634,7 @@ def _draw_caption(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme,
     if not lines or alpha <= 0:
         return
     scale = theme.scale
-    x0, y0, x1, y1 = (value * scale for value in caption)  # type: ignore[misc]
+    x0, y0, x1, y1 = (value * scale for value in box_of(geo, "caption"))
     use_font = font(theme.size("caption"))
     # The scrim hugs the words rather than spanning the surface: a full-width bar
     # over someone's work is the panel this surface stopped being. It is measured
@@ -645,9 +666,7 @@ def _draw_caption(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme,
 def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float) -> None:
     """The task: its name, its clock, one row per step, and the run's mode."""
     scale = theme.scale
-    card = geo["card"]
-    assert isinstance(card, tuple)
-    x0, y0, x1, y1 = (value * scale for value in card)
+    x0, y0, x1, y1 = (value * scale for value in box_of(geo, "card"))
     draw.rounded_rectangle(
         (x0, y0, x1, y1),
         radius=theme.inner_radius * scale,
@@ -802,11 +821,16 @@ def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
 # --- the question ------------------------------------------------------------
 
 
-def decision_boxes(model: PillModel, theme: PillTheme) -> dict[bool, tuple[int, int, int, int]]:
-    """Pixel hit boxes, shared by the renderer and the native window."""
-    if not model.question:
+def decision_boxes_at(geometry: dict[str, object], theme: PillTheme) -> dict[bool, tuple[int, int, int, int]]:
+    """The two answers' pixel boxes, from the geometry the frame was painted with.
+
+    One source for the picture and the target: the painter draws these and the hit
+    test answers from them, so a button cannot move without its target moving with
+    it. Empty when this state is not asking a question.
+    """
+    if geometry.get("decision_y") is None:
         return {}
-    y = geometry_float(panel_geometry(model, theme), "decision_y")
+    y = geometry_float(geometry, "decision_y")
     right = theme.width - theme.padding_x
 
     def box(x0: float, x1: float) -> tuple[int, int, int, int]:
@@ -816,6 +840,13 @@ def decision_boxes(model: PillModel, theme: PillTheme) -> dict[bool, tuple[int, 
     # Yes is the widest thing on the row and No is beside it, smaller: the answer
     # that lets the run touch the machine has to be the one the eye lands on.
     return {False: box(right - 184, right - 112), True: box(right - 100, right)}
+
+
+def decision_boxes(model: PillModel, theme: PillTheme) -> dict[bool, tuple[int, int, int, int]]:
+    """Pixel hit boxes for this model's question, shared by the renderer and the window."""
+    if not model.question:
+        return {}
+    return decision_boxes_at(panel_geometry(model, theme), theme)
 
 
 def _draw_decision(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, now: float) -> None:

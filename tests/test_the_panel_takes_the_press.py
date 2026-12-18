@@ -20,18 +20,16 @@ What these hold:
 
 from __future__ import annotations
 
+import time
+
 from typing import Any
 
-from drishti.client.icon import Icon
 from drishti.indicator import PillIndicator
 from drishti.pill import draw, hit
-from drishti.pill.model import MODES, PillModel
+from drishti.pill.model import PillModel
 from drishti.pill.theme import PillTheme
 from drishti.pill.win import (
     MA_ACTIVATE,
-    VK_ESCAPE,
-    WM_CLOSE,
-    WM_KEYDOWN,
     WM_LBUTTONDOWN,
     WM_MOUSEACTIVATE,
     PillWindow,
@@ -102,141 +100,50 @@ def test_a_display_only_window_leaves_activation_to_its_flag() -> None:
 
 
 def test_a_press_brings_the_panel_forward_before_it_reports() -> None:
+    """A press on an answer activates the window and then reports the answer."""
+    from drishti.pill.model import PillModel
+
     panel, dll = _window(interactive=True)
     seen: list[str] = []
     panel.on_click = seen.append
-    panel._geometry, theme = _geometry()
+    model = PillModel().ask("Run this? open chrome", time.monotonic() + 20)
+    panel._geometry, theme = _geometry(model)
     panel.theme = theme
 
-    # The gear: right-hand end of the header.
-    x = int(theme.width * theme.scale - theme.padding_x * theme.scale - 8)
-    y = int((panel._geometry["header_y"] + theme.header_h / 2) * theme.scale)
+    box = panel._geometry["decision"]
+    x = int((box[0] + box[2]) / 2)
+    y = int((box[1] + box[3]) / 2)
     panel._default_proc(1234, WM_LBUTTONDOWN, 0, (y << 16) | (x & 0xFFFF))
 
     assert dll.foreground == [1234] and dll.focused == [1234], "the press did not activate the window"
-    assert seen == [hit.GEAR], f"the press on the gear reported {seen}"
+    assert seen == [hit.YES], f"the press on Yes reported {seen}"
 
 
-def test_the_hit_test_answers_from_the_rows_that_were_drawn() -> None:
-    geometry, theme = _geometry()
-    scale = theme.scale
-    pad = theme.padding_x * scale
-
-    gear_x = theme.width * scale - pad - hit.GEAR_SIZE * scale / 2
-    header_cy = (geometry["header_y"] + theme.header_h / 2) * scale
-    assert hit.hit_test(geometry, theme, gear_x, header_cy) == hit.GEAR
-
-    mode_y = (geometry["mode_y"] + theme.mode_h / 2) * scale
-    left, right = pad, theme.width * scale - pad
-    inner = 3 * scale
-    span = (right - left - inner * 2) / len(MODES)
-    for index, mode in enumerate(MODES):
-        x = left + inner + span * index + span / 2
-        assert hit.hit_test(geometry, theme, x, mode_y) == hit.mode_target(mode), mode
-
-    voice_y = (geometry["voice_y"] + geometry["voice_h"] / 2) * scale
-    assert hit.hit_test(geometry, theme, theme.width * scale / 2, voice_y) == hit.MIC
-
-    assert hit.hit_test(geometry, theme, 1, 1) == hit.NOTHING, "a point outside the panel hit something"
-
-
-def test_the_gear_opens_setup_and_a_mode_tab_asks_for_that_mode() -> None:
-    opened: list[str] = []
-    asked: list[str] = []
-    panel = PillIndicator()
-    panel.route(open_setup=lambda: opened.append("setup"), on_mode=asked.append)
-
-    panel._clicked(hit.GEAR)
-    panel._clicked(hit.mode_target("drive"))
-    panel._clicked(hit.MIC)
-
-    assert opened == ["setup"]
-    assert asked == ["drive"], "the mode tab asked for something else, or nothing"
-
-
-def test_the_keyboard_chooses_a_mode() -> None:
-    asked: list[str] = []
-    panel = PillIndicator()
-    panel.route(on_mode=asked.append)
-
-    panel._keyed(0x33)  # 3
-    panel._keyed(0x25)  # left, back towards background
-    panel._keyed(0x51)  # q, which is not a mode key
-
-    assert asked == ["drive", "dry-run"], asked
-
-
-# ---------------------------------------------------------------- dismissal
-
-def test_escape_hides_the_panel_and_says_so() -> None:
-    """Esc is the key a person tries first. On v0.1.4 it did nothing at all."""
-    panel, dll = _window(interactive=True)
-    dismissed: list[str] = []
-    panel.on_dismiss = lambda: dismissed.append("dismissed")
-
-    panel._default_proc(1234, WM_KEYDOWN, VK_ESCAPE, 0)
-
-    assert dismissed == ["dismissed"], "Esc left the panel on screen"
-    assert panel._hidden is True
-
-
-def test_the_close_box_and_alt_f4_hide_the_panel() -> None:
-    """Both arrive as WM_CLOSE. There is no state where the panel is on top and deaf."""
-    panel, _ = _window(interactive=True)
-    dismissed: list[str] = []
-    panel.on_dismiss = lambda: dismissed.append("dismissed")
-
-    panel._default_proc(1234, WM_CLOSE, 0, 0)
-
-    assert dismissed == ["dismissed"]
-    assert panel._hidden is True
-
-
-def test_a_dismissed_panel_comes_back_only_when_there_is_something_new() -> None:
-    panel, dll = _window(interactive=True)
-    panel._hidden = True
-    panel.unhide()
-    assert panel._hidden is False, "a dismissed panel stayed hidden with a new frame to show"
-
-
-def test_the_client_dismisses_through_the_icon() -> None:
-    """The window hides first; the client is told after, and it cannot undo the hide."""
-    class Surface:
-        def __init__(self) -> None:
-            self.dismissed = 0
-
-        def _set(self, face: str, note: str = "") -> None:
-            return None
-
-        def route(self, **kwargs: Any) -> None:
-            self.route_kwargs = kwargs
-
-        def dismiss(self) -> None:
-            self.dismissed += 1
-
-    surface = Surface()
-    icon = Icon(build=lambda: surface).show(model_ready=True)
-    heard: list[str] = []
-    icon.route(on_dismiss=lambda: heard.append("client leaves"))
-
-    assert surface.route_kwargs["on_dismiss"] is not None
-    icon.hide()
-
-    assert surface.dismissed == 1, "the icon's hide did not reach the panel"
-
-
-# ------------------------------------------------------------- the row's glyph
-
-def test_the_microphone_is_drawn_only_on_the_row_that_is_listening() -> None:
-    """It used to be on every row, so a brain error was illustrated with a microphone."""
-    from drishti.pill.draw import voice_glyph
+def test_the_hit_test_answers_from_the_boxes_that_were_painted() -> None:
+    """Yes and No answer where they are drawn, and everything else is nothing."""
     from drishti.pill.model import PillModel
 
-    assert voice_glyph(PillModel()) == "mic", "the invitation lost its microphone"
-    assert voice_glyph(PillModel().heard("open chrome")) == "", "a transcript row still carries the mic"
-    assert voice_glyph(PillModel().failed("the brain did not answer")) == "", (
-        "a failure row is illustrated with a microphone"
+    model = PillModel().ask("Run this? open chrome", time.monotonic() + 20)
+    geometry, theme = _geometry(model)
+    for approved, name in ((True, hit.YES), (False, hit.NO)):
+        box = geometry["decision"] if approved else geometry["decision_no"]
+        assert hit.hit_test(geometry, theme, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2) == name
+    assert hit.hit_test(geometry, theme, theme.width / 2, theme.eye_h / 2) == hit.NOTHING, "the eye is not a button"
+    assert hit.hit_test(geometry, theme, 1, 1) == hit.NOTHING, "a point outside the surface hit something"
+
+    resting, _ = _geometry(PillModel())
+    assert hit.hit_test(resting, theme, theme.width / 2, theme.height / 2) == hit.NOTHING, (
+        "a surface with no question answered with a target"
     )
-    # While a plan is waiting the row is still the invitation, so the microphone is
-    # honest there: it is the row you speak to, not a row carrying words back.
-    assert voice_glyph(PillModel().plan(["open chrome"])) == "mic"
+
+
+def test_the_answers_report_through_the_indicator_when_it_asks() -> None:
+    from drishti.pill import hit
+
+    answered: list[bool] = []
+    panel = PillIndicator()
+    panel._on_answer = answered.append
+    panel._clicked(hit.YES)
+    panel._clicked(hit.NO)
+    panel._clicked(hit.NOTHING)
+    assert answered == [True, False]

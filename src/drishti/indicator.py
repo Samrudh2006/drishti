@@ -303,6 +303,10 @@ class PillIndicator:
         # mode. The window knows where the rows are; these know what they do.
         self._on_setup: Callable[[], None] | None = None
         self._on_mode_click: Callable[[str], None] | None = None
+        # What a press on one of the question's two answers does, when this surface
+        # is the one asking it. The confirmation window paints its own question, so
+        # this stays None there and the press is taken by `client.confirm` instead.
+        self._on_answer: Callable[[bool], None] | None = None
         self._on_dismiss: Callable[[], None] | None = None
         self._model: Any = None
         self._theme: Any = None
@@ -386,13 +390,16 @@ class PillIndicator:
             self._on_dismiss()
 
     def _clicked(self, target: str) -> None:  # pragma: no cover - needs Windows
-        """A press landed on `target`, from `pill.hit`."""
-        if target == "gear":
-            if self._on_setup is not None:
-                self._on_setup()
-            return
-        if target.startswith("mode:") and self._on_mode_click is not None:
-            self._on_mode_click(target[len("mode:") :])
+        """A press landed on `target`, from `pill.hit`.
+
+        The surface's only targets are the two answers to a question, and those are
+        taken by the confirmation window that paints them (`client.confirm`), not
+        here. A press on the resting surface is nothing: the eye is not a control.
+        """
+        if target == "yes" and self._on_answer is not None:
+            self._on_answer(True)
+        elif target == "no" and self._on_answer is not None:
+            self._on_answer(False)
 
     def _keyed(self, keycode: int) -> None:  # pragma: no cover - needs Windows
         """Keys the panel answers: 1, 2, 3 choose a mode; the arrows move along them."""

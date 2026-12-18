@@ -126,7 +126,7 @@ def test_the_surface_never_grows_past_its_maximum_and_folds_the_rows_instead() -
 def test_the_surface_is_the_same_drawing_at_125_percent() -> None:
     theme = PillTheme().scaled(1.25)
     model = PillModel().heard("open chrome and search the timetable").set_mode("drive")
-    image = render(model, theme, at=100.0)
+    image = render(model, theme, at=time.monotonic())
     geo = panel_geometry(model, theme)
     assert image.size == (525, int(round(float(geo["height"]) * 1.25)))
     eye = geo["eye"]  # type: ignore[misc]
