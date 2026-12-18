@@ -22,6 +22,7 @@ from drishti import instant
 from drishti.engine import pii
 from drishti import intelligence
 from drishti.app_notes import AppNotes
+from drishti.engine.appperms import AppPermissions
 from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
 from drishti.audio.utterance import clean_transcript, heard_speech, is_stop
@@ -386,6 +387,10 @@ class Session:
         # A plan shown and waiting for the user's go: (task id, steps). While it
         # is set, no acting line may be sent, whatever the client says.
         self.pending_plan: tuple[int, list[str]] | None = None
+        # The plan a person approved, and the hash it was approved as. While it is set,
+        # every acting line has to be one of its steps, so a plan that changed after the
+        # go does not run on the old yes.
+        self.approved_plan: Any = None
         # The task whose line is being sent right now (None: not known, so the
         # pending plan's own).
         self.line_task: int | None = None
@@ -443,6 +448,12 @@ class Session:
         # until a client names one: the brain's own OS (platforms.py).
         self.platform = None
         self.app_notes = getattr(cfg, "app_notes", True)  # per-app notes in the prompt
+        # The per-app permission levels: what Drishti may do in one app and not in the
+        # next. None when the config names no data folder, and then every app is at the
+        # default level.
+        self.app_permissions = (
+            AppPermissions.in_data_dir(cfg.data_dir) if getattr(cfg, "data_dir", "") else None
+        )
         self.last_error: str | None = None
         self.capabilities: set[Any] = set()
         # (t, verb, line) per acknowledged mutating command, newest ACTION_TIMES_KEPT
@@ -1753,7 +1764,10 @@ class Session:
             steps = []
         if not steps:
             return await b.run(t.title)
-        await self.emit("computer.plan", task=t.id, steps=steps)
+        from drishti.engine import planbinding
+
+        binding = planbinding.shown(t.id, steps)
+        await self.emit("computer.plan", task=t.id, steps=steps, hash=binding.digest)
         self.pending_plan = (t.id, steps)
         try:
             approved = await self._await_go()
@@ -1768,6 +1782,9 @@ class Session:
             self.stopped.add(t.id)
             self.tasks.note("the plan was shown and not approved; nothing was run", t.id)
             return _PlanWaiting(status="stopped", summary="plan shown, waiting for a go")
+        # The yes is about this plan, and the binding is what the run is held to: a line
+        # that is not one of these steps is refused by the sink, with the reason.
+        self.approved_plan = binding
         refused_before = len(self.plan_refusals)
         ran_before = len(self.posted_lines)
         self.line_task = t.id
@@ -1775,6 +1792,7 @@ class Session:
             result = await b.run(t.title)
         finally:
             self.line_task = None
+            self.approved_plan = None
         return self._plan_ran(result, steps, refused_before, ran_before, b, t.id)
 
     def _plan_ran(self, result: Any, steps: Any, refused_before: Any, ran_before: Any, b: Any, task_id: Any) -> Any:

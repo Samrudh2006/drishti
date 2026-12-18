@@ -824,6 +824,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from .decide import get_decider
     from drishti.engine.provider import get_provider
     from drishti.engine.provider._http import aclose_all
+    from drishti.engine.appperms import AppPermissions
     from drishti.engine.safety import SafetyGate, terminal_confirm
     from drishti.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
@@ -912,6 +913,8 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         live=live,
         confirmations=cfg.confirmations and not getattr(args, "no_confirm", False),
         fast_path=cfg.risk_fast_path,
+        # What this terminal run may do in each app, from the same file the window reads.
+        permissions=AppPermissions.in_data_dir(cfg.data_dir),
     )
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     gate.audit_preference = tasks.audit_approval
@@ -1657,6 +1660,59 @@ def cmd_notes(args: argparse.Namespace) -> int:
     except AppNotesError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    return 0
+
+
+def cmd_permissions(args: argparse.Namespace) -> int:
+    """Show or change what Drishti may do in one app.
+
+    The levels are per app, and the default is the safe one: an app nobody has set asks
+    before it changes anything. `read_only` refuses every acting line in that app before
+    the client sees it, and `free` lets ordinary work go ahead - a spend, a send or a
+    delete still asks, because that is not what "act freely" buys.
+    """
+    from drishti.engine.appperms import LEVELS, AppPermissions, AppPermissionsError
+
+    try:
+        cfg = _config_from_args(args)
+    except ConfigError as exc:
+        if not getattr(args, "json", False):
+            raise
+        print(json.dumps({"ok": False, "error": f"The brain's config file has an error, so permissions cannot be read or changed until it is fixed: {exc}", "app": None, "apps": {}, "levels": list(LEVELS)}))
+        return 2
+    store = AppPermissions.in_data_dir(cfg.data_dir)
+    out: dict[str, Any] = {"ok": True, "error": None, "app": None, "apps": {}, "levels": list(LEVELS)}
+    try:
+        match args.permissions_cmd or "list":
+            case "set":
+                out["app"], _ = store.set(args.app, args.level)
+            case "clear":
+                out["app"] = store.clear(args.app)
+                if out["app"] is None:
+                    out.update(ok=False, error=f"{args.app.strip()} has no level of its own")
+            case "clear-all":
+                store.clear_all()
+    except AppPermissionsError as exc:
+        out.update(ok=False, error=str(exc))
+    out["apps"] = store.rows()
+    if getattr(args, "json", False):
+        print(json.dumps(out, ensure_ascii=True))
+        return 0 if out["ok"] else 1
+    if not out["ok"]:
+        print(f"error: {out['error']}", file=sys.stderr)
+        return 1
+    if args.permissions_cmd == "set":
+        print(f"{out['app']}: {store.level(out['app'])}")
+    elif args.permissions_cmd == "clear":
+        print(f"{out['app']} is back to the default: {store.level(out['app'])}")
+    elif args.permissions_cmd == "clear-all":
+        print("every app is back to the default: confirm")
+    if not out["apps"]:
+        print('no app has a level of its own: every app is at the default (confirm). '
+              'Set one with: drishti permissions set <App> read_only|confirm|free')
+    for app, level in sorted(out["apps"].items()):
+        print(f"  {app}: {level}")
+    print(f"(stored in {store.path}; an app nobody has set asks before it changes anything)")
     return 0
 
 
@@ -3403,6 +3459,19 @@ def build_parser() -> argparse.ArgumentParser:
     nr.add_argument("app")
     nsub.add_parser("clear", help="forget all notes for all apps")
     notes.set_defaults(func=cmd_notes)
+
+    perms = sub.add_parser("permissions", help="what Drishti may do in one app: read only, confirm, or free")
+    perms.add_argument("--config", help="TOML config path")
+    perms.add_argument("--json", action="store_true", help="one JSON object (Drishti.app reads it)")
+    psub = perms.add_subparsers(dest="permissions_cmd")
+    psub.add_parser("list", help="show every app's level (the default)")
+    pa = psub.add_parser("set", help="set one app's level: drishti permissions set Chrome read_only")
+    pa.add_argument("app")
+    pa.add_argument("level", choices=["read_only", "confirm", "free"])
+    pr = psub.add_parser("clear", help="forget one app's level, so it goes back to the default")
+    pr.add_argument("app")
+    psub.add_parser("clear-all", help="forget every app's level")
+    perms.set_defaults(func=cmd_permissions)
 
     make = sub.add_parser("make", help="build a document, deck, image or video file")
     make.add_argument("instruction")

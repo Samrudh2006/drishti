@@ -168,7 +168,10 @@ def test_the_gate_is_on_by_default_and_can_be_turned_off() -> None:
     fresh = SafetyGate(decider=None, live=True, confirmations=False, platform="windows", threshold=1.0)
     assert fresh.strict_action_provenance is True
     built, asked = gate(strict=False)
-    check(built, click(), targets=[button("Close")])
+    # An ordinary control, because the subject here is the provenance flag. A control in
+    # one of the commitment classes asks whatever this flag says: that is the tier rule,
+    # and `tests/test_engine_tiers.py` is where it is held.
+    check(built, click(), targets=[button("Menu")])
     assert asked.asked == []
 
 

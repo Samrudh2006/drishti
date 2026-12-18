@@ -24,7 +24,12 @@ LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
 # The scripted provider hands out one reply per call and repeats the last one, so
 # there is a spare reply: the preview and the run do not use the same number of
 # calls, and a test that assumes they do is testing the fixture, not the flow.
-PLAN = '1. click 2\n2. done\n---\nopen "Notepad"\ndone "opened Notepad"\n---\nopen "Notepad"\ndone "opened Notepad"\n'
+# The run after the go carries the plan's own lines, because the yes was about those:
+# a line the plan does not contain is refused by the binding (engine/planbinding.py),
+# and that refusal is proved in tests/test_engine_plan_binding.py. A fixture whose
+# second reply invented a step would be testing that the engine runs something the
+# person never saw.
+PLAN = '1. click 2\n2. open "Notepad"\n3. done\n---\nopen "Notepad"\ndone "opened Notepad"\n---\nopen "Notepad"\ndone "opened Notepad"\n'
 
 
 def start(tmp_path: Path) -> tuple[subprocess.Popen[bytes], Path, Any]:

@@ -22,7 +22,7 @@ from drishti.brain.loop import STOPPED_BEFORE_SEND
 from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
-from . import bridge, controlguard
+from . import appperms, bridge, controlguard, tiers
 from .journal import Journal
 from .undo import typing_evidence
 
@@ -198,6 +198,46 @@ class ClientSink(Executor):
             return None
         return ExecResult(cmd, error=f"control_changed ({verdict.state}): {verdict.sentence}")
 
+    def _app_of(self) -> str:
+        """The app this line lands in, the way the gate names it."""
+        s = self.s
+        state = getattr(s, "state", None)
+        front = state.get("frontmost_app") if isinstance(state, dict) else None
+        return str(getattr(s, "target_app", None) or (front if isinstance(front, str) else "") or "")
+
+    def _tier_refusal(self, cmd: Any) -> str:
+        """The refusal an app's own permission level puts in front of this line.
+
+        The gate asks these questions upstream, with the person in front of them. This is
+        the second line: a session whose app is set to read only refuses the acting line
+        here, before it reaches the client, so no caller can skip the level by not asking
+        the gate.
+        """
+        perms = getattr(self.s, "app_permissions", None)
+        if perms is None:
+            return ""
+        app = self._app_of()
+        if perms.level(app) != appperms.READ_ONLY:
+            return ""
+        tier, why = tiers.of(cmd, platform=getattr(self.s, "platform", None))
+        if not tiers.acts(cmd.verb):
+            return ""  # showing and reading are what read only still allows
+        return f"app_read_only: {tiers.denial(tier, app, why)}"
+
+    def _plan_changed(self, cmd: Any) -> str:
+        """The refusal for a line the plan a person approved does not contain."""
+        approved = getattr(self.s, "approved_plan", None)
+        if approved is None or cmd.verb not in MUTATING:
+            return ""
+        why = approved.check(cmd.raw)
+        if not why:
+            approved.took(cmd.raw)
+            return ""
+        refusals = getattr(self.s, "plan_refusals", None)
+        if isinstance(refusals, list):
+            refusals.append({"line": cmd.raw, "task": getattr(self.s, "line_task", None)})
+        return f"plan_changed: {why}"
+
     async def execute(self, cmd: Any, frame: Any) -> ExecResult:
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
@@ -212,6 +252,16 @@ class ClientSink(Executor):
             if isinstance(refusals, list):
                 refusals.append({"line": cmd.raw, "task": pending[0] if pending else None})
             return ExecResult(cmd, error="plan_not_approved: the plan is waiting for a go")
+        if cmd.verb in MUTATING:
+            # Two refusals that are the session's, not the gate's: the app's own level,
+            # and the plan the person approved. Both are checked here as well as upstream
+            # because this is the last place before the line leaves for the client.
+            changed = self._plan_changed(cmd)
+            if changed:
+                return ExecResult(cmd, error=changed)
+            forbidden = self._tier_refusal(cmd)
+            if forbidden:
+                return ExecResult(cmd, error=forbidden)
         if s.mode == "guide" and cmd.verb not in GUIDE_VERBS:
             # The brain refuses these first; this holds even if a caller skips it.
             return ExecResult(cmd, error="guide_mode: Guide never acts")

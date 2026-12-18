@@ -52,6 +52,8 @@ class ClientGate(SafetyGate):
             confirmations=getattr(session, "confirmations", True),
             platform=getattr(session, "platform", None),
             fast_path=cfg.risk_fast_path,
+            # The per-app permission levels this session reads (engine/appperms.py).
+            permissions=getattr(session, "app_permissions", None),
         )
         self.held = session.held
         self.desktop_app = lambda: str(
