@@ -22,6 +22,7 @@ runner step (`scripts/ci/icon_entry_check.py`) is what proves a window appears.
 
 from __future__ import annotations
 
+import sys
 import threading
 from typing import Any, Callable
 
@@ -94,6 +95,23 @@ class Panel:
             pass
 
 
+def _why(error: str) -> str:
+    """Which of the three it was, named, so the next reader does not have to trace it.
+
+    Three things stop a panel and they need different fixes: pywebview is not importable
+    (a packaging miss), the window could not be created (usually the WebView2 runtime is
+    not on this machine), or something else entirely. "The panel did not start" sends the
+    next person down the same trace this sentence exists to save them.
+    """
+    if not error:
+        return "no reason given"
+    if "cannot start" in error:
+        return f"pywebview could not be imported in this build - {error}"
+    if "could not be made" in error:
+        return f"no window could be created, usually a missing WebView2 runtime - {error}"
+    return error
+
+
 def open_panel(url: str, *, panel: Panel | None = None) -> Panel | None:
     """A panel showing `url`, or None when this machine cannot show one.
 
@@ -101,4 +119,11 @@ def open_panel(url: str, *, panel: Panel | None = None) -> Panel | None:
     the runtime gets a tab and never a press that does nothing.
     """
     made = panel or Panel()
-    return made if made.open(url) else None
+    if made.open(url):
+        return made
+    # The reason goes to stderr rather than only into `error`, because the caller falls back
+    # to a tab and the tab is indistinguishable from a defect when nothing says why. On the
+    # icon-entry runner the difference between "pywebview is not in this build" and "the
+    # WebView2 runtime is not on this machine" is the whole diagnosis, and it was invisible.
+    print(f"the setup window did not open: {_why(made.error)}", file=sys.stderr)
+    return None

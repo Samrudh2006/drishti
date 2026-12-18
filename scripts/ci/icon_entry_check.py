@@ -140,11 +140,22 @@ def tabs_opened(before: set[int], after: list[tuple[int, str, str]], url: str = 
     ]
 
 
-def grab(path: Path) -> None:
+def grab(path: Path, box: tuple[int, int, int, int] | None = None) -> None:
+    """The screen, or just `box` (left, top, width, height).
+
+    The whole-desktop grab is what the first run of this check produced, and the job's
+    console window sits over the pill's rect - so the picture that was supposed to show
+    the icon showed the console instead. An artifact that does not show the thing it is
+    proving is worse than no artifact, because it looks like proof.
+    """
     from PIL import ImageGrab
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    ImageGrab.grab().save(path)
+    if box is None:
+        ImageGrab.grab().save(path)
+        return
+    left, top, width, height = box
+    ImageGrab.grab(bbox=(left, top, left + width, top + height)).save(path)
 
 
 def stop() -> None:
@@ -200,12 +211,14 @@ def check(out: Path, exe: Path, timeout: float) -> int:
                 print(f"FAIL: the client exited {running.returncode} before any icon appeared")
                 return 1
             time.sleep(1.0)
-        grab(out / "0-rest.png")
-        shots.append(str(out / "0-rest.png"))
         if not found:
+            grab(out / "0-rest.png")
+            shots.append(str(out / "0-rest.png"))
             print(f"FAIL: no {PILL_CLASS} window appeared within {timeout:.0f} s")
             return 1
         hwnd, klass = found[0]
+        grab(out / "0-rest.png", rect_of(hwnd))
+        shots.append(str(out / "0-rest.png"))
         print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
 
         if not press(hwnd):
