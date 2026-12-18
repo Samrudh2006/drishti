@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import asyncio
 import threading
-import time
 
 import pytest
 
@@ -32,10 +31,15 @@ class Stuck:
 
     def __init__(self) -> None:
         self.started = threading.Event()
+        # The line does not come back until the test lets go of it. A plain sleep would be
+        # the same line from the harness's side, and a thread the test cannot release: the
+        # desktop thread stayed in it for thirty seconds after the test had finished, which
+        # is one of the threads the suite was carrying into the next test.
+        self.released = threading.Event()
 
     def run(self, cmd: dict[str, object]) -> dict[str, object]:
         self.started.set()
-        time.sleep(30.0)
+        self.released.wait(30.0)
         return {"via": "harness-actor", "did": "never"}
 
 
@@ -48,13 +52,19 @@ def test_a_desktop_line_that_never_returns_is_named_rather_than_waited_on() -> N
         actor=actor,
         line_budget=0.2,
     )
-    with pytest.raises(RuntimeError) as caught:
-        asyncio.run(harness._answer({"line": 'open "Notepad"', "cmd_id": "1"}))
-    sentence = str(caught.value)
-    assert actor.started.wait(timeout=5.0), "the desktop call was never made"
-    assert "the desktop call for 'open' did not return after" in sentence
-    assert "the client side of the line" in sentence
-    desktop.reset()
+    try:
+        with pytest.raises(RuntimeError) as caught:
+            asyncio.run(harness._answer({"line": 'open "Notepad"', "cmd_id": "1"}))
+        sentence = str(caught.value)
+        assert actor.started.wait(timeout=5.0), "the desktop call was never made"
+        assert "the desktop call for 'open' did not return after" in sentence
+        assert "the client side of the line" in sentence
+    finally:
+        # The call is still holding the desktop thread when the harness gives up on it.
+        # Release it first, so `reset()` can join a thread that has actually returned
+        # instead of leaving one running past the end of the test.
+        actor.released.set()
+        desktop.reset()
 
 
 def test_without_a_budget_the_harness_waits_as_it_always_did() -> None:

@@ -14,11 +14,14 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+from typing import Any
 
 import pytest
 
 SKIPPED_WINDOWS_TESTS: list[str] = []
 STATED_GAPS: list[str] = []
+LEAKED_DEADLINE_TIMERS: list[str] = []
+LEAKED_THREADS: list[str] = []
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -121,6 +124,12 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    if LEAKED_DEADLINE_TIMERS or LEAKED_THREADS:
+        print(
+            "\nThese tests ended with a timer or a thread still running:\n  "
+            + "\n  ".join(LEAKED_DEADLINE_TIMERS + LEAKED_THREADS),
+            flush=True,
+        )
     if sys.platform != "win32":
         return
     if len(STATED_GAPS) > len(STATED_GAP_TESTS):
@@ -145,3 +154,108 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         "proved nothing about them:\n  " + "\n  ".join(sorted(unexplained))
     )
     session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+# What a test leaves running is what the next test starts on top of.
+#
+# Run 50363672725's windows-312 job died mid-run, not at shutdown. The faulthandler dump has
+# the main thread inside `Thread.start()` waiting on `_started` for a thread the desktop was
+# spawning, and the crashing thread inside `Event.set` on its way out of `_bootstrap_inner` -
+# CPython 3.12's threading.py:1064 `self._started.set()`, then 623 `with self._cond:`, then
+# 299 `Condition.__enter__` - during a garbage collection, with `Windows fatal exception:
+# code 0x80000003`. The test in flight was
+# tests/test_client_desktop.py::test_a_refusal_comes_back_to_the_caller_as_itself, which
+# builds a DesktopThread and never stops it, and the same dump shows five other
+# DesktopThreads still parked in `queue.get()` at desktop.py:217, left by earlier tests.
+#
+# So the question is not only "was a deadline timer left armed" but "what does each test
+# leave running". Both are printed per test and flushed as they happen, because the session
+# that would summarise them at the end can abort before it gets there.
+@pytest.fixture(autouse=True)
+def a_test_leaves_nothing_running(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Any:
+    """Report, per test, the timers and threads it ends with still alive.
+
+    A report and not a verdict: nothing here changes the exit status, because the answer to
+    "which test leaves what running" is not something a red suite should decide before it
+    has been read.
+    """
+    import threading
+
+    before = {thread.ident for thread in threading.enumerate()}
+    armed: list[Any] = []
+    real_timer = threading.Timer
+
+    class Recorded(real_timer):  # type: ignore[misc, valid-type]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            armed.append(self)
+
+    monkeypatch.setattr(threading, "Timer", Recorded)
+    yield
+
+    still_armed = [
+        timer for timer in armed if timer.is_alive() and not timer.finished.is_set()
+    ]
+    if still_armed:
+        line = f"{request.node.nodeid}: {len(still_armed)} deadline timer(s) still armed"
+        LEAKED_DEADLINE_TIMERS.append(line)
+        print(f"\nLEAKED TIMER {line}", flush=True)
+    # A thread that is unwinding is not a leak: a cancelled deadline timer's own thread
+    # needs a moment to return from `run()`, and reporting that as a leak would make the
+    # instrument noise and teach the reader to skip it. A thread parked in a queue is
+    # still there after this, which is the thing worth naming.
+    left = []
+    for thread in threading.enumerate():
+        if thread.ident in before or thread is threading.current_thread():
+            continue
+        thread.join(0.25)
+        if thread.is_alive():
+            left.append(thread)
+    if left:
+        names = ", ".join(sorted({thread.name for thread in left}))
+        line = (
+            f"{request.node.nodeid}: {len(left)} thread(s) still running ({names}); "
+            f"{len(threading.enumerate())} live when this test ended"
+        )
+        LEAKED_THREADS.append(line)
+        print(f"\nLEAKED THREAD {line}", flush=True)
+
+
+@pytest.fixture(autouse=True)
+def a_desktop_thread_the_test_started_is_stopped(
+    monkeypatch: pytest.MonkeyPatch, a_test_leaves_nothing_running: Any
+) -> Any:
+    """Stop every desktop thread a test starts, with the stop the product offers.
+
+    Eight tests in `tests/test_client_desktop.py` build a `DesktopThread` and never stop it,
+    so each one leaves a daemon thread parked in `queue.get()` for the rest of the session -
+    which is what the windows-312 dump of run 50363672725 shows five of, at desktop.py:217.
+    The client's own `close()` stops its desktop; the tests had no such line, so the suite
+    accumulated threads that a person's session would never have.
+
+    This is the test's own business and nothing else: it stops what the test started, with
+    `stop()` - the same call the client makes - rather than a longer timeout or a hard exit.
+    A test that means to leave a desktop running for another test to use still can: this
+    runs at the end of the test, not during it.
+    """
+    from drishti.client import desktop as desktop_module
+    from drishti.client.desktop import DesktopThread
+
+    started: list[Any] = []
+    real_start = DesktopThread.start
+
+    def start(self: Any) -> None:
+        if all(self is not other for other in started):
+            started.append(self)
+        real_start(self)
+
+    monkeypatch.setattr(DesktopThread, "start", start)
+    yield
+    for thread in started:
+        thread.stop()
+    # The process's desktop is one object for the whole session (`desktop()`), so stopping
+    # it without forgetting it hands the next test a stopped desktop and every line it
+    # makes comes back "the desktop has been stopped". `reset()` is the product's own way
+    # out: it stops that desktop and forgets it, and the next test gets one of its own.
+    desktop_module.reset()
