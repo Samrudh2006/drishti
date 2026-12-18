@@ -75,11 +75,12 @@ class Hub:
                 # The answer runs as its own task so a watchdog can say what it is
                 # waiting on. The exceptions still surface here, on the await below.
                 answer = asyncio.ensure_future(s.receive(msg))
+                took_from = time.monotonic()
                 slow = asyncio.create_task(
                     _report_a_slow_answer(
                         answer,
                         ANSWER_QUIET_S,
-                        lambda started=time.monotonic(): time.monotonic() - started,
+                        lambda started=took_from: time.monotonic() - started,
                         ws,
                     )
                 )
