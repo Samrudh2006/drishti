@@ -188,6 +188,7 @@
     <nav class="nav" aria-label="Sections">
       <a href="#click" data-nav>A click</a>
       <a href="#ahead" data-nav>Ahead</a>
+      <a href="#beat" data-nav>Against the field</a>
       <a href="#behind" data-nav>Behind</a>
       <a href="#benchmarks" data-nav>Benchmarks</a>
       <a href="#neighbours" data-nav>Neighbours</a>
@@ -332,6 +333,89 @@
   </section>
 
   <!-- ============ behind ============ -->
+  <section class="section" id="beat">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>Where we beat the field, and how we could lose each one.</h2>
+        <p class="sechead__lede">Thirteen independent open projects. Fifteen entries were read, but one is a fork of another (#4, Anil-matcha's open-skydive, whose LICENSE names freefall as the original work and whose Windows interrupt file is byte-identical) and one is a client to OpenAI's closed Skydive (#11, colonelpanic8's freefall), so this table compares us with thirteen. The name is a trap worth naming: <code>skydive-project/skydive</code> is a Go network-topology project last released in 2021, not a screen agent, and it is not one of them. Every row below states our state with the file or run that proves it, their best state with the source, and the thing that would end our claim. A row whose last column cannot be filled is a row where nothing is being measured.</p>
+      </div>
+
+      <div class="tablewrap">
+        <table class="wide">
+          <thead>
+            <tr>
+              <th scope="col">Axis</th>
+              <th scope="col">Our state, and the file or run that proves it</th>
+              <th scope="col">Their best state, and the source</th>
+              <th scope="col">What would have to happen for us to lose this axis</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Trust: a step counts only when the screen says it happened.</th>
+              <td data-label="Our state, and the file or run that proves it">A step is counted only when the gate saw something change. <code>sent</code> and <code>verified</code> are separate fields, so a run cannot report a step it did not see, and text typed into a field is read back out and retried when it differs. 46 tests over the change gate (<code>tests/test_change_*.py</code>, <code>test_done_needs_a_change.py</code>, <code>test_nothing_changed_sentence.py</code>), 33 typing tests, 35 journal tests, and the journal writes sent and verified as separate lines.</td>
+              <td data-label="Their best state, and the source">DeskDive has the strongest published safety story in the fifteen: a local <code>Confirm</code> gate that MCP cannot bypass, and a <code>verify = "os"</code> runtime. freefall asks before what cannot be undone. None of the fifteen publishes a step that only counts after an observed screen change. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">Someone ships a change gate with a test suite that runs on more platforms than ours, or ours accepts a change that is not the action's: a blinking caret or a clock would do it, and a test that passes on a click that changed nothing would lose the axis outright.</td>
+            </tr>
+            <tr>
+              <th scope="row">Undo.</th>
+              <td data-label="Our state, and the file or run that proves it"><code>drishti undo</code> takes back the last line the agent typed, or the last few, one backspace per character, reading the field before the first press and after each one. It refuses a click, a key press, a drag, a scroll and an open, each with the reason it cannot. Every reversal is written into the same journal, and <code>--dry-run</code> prints what it would take back without touching anything. <code>src/drishti/engine/undo.py</code>, 30 tests in <code>tests/test_undo.py</code>, and the sentence in <code>README.md</code> that says exactly that.</td>
+              <td data-label="Their best state, and the source">Nothing in the fifteen has an undo command. The nearest things are freefall's rule that it asks before what cannot be undone, and DeskDive's <code>Confirm</code> lock, and neither takes anything back after the fact. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">Anyone ships an undo that covers clicks or navigation, which ours does not; or ours meets a field that reformats as you type, or an input method, where one backspace per character does not restore what was there. That case is untested.</td>
+            </tr>
+            <tr>
+              <th scope="row">Platform.</th>
+              <td data-label="Our state, and the file or run that proves it">Windows is what ships: capture, input, the pill, the hotkey and the installer. Linux is in the tree and proven by tests that run on a real X server - capture, pointer, keys, ASCII typing, text typed by pasting it when the layout cannot press it, and read-back through AT-SPI - but the pill and the global hotkey are Win32 and do not exist there, and pressing a named element needs the accessibility tree, which Linux does not expose to the planner yet. macOS now runs the suite on a runner for the first time, and seven tests fail there at <code>3cb68a2</code> - all seven are tests that assert the Windows or Linux answer on a machine that is neither, not defects in the product. <code>docs/PLATFORMS.md</code> carries the row-by-row table, and <code>.github/workflows/</code> has ten workflow files with at least one Windows job plus a Linux matrix.</td>
+              <td data-label="Their best state, and the source">DeskDive, localdive, Valen-Team's open-skydive and opensky claim all three systems. freefall ships macOS 14 or later on Apple silicon, with a Windows MSI and a Linux AppImage as previews. tiptour-macos, opendive, Steelman-Labs' open-skydive and NanoSkydive are macOS only. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">A signed build on all three that a person can use. We ship Windows only, our Linux column is proven by tests rather than by anyone using it, and macOS runs the suite and fails seven tests there, so any competitor that ships a signed macOS and Linux build takes this axis outright.</td>
+            </tr>
+            <tr>
+              <th scope="row">First run.</th>
+              <td data-label="Our state, and the file or run that proves it"><code>python -m drishti.client --practice</code> opens a canvas inside our own window: no key, no network, no permission and no desktop. <code>drishti run --provider fake:demo</code> runs the loop with no model at all. A real task still needs a key, and the time from install to a first real task is not measured.</td>
+              <td data-label="Their best state, and the source">Most of the fifteen need a model key or a ChatGPT or Claude plan before anything happens. localdive is the exception and the best of them here: fully local, installed with <code>brew install eschatialabs/tap/localdive</code> or <code>npx localdive</code>. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">Someone reaches a real task in one command with no key and publishes the time. Ours stops at a key for real work, so a measured first-run number from any of them would take this axis.</td>
+            </tr>
+            <tr>
+              <th scope="row">Voice.</th>
+              <td data-label="Our state, and the file or run that proves it">Telugu, on the shipped on-device model, in two conditions. Read sentences, 16 kHz: word error rate 11.39% over the 30 FLEURS clips pinned by SHA-256 in <code>manifest.json</code>, at a real-time factor of 0.08, scored with the committed wrapper <code>evals/stt/swanada.py</code> (onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature normalisation, greedy argmax over the model's own logits, blank index 0, one thread, onnxruntime 1.23.2). An earlier version of this row said 10.23%; that came from a harness that was not committed and cannot be reproduced, so it is withdrawn rather than defended. Spontaneous conversation, script-normalised: 42.68% over 405 CoSTA clips of 8 kHz telephone-band Telugu-English, against 55.05% when English spellings are scored strictly, and 32.10% on the 25 clips that carry almost no English. Both figures are corpus-level word error rates over 27,923 reference words, so they differ by normalisation and not by method, and spelling alone is worth 12.4 points. Same model, same weights as the read-speech figure; the difference is the audio. On the 40 CoSTA clips both engines were scored on, with the same references and the same scorer: 57.58% strict for the on-device model against whisper-small's 92.72%, and 47.01% against 90.88% script-normalised. Whisper returned 58.4% of its letters in Telugu script; ours returned all of them. On the same clips the real-time factors were 0.030 against 3.195, one CPU core and one thread each. Hindi, 30 pinned clips, 366.5 s: 9.51% for the on-device model against whisper-small's 40.62%. An earlier Hindi figure on this page, 6.93%, was measured on clips the tree did not hold; this one is a pinned 30-clip set, and on 30 clips a figure near 10% carries a wide interval. English, 30 unique pinned clips, 283.6 s: 7.69% on whisper-small, because there is no Swanada English model and the chain routes English to whisper. The FLEURS per-clip record is <code>evals/stt/RESULTS.md</code>, and the CoSTA run is reproducible from the tree: the 405 clips are pinned by SHA-256 in <code>evals/stt/costa_manifest.json</code>, <code>evals/stt/fetch_costa.py</code> fetches and verifies them, and <code>evals/stt/score_costa.py</code> scores both engines.</td>
+              <td data-label="Their best state, and the source">No competitor publishes a Telugu or Hindi word error rate, on read speech or on conversation, so there is nothing to compare either of our figures with. This row compares us with ourselves across conditions, which is the only place in the field where a reader can see how a recogniser degrades when the audio gets harder. Opensky publishes what it does measure, properly: 266 ms median from the last voiced block to the first changed pixel across 20 warm scrolls, with the method and the raw data in the repository. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">Anyone publishes a Telugu or Hindi number, on any condition, and it beats ours at that condition; or our conversational figure turns out to be the easy case, a quieter room or a closer microphone, and the real one is worse.</td>
+            </tr>
+            <tr>
+              <th scope="row">Distribution.</th>
+              <td data-label="Our state, and the file or run that proves it">An installer that registers for one user under <code>%LOCALAPPDATA%</code>, a rollback command, and a winget manifest in review: <a href="https://github.com/microsoft/winget-pkgs/pull/510045" rel="noopener">microsoft/winget-pkgs#510045</a> is open with <b>Azure-Pipeline-Passed</b> and <b>Validation-Completed</b>, waiting on a moderator. The build is not signed.</td>
+              <td data-label="Their best state, and the source">localdive has a Homebrew tap and an npm package, Valen-Team's open-skydive a Homebrew cask, and colonelpanic8's freefall ships winget manifests that are ready to validate and not submitted. None of the fifteen ships a winget package today, from what their READMEs say. <span class="src-date">Their READMEs and the winget repository, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">One of them merges into winget or Homebrew first, or ships a signed installer. Either ends the claim on this axis.</td>
+            </tr>
+            <tr>
+              <th scope="row">Cost and licence.</th>
+              <td data-label="Our state, and the file or run that proves it">MIT. Free. The instant grammar path needs no key, no network and no account, and a local model can be named with <code>drishti local</code> for the rest.</td>
+              <td data-label="Their best state, and the source">All fifteen are MIT or Apache-2.0. localdive is fully local and free. Several need a paid key or a subscription plan before the first action. <span class="src-date">Their repositories, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">Someone is free, open source, keyless for the common commands and also signed and packaged. Today nobody in the fifteen is all four, and the day one is, this row changes.</td>
+            </tr>
+            <tr>
+              <th scope="row">Honesty about what is unproven.</th>
+              <td data-label="Our state, and the file or run that proves it">The README's diagram marks every stage by whether a test on every push drives it on a real Windows desktop, and it is drawn by <code>scripts/architecture_svg.py</code>, which checks each module a row names against the tree and drops the row to <i>hollow</i> when the file is gone. The map therefore cannot describe a file nobody has, and the counts live in the diagram rather than on this page, because they move with every commit that moves a row.</td>
+              <td data-label="Their best state, and the source">None of the fifteen publishes a per-stage map of what a test actually drives. Their platform and safety claims are prose, and several are true; none of them is marked. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">Someone publishes the same map with fewer dashed rows than ours, or ours stops moving while they ship. A map that stops moving is a marketing page with dashes on it.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="sub-h" id="beat-behind">Where we lose today, and what closes each.</h3>
+      <ul class="sources" style="margin-top: 8px">
+        <li><b>A signed build.</b> None. icode-dive signs its Windows installer in CI when the signing secrets are set; we have no certificate, so SmartScreen warns on ours and Smart App Control can refuse it. Closing it needs a code-signing certificate and a CI step that signs and verifies the installer.</li>
+        <li><b>Any row on a shared benchmark.</b> Windows Agent Arena, OSWorld and ScreenSpot-Pro are all "not run". Closing it needs a Windows image and the public harness, which the benchmarks section prices.</li>
+        <li><b>Latency.</b> Capture-to-plan on a Windows desktop has never been measured (scorecard row G4). Opensky publishes 266 ms with its method and raw data, so this is the axis where someone else's number is on the table and ours is not.</li>
+        <li><b>Time to a first real task.</b> Not measured, by us or, from what their READMEs say, by any of the fifteen.</li>
+        <li><b>The pill and the global hotkey on Linux.</b> The Linux client is in the tree and proven by tests under Xvfb - capture, input, typing, read-back - but the pill window and the hotkey hook are Win32, so a Linux session has neither, and a named element cannot be pressed there yet. macOS now runs the suite on a runner for the first time and seven tests fail there at <code>3cb68a2</code>, so macOS is not supported and those failures are the state rather than a claim that it works.</li>
+        <li><b>The recogniser in the published download.</b> v0.1.3 predates the move to the 3.13 build that carries it. The next build closes it, and the speech item above says so.</li>
+        <li><b>Tenglish.</b> No open corpus with transcripts was found, so it is unmeasured rather than bad.</li>
+      </ul>
+    </div>
+  </section>
+
   <section class="section section--sunk" id="behind">
     <div class="wrap">
       <div class="sechead">
@@ -350,8 +434,8 @@
         </div>
         <div class="behind__item">
           <h3>The recogniser is in the tree and not in the download, and Tenglish is not measured at all.</h3>
-          <p>The default planner is still a hosted model, <code>openrouter:google/gemini-3.1-flash-lite</code>, read from a key. On speech the news is better than this page first said, and it is worth being exact about how much better. The per-clip record is <code>evals/stt/RESULTS.md</code>, measured on 18 December 2026 on one CPU core, with FLEURS read sentences passed to the models as files. Telugu, 30 clips: the on-device Indic Conformer-CTC (INT8, from the Swanada release) scored a word error rate of 0.1023 in Telugu script at a real-time factor of 0.08, against 0.87 and 0.96 for whisper-small on the two clips it finished, which came back in Arabic and Devanagari script at 5.8 to 8.1 seconds of compute per second of audio. Hindi, 30 clips: 0.0693 for the Indic model against 0.3755 for whisper-small on the same 30, which answered some of them in the wrong script. English, 30 clips on whisper-small: 0.0678. Same harness, same machine, 30 clips each. An earlier five-clip look had the Indic model at 0.0415 on Hindi; the 30-clip run did not hold that, and the 30-clip number is the one this page prints.</p>
-          <p><b>What is still behind.</b> The installer on the releases page, v0.1.3, was built on Python 3.11 and cannot load the on-device extra, so it sends speech to the hosted recogniser: none of the measured Telugu path is in the file a person downloads today. After that tag the build moved to Python 3.13 and installs the extra, and <code>.github/workflows/windows-installer.yml</code> now fails the build if the packaged brain does not list the Telugu model, so the next published build carries the recogniser. The weights are a separate question and stay out of the download: 186 MB per language, fetched and hash-checked on first use. Tenglish is unmeasured, because no open corpus with transcripts was found for it, and the transliteration layer that would turn romanised Telugu into what a speech model reads does not exist yet. And all of it is a file through a model rather than a person at a microphone: a room, a laptop microphone and a sentence said at speed are still unmeasured.</p>
+          <p>The default planner is still a hosted model, <code>openrouter:google/gemini-3.1-flash-lite</code>, read from a key. On speech the news is better than this page first said, and it is worth being exact about how much better. The per-clip record is <code>evals/stt/RESULTS.md</code>, measured on 18 December 2026 on one CPU core, with 16 kHz FLEURS read sentences passed to the models as files. Telugu, 30 clips: the on-device Indic Conformer-CTC (INT8, from the Swanada release) scored a word error rate of 0.1139 in Telugu script at a real-time factor of 0.08 on the 30 clips pinned in the manifest, with the committed wrapper; the 0.1023 this page carried before came from a harness that was never committed, and it is withdrawn, against 0.87 and 0.96 for whisper-small on the two clips it finished, which came back in Arabic and Devanagari script at 5.8 to 8.1 seconds of compute per second of audio. Hindi, 30 pinned clips over 366.5 s: 0.0951 for the Indic model against 0.4062 for whisper-small. English, 30 unique pinned clips over 283.6 s: 0.0769 on whisper-small, which is the model English ships on. An earlier version of this page carried 0.0693 and 0.0678; those were measured on clip sets the tree did not hold, and they are withdrawn. Same harness, same machine, 30 clips each. An earlier five-clip look had the Indic model at 0.0415 on Hindi; the 30-clip run did not hold that, and the 30-clip number is the one this page prints.</p>
+          <p><b>What is still behind.</b> The installer on the releases page, v0.1.3, was built on Python 3.11 and cannot load the on-device extra, so it sends speech to the hosted recogniser: none of the measured Telugu path is in the file a person downloads today. After that tag the build moved to Python 3.13 and installs the extra, and <code>.github/workflows/windows-installer.yml</code> now fails the build if the packaged brain does not list the Telugu model, so the next published build carries the recogniser. The weights are a separate question and stay out of the download: 186 MB per language, fetched and hash-checked on first use. Tenglish is unmeasured, because no open corpus with transcripts was found for it, and the transliteration layer that would turn romanised Telugu into what a speech model reads does not exist yet. And all of it is a file through a model rather than a person at a microphone: the CoSTA run above is spontaneous conversation, but it is telephone-band audio, so a room, a laptop microphone and a sentence said at speed are still unmeasured.</p>
           <p>Capture-to-plan latency has never been measured on a Windows desktop (scorecard row G4), so this page makes no latency claim of any kind. The timing numbers the repository can defend are import time, doctor startup and typing speed, and none of them is the time from a request to a plan.</p>
         </div>
         <div class="behind__item">
@@ -617,6 +701,7 @@
         <h3 class="foot__h">This page</h3>
         <ul>
           <li><a href="#ahead">Where we are ahead</a></li>
+          <li><a href="#beat">Where we beat the field</a></li>
           <li><a href="#behind">Where we are behind</a></li>
           <li><a href="#benchmarks">The benchmarks</a></li>
           <li><a href="#sources">Sources</a></li>
