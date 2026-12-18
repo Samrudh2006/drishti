@@ -193,6 +193,16 @@ begin
     else
       Keep := 'keep';
     SaveStringToFile(ExpandConstant('{app}\uninstall-data-choice.txt'), Keep + #13#10, False);
+
+    { When this install finished. The first run reports install to first completed task,
+      and this is the only moment in the whole install that knows when the install was:
+      a marker written at first launch would make every measured time start from the
+      launch instead, which is a shorter and more flattering number than the truth. The
+      folder is made first because a first install has no Drishti folder yet. }
+    ForceDirectories(DataFolder('local'));
+    SaveStringToFile(DataFolder('local') + '\installed-at',
+      GetDateTimeString('yyyy-mm-dd', '-', ':') + 'T' +
+      GetDateTimeString('hh:nn:ss', '-', ':') + #13#10, False);
   end;
 end;
 

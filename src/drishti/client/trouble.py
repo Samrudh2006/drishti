@@ -41,6 +41,10 @@ EXIT_NO_ACTION = 10
 # A click asked for by name that the reader could not find: the trace names the
 # name, the count searched and the nearest titles, so a miss is never silent.
 EXIT_NO_MATCH = 10
+# The practice canvas was opened and never finished. Its own number, because a run that
+# timed out is not a run that failed for a reason - and a runner that read it as a pass
+# with a slow time would be reporting the one thing the practice exists to measure.
+EXIT_PRACTICE_UNFINISHED = 11
 
 STATUS = {
     "missing": EXIT_NO_BRAIN,

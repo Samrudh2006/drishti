@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence, cast
 
@@ -87,6 +89,24 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         metavar="VERB",
         help="a line the instruction asked for and the run must carry out (repeatable, e.g. type); "
         "the check exits 10 when no such line was carried",
+    )
+    # The practice canvas, on its own. It exists because the first thing a person meets
+    # should not be five steps and a model key: this opens a page whose three lessons need
+    # no key, no network and no permission, and it runs no session at all.
+    parser.add_argument(
+        "--practice",
+        action="store_true",
+        help="open the practice canvas (no model, no network, no permission) and wait for it to be finished",
+    )
+    parser.add_argument(
+        "--practice-json",
+        action="store_true",
+        help="print the practice record as JSON when it ends, for a script or a runner",
+    )
+    parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="print the page's address instead of opening a browser",
     )
     parser.add_argument(
         "--no-spawn",
@@ -191,15 +211,21 @@ def _is_installed() -> bool:
 
 def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
     """Start the first-run page and open it, or say where it is when no browser opened."""
-    from drishti.client import brainhost, setup as first_page, trouble
+    from drishti.client import brainhost, practice as practice_mod, setup as first_page, trouble
 
     port = brainhost.address(args.url)
     phones = first_page.Phones(port[1] if port is not None else 8765)
+    # The practice canvas is on the first-run page and not only behind `--practice`: the
+    # card that needs nothing is the first thing a person should be able to finish, and a
+    # mode they have to know about first is a mode most of them will never meet.
+    canvas = practice_mod.Practice()
+    box["practice"] = canvas
     page = first_page.SetupServer(
         phones=phones,
         mode=args.mode,
         say=lambda text: _say_through(box, text),
         task=lambda: first_page.task_state(box.get("client")),
+        practice=canvas,
     )
     url = page.start()
     if first_page.open_page(url):
@@ -424,6 +450,49 @@ def check_instruction(args: argparse.Namespace) -> int:
     return trouble.EXIT_OK
 
 
+def practice_run(args: argparse.Namespace) -> int:
+    """The practice canvas on its own: no brain, no session, no model, no browser if asked.
+
+    This is the one path in the client that opens nothing but our own page. It starts the
+    loopback server the first run already uses, opens the practice page, and waits. The
+    record it prints is the number worth reporting - install to first completed task - and
+    it is on disk as `practice.json` whether this process prints it or not, because a
+    windowed build has no stdout and a number nobody can read is not a measurement.
+
+    The status is 0 only when the canvas was actually finished. A practice that ran out of
+    time is not a pass with a slow time; it is a run that did not finish, and a runner that
+    read it as one would be reporting the wrong thing.
+    """
+    from drishti.client import practice as practice_mod
+    from drishti.client import setup as setupmod
+    from drishti.client import trouble
+
+    canvas = practice_mod.Practice()
+    server = setupmod.SetupServer(practice=canvas, mode="practice")
+    url = server.start() + "practice"
+    if sys.stdout is not None:
+        print(f"practice: {url}", flush=True)
+    if not args.no_open:
+        setupmod.open_page(url)
+    seconds = args.seconds if args.seconds is not None else 900.0
+    deadline = time.monotonic() + seconds
+    try:
+        while time.monotonic() < deadline and not canvas.done:
+            time.sleep(0.05)
+    finally:
+        record = canvas.record()
+        server.stop()
+    if args.practice_json:
+        print(json.dumps(record, indent=2, sort_keys=True), flush=True)
+    else:
+        for line in practice_mod.timeline(record):
+            print(line, flush=True)
+    if canvas.done:
+        return trouble.EXIT_OK
+    print("practice: not finished; the canvas was never completed", flush=True)
+    return trouble.EXIT_PRACTICE_UNFINISHED
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
     if args.log:
@@ -446,6 +515,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return click_by_name(args)
     if args.check_instruction:
         return check_instruction(args)
+    if args.practice:
+        return practice_run(args)
     from drishti.client import brainhost, firstrun, setup as setupmod, trouble
     from drishti.client.app import Client
 

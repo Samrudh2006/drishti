@@ -4,6 +4,13 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Practice**: a first-run canvas with no model key, no network and no permission, so
+  the first thing a person meets is the product working rather than five steps of setup.
+  Three lessons - hold the keys, say what you want, watch it press the control you named -
+  resolved by the same resolver the product clicks with, over boxes the page measured
+  itself. It writes `practice.json` with the number that matters, install to first
+  completed task, and what that number was anchored to. `--practice` runs it; the
+  installer now records when the install finished. Method and limits: `docs/PRACTICE.md`.
 - `drishti journal`: the action journal read back in order, as text or as one
   self-contained page, with the hash chain checked line by line and every line that
   carries no frame evidence saying so. Read-only: it sends no input, calls no model,

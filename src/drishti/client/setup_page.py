@@ -88,6 +88,14 @@ PAGE = """<!doctype html>
   <div id="chip">first run</div>
 </header>
 
+<div class="card" id="practicecard">
+  <h2>Start here: three minutes, no key needed</h2>
+  <p class="sub">Hold the keys, say what you want, and watch it press the control you named - inside
+     Drishti's own window. Nothing on your desktop is touched, and it needs no model.</p>
+  <div class="row"><button class="small" id="practice">Start practice</button>
+    <span class="muted" style="align-self:center" id="practicenote"></span></div>
+</div>
+
 <div class="card">
   <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
   <p class="lead">Hold those three keys, say what you want, then let go.</p>
@@ -185,6 +193,21 @@ function renderKeys(keys) {
   });
 }
 
+function renderPractice(p) {
+  // A reading, like the model line: the time is shown because a practice finished, not
+  // because the page offers one. A practice that was abandoned leaves no number here.
+  $("practicecard").classList.toggle("hidden", !p.available);
+  if (!p.available) return;
+  $("practice").textContent = p.done ? "Practice again" : "Start practice";
+  if (p.done && p.seconds_install_to_first_task !== null && p.seconds_install_to_first_task !== undefined) {
+    text("practicenote", "done: " + p.seconds_install_to_first_task + " s from install to your first finished task");
+  } else if (p.done) {
+    text("practicenote", "done. The next thing is a model, below.");
+  } else {
+    text("practicenote", "no key, no network, no permission");
+  }
+}
+
 function renderModel(m) {
   $("modeldot").className = "dot" + (m.ready ? " ok" : "");
   text("modellabel", m.label);
@@ -237,9 +260,16 @@ function render(s) {
   // Three states, one sentence each: the hero must not say "no model" over a card
   // that has just found one.
   const status = $("herostatus");
+  const pr = s.practice || {available: false};
   status.className = "";
   if (s.model.ready) {
     status.textContent = "Ready. Hold the keys and say what you want.";
+  } else if (pr.available && !pr.done) {
+    // Not the same sentence as "nothing can run yet": the practice runs now, and saying
+    // otherwise directly under a card that offers it would be the page arguing with itself.
+    status.className = "bad";
+    status.textContent = "Practice works now and needs nothing. A real task needs a model to " +
+      "think with, and the card below has two free ways.";
   } else if (s.model.offer) {
     status.className = "bad";
     status.textContent = "There is a local model on this machine, but Drishti is not set to use it yet: " +
@@ -252,6 +282,7 @@ function render(s) {
   if (s.mode === "drive") {
     status.textContent += " This run acts on the screen in front of you while you watch.";
   }
+  renderPractice(pr);
   renderModel(s.model);
   renderPhone(s.phone);
   renderTask(s.task);
@@ -276,6 +307,8 @@ async function post(path, body) {
   if (data.state) render(data.state);
   return data;
 }
+
+$("practice").onclick = () => { location.href = BASE + "/practice"; };
 
 $("check").onclick = async () => { $("check").disabled = true; await post("/api/check"); $("check").disabled = false; };
 

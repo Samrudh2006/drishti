@@ -43,6 +43,7 @@ from urllib.parse import urlsplit
 
 from .. import config as config_module
 from . import firstrun
+from .practice_page import PAGE as PRACTICE_PAGE
 from .setup_page import PAGE
 
 HOTKEY_KEYS = ("Ctrl", "Alt", "Space")
@@ -417,6 +418,24 @@ class _ThreadedServer(ThreadingHTTPServer):
             thread.join(max(0.0, deadline - time.monotonic()))
 
 
+def _controls(body: dict[str, Any]) -> list[dict[str, Any]]:
+    """The page's control table, as much of it as is shaped like one.
+
+    A malformed table is dropped rather than repaired: a control with no box is not a
+    control, and inventing one would give the resolver a name to press that the page
+    never drew.
+    """
+    raw = body.get("controls")
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, dict)]
+
+
+def _rect(body: dict[str, Any]) -> dict[str, Any] | None:
+    raw = body.get("canvas")
+    return raw if isinstance(raw, dict) else None
+
+
 class SetupServer:
     """The page, its JSON, and the loopback door it is served behind."""
 
@@ -432,8 +451,14 @@ class SetupServer:
         port: int = 0,
         host: str = "127.0.0.1",
         mode: str = "background",
+        practice: Any = None,
     ) -> None:
         self.cfg = cfg
+        # The practice canvas, when this launch offers one. It is a reading like the
+        # model line: the page shows what the canvas recorded, and the canvas is what
+        # decides a lesson is learned. None means this server has no practice page, and
+        # the route says so rather than serving a page with nothing behind it.
+        self.practice = practice
         # What this launch runs as. The page says it out loud, because "drive" is
         # the difference between a first run that can act on the screen in front of
         # the person and one that waits for an app name they cannot give it.
@@ -468,6 +493,24 @@ class SetupServer:
             "task": self._task(),
             "done": self.done,
             "pull": LOCAL_PULL,
+            "practice": self.practice_summary(),
+        }
+
+    def practice_summary(self) -> dict[str, Any]:
+        """Whether the practice is on offer, and what it measured when it finished.
+
+        The first-run page shows this as one line. It is read from the record, so a
+        number that came from a practice that was abandoned is not shown as a time.
+        """
+        if self.practice is None:
+            return {"available": False}
+        record = self.practice.record()
+        return {
+            "available": True,
+            "done": bool(record.get("done")),
+            "seconds_install_to_first_task": record.get("seconds_install_to_first_task"),
+            "seconds_in_practice": record.get("seconds_in_practice"),
+            "install_source": record.get("install_source"),
         }
 
     # -- lifetime
@@ -607,6 +650,46 @@ class SetupServer:
                 if rest == "api/state":
                     self._json(HTTPStatus.OK, setup.state())
                     return
+                if rest == "practice" and setup.practice is not None:
+                    self._send(HTTPStatus.OK, PRACTICE_PAGE.encode(), "text/html; charset=utf-8")
+                    return
+                if rest == "api/practice" and setup.practice is not None:
+                    self._json(HTTPStatus.OK, setup.practice.state())
+                    return
+                self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
+
+            def _practice(self, action: str, body: dict[str, Any]) -> None:
+                """The canvas's own four reports, and nothing else.
+
+                Every one of them is the page telling the server what it measured or what
+                it did, and the server judging it. Nothing here can make the page act
+                outside itself: the only instruction that travels back is a line naming one
+                of the three controls this canvas draws.
+                """
+                canvas = setup.practice
+                if action == "canvas":
+                    self._json(HTTPStatus.OK, {"state": canvas.draw(_controls(body), _rect(body))})
+                    return
+                if action == "hold":
+                    keys = body.get("keys")
+                    held = body.get("held_ms")
+                    if not isinstance(keys, list) or not isinstance(held, (int, float)):
+                        self._json(HTTPStatus.BAD_REQUEST, {"error": "a hold needs the keys and how long"})
+                        return
+                    self._json(HTTPStatus.OK, {"state": canvas.hold([str(key) for key in keys], float(held))})
+                    return
+                if action == "say":
+                    canvas.draw(_controls(body), _rect(body))
+                    text = str(body.get("text", ""))[:400]
+                    self._json(HTTPStatus.OK, canvas.say(text))
+                    return
+                if action == "carried":
+                    report = {"hit": str(body.get("hit", "")), "controls": _controls(body)}
+                    self._json(HTTPStatus.OK, canvas.carried(report))
+                    return
+                if action == "reset":
+                    self._json(HTTPStatus.OK, {"state": canvas.reset()})
+                    return
                 self._json(HTTPStatus.NOT_FOUND, {"error": "no such page"})
 
             def do_POST(self) -> None:  # noqa: N802
@@ -645,6 +728,9 @@ class SetupServer:
                         return
                     accepted, why = setup._say(text[:1000])
                     self._json(HTTPStatus.OK, {"accepted": accepted, "error": why, "state": setup.state()})
+                    return
+                if rest.startswith("api/practice/") and setup.practice is not None:
+                    self._practice(rest[len("api/practice/") :], body)
                     return
                 if rest == "api/done":
                     mark_seen()
