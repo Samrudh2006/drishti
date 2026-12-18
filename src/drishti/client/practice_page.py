@@ -343,7 +343,13 @@ async function say(textValue) {
   // elementFromPoint has nothing to hit and the press would be reported as a miss for a
   // reason that has nothing to do with the name.
   if (state && state.current) {
-    const target = $("ctl-" + state.current);
+    // `current` is the lesson's key ("tick"), not the control's id ("practice-done"):
+    // the row is named after the control, so the key has to be looked up in the table
+    // first. With the key alone the row was never found, nothing scrolled, and on a
+    // window shorter than the page the press landed on a point below the fold where
+    // elementFromPoint has nothing to hit - a miss recorded against a correct sentence.
+    const task = (state.tasks || []).find((item) => item.key === state.current);
+    const target = $("ctl-" + ((task && task.control) || state.current));
     if (target) target.scrollIntoView({block: "center"});
   }
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -366,14 +372,31 @@ async function say(textValue) {
   $("ask").value = "";
 }
 
+// True only while this page is activating a control itself, so its own handlers can
+// tell Drishti's press from a person's.
+let ours = false;
+
 async function carry(plan) {
-  const x = plan.centre[0], y = plan.centre[1];
+  // The point is measured again here, at the moment of the press, not taken from the
+  // table the resolver read. Between that reading and this press the page writes the
+  // line it read into `#saysay`, which reflows everything under it and moves the canvas
+  // by a line's height - so the point that was over the control a moment ago is over
+  // the row above it now, and a correct sentence is recorded as a miss. A real client
+  // asks for a fresh frame before it acts for the same reason.
+  const target = document.getElementById(plan.control);
+  let x = plan.centre[0], y = plan.centre[1];
+  if (target) {
+    const box = target.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) {
+      x = Math.round(box.left + box.width / 2);
+      y = Math.round(box.top + box.height / 2);
+    }
+  }
   const under = document.elementFromPoint(x, y);
   const control = under && under.closest ? under.closest("[data-control]") : null;
   const hit = control ? control.dataset.control : (under ? under.id || under.tagName.toLowerCase() : null);
   const row = control ? $("ctl-" + control.dataset.control) : null;
   if (row) { row.classList.remove("target"); row.classList.add("pressed"); }
-  const target = document.getElementById(plan.control);
   if (target) {
     if (plan.kind === "type") {
       target.focus();
@@ -384,7 +407,13 @@ async function carry(plan) {
       // The browser's own activation of the control at that point. The pointer is not
       // moved: practice must not take the desktop, and a real click on the person's
       // browser window is exactly the thing this mode exists to avoid.
-      target.click();
+      //
+      // `ours` says who is pressing. The finish button's own handler answers a person's
+      // click with "say the sentence and let Drishti do it"; without this flag that
+      // sentence was written into the log for Drishti's own press as well, so the page
+      // told the person they had clicked a button they never touched.
+      ours = true;
+      try { target.click(); } finally { ours = false; }
       if (plan.control === "practice-finish") target.dataset.finished = "1";
     }
   }
@@ -405,6 +434,7 @@ $("ask").addEventListener("keydown", (event) => {
 // that Drishti presses it, and a task marked done by a human's own click is the one
 // thing this page must never record.
 $("practice-finish").addEventListener("click", () => {
+  if (ours) return;  // Drishti's own press: the lesson, not a person's click
   log("That is the button the last sentence presses. Say <b>press finish practice</b> and let Drishti do it.");
 });
 
