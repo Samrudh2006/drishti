@@ -4,29 +4,39 @@ One CPU core, CPU-only int8, no GPU, on the clips `fetch_fleurs.py` pins. Full
 per-clip rows came from `bench.py` / `resume.py`; this is the record the docs and
 the site cite.
 
-## Telugu, the shipped model against the Indic tier
+## FLEURS, all three languages on 30 unique pinned clips, 18 December 2026
 
-| Engine | Clips | Audio | WER | CER | RTF | Per utterance | Load | Output script |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| whisper-small, `language="te"` | 2 | 23.8 s | 0.96, 0.87 | 0.98, 0.91 | 8.1, 5.8 | 82.2 s, 78.8 s | 1.4 s | Arabic and Devanagari, no Telugu letters |
-| swanada `te`, studio int8 | 30 | 349.1 s | **0.1023** | 0.0685 | 0.08 | 0.95 s | 0.73 s | Telugu script |
+Settings for every row, identical to the Telugu row: `evals/stt/swanada.py`, onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature normalisation, greedy argmax over the model's own `logits`, blank index 0, one thread, onnxruntime 1.23.2. Corpus-level aggregation: sum of edits over sum of reference units, WER over reference words, CER over reference characters.
 
-The two whisper clips are the first two of the 30 in the manifest, so the same
-audio is in both rows. whisper was stopped at two clips on purpose: at 5.8-8.1
-seconds of compute per second of audio, 30 clips is over half an hour on this
-box, and the two that finished already show the failure completely - the output
-was Arabic and Devanagari script for Telugu speech, at word error rate 0.87 and
-0.96. Its per-utterance times (78-82 s for a 10-14 s sentence) are also the
-product answer: a person waiting 80 seconds for a sentence has no assistant.
+## The manifest
 
-On the first 10 clips (131.8 s), the subset whisper was measured on, swanada
-gives WER 0.1053. So the comparison is not an artefact of which clips each
-engine saw.
+`manifest.json` is rebuilt with all three languages at 30 unique clips, selected as the first 30 unique ids in file order from the FLEURS test parquet, each pinned by id, filename, seconds, sample rate, transcript and SHA-256 of its WAV bytes. The Telugu section is byte-identical to the committed one. The old Hindi section held 10 items (9 unique, 135.8 s) and the old English section held 30 items with two ids listed twice (28 unique), which is why those rows did not reproduce.
 
-Model size on disk: 186,525,476 bytes for Telugu (185,992,342 model + 527,364
-head + 3,077 vocabulary + 2,666 config + 27 adapter list), fetched once and
-checked against the SHA-256s in `src/drishti/voice/swanada.py`. Every hash matched
-the pinned value when downloaded on 18 Dec 2026.
+| Language | Clips | Unique ids | Seconds |
+| --- | --- | --- | --- |
+| Telugu `te_in` | 30 | 30 | 349.1 |
+| Hindi `hi_in` | 30 | 30 | 366.5 |
+| English `en_us` | 30 | 30 | 283.6 |
+
+Every clip was written only after its SHA-256 matched the manifest.
+
+## Results
+
+| Language | Engine | Clips | Seconds | WER | CER | Published before |
+| --- | --- | --- | --- | --- | --- | --- |
+| Telugu | Swanada `te` | 30 | 349.1 | 0.1139 | 0.0663 | 0.1023, withdrawn (harness not committed, not reproducible) |
+| Hindi | Swanada `hi` | 30 | 366.5 | **0.0951** | 0.0524 | 0.0693 on 30 unpinned clips |
+| Hindi | whisper-small int8, `language=hi` | 30 | 366.5 | **0.4062** | 0.2893 | 0.3755 on 30 unpinned clips |
+| English | whisper-small int8, `language=en` | 30 | 283.6 | **0.0769** | 0.0364 | 0.0678 on 30 clips, two scored twice |
+| English | Swanada | - | - | - | - | no Swanada model; English routes to whisper |
+
+On 30 clips a WER near 7% carries roughly a plus or minus 4 point confidence interval, so 9.51% against 6.93% for Hindi and 7.69% against 6.78% for English are the same order of figure on a different, now-pinned sample, not a contradiction. The difference is that these can be re-run and the old ones could not.
+
+## The lesson, for a future reader
+
+In all three languages the wrapper and the settings were never the problem. Every disagreement came from the manifest, or from a run whose harness was not committed: Telugu's 10.23% from a `swanada` engine module absent from the tree, Hindi's 30 clips that the tree did not hold, English's two clips scored twice. A number is reproducible only when its clips are pinned, its harness is in the tree, and its settings are written down beside it.
+
+Per-clip rows: `fleurs_swanada_hi_in_perclip.jsonl`, `fleurs_whisper_hi_in_perclip.jsonl`, `fleurs_whisper_en_us_perclip.jsonl`.
 
 ## End to end through the shipped code
 
@@ -43,45 +53,6 @@ Every word of the reference appears in the transcript, whisper was never asked,
 and the language was adopted from detection rather than forced.
 
 ## What is not measured here
-
-## English, 30 clips
-
-Same harness, same box, 286.1 s of audio, the model English ships on:
-
-| Engine | Clips | Audio | WER | CER | RTF | Per utterance |
-| --- | --- | --- | --- | --- | --- | --- |
-| whisper-small, `language="en"` | 30 | 286.1 s | 0.0678 | 0.0336 | 0.41 | 3.6 s |
-
-Its worst clips were 0.33 and 0.20; most were clean. This is why the docs no
-longer say English is "exact": 6.8% on read sentences is a good recogniser, and a
-stranger will hold the word "exact" to something no recogniser is.
-
-## The three languages, same harness
-
-| Language | Model that takes it | Clips | WER |
-| --- | --- | --- | --- |
-| English | whisper-small | 30 | 0.0678 |
-| Hindi | swanada `hi` | 30 | 0.0693 |
-| Telugu | swanada `te` | 30 | 0.1023 |
-
-## Hindi, 30 clips
-
-Run the night of 18 December, after the first five-clip look, because a Hindi
-figure resting on three finished clips is the kind of thing that gets quoted as
-if it were solid. Same harness, same box, the same 30 clips for both engines
-(376.9 s of audio):
-
-| Engine | Clips | Audio | WER | CER | RTF | Per utterance |
-| --- | --- | --- | --- | --- | --- | --- |
-| whisper-small, `language="hi"` | 30 | 376.9 s | 0.3755 | 0.2619 | 1.19 | 14.3 s |
-| swanada `hi`, studio int8 | 30 | 376.9 s | **0.0693** | 0.0468 | 0.07 | 0.92 s |
-
-The five-clip look that prompted this run gave the Indic model 0.0415, which was
-too good: the 30-clip number is 0.0693, and that is the one the docs and the site
-quote. Whisper's worst clips are the same shape as its Telugu failure - one came
-back at 0.80 word error rate in the wrong script - and its best are close to
-perfect, which is why a small sample flatters or damns it depending on which
-clips land in it.
 
 ## What the second language costs
 
@@ -101,3 +72,4 @@ Hindi speaker waits once.
   changes what the planner reads.
 - **Commands.** FLEURS is read sentences. The product hears commands.
 - **A microphone.** This is files through the model, not the audio path.
+
