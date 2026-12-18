@@ -51,6 +51,23 @@ def test_releasing_lets_the_next_client_in(tmp_path, monkeypatch) -> None:
         other.close()
 
 
+def test_a_second_call_in_the_same_process_is_the_same_client(tmp_path, monkeypatch) -> None:
+    """The lock says one client per machine, not one call to main.
+
+    This was a real red: three of the four cases of the client's brain-trouble test call
+    `main` in one process, and the second call was told Drishti was already running, so
+    the entry point returned 0 where it owed the trouble status.
+    """
+    from drishti.client import applog, instance
+
+    monkeypatch.setattr(applog, "path", lambda: tmp_path / "drishti.log")
+    try:
+        assert instance.acquire() is True
+        assert instance.acquire() is True
+    finally:
+        instance.release()
+
+
 def test_an_unwritable_state_folder_does_not_refuse_to_start(tmp_path, monkeypatch) -> None:
     from drishti.client import applog, instance
 

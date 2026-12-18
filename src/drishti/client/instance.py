@@ -35,7 +35,16 @@ def lock_path() -> Path:
 
 
 def acquire() -> bool:
-    """True when this process is the only client. False when another one holds it."""
+    """True when this process is the only client. False when another one holds it.
+
+    A second call in the same process is True. The lock says "one client on this
+    machine", not "one call to main", and the first version refused the second call:
+    anything that enters the entry point twice in one process - every parametrised test
+    that drives `main`, and a launcher that retries - was told Drishti was already
+    running when it was the same Drishti.
+    """
+    if _held:
+        return True
     path = lock_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
