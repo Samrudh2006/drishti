@@ -665,6 +665,7 @@
           <div>
             <h3><span class="step__panel"><img src="assets/brand/ollama-mark.png?v=5c552850" alt="" width="17" height="24" decoding="async"></span>Ollama</h3>
             <p>Optional, and the way to keep everything on your machine: point the config at a local model. It is not the default.</p>
+            <p><b>Not in this build.</b> The installed v0.1.4 client cannot find Ollama, so a pull fails even when Ollama is installed and running, and the message it prints does not say where it looked. Local models need the next build; the key route works today.</p>
             <div class="cmd"><code>winget install -e --id Ollama.Ollama</code><button class="copy" type="button" aria-label="Copy the Ollama install command">Copy</button></div>
           </div>
         </li>
