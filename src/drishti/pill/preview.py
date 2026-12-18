@@ -66,9 +66,13 @@ def state_models() -> list[tuple[str, PillModel, str]]:
 
     heard = PillModel().heard("open chrome and search the railway timetable")
 
-    plan = PillModel().heard("search the railway timetable").plan(
-        ["open Chrome", "focus the address bar", "type the search", "press Enter"],
-        queue=["open the calendar"],
+    plan = (
+        PillModel()
+        .heard("search the railway timetable")
+        .plan(
+            ["open Chrome", "focus the address bar", "type the search", "press Enter"],
+            queue=["open the calendar"],
+        )
     )
     plan.title = "search the railway timetable"
     plan.set_mode("background")
@@ -116,9 +120,7 @@ def build_preview(scale: float = 1.5) -> Image.Image:
     draw.text((70, 104), "DESIGN PREVIEW \u2014 not a screenshot", font=font(22, bold=True), fill=TITLE)
     theme_at_100 = PillTheme()
     resting = theme_at_100.height
-    tallest = theme_at_100.height_for(
-        PillModel().plan(["a", "b", "c", "d"], queue=["another one after this"])
-    )
+    tallest = theme_at_100.height_for(PillModel().plan(["a", "b", "c", "d"], queue=["another one after this"]))
     draw.text(
         (70, 140),
         f"Rendered from the widget's own drawing code at {scale:g}x: the real geometry, colours and wording.",

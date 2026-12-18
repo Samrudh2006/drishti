@@ -164,6 +164,7 @@ def glance(t: float, seed: int) -> tuple[float, float]:
     and the eye eases to it in the same moment it blinks. Between beats the answer
     is a constant, so nothing is painted.
     """
+
     def target(index: int) -> tuple[float, float]:
         mixed = (seed * 2246822519 + index * 3266489917) & 0xFFFFFFFF
         return (((mixed % 2001) / 1000.0 - 1.0) * 0.9, (((mixed >> 11) % 2001) / 1000.0 - 1.0) * 0.5)

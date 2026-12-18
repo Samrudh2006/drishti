@@ -644,6 +644,7 @@ class PillModel:
             return self.now_playing
         return ""
 
+
 class Clock:
     """Wall-clock helper so the model can be driven by a test without sleeping."""
 

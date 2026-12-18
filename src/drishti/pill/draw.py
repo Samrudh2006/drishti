@@ -47,9 +47,7 @@ _FONT_CANDIDATES = (
 )
 
 
-
 FontLike = ImageFont.FreeTypeFont | ImageFont.ImageFont
-
 
 
 @lru_cache(maxsize=32)
@@ -70,7 +68,6 @@ def font(size: int, bold: bool = False, family: str = "") -> ImageFont.FreeTypeF
         return ImageFont.load_default()
 
 
-
 def fit_text(draw: ImageDraw.ImageDraw, text: str, use_font: FontLike, max_width: float) -> str:
     """Cut a line with an ellipsis so it fits the space it has."""
     if max_width <= 0 or not text:
@@ -88,7 +85,6 @@ def fit_text(draw: ImageDraw.ImageDraw, text: str, use_font: FontLike, max_width
     return text[:low].rstrip() + ellipsis
 
 
-
 def text_width(text: str, size: int, bold: bool = False) -> float:
     """How wide a line is at this point size, without needing a draw object.
 
@@ -101,7 +97,6 @@ def text_width(text: str, size: int, bold: bool = False) -> float:
         return float(font(size, bold).getlength(text))
     except Exception:  # pragma: no cover - a font object that cannot measure
         return len(text) * size * 0.55
-
 
 
 def wrap_text(text: str, size: int, max_width: float, max_lines: int = 2, bold: bool = False) -> list[str]:
@@ -127,7 +122,6 @@ def wrap_text(text: str, size: int, max_width: float, max_lines: int = 2, bold: 
     return lines
 
 
-
 def fit_text_width(text: str, size: int, max_width: float, bold: bool = False) -> str:
     """Cut one line with an ellipsis, measured without a draw object."""
     if max_width <= 0 or not text:
@@ -145,16 +139,13 @@ def fit_text_width(text: str, size: int, max_width: float, bold: bool = False) -
     return text[:low].rstrip() + ellipsis
 
 
-
 def _rounded(size: tuple[int, int], radius: int) -> Image.Image:
     mask = Image.new("L", size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=radius, fill=255)
     return mask
 
 
-
 ASSETS = Path(__file__).with_name("assets")
-
 
 
 STATE_MARKS: dict[str, str] = {
@@ -168,16 +159,13 @@ STATE_MARKS: dict[str, str] = {
 }
 
 
-
 STEP_ART: dict[str, str] = {"pending": "hold", "running": "plan", "done": "confirm", "failed": "error"}
-
 
 
 @lru_cache(maxsize=16)
 def artwork(name: str) -> Image.Image:
     """One of his images, opened once. The alpha is his; nothing is keyed again here."""
     return Image.open(ASSETS / name).convert("RGBA")
-
 
 
 @lru_cache(maxsize=16)
@@ -191,7 +179,6 @@ def ink_box(name: str) -> tuple[int, int, int, int]:
     """
     source = artwork(name)
     return source.getchannel("A").getbbox() or (0, 0, source.width, source.height)
-
 
 
 def _draw_artwork(
@@ -234,7 +221,6 @@ def _draw_artwork(
     canvas.paste(image, (left, top), image)
 
 
-
 def _draw_mark(
     draw: ImageDraw.ImageDraw,
     box: tuple[float, float, float, float],
@@ -251,7 +237,6 @@ def _draw_mark(
     _draw_artwork(draw, STATE_MARKS.get(state.phase, STATE_MARKS["hold"]), box, fit="box")
 
 
-
 def _draw_camera(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: float) -> None:
     """A small camera mark: a body with a lens, drawn from shapes."""
     size = theme.camera_size * theme.scale
@@ -266,11 +251,9 @@ def _draw_camera(draw: ImageDraw.ImageDraw, theme: PillTheme, cx: float, cy: flo
     draw.rectangle((cx - size * 0.12, body[1] - size * 0.16, cx + size * 0.12, body[1]), fill=theme.camera_colour)
 
 
-
 def _clock(seconds: float) -> str:
     seconds = max(0, int(seconds))
     return f"{seconds // 60}:{seconds % 60:02d}"
-
 
 
 def more_line(model: PillModel, rows: list[dict[str, float]]) -> str | None:
@@ -286,11 +269,9 @@ def more_line(model: PillModel, rows: list[dict[str, float]]) -> str | None:
     return f"+{count} step" if count == 1 else f"+{count} steps"
 
 
-
 def reason_width(theme: PillTheme) -> float:
     """The width a row's reason gets: from the text column to the card's right pad."""
     return theme.width - theme.padding_x * 4 - theme.row_mark_w - 8
-
 
 
 def title_width(model: PillModel, theme: PillTheme) -> float:
@@ -306,7 +287,6 @@ def title_width(model: PillModel, theme: PillTheme) -> float:
     # the width and the padding are theme units and do not move with the scale.
     clock_w = text_width("00:00", theme.size("clock")) / theme.scale
     return clock_right - (pad + pad) - 8 - clock_w
-
 
 
 def title_lines(model: PillModel, theme: PillTheme) -> list[str]:
@@ -327,7 +307,6 @@ def title_lines(model: PillModel, theme: PillTheme) -> list[str]:
     )
 
 
-
 def head_height(model: PillModel, theme: PillTheme) -> float:
     """The Now card's head: tall enough for the name's lines, never shorter than one.
 
@@ -339,7 +318,6 @@ def head_height(model: PillModel, theme: PillTheme) -> float:
     if not lines:
         return float(theme.now_head_h)
     return max(float(theme.now_head_h), len(lines) * float(theme.title_line_h))
-
 
 
 def first_title_cy(model: PillModel, theme: PillTheme) -> float:
@@ -354,7 +332,6 @@ def first_title_cy(model: PillModel, theme: PillTheme) -> float:
     return top + theme.title_line_h / 2
 
 
-
 def reason_lines(text: str, theme: PillTheme) -> list[str]:
     """A failed row's reason, wrapped to the width its own words get.
 
@@ -364,8 +341,9 @@ def reason_lines(text: str, theme: PillTheme) -> list[str]:
     return wrap_text(text, theme.size("note"), reason_width(theme) * theme.scale, max_lines=3)
 
 
-
-def _draw_row_marker(draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme) -> None:
+def _draw_row_marker(
+    draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme
+) -> None:
     """A step's mark: a plain dot that fills as the step runs, and a tick when it is done.
 
     The eye is the surface, not a bullet. Four small eyes under one big one read as
@@ -598,7 +576,9 @@ def panel_height(model: PillModel, theme: PillTheme) -> float:
 # --- the eye -----------------------------------------------------------------
 
 
-def _draw_eye(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float) -> None:
+def _draw_eye(
+    draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float
+) -> None:
     """The eye, at the size the surface gives it, in the state the run is in.
 
     It is drawn rather than pasted because a picture cannot blink, breathe on the
@@ -619,7 +599,9 @@ def _draw_eye(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo
 # --- the caption -------------------------------------------------------------
 
 
-def _draw_caption(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float) -> None:
+def _draw_caption(
+    draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float
+) -> None:
     """The words under the eye, on the smallest ground that makes them readable.
 
     The words sit on the person's desktop, not on a panel: cream on a white page is
@@ -663,7 +645,9 @@ def _draw_caption(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme,
 # --- the task's card ---------------------------------------------------------
 
 
-def _draw_now(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float) -> None:
+def _draw_now(
+    draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float
+) -> None:
     """The task: its name, its clock, one row per step, and the run's mode."""
     scale = theme.scale
     x0, y0, x1, y1 = (value * scale for value in box_of(geo, "card"))

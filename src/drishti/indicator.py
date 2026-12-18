@@ -364,14 +364,18 @@ class PillIndicator:
         return True
 
     def refuse(self, reason: str) -> None:
-        """The session refused a mode: say why on the panel's note line, in its words."""
+        """The session refused a mode: say why under the eye, in the session's words."""
         if self._model is not None:
             self._model.refused_note(reason)
             self._paint()
 
-    def route(self, *, open_setup: Callable[[], None] | None = None,
-              on_mode: Callable[[str], None] | None = None,
-              on_dismiss: Callable[[], None] | None = None) -> None:
+    def route(
+        self,
+        *,
+        open_setup: Callable[[], None] | None = None,
+        on_mode: Callable[[str], None] | None = None,
+        on_dismiss: Callable[[], None] | None = None,
+    ) -> None:
         """Where the panel's own presses go, once the things they open exist."""
         if open_setup is not None:
             self._on_setup = open_setup
@@ -415,7 +419,6 @@ class PillIndicator:
             wanted = max(index - 1, 0)
         if wanted is not None and self._on_mode_click is not None:
             self._on_mode_click(MODES[wanted])
-
 
     def _paint(self, at: float | None = None) -> None:  # pragma: no cover - needs Windows
         from .pill.draw import render
@@ -567,6 +570,7 @@ def build(
             indicator._on_change = window.show
             indicator._on_close = window.close
             return indicator
+
     def _log(state: IndicatorState) -> None:
         if notes:
             print(f"[drishti] {state.label}", file=sys.stderr, flush=True)

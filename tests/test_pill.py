@@ -537,9 +537,7 @@ def test_the_window_procedure_handles_a_64_bit_message_value() -> None:
     assert proc.called is not None and proc.called[3] == big
 
 
-def with_work_area(
-    left: int, top: int, right: int, bottom: int, *, answer: int = 1
-) -> tuple[FakeUser32, FakeGdi32]:
+def with_work_area(left: int, top: int, right: int, bottom: int, *, answer: int = 1) -> tuple[FakeUser32, FakeGdi32]:
     """A user32 whose SystemParametersInfoW reports this work area.
 
     `answer=0` is Windows refusing the question, which must fall back to the
