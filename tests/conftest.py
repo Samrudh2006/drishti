@@ -201,11 +201,17 @@ def a_test_leaves_nothing_running(
         line = f"{request.node.nodeid}: {len(still_armed)} deadline timer(s) still armed"
         LEAKED_DEADLINE_TIMERS.append(line)
         print(f"\nLEAKED TIMER {line}", flush=True)
-    left = [
-        thread
-        for thread in threading.enumerate()
-        if thread.ident not in before and thread.is_alive()
-    ]
+    # A thread that is unwinding is not a leak: a cancelled deadline timer's own thread
+    # needs a moment to return from `run()`, and reporting that as a leak would make the
+    # instrument noise and teach the reader to skip it. A thread parked in a queue is
+    # still there after this, which is the thing worth naming.
+    left = []
+    for thread in threading.enumerate():
+        if thread.ident in before or thread is threading.current_thread():
+            continue
+        thread.join(0.25)
+        if thread.is_alive():
+            left.append(thread)
     if left:
         names = ", ".join(sorted({thread.name for thread in left}))
         line = (
@@ -214,3 +220,42 @@ def a_test_leaves_nothing_running(
         )
         LEAKED_THREADS.append(line)
         print(f"\nLEAKED THREAD {line}", flush=True)
+
+
+@pytest.fixture(autouse=True)
+def a_desktop_thread_the_test_started_is_stopped(
+    monkeypatch: pytest.MonkeyPatch, a_test_leaves_nothing_running: Any
+) -> Any:
+    """Stop every desktop thread a test starts, with the stop the product offers.
+
+    Eight tests in `tests/test_client_desktop.py` build a `DesktopThread` and never stop it,
+    so each one leaves a daemon thread parked in `queue.get()` for the rest of the session -
+    which is what the windows-312 dump of run 50363672725 shows five of, at desktop.py:217.
+    The client's own `close()` stops its desktop; the tests had no such line, so the suite
+    accumulated threads that a person's session would never have.
+
+    This is the test's own business and nothing else: it stops what the test started, with
+    `stop()` - the same call the client makes - rather than a longer timeout or a hard exit.
+    A test that means to leave a desktop running for another test to use still can: this
+    runs at the end of the test, not during it.
+    """
+    from drishti.client import desktop as desktop_module
+    from drishti.client.desktop import DesktopThread
+
+    started: list[Any] = []
+    real_start = DesktopThread.start
+
+    def start(self: Any) -> None:
+        if all(self is not other for other in started):
+            started.append(self)
+        real_start(self)
+
+    monkeypatch.setattr(DesktopThread, "start", start)
+    yield
+    for thread in started:
+        thread.stop()
+    # The process's desktop is one object for the whole session (`desktop()`), so stopping
+    # it without forgetting it hands the next test a stopped desktop and every line it
+    # makes comes back "the desktop has been stopped". `reset()` is the product's own way
+    # out: it stops that desktop and forgets it, and the next test gets one of its own.
+    desktop_module.reset()
