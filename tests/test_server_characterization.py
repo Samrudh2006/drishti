@@ -291,30 +291,41 @@ NO_ANSWER = (
 )
 
 
+# The next action each ending carries, spelled out here rather than read from
+# `endings.STATUS_FIXES`: a characterization test that imports the table it checks
+# would pass with the table emptied.
+SMALLER_STEPS = "Say it as smaller steps: one window, one job at a time."
+SLOWER_PARTS = "Say it in smaller steps, or do the slow part yourself and say the rest."
+ANOTHER_GO = "Say it again with the window open on the control you want, or do that step yourself."
+NOTHING_RAN = "Nothing after the stop ran; say the rest again when you are ready."
+LOOK_FIRST = "Look at the window before you rely on it; if the work is not there, say it again."
+NO_KNOWN_STEP = "Nothing here knows a next step for that one; the run log has the detail."
+
+
 @pytest.mark.parametrize(
     "result, said",
     [
-        (Result("error"), "Task failed"),
-        (Result("error", error="no frame"), "Task failed: no frame"),
-        (Result("max_turns", turns=1), "Stopped after 1 turn without finishing"),
-        (Result("max_turns", turns=3), "Stopped after 3 turns without finishing"),
-        (Result("timeout"), "Task exceeded its time limit"),
+        (Result("error"), f"Task failed. {NO_KNOWN_STEP}"),
+        (Result("error", error="no frame"), f"Task failed: no frame. {NO_KNOWN_STEP}"),
+        (Result("max_turns", turns=1), f"Stopped after 1 turn without finishing. {SMALLER_STEPS}"),
+        (Result("max_turns", turns=3), f"Stopped after 3 turns without finishing. {SMALLER_STEPS}"),
+        (Result("timeout"), f"Task exceeded its time limit. {SLOWER_PARTS}"),
         (
             # The shape the repeat guard actually produces: its reason quotes the lines it
             # skipped, so the person gets the fixed sentence instead of their own text back.
             Result("stuck", error="skipped a third attempt at the same actions: click 10 20"),
-            "Stopped: the same actions kept repeating without progress",
+            f"Stopped: the same actions kept repeating without progress. {ANOTHER_GO}",
         ),
         # A stuck run that is not a repeat keeps its own sentence. The model-call bound
         # writes one, and it says what happened; the repeat sentence would name a cause
         # the code never established.
-        (Result("stuck", error=NO_ANSWER), NO_ANSWER),
+        (Result("stuck", error=NO_ANSWER), f"{NO_ANSWER} {ANOTHER_GO}"),
         # No reason at all: not the repeat sentence, which names a cause nobody found.
-        (Result("stuck"), "Stopped: the task could not make progress"),
-        (Result("stopped"), "Task stopped"),
-        (Result("stopped", summary="user asked"), "Task stopped: user asked"),
-        (Result("unverified"), "Task ended without verification"),
-        (Result("done"), "Task ended without verification"),
+        (Result("stuck"), f"Stopped: the task could not make progress. {ANOTHER_GO}"),
+        (Result("stopped"), f"Task stopped. {NOTHING_RAN}"),
+        (Result("stopped", summary="user asked"), f"Task stopped: user asked. {NOTHING_RAN}"),
+        (Result("unverified"), f"Task ended without verification. {LOOK_FIRST}"),
+        (Result("done"), f"Task ended without verification. {LOOK_FIRST}"),
     ],
 )
 def test_how_a_task_that_did_not_finish_is_said(result: Result, said: str) -> None:

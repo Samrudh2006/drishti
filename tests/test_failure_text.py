@@ -1,14 +1,16 @@
 """The sentence a person reads when a task ends without finishing.
 
 Every status has its own sentence, and each of them names the one fact the person
-needs: the model that failed, the turns that ran out, or the line that was refused
-before the client ever saw it.
+needs - the model that failed, the turns that ran out, the line that was refused
+before the client ever saw it - and then the one next action this build knows for
+that ending. Where it knows none, the ending says so instead of inventing a step.
 """
 
 from __future__ import annotations
 
 import pytest
 
+from drishti.endings import CODE_FIXES, NO_FIX, STATUS_FIXES
 from drishti.server.session import failure_message, failure_note
 
 
@@ -29,17 +31,39 @@ def test_a_failed_call_names_the_model() -> None:
     assert text == "Model call failed (openai:gpt-6-luna): the model call to openai:gpt-6-luna failed: ConnectError"
 
 
+def test_a_model_call_failure_adds_no_second_next_action() -> None:
+    """The provider's own advice is already the next action, so it is not said twice."""
+    text = failure_message(
+        Result(
+            "error",
+            error=(
+                "HTTP 401 from api.example.com: Incorrect API key provided. "
+                "Trying again will not help until the key is fixed."
+            ),
+            failed_model="openrouter:google/gemini-3.1-flash-lite",
+        )
+    )
+    assert text.endswith("until the key is fixed.")
+    assert NO_FIX not in text
+
+
 def test_a_failure_with_no_model_named_still_says_it_failed() -> None:
-    assert failure_message(Result("error", error="no frames captured")) == "Task failed: no frames captured"
+    text = failure_message(Result("error", error="no frames captured"))
+    assert text.startswith("Task failed: no frames captured")
+    assert text.endswith(NO_FIX), text
 
 
 def test_the_turn_count_is_the_turns_that_ran() -> None:
-    assert failure_message(Result("max_turns", turns=1)) == "Stopped after 1 turn without finishing"
-    assert failure_message(Result("max_turns", turns=6)) == "Stopped after 6 turns without finishing"
+    assert failure_message(Result("max_turns", turns=1)) == (
+        "Stopped after 1 turn without finishing. " + STATUS_FIXES["max_turns"]
+    )
+    assert failure_message(Result("max_turns", turns=6)) == (
+        "Stopped after 6 turns without finishing. " + STATUS_FIXES["max_turns"]
+    )
 
 
 def test_a_time_limit_says_so() -> None:
-    assert failure_message(Result("timeout")) == "Task exceeded its time limit"
+    assert failure_message(Result("timeout")) == "Task exceeded its time limit. " + STATUS_FIXES["timeout"]
 
 
 def test_the_repeat_guard_keeps_its_fixed_sentence() -> None:
@@ -47,26 +71,32 @@ def test_the_repeat_guard_keeps_its_fixed_sentence() -> None:
     text = failure_message(
         Result("stuck", error='skipped a third attempt at the same actions: type "[text withheld]"')
     )
-    assert text == "Stopped: the same actions kept repeating without progress"
+    assert text == "Stopped: the same actions kept repeating without progress. " + STATUS_FIXES["stuck"]
     assert "withheld" not in text
 
 
 def test_any_other_stuck_run_keeps_its_own_reason() -> None:
     text = failure_message(Result("stuck", error="the model did not answer within 30 s"))
-    assert text == "the model did not answer within 30 s"
+    assert text == "the model did not answer within 30 s. " + STATUS_FIXES["stuck"]
 
 
 def test_a_stuck_run_with_no_reason_names_no_cause() -> None:
-    assert failure_message(Result("stuck")) == "Stopped: the task could not make progress"
+    assert failure_message(Result("stuck")) == (
+        "Stopped: the task could not make progress. " + STATUS_FIXES["stuck"]
+    )
 
 
 def test_a_stop_is_a_stop() -> None:
-    assert failure_message(Result("stopped", summary="stopped")) == "Task stopped"
+    assert failure_message(Result("stopped", summary="stopped")) == (
+        "Task stopped. " + STATUS_FIXES["stopped"]
+    )
 
 
 def test_an_unverified_run_keeps_the_claim_and_the_reason() -> None:
     text = failure_message(Result("unverified", summary="saved the file", error="the screen did not change"))
-    assert text == "Task ended without verification: the screen did not change"
+    assert text == (
+        "Task ended without verification: the screen did not change. " + STATUS_FIXES["unverified"]
+    )
     note = failure_note(Result("unverified", summary="saved the file"), text)
     assert note == "Not verified: saved the file"
 
@@ -91,6 +121,24 @@ def test_a_refusal_reaches_the_history_note_too() -> None:
     assert failure_note(result, text) == text
 
 
+def test_a_refusal_code_is_replaced_by_its_sentence_and_its_way_out() -> None:
+    """The planner reads `guide_mode`; the person reads what the mode does and how to leave it."""
+    result = Result(
+        "nothing sent",
+        error="guide_mode: Guide mode shows and does not act, so the line was not sent",
+        refusals=["click 10 20: guide_mode: Guide mode shows and does not act, so the line was not sent"],
+    )
+    text = failure_message(result)
+    assert text.startswith("Nothing was sent: Guide mode shows and does not act, so the line was not sent"), text
+    assert "guide_mode" not in text, text
+    assert text.endswith(CODE_FIXES["guide_mode"]), text
+
+
+def test_an_unclassified_reason_says_no_step_is_known() -> None:
+    text = failure_message(Result("error", error="something nobody classified"))
+    assert text == "Task failed: something nobody classified. " + NO_FIX
+
+
 def test_the_ending_stays_inside_its_bound() -> None:
     long = "x" * 1000
     assert len(failure_message(Result("error", error=long))) <= 300
@@ -104,6 +152,11 @@ def test_every_status_reads_as_a_sentence(status: str) -> None:
     assert not text.endswith((":", " -")), text
 
 
+@pytest.mark.parametrize("status", sorted(STATUS_FIXES))
+def test_every_status_that_owns_its_ending_carries_its_next_action(status: str) -> None:
+    assert failure_message(Result(status)).endswith(STATUS_FIXES[status])
+
+
 def test_a_run_that_sent_nothing_says_so_and_names_the_refusal() -> None:
     """The word the loop and the caller now share for "it tried, nothing went out"."""
     text = failure_message(
@@ -115,6 +168,7 @@ def test_a_run_that_sent_nothing_says_so_and_names_the_refusal() -> None:
     )
     assert text.startswith("Nothing was sent: the frame this line was read from is 4.5 s old"), text
     assert "Refused before it was sent: click 10 20" in text, text
+    assert text.endswith(STATUS_FIXES["nothing sent"]), text
 
 
 def test_the_word_is_not_the_old_one_for_a_run_that_did_send() -> None:

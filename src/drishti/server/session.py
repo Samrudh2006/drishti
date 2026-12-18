@@ -18,6 +18,7 @@ from io import BytesIO
 from PIL import Image
 
 from drishti import draw
+from drishti import endings
 from drishti import instant
 from drishti import spoken
 from drishti.engine import pii
@@ -215,10 +216,13 @@ def log(line: str) -> None:
 
 def failure_message(result: Any) -> str:
     """What the user sees when a planned task ends without `done`: the
-    status in plain words, plus the error when there is one (keys scrubbed,
-    one line). "without verification" is kept for a model that said done
-    without the screen showing it."""
-    reason = " ".join(redact(result.error or "").split())
+    status in plain words, the error when there is one (keys scrubbed, one
+    line, its code dropped for the sentence after it), and the one next action
+    this build knows for that ending. "without verification" is kept for a model
+    that said done without the screen showing it."""
+    raw = " ".join(redact(result.error or "").split())
+    reason = endings.plain(raw)
+    ended_as = result.status
     if result.status == "error":
         model = getattr(result, "failed_model", "")
         if model:
@@ -255,15 +259,23 @@ def failure_message(result: Any) -> str:
     elif result.status == "stopped":
         text = "Task stopped" + (f": {result.summary}" if result.summary and result.summary != "stopped" else "")
     else:
+        # Every other status is a run that ended without the screen showing the claim,
+        # so it takes the unverified ending's next action rather than none.
         text = "Task ended without verification" + (f": {reason}" if reason else "")
+        ended_as = "unverified"
     # A line the gate refused, or one the frame check refused, never reached the
     # client: nothing else on this run knows it happened, so the ending says it. It
     # is recorded where the refusal happened and read here, rather than inferred
     # from an empty trace.
     refused = [line for line in (getattr(result, "refusals", None) or []) if line]
     if refused:
-        text = f"{text}. Refused before it was sent: {refused[0]}"
-    return text[:300]
+        text = f"{text}. Refused before it was sent: {endings.plain_refusal(refused[0])}"
+    # A model call failure's reason already ends with the provider's own advice
+    # (`Failure.advice`: whether asking again can help, and what must be fixed first),
+    # so a second next action over it would be two voices saying one thing.
+    if result.status == "error" and getattr(result, "failed_model", ""):
+        return text[:300]
+    return endings.with_fix(text, endings.fix_for(raw, ended_as))
 
 
 def failure_note(result: Any, message: str) -> str:
@@ -846,7 +858,10 @@ class Session:
             text = clean_transcript(text)
             if not text:
                 self._spoken_end("no speech in the recording")
-                await self.emit("error", code="audio", message="No speech heard")
+                # Silence is an ending a person reads too, and "no speech heard" on
+                # its own leaves them wondering whether the key worked or the microphone
+                # did. The next action is the same either way: hold the keys and say it.
+                await self.emit("error", code="audio", message="No speech heard; hold the talk keys and say it again")
                 return
             failure = "Speech recognized. Task did not start."
             if is_stop(text):
@@ -2410,14 +2425,17 @@ class Session:
         return opened.target.target
 
     # ------------------------------------------------------- instant commands
+    # What an instant command that did not run says. Each one is the cause and the
+    # next action in one sentence, because the person reading it said four words and
+    # has no other place to find out what to do.
     INSTANT_ERRORS = {
-        "open_scheme_refused": "only HTTP, HTTPS and mailto drafts are supported",
-        "open_invalid_url": "check the link or mail address",
-        "open_not_found": "no app or folder by that name",
-        "off_target_app": "this session only acts in its target app",
-        "stale_target": "the screen changed; try again",
-        "mode_unavailable": "that mode is not available",
-        "guide_mode": "Guide mode never acts; switch to Background or Drive to run it",
+        "open_scheme_refused": "only HTTP, HTTPS and mailto drafts can be opened; give it a link or a mail address",
+        "open_invalid_url": "that link or mail address cannot be opened; check it and say it again",
+        "open_not_found": "no app or folder has that name; say the name as it appears in the Start menu",
+        "off_target_app": "this session acts in one app only; name it with --target-app or run in Drive mode",
+        "stale_target": "the screen changed before the line went out; say it again and it will read it fresh",
+        "mode_unavailable": "this client does not offer that mode; run it with --mode background or --mode drive",
+        "guide_mode": "Guide mode shows and does not act; switch to Background or Drive to let it act",
     }
 
     def start_instant(self, text: Any, intent: Any, mode: Any = None, decider: Any = None, user: Any = False) -> Any:
