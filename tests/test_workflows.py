@@ -31,6 +31,11 @@ PINNED = {
     "github/codeql-action/upload-sarif@v4",
     "actions/setup-node@v6",
     "ossf/scorecard-action@v2.6.0",
+    # The model weights the first-task step needs are the same every run, and two runs
+    # died on downloading them. restore/save rather than the combined action: the save
+    # has to happen even when the measurement below it fails, or the next run pays again.
+    "actions/cache/restore@v5",
+    "actions/cache/save@v5",
 }
 
 
@@ -138,7 +143,7 @@ def builds_on_a_branch_push(workflow: str) -> bool:
     if rest and not rest.startswith("#"):
         return True  # `push:` with the filters written on the same line
     block: list[str] = []
-    for line in workflow[match.end():].splitlines()[1:]:
+    for line in workflow[match.end() :].splitlines()[1:]:
         if line.strip() and not line.startswith("    "):
             break
         block.append(line)
@@ -149,6 +154,27 @@ def builds_on_a_branch_push(workflow: str) -> bool:
         r"^\s+(branches|branches-ignore|paths|paths-ignore):", body, re.MULTILINE
     )
     return not only_tags
+
+
+def test_the_first_task_number_does_not_pay_for_the_same_download_twice() -> None:
+    """The weights are restored, the install is timed, and both reach the record.
+
+    Two runs of this step failed on a model download rather than on the app, so the
+    weights are cached and the measurement is told where they came from. The install is
+    half of "install to first task" and happens in an earlier step, so its duration is
+    handed over - a launch-to-task number wearing the install's name is what this step
+    reported before, and it was wrong by however long the installer took.
+    """
+    body = text("windows-installer.yml")
+    for check, why in (
+        ("actions/cache/restore@v5", "the restore of the model weights"),
+        ("actions/cache/save@v5", "the save that stops the next run downloading them again"),
+        ("DRISHTI_INSTALL_SECONDS", "the installer's own duration, handed to the measuring step"),
+        ("DRISHTI_MODEL_PRESENT", "the record saying whether the weights were cached or pulled"),
+        ("from drishti.client.setup import LOCAL_PULL", "the cache key read from the page's own model"),
+        ("--pull-timeout 300", "the bound that fails in five minutes instead of an hour"),
+    ):
+        assert check in body, f"windows-installer.yml dropped {why}: {check}"
 
 
 def test_ci_still_gates_what_it_gated() -> None:
@@ -196,6 +222,4 @@ def test_no_step_has_two_of_the_same_key() -> None:
                 if text.endswith(":") and " " not in text[:-1]:
                     keys[(indent, text)] = keys.get((indent, text), 0) + 1
             duplicated = [key for key, count in keys.items() if count > 1]
-            assert not duplicated, (
-                f"{workflow.name} step {index + 1} repeats a key at the same indent: {duplicated}"
-            )
+            assert not duplicated, f"{workflow.name} step {index + 1} repeats a key at the same indent: {duplicated}"

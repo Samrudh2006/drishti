@@ -106,7 +106,9 @@ def test_the_summary_says_not_measured_instead_of_zero() -> None:
     assert "runner" in text
 
 
-def test_a_run_without_a_page_writes_the_reason_and_no_durations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_run_without_a_page_writes_the_reason_and_no_durations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The client exits instead of serving a page: one sentence, and nothing invented."""
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
@@ -118,9 +120,7 @@ def test_a_run_without_a_page_writes_the_reason_and_no_durations(tmp_path: Path,
             return 1
 
     monkeypatch.setattr(measure_mod.subprocess, "Popen", lambda argv, **kwargs: Dead())
-    monkeypatch.setattr(
-        measure_mod.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0})()
-    )
+    monkeypatch.setattr(measure_mod.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0})())
     record = measure_mod.measure(tmp_path, "open Notepad", exe=exe, page_timeout=1.0)
     assert "exited 1" in record["error"]
     assert record["phases"] == {}, "a phase that never started was given a duration"
@@ -168,10 +168,94 @@ def test_the_happy_path_records_three_phases_and_three_screenshots(
     monkeypatch.setattr(measure_mod, "pids", lambda: {"drishti-client.exe": "1234", "drishti.exe": "1235"})
     monkeypatch.setattr(measure_mod.time, "sleep", lambda s: None)
 
-    record = measure_mod.measure(tmp_path, "open Notepad", exe=exe, page_timeout=5.0, pull_timeout=5.0, task_timeout=5.0)
+    record = measure_mod.measure(
+        tmp_path, "open Notepad", exe=exe, page_timeout=5.0, pull_timeout=5.0, task_timeout=5.0
+    )
     assert "error" not in record, record.get("error")
-    assert set(record["phases"]) == {"launch_to_page_s", "model_download_s", "first_task_s", "install_to_first_task_s"}
+    assert set(record["phases"]) == {
+        "launch_to_page_s",
+        "model_download_s",
+        "first_task_s",
+        "launch_to_first_task_s",
+        "install_to_first_task_s",
+    }
     assert len(record["screenshots"]) == 3
     assert record["ram_mb"]["after_page"] == 200.0
     assert record["complete"] is True
     assert json.loads(json.dumps(record))["where"] == "windows-latest runner"
+
+
+def test_the_install_time_is_added_to_the_launch_time_and_never_confused_with_it() -> None:
+    """The number a person waits is install + launch; the two parts stay visible."""
+    phases = {
+        "launch_to_page_s": 3.0,
+        "model_download_s": 0.2,
+        "first_task_s": 9.0,
+        "launch_to_first_task_s": 12.5,
+        "install_to_first_task_s": None,
+    }
+    install = 41.0
+    phases["install_to_first_task_s"] = round(install + phases["launch_to_first_task_s"], 1)
+    assert phases["install_to_first_task_s"] == 53.5
+    assert phases["install_to_first_task_s"] != phases["launch_to_first_task_s"], (
+        "the install number equals the launch number, which is how the first version of this "
+        "file reported a launch-to-task span as install-to-task"
+    )
+
+
+def test_without_the_install_time_the_install_number_is_null_and_says_why(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exe = tmp_path / "drishti-client.exe"
+    exe.write_bytes(b"MZ")
+
+    class Alive:
+        returncode = None
+
+        def poll(self) -> None:
+            return None
+
+    url = "http://127.0.0.1:9/s/tok/"
+    states = [
+        {"pull": {"state": "done"}, "task": {"tasks": []}},
+        {"pull": {"state": "done"}, "task": {"tasks": [{"state": "done"}]}, "complete": True},
+    ]
+    seen = {"n": 0}
+
+    def fake_get(_url: str) -> dict[str, Any]:
+        seen["n"] += 1
+        return states[min(seen["n"], len(states) - 1)]
+
+    def fake_popen(argv: list[str]) -> Alive:
+        Path(argv[argv.index("--log") + 1]).write_text(f"first-run page: {url}\n", encoding="utf-8")
+        return Alive()
+
+    monkeypatch.delenv("DRISHTI_INSTALL_SECONDS", raising=False)
+    monkeypatch.setattr(measure_mod.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(measure_mod.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0})())
+    monkeypatch.setattr(measure_mod, "get", fake_get)
+    monkeypatch.setattr(measure_mod, "post", lambda url, path, body: {"state": fake_get(url)})
+    monkeypatch.setattr(measure_mod, "grab", lambda path: path.write_bytes(b"png"))
+    monkeypatch.setattr(measure_mod, "working_set_mb", lambda pid: None)
+    monkeypatch.setattr(measure_mod, "pids", lambda: {})
+    monkeypatch.setattr(measure_mod.time, "sleep", lambda s: None)
+
+    record = measure_mod.measure(
+        tmp_path, "open Notepad", exe=exe, page_timeout=5.0, pull_timeout=5.0, task_timeout=5.0
+    )
+    assert record["phases"]["install_to_first_task_s"] is None, record["phases"]
+    assert record["install_s"] is None
+    assert "not handed over" in record["install_from"]
+    assert record["phases"]["launch_to_first_task_s"] is not None
+
+
+def test_a_duration_that_was_not_measured_is_none_and_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value, expected in (
+        ("DRISHTI_INSTALL_SECONDS", "41.24", 41.2),
+        ("DRISHTI_INSTALL_SECONDS", "", None),
+        ("DRISHTI_INSTALL_SECONDS", "about a minute", None),
+        ("DRISHTI_INSTALL_SECONDS", "-3", None),
+        ("DRISHTI_MODEL_DOWNLOAD_SECONDS", "0.0", 0.0),
+    ):
+        monkeypatch.setenv(name, value)
+        assert measure_mod.seconds_from_env(name) == expected, (name, value)

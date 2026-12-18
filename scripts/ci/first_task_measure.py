@@ -19,6 +19,20 @@ What it does, in the order a person meets it:
 * sample the client's working set at each of those three points, and keep a screenshot
   at each of them.
 
+The install itself is timed by the step that runs the installer and handed in as
+`DRISHTI_INSTALL_SECONDS`, because it happens before this script starts. With it, the
+record carries `install_to_first_task_s` - what a person actually waits, install
+included - and `launch_to_first_task_s` beside it, so a reader can see the split. Without
+it, the install number is null with the reason, never a launch number wearing its name:
+the first version of this file called the launch-to-task span `install_to_first_task_s`
+and that was wrong by however long the installer took.
+
+The model is the other half of the wait. A run where the weights are already on disk
+presses the page's own button and it finishes in a fraction of a second, which is a true
+number and a different fact from a download: `model_present_before` says whether the
+weights were restored from the cache or pulled on this run, and `pre_pull` carries the
+download that filled the cache, with the network it ran on.
+
 The numbers go to `numbers.json` with `"where": "windows-latest runner"` on every
 record, and the same table is printed so a log alone is enough. A step that did not
 happen writes null rather than an estimate: a phase that timed out is null with the
@@ -114,9 +128,7 @@ def working_set_mb(pid: str) -> float | None:
 def pids() -> dict[str, str]:
     """The client and the brain it started, by image name."""
     found: dict[str, str] = {}
-    finished = subprocess.run(
-        ["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=60
-    )
+    finished = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=60)
     for line in (finished.stdout or "").splitlines():
         fields = [field.strip('"') for field in line.split('","')]
         if len(fields) > 1 and fields[0].lower() in (CLIENT, BRAIN):
@@ -151,8 +163,34 @@ def get(url: str) -> dict[str, Any]:
         return json.loads(answer.read() or b"{}")
 
 
-def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeout: float = 60.0,
-            pull_timeout: float = 3600.0, task_timeout: float = 600.0) -> dict[str, Any]:
+def seconds_from_env(name: str) -> float | None:
+    """A duration another step measured and handed over, or None when it is absent.
+
+    The install happens in a step before this script runs, so its time can only arrive
+    this way. A value that is not a number is None: a broken hand-off must not become a
+    duration nobody measured.
+    """
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return round(value, 1) if value >= 0 else None
+
+
+def measure(
+    out: Path,
+    instruction: str,
+    *,
+    exe: Path | None = None,
+    page_timeout: float = 60.0,
+    pull_timeout: float = 3600.0,
+    task_timeout: float = 600.0,
+    install_s: float | None = None,
+    pull_attempts: int = 3,
+) -> dict[str, Any]:
     """The three phases, timed and sampled. Returns the record it wrote."""
     if exe is None:
         exe = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti" / CLIENT
@@ -165,6 +203,16 @@ def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeou
         "phases": {},
         "ram_mb": {},
         "screenshots": [],
+        # Which machine, which network, and whether the weights were already here. The
+        # first-task number is meaningless without all three.
+        "install_s": install_s,
+        "install_from": "the installer step, DRISHTI_INSTALL_SECONDS" if install_s is not None else "not handed over",
+        "model_present_before": (os.environ.get("DRISHTI_MODEL_PRESENT") or "unknown").strip(),
+        "pre_pull": {
+            "download_s": seconds_from_env("DRISHTI_MODEL_DOWNLOAD_SECONDS"),
+            "from_cache": (os.environ.get("DRISHTI_MODEL_FROM_CACHE") or "").strip() == "true",
+            "network": (os.environ.get("DRISHTI_PRE_PULL_NETWORK") or "").strip(),
+        },
     }
     if not exe.is_file():
         record["error"] = f"the installed client is not at {exe}"
@@ -175,6 +223,7 @@ def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeou
     started = time.monotonic()
     client = subprocess.Popen([str(exe), "--log", str(log), "--seconds", "3600"])  # no arguments: a double-click
     try:
+
         def read_state() -> dict[str, Any]:
             return state_of(get(url)) if url else {}
 
@@ -199,16 +248,36 @@ def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeou
         grab(out / "1-page.png")
         record["screenshots"].append(str(out / "1-page.png"))
 
-        # The model, through the page's own button.
-        post(url, "api/pull", {})
-        state, took = wait_until(read_state, lambda s: pulled(s) in ("done", "failed"), deadline_s=pull_timeout)
+        # The model, through the page's own button. When the weights are already on disk
+        # this finishes in a fraction of a second, and that is the number a person with
+        # the model already downloaded sees - which is why the record says whether they
+        # were here. A pull that fails is tried again: Ollama skips the blobs it already
+        # has, so a second attempt resumes rather than starting over.
+        downloaded = 0.0
+        state: dict[str, Any] = {}
+        attempts = 0
+        for attempt in range(max(1, pull_attempts)):
+            attempts = attempt + 1
+            post(url, "api/pull", {})
+            state, took = wait_until(read_state, lambda s: pulled(s) in ("done", "failed"), deadline_s=pull_timeout)
+            if took is not None:
+                downloaded += took
+            if pulled(state) == "done":
+                break
+            if pulled(state) != "failed":
+                break  # a timeout: another attempt would wait out the same deadline
+            if attempt + 1 < max(1, pull_attempts):
+                time.sleep(5.0)
         record["ram_mb"]["during_pull"] = working_set_mb(pids().get(CLIENT, ""))
         grab(out / "2-model.png")
         record["screenshots"].append(str(out / "2-model.png"))
-        record["phases"]["model_download_s"] = None if took is None else round(took, 1)
+        record["phases"]["model_download_s"] = round(downloaded, 1) if pulled(state) == "done" else None
         record["pull"] = (state.get("pull") or {}) if isinstance(state, dict) else {}
+        record["pull_attempts"] = attempts
         if pulled(state) != "done":
-            record["error"] = f"the model download did not finish ({pulled(state) or 'no state'})"
+            record["error"] = (
+                f"the model download did not finish ({pulled(state) or 'no state'}) after {attempts} attempt(s)"
+            )
             return record
 
         # One task, through the page's own box.
@@ -223,7 +292,14 @@ def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeou
         record["complete"] = bool(state.get("complete")) if isinstance(state, dict) else False
         if not task_done(state):
             record["error"] = f"no task finished within {task_timeout:.0f} s"
-        record["phases"]["install_to_first_task_s"] = round(time.monotonic() - started, 1)
+        # Two numbers, and they are different: from the client starting, and from the
+        # install. The second exists only when the installer's own duration was handed
+        # over - a launch number wearing the install's name is what this file did first.
+        launch_to_task = round(time.monotonic() - started, 1)
+        record["phases"]["launch_to_first_task_s"] = launch_to_task
+        record["phases"]["install_to_first_task_s"] = (
+            None if install_s is None else round(install_s + launch_to_task, 1)
+        )
         return record
     finally:
         for image in (CLIENT, BRAIN):
@@ -233,6 +309,18 @@ def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeou
 def summary(record: dict[str, Any]) -> str:
     """The same numbers as the JSON, as lines a log reader can scan."""
     lines = [f"where: {record.get('where')}"]
+    model = record.get("pre_pull") or {}
+    if record.get("model_present_before") == "cache":
+        lines.append("model: restored from the cache, so the button finished without a download")
+    elif model.get("download_s") is not None:
+        lines.append(
+            f"model: pulled before the measurement in {model['download_s']} s"
+            + (f" on {model['network']}" if model.get("network") else "")
+        )
+    lines.append(
+        f"install: {'not handed over' if record.get('install_s') is None else str(record['install_s']) + ' s'}"
+        + f" ({record.get('install_from')})"
+    )
     if record.get("error"):
         lines.append(f"FAIL: {record['error']}")
     for name, value in (record.get("phases") or {}).items():
@@ -250,6 +338,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--instruction", default="open Notepad and type hello", help="the first task")
     parser.add_argument("--page-timeout", type=float, default=60.0)
     parser.add_argument("--pull-timeout", type=float, default=3600.0)
+    parser.add_argument(
+        "--pull-attempts",
+        type=int,
+        default=3,
+        help="how many times to press the page's button when the download fails (it resumes)",
+    )
+    parser.add_argument(
+        "--install-seconds",
+        type=float,
+        default=None,
+        help="the installer's own duration; DRISHTI_INSTALL_SECONDS by default",
+    )
     parser.add_argument("--task-timeout", type=float, default=600.0)
     args = parser.parse_args(argv)
     if sys.platform != "win32":
@@ -263,6 +363,10 @@ def main(argv: list[str] | None = None) -> int:
         page_timeout=args.page_timeout,
         pull_timeout=args.pull_timeout,
         task_timeout=args.task_timeout,
+        install_s=args.install_seconds
+        if args.install_seconds is not None
+        else seconds_from_env("DRISHTI_INSTALL_SECONDS"),
+        pull_attempts=args.pull_attempts,
     )
     out.mkdir(parents=True, exist_ok=True)
     (out / "numbers.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
