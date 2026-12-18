@@ -107,6 +107,9 @@ jobs:
           Write-Host "the exe exited $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "self-test exited $($p.ExitCode)" }
           if ($text -notmatch "self-test ok") { throw "the exe did not confirm the session" }
+          # The installer can only refuse an upgrade if the client holds this name, and a
+          # named mutex is a Windows object: this run is the evidence that it is created.
+          if ($text -notmatch "installer mutex: held") { throw "the client did not hold the mutex the installer checks" }
           try { $brain.Kill() } catch { }
       - name: one instruction through the client, and what came back
         # The only check that can tell us whether the client and the brain can hold a
