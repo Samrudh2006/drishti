@@ -50,17 +50,39 @@ jobs:
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
-          python-version: "3.11"
+          # 3.13 because the on-device speech extra (onnx-asr, onnxruntime) has
+          # wheels for 3.12 and 3.13 only, and a brain built on 3.11 cannot carry
+          # the recogniser that hears Telugu: the shipped 3.11 brain sends speech
+          # to the hosted model, so the Telugu model in the tree was unreachable.
+          python-version: "3.13"
 
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e . "uiautomation==2.0.29" pyinstaller
+          python -m pip install -e ".[local-stt]" "uiautomation==2.0.29" pyinstaller
 
       - name: build both programs
         run: |
           python -m PyInstaller --noconfirm --clean packaging/drishti.spec
           python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+
+      - name: the packaged brain carries the on-device recogniser and can fetch its model
+        # The exe, not python: a brain built without the extra starts fine and then
+        # cannot hear Telugu, which is the defect this step exists to catch. It
+        # prints needs-runtime when the extra is missing, and the four specs plus
+        # the two Indic ones when it is there.
+        shell: pwsh
+        run: |
+          $env:DRISHTI_MODELS_DIR = "$env:RUNNER_TEMP\models"
+          $status = & ".\dist\drishti\drishti.exe" speech-model status
+          $status | Write-Host
+          if ($status -contains "needs-runtime") { throw "the packaged brain has no on-device runtime" }
+          if (-not ($status -contains "swanada:te missing")) { throw "the packaged brain does not list the Telugu model" }
+          $install = & ".\dist\drishti\drishti.exe" speech-model install swanada:te
+          $install | Select-Object -Last 1 | Write-Host
+          if ($install[-1] -ne "ready") { throw "the packaged brain could not fetch and hash the Telugu model" }
+          $after = & ".\dist\drishti\drishti.exe" speech-model status
+          if (-not ($after -contains "swanada:te ready")) { throw "the Telugu model is not ready after install" }
 
       - name: lay them out exactly as the zip does
         shell: pwsh
@@ -266,6 +288,23 @@ jobs:
           $installDir = Join-Path $env:LOCALAPPDATA "Programs\Drishti"
           $planted = Join-Path $env:APPDATA "Drishti\tasks.sqlite"
           if (-not (Test-Path $planted)) { throw "the planted user data was gone before the uninstall" }
+
+          # Nothing from the install folder may be running when the uninstaller
+          # starts. It cannot remove a file that is open, and a silent uninstall
+          # cannot ask a person to close the program, so a leftover process turns
+          # into a folder left behind - which reads as the uninstaller's fault when
+          # it is really whatever was still holding the files. This prints what it
+          # had to stop, so the log says which process it was.
+          $running = Get-Process -ErrorAction SilentlyContinue | Where-Object {
+            $_.Path -and $_.Path.StartsWith($installDir, [System.StringComparison]::OrdinalIgnoreCase)
+          }
+          if ($running) {
+            Write-Host "stopping what was still running from the install folder: $(($running | ForEach-Object { "$($_.ProcessName)($($_.Id))" }) -join ', ')"
+            $running | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 3
+          } else {
+            Write-Host "nothing was running from the install folder"
+          }
 
           Write-Host "== uninstall"
           $p = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru
