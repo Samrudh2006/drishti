@@ -83,7 +83,8 @@ def test_required_reason_is_painted_once_in_the_native_pill(
         def open(self) -> None:
             opened.append(True)
 
-        def show(self, frame: Any) -> None:
+        def show(self, frame: Any, geometry: dict[str, Any] | None = None) -> None:
+            self.geometry = geometry
             pass
 
         def arm_decision(self, *args: Any) -> None:
