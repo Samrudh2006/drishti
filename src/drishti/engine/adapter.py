@@ -58,6 +58,17 @@ from .undo import typing_evidence
 # would call the work.
 PRESS_VERBS = frozenset({"click", "double"})
 
+def _takes_text(role: str) -> bool:
+    """Whether this kind of control accepts typed text, by our own role table.
+
+    The set is not written here: `structure.elements.ROLE_ACTIONS` already says which
+    roles take a `type` action, and a second list would drift from it.
+    """
+    from drishti.structure.elements import ROLE_ACTIONS
+
+    return "type" in ROLE_ACTIONS.get((role or "").strip(), frozenset())
+
+
 # How long to watch the pressed control, and how often. A control that acts answers
 # within a frame or two; one that does nothing looks the same for ever, and the wait
 # must not hold the turn while it does.
@@ -1092,6 +1103,137 @@ class OurBrain:
             tuple(sorted(str(action) for action in (getattr(item, "actions", ()) or ()))),
         )
 
+    # -- text that landed somewhere else ------------------------------------
+
+    def _client_state(self) -> Any:
+        """The client's own state dict, when the session exposes one."""
+        session = getattr(self.executor, "s", None)
+        return getattr(session, "state", None)
+
+    def _reported_focus(self) -> tuple[bool, Any]:
+        """What the client says has focus, and whether it reports focus at all.
+
+        The pair matters: a client that never sends `ax_focus` cannot be judged for
+        where the text went, and that is not a failure - it is a client without the
+        capability, and today's behaviour stands. A client that does report focus and
+        whose report cannot be read is the different case: something was expected and
+        is missing, and that is what the sentence about not knowing is for.
+        """
+        state = self._client_state()
+        if not isinstance(state, dict) or "ax_focus" not in state:
+            return False, None
+        reader = getattr(self, "client_focus", None)
+        focus = reader() if callable(reader) else None
+        return True, focus
+
+    def _named_control(self, element: int) -> Any:
+        """The control the line named, in the terms a focus report is compared on."""
+        rows = self._rows()
+        if not rows:
+            return None
+        item: Any = None
+        if isinstance(rows, Mapping):
+            item = rows.get(element)
+        else:
+            for candidate in rows:
+                if int(getattr(candidate, "id", getattr(candidate, "eid", -1)) or -1) == element:
+                    item = candidate
+                    break
+        if item is None:
+            return None
+        return {
+            "role": str(getattr(item, "role", "") or ""),
+            "title": str(getattr(item, "name", "") or ""),
+        }
+
+    def _landed_elsewhere(self, decision: Decision, frame: Any) -> Outcome | None:
+        """Whether the text this line typed went into a control it did not name.
+
+        The client says what has focus. The line named a control. If those disagree the
+        text landed somewhere else, and the two answers are different on purpose:
+
+        * the report says a different control has focus - the text went there, so it is
+          removed from that control and the run does not carry on as though the typing
+          had worked;
+        * the client reports focus but the report cannot be read - nothing is removed,
+          because an undo aimed at the wrong field is a second mistake, and the run
+          stops with a sentence saying where it stopped.
+
+        A client that does not report focus at all is neither: there is nothing to
+        judge, and the line keeps the behaviour it had.
+        """
+        if decision.element is None:
+            return None
+        reports, focus = self._reported_focus()
+        if not reports:
+            return None
+        target = self._named_control(decision.element)
+        if target is None:
+            return None
+        if focus is None:
+            return Outcome(
+                False,
+                detail=(
+                    "I cannot tell which control received the text, so I did not try to remove it. "
+                    f"The line named #{decision.element} ({target.get('role') or 'a control'}), and the "
+                    "client reports focus but not what has it."
+                ),
+            )
+        same_role = str(focus.get("role", "")) == target.get("role", "")
+        same_title = str(focus.get("title", "")) == target.get("title", "")
+        if same_role and same_title:
+            return None
+        role = str(focus.get("role", "") or "")
+        if not _takes_text(role):
+            # The corrective action is ctrl+a then backspace. In a text field that
+            # removes what was typed; in a list it selects everything, and in some views
+            # backspace navigates. A repair that does the wrong thing in the wrong
+            # control is worse than the mistake it was correcting, because now there
+            # are two. So the removal is sent only where text can live.
+            return Outcome(
+                False,
+                detail=(
+                    f"the text went into {role or 'another control'}"
+                    f"{' ' + repr(focus.get('title')) if focus.get('title') else ''} instead of "
+                    f"#{decision.element} ({target.get('role') or 'a control'}), and I did not remove it "
+                    "because that control is not a text field"
+                ),
+            )
+        removed = self._remove_text(frame)
+        return Outcome(
+            False,
+            detail=(
+                f"the text went into {focus.get('role') or 'another control'}"
+                f"{' ' + repr(focus.get('title')) if focus.get('title') else ''} instead of "
+                f"#{decision.element} ({target.get('role') or 'a control'}), and {removed}"
+            ),
+        )
+
+    def _remove_text(self, frame: Any) -> str:
+        """Select what is in the focused control and delete it. Says what it could confirm.
+
+        The same executor every other line goes through, and the field is read back
+        afterwards: an undo nobody checked is the thing this lane exists to stop.
+        """
+        from drishti.engine.commands import Command
+
+        for keys in (["ctrl", "a"], ["backspace"]):
+            _run(self.executor.execute(Command(verb="press", args={"keys": keys}, raw="press " + "+".join(keys)), frame))
+        held: Any = None
+        try:
+            from drishti.structure import uia_win
+
+            reader = getattr(uia_win, "focused_value", None)
+            if callable(reader):
+                held = reader()
+        except Exception:
+            held = None
+        if held is None:
+            return "I sent the removal but could not read the field back to confirm it"
+        if not held.strip():
+            return "I removed it"
+        return "I sent the removal but the field still shows something"
+
     def _after_press(self, decision: Decision, outcome: Outcome, before: Any) -> Outcome:
         """Did the click on this control change the control?
 
@@ -1432,6 +1574,12 @@ class OurBrain:
         refused = self._refused(command, self.ring.newest())
         if refused:
             return Outcome(False, detail=refused, safety=True)
+        if decision.verb in TYPING_VERBS:
+            # Before the read-back judges what was typed, ask where it landed: text in
+            # the wrong window is removed there rather than reported as a success.
+            stray = self._landed_elsewhere(decision, self.ring.newest())
+            if stray is not None:
+                return stray
         before = self._element_state(decision.element) if decision.verb in PRESS_VERBS else None
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
