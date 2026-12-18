@@ -18,6 +18,7 @@ import tempfile
 import pytest
 
 SKIPPED_WINDOWS_TESTS: list[str] = []
+STATED_GAPS: list[str] = []
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -69,18 +70,61 @@ def is_windows_only(report: pytest.TestReport) -> bool:
     return "needs Windows" in reason or "needs a Windows" in reason
 
 
+# A skip that names a capability this machine does not have is a stated gap, not a quiet one.
+# The guard exists to catch a Windows job that proved nothing without saying so; it must not
+# fail the job for a test that says exactly what it could not do.
+#
+# A phrase match alone would be a loophole: any future test could skip with one of these words
+# and be waved through, and nobody would have chosen it. So the allowance is BOTH a named list
+# of tests and a count of one. A second stated gap is a red, and adding one means editing this
+# list with a reason beside it - a rule rather than a habit.
+STATED_GAP_TESTS: dict[str, str] = {
+    "test_a_short_8_3_name_is_the_same_file": (
+        "the runner's workspace volume has 8.3 name generation off, so there is no short name "
+        "to read; the portable half of the same property is the hard-link identity test"
+    ),
+}
+STATED_CAPABILITY = ("is off on this volume", "is unavailable here", "does not have")
+
+
+def is_allowed_stated_gap(report: pytest.TestReport) -> bool:
+    name = report.nodeid.rsplit("::", 1)[-1]
+    if name not in STATED_GAP_TESTS:
+        return False
+    return any(phrase in str(report.longrepr) for phrase in STATED_CAPABILITY)
+
+
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     if sys.platform != "win32" or not report.skipped:
         return
     if is_windows_only(report):
         SKIPPED_WINDOWS_TESTS.append(report.nodeid)
+        if is_allowed_stated_gap(report):
+            STATED_GAPS.append(report.nodeid)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    if sys.platform != "win32" or not SKIPPED_WINDOWS_TESTS:
+    if sys.platform != "win32":
+        return
+    if len(STATED_GAPS) > 1:
+        # One named allowance, not a category. More than one is how a whitelist grows quietly.
+        print(
+            "\nMore than one test skipped for a stated capability gap, and only "
+            f"{sorted(STATED_GAP_TESTS)} is allowed to:\n  " + "\n  ".join(sorted(STATED_GAPS))
+        )
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+        return
+    if STATED_GAPS:
+        name = STATED_GAPS[0].rsplit("::", 1)[-1]
+        print(
+            f"\n{STATED_GAPS[0]} could not run because this machine does not have the "
+            f"capability it needs: {STATED_GAP_TESTS[name]}"
+        )
+    unexplained = [t for t in SKIPPED_WINDOWS_TESTS if t not in STATED_GAPS]
+    if not unexplained:
         return
     print(
         "\nThese tests are for Windows and this run skipped them, so the Windows job "
-        "proved nothing about them:\n  " + "\n  ".join(sorted(SKIPPED_WINDOWS_TESTS))
+        "proved nothing about them:\n  " + "\n  ".join(sorted(unexplained))
     )
     session.exitstatus = pytest.ExitCode.TESTS_FAILED
