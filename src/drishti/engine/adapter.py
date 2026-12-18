@@ -49,6 +49,20 @@ from .provider.errors import ending
 from .textcheck import normalise
 from .undo import typing_evidence
 
+# The decisions that press a control when they name one. The decision keeps the pixel
+# verb ("click", "double") and the client's command is el_press/el_double, so the check
+# is keyed on what the decision says. A press is the one action whose effect the control
+# itself can show: it goes away, greys out, changes its name or its value. `type` on an
+# element is judged by the field's value instead, and `focus` changes nothing a person
+# would call the work.
+PRESS_VERBS = frozenset({"click", "double"})
+
+# How long to watch the pressed control, and how often. A control that acts answers
+# within a frame or two; one that does nothing looks the same for ever, and the wait
+# must not hold the turn while it does.
+PRESS_AFTER_WAIT_S = 0.45
+PRESS_AFTER_INTERVAL_S = 0.05
+
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
 VERDICT_TIMEOUT_S = 8.0
@@ -835,6 +849,72 @@ class OurBrain:
             for item in items
         )
 
+    def _element_state(self, element: int) -> Any:
+        """What the control at `element` looks like now, or None when it is not there.
+
+        Only the facts a press can change: whether it is there at all, its name, its
+        role, what it holds, whether it is usable, where it is, and what it offers.
+        Read from the same table the line was built from, so the next frame's table is
+        what makes a change visible - which is exactly the observation a click needs
+        and the acknowledgement cannot give.
+        """
+        rows = self._rows()
+        if not rows:
+            return None
+        item: Any = None
+        if isinstance(rows, Mapping):
+            item = rows.get(element)
+        else:
+            for candidate in rows:
+                if int(getattr(candidate, "id", getattr(candidate, "eid", -1)) or -1) == element:
+                    item = candidate
+                    break
+        if item is None:
+            return None
+        return (
+            str(getattr(item, "name", "") or ""),
+            str(getattr(item, "role", "") or ""),
+            str(getattr(item, "value", "") or ""),
+            bool(getattr(item, "enabled", True)),
+            str(getattr(item, "rect", "") or ""),
+            tuple(sorted(str(action) for action in (getattr(item, "actions", ()) or ()))),
+        )
+
+    def _after_press(self, decision: Decision, outcome: Outcome, before: Any) -> Outcome:
+        """Did the click on this control change the control?
+
+        The one effect a press can be held to without a picture: the control's own
+        state. Gone is an effect - a dialog that closed is a click that worked. A new
+        name, a new value, a new position, a different set of actions, or going from
+        usable to unusable are all effects. The same state is not evidence of anything
+        and is not called a failure either: a control can act without changing itself,
+        and the frame change check still decides whether the task is done.
+
+        Nothing read at all is the third answer, and it is the one this lane had
+        before: sent, and unverified.
+        """
+        if before is None:
+            return outcome
+        end = time.monotonic() + PRESS_AFTER_WAIT_S
+        while True:
+            if self._element_state(decision.element) != before:
+                return Outcome(
+                    True,
+                    verified=True,
+                    sent=outcome.sent,
+                    shown=outcome.shown,
+                    detail=f"{outcome.detail}, and the control changed afterwards",
+                )
+            if time.monotonic() >= end:
+                return Outcome(
+                    True,
+                    verified=False,
+                    sent=outcome.sent,
+                    shown=outcome.shown,
+                    detail=f"{outcome.detail}, and the control looks the same afterwards",
+                )
+            time.sleep(PRESS_AFTER_INTERVAL_S)
+
     def _element_known(self, element: int) -> bool:
         """Is this element number in the table the turn was shown?"""
         table = self._rows()
@@ -1136,10 +1216,16 @@ class OurBrain:
         refused = self._refused(command, self.ring.newest())
         if refused:
             return Outcome(False, detail=refused, safety=True)
+        before = self._element_state(decision.element) if decision.verb in PRESS_VERBS else None
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
             return Outcome(False, detail=str(error))
+        if before is not None:
+            # The control's own state, before and after: an effect observed, not the
+            # client's word that the line ran.
+            sent = self._outcome(result, f"sent {command.verb} #{decision.element}")
+            return self._after_press(decision, sent, before)
         if decision.verb in TYPING_VERBS:
             # An element line types into a field too, and the field is read back the
             # same way: the client reports the element's value in `observed.text`.
