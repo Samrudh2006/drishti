@@ -181,5 +181,14 @@ skip_covered = true
 module = ["faster_whisper.*", "pptx.*", "docx.*", "openpyxl.*", "vendored.*"]
 ignore_missing_imports = true
 
+# pyobjc is installed on macOS and absent everywhere else, and it ships no type
+# information either way. A coded `# type: ignore` cannot serve both platforms: on
+# Linux the import is not found, on macOS it is found and untyped, and warn-unused-
+# ignores flags whichever code did not fire. Declaring the three modules untyped here
+# means the source needs no ignore at all, on any platform.
+[[tool.mypy.overrides]]
+module = ["Quartz.*", "ApplicationServices.*", "ScreenCaptureKit.*", "Foundation.*", "AppKit.*", "AVFoundation.*"]
+ignore_missing_imports = true
+
 [tool.setuptools.dynamic]
 version = { attr = "drishti.__version__" }

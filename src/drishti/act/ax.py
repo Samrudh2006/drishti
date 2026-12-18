@@ -66,7 +66,7 @@ def _describe(AS: Any, elem: Any) -> AXElement:
 def element_chain(gx: float, gy: float, depth: int = 4) -> list[AXElement]:
     """The element at a global point plus up to `depth` ancestors."""
     try:
-        import ApplicationServices as AS  # type: ignore[import-not-found]
+        import ApplicationServices as AS
     except Exception:
         return []
     try:

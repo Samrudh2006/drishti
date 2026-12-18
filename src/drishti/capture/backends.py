@@ -25,7 +25,7 @@ class CaptureError(RuntimeError):
 
 
 def _cgimage_to_pil(cgimage: Any) -> Image.Image:
-    import Quartz as Q  # type: ignore[import-not-found]
+    import Quartz as Q
 
     w = Q.CGImageGetWidth(cgimage)
     h = Q.CGImageGetHeight(cgimage)
@@ -54,7 +54,7 @@ class SCKBackend:
     name = "screencapturekit"
 
     def __init__(self, exclude_bundle_ids: list[str] | None = None, shows_cursor: bool = True):
-        import ScreenCaptureKit  # type: ignore[import-not-found]  # noqa: F401  (import check)
+        import ScreenCaptureKit  # noqa: F401  (import check)
 
         self.exclude = set(exclude_bundle_ids or [])
         self.shows_cursor = shows_cursor

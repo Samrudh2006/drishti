@@ -71,7 +71,7 @@ class UserInputMonitor:
 
     def _run_quartz(self) -> None:
         try:
-            import Quartz as Q  # type: ignore[import-not-found]
+            import Quartz as Q
         except Exception as exc:
             self.error = f"pyobjc Quartz unavailable: {exc}"
             self._ready.set()

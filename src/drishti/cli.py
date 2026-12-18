@@ -152,7 +152,7 @@ def _perm_checks_windows() -> list[tuple[str, str, str]]:
 def _perm_checks_macos() -> list[tuple[str, str, str]]:
     rows = []
     try:
-        import Quartz as Q  # type: ignore[import-not-found]
+        import Quartz as Q
 
         rows.append(("Screen Recording", "ok" if Q.CGPreflightScreenCaptureAccess() else "MISSING", "capture"))
         rows.append(
@@ -169,7 +169,7 @@ def _perm_checks_macos() -> list[tuple[str, str, str]]:
 
     rows.append(("Accessibility", "ok" if is_trusted() else "MISSING", "AX inspect, --live injection"))
     try:
-        import AVFoundation as AV  # type: ignore[import-not-found]
+        import AVFoundation as AV
 
         status = AV.AVCaptureDevice.authorizationStatusForMediaType_(AV.AVMediaTypeAudio)
         names = {0: "not asked yet", 1: "restricted", 2: "DENIED", 3: "ok"}
@@ -1463,7 +1463,7 @@ def _running_apps() -> list[tuple[str, str]]:
     if sys.platform != "darwin":
         return []
     try:
-        from AppKit import NSWorkspace  # type: ignore[import-not-found]
+        from AppKit import NSWorkspace
     except Exception:
         return []
     out = []

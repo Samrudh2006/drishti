@@ -9,7 +9,7 @@ from drishti.engine.types import DisplayGeometry
 
 
 def _quartz() -> Any:
-    import Quartz  # type: ignore[import-not-found]  # noqa: N813
+    import Quartz  # noqa: N813
 
     return Quartz
 
