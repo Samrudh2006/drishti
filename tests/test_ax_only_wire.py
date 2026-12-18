@@ -46,7 +46,7 @@ def test_preference_approval_reaches_the_client_as_ax_only(tmp_path: Path) -> No
     asyncio.run(brain.raw(["press #3"]))
     sent = [data["cmds"][0] for _, kind, _, data in session.requests if kind == "computer.commands"]
     assert len(sent) == 1
-    assert sent[0]["element"] == {"table": "controls", "n": 3}
+    assert sent[0]["element"] == {"role": "AXTextField", "title": "Search", "x": 2, "y": 2, "w": 20, "h": 20, "table": "controls", "n": 3}
     assert sent[0].get("ax_only") is True  # prohibit a coordinate fallback in the client
     assert sent[0]["line"] == "focus #3"  # older peers that ignore the flag still only focus
     assert [kind for _, kind, _, _ in session.requests] == ["computer.commands"]

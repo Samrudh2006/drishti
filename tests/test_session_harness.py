@@ -734,7 +734,7 @@ def test_speech_status_without_the_runtime_says_needs_runtime(
     assert cli.cmd_speech_model(speech_args()) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "needs-runtime"
-    assert out[1:] == ["tiny missing", "small missing"]
+    assert out[1:] == ["tiny missing", "small missing", "swanada:te missing", "swanada:hi missing"]
 
 
 def test_speech_status_says_which_models_are_ready(
@@ -743,7 +743,12 @@ def test_speech_status_says_which_models_are_ready(
     speech_fakes(monkeypatch)
     assert cli.cmd_speech_model(speech_args()) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out == ["tiny ready", "small ready"], "with the runtime, each model says ready or missing"
+    assert out == [
+        "tiny ready",
+        "small ready",
+        "swanada:te missing",
+        "swanada:hi missing",
+    ], "with the runtime, each model says ready or missing"
 
 
 def test_speech_remove_says_missing_afterwards(
