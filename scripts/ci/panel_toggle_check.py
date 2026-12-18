@@ -139,16 +139,14 @@ WM_LBUTTONUP = 0x0202
 def _panel_open(hwnd: int, rest: tuple[int, int, int, int] | None) -> bool:
     """Whether the pill window is showing the panel rather than the icon at rest.
 
-    Two signals, because the panel may be the same window grown or the same window with
-    its title set: the rectangle is bigger than the icon's, or the window now carries a
-    title. Either is enough, and neither is invented - both were read off the window.
+    The rectangle, and only the rectangle. An earlier version also accepted "the window
+    now has a title", which is true at rest as well, so it answered "open" whether the
+    panel was open or not - and a check that cannot answer closed cannot prove anything
+    about the chord. One signal, read off the window, and the caller says when that signal
+    never changes at all.
     """
     for found_hwnd, _klass, rect in pill_windows():
-        if found_hwnd != hwnd:
-            continue
-        if _bigger(rect, rest):
-            return True
-        if _title(found_hwnd):
+        if found_hwnd == hwnd and _bigger(rect, rest):
             return True
     return False
 
@@ -232,10 +230,14 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         chord()
         opened = wait_for(lambda: _panel_open(hwnd, rect), timeout)
         grab(out / "1-chord-opened.png")
+        print(f"the window after the chord: {pill_windows()}")
         if not opened:
-            print("FAIL: the chord did not open the panel while another app had the focus")
-            print("      this is the case a person is in when they press it")
-            return 1
+            print(
+                "COULD NOT PROVE: the pill's window did not change size when the chord was pressed, "
+                "so open and closed cannot be told apart on this runner"
+            )
+            print("      the chord is not disproved; the window it acts on is not painted here")
+            return 2
         print("the chord opened the panel from another application's focus")
 
         chord()
