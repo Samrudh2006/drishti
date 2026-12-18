@@ -906,6 +906,25 @@ class Session:
                     if not self.consent and self.mode == "drive":
                         await self.stop()
                         self.mode = "dry-run"
+            case "client.set_mode":
+                # The person pressed a mode tab on the panel. The mode belongs to the
+                # session, so the session is what changes it - the same setter the control
+                # channel uses, with the same validation: an unavailable mode is refused
+                # here and the panel goes on showing the mode the run is really in.
+                wanted: Any = d.get("mode")
+                try:
+                    self.validate_mode(wanted)
+                except ValueError as exc:
+                    # The refusal is the session's sentence, sent back rather than raised:
+                    # a press that changes nothing and says nothing is the complaint this
+                    # whole evening has been about, and a raised error would close the
+                    # session instead of telling the person.
+                    await self.emit("mode", mode=self.mode, refused=str(exc))
+                    return
+                if wanted != self.mode:
+                    self.idle()
+                    self.mode = wanted
+                await self.emit("mode", mode=self.mode)
             case "plan.reply":
                 # The user read the plan: a yes runs it, anything else leaves it
                 # on screen and runs nothing.

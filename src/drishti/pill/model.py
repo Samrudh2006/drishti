@@ -153,6 +153,9 @@ class PillModel:
     # Which mode this run is in: the panel says so, and it is the run's own
     # mode rather than a guess, because it decides whether anything is clicked.
     mode: str = "dry-run"
+    # The session's own words when it refused a mode. Empty otherwise: a note that
+    # outlives its refusal would keep telling a person about a press they have moved on from.
+    refused: str = ""
     levels: list[float] = field(default_factory=list)
     bars: int = 28
     # A level below this is treated as silence, so a quiet room's hiss does not
@@ -322,9 +325,19 @@ class PillModel:
             return "Stopped"
         return STATE_WORDS.get(self.phase, STATE_WORDS["hold"])
 
+    def refused_note(self, reason: str) -> PillModel:
+        """The session refused a mode: the note line says why, in the session's words."""
+        self.refused = reason
+        return self
+
     def set_mode(self, mode: str) -> PillModel:
         """The run's mode, as the client and the brain know it."""
-        self.mode = mode if mode in MODE_NOTES else "dry-run"
+        if mode not in MODES:
+            # A mode the product does not have falls back to the safe one rather than
+            # inventing a fourth name.
+            mode = "dry-run"
+        self.mode = mode
+        self.refused = ""
         return self
 
     def mode_name(self) -> str:
@@ -332,9 +345,16 @@ class PillModel:
         return MODE_NAMES.get(self.mode, MODE_NAMES["dry-run"])
 
     def mode_note(self) -> str:
-        """What the active mode means for the person, in one line."""
+        """What the active mode means for the person, in one line.
+
+        A refusal takes the line: when the session will not change mode it says why, in
+        its own words, and that sentence is more use than the note for the mode the run is
+        still in. Cleared by the next mode that is accepted.
+        """
         if self.question:
             return "Nothing runs until you choose Yes."
+        if self.refused:
+            return self.refused
         return MODE_NOTES.get(self.mode, MODE_NOTES["dry-run"])
 
     def voice_line(self) -> str:

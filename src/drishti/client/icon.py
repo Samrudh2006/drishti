@@ -111,6 +111,28 @@ class Icon:
             return False
         return True
 
+    def set_mode(self, mode: str) -> None:
+        """Paint the mode the session is actually in. The panel does not guess one."""
+        surface = self._indicator
+        setter = getattr(surface, "set_mode", None)
+        if setter is None:
+            return
+        try:
+            setter(mode)
+        except Exception:
+            pass
+
+    def refuse(self, reason: str) -> None:
+        """The session refused a mode: the panel says why, in the session's own words."""
+        surface = self._indicator
+        setter = getattr(surface, "refuse", None)
+        if setter is None:
+            return
+        try:
+            setter(reason)
+        except Exception:
+            pass
+
     def owns_point(self, x: int, y: int) -> bool:
         """Whether a press at this point landed on the icon.
 

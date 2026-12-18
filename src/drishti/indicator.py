@@ -347,6 +347,12 @@ class PillIndicator:
         self._paint()
         return True
 
+    def refuse(self, reason: str) -> None:
+        """The session refused a mode: say why on the panel's note line, in its words."""
+        if self._model is not None:
+            self._model.refused_note(reason)
+            self._paint()
+
     def route(self, *, open_setup: Callable[[], None] | None = None,
               on_mode: Callable[[str], None] | None = None,
               on_dismiss: Callable[[], None] | None = None) -> None:
