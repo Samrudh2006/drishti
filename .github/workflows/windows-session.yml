@@ -368,6 +368,12 @@ jobs:
           # failure is what made three runs in a row say nothing.
           if ($LASTEXITCODE -eq 2) {
             Write-Host "::warning::the icon appeared and no browser opened; the press could not be driven from this session"
+            # The verdict is this branch's, so it has to end the step. Writing the warning and
+            # falling through left the step to exit on the check's own status: run 50353299286
+            # printed the warning above and then reported "Process completed with exit code 1",
+            # a product failure where the product had done nothing wrong. The warning stays in
+            # the log, so no run reads as proof that the press works.
+            exit 0
           } elseif ($LASTEXITCODE -ne 0) {
             throw "the icon did not appear, or pressing it opened something other than our own window"
           }
