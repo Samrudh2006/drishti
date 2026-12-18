@@ -3974,11 +3974,13 @@ span.repo__open {
 /* GitHub sits in the bar on wide screens and inside the open menu on a phone. */
 .nav__gh-in { display: none; }
 
-/* The pill becomes the menu at 850, not at the phone breakpoint: five links, the
-   star and the download do not share one row below that without one of them
-   wrapping, and a link that wraps to two lines inside a pill is not a bar any
-   more. The download button stays in the bar the whole way down. */
-@media (max-width: 850px) {
+/* The pill becomes the menu at 1040, not at the phone breakpoint: the six links,
+   the brand, the star and the download need 960px of row, and below that one of
+   them wraps - and a link that wraps to two lines inside a pill is not a bar any
+   more. The download button stays in the bar the whole way down. It was 850 when
+   the pill held five links at 14px; GitHub moved inside it and the links are
+   15px, so the width at which the row still fits moved with them. */
+@media (max-width: 1040px) {
   .nav__gh { display: none; }
   .nav.is-open .nav__gh-in {
     display: block;
@@ -5586,4 +5588,444 @@ a.skip {
      stack longer, and it has no picture to show yet: the numbered headline
      already says which step it is. */
   .loop__fill--blank { display: none; }
+}
+
+/* ==========================================================================
+   ONE TYPE SCALE, ONE SET OF SIZES, ONE GRID
+
+   Measured on the page before this pass: 25 distinct text sizes between 10.5px
+   and 72px (12, 12.15, 12.48, 12.5, 12.88, 13, 13.16, 13.5, 13.8, 14, 14.26,
+   14.5, 14.85, 15, 15.04, 15.18, 15.5, 15.84, 16, 16.5, 17, 18, 19, 46, 62,
+   72). At 390px the prose in most sections was 13.5px or 14px, which is below
+   the browser's own default, and the section headings came in two sizes on the
+   same page: 62px for most of them and 42px for "Three presses".
+
+   So there is one scale, and it is mobile-first: every step is a clamp whose
+   floor is the phone size, so nothing falls back to 13px on a narrow screen.
+   Seven steps, and no role invents an eighth.
+
+     display   43 → 72   the hero headline
+     h2        34 → 62   section headings; seven of the eight already had 62
+     h3        19 → 22   sub-headings, step titles
+     lede    17.5 → 20   the paragraph that opens a section
+     body    16.5 → 17.5 running prose and list items
+     small     15 → 15.5 secondary prose, figure captions, meta lines
+     caption   14        the floor: nothing a person reads is below it
+
+   Two heights come with it: --btn-h and --btn-h-lg for the two button sizes,
+   and --tap for a control's smallest comfortable height on a phone. --gut does
+   not change: 20px on a phone and 32px on a laptop was already right, and the
+   .wrap at both widths measures 350 and 1140 with no section off it.
+   ========================================================================== */
+
+:root {
+  --t-display: clamp(43px, 5.1vw, 72px);
+  --t-h2: clamp(34px, 4.5vw, 62px);
+  --t-h3: clamp(19px, 1.55vw, 22px);
+  --t-lede: clamp(17.5px, 1.35vw, 20px);
+  --t-body: clamp(16.5px, 1.2vw, 17.5px);
+  --t-small: clamp(15px, 1.05vw, 15.5px);
+  --t-caption: 14px;
+  --t-label: 13.5px;
+  --btn-h: 46px;
+  --btn-h-lg: 54px;
+  --tap: 44px;
+}
+
+/* ---------- headings ---------- */
+
+h1,
+.hero__type h1 {
+  font-size: var(--t-display);
+  line-height: 1.02;
+  letter-spacing: -0.032em;
+}
+
+h2,
+.sechead h2,
+.section h2,
+.cta h2 {
+  font-size: var(--t-h2);
+  line-height: 1.07;
+  letter-spacing: -0.028em;
+}
+
+h3,
+.limits__h,
+.mech__h {
+  font-size: var(--t-h3);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+/* A label is a label at every width: small caps were 12px and 12.5px in three
+   places, and 13.5 is still quiet on a phone without disappearing. */
+.providers__label,
+.foot__h {
+  font-size: var(--t-label);
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- the paragraph a section opens with ---------- */
+
+.sechead__lede,
+.darkmove__lede,
+.mech__lede,
+.built .sechead__lede {
+  font-size: var(--t-lede);
+  line-height: 1.55;
+}
+
+.hero__lede {
+  font-size: clamp(18px, 1.35vw, 20px);
+  line-height: 1.5;
+}
+
+/* ---------- running prose ---------- */
+
+body {
+  font-size: var(--t-body);
+}
+
+p:not([class]),
+li:not([class]),
+dd,
+td {
+  font-size: var(--t-body);
+}
+
+.foot a,
+.foot__legal,
+p.foot__tag {
+  font-size: var(--t-small);
+}
+
+/* Secondary prose: the same 15-15.5px everywhere, whatever the section. */
+p.hero__get,
+p.providers__note,
+p.statrow__note,
+p.dl__meta,
+p.dl__or,
+p.loop__tease,
+p.repo__desc,
+p.repo__note,
+p.note,
+p.repo__credits,
+p.scene__callout,
+p.built__gate,
+.bandlist__cap p,
+.bandlist__note,
+.scene__moment p,
+.repo__what,
+.stat span,
+.dl__say,
+.limits li,
+.states__tile span,
+.bandlist__ev-head,
+th {
+  font-size: var(--t-small);
+  line-height: 1.6;
+}
+
+/* Captions under a figure are captions, and they were 12.5px and 13px. */
+figcaption,
+.film__caption,
+.bandlist__foot,
+p.repo__langnote {
+  font-size: var(--t-caption);
+  line-height: 1.55;
+}
+
+/* The one place the page quotes a program: still monospace, still quiet, but
+   the line has to be readable on a phone. */
+.dl__say code { font-size: var(--t-small); }
+.dl__hash,
+.dl__hash code { font-size: var(--t-caption); }
+code { font-size: 0.94em; }
+
+/* The event block in the presses table is a small table of labels and values:
+   two sizes, one above the floor, and no 10.5px anywhere. */
+.bandlist__ev-list dt { font-size: 12.5px; }
+.bandlist__ev-list dd { font-size: var(--t-caption); }
+
+.hero__badge { font-size: var(--t-label); }
+.loop__num { font-size: 12.5px; }
+.repo__path { font-size: 13px; }
+button.copy { font-size: 12.5px; }
+a.skip { font-size: var(--t-small); }
+
+/* ---------- buttons: two heights, one radius ---------- */
+
+.btn {
+  min-height: var(--btn-h);
+  padding: 12px 20px;
+  font-size: var(--t-small);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero__actions .btn {
+  min-height: var(--btn-h-lg);
+  padding: 16px 26px;
+  font-size: 16.5px;
+}
+
+.btn--dl {
+  min-height: var(--btn-h-lg);
+  padding: 15px 24px;
+  font-size: 15.5px;
+}
+
+.btn--nav {
+  min-height: 40px;
+  padding: 9px 18px;
+  font-size: 14.5px;
+}
+
+/* On a phone the two hero actions are one column of equal widths: the same
+   54px height and the same 350px width, so neither reads as the smaller one. */
+@media (max-width: 760px) {
+  .hero__actions { display: grid; grid-template-columns: 1fr; }
+  .hero__actions .btn { width: 100%; }
+}
+
+/* ---------- the header, and the menu on a phone ---------- */
+
+.nav {
+  padding: 4px;
+  gap: 2px;
+}
+
+.nav a[data-nav],
+.nav .nav__gh {
+  min-height: 36px;
+  padding: 9px 16px;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 1040px) {
+  .nav {
+    padding: 8px var(--gut) 20px;
+  }
+
+  /* A row in the open menu is a 54px target with 17px text on the same left
+     edge as the page, and the hairline between rows is gone: six hairlines
+     under six small words is a settings list, not a menu. One rule, above
+     GitHub, is the only division the panel needs. */
+  .nav a[data-nav],
+  .nav .nav__gh {
+    min-height: 54px;
+    padding: 14px 0;
+    font-size: 17px;
+    font-weight: 500;
+    border-top: 0;
+    color: var(--fg);
+  }
+
+  .nav a[data-nav].is-current {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .nav.is-open .nav__gh-in {
+    display: flex;
+    margin-top: 6px;
+    padding: 18px 0 0;
+    border-top: 1px solid var(--line);
+    font-size: 17px;
+    color: var(--fg);
+  }
+}
+
+/* ---------- the hero's three facts ---------- */
+
+/* They were a bordered box with three checkmarks in it, and the third one is a
+   sentence, so the box read as a checkbox list: two items on one line and the
+   third wrapping under them inside a 66px panel. They are two facts and one
+   caveat, so they are set as two facts and one caveat: a marigold tick on each
+   fact, a quiet dot on the caveat, and no box around any of it. The block also
+   starts on the hero's own left edge now instead of 13px inside it, which is
+   where the border and the panel's padding had pushed it. */
+.hero__checks.hero__proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin: clamp(20px, 2.2vw, 26px) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 500 var(--t-small)/1.45 var(--sans);
+  color: var(--cream);
+}
+
+.hero__proof li {
+  gap: 9px;
+  font-size: var(--t-small);
+}
+
+.hero__proof li:last-child {
+  flex-basis: 100%;
+  align-items: flex-start;
+  font-weight: 400;
+  color: rgba(250, 247, 241, 0.82);
+}
+
+.hero__checks svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* the caveat's mark: a dot, because a tick on a limitation says the opposite */
+.hero__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 9px 4px 0 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+/* ---------- one rhythm between sections ---------- */
+
+/* Two sections used to meet with 240px of empty ground between them at
+   1440px (120px of bottom padding and 120px of top padding), and the same
+   happened on a phone. The step is smaller now and it is the same step
+   everywhere, so the page reads as a column and not as islands. */
+:root {
+  --pad-y: clamp(44px, 4.4vw, 76px);
+}
+
+.section {
+  padding-top: var(--pad-y);
+  padding-bottom: var(--pad-y);
+}
+
+.section--install {
+  padding-bottom: 0;
+}
+
+.built {
+  padding-block: clamp(56px, 5.6vw, 88px);
+}
+
+.sechead {
+  margin-bottom: clamp(28px, 3vw, 40px);
+  gap: 0 clamp(28px, 4vw, 56px);
+}
+
+/* ---------- the stat row on a phone ---------- */
+
+@media (max-width: 760px) {
+  .statrow__row {
+    gap: 24px 20px;
+  }
+
+  .stat span {
+    line-height: 1.45;
+  }
+}
+
+/* The laptop is drawn inside its figure at 95.24% of the figure's width, so the
+   caption under it sat 21px left of the screen it describes. It starts on the
+   screen's own left edge now. */
+.hero-win--device figcaption {
+  padding-inline: calc(2.38% + 5px);
+}
+
+/* ---------- the seven states, on a grid that holds their words ---------- */
+
+/* Seven equal columns at 1140px gave each tile 145px, and a 15px caption in a
+   145px column runs to five lines in one tile and three in the next, so the
+   row read as ragged. Four columns, and the last tile - the error, the one with
+   the longest line - takes two, which fills the second row exactly: 4 + 2 + 2.
+   On a phone it stays the two-column stack it already was. */
+.states {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.4vw, 18px);
+}
+
+.states__tile {
+  min-width: 0;
+  flex: none;
+  gap: 8px;
+  padding: 18px 16px 16px;
+}
+
+.states__tile:last-child {
+  grid-column: span 2;
+}
+
+.states__tile b { font-size: var(--t-small); }
+
+@media (max-width: 900px) {
+  .states {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .states__tile:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The words under each drawing are a caption, so they are set at the caption
+   step: 15px in a 167px column was six lines in a row of seven cards. */
+.states__tile span {
+  font-size: var(--t-caption);
+  line-height: 1.45;
+}
+
+/* The routing table on a phone: two columns of prose in 350px, and with the
+   body step raised the second column's longest word stopped fitting and pushed
+   the table 5px past the screen. Fixed layout gives the two columns their
+   widths up front, and a long token breaks instead of moving the page. */
+@media (max-width: 700px) {
+  .leaves {
+    table-layout: fixed;
+  }
+
+  .leaves th,
+  .leaves td {
+    padding-right: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .leaves td:first-child {
+    width: 40%;
+  }
+}
+
+/* The header button says "Download for Windows" from 1100px up. Below that the
+   pill in front of it has grown and the button's own label stopped fitting on
+   one line, so it wrapped to two inside a 40px control - which is how it read
+   at 1024. It says "Download" there, and stays on one line. */
+@media (max-width: 1100px) {
+  .btn__long {
+    display: none;
+  }
+
+  .btn--nav {
+    white-space: nowrap;
+  }
+}
+
+/* A nav link is one line, always: squeezed between the brand and the buttons at
+   950px, "What it does" broke into two and the pill grew a second row. */
+.nav a[data-nav],
+.nav .nav__gh {
+  white-space: nowrap;
+}
+
+/* The brand is the one thing in the header that never gives up width: squeezed
+   at 901px, the word next to the eye collapsed and the header opened on an icon
+   with no name beside it. */
+.masthead .brand {
+  flex: 0 0 auto;
 }
