@@ -16,6 +16,7 @@ on:
       - "fuzz/**"
       - ".clusterfuzzlite/**"
       - "src/drishti/engine/commands.py"
+      - "src/drishti/engine/keys.py"
       - "src/drishti/draw.py"
       - ".github/workflows/fuzz.yml"
   pull_request:
@@ -23,6 +24,7 @@ on:
       - "fuzz/**"
       - ".clusterfuzzlite/**"
       - "src/drishti/engine/commands.py"
+      - "src/drishti/engine/keys.py"
       - "src/drishti/draw.py"
       - ".github/workflows/fuzz.yml"
   workflow_dispatch:
