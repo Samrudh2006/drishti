@@ -93,10 +93,15 @@ jobs:
         # sentence. This reads the PYZ archive itself, which is the file a person runs.
         shell: pwsh
         run: |
-          # This spec uses COLLECT, so there is no separate PYZ-*.pyz file: the archive is
-          # inside drishti.exe. Look for the file first and fall back to the exe, because
-          # the check is about what ships and both layouts ship it in one of those two.
-          $pyz = Get-ChildItem -Path dist\drishti -Recurse -Filter "PYZ-*.pyz" | Select-Object -First 1
+          # This spec uses COLLECT, so the PYZ is inside drishti.exe rather than beside
+          # it, and PyInstaller renames it on the way in: the CArchive writer stores
+          # every PYZ entry as `PYZ.pyz` whatever the spec called it (building/api.py,
+          # "Override PYZ name in the PKG archive into PYZ.pyz, regardless of what the
+          # original name was"). The check before this one looked for a file named
+          # PYZ-*.pyz and then for a member whose name starts with "PYZ-", so on the
+          # pinned 6.22.3 it failed with "the exe carries no PYZ member" on a build that
+          # had one. Read the member by typecode instead of by name: 'z' is the PYZ.
+          $pyz = Get-ChildItem -Path dist\drishti -Recurse -Filter "*.pyz" | Select-Object -First 1
           if (-not $pyz) { $pyz = Get-Item dist\drishti\drishti.exe }
           if (-not $pyz) { throw "no archive and no exe in the build, so nothing can be read about what ships" }
           Write-Host "archive $($pyz.FullName)"
@@ -104,23 +109,34 @@ jobs:
           import sys
           from PyInstaller.archive.readers import CArchiveReader, ZlibArchiveReader
           path = sys.argv[1]
-          if path.lower().endswith(".exe"):
-              # The exe is a CArchive; its PYZ member is the one this check is about.
+          try:
+              # The exe is a CArchive. A bare .pyz has no CArchive cookie, so this raises.
+              outer = CArchiveReader(path)
+          except Exception:
+              outer = None
+          if outer is not None:
+              # By typecode, not by name: the writer renames the PYZ entry to `PYZ.pyz`.
+              members = [name for name, entry in outer.toc.items() if entry[4] == "z"]
+              if not members:
+                  print("members:", ", ".join(sorted(outer.toc)))
+                  sys.exit("the exe carries no PYZ entry, so nothing can be read about what ships")
+              print("archive member:", members[0])
               # open_embedded_archive is the call that knows the member's offset - passing
               # the member name as ZlibArchiveReader's second argument silently reads from
               # the wrong place and reports an empty archive, which is what the first run of
-              # this fix did: "swanada modules in the bundle: 0" while the modules were in.
-              outer = CArchiveReader(path)
-              member = next((n for n in outer.toc if n.startswith("PYZ-")), None)
-              if member is None:
-                  sys.exit("the exe carries no PYZ member, so nothing can be read about what ships")
-              names = set(outer.open_embedded_archive(member).toc)
+              # this check did: "swanada modules in the bundle: 0" while the modules were in.
+              names = set(outer.open_embedded_archive(members[0]).toc)
           else:
               names = set(ZlibArchiveReader(path).toc)
           if not names:
               sys.exit("the archive read as empty, so this check proved nothing")
+          # Print what is in there, not only pass or fail: the number is the answer to
+          # "does the Telugu tier ship", and a check that only says "ok" hides it.
+          print("modules in the PYZ:", len(names))
+          for module in ("swanada", "onnx_asr", "onnxruntime"):
+              found = sorted(n for n in names if n == module or n.startswith(module + "."))
+              print(f"{module}: {len(found)} modules", ("-> " + ", ".join(found[:12])) if found else "")
           missing = [m for m in ("swanada", "onnx_asr", "onnxruntime") if m not in names]
-          print("swanada modules in the bundle:", len([n for n in names if n == "swanada" or n.startswith("swanada.")]))
           if missing:
               sys.exit("not in the bundle: " + ", ".join(missing))
           '@
