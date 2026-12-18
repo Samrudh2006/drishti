@@ -798,20 +798,38 @@ def decision_boxes(model: PillModel, theme: PillTheme) -> dict[bool, tuple[int, 
         scale = theme.scale
         return round(x0 * scale), round(y * scale), round(x1 * scale), round((y + 32) * scale)
 
-    return {False: box(right - 170, right - 90), True: box(right - 80, right)}
+    # Yes is the widest thing on the row and No is beside it, smaller: the answer
+    # that lets the run touch the machine has to be the one the eye lands on.
+    return {False: box(right - 184, right - 112), True: box(right - 100, right)}
 
 
 def _draw_decision(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, now: float) -> None:
+    """The two answers to a question, with Yes as the one that is obviously the answer.
+
+    This is the one moment the surface asks a person to authorise an action, so the
+    two buttons may not look like the same weight: Yes is filled with cream and its
+    word is ink, and No is a hairline with a quiet word in it. A person who cannot
+    tell which one to press presses neither, and then the safest-looking thing to do
+    is to do nothing while the question runs out.
+    """
     boxes = decision_boxes(model, theme)
     if not boxes:
         return
-    use_font = font(theme.size("caption"))
+    yes_font = font(theme.size("caption"), bold=True)
+    no_font = font(theme.size("caption"))
     for approved, bounds in boxes.items():
         x0, y0, x1, y1 = bounds
-        draw.rounded_rectangle(bounds, radius=4 * theme.scale, fill=theme.row_fill, outline=theme.row_border)
-        draw.text(
-            ((x0 + x1) / 2, (y0 + y1) / 2), "Yes" if approved else "No", font=use_font, fill=theme.text, anchor="mm"
-        )
+        if approved:
+            draw.rounded_rectangle(bounds, radius=4 * theme.scale, fill=rgba(CREAM, 255))
+            draw.text(((x0 + x1) / 2, (y0 + y1) / 2), "Yes", font=yes_font, fill=rgba(INK, 255), anchor="mm")
+        else:
+            draw.rounded_rectangle(
+                bounds,
+                radius=4 * theme.scale,
+                outline=rgba(CREAM, 90),
+                width=max(1, int(round(theme.scale))),
+            )
+            draw.text(((x0 + x1) / 2, (y0 + y1) / 2), "No", font=no_font, fill=rgba(CREAM, 190), anchor="mm")
     y0, y1 = boxes[False][1::2]
     draw.text(
         (theme.padding_x * theme.scale, (y0 + y1) / 2),
