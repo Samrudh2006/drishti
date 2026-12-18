@@ -278,6 +278,56 @@ jobs:
             installed-start/
           if-no-files-found: warn
 
+      # The measurement downloads its model through the page's own button, so the app
+      # that button drives has to be on the machine. This is the runner's job: a person
+      # gets it from the page's own link, and the page is what is being measured.
+      - name: a local model runner for the first-task numbers
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          winget install --id Ollama.Ollama -e --silent --accept-package-agreements --accept-source-agreements
+          $ollama = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
+          if (-not (Test-Path $ollama)) { $ollama = (Get-Command ollama -ErrorAction SilentlyContinue).Source }
+          if (-not $ollama) { throw "Ollama is not on this runner, so the model download cannot be measured" }
+          Start-Process -FilePath $ollama -ArgumentList "serve" -WindowStyle Hidden
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            if (Test-NetConnection -ComputerName 127.0.0.1 -Port 11434 -InformationLevel Quiet) { break }
+          }
+          if (-not (Test-NetConnection -ComputerName 127.0.0.1 -Port 11434 -InformationLevel Quiet)) {
+            throw "ollama serve never listened on 11434, so the model download cannot be measured"
+          }
+
+      # The numbers he asked for, measured where they can be measured: a clean Windows
+      # machine with the build installed, the model downloaded through the page's own
+      # button, and one instruction sent through the page's own box. Every line of
+      # numbers.json says "windows-latest runner", because a runner is not a laptop and
+      # a number that read as his machine would be worse than no number. A phase that
+      # times out writes null, not an estimate.
+      - name: install to first task, with the RAM and the seconds written down
+        timeout-minutes: 45
+        shell: pwsh
+        run: |
+          python -u scripts/ci/first_task_measure.py --out first-task 2>&1 | Tee-Object -FilePath first-task.log
+          $code = $LASTEXITCODE
+          if (Test-Path first-task/numbers.json) { Get-Content first-task/numbers.json -Raw | Write-Host }
+          # The measurement itself is the deliverable, so a step that measured nothing is
+          # a red step. A first task that did not finish is reported by the script in its
+          # own words and still fails here: it is the one number he is waiting for.
+          if ($code -ne 0) { throw "install to first task did not complete; see first-task.log" }
+
+      - name: keep the first-task numbers and the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 30
+          name: first-task-numbers
+          path: |
+            first-task.log
+            first-task/
+          if-no-files-found: warn
+
       - name: uninstall it, and check what it left behind
         id: pack
         timeout-minutes: 10
