@@ -155,7 +155,8 @@ class Harness:
         return (
             f"harness report, about this stand-in client and not the product: the session was open "
             f"for {age}; the last event arrived {since} before the close; the pump cancelled its "
-            f"read {self.recv_cancels} time(s); the socket's own latency reading was "
+            f"read {self.recv_cancels} time(s) (pump slices, not socket reads - the reader "
+            f"is a task of its own since 8e174e4); the socket's own latency reading was "
             f"{latency if latency is not None else 'not available'}. Sent: {self.sends_started} "
             f"message(s) started, {self.sends_done} completed, {self.sends_pending} still pending, "
             f"the last a {self.last_send_kind!r} {sent_since} before the close. Connections opened: "
