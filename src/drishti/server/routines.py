@@ -47,7 +47,13 @@ async def replay(brain: Any, routine: Routine) -> RunResult | None:
     session = brain.executor.s
     brain.task = routine.request
     if not await brain.ring.wait_first():
-        return RunResult("error", error="No screen frame for this routine")
+        return RunResult(
+            "error",
+            error=(
+                "No screen frame for this routine: Drishti is not getting the screen. "
+                "Run `drishti capture-probe` and it names which capture layer is missing."
+            ),
+        )
     for index, step in enumerate(routine.steps, 1):
         if session.guard_tripped() or session.stopping or brain.killswitch.stopped or brain.interrupted.is_set():
             return RunResult("stopped")
@@ -73,7 +79,7 @@ async def replay(brain: Any, routine: Routine) -> RunResult | None:
         if error:
             # The ordinary dispatcher waits for a newer frame on stale_target.
             # Only explicit, unposted refusals can hand off to the planner.
-            if error == "stale_target" or recoverable(error, session.mode):
+            if str(error).split(":")[0].strip() == "stale_target" or recoverable(error, session.mode):
                 return None
             return RunResult("stopped", "routine action failed")
         if index < len(routine.steps) and not brain.cfg.dry_run:

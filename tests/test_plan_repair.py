@@ -22,7 +22,7 @@ from drishti.engine.loop import EngineLoop, Outcome
 from drishti.engine.repair import Repairs, code_of, reason_of
 
 DISABLED = "element_disabled: that element is disabled right now. Look at the screenshot for what must happen first."
-REFUSED = "guide_mode: Guide never acts"
+REFUSED = "guide_mode: Guide mode shows and does not act, so the line was not sent"
 
 
 class Frames:

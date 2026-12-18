@@ -173,7 +173,8 @@ def test_a_stale_frame_stops_the_click() -> None:
     ours.s.clock.now = lambda: 99.0  # type: ignore[method-assign]
     their_result, _ = run(theirs, make(), old)
     our_result, our_session = run(ours, make(), old)
-    assert our_result.error == their_result.error == "stale_target"
+    assert our_result.error == their_result.error
+    assert str(our_result.error).split(":")[0] == "stale_target", our_result.error
     assert our_session.requests == []
 
 

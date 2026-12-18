@@ -527,16 +527,16 @@ class Brain:
                     f"{cmd.as_written} refused: in Background mode keys reach only the app in front, so system "
                     f"shortcuts (app search, the app switcher) do nothing. {how} The rest of that turn was skipped."
                 )
-                self.print(f"  REFUSED {cmd.raw}: background mode")
+                self.print(f"  REFUSED {cmd.raw}: background mode keys reach only the app in front. Work inside that app, or run in Drive mode.")
                 self._log("background_refused", line=cmd.raw)
             self._finish_timing(timing)
             return
-        self.confirmed.append(f"{cmd.as_written} (refused: guide mode never acts)")
+        self.confirmed.append(f"{cmd.as_written} (refused: guide mode shows and does not act)")
         self.feedback.append(
             f"{cmd.as_written} refused: Guide mode never acts. Show it with point, circle or arrow "
             "and let the user do it."
         )
-        self.print(f"  REFUSED {cmd.raw}: guide mode")
+        self.print(f"  REFUSED {cmd.raw}: guide mode shows and does not act. Switch to Background or Drive to let it act.")
         self._log("guide_refused", line=cmd.raw)
         self._finish_timing(timing)
 
@@ -1816,7 +1816,13 @@ class Brain:
                 self.tasks.activate(self.note_task_id)
         first = await self.ring.wait_first(timeout=5.0)
         if first is None:
-            return RunResult("error", error="no frames captured (Screen Recording permission?)")
+            return RunResult(
+                "error",
+                error=(
+                    "no frames captured: Drishti is not getting the screen, so there is nothing to read. "
+                    "Run `drishti capture-probe` and it names which capture layer is missing."
+                ),
+            )
         if self.transcript:
             await self.ground_target(self.transcript[-1], first)
         else:

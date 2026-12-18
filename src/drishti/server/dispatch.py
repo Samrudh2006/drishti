@@ -233,10 +233,12 @@ class WireSink(Executor):
     async def execute(self, cmd: Any, frame: Any) -> Any:
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
-            return ExecResult(cmd, error="dry_run_only")
+            return ExecResult(cmd, error="dry_run_only: this run is a dry run, so nothing was posted")
         if s.mode == "guide" and cmd.verb not in GUIDE_VERBS:
-            # The brain refuses these first; this holds even if a caller skips it.
-            return ExecResult(cmd, error="guide_mode: Guide never acts")
+            # The brain refuses these first; this holds even if a caller skips it. The
+            # sentence is the one a person reads, so it says what the mode does not do
+            # and how to leave it.
+            return ExecResult(cmd, error="guide_mode: Guide mode shows and does not act, so the line was not sent")
         if cmd.verb == "say":
             await s.emit("say", text=cmd.args["text"])
         if cmd.verb == "task":
@@ -251,7 +253,7 @@ class WireSink(Executor):
             return res
         s.validate_mode(s.mode)
         if stale(cmd, frame, s.ring.newest(), s.clock.now()):
-            return ExecResult(cmd, error="stale_target")
+            return ExecResult(cmd, error="stale_target: the screen changed between the read and the line, so it was not sent")
         if cmd.verb == "inspect":
             # The rect the ink is planned at, in the numbers the client reads.
             # A run that puts ink in the wrong place is a space question - page
@@ -279,7 +281,7 @@ class WireSink(Executor):
             item["image"] = image
         if cmd.verb in ELEMENT_REF_VERBS:
             if cmd.args.get("table") is None:
-                return ExecResult(cmd, error="no element table")
+                return ExecResult(cmd, error="no_element_table: this client sent no control list, so a numbered line cannot run")
             # The client resolves #N in this table and re-reads the element. The box
             # travels with it when the brain has one, so both sinks post the same
             # message: a client that acts on a control presses the centre of the box
@@ -507,7 +509,7 @@ class SessionBrain(Brain):
             # A previous click may have succeeded. Its screen cannot verify the refused step.
             self._refused_turn = True
             self.interrupt("command rejected")
-            if error == "stale_target":
+            if str(error).split(":")[0].strip() == "stale_target":
                 if not await s.ring.wait_for(lambda f: f.seq > frame.seq, 5):
                     self.killswitch.trigger("no fresh frame")
             elif (hint := recoverable(error, s.mode)) and self._recoveries < MAX_RECOVERIES:

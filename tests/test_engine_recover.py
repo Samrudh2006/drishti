@@ -38,7 +38,7 @@ def test_the_retry_limit_is_written_down() -> None:
     assert MAX_RETRIES == 1
 
 
-@pytest.mark.parametrize("error", ["guide_mode: Guide never acts", "refused_by_gate", "stale_element", ""])
+@pytest.mark.parametrize("error", ["guide_mode: Guide mode shows and does not act, so the line was not sent", "refused_by_gate", "stale_element", ""])
 def test_anything_else_stops_and_keeps_the_clients_words(error: str) -> None:
     verdict = Recovery().judge(decision(), error)
     assert not verdict.retry

@@ -38,7 +38,10 @@ def guide_refusal(decision: Any, *, mode: str) -> str:
         return ""
     if verb == "ink" and target in GUIDE_VERBS:
         return ""
-    return f"Guide mode shows and does not act, so {verb or 'that line'} was not sent"
+    return (
+        f"Guide mode shows and does not act, so {verb or 'that line'} was not sent. "
+        "Switch to Background or Drive to let it act."
+    )
 
 
 @dataclass

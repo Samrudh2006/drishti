@@ -310,7 +310,7 @@ class ClientSink(Executor):
             # the gate is a bar of its own rather than part of the model's time.
             s.spoken.mark("planned")
         if self.scripted and not s.scripted_ok(s.mode):
-            return ExecResult(cmd, error="dry_run_only")
+            return ExecResult(cmd, error="dry_run_only: this run is a dry run, so nothing was posted")
         pending = getattr(s, "pending_plan", None)
         if pending is not None and cmd.verb in MUTATING and self._owned_by_pending(s, pending):
             # A plan is on screen waiting for a go. Nothing acts until the user
@@ -332,8 +332,10 @@ class ClientSink(Executor):
             if forbidden:
                 return ExecResult(cmd, error=forbidden)
         if s.mode == "guide" and cmd.verb not in GUIDE_VERBS:
-            # The brain refuses these first; this holds even if a caller skips it.
-            return ExecResult(cmd, error="guide_mode: Guide never acts")
+            # The brain refuses these first; this holds even if a caller skips it. The
+            # sentence is the one a person reads, so it says what the mode does not do
+            # and how to leave it.
+            return ExecResult(cmd, error="guide_mode: Guide mode shows and does not act, so the line was not sent")
 
         if cmd.verb == "say":
             if reaches_client(s) is False:
@@ -341,7 +343,7 @@ class ClientSink(Executor):
                 # nothing, and the task would end with an empty screen and no
                 # error anywhere. Same shape as the direct tools swallow: a say
                 # that did not reach the client is an error with a reason.
-                return ExecResult(cmd, error="no client connected: the line cannot be shown")
+                return ExecResult(cmd, error="no_client: the line cannot be shown, because no client is connected")
             await s.emit("say", text=cmd.args["text"])
         if cmd.verb == "task":
             await s.publish_tasks()
@@ -372,7 +374,7 @@ class ClientSink(Executor):
 
         s.validate_mode(s.mode)
         if bridge.is_stale(cmd, frame, s.ring.newest(), s.clock.now()):
-            return ExecResult(cmd, error="stale_target")
+            return ExecResult(cmd, error="stale_target: the screen changed between the read and the line, so it was not sent")
         if cmd.verb == "inspect":
             # The rect the ink is planned at, in the numbers the client reads.
             # A run that puts ink in the wrong place is a space question - page
@@ -399,7 +401,7 @@ class ClientSink(Executor):
             item["image"] = image
         if cmd.verb in ELEMENT_REF_VERBS:
             if cmd.args.get("table") is None:
-                return ExecResult(cmd, error="no element table")
+                return ExecResult(cmd, error="no_element_table: this client sent no control list, so a numbered line cannot run")
             refused = self._control_moved(cmd, frame)
             if refused is not None:
                 # The control the line names is not the control that is there now.

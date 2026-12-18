@@ -27,6 +27,7 @@ def decision(line: str):  # type: ignore[no-untyped-def]
 def test_guide_mode_refuses_every_acting_line(line: str) -> None:
     reason = guide_refusal(decision(line), mode="guide")
     assert reason and "does not act" in reason
+    assert "Switch to Background or Drive to let it act." in reason
 
 
 @pytest.mark.parametrize("line", ['point 10 20 "here"', 'say "it is in the menu"', 'done "shown"',
