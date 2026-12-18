@@ -5198,6 +5198,9 @@ a.skip {
 .btn--dl { font-weight: 600; }
 .dl__meta { margin: 0; font: 400 13px/1.5 var(--sans, system-ui, sans-serif); color: var(--fg-muted, #453f3c); }
 .dl__or { margin: 26px 0 10px; font: 400 14px/1.5 var(--sans, system-ui, sans-serif); max-width: 92ch; }
+/* A known problem with the file the button downloads: it has to sit above the button,
+   not below the fold, and it has to look like a caveat rather than body copy. */
+.dl__known { margin: 0 0 12px; padding: 10px 14px; border-left: 3px solid var(--warn, #b4441f); background: var(--warn-bg, #fdf3ef); font: 500 14px/1.5 var(--sans, system-ui, sans-serif); max-width: 92ch; }
 .cmd--dl { display: flex; align-items: flex-start; gap: 10px; }
 .cmd--dl { overflow-x: auto; }
 .cmd--dl code { white-space: pre; overflow-wrap: normal; word-break: normal; }

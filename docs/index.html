@@ -17,7 +17,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=594b77b8">
 <link rel="preload" href="assets/fonts/public-sans.woff2?v=4967b22a" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/bricolage.woff2?v=caed2b5c" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=bd44f935">
+<link rel="stylesheet" href="assets/site.css?v=5feef530">
 <link rel="canonical" href="https://drishti-windows.pages.dev/">
 <meta property="og:url" content="https://drishti-windows.pages.dev/">
 <meta property="og:type" content="website">
@@ -209,8 +209,9 @@
     <div class="wrap">
       <div class="sechead">
         <h2 id="download-h">Download</h2>
-        <p class="sechead__lede">One .exe, published from this repository, with the hash of that exact file beside it. Double-click it and Drishti is installed for this Windows account, with a Start menu entry and an uninstaller in Add or remove programs. It starts its own brain, so there is nothing else to start, and nothing phones home.</p>
+        <p class="sechead__lede">One .exe, published from this repository, with the hash of that exact file beside it. Double-click it and Drishti is installed for this Windows account, with a Start menu entry and an uninstaller in Add or remove programs. It starts its own brain, and nothing phones home.</p>
       </div>
+      <p class="dl__known">The current build shows an error on first launch and exits; v0.1.3 will replace it. Do not use this build to evaluate Drishti.</p>
       <div class="dl__row">
         <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.2/Drishti-windows-x64-setup.exe" download="Drishti-windows-x64-setup.exe">Download Drishti-windows-x64-setup.exe</a>
         <p class="dl__meta">Windows &middot; 50,960,893 bytes &middot; the click starts the download, it does not open a page.</p>
@@ -222,7 +223,7 @@
       <div class="cmd cmd--dl"><code>curl.exe -L -o Drishti-windows-x64-setup.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.2/Drishti-windows-x64-setup.exe</code><button class="copy" type="button" aria-label="Copy the download command">Copy</button></div>
 
       <ol class="dl__steps">
-        <li>Run it. It installs for this account under <code>%LOCALAPPDATA%\Programs\Drishti</code>, adds a Start menu entry, and registers an uninstaller in Add or remove programs. It adds nothing that starts by itself: no autostart entry, no scheduled task, no service, and no model. Uninstalling removes what it added and leaves your tasks and settings alone unless you tick the box that says otherwise.</li>
+        <li>Run it - on this build you will see an error and it will exit, which is the known problem above and not your machine. It installs for this account under <code>%LOCALAPPDATA%\Programs\Drishti</code>, adds a Start menu entry, and registers an uninstaller in Add or remove programs. It adds nothing that starts by itself: no autostart entry, no scheduled task, no service, and no model. Uninstalling removes what it added and leaves your tasks and settings alone unless you tick the box that says otherwise.</li>
         <li>Windows will warn, because the file is not code-signed: <b>Windows protected your PC</b> appears, and the way past is <b>More info</b>, then <b>Run anyway</b>. If Explorer blocked the download instead, right-click the file, choose <b>Properties</b>, tick <b>Unblock</b>, then <b>OK</b>.</li>
         <li>Check the download first if you want to: its SHA-256 is <code class="dl__hash">642b49b63b0eb84e8be46388cd6a9b2052fd3e06f05040d08968520b2940970c</code>, and <code>certutil -hashfile Drishti-windows-x64-setup.exe SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.2" rel="noopener">The release notes</a> record what was measured on a Windows runner for this build: the install, the Add or remove programs entry, the installed program starting, and an uninstall that leaves a planted data file in place.</li>
       </ol>
