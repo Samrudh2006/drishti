@@ -1651,7 +1651,13 @@ class OurBrain:
                 if first is not None:
                     frame = self._next_frame()
         if frame is None:
-            return Result("error", error="no frames captured")
+            return Result(
+                "error",
+                error=(
+                    "no frames captured: Drishti is not getting the screen, so there is nothing to read. "
+                    "Run `drishti capture-probe` and it names which capture layer is missing."
+                ),
+            )
         # A run that can see the screen only if the ring keeps handing it frames:
         # `_LiveFrames` reads the newest frame each turn instead of the one this run
         # started from, which is what makes a change check possible at all.
