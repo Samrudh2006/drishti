@@ -15,10 +15,17 @@ What the frame is allowed to claim, and what it is not:
   network the runner may not have. It is a real video element playing a real file.
 - The pill is the product's own window. If it cannot be opened, the frame is saved
   without it and the report says so; it is never drawn into the picture.
-- `--press-play` asks the product to press the page's play control by name, through
-  the same `--check-instruction` path a person uses. When that succeeds the report
-  says the press was the product's; when it does not, the report says the video was
-  started by the page's own autoplay policy and the frame is not claimed as a press.
+- `--press-play` has the packaged client press the page's play control by name, with
+  `--click-name`: the shipped binary reads the control tree, matches the control by
+  its name and clicks it, which is the product's central claim carried out on a real
+  page. It talks to no brain and needs no model, so the frame cannot depend on one.
+- The packaged client is required. A run with no `dist/drishti-client.exe` fails
+  before a browser opens: a frame whose press was not the product's is not the frame
+  this script exists to produce.
+- There is no generated fallback. If no candidate shows a moving picture the run
+  fails and writes no frame at all. A test pattern is not a video, and a picture of
+  one would claim something no run proved - which is exactly how a green run once
+  shipped a frame of nothing.
 
 Windows only, because it drives a real screen. It reuses the capture, window and pill
 helpers from windows_page_shots.py, which the page's own frames already come from.
@@ -49,6 +56,11 @@ import windows_engine_session as base  # noqa: E402 - the CI script next door
 WANT = (1920, 1080)
 FLOOR = (1440, 900)
 PLAY_BUTTON_NAME = "Play"
+# The button YouTube's consent dialog carries in front of a fresh browser. Pressed by
+# name through the product, before anything is searched: a frame of that dialog is a
+# frame of nothing playing, and the press is the product's own claim on a real page.
+CONSENT_BUTTON_NAME = "Accept all"
+CONSENT_URL = "https://www.youtube.com/"
 # What to play, in order of preference. The first is YouTube's own search for Telugu
 # songs with its Creative Commons filter applied (`sp=EgIwAQ%3D%3D`), so whatever is on
 # screen came through that filter rather than from a guess about a licence. A specific
@@ -99,13 +111,12 @@ def make_video(exe: str, out: Path, seconds: float = 12.0) -> Path:
 def make_page(folder: Path, video: Path | str, name: str = "hero-video.html") -> Path:
     """The page the browser shows: the video, big, with the browser's own controls.
 
-    `muted` is not decoration. Chrome refuses to autoplay a video that carries sound
-    unless a person has interacted with the page, and on a runner nobody does: the
-    window shows the video at 00:00:00 with its play button up, two captures 1.5 s
-    apart are identical, and the check reads that as "the video is not playing". That
-    is what turned this step red on three commits in a row. A muted video autoplays,
-    and nothing about this check needs the sound - the report already says a
-    screenshot cannot prove audio, and the file keeps its tone.
+    There is no `autoplay`. The video is meant to sit at 00:00:00 with its play button
+    up until the product presses it by name, because a video that starts itself proves
+    nothing about the press the frame is meant to show - and on a runner Chrome's
+    autoplay policy is a second, unstated variable in every attempt. `muted` stays:
+    nothing here needs the sound, a screenshot cannot prove audio, and the file keeps
+    its tone.
     """
     page = folder / name
     page.write_text(
@@ -121,7 +132,7 @@ def make_page(folder: Path, video: Path | str, name: str = "hero-video.html") ->
 </style>
 </head>
 <body>
-  <video id="hero" src="__VIDEO__" controls autoplay loop playsinline muted></video>
+  <video id="hero" src="__VIDEO__" controls loop playsinline muted preload="auto"></video>
 </body>
 </html>
 """.replace("__VIDEO__", video.name if isinstance(video, Path) else video),
@@ -148,7 +159,7 @@ def shape(size: tuple[int, int]) -> str:
     return f"{ratio:.2f}:1"
 
 
-def open_chrome(page: Path, window: tuple[int, int]) -> subprocess.Popen[bytes] | None:
+def open_chrome(page: Path | str, window: tuple[int, int]) -> subprocess.Popen[bytes] | None:
     """A real Chrome window on that page, with autoplay allowed and no first-run noise."""
     exe = shutil.which("chrome") or shutil.which("chrome.exe")
     for candidate in (
@@ -168,7 +179,10 @@ def open_chrome(page: Path, window: tuple[int, int]) -> subprocess.Popen[bytes] 
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-features=Translate",
-            page.as_uri(),
+            # Chrome builds its accessibility tree on demand; a page opened cold on a
+            # runner is read by our own control reader, so the tree is asked for.
+            "--force-renderer-accessibility",
+            page.as_uri() if isinstance(page, Path) else page,
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -193,35 +207,43 @@ def playing(before: Path, after: Path) -> dict[str, Any]:
     return {"changed_fraction": round(changed / total, 4)}
 
 
-def press_play(url: str, seconds: float) -> dict[str, Any]:
-    """Ask the product to press the page's play control by name.
+def press_by_name(name: str, seconds: float = 30.0) -> dict[str, Any]:
+    """Ask the packaged client to press the control a person named.
 
-    Runs the client the way a person would, through the flag that submits one
-    instruction over the session. The exit status is the product's own judgement:
-    0 the press came back with a transcript and an element count, 9 a click that did
-    not land. Anything else is reported as the reason it did not happen.
+    `--click-name` is the product's own control-by-name path: the shipped binary
+    reads the control tree, matches the control by its name, clicks its centre, and
+    then says which element it hit and where the pointer went. It connects to no
+    brain and needs no model, so what the report records is the product's reader and
+    the product's click and nothing else.
+
+    Exit 0 is the product's own judgement that a click landed. 10 is "no control
+    carried that name", and it comes with the count and the nearest titles, so a
+    consent wall with a differently-worded button shows up as a miss rather than as
+    silence. Anything else is reported as the reason it did not happen, and a
+    missing exe is fatal: the run has nothing to press with.
     """
     exe = ROOT / "dist" / "drishti-client.exe"
     if not exe.is_file():
-        return {"pressed": False, "why": "no packaged client at dist/drishti-client.exe"}
-    log = ROOT / "frames-video" / "press.log"
-    done = subprocess.run(
-        [
-            str(exe),
-            "--check-instruction",
-            f"press {PLAY_BUTTON_NAME} on the video",
-            "--url", url,
-            "--seconds", str(int(seconds)),
-            "--log", str(log),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=seconds + 60,
-    )
-    said = ""
-    if log.is_file():
-        said = log.read_text(encoding="utf-8", errors="replace")[-1200:]
-    return {"pressed": done.returncode == 0, "status": done.returncode, "said": said}
+        return {"pressed": False, "fatal": True, "why": "no packaged client at dist/drishti-client.exe"}
+    log = ROOT / "frames-video" / f"press-{name.replace(' ', '-').lower()}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        done = subprocess.run(
+            [str(exe), "--click-name", name],
+            capture_output=True,
+            text=True,
+            timeout=seconds + 30,
+        )
+    except Exception as exc:
+        return {"pressed": False, "fatal": True, "why": f"the client could not run: {type(exc).__name__}: {exc}"}
+    said = (done.stdout or "") + (done.stderr or "")
+    log.write_text(said, encoding="utf-8")
+    return {
+        "pressed": done.returncode == 0,
+        "status": done.returncode,
+        "name": name,
+        "said": said[-1200:],
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -243,25 +265,70 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"scaling": "100 percent, set by the caller"}
 
-    # What to try, in order: the YouTube pages first, then the licence-clean clip.
-    # Each attempt is judged by the same motion check, so nothing is claimed to be
-    # playing because it was opened.
-    attempts: list[dict[str, Any]] = []
-    candidates: list[tuple[str, str]] = [(url, "youtube") for url in (args.youtube or [YOUTUBE_SEARCH_CC])]
-    candidates.append((NETWORK_CLIP, "network"))
+    # The press is the product's, or there is no run. Checked before a browser opens, so
+    # a job without the packaged client says so in one line instead of spending a
+    # session to discover it at the shutter.
+    exe = ROOT / "dist" / "drishti-client.exe"
+    report["client"] = {
+        "path": "dist/drishti-client.exe",
+        "bytes": exe.stat().st_size if exe.is_file() else 0,
+    }
+    if not exe.is_file():
+        report["failed"] = (
+            "there is no packaged client in this job (dist/drishti-client.exe), so nothing here "
+            "can press a control by name, and no frame is written"
+        )
+        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 2
+
     window = (desktop()[0], max(200, desktop()[1] - 40))
+
+    # The consent wall first, by name, through the product: the same control reader and
+    # the same click the instruction path uses, on a real page, which is also the
+    # product's central claim. A frame of the dialog would be a frame of nothing playing.
+    consent_browser = open_chrome(CONSENT_URL, window)
+    report["consent"] = {"url": CONSENT_URL, "opened": consent_browser is not None}
+    if consent_browser is None:
+        report["failed"] = "no Chrome on this machine, so there is no page to press"
+        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 2
+    time.sleep(8.0)  # the dialog is drawn a moment after the page
+    report["consent"]["press"] = press_by_name(CONSENT_BUTTON_NAME)
+    try:
+        consent_browser.terminate()
+    except Exception:
+        pass
+    if report["consent"]["press"].get("fatal"):
+        report["failed"] = (
+            f"the consent press could not be attempted: {report['consent']['press'].get('why')}; "
+            "no frame is written"
+        )
+        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 2
+
+    # What to try, in order: the YouTube search page in a real tab, then the
+    # licence-clean clip in a video element. Each attempt is judged the same way - the
+    # product presses Play by name, then the picture has to move - so nothing is
+    # claimed to be playing because it was opened. A page opens as a page: the first
+    # version wrapped the search URL in a <video src>, so the browser was asked to play
+    # an HTML document and that attempt could never have played.
+    attempts: list[dict[str, Any]] = []
+    candidates: list[tuple[str, str]] = [(url, "page") for url in (args.youtube or [YOUTUBE_SEARCH_CC])]
+    candidates.append((NETWORK_CLIP, "video"))
     for target_url, kind in candidates:
-        if kind == "network":
-            page = make_page(out, target_url, "hero-network.html")
-        else:
-            page = make_page(out, target_url, "hero-youtube.html")
+        page = make_page(out, target_url, "hero-network.html") if kind == "video" else target_url
         browser = open_chrome(page, window)
         attempt: dict[str, Any] = {"url": target_url, "kind": kind}
         if browser is None:
             attempt["why"] = "no Chrome on this machine"
             attempts.append(attempt)
             break
-        time.sleep(10.0 if kind == "youtube" else 8.0)  # the page, the consent, the first frames
+        time.sleep(10.0 if kind == "page" else 8.0)  # the page, then its first frames
+        attempt["press"] = press_by_name(PLAY_BUTTON_NAME)
+        time.sleep(2.0)  # the player answers the press before its first new frame
         first_n, second_n = out / f"before-{kind}.png", out / f"after-{kind}.png"
         base.save_frame(base.capture_desktop(size=None), first_n)
         time.sleep(1.5)
@@ -277,35 +344,30 @@ def main(argv: list[str] | None = None) -> int:
             report["video"] = {
                 "source": kind,
                 "url": target_url,
-                "license": NETWORK_LICENSE if kind == "network" else (
+                "license": NETWORK_LICENSE if kind == "video" else (
                     "found through YouTube's Creative Commons filter; this script does not read the "
                     "video's own licence field, so the page is the source of truth"
                 ),
                 "playback": attempt["playback"],
+                "pressed": attempt["press"].get("pressed"),
             }
             break
     report["attempts"] = attempts
+
+    # No fallback. A run that cannot show a moving picture writes no frame: the last
+    # version of this script made its own test pattern here, the muted pattern played,
+    # the motion check passed, and a green job shipped a picture of a test pattern. The
+    # check was right and the fallback was the lie.
     if "video" not in report:
-        report["why_nothing_played"] = (
-            "no candidate showed a moving picture: a consent wall, a sign-in prompt or a refusal to "
-            "autoplay all look the same from here, and the captures above are what was on screen"
+        report["failed"] = (
+            "no candidate showed a moving picture after the product pressed Play by name, so "
+            "there is no frame: a consent wall, a sign-in prompt, a page that never loaded and a "
+            "refusal to play all look the same from here, and the captures above are what was on "
+            "screen. Nothing is written for the page."
         )
-        # The last resort is a real video this script made itself. It is named as a test
-        # pattern in the report, because that is what a viewer would see.
-        exe = ffmpeg()
-        if exe is None:
-            report["failed"] = "no candidate played and there is no ffmpeg here to make one"
-            (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-            print(json.dumps(report, indent=2))
-            return 2
-        video = make_video(exe, out / "hero-video.webm")
-        report["video"] = {
-            "source": "generated",
-            "file": video.name,
-            "bytes": video.stat().st_size,
-            "codec": "VP9/Opus in WebM",
-            "note": "a generated test pattern: this frame shows a test pattern, not a clip",
-        }
+        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 2
 
     size = desktop()
     window = (size[0], max(200, size[1] - 40))
@@ -319,12 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     # The winning page is opened again for the frame itself, so the picture that ships
     # is of the thing that played rather than of whatever was left on screen.
     source = str(report["video"].get("source"))
-    if source == "generated":
-        page = make_page(out, out / "hero-video.webm")
-    elif source == "network":
-        page = make_page(out, NETWORK_CLIP, "hero-network.html")
-    else:
-        page = make_page(out, str(report["video"].get("url")), "hero-youtube.html")
+    page = make_page(out, report["video"]["url"], "hero-network.html") if source == "video" else str(report["video"]["url"])
     browser = open_chrome(page, window)
     if browser is None:
         report["failed"] = "no Chrome on this machine, so there is no browser window to photograph"
@@ -332,14 +389,21 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2))
         return 2
     report["browser"] = {"pid": browser.pid, "window": list(window)}
-    time.sleep(10.0 if source == "youtube" else 8.0)
+    time.sleep(10.0 if source == "page" else 8.0)
 
+    # The product's press, on the frame that ships. It runs while the page is open and
+    # before the shutter, and its status is the product's own.
     if args.press_play:
-        # The product's own press, through the same path a person uses. It runs while the
-        # page is open, before the frame is taken, and its status is the product's own.
-        report["press"] = press_play(
-            f"ws://127.0.0.1:{os.environ.get('DRISHTI_PORT', '8765')}/v1/session", args.seconds
-        )
+        report["press"] = press_by_name(PLAY_BUTTON_NAME)
+        if report["press"].get("fatal"):
+            report["failed"] = f"the press could not be attempted: {report['press'].get('why')}"
+        elif not report["press"].get("pressed"):
+            report["failed"] = (
+                f"the product did not press {PLAY_BUTTON_NAME!r} by name (exit "
+                f"{report['press'].get('status')}); a frame without the shipped client's press is "
+                "not the frame to use"
+            )
+        time.sleep(2.0)  # the player answers the press before its first new frame
 
     pill_note = "not opened"
     try:
