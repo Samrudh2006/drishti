@@ -33,6 +33,7 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import subprocess
 import threading
 import tomllib
@@ -161,7 +162,15 @@ class Puller:
             self._process = self._spawn(["ollama", "pull", name])
         except Exception as exc:  # no ollama on PATH, or it refused to start
             self.state = "failed"
-            self.error = f"the download could not start ({type(exc).__name__}: {exc})"
+            # Name what was tried and what was found. "WinError 2" on its own is the same wall
+            # as a truncated log: it says a file is missing without saying which one, and the
+            # two answers - ollama is not on this PATH, or it is somewhere the installer does
+            # not create - look identical from outside. resolved is the absolute path this
+            # process would have run, or None when PATH has no ollama at all.
+            self.error = (
+                f"the download could not start ({type(exc).__name__}: {exc}); "
+                f"tried {shutil.which('ollama') or 'no ollama on PATH'}"
+            )
             return False
         self._thread = threading.Thread(target=self._watch, name="drishti-pull", daemon=True)
         self._thread.start()

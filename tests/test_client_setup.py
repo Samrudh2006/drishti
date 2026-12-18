@@ -684,3 +684,28 @@ def test_a_request_that_arrives_with_every_handler_busy_waits_instead_of_being_r
         serving.join(3.0)
     left = [t.name for t in threading.enumerate() if t.name.startswith("drishti-setup")]
     assert not left, f"a server thread outlived the drain: {left}"
+
+
+def test_a_pull_that_cannot_start_says_which_ollama_it_tried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A WinError with no path is the same wall as a truncated log.
+
+    The two answers to "the download could not start" - ollama is not on this PATH, or it is
+    somewhere this process cannot see - are indistinguishable from the exception alone, so the
+    sentence carries the path that was resolved, or says there was none.
+    """
+    from drishti.client import setup as setup_module
+
+    def refuse(argv: list[str]) -> object:
+        raise FileNotFoundError(2, "The system cannot find the file specified")
+
+    monkeypatch.setattr(setup_module.shutil, "which", lambda name: None)
+    puller = setup_module.Puller(spawn=refuse)
+    assert puller.begin("ollama:qwen3-vl:8b") is False
+    assert "no ollama on PATH" in puller.error
+
+    monkeypatch.setattr(setup_module.shutil, "which", lambda name: r"C:\somewhere\ollama.exe")
+    named = setup_module.Puller(spawn=refuse)
+    assert named.begin("ollama:qwen3-vl:8b") is False
+    assert r"C:\somewhere\ollama.exe" in named.error
