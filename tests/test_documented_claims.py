@@ -145,14 +145,20 @@ def test_the_exe_carries_the_on_device_recogniser_and_the_readme_says_so() -> No
     assert extra, "pyproject has no local-stt extra"
     block = extra.group(1)
     assert "onnx-asr" in block and "onnxruntime" in block, block
-    assert "carries the on-device recogniser" in README
+    # The README stopped claiming a build carries the recogniser, because no published
+    # build does yet: v0.1.3's brain is 3.11 and sends speech to the hosted model. The
+    # claim that ships is the conditional one, and this is the sentence that has to be
+    # there - a capability with its condition beside it, not a capability on its own.
+    assert "not in the published installer" in README, (
+        "the README no longer says the recogniser is absent from the published installer"
+    )
     assert "local-stt" in README
     assert "186 MB" in README, "the README no longer says the weights are fetched rather than bundled"
     # The drift this test exists to stop: a sentence about the tree read as a sentence
     # about the file on the releases page. v0.1.3 was built at bc1f3aa on Python 3.11,
     # before this change, so the published installer does not carry the recogniser and
     # the README has to say so in the same breath as the capability.
-    assert "The published v0.1.3 installer predates this" in README, (
-        "the README claims the recogniser without saying the published build predates it"
+    assert "the next published build carries the recogniser" in README, (
+        "the README claims the recogniser without saying which build will carry it"
     )
     print(f"the exe is built on Python {build} with the local-stt extra; the weights download on first use")
