@@ -147,3 +147,43 @@ def test_the_actor_types_and_the_read_back_proves_it_landed() -> None:
         actor.close()
         app.terminate()
         app.wait(timeout=5)
+
+
+# The exact shapes `gdbus call` prints. These strings are the contract: the parser is
+# what everything above it depends on, and a future change that quietly stops reading
+# a variant would leave names empty rather than fail loudly.
+GDBUS_SHAPES = [
+    ("(<<'Save'>>,)", ("Save",)),
+    ("(<'Save'>,)", ("Save",)),
+    ("(<'-c'>,)", ("-c",)),
+    ("(<<''>>,)", ("",)),
+    ("(<<uint32 10>>,)", (10,)),
+    ("(<<boolean true>>,)", ("true",)),
+    ("(<<objectpath '/org/a11y/atspi/accessible/1'>>,)", ("/org/a11y/atspi/accessible/1",)),
+    ("([],)", ([],)),
+    ("(['a', 'b'],)", (["a", "b"],)),
+    ("(('name', objectpath '/org/x'),)", (("name", "/org/x"),)),
+    ("((0, 34, 168, 34),)", ((0, 34, 168, 34),)),
+    ("(<<['a']>>,)", (["a"],)),
+]
+
+
+@pytest.mark.parametrize(("printed", "expected"), GDBUS_SHAPES)
+def test_the_parser_reads_what_gdbus_prints(printed: str, expected: object) -> None:
+    from drishti.act import atspi_linux
+
+    assert atspi_linux.parse(printed) == expected
+
+
+def test_an_unreadable_answer_is_an_error_and_not_an_empty_field() -> None:
+    """`None` from a read means "could not read"; a parser that returned None for junk
+    would blur that with "the field was empty", which is the distinction the read-back
+    exists to keep."""
+    from drishti.act import atspi_linux
+
+    with pytest.raises(ValueError):
+        atspi_linux.parse("(<<'Save'")
+    with pytest.raises(ValueError):
+        atspi_linux.parse("(,'a')")
+    with pytest.raises(ValueError):
+        atspi_linux.parse("('a',) trailing")
