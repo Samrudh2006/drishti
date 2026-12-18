@@ -100,7 +100,12 @@ def test_the_frame_is_four_edges_and_the_middle_is_left_alone():
 def test_the_wait_happens_before_the_input_not_after_it():
     log: list[str] = []
     made, lamp_log, _timer = lamp()
-    dispatcher = Dispatcher(actor=Recorder(log), mode="drive", driving=made, beat_ms=60)
+    # The beat is 300 ms and the threshold is 250, not 92% of the beat. A Windows
+    # runner's timer granularity is about 15.6 ms, so a 60 ms beat can finish at 47 ms
+    # and a threshold close to the beat measures the clock rather than the product. The
+    # margin here is more than three ticks, and the ordering assertions are what this
+    # test is actually about.
+    dispatcher = Dispatcher(actor=Recorder(log), mode="drive", driving=made, beat_ms=300)
     started = time.monotonic()
     outcome = asyncio.run(dispatcher.run({"cmd_id": "1", "line": "click 10 20", "mode": "drive"}))
     elapsed = time.monotonic() - started
@@ -108,7 +113,7 @@ def test_the_wait_happens_before_the_input_not_after_it():
     assert outcome.ok
     assert lamp_log and lamp_log[0].startswith("show:"), "the border is up for the whole wait"
     assert log == ["acted:click 10 20"]
-    assert elapsed >= 0.055, "the input waited for the beat"
+    assert elapsed >= 0.25, f"the input waited for the beat ({elapsed:.3f}s of 0.300s)"
 
 
 def test_a_silent_line_never_shows_the_border():
