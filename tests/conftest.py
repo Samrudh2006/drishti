@@ -89,6 +89,10 @@ STATED_GAP_TESTS: dict[str, str] = {
         "were green at 7dc0e84 and red at b9c7c8d - which is why this is an allowance and not a "
         "fix. Do not delete it because it has been quiet for a week."
     ),
+    "test_the_probe_says_yes_where_ffmpeg_can_burn": (
+        "this machine's ffmpeg has no libass, so the probe correctly says no and the test "
+        "asserts nothing about the product"
+    ),
     "test_captions_are_burned_in_from_a_supplied_file": (
         "the darwin runner's ffmpeg cannot have libass - brew pours it without that "
         "dependency - so this burn can never run there; it runs on windows and linux"

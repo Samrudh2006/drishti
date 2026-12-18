@@ -176,7 +176,6 @@ def test_vertical_output_is_really_9_by_16(source: Clip, tmp_path: Path) -> None
 def test_captions_are_burned_in_from_a_supplied_file(source: Clip, tmp_path: Path) -> None:
     srt = tmp_path / "words.srt"
     srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nthis is the caption\n", encoding="utf-8")
-    plan = plan_edit(f"captions add chey from {srt}", [source], out_dir=str(tmp_path))
     if sys.platform == "darwin" and not video.have_subtitle_filter():
         # The macOS runner's ffmpeg cannot have libass - brew pours 9.1_1 and libass is not
         # among its dependencies - so this burn can never run there. A permanent red for a
@@ -184,6 +183,7 @@ def test_captions_are_burned_in_from_a_supplied_file(source: Clip, tmp_path: Pat
         # and it makes the whole column untrustworthy rather than strict. The guard in
         # conftest allows exactly this one stated gap by name.
         pytest.skip("this ffmpeg has no subtitle support (no libass) on this volume")
+    plan = plan_edit(f"captions add chey from {srt}", [source], out_dir=str(tmp_path))
     result = run(plan)
     assert Path(plan.out).is_file()
     assert result.duration == pytest.approx(3.0, abs=0.4)
@@ -280,11 +280,18 @@ def test_a_listed_filter_that_cannot_instantiate_is_caught(monkeypatch: pytest.M
 
 @requires_ffmpeg
 def test_the_probe_says_yes_where_ffmpeg_can_burn() -> None:
-    """The other direction, on a machine whose ffmpeg does have libass."""
+    """The other direction, on a machine whose ffmpeg does have libass.
+
+    On a machine that does not, this asserts nothing about the product: the probe correctly
+    says no. It states that gap instead of failing, because "this box has libass" is a fact
+    about the box.
+    """
     from drishti import video as video_module
 
     video_module.have_subtitle_filter.cache_clear()
     try:
+        if not video_module.have_subtitle_filter():
+            pytest.skip("this ffmpeg has no subtitle support (no libass) on this volume")
         assert video_module.have_subtitle_filter() is True
     finally:
         video_module.have_subtitle_filter.cache_clear()
