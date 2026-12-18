@@ -1,0 +1,83 @@
+"""One client per machine, so two launches cannot make two pills and two sessions.
+
+There was no guard at all: launching twice gave two pills, two hotkeys and two sessions
+against one brain, and the second one's dismissal killed a brain the first was using.
+
+The lock is a file in the state folder, held for the life of the process:
+
+* Windows takes an exclusive lock with `msvcrt.locking`, which the operating system
+  releases when the process ends however it ends - including a kill.
+* Everywhere else takes `flock`, which behaves the same way.
+
+A file rather than a named mutex because it is one implementation on every platform and
+it can be tested without a desktop. The cost is that the lock lives beside the log
+rather than in the kernel's namespace, and a state folder on a network share would not
+do - which is why the path comes from the same place the log does.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, BinaryIO
+
+_held: list[BinaryIO] = []
+
+
+def _state_dir() -> Path:
+    from drishti.client import applog
+
+    return applog.path().parent
+
+
+def lock_path() -> Path:
+    return _state_dir() / "client.lock"
+
+
+def acquire() -> bool:
+    """True when this process is the only client. False when another one holds it."""
+    path = lock_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(path, "a+b")  # noqa: SIM115 - held for the life of the process
+    except OSError:
+        return True  # a state folder we cannot write is not a reason to refuse to start
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            lock: Any = msvcrt  # typed loosely: these names only exist on Windows
+            handle.seek(0)
+            lock.locking(handle.fileno(), lock.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return False
+    _held.append(handle)
+    return True
+
+
+def release() -> None:
+    """Drop the lock. The process ending does this too; this is for a clean exit."""
+    while _held:
+        handle = _held.pop()
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                lock: Any = msvcrt
+                handle.seek(0)
+                lock.locking(handle.fileno(), lock.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        try:
+            handle.close()
+        except OSError:
+            pass

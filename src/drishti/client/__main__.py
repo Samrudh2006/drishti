@@ -502,6 +502,15 @@ def _dismissed(icon: Any, hook: Any = None) -> None:
     os._exit(0)
 
 
+def _already_running() -> bool:
+    """True when another client holds the machine's lock, which is a normal answer."""
+    try:
+        from drishti.client import instance
+    except Exception:
+        return False
+    return not instance.acquire()
+
+
 def _open_icon(*, notes: bool = False, box: list[Any]) -> Any:
     """The floating icon, wearing the face the model reading says.
 
@@ -823,6 +832,13 @@ def _default_log() -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
+    if _already_running():
+        # A second client would make a second pill, a second chord and a second session
+        # against one brain - and its dismissal would stop a brain the first is using.
+        # Saying so and stopping is the whole guard: a launch that starts nothing must
+        # not look like a launch that started something.
+        print("[drishti] drishti is already running; this launch is stopping", flush=True)
+        return 0
     if args.log:
         # A windowed build has no stdout: sys.stdout is None, so every print is a
         # no-op and the client says nothing anywhere. A file is the only place a
