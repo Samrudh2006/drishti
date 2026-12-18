@@ -247,7 +247,7 @@ class ClientSink(Executor):
         """
         from drishti import providers
 
-        topic = "google_sheets" if cmd.verb == "sheet" else ""
+        topic = {"sheet": "google_sheets", "doc": "google_docs"}.get(cmd.verb, "")
         provider = providers.for_topic(topic) if topic else None
         if provider is None:
             return ExecResult(cmd, error=f"no provider is wired for {cmd.verb} in this build")

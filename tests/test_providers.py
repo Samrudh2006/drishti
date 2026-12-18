@@ -53,6 +53,70 @@ def test_a_row_lands_in_the_grid_and_is_read_back(tmp_path: Path) -> None:
         chrome.close()
 
 
+DOC_FIXTURE = (
+    '<!doctype html><html><body>'
+    '<div id="docs-editor" contenteditable="true" tabindex="0">first line</div>'
+    "</body></html>"
+)
+
+
+def test_text_is_appended_to_a_document_and_read_back(tmp_path: Path) -> None:
+    from drishti.browser import cdp
+    from drishti.providers import web_doc
+
+    if not cdp.available():
+        pytest.skip("no Chrome on this machine")
+    chrome, page = _page(tmp_path, DOC_FIXTURE)
+    try:
+        answer = web_doc.append_text("file:///ignored", "second line", page=page)
+        assert answer.ok, answer.said
+        body = str(page.evaluate("document.querySelector('#docs-editor').textContent"))
+        assert "second line" in body
+        assert "first line" in body
+    finally:
+        page.close()
+        chrome.close()
+
+
+def test_a_document_with_no_body_is_refused_and_nothing_is_typed(tmp_path: Path) -> None:
+    from drishti.browser import cdp
+    from drishti.providers import web_doc
+
+    if not cdp.available():
+        pytest.skip("no Chrome on this machine")
+    chrome, page = _page(tmp_path, NO_BOX)
+    try:
+        answer = web_doc.append_text("file:///ignored", "text", page=page)
+        assert not answer.ok
+        assert "no document body" in answer.said
+    finally:
+        page.close()
+        chrome.close()
+
+
+def test_a_document_line_is_served_without_touching_the_client(monkeypatch: Any) -> None:
+    from drishti.engine import commands as c
+    from drishti.engine.sink import ClientSink
+
+    seen: dict[str, Any] = {}
+
+    class Fake:
+        name = "fake-docs"
+
+        def serve(self, request: dict[str, Any]) -> base.Answer:
+            seen.update(request)
+            return base.Answer(True, "added 8 characters to the document")
+
+    monkeypatch.setattr("drishti.providers.for_topic", lambda topic: Fake())
+    cmd = c.parse_line('doc append "https://docs.google.com/document/d/x" "line one"', width=1280, height=800)
+    assert isinstance(cmd, c.Command)
+    sink = ClientSink.__new__(ClientSink)
+    result = __import__("asyncio").run(ClientSink._serve(sink, cmd))
+    assert result.error is None
+    assert seen["url"] == "https://docs.google.com/document/d/x"
+    assert seen["text"] == "line one"
+
+
 def test_a_page_with_no_cell_box_is_refused_in_words(tmp_path: Path) -> None:
     from drishti.browser import cdp
 

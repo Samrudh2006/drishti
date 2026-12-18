@@ -56,6 +56,8 @@ ANSWERS: list[tuple[str, str, dict[str, Any]]] = [
     ("read the clipboard", "clipboard read", {}),
     ("a row into a sheet", 'sheet append "https://docs.google.com/spreadsheets/d/x" "A2" "one\\ttwo"', {}),
     ("a sheet line with no cell", 'sheet append "https://example.com/s" "one"', {}),
+    ("text into a document", 'doc append "https://docs.google.com/document/d/x" "one"', {}),
+    ("a doc line with no text", 'doc append "https://example.com/d"', {}),
     ("write the clipboard", 'clipboard write "hello"', {}),
     ("a clipboard verb that is not one", "clipboard wipe", {}),
     ("write a file", 'write "out.txt" "hello\\nthere"', {}),

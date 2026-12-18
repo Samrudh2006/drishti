@@ -66,6 +66,7 @@ VERBS = {
     "write",
     "clipboard",
     "sheet",
+    "doc",
 } | INK_VERBS
 
 # The other names a model uses for a verb it means, each mapped to the verb that runs.
@@ -108,6 +109,7 @@ MUTATING = {
     "write",
     "clipboard",
     "sheet",
+    "doc",
 } | ELEMENT_VERBS
 
 # Lines that put the pointer somewhere, with or without pressing.
@@ -805,7 +807,7 @@ def _run_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -
 
 # The verbs a provider carries out instead of the client. A line here never reaches
 # the screen: it is a request to a program, and the program answers with what it did.
-API_VERBS = frozenset({"sheet"})
+API_VERBS = frozenset({"sheet", "doc"})
 
 
 def _sheet_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
@@ -837,6 +839,34 @@ def _sheet_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected])
         return bad(f"a row takes at most {MAX_WRITE_CHARS} characters")
     args = {"op": "append", "url": address, "cell": _unquote(cell), "text": body}
     return Command("sheet", args, raw, index)
+
+
+def _doc_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
+    """`doc append "URL" "text"`: text added to a document, by request.
+
+    Two strings, because they are two different things: which document, and what to add
+    to the end of it. Appending rather than replacing, because a provider that wrote
+    over a document would destroy work it never read.
+    """
+    text = rest.strip()
+    operation, _, tail = text.partition(" ")
+    if operation.lower() != "append":
+        return bad("doc needs append")
+    first = _split_quoted(tail)
+    if first is None:
+        return bad('doc append needs the document address in quotes')
+    url, rest2 = first
+    if not _is_quoted(rest2):
+        return bad('doc append needs the text to add, in quotes')
+    body = _unquote(rest2)
+    address = _unquote(url)
+    if not address.lower().startswith(("http://", "https://")):
+        return bad("doc append needs an http or https address")
+    if not body.strip():
+        return bad("doc append needs some text to add")
+    if len(body) > MAX_WRITE_CHARS:
+        return bad(f"doc append takes at most {MAX_WRITE_CHARS} characters")
+    return Command("doc", {"op": "append", "url": address, "text": body}, raw, index)
 
 
 def _clipboard_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
@@ -1178,6 +1208,9 @@ def parse_line(
     if verb == "sheet":
         return _sheet_line(rest, raw, index, bad)
 
+    if verb == "doc":
+        return _doc_line(rest, raw, index, bad)
+
     return None
 
 
@@ -1215,6 +1248,7 @@ _FORMATTERS: dict[str, Callable[[str, dict[str, Any]], str]] = {
     "write": lambda verb, a: f"write {quote(a['path'])} {quote(a['text'])}",
     "clipboard": lambda verb, a: "clipboard read" if a.get("op") == "read" else f"clipboard write {quote(a['text'])}",
     "sheet": lambda verb, a: f"sheet append {quote(a['url'])} {quote(a['cell'])} {quote(a['text'])}",
+    "doc": lambda verb, a: f"doc append {quote(a['url'])} {quote(a['text'])}",
     "drag": lambda verb, a: "drag "
     + " ".join(f"{x} {y}" for x, y in (a.get("points") or [(a["x1"], a["y1"]), (a["x2"], a["y2"])])),
     "scroll": lambda verb, a: f"scroll {a['x']} {a['y']} {a['dx']} {a['dy']}",

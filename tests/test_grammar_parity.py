@@ -9,7 +9,6 @@ and vanishes in the other is how a line the model wrote becomes nothing at all, 
 
 from __future__ import annotations
 
-from typing import Any
 
 import pytest
 
@@ -42,6 +41,7 @@ SAMPLES: dict[str, str] = {
     "clipboard_read": "clipboard read",
     "clipboard_write": 'clipboard write "hello"',
     "sheet": 'sheet append "https://docs.google.com/spreadsheets/d/x" "A2" "one"',
+    "doc": 'doc append "https://docs.google.com/document/d/x" "one"',
 }
 
 EXPECTED = {

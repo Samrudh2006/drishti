@@ -52,7 +52,7 @@ ELEMENTS = Table({
 
 def test_every_recorded_answer_reads_the_same_way() -> None:
     cases = load()["answers"]
-    assert len(cases) == 138
+    assert len(cases) == 140
     for case in cases:
         assert {
             "name": case["name"],
