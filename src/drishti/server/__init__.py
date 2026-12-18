@@ -68,7 +68,10 @@ class Hub:
             await s.create(first["data"])
             self.sessions.add(s)
             answered = [time.monotonic()]
+            heard = [time.monotonic()]
+            quiet = asyncio.create_task(_report_a_quiet_connection(heard, CONNECTION_QUIET_S, ws))
             async for msg in ws:
+                heard[0] = time.monotonic()
                 # The answer runs as its own task so a watchdog can say what it is
                 # waiting on. The exceptions still surface here, on the await below.
                 answer = asyncio.ensure_future(s.receive(msg))
@@ -110,6 +113,7 @@ class Hub:
         except ConnectionClosed:
             pass
         finally:
+            quiet.cancel()
             self.sessions.discard(s)
             await s.close()
 
@@ -246,6 +250,11 @@ async def _watch_the_loop(gap_s: float = LOOP_GAP_S) -> None:
 # seconds, no event for forty-eight of them, and never a pong - so this is the line that
 # says which side went quiet.
 ANSWER_QUIET_S = 5.0
+# How long a connection may hear nothing before it says so. Twenty seconds is the window a
+# client's keepalive gives a server to answer a ping, so silence this long is exactly the
+# condition that ends a session with 1011 - and far longer than the gap between two
+# ordinary messages, so a line here is a fact and not the shape of a normal turn.
+CONNECTION_QUIET_S = 20.0
 
 
 def _awaiting(task: Any) -> str:
@@ -309,6 +318,34 @@ async def _report_a_slow_answer(task: Any, seconds: float, since_read: Any, ws: 
         f"message {since_read():.1f}s ago. Backlog: {_backlog(ws)}. The session is awaiting "
         f"{_awaiting(task)}"
     )
+
+
+async def _report_a_quiet_connection(last_message: Any, seconds: float, ws: Any) -> None:
+    """One line when a connection that is open has heard nothing for a while.
+
+    The watchdog above covers a session stuck inside one message. Run 50358696609 showed
+    the other shape: the brain logged four client frames and then nothing at all, the
+    session answered each of them promptly - so that watchdog never fired - and the client
+    waited on a fifth message that never arrived. An open connection that has heard nothing
+    is a different repair from a session stuck in a call, and only a watch on the gap
+    between messages can see it.
+
+    A report, not a verdict, and it says which of the two it is.
+    """
+    from .session import log
+
+    while True:
+        await asyncio.sleep(seconds)
+        quiet = time.monotonic() - last_message[0]
+        if quiet < seconds:
+            continue
+        log(
+            "connection quiet, a report and not a verdict: this session has heard nothing for "
+            f"{quiet:.0f}s and is waiting for the next message, so the session itself is not "
+            f"stuck in a call - either the client stopped sending or the transport stopped "
+            f"pulling from the socket. Backlog: {_backlog(ws)}"
+        )
+        return
 
 
 async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = False) -> Any:
