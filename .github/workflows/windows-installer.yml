@@ -59,7 +59,11 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[local-stt]" "uiautomation==2.0.29" pyinstaller
+          # voice as well as local-stt: the client imports the microphone path, and sounddevice lives
+          # in the voice extra. Without it the installed client raises MicUnavailable when the
+          # chord opens a microphone, which is a build that installs, opens, takes clicks and
+          # cannot hear - and that is the whole point of the product.
+          python -m pip install -e ".[local-stt,voice]" "uiautomation==2.0.29" pyinstaller
 
       - name: build both programs
         run: |
