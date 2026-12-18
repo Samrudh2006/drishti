@@ -25,13 +25,12 @@ modes never read this module at all.
 from __future__ import annotations
 
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Any, Iterable
 
 from .lessons import Lessons
-from .skills import STOPWORDS, Skill, load_skills, match
+from .skills import Skill, content_words, load_skills, match
 
 # A skill has to actually match before its steps become the plan. `skills.match` scores
 # partial word overlap, which is right for `drishti do` (a person asking for a skill and
@@ -112,7 +111,9 @@ def catalogue(data_dir: str | Path = "", *, roots_: Iterable[Path] | None = None
 
 
 def _content(text: str) -> set[str]:
-    return {word for word in re.findall(r"[a-z0-9]+", text.lower()) if word not in STOPWORDS}
+    # `skills.content_words` rather than a pattern here: a Telugu trigger phrase has to
+    # compare as words, and a word pattern drops the marks that make up a Telugu letter.
+    return set(content_words(text))
 
 
 def covers(skill: Skill, task: str) -> bool:

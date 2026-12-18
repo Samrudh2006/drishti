@@ -392,6 +392,9 @@ class Session:
         # Every acting line the client acknowledged: what the plan guard counts, because
         # it is the one record both engines share (the brain's own `confirmed` is not).
         self.posted_lines: list[str] = []
+        # A skill offered at the end of a run that worked, waiting for a yes or a no.
+        # At most one: the next offer replaces it rather than queueing behind it.
+        self.pending_offer: Any = None
         # Every acting line refused because a plan still looked pending. It is a
         # refusal, not a no-op: the task it belongs to has to end as a failure, and
         # the count is what a green run is allowed to leave at zero.
@@ -1310,6 +1313,56 @@ class Session:
         self._history.append((self.clock.now(), self.mode, t.title[:300], outcome[:400], t.id in self.user_tasks))
         del self._history[:-TASK_HISTORY]
 
+    async def offer_skill(self, t: Any, lines: list[str]) -> Any:
+        """Offer the run's own lines as a skill, once, or say nothing.
+
+        Silence is the normal outcome: most runs are not worth repeating, most of the
+        ones that are have been offered before, and one that is already a skill is
+        not offered again. The offer is recorded before it is spoken, so a task he
+        ignored does not come back as a question every time he runs it.
+        """
+        from drishti import learning
+        from drishti.intelligence import catalogue
+
+        try:
+            proposal = learning.propose(
+                t.title,
+                lines,
+                data_dir=self.cfg.data_dir,
+                skills=catalogue(getattr(self.cfg, "data_dir", "")),
+            )
+        except Exception as exc:  # a failed offer must never fail the task it followed
+            log(f"no skill offer for task {t.id}: {exc}")
+            return None
+        if proposal is None:
+            return None
+        self.pending_offer = proposal
+        await self.emit("say", text=proposal.sentence())
+        return proposal
+
+    def answer_offer(self, text: str) -> str | None:
+        """Keep or drop the offered skill, and return the sentence to say.
+
+        None means the words were not an answer: the offer is dropped and the caller
+        goes on to treat what he said as the request it is.
+        """
+        from drishti import learning
+
+        proposal = self.pending_offer
+        if proposal is None:
+            return None
+        choice = learning.answer(text)
+        self.pending_offer = None
+        try:
+            if choice == "yes":
+                return learning.accept(proposal, data_dir=self.cfg.data_dir)
+            if choice == "no":
+                return learning.decline(proposal, data_dir=self.cfg.data_dir)
+        except Exception as exc:
+            log(f"could not keep skill {proposal.name}: {exc}")
+            return f"could not keep that skill: {exc}"
+        return None
+
     def turn_busy(self) -> Any:
         """True while a planner task or a Live `act` owns the single turn."""
         return self.stopping or self.acting or (self.job is not None and not self.job.done())
@@ -1353,6 +1406,14 @@ class Session:
         # task ends.
         if not text.strip():
             raise ValueError("empty task")
+        # The sentence a run ended with - "keep it as a skill?" - is answered by the
+        # next thing he says, and only when it is an answer. Anything else is a new
+        # request and the offer is dropped, so a question never eats an instruction.
+        if user and key is None and provider is None and getattr(self, "pending_offer", None) is not None:
+            answered = self.answer_offer(text)
+            if answered is not None:
+                await self.emit("say", text=answered)
+                return None
         if self.turn_busy() and key is None:
             from drishti.tasks import split_tasks
 
@@ -1865,6 +1926,7 @@ class Session:
                 # 0, each honest about a different question. Send it again now that the
                 # count is known, so the two numbers answer one question.
                 await self.publish_tasks(force=True)
+                posted_before = len(getattr(self, "posted_lines", None) or [])
                 self.planning = b
                 try:
                     if routine is None:
@@ -1903,6 +1965,10 @@ class Session:
                         else f"not finished ({result.status})"
                     )
                 self.remember(t, outcome)
+            # A run that worked and took more than one line is a job he may want to say
+            # again. Offered once, in one sentence; nothing is written unless he says yes.
+            if result.status == "done" and not b.cfg.guide and t.id in getattr(self, "user_tasks", ()):
+                await self.offer_skill(t, list(getattr(self, "posted_lines", []) or [])[posted_before:])
             # "asked": the model put a question to the user (spoken as a say
             # line); the user answers with a new request. Not a failure.
             if result.status in ("done", "asked", "planned"):
