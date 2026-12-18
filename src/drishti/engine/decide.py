@@ -29,7 +29,7 @@ action on a password field. Everything else is allowed and recorded.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 VERBS = frozenset(
@@ -96,6 +96,9 @@ class Decision:
     element: int = 0
     target: str = ""
     raw: str = ""
+    # The arguments of a verb this table does not model itself, exactly as the canonical
+    # grammar read them. Empty for every verb above, whose fields are named.
+    fields: dict[str, Any] = field(default_factory=dict)
 
     @property
     def on_element(self) -> bool:
@@ -103,6 +106,10 @@ class Decision:
 
     def summary(self) -> str:
         """The line as it will be recorded and shown back."""
+        if self.fields:
+            # A verb this table does not model: the line is the summary, because the
+            # grammar already wrote it in the form the client reads.
+            return self.raw
         if self.on_element:
             return f"{self.verb} #{self.element}" + (f' "{self.text}"' if self.text else "")
         if self.verb in ("type", "say", "done", "note", "open"):
@@ -236,7 +243,12 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
             return None
         verb, rest = inner.group(1).lower(), inner.group(2).strip()
     if verb not in VERBS and verb not in INK_VERBS:
-        return None
+        # This table knows fewer verbs than the grammar the client executes, and a line
+        # it does not know is not prose: it is a command. Dropping it here is how a verb
+        # came to exist in one grammar and vanish in the other - `run`, `read`, `write`,
+        # `clipboard` and `sheet` all disappeared silently. So the grammar that owns the
+        # verbs reads it, and the decision carries its arguments unchanged.
+        return _from_canonical(text, elements)
 
     if verb in INK_VERBS:
         return _ink(verb, rest, text)
@@ -322,7 +334,10 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
     if verb == "wait":
         numbers = _numbers(rest)
         if not numbers:
-            return None
+            # `wait window "Save As"`, `wait text "Saved"` and `wait enabled #4` are waits
+            # this table does not model; the grammar does, and dropping them here was a
+            # line the model wrote that nothing ever ran.
+            return _from_canonical(text, elements)
         if numbers[0] > 10_000:
             # Clamping would silently do something shorter than what was asked.
             return Refusal(text, "a wait longer than 10 seconds is not allowed; ask again for less")
@@ -442,6 +457,23 @@ def _ink(verb: str, rest: str, raw: str) -> Parsed | None:
             text=label, raw=raw,
         )
     return None
+
+
+def _from_canonical(text: str, elements: Any) -> Parsed | None:
+    """A line read by the canonical grammar, as a decision this engine can carry out.
+
+    None means the canonical grammar also found no command in it (prose). A refusal from
+    that grammar is kept as a refusal, with its own sentence, so the model is told what
+    was wrong instead of watching the line disappear.
+    """
+    from .commands import Command, Rejected, parse_line
+
+    parsed = parse_line(text, elements=elements)
+    if isinstance(parsed, Rejected):
+        return Refusal(text, parsed.reason)
+    if not isinstance(parsed, Command):
+        return None
+    return Decision(verb=parsed.verb, raw=parsed.raw, fields=dict(parsed.args))
 
 
 def _known_elements(elements: Any) -> set[int] | None:

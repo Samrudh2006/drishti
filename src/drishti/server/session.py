@@ -2124,7 +2124,16 @@ class Session:
                 log(f"model busy voice unavailable: {type(exc).__name__}")
 
     async def task_crashed(self, t: Any, exc: Exception) -> None:
-        """An unexpected exception ended the task: name it instead of a bare "Task failed"."""
+        """An unexpected exception ended the task: name it instead of a bare "Task failed".
+
+        The stack is printed too, once, on the brain's own stderr. A sentence in the
+        transcript says what a person needs; it does not say where the code broke, and a
+        failure that costs a CI run and leaves no traceback is a defect of its own. The
+        person still sees the sentence, not the stack.
+        """
+        import traceback
+
+        log("task " + str(t.id) + " crashed: " + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
         message = f"Task failed: {error_text(exc)}"[:300]
         self.stopped.add(t.id)
         self.tasks.note(message, t.id)

@@ -2088,7 +2088,12 @@ def _command_for(decision: Decision, verb: str, frame: Any = None) -> Any:
 
     display = getattr(frame, "display", None) if frame is not None else None
     args: dict[str, Any] = {}
-    if verb in ("click", "double", "move"):
+    if decision.fields:
+        # A verb the decision table does not model: the arguments are already the ones
+        # the canonical grammar read, in the client's own names, and none of them are
+        # frame coordinates, so nothing here converts them.
+        args = dict(decision.fields)
+    elif verb in ("click", "double", "move"):
         x, y = to_screen(decision.x, decision.y, frame, display)
         args = {"x": x, "y": y, "button": decision.button, "count": decision.count}
     elif verb == "drag":
