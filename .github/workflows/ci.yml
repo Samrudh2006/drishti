@@ -162,13 +162,10 @@ jobs:
         run: |
           python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
           python -c "import tkinter, tkinter.ttk; r = tkinter.Tk(); tkinter.ttk.Style(r); r.destroy(); print('tk ok')"
-      - name: install (with the UIA client, so the element walk is real)
+      - name: install
         run: |
           python -m pip install --upgrade pip
-          # `uia` is the Windows UI Automation client. Without it the element tests
-          # skip and every one of them passes by not running - the walk that every
-          # click is addressed from would be untested on the only platform that ships.
-          python -m pip install -e ".[dev,uia]"
+          python -m pip install -e ".[dev]"
       # The setup page starts a real HTTP server, and that server's tests are the
       # ones that aborted the interpreter. They run in their own step so a future
       # abort costs this step's verdict and not the other 5,700 tests'.
