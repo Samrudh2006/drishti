@@ -118,3 +118,53 @@ python scripts/ci/measure_latency.py --out latency.json
 The script prints both tables and writes `latency.json`, which carries the
 machine's facts, every sample, every part, and any problem it hit. A phase it
 cannot run exits non-zero with the reason rather than printing a number.
+
+## The wait a person actually has: speech end to the first line
+
+Every number above is honest about its own span, and none of them is the wait a
+spoken request costs: the capture-to-plan figure starts at a capture, uses a
+scripted provider, and has never met a microphone. The row for the real wait is
+**not measured yet**, and it is written here rather than left out so the hole has
+a name and a method.
+
+**What the number is.** From the moment the recogniser says the utterance is over,
+as the client stamps it on `input.audio.end`, to the moment the client begins to
+carry out the first command the brain sent. The first line the client executes:
+not the plan being ready, not a thought on the pill, and not the reply finishing.
+Each segment is a gap between two marks (`src/drishti/spoken.py`):
+
+| segment | from | to | what it contains |
+|---|---|---|---|
+| recognition | heard_end | recognised | the audio still on the wire, then speech to text |
+| gate | recognised | routed | the safety gate on the request, the intent match, the instant lane, the split, the task |
+| context | routed | asked | a fresh frame and the element table: evidence, not inference |
+| planning | asked | planned | the model, streamed to the first command line |
+| dispatch | planned | sent | the per-line safety gate, the rate limit, the label |
+| transport | sent | executed | the wire, and the client picking the line up |
+| **total** | heard_end | executed | the whole wait |
+
+**What is not in it.** The person's speaking time, which they chose. The input
+itself (a click landing, keys arriving): that is the click and type rows above.
+And any turn that stopped for a confirmation, because the wait after the question
+is the person's think time and not the product's latency. Those turns are recorded
+with the reason and refused by the scorecard instead of being averaged in.
+
+**How it is measured.** `scripts/ci/measure_spoken.py` runs the real brain server on
+a loopback port with the real recogniser and the real provider, and the repo's own
+conforming client (`drishti.harness`) sending a frame, the audio, and the release.
+The clock is the session's own: `DRISHTI_TIMING=1` turns it on, the record is one
+JSON line per turn, and with timing off every call site costs one comparison.
+
+```sh
+python scripts/ci/measure_spoken.py --audio <clips> --provider llamacpp: \
+    --base-url http://127.0.0.1:8080/v1 --runs 10 --out spoken.jsonl
+python scripts/ci/measure_spoken.py --definition   # the marks, and nothing else
+```
+
+**What it costs to publish it.** Three spoken styles (plain English, romanised
+Telugu-English, Telugu script), the local model the product ships with, the machine
+named, p50 and p95 per segment, and the sample size. The shipped default is a
+vision model (`qwen3-vl:2b` at CPU speed per `docs/LOCAL-MODELS.md`), which needs
+about 2 GB of weights resident; a machine that cannot hold it cannot produce this
+row, and the honest answer there is the total with the planning segment named as
+the hole rather than a smaller model's time passed off as the product's.

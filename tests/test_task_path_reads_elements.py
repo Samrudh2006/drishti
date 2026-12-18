@@ -53,6 +53,11 @@ class Planned(Session):
         self.planned_after = None
         self.order: list[str] = []
         self.ring = Ring(frame)
+        # `Session.__init__` sets these two, and `plan()` reads the first of them where it
+        # asks the model. The stand-in skips `__init__`, so it carries them itself rather
+        # than leaving the wiring it is testing to trip over a missing attribute.
+        self.spoken: Any = None
+        self.spoken_log: Any = None
 
     async def publish_tasks(self, *_a: Any, **_k: Any) -> None:
         self.order.append("publish")
