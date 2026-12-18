@@ -4,7 +4,7 @@
 
 import os
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 block_cipher = None
 
@@ -25,6 +25,14 @@ a = Analysis(
     # forever without failing loudly. Paths here are relative to this spec's folder.
     datas=[
         *collect_data_files("onnx_asr"),
+        # runtime_available() does not import anything: it asks importlib.metadata for each
+        # distribution's INSTALLER file, which is the .dist-info folder beside the package.
+        # PyInstaller does not carry .dist-info by default, so the frozen brain answered
+        # "needs-runtime" while every module it would have imported was already inside the
+        # bundle. This is what makes the status say ready.
+        *copy_metadata("onnx-asr"),
+        *copy_metadata("onnxruntime"),
+        *copy_metadata("numpy"),
         ("../src/drishti/pill/assets/*.png", "drishti/pill/assets"),
         ("../src/drishti/pill/assets/sky.jpg", "drishti/pill/assets"),
         ("../src/drishti/update_keys.json", "drishti"),
