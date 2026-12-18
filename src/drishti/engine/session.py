@@ -185,6 +185,22 @@ class SessionOurBrain(OurBrain):
                 await self._say_line(NO_SCREEN_SAID)
                 return Result("error", error=NO_SCREEN_SAID, summary=NO_SCREEN_SAID)
             return await super().run(task)
+        answered = await self.direct(task)
+        if answered is not None:
+            return answered
+        return await super().run(task)
+
+    async def direct(self, task: str) -> Any | None:
+        """Answer the ask here, or None when it needs the screen.
+
+        This is `run` without the fall-through to the screen agent, and the parallel
+        lane is why it exists: an ask that is being carried beside another task must
+        not start driving a window when its file cannot be built from the words, or
+        two tasks would share one keyboard. None hands it back to the queue, which
+        runs it in order with the rest of the screen work.
+        """
+        if asks_for_the_screen(task) or names_a_window(task):
+            return None
         edited = await self.direct_edit(task)
         if edited is not None:
             print(f"engine: {redact(task)!r} answered by the direct edit lane, not the screen", flush=True)
@@ -193,7 +209,7 @@ class SessionOurBrain(OurBrain):
         if built is not None:
             print(f"engine: {redact(task)!r} answered by the artifact lane, not the screen", flush=True)
             return built
-        return await super().run(task)
+        return None
 
     async def direct_edit(self, task: str) -> Any | None:
         """Change a file that already exists, show the diff, keep it undoable.
