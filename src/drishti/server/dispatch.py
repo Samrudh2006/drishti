@@ -105,6 +105,9 @@ class WireGate(SafetyGate):
             confirmations=getattr(session, "confirmations", True),
             platform=getattr(session, "platform", None),
             fast_path=cfg.risk_fast_path,
+            # The per-app permission levels this session reads: what may be done in one
+            # app, and what may not be done in the next.
+            permissions=getattr(session, "app_permissions", None),
         )
 
         self.held = session.held

@@ -41,7 +41,7 @@ from drishti.decide.base import Answer, Decider, MalformedDecision
 from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
 from drishti.platforms import resolve_platform
 
-from . import committing, gate_rules as rules
+from . import appperms, committing, gate_rules as rules, tiers
 from .commands import (
     Command,
     command_element,
@@ -173,6 +173,7 @@ AUDIT_REASON = "I could not save an audit record, so I need your confirmation fo
 HIGH_RISK = 0.6
 AUTO_APPROVAL = "auto_approval"
 PREFERENCE_REASON = "confirmation skipped by the local confirmations-off preference"
+FREE_REASON = "this app is set to act freely, so it went ahead"
 
 
 @dataclass
@@ -188,6 +189,11 @@ class Verdict:
     # positional calls above predate it and must keep meaning what they meant.
     code: str = ""
     confirmation_unavailable: str = ""
+    # Which risk tier the line was put in (`engine/tiers.py`), or "" when the tier
+    # layer did not answer for it. It rides on the verdict because one decision is made
+    # from it later: a confirmation for an irreversible line is not one a preference may
+    # skip.
+    tier: str = ""
 
 
 def restrict_approved_command(cmd: Command, verdict: Verdict) -> None:
@@ -254,6 +260,8 @@ class SafetyGate:
         confirmations: bool = True,
         platform: str | None = None,
         fast_path: bool = True,
+        permissions: Any = None,
+        tier_layer: bool = True,
     ) -> None:
         self.fast_path = fast_path
         self.platform = resolve_platform(platform)  # None: the brain's own OS
@@ -308,6 +316,116 @@ class SafetyGate:
         # be a promise nobody made.
         self.task_epoch = 0
         self._asked_commits: set[tuple[int, str, str]] = set()
+        # The per-app permission levels (`engine/appperms.py`), or None for every app at
+        # the default. The tier layer is what reads them, and it is on by default: a
+        # safety feature that ships off protects nobody.
+        self.permissions = permissions
+        self.tier_layer = tier_layer
+
+    # -- what an action can cost ---------------------------------------------
+    def tier_of(
+        self,
+        cmd: Command,
+        targets: Sequence[dict[str, Any]] = (),
+        under: str = "",
+        held: Iterable[str] = (),
+    ) -> tuple[str, str]:
+        """This line's tier and why, from the line itself."""
+        return tiers.of(
+            cmd,
+            targets=targets,
+            under=under,
+            held=self.held_keys(held),
+            platform=self.platform,
+            field=self.typed_field,
+        )
+
+    def app_level(self, app: str = "") -> str:
+        """The permission level of the app this line lands in, or the default.
+
+        The app is the session's target app or the frontmost one, which is what the
+        gate already asks for when it describes where a line goes. No app named is not
+        "every app is free": it is the default level.
+        """
+        name = app or (self.desktop_app() if self.desktop_app is not None else "")
+        return self.permissions.level(name) if self.permissions is not None else appperms.DEFAULT
+
+    def tier_verdict(
+        self,
+        cmd: Command,
+        targets: Sequence[dict[str, Any]] = (),
+        under: str = "",
+        held: Iterable[str] = (),
+        app: str = "",
+    ) -> Verdict | None:
+        """What the tier and this app's level say, or None when they add nothing.
+
+        This can only make the answer stricter: it returns a refusal where the level
+        forbids the action, and a question where the tier asks for one. It never turns a
+        refusal into an allow, and it never overrides a question the gate already had.
+        """
+        if not self.tier_layer:
+            return None
+        tier, why = self.tier_of(cmd, targets, under, held)
+        level = self.app_level(app)
+        answer = tiers.before(tier, level, cmd.verb)
+        if answer == tiers.CONFIRM and tier == tiers.IRREVERSIBLE and self._already_asked(cmd, targets, under, held):
+            # The same question, in the same field, in the same task: the gate's own
+            # ask-once rule already answered it, and asking twice is how a hook teaches
+            # a person to click Yes without reading.
+            return None
+        if answer == tiers.DENY:
+            return Verdict("deny", tiers.denial(tier, app or (self.desktop_app() or ""), why), tier=tier)
+        if answer == tiers.CONFIRM:
+            return Verdict("confirm", tiers.question(tier, why, app), tier=tier)
+        return None
+
+    def _already_asked(
+        self,
+        cmd: Command,
+        targets: Sequence[dict[str, Any]] = (),
+        under: str = "",
+        held: Iterable[str] = (),
+    ) -> bool:
+        """Whether this exact ask-once question was already put in this task."""
+        found = tiers.commitment_of(cmd, targets=targets, under=under, held=self.held_keys(held), field=self.typed_field)
+        if found is None or not found.once:
+            return False
+        key = (self.task_epoch, _unside(self.desktop_app() or ""), found.target)
+        return key in self._asked_commits
+
+    def _with_tier(
+        self,
+        verdict: Verdict,
+        cmd: Command,
+        targets: Sequence[dict[str, Any]] = (),
+        under: str = "",
+        held: Iterable[str] = (),
+    ) -> Verdict:
+        """The gate's answer, made stricter by the tier when the tier says so."""
+        if verdict.action == "deny":
+            return verdict  # a refusal is already the strictest answer there is
+        extra = self.tier_verdict(cmd, targets, under, held)
+        if extra is None:
+            if not verdict.tier:
+                verdict.tier = self.tier_of(cmd, targets, under, held)[0]
+            return verdict
+        if verdict.action == "allow" or (verdict.action == "confirm" and extra.action == "deny"):
+            # Keep what the gate measured (a score, a backend, the fast-path flag) on the
+            # verdict, so the log still says why it was cheap, and take the stricter
+            # answer and its tier.
+            return Verdict(
+                extra.action,
+                extra.reason,
+                verdict.risk,
+                verdict.decision_ms,
+                verdict.backend,
+                verdict.fast,
+                verdict.code,
+                verdict.confirmation_unavailable,
+                extra.tier,
+            )
+        return verdict
 
     # -- what is held down --------------------------------------------------
     def keys_down(self, cmd: Command, held: Iterable[str] = ()) -> set[str]:
@@ -553,6 +671,26 @@ class SafetyGate:
         held: Iterable[str] = (),
         allow_fast: bool = True,
     ) -> Verdict:
+        """The gate's answer for one line, with the tier applied on top.
+
+        The rules, the score and the floor decide first, and the tier can then only make
+        that answer stricter (`_with_tier`). The tier is read from the line and the
+        app's own permission level, so the same line asks in one app and goes ahead in
+        another - which is the whole point of a per-app level.
+        """
+        verdict = await self._assess(cmd, frame, context, under, targets, held, allow_fast)
+        return self._with_tier(verdict, cmd, targets, under, held)
+
+    async def _assess(
+        self,
+        cmd: Command,
+        frame: Frame | None = None,
+        context: str = "",
+        under: str = "",
+        targets: Sequence[dict[str, Any]] = (),
+        held: Iterable[str] = (),
+        allow_fast: bool = True,
+    ) -> Verdict:
         """Rules and score, with no user interaction, so several streamed commands
         can be assessed concurrently while the model is still writing."""
         if cmd.verb == "type":
@@ -704,6 +842,20 @@ class SafetyGate:
             and not self.floor(cmd)[1] and not self.held_keys(held) and not self.mouse_held(held)
         )
 
+    def _acts_freely(self, cmd: Command, verdict: Verdict) -> bool:
+        """Whether this app's level lets an ordinary question go without an answer.
+
+        Only the gate's soft questions qualify: a risk score below HIGH_RISK on an
+        ordinary named control, and the unknown-focus floor. Everything else - the name
+        floor, provenance, a clipboard paste, a commitment, an irreversible line - keeps
+        its question whatever the level says.
+        """
+        if not self.tier_layer or verdict.tier != tiers.CHANGING:
+            return False
+        if verdict.code not in (SOFT_CONFIRM, FOCUS):
+            return False
+        return self.app_level() == appperms.FREE
+
     def ordered_verdict(self, cmd: Command, verdict: Verdict) -> Verdict:
         """Re-check an allowed line against what is held now, in command order.
 
@@ -726,9 +878,30 @@ class SafetyGate:
         if verdict.action == "confirm" and self.scripted_no_confirm:
             return Verdict("allow", verdict.reason + " (fixed local script; prompts off)", verdict.risk,
                            verdict.decision_ms, verdict.backend)
+        if verdict.action == "confirm" and self._acts_freely(cmd, verdict):
+            # This app's level is `free`: ordinary work goes ahead without the gate's
+            # soft questions. Only the two soft ones are skipped - a risk score below
+            # HIGH_RISK on an ordinary named control, and the unknown-focus floor on a
+            # line that names nothing. A target the app itself describes as risky, a
+            # clipboard paste, a commitment and an irreversible line all still ask, and
+            # so does a line whose audit record cannot be written.
+            if self.audit_preference is not None:
+                try:
+                    self.audit_preference(FREE_REASON)
+                except Exception:
+                    return Verdict(
+                        "confirm", AUDIT_REASON, verdict.risk, verdict.decision_ms, verdict.backend, code=AUDIT_REQUIRED,
+                    )
+            return Verdict("allow", FREE_REASON, verdict.risk, verdict.decision_ms, verdict.backend,
+                           code=AUTO_APPROVAL, tier=verdict.tier)
         if verdict.action == "confirm" and not self.confirmations:
             if not self.live:
                 return Verdict("allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend)
+            if verdict.tier == tiers.IRREVERSIBLE:
+                # A spend, a send or a delete is not something a preference may wave
+                # through: the level a person set says how much ordinary work goes
+                # ahead, and this is not ordinary work.
+                return verdict
             if (
                 verdict.code == SOFT_CONFIRM and verdict.risk is not None and 0 <= verdict.risk < HIGH_RISK
                 and self._ordinary_ax_action(cmd)
