@@ -639,7 +639,12 @@ def app_index(*, data_dir: str | Path | None = None, refresh: bool = False, now:
     """
     stamp = time.time() if now is None else now
     cached = _cache.get("apps")
-    if isinstance(cached, list) and not refresh and stamp - float(_cache.get("built_at") or 0) < APP_CACHE_SECONDS:
+    built_at: object = _cache.get("built_at") or 0
+    if (
+        isinstance(cached, list)
+        and not refresh
+        and stamp - float(built_at if isinstance(built_at, (int, float)) else 0) < APP_CACHE_SECONDS
+    ):
         return cached
 
     path = Path(data_dir) / "apps.json" if data_dir else None
@@ -714,7 +719,7 @@ def open_uri(uri: str) -> None:
     """
     if sys.platform != "win32":
         raise OSError("opening a link needs Windows")
-    os.startfile(uri)  # type: ignore[attr-defined]  # noqa: S606
+    os.startfile(uri)  # noqa: S606
 
 
 # ---------------------------------------------------------------------------

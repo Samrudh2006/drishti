@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Protocol, Sequence
 
 from drishti import opening
+from drishti.launcher import AppEntry
 
 # The three ways to say it, in the four ways he talks.
 _VERBS = (
@@ -249,7 +250,7 @@ _DIALOG = {
 def plan(
     command: CloseCommand,
     *,
-    apps: Sequence[opening.AppEntry] = (),
+    apps: Sequence[AppEntry] = (),
     windowing: Windowing | None = None,
 ) -> ClosePlan:
     """Resolve the name, count its windows, and ask before anything is closed."""

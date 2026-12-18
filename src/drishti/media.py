@@ -1048,7 +1048,7 @@ class WindowsLauncher:
     def open_uri(self, uri: str) -> None:
         if sys.platform != "win32":
             raise OSError("opening a link needs Windows")
-        os.startfile(uri)  # type: ignore[attr-defined]  # noqa: S606
+        os.startfile(uri)  # noqa: S606
 
 
 # -- resolving a YouTube query to the video that plays -----------------------

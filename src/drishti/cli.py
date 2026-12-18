@@ -2689,9 +2689,9 @@ def _open_selftest(go: bool) -> int:
     for phrase, _kind, name in opening.SPOKEN_OPEN_SET:
         opened = opening.resolve(phrase, apps=apps)
         found = opened.target
-        good = bool(found) and found.name.lower() == name.lower()
+        good = found is not None and found.name.lower() == name.lower()
         passed += good
-        where = f"{found.kind}: {found.name} -> {found.target}" if found else opened.said
+        where = f"{found.kind}: {found.name} -> {found.target}" if found is not None else opened.said
         rows.append(f"{'ok  ' if good else 'FAIL'}  {phrase!r:44} {opened.score:4.2f}  {where}")
     print("\n".join(rows))
     from . import closing
@@ -2700,9 +2700,12 @@ def _open_selftest(go: bool) -> int:
         command = closing.parse(phrase)
         resolved = opening.resolve(command.target, apps=apps) if command is not None else None
         found = resolved.target if resolved is not None else None
-        good = bool(found) and found.name.lower() == name.lower() and bool(command.force) == force
+        closed_force = bool(command.force) if command is not None else False
+        good = found is not None and found.name.lower() == name.lower() and closed_force == force
         passed += good
-        where = f"{found.kind}: {found.name}" if found else (resolved.said if resolved else "not a close")
+        where = (
+            f"{found.kind}: {found.name}" if found is not None else (resolved.said if resolved else "not a close")
+        )
         verb = "force close" if force else "close"
         rows.append(f"{'ok  ' if good else 'FAIL'}  {phrase!r:44} {verb:11} {where}")
     print("\n".join(rows[-len(closing.SPOKEN_CLOSE_SET):]))
