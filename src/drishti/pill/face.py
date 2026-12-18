@@ -130,9 +130,7 @@ def remember(path: Path, x: int, y: int) -> bool:
         return False
 
 
-def restore(
-    path: Path, width: int, height: int, screen_width: int, screen_height: int
-) -> tuple[int, int] | None:
+def restore(path: Path, width: int, height: int, screen_width: int, screen_height: int) -> tuple[int, int] | None:
     """Where the icon was left, clamped to the screen that exists now.
 
     None when nothing was saved or what was saved cannot be read: the caller then uses

@@ -147,3 +147,38 @@ def test_the_answers_report_through_the_indicator_when_it_asks() -> None:
     panel._clicked(hit.NO)
     panel._clicked(hit.NOTHING)
     assert answered == [True, False]
+
+
+def test_the_mode_word_is_a_target_and_a_resting_surface_has_none() -> None:
+    """The mode is shown on the card, so the mode has to be changeable from it.
+
+    A surface that says "Dry run" and cannot leave it is worse than one with a
+    button that does nothing: Dry run plans and Drive acts on the machine. The word
+    is the target, and it exists only while the card does.
+    """
+    from drishti.pill import hit
+    from drishti.pill.model import PillModel
+
+    model = PillModel().plan(["open Chrome"]).set_mode("dry-run")
+    geometry, theme = _geometry(model)
+    box = geometry["mode_box"]
+    assert hit.hit_test(geometry, theme, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2) == hit.MODE
+
+    resting, _ = _geometry(PillModel())
+    assert "mode_box" not in resting, "a resting surface offered a mode to press"
+
+
+def test_a_press_on_the_mode_word_asks_for_the_next_one() -> None:
+    from drishti.indicator import PillIndicator
+    from drishti.pill import hit
+
+    asked: list[str] = []
+    panel = PillIndicator()
+    panel.route(on_mode=asked.append)
+    panel.set_mode("dry-run")
+    panel._clicked(hit.MODE)
+    assert asked == ["background"], f"the mode word asked for {asked}"
+
+    panel.set_mode("drive")
+    panel._clicked(hit.MODE)
+    assert asked == ["background", "dry-run"], "the last mode did not come round to the first"

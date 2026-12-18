@@ -66,7 +66,10 @@ class XVisualInfo(ctypes.Structure):
 def _argb_visual(display: X11) -> XVisualInfo:
     lib = display.lib
     lib.XGetVisualInfo.argtypes = [
-        ctypes.c_void_p, ctypes.c_long, ctypes.POINTER(XVisualInfo), ctypes.POINTER(ctypes.c_int),
+        ctypes.c_void_p,
+        ctypes.c_long,
+        ctypes.POINTER(XVisualInfo),
+        ctypes.POINTER(ctypes.c_int),
     ]
     lib.XGetVisualInfo.restype = ctypes.POINTER(XVisualInfo)
     template = XVisualInfo()
@@ -111,15 +114,33 @@ class LinuxPillWindow:
         # root, so it applies always.
         attrs.border_pixel = 0
         lib.XCreateWindow.argtypes = [
-            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint,
-            ctypes.c_uint, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p, ctypes.c_ulong,
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+            ctypes.c_uint,
+            ctypes.c_uint,
+            ctypes.c_int,
+            ctypes.c_uint,
+            ctypes.c_void_p,
+            ctypes.c_ulong,
             ctypes.POINTER(XSetWindowAttributes),
         ]
         lib.XCreateWindow.restype = ctypes.c_ulong
         self.window = lib.XCreateWindow(
-            display.display, display.root, 0, 0, self.width, self.height, 0, 32, INPUT_OUTPUT,
+            display.display,
+            display.root,
+            0,
+            0,
+            self.width,
+            self.height,
+            0,
+            32,
+            INPUT_OUTPUT,
             visual.visual,
-            CW_OVERRIDE_REDIRECT | CW_COLORMAP | CW_BACK_PIXEL | CW_BORDER_PIXEL, ctypes.byref(attrs),
+            CW_OVERRIDE_REDIRECT | CW_COLORMAP | CW_BACK_PIXEL | CW_BORDER_PIXEL,
+            ctypes.byref(attrs),
         )
         lib.XCreateGC.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p]
         lib.XCreateGC.restype = ctypes.c_void_p
@@ -131,7 +152,12 @@ class LinuxPillWindow:
             raise PillUnavailable("the window is not open")
         lib = self.display.lib
         lib.XMoveResizeWindow.argtypes = [
-            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint,
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+            ctypes.c_uint,
         ]
         lib.XMoveResizeWindow(self.display.display, self.window, x, y, self.width, self.height)
         self.display.sync()
@@ -144,27 +170,62 @@ class LinuxPillWindow:
             raise ValueError(f"the pill buffer is {len(buffer)} bytes, expected {self.width * self.height * 4}")
         lib = self.display.lib
         lib.XCreateImage.argtypes = [
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
-            ctypes.c_char_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_uint,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+            ctypes.c_uint,
+            ctypes.c_int,
+            ctypes.c_int,
         ]
         lib.XCreateImage.restype = ctypes.c_void_p
         data = ctypes.create_string_buffer(buffer, len(buffer))
         image = lib.XCreateImage(
-            self.display.display, self.visual.visual if self.visual else None, 32, Z_PIXMAP,
-            0, data, self.width, self.height, 32, 0,
+            self.display.display,
+            self.visual.visual if self.visual else None,
+            32,
+            Z_PIXMAP,
+            0,
+            data,
+            self.width,
+            self.height,
+            32,
+            0,
         )
         if not image:
             raise PillUnavailable("this display would not make an image for the pill")
         lib.XPutImage.argtypes = [
-            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p,
-            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint,
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+            ctypes.c_uint,
         ]
         # Map before the blit: mapping a window clears it to its background pixel, so
         # a buffer written first is wiped by the map that shows it.
         lib.XMapRaised.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         lib.XMapRaised(self.display.display, self.window)
         self.display.sync()
-        lib.XPutImage(self.display.display, self.window, ctypes.c_void_p(self.gc), ctypes.c_void_p(image), 0, 0, 0, 0, self.width, self.height)
+        lib.XPutImage(
+            self.display.display,
+            self.window,
+            ctypes.c_void_p(self.gc),
+            ctypes.c_void_p(image),
+            0,
+            0,
+            0,
+            0,
+            self.width,
+            self.height,
+        )
         self.display.sync()
 
     def close(self) -> None:

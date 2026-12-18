@@ -26,6 +26,7 @@ from .theme import PillTheme
 # The answers, as the names a press reports.
 YES = "yes"
 NO = "no"
+MODE = "mode"
 NOTHING = ""
 
 
@@ -39,6 +40,13 @@ def hit_test(geometry: dict[str, Any], theme: PillTheme, x: float, y: float) -> 
     for approved, (x0, y0, x1, y1) in decision_boxes_at(geometry, theme).items():
         if x0 <= x <= x1 and y0 <= y <= y1:
             return YES if approved else NO
+    # The mode word in the footer: the run's mode, and the way to the next one. It
+    # exists only while the card does, so a resting surface still has no targets.
+    box = geometry.get("mode_box")
+    if isinstance(box, tuple) and len(box) == 4:
+        x0, y0, x1, y1 = (float(value) for value in box)
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            return MODE
     return NOTHING
 
 

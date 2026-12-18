@@ -139,7 +139,6 @@ def _dll(name: str) -> Any:
     return _DLLS[name]
 
 
-
 def has_input_desktop() -> bool:
     """Whether this thread is on the desktop that can receive the person's input."""
     if not _on_windows():
@@ -147,7 +146,10 @@ def has_input_desktop() -> bool:
     try:
         user32, kernel32 = _dll("user32"), _dll("kernel32")
         session = wintypes.DWORD()
-        if not kernel32.ProcessIdToSessionId(kernel32.GetCurrentProcessId(), ctypes.byref(session)) or not session.value:
+        if (
+            not kernel32.ProcessIdToSessionId(kernel32.GetCurrentProcessId(), ctypes.byref(session))
+            or not session.value
+        ):
             return False  # services in session 0 cannot show a person a window
         user32.OpenInputDesktop.restype = wintypes.HANDLE
         user32.GetThreadDesktop.restype = wintypes.HANDLE

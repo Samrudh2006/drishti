@@ -559,6 +559,19 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
         if card_y + card_h + theme.padding_y <= theme.max_height or shown_count <= 1:
             break
         shown_count -= 1
+    # The mode word in the footer is a target: the surface shows which mode the run
+    # is in, and a mode nobody can change is a mode that lies about being a choice.
+    # Its box is measured from the words that get drawn, in pixels, the same way the
+    # answers' boxes are, so the press and the picture cannot disagree.
+    mode_text = model.mode_name() + "  \u25be"
+    mode_w = text_width(mode_text, theme.size("note")) / theme.scale
+    footer_top = footer_y - theme.footer_h / 2
+    geometry["mode_box"] = (
+        round(pad * theme.scale),
+        round(footer_top * theme.scale),
+        round((pad + mode_w) * theme.scale),
+        round((footer_top + theme.footer_h) * theme.scale),
+    )
     geometry["step_rows"] = rows
     geometry["more_y"] = more_y
     geometry["queue_y"] = queue_y
@@ -786,12 +799,22 @@ def _draw_now(
     # every time they look.
     if geo["footer_y"] is not None:
         footer = font(theme.size("note"))
-        draw.text(
-            (x0 + pad, geometry_float(geo, "footer_y") * scale),
-            model.mode_name(),
-            font=footer,
-            fill=theme.text_dim,
-            anchor="lm",
+        footer_y = geometry_float(geo, "footer_y") * scale
+        mode_text = model.mode_name() + "  \u25be"
+        # Cream, with a hairline under it and a caret after it: the two things that
+        # say "this can be changed" without drawing a button on a surface that has
+        # no buttons. The word is the run's mode, and it is also the way to the next.
+        draw.text((x0 + pad, footer_y), mode_text, font=footer, fill=theme.text, anchor="lm")
+        mode_w = draw.textlength(mode_text, font=footer)
+        draw.line(
+            (
+                x0 + pad,
+                footer_y + theme.footer_h * scale * 0.42,
+                x0 + pad + mode_w,
+                footer_y + theme.footer_h * scale * 0.42,
+            ),
+            fill=rgba(CREAM, 60),
+            width=max(1, int(round(scale))),
         )
         draw.text(
             (x1 - pad, geometry_float(geo, "footer_y") * scale),

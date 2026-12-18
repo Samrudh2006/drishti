@@ -402,8 +402,17 @@ class PillIndicator:
         """
         if target == "yes" and self._on_answer is not None:
             self._on_answer(True)
-        elif target == "no" and self._on_answer is not None:
+            return
+        if target == "no" and self._on_answer is not None:
             self._on_answer(False)
+            return
+        if target == "mode" and self._on_mode_click is not None:
+            # The next mode, in the order the client runs them in. The client owns
+            # what a mode means and whether it may change now; this only asks.
+            from .pill.model import MODES
+
+            index = MODES.index(self._mode) if self._mode in MODES else 0
+            self._on_mode_click(MODES[(index + 1) % len(MODES)])
 
     def _keyed(self, keycode: int) -> None:  # pragma: no cover - needs Windows
         """Keys the panel answers: 1, 2, 3 choose a mode; the arrows move along them."""
