@@ -175,7 +175,7 @@ class SessionOurBrain(OurBrain):
 
     # -- direct tools -------------------------------------------------------
 
-    async def run(self, task: str) -> Any:
+    async def run(self, task: str, plan: Any = None) -> Any:
         """A task whose result is a file is built here, not clicked out on screen.
 
         Driving an app to produce a document is the slow, fragile way to do it.
@@ -193,11 +193,11 @@ class SessionOurBrain(OurBrain):
 
                 await self._say_line(NO_SCREEN_SAID)
                 return Result("error", error=NO_SCREEN_SAID, summary=NO_SCREEN_SAID)
-            return await super().run(task)
+            return await super().run(task, plan)
         answered = await self.direct(task)
         if answered is not None:
             return answered
-        return await super().run(task)
+        return await super().run(task, plan)
 
     async def direct(self, task: str) -> Any | None:
         """Answer the ask here, or None when it needs the screen.
