@@ -27,7 +27,10 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable
+from typing import TypeVar
 from ctypes import wintypes
 from pathlib import Path
 
@@ -38,11 +41,37 @@ BROWSERS = ("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe")
 # WebView2 hosts our own panel in a browser-shaped process. Counting it as a tab would
 # report the panel we just built as the defect it replaced, so it is named and excluded.
 WEBVIEW_HOST = "msedgewebview2.exe"
+
+T = TypeVar("T")
 # The pill's own drawing size, from pill/win.py. Used only when a rect cannot be read.
+# How long one window scan may take before the desktop is called not answering.
+SCAN_SECONDS = 8.0
 PILL_WIDTH = 420
 PILL_HEIGHT = 175
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
+
+
+def scan_within(seconds: float, work: Callable[[], T]) -> T | None:
+    """A window scan, with a deadline. `None` means the scan never came back.
+
+    `EnumWindows` walks the desktop under the win32k lock, and a window whose thread is
+    not pumping blocks that walk for as long as the thread is stuck. The scan has no
+    timeout of its own and the process cannot interrupt it, so the deadline is a thread
+    that is abandoned rather than a call that is cancelled. What this buys is an answer:
+    a scan that did not return is a fact about the desktop, and the check says so instead
+    of printing one line and dying on the job's ten-minute limit - which is what it did
+    at 15:30:16Z on run 50326392874, with no FAIL and no screenshot.
+    """
+    box: list[T] = []
+
+    def run() -> None:
+        box.append(work())
+
+    thread = threading.Thread(target=run, name="window-scan", daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return box[0] if box else None
 
 
 def pill_windows() -> list[tuple[int, str]]:
@@ -392,10 +421,18 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         [str(exe)], env=env, stdout=stdout_handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
     )
     try:
+        print(f"the client is running as pid {running.pid}; looking for a {PILL_CLASS} window")
         deadline = time.monotonic() + timeout
         found: list[tuple[int, str]] = []
         while time.monotonic() < deadline:
-            found = pill_windows()
+            scanned = scan_within(SCAN_SECONDS, pill_windows)
+            if scanned is None:
+                print(
+                    f"FAIL: the window scan did not return in {SCAN_SECONDS:.0f} s, so a window on "
+                    "this desktop is not answering and the icon could not be looked for"
+                )
+                return 1
+            found = scanned
             if found:
                 break
             if running.poll() is not None:
@@ -434,7 +471,13 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         # icon is on screen, and nothing else opens". Saying which windows our own process
         # has open proves the second half directly instead of leaving it to be inferred
         # from a screenshot that would not show an absence.
-        ours = client_windows(running.pid)
+        attributed = scan_within(SCAN_SECONDS, lambda: client_windows(running.pid))
+        if attributed is None:
+            print(
+                f"note: the window scan for our own process did not return in {SCAN_SECONDS:.0f} s, "
+                "so 'nothing else is open' rests on the browser line and the press"
+            )
+        ours = attributed or []
         print(f"windows open with the icon at rest: {ours or 'none'} (ours, by process {running.pid})")
         extra = [w for w in ours if not w.startswith(PILL_CLASS)]
         if extra:
@@ -477,7 +520,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         panel: list[tuple[int, str]] = []
         while time.monotonic() < deadline:
             opened = tabs_opened(browsers_before, browser_processes())
-            panel = panel_windows()
+            panel = scan_within(SCAN_SECONDS, panel_windows) or panel
             if opened or panel:
                 break
             time.sleep(1.0)
@@ -505,7 +548,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         # rather than on his desktop.
         if hold > 0:
             time.sleep(hold)
-            still = pill_windows()
+            still = scan_within(SCAN_SECONDS, pill_windows) or []
             elapsed = time.monotonic() - launch
             # Liveness first: "the window went away" and "the client died" are different bugs
             # and the window alone cannot tell them apart.
