@@ -20,6 +20,8 @@ import pytest
 
 SKIPPED_WINDOWS_TESTS: list[str] = []
 STATED_GAPS: list[str] = []
+LEAKED_DEADLINE_TIMERS: list[str] = []
+LEAKED_THREADS: list[str] = []
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -122,11 +124,11 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    if LEAKED_DEADLINE_TIMERS:
+    if LEAKED_DEADLINE_TIMERS or LEAKED_THREADS:
         print(
-            "\nThese tests ended with a deadline timer still armed, and a timer that "
-            "outlives its process is the Windows trap that killed run 50363672725's "
-            "windows-312 job:\n  " + "\n  ".join(LEAKED_DEADLINE_TIMERS)
+            "\nThese tests ended with a timer or a thread still running:\n  "
+            + "\n  ".join(LEAKED_DEADLINE_TIMERS + LEAKED_THREADS),
+            flush=True,
         )
     if sys.platform != "win32":
         return
@@ -153,25 +155,34 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     )
     session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
-# A deadline timer that outlives the test that armed it is a thread whose only action is
-# os._exit(), waiting inside a process that has already finished. Run 50363672725's
-# windows-312 job died with `Windows fatal exception: code 0x80000003` in a thread whose
-# last frames were `threading.Event.set` inside `_bootstrap_inner` - which is a
-# `threading.Timer` finishing or being cancelled - and the suite never reached a summary.
-# `Client.close()` disarms the timer, so either a test builds a client and never closes it,
-# or the timer is cancelled during interpreter shutdown. This names which.
-LEAKED_DEADLINE_TIMERS: list[str] = []
-
-
+# What a test leaves running is what the next test starts on top of.
+#
+# Run 50363672725's windows-312 job died mid-run, not at shutdown. The faulthandler dump has
+# the main thread inside `Thread.start()` waiting on `_started` for a thread the desktop was
+# spawning, and the crashing thread inside `Event.set` on its way out of `_bootstrap_inner` -
+# CPython 3.12's threading.py:1064 `self._started.set()`, then 623 `with self._cond:`, then
+# 299 `Condition.__enter__` - during a garbage collection, with `Windows fatal exception:
+# code 0x80000003`. The test in flight was
+# tests/test_client_desktop.py::test_a_refusal_comes_back_to_the_caller_as_itself, which
+# builds a DesktopThread and never stops it, and the same dump shows five other
+# DesktopThreads still parked in `queue.get()` at desktop.py:217, left by earlier tests.
+#
+# So the question is not only "was a deadline timer left armed" but "what does each test
+# leave running". Both are printed per test and flushed as they happen, because the session
+# that would summarise them at the end can abort before it gets there.
 @pytest.fixture(autouse=True)
-def a_deadline_timer_does_not_outlive_its_test(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Any:
-    """Record any deadline timer still armed when this test ends.
+def a_test_leaves_nothing_running(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Any:
+    """Report, per test, the timers and threads it ends with still alive.
 
-    A report and not a verdict at the point of the test: the assertion is at the end of
-    the session, so one run names every leaking test instead of stopping at the first.
+    A report and not a verdict: nothing here changes the exit status, because the answer to
+    "which test leaves what running" is not something a red suite should decide before it
+    has been read.
     """
     import threading
 
+    before = {thread.ident for thread in threading.enumerate()}
     armed: list[Any] = []
     real_timer = threading.Timer
 
@@ -182,6 +193,24 @@ def a_deadline_timer_does_not_outlive_its_test(monkeypatch: pytest.MonkeyPatch, 
 
     monkeypatch.setattr(threading, "Timer", Recorded)
     yield
-    still = [t for t in armed if t.is_alive() and not t.finished.is_set()]
-    if still:
-        LEAKED_DEADLINE_TIMERS.append(f"{request.node.nodeid} ({len(still)} still armed)")
+
+    still_armed = [
+        timer for timer in armed if timer.is_alive() and not timer.finished.is_set()
+    ]
+    if still_armed:
+        line = f"{request.node.nodeid}: {len(still_armed)} deadline timer(s) still armed"
+        LEAKED_DEADLINE_TIMERS.append(line)
+        print(f"\nLEAKED TIMER {line}", flush=True)
+    left = [
+        thread
+        for thread in threading.enumerate()
+        if thread.ident not in before and thread.is_alive()
+    ]
+    if left:
+        names = ", ".join(sorted({thread.name for thread in left}))
+        line = (
+            f"{request.node.nodeid}: {len(left)} thread(s) still running ({names}); "
+            f"{len(threading.enumerate())} live when this test ended"
+        )
+        LEAKED_THREADS.append(line)
+        print(f"\nLEAKED THREAD {line}", flush=True)
