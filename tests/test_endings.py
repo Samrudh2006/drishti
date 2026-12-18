@@ -8,7 +8,7 @@ a step. The code stays on the wire and is dropped from the sentence a person rea
 
 from __future__ import annotations
 
-from drishti.endings import CODE_FIXES, NO_FIX, STATUS_FIXES, fix_for, plain, plain_refusal, with_fix
+from drishti.endings import CODE_FIXES, NO_FIX, STATUS_FIXES, fix_for, no_key_ending, plain, plain_refusal, with_fix
 
 
 def test_every_known_code_has_one_sentence_with_something_to_do() -> None:
@@ -73,3 +73,17 @@ def test_the_next_action_is_never_the_part_that_gets_cut() -> None:
 
 def test_an_empty_sentence_still_carries_its_action() -> None:
     assert with_fix("", CODE_FIXES["guide_mode"]) == CODE_FIXES["guide_mode"]
+
+
+def test_a_model_that_is_not_set_up_names_every_way_to_one() -> None:
+    said = no_key_ending("OpenRouter", "OPENROUTER_API_KEY")
+    assert said.startswith("No key for OpenRouter. ")
+    assert "`drishti local`" in said and "`drishti free-models`" in said
+    assert "OPENROUTER_API_KEY" in said
+    # The keyless route comes before the key, because that is the one he wants.
+    assert said.index("`drishti local`") < said.index("OPENROUTER_API_KEY")
+
+
+def test_the_configuration_ending_does_not_claim_a_retry_will_not_help() -> None:
+    """That sentence belongs to a key the provider rejected, which is a failure."""
+    assert "Trying again" not in no_key_ending("OpenRouter", "OPENROUTER_API_KEY")

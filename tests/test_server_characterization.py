@@ -206,8 +206,17 @@ def test_a_command_that_points_nowhere_has_no_point() -> None:
 
 def test_a_missing_key_names_the_vendor_and_the_variable() -> None:
     err = dispatch.MissingKey("openrouter", "OPENROUTER_API_KEY")
-    assert str(err) == "No key for OpenRouter. Add it in Settings > Models, or set OPENROUTER_API_KEY."
+    assert str(err).startswith("No key for OpenRouter. "), str(err)
+    assert "OPENROUTER_API_KEY" in str(err)
     assert (err.vendor, err.env) == ("openrouter", "OPENROUTER_API_KEY")
+
+
+def test_a_missing_key_names_the_two_ways_that_cost_nothing() -> None:
+    """A model that is not set up is configuration, so the ending names every route."""
+    said = str(dispatch.MissingKey("openrouter", "OPENROUTER_API_KEY"))
+    assert "`drishti local`" in said, said
+    assert "`drishti free-models`" in said, said
+    assert "Settings > Models" in said, said
 
 
 def test_an_unknown_vendor_keeps_its_own_name_in_the_message() -> None:

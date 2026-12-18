@@ -10,6 +10,7 @@ from typing import Any, cast
 
 from PIL import Image
 from drishti import draw
+from drishti import endings
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import Executor, ExecResult
 from drishti.brain.loop import STOPPED_BEFORE_SEND, Brain
@@ -201,13 +202,19 @@ VENDOR_NAMES = {
 class MissingKey(ValueError):
     """The chosen model needs an API key that is not set (code `missing_key`).
 
-    The message leads with "No key for <provider>." so it survives the Mac
-    overlay's 40 characters."""
+    Configuration, not a failure: no provider was called, so the ending names every way
+    to a model - the one that needs no key, the one that bills nothing, and the key
+    itself - rather than one vendor's. A key that exists and is rejected is the other
+    state, and its sentence is the provider's own. `endings.no_key_ending` says why the
+    two are kept apart.
+
+    The message leads with "No key for <provider>." so it survives the Mac overlay's
+    40 characters."""
 
     def __init__(self, vendor: str, env: str):
         self.vendor, self.env = vendor, env
         name = VENDOR_NAMES.get(vendor, vendor)
-        super().__init__(f"No key for {name}. Add it in Settings > Models, or set {env}.")
+        super().__init__(endings.no_key_ending(name, env))
 
 
 SCRIPTED_VENDORS = {"fake"}

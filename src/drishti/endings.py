@@ -56,6 +56,26 @@ STATUS_FIXES: dict[str, str] = {
 NO_FIX = "Nothing here knows a next step for that one; the run log has the detail."
 
 
+def no_key_ending(name: str, env: str) -> str:
+    """The ending for a model that is not set up: the cause, then every way to one.
+
+    This is configuration, and it is the one ending that is not a failure. No provider
+    was called, so no provider's advice exists to stand here, and the ending can name
+    every way to a model instead of one vendor's: the route with no key at all
+    (`drishti local`), the route that bills nothing (`drishti free-models`), and the
+    key itself. A key that exists and is rejected is the other state - that is a
+    failure, and its sentence belongs to the provider (`engine/provider/errors.py`).
+    Two states, two endings. Do not unify them: an ending that offers a free local
+    model over a rejected key is telling the person to fix the wrong thing.
+    """
+    return (
+        f"No key for {name}. Nothing can be planned until a model is set up. "
+        "The way that needs no key: `drishti local` names a model this machine can run. "
+        f"Or add one in Settings > Models, or set {env}, and `drishti free-models` lists "
+        "the OpenRouter models that cost nothing."
+    )
+
+
 def fix_for(reason: str = "", status: str = "") -> str:
     """The next action for one ending: the reason's code first, then the status.
 
