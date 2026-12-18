@@ -6,5 +6,5 @@ This package is our layer: the task splitter, the file builder, the speech
 backends, the free-model list and the command line.
 """
 
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 APP_NAME = "Drishti"
