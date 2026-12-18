@@ -83,6 +83,12 @@ STATED_GAP_TESTS: dict[str, str] = {
         "the runner's workspace volume has 8.3 name generation off, so there is no short name "
         "to read; the portable half of the same property is the hard-link identity test"
     ),
+    "test_a_real_excluded_window_reports_itself_capturable_after_a_clear": (
+        "this Python has no usable Tcl/Tk runtime, so there is no window to ask whether it can "
+        "be excluded from capture. The capability VARIES between runner images - the same tests "
+        "were green at 7dc0e84 and red at b9c7c8d - which is why this is an allowance and not a "
+        "fix. Do not delete it because it has been quiet for a week."
+    ),
     "test_captions_are_burned_in_from_a_supplied_file": (
         "the darwin runner's ffmpeg cannot have libass - brew pours it without that "
         "dependency - so this burn can never run there; it runs on windows and linux"
