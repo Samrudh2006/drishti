@@ -31,7 +31,9 @@ import hmac
 import json
 import os
 import queue
+import re
 import secrets
+import subprocess
 import threading
 import tomllib
 from dataclasses import dataclass
@@ -60,11 +62,197 @@ KEY_VENDORS: tuple[tuple[str, str, str], ...] = (
     ("gemini", "GEMINI_API_KEY", "Gemini"),
 )
 
-# The local model the page offers to pull: the same one `free_models` names as the
-# fallback, so a machine set up from this page and a machine set up from the
-# config block end up with the same spec.
+# The local model the page offers to pull. `local_model()` replaces it with the one
+# this machine can actually run, from `local_llm.suggest`; this stays as the fallback
+# for a build where that measurement cannot run at all.
 LOCAL_MODEL = "ollama:qwen3-vl:8b"
 LOCAL_PULL = "ollama pull qwen3-vl:8b"
+
+
+def local_model(cfg: config_module.Config) -> tuple[str, str]:
+    """The local model this machine can run, and the sentence saying why that one.
+
+    The page used to name one model for everybody: the 8B vision model. On a laptop
+    with no discrete GPU that is a multi-gigabyte download that then runs at a crawl,
+    and the repo already knew better - `local_llm.suggest` measures the GPU and picks a
+    tier, and on no usable GPU memory its answer is the 4B CPU tier. A first run that
+    pulls the model it can run is the difference between five minutes and an afternoon.
+    """
+    try:
+        from ..engine import local_llm
+
+        found = local_llm.suggest(cfg)
+        return found.spec, f"{found.tier.label}: {found.tier.because}"
+    except Exception:
+        return LOCAL_MODEL, "the smallest model this build knows about"
+
+
+def local_state(cfg: config_module.Config, probe: Probe | None = None) -> dict[str, Any]:
+    """Whether Ollama is on this machine, whether it is running, and what it has.
+
+    Three answers a person needs told apart, because they lead to three different
+    buttons: not installed (go and install it), installed but not running (start it),
+    running without the model (download it).
+    """
+    spec, why = local_model(cfg)
+    ask = probe or _probe_local
+    try:
+        found = ask("ollama:local", cfg)
+    except Exception as exc:
+        return {
+            "installed": False,
+            "running": False,
+            "models": [],
+            "spec": spec,
+            "why": why,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    server = str(getattr(found, "server", "") or "")
+    models = [str(name) for name in (getattr(found, "models", ()) or ())]
+    return {
+        "installed": server not in ("", "not installed"),
+        "running": server not in ("", "not installed", "not running"),
+        "models": models,
+        "spec": spec,
+        "why": why,
+        "has": any(name == spec.split(":", 1)[-1] or name.startswith(spec.split(":", 1)[-1] + ":") for name in models),
+    }
+
+
+class Puller:
+    """The model download, started from the page and watched from the page.
+
+    The page told people to open a terminal and run `ollama pull`. This runs the same
+    command for them, keeps the last lines it printed, and reports the percentage the
+    tool itself prints, so the page can show progress instead of a sentence telling
+    someone to go and watch a terminal they were never told how to open.
+
+    It never invents progress: `percent` is 0 until Ollama prints a percentage, and a
+    pull that ends without one is reported as finished, not as 100 percent of anything.
+    """
+
+    def __init__(self, spawn: Callable[[list[str]], Any] | None = None) -> None:
+        self._spawn = spawn or self._popen
+        self._process: Any = None
+        self._thread: threading.Thread | None = None
+        self.model = ""
+        self.state = "idle"  # idle | running | done | failed
+        self.percent = 0
+        self.error = ""
+        self.lines: list[str] = []
+
+    @staticmethod
+    def _popen(argv: list[str]) -> Any:
+        return subprocess.Popen(  # noqa: S603 - the argv is built here, not by a caller
+            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+        )
+
+    def begin(self, model: str) -> bool:
+        """Start the pull. False when one is already running or nothing can start it."""
+        if self.state == "running":
+            return False
+        name = model.split(":", 1)[-1] if ":" in model else model
+        self.model = name
+        self.state = "running"
+        self.percent = 0
+        self.error = ""
+        self.lines = []
+        try:
+            self._process = self._spawn(["ollama", "pull", name])
+        except Exception as exc:  # no ollama on PATH, or it refused to start
+            self.state = "failed"
+            self.error = f"the download could not start ({type(exc).__name__}: {exc})"
+            return False
+        self._thread = threading.Thread(target=self._watch, name="drishti-pull", daemon=True)
+        self._thread.start()
+        return True
+
+    def _watch(self) -> None:
+        process = self._process
+        out = getattr(process, "stdout", None)
+        try:
+            for line in out or ():
+                text = str(line).strip()
+                if not text:
+                    continue
+                self.lines = (self.lines + [text])[-40:]
+                found = re.search(r"(\d{1,3})%", text)
+                if found:
+                    self.percent = max(self.percent, min(100, int(found.group(1))))
+            code = process.wait()
+        except Exception as exc:
+            self.state = "failed"
+            self.error = f"the download stopped ({type(exc).__name__}: {exc})"
+            return
+        if code == 0:
+            self.state = "done"
+            self.percent = 100
+        else:
+            self.state = "failed"
+            self.error = f"ollama pull exited {code}"
+
+    def stop(self) -> None:
+        process, self._process = self._process, None
+        if process is not None and getattr(process, "poll", lambda: 0)() is None:
+            try:
+                process.kill()
+            except Exception:
+                pass
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "state": self.state,
+            "model": self.model,
+            "percent": self.percent,
+            "error": self.error,
+            "last": self.lines[-3:],
+        }
+
+
+KEY_ENV = "OPENROUTER_API_KEY"
+
+
+def save_key(value: str, *, setter: Callable[[str, str], None] | None = None, env: str = KEY_ENV) -> str:
+    """Put a key where the product already reads it: this user's environment.
+
+    The page told people to run `setx OPENROUTER_API_KEY ...` in a terminal. This writes
+    the same value to the same place - HKCU\\Environment, which is the key `setx` writes -
+    and broadcasts the change, so no terminal is needed and nothing new has to be trusted
+    with a secret: the client reads the key from the environment either way.
+
+    A value that does not look like a key is refused with a sentence rather than saved:
+    a pasted sentence with spaces in it would become an environment variable no vendor
+    ever answers.
+    """
+    text = value.strip()
+    if not text:
+        raise ValueError("there is no key in that box")
+    if len(text) > 400 or any(ch.isspace() for ch in text):
+        raise ValueError("that does not look like a key: it has spaces in it")
+    if setter is not None:
+        setter(env, text)
+        return env
+    import winreg
+
+    # Typed as Any: winreg exists only on Windows, and the stub a Linux type check sees
+    # has none of these names.
+    registry: Any = winreg
+    with registry.OpenKey(registry.HKEY_CURRENT_USER, "Environment", 0, registry.KEY_SET_VALUE) as key:
+        registry.SetValueEx(key, env, 0, registry.REG_SZ, text)
+    _broadcast_environment()
+    return env
+
+
+def _broadcast_environment() -> None:
+    """Tell running programs the environment changed. Best effort, never fatal."""
+    try:
+        import ctypes
+
+        ctypes.windll.user32.SendMessageTimeoutW(  # type: ignore[attr-defined]
+            0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, None
+        )
+    except Exception:
+        pass
 
 Probe = Callable[[str, Any], Any]
 StartBridge = Callable[..., Any]
@@ -552,6 +740,10 @@ class SetupServer:
         # The page was closed. Not the same as the first run being finished: a page that
         # was closed without a request that worked comes back next launch.
         self.closed = False
+        # The model download, when the page starts one. Its own object so a test can
+        # watch it without a process anywhere.
+        self.puller = Puller()
+        self._local: dict[str, Any] | None = None
 
     # -- the reading the page shows
     def model(self, *, again: bool = False) -> Model:
@@ -577,6 +769,12 @@ class SetupServer:
         missing = [piece.line() for piece in self._found if not piece.ok]
         return {"ready": not missing, "missing": missing[:4], "count": len(self._found)}
 
+    def local(self, *, again: bool = False) -> dict[str, Any]:
+        """Whether Ollama is here, running, and holding the model this machine can run."""
+        if self._local is None or again:
+            self._local = local_state(self.cfg or config_module.load_config(), probe=self.probe)
+        return self._local
+
     def state(self) -> dict[str, Any]:
         task = self._task()
         found = steps(self.model(), task, self.mode)
@@ -589,9 +787,13 @@ class SetupServer:
             "steps": [step.as_dict() for step in found],
             "complete": all(step.done for step in found),
             "machine": self.machine(),
+            "local": self.local(),
+            "pull": self.puller.as_dict(),
+            "key_env": KEY_ENV,
             "done": self.done,
             "closed": self.closed,
-            "pull": LOCAL_PULL,
+            # The puller's own state, not the command it runs: the page shows a bar from
+            # `pull.percent`, and a command string would be a step backwards to a terminal.
             "practice": self.practice_summary(),
         }
 
@@ -656,6 +858,7 @@ class SetupServer:
             self._thread = None
         if self.phones is not None:
             self.phones.stop()
+        self.puller.stop()
 
     # -- the door
     def _base(self) -> str:
@@ -799,7 +1002,44 @@ class SetupServer:
                 if rest == "api/check":
                     setup.model(again=True)
                     setup.machine(again=True)
+                    setup.local(again=True)
                     self._json(HTTPStatus.OK, {"state": setup.state()})
+                    return
+                if rest == "api/pull":
+                    # The page's own button starts the download. The model is the one
+                    # this machine can run, measured, not the one the build happened to
+                    # name - a person with no GPU gets the 4B tier, not an 8B vision
+                    # model that would take an afternoon to be slow at.
+                    local = setup.local()
+                    started = setup.puller.begin(str(local.get("spec") or LOCAL_MODEL))
+                    self._json(
+                        HTTPStatus.OK,
+                        {
+                            "started": started,
+                            "error": "" if started else setup.puller.error or "a download is already running",
+                            "state": setup.state(),
+                        },
+                    )
+                    return
+                if rest == "api/use-key":
+                    try:
+                        env_name = save_key(str(body.get("key", "")))
+                    except ValueError as exc:
+                        self._json(HTTPStatus.OK, {"saved": False, "error": str(exc), "state": setup.state()})
+                        return
+                    except Exception as exc:  # no registry, no permission: a sentence
+                        self._json(
+                            HTTPStatus.OK,
+                            {"saved": False, "error": f"the key was not saved ({type(exc).__name__}: {exc})", "state": setup.state()},
+                        )
+                        return
+                    # The client that is running was started before this key existed, so
+                    # it reads it on the next start. Said here, because "saved" next to a
+                    # page that still says "no model" is the confusing pair.
+                    self._json(
+                        HTTPStatus.OK,
+                        {"saved": True, "env": env_name, "state": setup.state()},
+                    )
                     return
                 if rest == "api/use-local":
                     spec = str(body.get("spec", "")).strip()

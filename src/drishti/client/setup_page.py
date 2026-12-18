@@ -75,6 +75,11 @@ PAGE = """<!doctype html>
   textarea { width:100%; min-height:64px; resize:vertical; background:var(--code); color:var(--text);
     border:1px solid var(--line); border-radius:11px; padding:13px; font:inherit; }
   textarea:focus, button:focus-visible { outline:2px solid #2f6f66; outline-offset:1px; }
+  input[type=password] { font:inherit; flex:1; background:var(--code); color:var(--text); border:1px solid var(--line);
+    border-radius:11px; padding:11px 13px; }
+  #bar { height:8px; background:#202834; border-radius:999px; overflow:hidden; margin:10px 0 6px; }
+  #fill { height:100%; width:0%; background:var(--accent); transition:width .4s ease; }
+  #pct { color:var(--dim); font-size:13px; }
   .muted { color:var(--dim); font-size:13px; }
   .hidden { display:none !important; }
   #said { margin-top:12px; font-size:14px; }
@@ -137,17 +142,22 @@ PAGE = """<!doctype html>
       <li><b>On this machine, nothing leaves it.</b>
         <span id="localhave" class="hidden">It is already running here. Press <b>Use this model</b> above,
           then close Drishti and open it again.</span>
-        <span id="localinstall">Install <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a> (free), then run:
-          <span class="row" style="margin:8px 0 0"><code id="pull">ollama pull qwen3-vl:8b</code>
-          <button class="ghost small" data-copy="pull">Copy</button></span>
-          <span class="note">Then press Check again below.</span>
+        <span id="localinstall">
+          <span id="localwhat">One free app, and the model this machine can run. About a minute to download.</span>
+          <span class="row" style="margin:8px 0 0">
+            <button class="small" id="download">Download the model</button>
+            <a id="getollama" class="hidden" href="https://ollama.com/download" target="_blank" rel="noreferrer">Get Ollama first (free)</a>
+          </span>
+          <div id="progress" class="hidden"><div id="bar"><div id="fill"></div></div><span id="pct"></span></div>
+          <span class="note" id="localnote"></span>
         </span>
       </li>
       <li><b>A free key.</b>
-        Make one at <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>, then run:
-        <span class="row" style="margin:8px 0 0"><code id="setx">setx OPENROUTER_API_KEY "sk-or-..."</code>
-        <button class="ghost small" data-copy="setx">Copy</button></span>
-        <span class="note">Then close Drishti and open it again. Drishti asks only for <code style="border:0;padding:0;background:none">:free</code> models; there is no paid fallback.</span>
+        Make one at <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>, then paste it here:
+        <span class="row" style="margin:8px 0 0"><input id="key" type="password" placeholder="sk-or-..." autocomplete="off" spellcheck="false">
+        <button class="small" id="usekey">Use this key</button></span>
+        <span class="note" id="keynote">Saved in your Windows user environment, which is where Drishti reads it. This page sends it nowhere.
+          Drishti asks only for <code style="border:0;padding:0;background:none">:free</code> models; there is no paid fallback.</span>
       </li>
     </ol>
     <div class="row" style="margin-top:4px">
@@ -293,6 +303,35 @@ function renderTask(t) {
   }
 }
 
+function renderLocal(l, pull) {
+  if (!l) return;
+  const name = (l.spec || "").split(":").slice(-1)[0];
+  const what = $("localwhat");
+  if (l.installed) {
+    $("getollama").classList.add("hidden");
+    $("download").classList.remove("hidden");
+    $("download").textContent = l.has ? "Use this model" : ("Download " + name);
+    what.textContent = l.why ? (name + " is what this machine can run: " + l.why) : (name + " is the model this machine can run.");
+  } else {
+    // No Ollama on this machine: one link, and no terminal.
+    $("download").classList.add("hidden");
+    $("getollama").classList.remove("hidden");
+    what.textContent = name + " needs the free Ollama app: install it, come back to this tab, and press Check again.";
+  }
+  const running = pull && pull.state === "running";
+  $("progress").classList.toggle("hidden", !running);
+  if (running) {
+    $("fill").style.width = (pull.percent || 0) + "%";
+    $("pct").textContent = (pull.percent || 0) + "%" + ((pull.last && pull.last.length) ? " - " + pull.last[pull.last.length - 1] : "");
+    $("download").disabled = true;
+  } else {
+    $("download").disabled = false;
+    if (pull && pull.state === "done") $("localnote").textContent = "Downloaded. Press Check again, then Use this model.";
+    else if (pull && pull.state === "failed") $("localnote").textContent = pull.error || "the download stopped";
+    else $("localnote").textContent = "";
+  }
+}
+
 function render(s) {
   state = s;
   renderKeys(s.hotkey || []);
@@ -330,6 +369,7 @@ function render(s) {
   }
   renderPractice(pr);
   renderModel(s.model);
+  renderLocal(s.local, s.pull);
   renderPhone(s.phone);
   renderTask(s.task);
   // The button says what it does. It closes the page; it does not finish setup,
@@ -395,6 +435,23 @@ document.querySelectorAll("[data-copy]").forEach((button) => {
     setTimeout(() => { button.textContent = "Copy"; }, 1600);
   };
 });
+
+$("download").onclick = async () => {
+  $("download").disabled = true;
+  const data = await post("/api/pull");
+  if (!data.started) { $("localnote").textContent = data.error || "the download did not start"; $("download").disabled = false; }
+};
+
+$("usekey").onclick = async () => {
+  const data = await post("/api/use-key", {key: $("key").value});
+  const note = $("keynote");
+  if (data.saved) {
+    $("key").value = "";
+    note.textContent = "Saved as " + data.env + ". Close Drishti and open it again, and the line above turns green.";
+  } else {
+    note.textContent = data.error || "the key was not saved";
+  }
+};
 
 $("done").onclick = async () => {
   const data = await post("/api/done");

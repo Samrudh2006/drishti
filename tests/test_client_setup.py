@@ -72,11 +72,14 @@ def test_nothing_at_all_says_so_and_the_page_names_both_free_ways() -> None:
     found = setup.detect(config_module.Config(), probe=no_local)
     assert not found.ready and found.kind == "none"
     assert "no key" in found.detail
-    # The page carries the two ways, with the commands a person can copy, and it
-    # says out loud that there is no paid fallback.
-    assert setup.LOCAL_PULL in setup.PAGE
-    assert "setx OPENROUTER_API_KEY" in setup.PAGE
+    # The page carries the two ways without asking anyone to open a terminal: a button
+    # that downloads the model, and a box that takes a key. The old page carried
+    # `ollama pull ...` and `setx ...` for a person to copy into a shell, which is the
+    # first minute this page is supposed to remove.
+    assert "ollama pull" not in setup.PAGE
+    assert "setx " not in setup.PAGE
     assert "no paid fallback" in setup.PAGE
+    assert "Download the model" in setup.PAGE and "Use this key" in setup.PAGE
 
 
 def test_a_local_server_that_is_running_is_offered_not_claimed() -> None:
