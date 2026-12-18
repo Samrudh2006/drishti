@@ -377,6 +377,11 @@ class Session:
         # (`drishti.parallel`). Built on first use, so a session that never splits an
         # utterance never imports it.
         self._parallel: Any = None
+        # The automations file and the clock that reads it (`drishti.automations`).
+        # Both built on first use: a session that never asks for either pays nothing.
+        self._automations: Any = None
+        self._ticker: Any = None
+        self._clock_task: asyncio.Task[Any] | None = None
         # A plan shown and waiting for the user's go: (task id, steps). While it
         # is set, no acting line may be sent, whatever the client says.
         self.pending_plan: tuple[int, list[str]] | None = None
@@ -1358,6 +1363,14 @@ class Session:
             return self.describe(self.add_task(text))
         self.idle()
         self.validate_mode(mode or self.mode)
+        self._ensure_clock()
+        # "every morning at 9 open my mail" is a schedule, not a task: it is saved and
+        # answered here, before anything tries to plan it as work to do now.
+        if user and key is None and provider is None:
+            saved = self.automation_request(text)
+            if saved is not None:
+                await self.publish_tasks()
+                return saved
         # Several asks in one breath: the ones the direct lanes answer run together,
         # here, and only the screen work takes the queue. `goals` is what `_enqueue`
         # will add, so the two cannot disagree about what was said.
@@ -1548,6 +1561,89 @@ class Session:
         except RuntimeError:
             return
         loop.create_task(self.publish_tasks())
+
+    # -- work that happens on a clock ---------------------------------------
+
+    def automations(self) -> Any:
+        """The automations file, loaded once for this session."""
+        if self._automations is None:
+            from drishti.automations import AutomationStore, default_path
+
+            self._automations = AutomationStore(default_path(self.cfg.data_dir))
+        return self._automations
+
+    def automation_request(self, text: str) -> Any:
+        """Save or remove an automation the person just described, or None.
+
+        None means the sentence is an ordinary task. A schedule that cannot be read is
+        never saved silently: the row says what was refused, because an automation the
+        person believes in and that never fires is worse than no automation.
+        """
+        from drishti.automations import parse, parse_remove
+
+        removing = parse_remove(text)
+        if removing is not None:
+            try:
+                gone = self.automations().remove(removing)
+            except Exception as exc:
+                return self._automation_row(text, f"could not remove it: {exc}", ok=False)
+            said = "removed" if gone else "there was no automation saying that"
+            return self._automation_row(text, said, ok=gone)
+        try:
+            parsed = parse(text)
+        except Exception:
+            return None
+        if parsed is None:
+            return None
+        when, request = parsed
+        try:
+            saved = self.automations().add(request, when)
+        except Exception as exc:
+            return self._automation_row(text, f"not saved: {exc}", ok=False)
+        return self._automation_row(
+            f"automation: {saved.when.describe()} - {saved.request}",
+            f"saved; it runs {saved.when.describe()}, next at {saved.next_run}. "
+            f"Say 'remove automation {saved.request}' to stop it.",
+            ok=True,
+        )
+
+    def _automation_row(self, title: str, note: str, *, ok: bool) -> Any:
+        """One task row that records what happened to the automation, and closes."""
+        task = self.add_task(title)
+        self.tasks.note_for(task.id, note)
+        if ok:
+            self.tasks.done(task.id)
+        else:
+            self.tasks.stop(task.id)
+        return self.describe(self.tasks.get(task.id) or task)
+
+    def _ensure_clock(self) -> None:
+        """Start the clock that reads the automations file, once per session."""
+        if self._clock_task is not None and not self._clock_task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return  # no loop yet: the first task that needs it starts it
+        from drishti.automations import Ticker
+
+        self._ticker = Ticker(self.automations(), self._fire_automation)
+        self._clock_task = loop.create_task(self._ticker.run())
+
+    async def _fire_automation(self, item: Any) -> tuple[bool, str]:
+        """Submit one due automation as an ordinary task, and say where it landed.
+
+        An automation is queued like anything else, so it waits for the screen instead
+        of taking it from whatever the person is doing. The row records the sentence
+        the person sees: queued behind a running task, or started now.
+        """
+        try:
+            described = await self.start(item.request, user=False)
+        except Exception as exc:
+            return False, f"{type(exc).__name__}: {exc}"
+        if isinstance(described, dict):
+            return True, f"queued as #{described.get('task_id')} ({described.get('state')})"
+        return True, "submitted"
 
     def add_task(self, text: str, activate: bool = False) -> Any:
         """Add a task, saying which session owns it when the store keeps that.
@@ -2530,6 +2626,11 @@ class Session:
             # closes must not go on holding the store open behind a shutdown.
             if self._parallel is not None:
                 cleanup.callback(self._parallel.cancel)
+            # The clock stops with the session that owns it; the file it reads does not.
+            if self._ticker is not None:
+                cleanup.callback(self._ticker.stop)
+            if self._clock_task is not None and not self._clock_task.done():
+                self._clock_task.cancel()
             cleanup.callback(self._close_store)
             if (indicator := getattr(self, "indicator", None)) is not None and callable(
                 getattr(indicator, "close", None)
