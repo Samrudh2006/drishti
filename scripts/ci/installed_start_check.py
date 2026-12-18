@@ -30,6 +30,14 @@ that says nothing about Drishti. So the client is given a lifetime longer than t
 whole poll, the URL is read from its log while it is running, and the fetch retries
 a refusal until the window closes.
 
+The other half of the same lesson is about what this check leaves behind. It kills the
+client when it is done, and a plain `/F` kills the client only: the brain it started is
+a child process and keeps running, holding files open in the install folder. The silent
+uninstall in the next step then cannot delete them and reports a folder left behind,
+which is this check's leftovers wearing the product's name. So the stop is a tree kill
+of both images, on the way out of a pass and out of a failure alike, and the uninstall
+step says which processes it had to stop before it runs.
+
 Whether a browser opened is printed and never fails the run: a runner may have no
 default browser, and that is the runner's business. If the client never tries to open
 one, that is a product finding for the report, not a red step here.
@@ -60,6 +68,10 @@ from ctypes import wintypes
 from pathlib import Path
 
 CLIENT = "drishti-client.exe"
+# The brain the client starts. It is a child process, and it outlives a hard kill of
+# its parent, so stopping the client alone leaves it holding files in the install
+# folder and the uninstall that follows cannot remove them.
+BRAIN = "drishti.exe"
 # A line the first-run page prints, and the thing a person needs first.
 PAGE_MARKER = "Ctrl"  # the page shows the hotkey; the first key is enough to prove it rendered
 # The window class of a modal message box: the shape of the failure we are catching.
@@ -310,6 +322,23 @@ def fetch(url: str) -> tuple[int, str]:
         return 0, str(exc)
 
 
+def stop_installed() -> list[str]:
+    """Stop what this check started: the client and the brain it started.
+
+    `/T` is the point. A plain `/F` on the client leaves the brain running, and the
+    next step in the job - the silent uninstall - then cannot delete files the brain
+    still has open, which reads as "the uninstaller left the folder behind" and is
+    this check's own leftovers. Printed, so the log says what was still running.
+    """
+    stopped: list[str] = []
+    for image in (CLIENT, BRAIN):
+        finished = subprocess.run(["taskkill", "/IM", image, "/T", "/F"], capture_output=True, text=True, timeout=60)
+        if "SUCCESS" in finished.stdout.upper():
+            stopped.append(image)
+    print(f"stopped after the check: {stopped or 'nothing was running'}")
+    return stopped
+
+
 def first_run_page(out: Path) -> tuple[str, int, str]:
     """The URL a direct launch prints, and the page it answers with while still up.
 
@@ -365,17 +394,8 @@ def first_run_page(out: Path) -> tuple[str, int, str]:
             running.wait(timeout=30)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default="installed-start", help="folder for the screenshots")
-    parser.add_argument("--timeout", type=float, default=60.0, help="how long to wait for the server")
-    args = parser.parse_args(argv)
-    if sys.platform != "win32":
-        print("SKIP: the shortcut, the window enumeration and the screen grab are Windows")
-        return 0
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-
+def check_installed(out: Path, timeout: float) -> int:
+    """The four things a person meets, in the order they meet them."""
     entry = shortcut()
     print(f"shortcut: {entry}")
     browsers_before = browser_pids()
@@ -386,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     # the record and are not asserted: netstat's rows are the runner's business, and
     # the proof that the page is really being served is the fetch further down, which
     # is a request to the URL the client itself printed.
-    deadline = time.monotonic() + args.timeout
+    deadline = time.monotonic() + timeout
     pid = ""
     while time.monotonic() < deadline:
         pid = client_pid()
@@ -401,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"browsers opened by the click: {started or 'none'}")
 
     if not pid:
-        print(f"FAIL: no {CLIENT} was running {args.timeout:.0f} s after the shortcut was launched")
+        print(f"FAIL: no {CLIENT} was running {timeout:.0f} s after the shortcut was launched")
         first_run_url(out)
         return 1
     if boxes:
@@ -423,8 +443,24 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"PASS: the shortcut leaves a client running, no error box is on screen, and the first-run page answers 200 with {PAGE_MARKER!r} in it")
     print(f"screenshots: {out / '0-before.png'} and {out / '1-after.png'}")
-    subprocess.run(["taskkill", "/IM", CLIENT, "/F"], capture_output=True, timeout=30)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", default="installed-start", help="folder for the screenshots")
+    parser.add_argument("--timeout", type=float, default=60.0, help="how long to wait for the server")
+    args = parser.parse_args(argv)
+    if sys.platform != "win32":
+        print("SKIP: the shortcut, the window enumeration and the screen grab are Windows")
+        return 0
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    try:
+        return check_installed(out, args.timeout)
+    finally:
+        stop_installed()
 
 
 if __name__ == "__main__":
