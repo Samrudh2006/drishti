@@ -201,7 +201,7 @@ def test_a_session_wraps_the_provider_only_when_the_person_named_a_local_model(
     brain = local.brain(planning=True)
     assert isinstance(brain.provider, local_llm.LocalFirst)
     assert brain.provider.local.name == "ollama:qwen3:8b"
-    assert brain.provider.hosted.name == "fake:demo"
+    assert brain.provider.hosted.name == "demo:scripted"
     local.tasks.close()
 
 

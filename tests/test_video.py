@@ -181,6 +181,25 @@ def test_captions_are_burned_in_from_a_supplied_file(source: Clip, tmp_path: Pat
     assert result.duration == pytest.approx(3.0, abs=0.4)
 
 
+def test_the_caption_filter_quotes_its_path_for_ffmpegs_filter_parser(source: Clip, tmp_path: Path) -> None:
+    """No ffmpeg needed: this is the string that made it fail on darwin.
+
+    `subtitles=/private/var/.../words.srt` fails with "Error parsing filterchain ...
+    around: /" - the filter parser reads the value as options, and a bare path stops it.
+    The test asserts the escaping rather than the render, so it fails on every platform
+    without the fix instead of only where ffmpeg happens to be installed.
+    """
+    nested = tmp_path / "private" / "var" / "folders"
+    nested.mkdir(parents=True)
+    srt = nested / "words.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:02,000\ncaption\n", encoding="utf-8")
+    plan = plan_edit(f"captions add chey from {srt}", [source], out_dir=str(tmp_path))
+    args = plan.steps[0].args
+    vf = args[args.index("-vf") + 1]
+    assert vf == f"subtitles=filename='{srt}'", vf
+    assert not vf.startswith("subtitles=/"), "the bare path is what the filter parser refused"
+
+
 def test_a_plan_with_nothing_in_it_is_refused() -> None:
     with pytest.raises(VideoError):
         run(EditPlan())

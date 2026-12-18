@@ -258,7 +258,7 @@ def test_the_scripted_provider_cuts_the_script_into_chunks() -> None:
     fake = mod("fake")
     provider = fake.FakeProvider("demo", script="abcdefghij", chunk=4)
     assert collect(provider) == ["abcd", "efgh", "ij"]
-    assert provider.name == "fake:demo"
+    assert provider.name == "demo:scripted"
     assert provider.calls == [{"messages": MESSAGES, "images": 0}]
     timing = provider.timing
     assert timing.headers_at is not None and timing.first_token_at is not None and timing.done_at is not None

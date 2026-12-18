@@ -57,7 +57,16 @@ class FakeProvider:
         self.model = model or "scripted"
         # The demo's own name says what it is, in every log line and every sentence the
         # product prints: a scripted model, not a model that thought about the screen.
-        self.name = f"demo:{self.model}" if model in ("scripted", "demo") else f"fake:{self.model}"
+        # The model half is "scripted" whatever the caller called it: `demo:demo` says the
+        # same word twice and tells nobody anything, while `demo:scripted` says vendor and
+        # model in one string, so every journal line and every sentence that carries the id
+        # is honest without needing another sentence beside it.
+        if model in ("scripted", "demo"):
+            # self.model keeps what the caller passed: the demo's own script builder asks
+            # for "demo" to know it may aim at the screenshot. Only the NAME is normalised.
+            self.name = "demo:scripted"
+        else:
+            self.name = f"fake:{self.model}"
         self.scripts = [script] if isinstance(script, str) else list(script or [DEFAULT_SCRIPT])
         self.chunk = chunk
         self.delay_s = delay_s

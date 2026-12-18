@@ -215,7 +215,7 @@ def plan_edit(instruction: str, clips: list[Clip], *, out_dir: str = "") -> Edit
             steps=[
                 Step(
                     f"burn the captions from {srt} into the video",
-                    ("-i", source.path, "-vf", f"subtitles={srt}", *_encode_args()),
+                    ("-i", source.path, "-vf", f"subtitles={_filter_path(srt)}", *_encode_args()),
                     out,
                 )
             ],
@@ -331,6 +331,20 @@ def _why(stderr: str | None) -> str:
     """
     lines = [line.strip() for line in (stderr or "").strip().splitlines() if line.strip()]
     return " / ".join(lines[-3:]) if lines else "ffmpeg failed"
+
+
+def _filter_path(path: str) -> str:
+    """A filename escaped for ffmpeg's filter parser, which is not a shell.
+
+    `subtitles=/private/var/.../words.srt` fails with "Error parsing filterchain ...
+    around: /" - the parser reads the value as filter options and the first character that
+    is not an option name stops it. Quoting the value with filename= and single quotes is
+    what the parser documents, and the backslash has to be escaped before the quote does.
+    This is not a macOS quirk: any video under a path like that failed the same way on
+    every platform, and the darwin run is only where it was first seen.
+    """
+    escaped = str(path).replace("\\", "/").replace("'", r"\'")
+    return f"filename='{escaped}'"
 
 
 def describe(clip: Clip) -> str:
