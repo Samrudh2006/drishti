@@ -13,15 +13,15 @@ The packaged client on a Windows runner. Notepad, opened by name, holds the line
 
 What this run did: `drishti-client.exe` opened a session against Notepad, the brain captured its own desktop, the engine planned three steps and the client carried all three out, the click landed at the point the frame maps to, and the client exited 0. What it is not: a laptop (it is a CI runner desktop, taskbar and `Test Mode` watermark included, and nothing here is cropped out), and a demonstration of the confirmation path, because there is nobody on a runner to answer a confirmation, so that path is not shown.
 
-**Download the preview.** [drishti-client.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe), 17,471,594 bytes. The link starts the download. From a terminal, the same file:
+**Download the preview.** [Drishti-windows-x64-setup.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.1.3/Drishti-windows-x64-setup.exe), 51,004,292 bytes. The link starts the download. From a terminal, the same file:
 
 ```
-curl.exe -L -o drishti-client.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe
+curl.exe -L -o Drishti-windows-x64-setup.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.3/Drishti-windows-x64-setup.exe
 ```
 
 `curl.exe`, not `curl`: PowerShell aliases `curl` to `Invoke-WebRequest`, which does not take those flags. Then check what you downloaded before you run it:
 
-SHA-256 `5a14ee18684c6a4f3148de0907ec0473e567db446bbe9b68222822d4383dfc72`
+SHA-256 `e09760fd328c84cf0b530037e5bf5c4b9a995a1fc0e97b122635ed7fdef43acd`
 
 It is unsigned, so Windows will warn you the first time you run it. It is a preview build, not a finished release.
 
@@ -132,7 +132,7 @@ The first run from a checkout is five steps, in this order:
    winget install -e --id Python.Python.3.12
    ```
 
-2. `install.bat`. It creates `.venv`, installs the package and the speech library, and fetches our own `drishti-client.exe` from the v0.1.0 release, checking it against the SHA-256 in `packaging/client.sha256`. If the two hashes differ it deletes the file and prints both, so the binary it keeps is the one the Windows check verified.
+2. `install.bat`. It creates `.venv`, installs the package and the speech library, then downloads the newest release's `drishti-windows-x64.zip` and the published `.sha256` beside it, refuses the zip unless the two agree, and unpacks it. The client lands in `drishti-windows-x64\drishti-client.exe` with the brain it starts in the same folder. There is no tag written in the script, so a new release needs no edit here.
 
 3. A model: `OPENROUTER_API_KEY` in the environment, or Ollama if nothing should leave the machine. With neither, typing and the file tools still work and a task that needs a model fails with a sentence naming what is missing.
 

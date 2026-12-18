@@ -59,7 +59,7 @@ number.
 | # | Metric | Score | Evidence |
 |---|---|---|---|
 | E1 | Referenced paths that exist | **pass**, 0 unexplained of 214 | `python3 scripts/ci/doc_refs_check.py`: 214 references in 49 documents, 0 unexplained. It found 5 genuinely stale claims, now fixed in this series: `src/build.py` had become `src/build2.py` in three documents, `protocol/README.md` named `tests/test_protocol_spec.py` which does not exist, and `clients/README.md` named `scripts/e2e.sh` which is `linux/scripts/e2e.sh`. Nine paths are named on purpose and are listed with their reason in the checker's `ALLOWED` |
-| E2 | Install path accuracy | **pass** | `install.bat:51` fetches `releases/download/v0.1.0/drishti-client.exe`; the asset exists and downloading it back gives `5a14ee18...`, equal to `packaging/client.sha256` |
+| E2 | Install path accuracy | **pass** | `install.bat` downloads `releases/latest/download/drishti-windows-x64.zip` and its published `.sha256`, refuses the zip unless the two agree, and unpacks `drishti-client.exe` from it. The release is named by "latest" rather than by a tag, so the path cannot rot when a release is cut. Re-measured 2026-12-18 |
 | E3 | Architecture map | **pass** | `docs/ENGINE-MAP.md` exists and its counts come from `scripts/engine_ratio.py`; the `src/vendored` it names is described as replaced and gone, and `src/` has no such directory, so the map is right. The first pass scored this fail because a path-existence check read a historical statement as a claim |
 | E4 | Attribution | **pass** | `docs/ATTRIBUTION.md`, `NOTICE`, and both shipped as release assets |
 | E5 | Changelog | **pass** | `CHANGELOG.md` on main at 3cdb871, written from the commits: 0.1.0's entries and the unreleased work |
@@ -90,15 +90,15 @@ number.
 | # | Metric | Score | Evidence |
 |---|---|---|---|
 | H1 | One download that runs by itself | **pass** | the v0.1.3 release carries `Drishti-windows-x64-setup.exe`, one file that installs the client with the frozen brain beside it; `windows-installer` at bc1f3aa installed it silently on a Windows runner, launched the Start menu shortcut, left a client running with no error box and the first-run page answering 200, and uninstalled cleanly. Re-measured 2026-12-18 |
-| H2 | Checksum verified by downloading back | **pass** | asset downloaded back: `5a14ee18684c6a4f3148de0907ec0473e567db446bbe9b68222822d4383dfc72`, identical to `packaging/client.sha256` |
-| H3 | Version discipline | **part** | `pyproject.toml` reads the version from `drishti.__version__`, which is 0.1.3, and the tag is `v0.1.3`: the installer job reads the Add or remove programs entry and the program's own `--version` and both say 0.1.3, and it refuses a build that disagrees with the tag. The gap: `install.bat` still downloads from `v0.1.0`. Re-measured 2026-12-18 |
+| H2 | Checksum verified by downloading back | **pass** | both v0.1.3 assets were downloaded back from the release and hashed: the installer `e09760fd328c84cf0b530037e5bf5c4b9a995a1fc0e97b122635ed7fdef43acd` at 51,004,292 bytes, the zip `657d916af8ea0a4bd1929ee8a3d0498a149ffc91930fb029e9f6418d69e1e767` at 63,823,282 bytes, each equal to the published `.sha256` beside it. Re-measured 2026-12-18 |
+| H3 | Version discipline | **pass** | `pyproject.toml` reads the version from `drishti.__version__`, which is 0.1.3, and the tag is `v0.1.3`: the installer job reads the Add or remove programs entry and the program's own `--version`, both 0.1.3, and refuses a build that disagrees with the tag. The old gap is closed: `install.bat` no longer names a tag at all, it asks for the newest release. Re-measured 2026-12-18 |
 | H4 | Rollback story | **pass**, with its limits named | `drishti update rollback` in `src/drishti/update.py` reads the previous entry from the record, refuses when that file is gone, and refuses unless the file's SHA-256 still matches the one recorded when its own download verified. The record is written only after a hash match, so a failed download never becomes the offer. Ten tests in `tests/test_update_characterization.py` cover it against a fake GitHub on 127.0.0.1, so the real HTTP path runs: sockets, redirects, the streaming download and the size cap. The limits, named: none of the ten is a download from a real published release, none runs on Windows, and nothing installs, because the command prints a path for a person to run. What would make it stronger is one run against the live feed on a Windows machine; the machine-level half, a versioned install with an atomic pointer, is separate work with the installer and does not supersede this record |
 | H5 | Published asset matches the tree | **pass** | the v0.1.3 release carries `Drishti-windows-x64-setup.exe` (51,004,292 bytes, sha256 `e09760fd328c84cf0b530037e5bf5c4b9a995a1fc0e97b122635ed7fdef43acd`) and `drishti-windows-x64.zip` (63,823,282 bytes, sha256 `657d916af8ea0a4bd1929ee8a3d0498a149ffc91930fb029e9f6418d69e1e767`). Both were hashed from the build artifacts of tag `v0.1.3` (bc1f3aa), downloaded back from the release and hashed again, and the two agree. Re-measured 2026-12-18 |
 
 ## Where they stand
 
-- **pass (29):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, G1, G2, G3, H1, H2, H4, H5
-- **part (7):** A6, B5, B6, C4, F4, G5, H3
+- **pass (30):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, G1, G2, G3, H1, H2, H3, H4, H5
+- **part (6):** A6, B5, B6, C4, F4, G5
 - **fail (2):** A5, B7
 - **unmeasured (7):** D2, D3, D4, F2, F3, F5, G4
 

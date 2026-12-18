@@ -40,20 +40,26 @@ def test_the_seven_state_tiles_in_the_readme_are_his_seven_files() -> None:
 
 
 
-def test_the_download_hash_in_the_readme_is_the_one_the_installer_checks() -> None:
-    """README: the SHA-256 a person is told to check, and `packaging/client.sha256`."""
-    published = (ROOT / "packaging" / "client.sha256").read_text(encoding="utf-8").split()
+def test_the_download_hash_in_the_readme_is_the_published_installer_hash() -> None:
+    """README: the SHA-256 a person is told to check, and `packaging/installer.sha256`.
+
+    The file that records it is the installer's, because that is what the download line
+    offers now. A hash in the README that no file in the tree records cannot be checked
+    by anyone reading the tree, and a hash recorded here that the release does not carry
+    is the same failure from the other side.
+    """
+    published = (ROOT / "packaging" / "installer.sha256").read_text(encoding="utf-8").split()
     # sha256sum's own format: the digest, then the file it belongs to.
     assert len(published) == 2, published
     assert re.fullmatch(r"[0-9a-f]{64}", published[0]), published
-    assert published[1] == "drishti-client.exe", published
-    assert published[0] in README, "the README's hash is not the one the installer checks"
+    assert published[1] == "Drishti-windows-x64-setup.exe", published
+    assert published[0] in README, "the README's hash is not the one the release publishes"
 
 
 def test_the_readme_still_points_at_the_asset_that_exists() -> None:
     """README: the download line names the release asset, not a page to hunt in."""
-    assert "releases/download/v0.1.0/drishti-client.exe" in README
-    size = re.search(r"drishti-client\.exe\), ([\d,]+) bytes", README)
+    assert "releases/download/v0.1.3/Drishti-windows-x64-setup.exe" in README
+    size = re.search(r"Drishti-windows-x64-setup\.exe\), ([\d,]+) bytes", README)
     assert size, "the README no longer states the download size"
     assert int(size.group(1).replace(",", "")) > 1_000_000
 
@@ -115,27 +121,31 @@ def _pinned_build_python() -> str:
     return versions[0]
 
 
-def test_the_exe_does_not_carry_an_on_device_recogniser_and_the_readme_says_so() -> None:
-    """README: the downloaded exe has no on-device recogniser; a source install can.
+def test_the_exe_carries_the_on_device_recogniser_and_the_readme_says_so() -> None:
+    """README: the downloaded exe carries the on-device recogniser; its weights do not.
 
-    Two facts in the tree make that sentence true, so both are asserted here: the
-    brain exe is built on the Python the workflow pins, and the on-device pins in
-    pyproject.toml refuse to install below 3.12. Bump the build to 3.12 and this
-    fails, which is the moment the README sentence has to be rewritten rather than
-    left standing as a stale reassurance.
+    The previous version of this test asserted the opposite, and it did its job: the
+    build moved to 3.13, the exe now carries the recogniser, and the old sentence in
+    the README would have been a stale reassurance. What makes the new sentence true is
+    asserted here instead - the brain exe is built on 3.12 or newer, every Windows
+    build installs the `local-stt` extra, and the README says both things: the
+    recogniser is inside the exe, and the weights are fetched on first use.
     """
     build = _pinned_build_python()
     minor = int(build.split(".")[1])
-    assert minor < 12, (
-        f"the brain exe is built on Python {build}, so it may now carry the on-device "
-        "recogniser and the README sentence saying it does not has to change"
+    assert minor >= 12, (
+        f"the brain exe is built on Python {build}, which cannot carry the on-device "
+        "recogniser, so the README sentence saying it does has to change back"
     )
+    for workflow in ("brain-exe.yml", "windows-zip.yml", "windows-installer.yml"):
+        text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+        assert 'pip install -e ".[local-stt]"' in text, f"{workflow} does not install the local-stt extra"
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     extra = re.search(r"local-stt = \[(.*?)\]", pyproject, re.S)
     assert extra, "pyproject has no local-stt extra"
     block = extra.group(1)
     assert "onnx-asr" in block and "onnxruntime" in block, block
-    assert block.count("python_version >= '3.12'") >= 2, block
-    assert "does not carry an on-device recogniser" in README
+    assert "carries the on-device recogniser" in README
     assert "local-stt" in README
-    print(f"the exe is built on Python {build}; the on-device extra needs 3.12 or newer")
+    assert "186 MB" in README, "the README no longer says the weights are fetched rather than bundled"
+    print(f"the exe is built on Python {build} with the local-stt extra; the weights download on first use")

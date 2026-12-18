@@ -17,11 +17,13 @@ in `docs/ATTRIBUTION.md`.
 3. Double-click **install.bat**.
 
 `install.bat` creates `.venv`, installs Drishti, adds multilingual speech support,
-downloads `drishti-client.exe` from this project's `v0.1.0` release, **checks its
-SHA-256 against `packaging\client.sha256` and keeps nothing that does not match**,
-and runs `drishti doctor` at the end. No Rust toolchain is needed.
+downloads the newest release's `drishti-windows-x64.zip` and the `.sha256` published
+beside it, **checks the zip against that hash and keeps nothing that does not match**,
+unpacks it, and runs `drishti doctor` at the end. No Rust toolchain is needed. The client
+lands in `drishti-windows-x64\drishti-client.exe`, in the same folder as the brain it
+starts; there is no tag written into the script, so a new release needs no edit here.
 
-The client binary is unsigned, so Windows may show a SmartScreen warning; `install.bat` pins its SHA-256, so only that exact build is kept.
+The client binary is unsigned, so Windows may show a SmartScreen warning; `install.bat` checks the zip against the release's published SHA-256, so only that exact build is unpacked.
 
 ## The first run
 

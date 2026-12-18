@@ -32,39 +32,62 @@ echo Installing the multilingual speech model support ...
 python -m pip install faster-whisper --quiet
 
 echo.
-echo Windows client: ours, from this project's release, hash-checked
-set "CLIENT=%~dp0drishti-client.exe"
+echo Windows client: ours, from the newest release, hash-checked
+rem The client is unpacked with the brain it starts beside it, so it stays in its own
+rem folder: a client moved away from `drishti\drishti.exe` has no brain to talk to.
+set "CLIENT=%~dp0drishti-windows-x64\drishti-client.exe"
 if exist "%CLIENT%" (
   echo Already here: %CLIENT%
   goto engine_done
 )
-if not exist "%~dp0packaging\client.sha256" (
-  echo The published SHA256 is missing ^(packaging\client.sha256^), so nothing is downloaded.
+if exist "%~dp0drishti-client.exe" (
+  echo Already here: %~dp0drishti-client.exe
+  goto engine_done
+)
+rem The release is named by "latest" rather than by a tag: a tag written into this file
+rem is a tag that goes stale the moment a release is cut, and a stale tag here hands a
+rem person a build that was superseded. The hash is the published one for that same
+rem file, so what is checked and what is downloaded are always the same release.
+set "BASE=https://github.com/Samrudh2006/drishti/releases/latest/download"
+set "ZIP=%~dp0drishti-windows-x64.zip"
+set "SHA=%~dp0drishti-windows-x64.zip.sha256"
+echo Downloading drishti-windows-x64.zip ...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "Invoke-WebRequest -Uri '%BASE%/drishti-windows-x64.zip' -OutFile '%ZIP%' -UseBasicParsing;" ^
+  "Invoke-WebRequest -Uri '%BASE%/drishti-windows-x64.zip.sha256' -OutFile '%SHA%' -UseBasicParsing"
+if not exist "%ZIP%" (
+  echo Could not download the zip. Get the client by hand from:
+  echo   https://github.com/Samrudh2006/drishti/releases
+  goto engine_done
+)
+if not exist "%SHA%" (
+  echo The published SHA256 for the zip did not download, so nothing is unpacked.
   echo Get the client by hand from:
   echo   https://github.com/Samrudh2006/drishti/releases
+  del "%ZIP%" >nul 2>nul
   goto engine_done
 )
 set "WANT="
-for /f "usebackq tokens=1" %%H in ("%~dp0packaging\client.sha256") do if not defined WANT set "WANT=%%H"
-echo Downloading drishti-client.exe ...
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$u='https://github.com/Samrudh2006/drishti/releases/download/v0.1.0/drishti-client.exe';" ^
-  "Invoke-WebRequest -Uri $u -OutFile '%CLIENT%' -UseBasicParsing"
-if not exist "%CLIENT%" (
-  echo Could not download the client. Get it by hand from:
-  echo   https://github.com/Samrudh2006/drishti/releases
-  goto engine_done
-)
+for /f "usebackq tokens=1" %%H in ("%SHA%") do if not defined WANT set "WANT=%%H"
 set "GOT="
-for /f "skip=1 tokens=*" %%H in ('powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 '%CLIENT%').Hash"') do if not defined GOT set "GOT=%%H"
+for /f "skip=1 tokens=*" %%H in ('powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 '%ZIP%').Hash"') do if not defined GOT set "GOT=%%H"
 if /I not "!GOT!"=="!WANT!" (
   echo The download does not match the published SHA256. Not keeping it.
   echo   expected !WANT!
   echo   got      !GOT!
-  del "%CLIENT%" >nul 2>nul
+  del "%ZIP%" >nul 2>nul
+  del "%SHA%" >nul 2>nul
   goto engine_done
 )
-echo Checksum matches: %CLIENT%
+echo Checksum matches the published one: %ZIP%
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "Expand-Archive -Path '%ZIP%' -DestinationPath '%~dp0' -Force"
+if not exist "%CLIENT%" (
+  echo The zip unpacked but it held no drishti-client.exe. Get the client by hand from:
+  echo   https://github.com/Samrudh2006/drishti/releases
+  goto engine_done
+)
+echo Client unpacked from the verified zip: %CLIENT% ^(its brain is in the same folder^)
 :engine_done
 
 echo.
