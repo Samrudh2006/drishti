@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Fuzz the command grammar: the one place a model's words become actions.
 
 `parse_line` is the boundary between text a model wrote and a drawing command
