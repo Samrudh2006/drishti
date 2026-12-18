@@ -491,3 +491,183 @@ def test_a_server_stopped_with_a_request_in_flight_answers_it_and_leaves_no_thre
     left = [thread.name for thread in threading.enumerate() if thread.name.startswith("drishti-setup")]
     assert not left, f"a server thread outlived the stop: {left}"
     client.join(5.0)
+
+
+def test_answering_a_request_does_not_make_a_thread() -> None:
+    """The request path must not create threads: that is where the abort came from.
+
+    `socketserver` made a `threading.Thread` for every request, and `Thread.__init__`
+    registers itself in `threading._dangling`; a collection that faulted under that
+    weak-set add aborted the interpreter on the Windows runner, with a request still
+    waiting for its answer. So: no thread may appear between the moment before a request
+    and the moment the handler is running it.
+    """
+    import threading
+    from http.server import BaseHTTPRequestHandler
+
+    seen: list[set[str]] = []
+
+    class Watching(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+            seen.append({thread.name for thread in threading.enumerate()})
+            body = b"answered"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: Any) -> None:
+            return None
+
+    page = setup.SetupServer(cfg=config_module.Config(), token="t", probe=lambda *_a, **_k: None)
+    page._handler = lambda: Watching  # type: ignore[method-assign]
+    url = page.start()
+    try:
+        before = {thread.name for thread in threading.enumerate()}
+        assert get(url)[0] == 200
+    finally:
+        page.stop()
+    assert seen, "the request never reached the handler"
+    appeared = seen[0] - before
+    assert not appeared, f"answering a request made a thread: {sorted(appeared)}"
+
+
+def test_the_handlers_are_made_once_when_the_server_starts() -> None:
+    """Thread creation belongs at the start, not on the request path.
+
+    The abort that followed the teardown fix faulted inside a garbage collection under
+    `_weakrefset.add` in `threading.Thread.__init__`, called from
+    `socketserver.process_request`: the server was making a thread for every request. The
+    pool is made once, so a request must not add one, and none may outlive the stop.
+    """
+    import threading
+
+    page = setup.SetupServer(cfg=config_module.Config(), token="t", probe=lambda *_a, **_k: None)
+    url = page.start()
+    try:
+        handlers = [t.name for t in threading.enumerate() if t.name.startswith("drishti-setup-handler")]
+        assert len(handlers) == setup._ThreadedServer.POOL_SIZE, handlers
+        for _ in range(3):
+            assert get(url)[0] == 200
+        again = [t.name for t in threading.enumerate() if t.name.startswith("drishti-setup-handler")]
+        assert len(again) == setup._ThreadedServer.POOL_SIZE, again
+    finally:
+        page.stop()
+    left = [t.name for t in threading.enumerate() if t.name.startswith("drishti-setup")]
+    assert not left, f"a server thread outlived the stop: {left}"
+
+
+def test_two_requests_in_flight_at_once_are_both_answered_and_no_thread_outlives_the_stop() -> None:
+    """Two requests inside the handlers at the same moment, both answered, pool gone after.
+
+    The pool has to be wide enough that the page's own fetches do not queue behind each
+    other, and the drain has to wait for all of them rather than the one it saw first.
+    """
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler
+
+    holding = threading.Event()
+    both_inside = threading.Event()
+    lock = threading.Lock()
+    inside = 0
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+            nonlocal inside
+            with lock:
+                inside += 1
+                if inside == 2:
+                    both_inside.set()
+            holding.wait(5.0)
+            body = b"answered"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: Any) -> None:
+            return None
+
+    page = setup.SetupServer(cfg=config_module.Config(), token="t", probe=lambda *_a, **_k: None)
+    page._handler = lambda: Slow  # type: ignore[method-assign]
+    url = page.start()
+    answers: list[tuple[int, str]] = []
+    clients = [
+        threading.Thread(target=lambda: answers.append(get(url)), name=f"test-client-{index}")
+        for index in range(2)
+    ]
+    for client in clients:
+        client.start()
+    assert both_inside.wait(5.0), "the two requests were not inside a handler at the same time"
+    began = time.monotonic()
+    holding.set()
+    for client in clients:
+        client.join(10.0)
+    took = time.monotonic() - began
+    assert [answer[0] for answer in answers] == [200, 200], answers
+    assert [answer[1] for answer in answers] == ["answered", "answered"], answers
+    assert took < 5.0, f"the two requests were answered one after the other ({took:.2f}s)"
+    page.stop()
+    left = [t.name for t in threading.enumerate() if t.name.startswith("drishti-setup")]
+    assert not left, f"a server thread outlived the stop: {left}"
+
+
+def test_a_request_that_arrives_with_every_handler_busy_waits_instead_of_being_refused() -> None:
+    """One handler, two requests: the second waits in the queue and is answered.
+
+    A request that has been accepted must not be refused because the pool is full - the
+    page would break under its own second click. It waits its turn.
+    """
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler
+
+    entered = threading.Event()
+    holding = threading.Event()
+    answers: list[tuple[int, str]] = []
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+            entered.set()
+            holding.wait(5.0)
+            body = b"answered"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: Any) -> None:
+            return None
+
+    class One(setup._ThreadedServer):
+        POOL_SIZE = 1
+
+    httpd = One(("127.0.0.1", 0), Slow)
+    serving = threading.Thread(target=httpd.serve_forever, name="drishti-setup-pool-of-one", daemon=True)
+    serving.start()
+    url = f"http://127.0.0.1:{int(httpd.server_address[1])}/"
+    try:
+        first = threading.Thread(target=lambda: answers.append(get(url)), name="test-first")
+        first.start()
+        assert entered.wait(5.0), "the first request never reached the handler"
+        second = threading.Thread(target=lambda: answers.append(get(url)), name="test-second")
+        second.start()
+        deadline = time.monotonic() + 5.0
+        while httpd._work.qsize() != 1 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert httpd._work.qsize() == 1, "the second request did not wait in the queue"
+        assert answers == [], f"the second request was answered or refused while the handler was busy: {answers}"
+        holding.set()
+        first.join(10.0)
+        second.join(10.0)
+        assert [answer[0] for answer in answers] == [200, 200], answers
+        assert [answer[1] for answer in answers] == ["answered", "answered"], answers
+    finally:
+        holding.set()
+        httpd.shutdown()
+        httpd.server_close()
+        httpd.drain(3.0)
+        serving.join(3.0)
+    left = [t.name for t in threading.enumerate() if t.name.startswith("drishti-setup")]
+    assert not left, f"a server thread outlived the drain: {left}"

@@ -30,6 +30,7 @@ import time
 import hmac
 import json
 import os
+import queue
 import secrets
 import threading
 import tomllib
@@ -325,45 +326,95 @@ def mark_seen() -> None:
 
 
 class _ThreadedServer(ThreadingHTTPServer):
-    """A threaded server that keeps its handler threads, so a stop can wait for them.
+    """A server that answers from a fixed pool, so a stop can wait for the work.
 
-    `daemon_threads = True` is what made the teardown unsafe: the standard library then
-    neither tracks nor joins the threads answering requests, so a server could be closed
-    and dropped while a handler was still reading from its socket. Here the threads are
-    kept, and `drain` joins them with a deadline instead of waiting for ever.
+    Two shapes were wrong before this one. With the standard library's handler threads
+    (`daemon_threads = True`) nothing tracked or joined the thread answering a request,
+    so a server could be closed and dropped while a handler was still reading from its
+    socket: on the Windows runner that surfaced as the interpreter aborting inside a
+    garbage collection on the server's own thread, `Windows fatal exception: code
+    0x80000003`, with a test's request still waiting for its answer. Tracking those
+    threads and joining them fixed that, but it left a thread being created for every
+    request - `ThreadingMixIn.process_request` builds a `threading.Thread`, and
+    `Thread.__init__` registers itself in `threading._dangling` - and the next abort on
+    the Windows runner came from exactly there: a collection faulting under
+    `_weakrefset.add` in `Thread.__init__`, on the request path.
+
+    So the threads are made once, when the server starts, and a request is handed to
+    whichever one is free. A request that arrives while they are all busy waits in the
+    queue rather than being refused: it has already been accepted, and refusing it would
+    be a page that breaks under its own second click. `drain` waits for the queued and
+    running requests and then lets the pool go, so no thread outlives a stop and nothing
+    is dropped under a live request.
     """
 
-    daemon_threads = False
+    # Four. The page fetches its assets and polls `api/state` while a POST may be
+    # running `detect()` or a save, which take seconds, and a browser opens several
+    # connections to one host at once. One thread would put the poll behind a check, so
+    # the page would look dead exactly while it is working. Four covers the page's own
+    # parallel fetches and a check together, and because a request waits rather than
+    # being refused this is not a capacity limit - it is how many can be answered at the
+    # same moment.
+    POOL_SIZE = 4
+
     block_on_close = False  # the join happens in `drain`, with a deadline
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.handlers: list[threading.Thread] = []
+        self._work: queue.Queue[tuple[Any, Any] | None] = queue.Queue()
+        self._handlers: list[threading.Thread] = []
+        self._busy = 0
         self._lock = threading.Lock()
+        for index in range(self.POOL_SIZE):
+            thread = threading.Thread(
+                target=self._answer_requests,
+                name=f"drishti-setup-handler-{index}",
+                daemon=True,
+            )
+            self._handlers.append(thread)
+            thread.start()
 
-    def process_request_thread(self, request: Any, client_address: Any) -> None:
-        with self._lock:
-            self.handlers.append(threading.current_thread())
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
+    def process_request(self, request: Any, client_address: Any) -> None:
+        """Hand the request to a free handler. A full pool makes it wait, never refuse."""
+        self._work.put((request, client_address))
+
+    def _answer_requests(self) -> None:
+        while True:
+            item = self._work.get()
+            if item is None:
+                return
+            request, client_address = item
             with self._lock:
-                if threading.current_thread() in self.handlers:
-                    self.handlers.remove(threading.current_thread())
+                self._busy += 1
+            try:
+                self.process_request_thread(request, client_address)
+            finally:
+                with self._lock:
+                    self._busy -= 1
 
     def drain(self, timeout_s: float) -> None:
-        """Wait for the handler threads to finish, and say which ones did not."""
+        """Wait for the queued and running requests, then let the handler threads go.
+
+        Called after `shutdown()` has stopped the accept loop and `server_close()` has
+        closed the listening socket, so nothing can be queued behind this. A request
+        that never finishes is reported rather than waited on for ever.
+        """
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             with self._lock:
-                alive = [thread for thread in self.handlers if thread.is_alive()]
-            if not alive:
-                return
+                busy = self._busy
+            if busy == 0 and self._work.empty():
+                break
             time.sleep(0.01)
         with self._lock:
-            stuck = [thread.name for thread in self.handlers if thread.is_alive()]
-        if stuck:
-            print(f"[setup] {len(stuck)} request(s) still running after {timeout_s:.1f}s: {stuck}", flush=True)
+            busy = self._busy
+        left = busy + self._work.qsize()
+        if left:
+            print(f"[setup] {left} request(s) still running after {timeout_s:.1f}s", flush=True)
+        for _ in self._handlers:
+            self._work.put(None)
+        for thread in self._handlers:
+            thread.join(max(0.0, deadline - time.monotonic()))
 
 
 class SetupServer:
@@ -445,7 +496,9 @@ class SetupServer:
         So: `shutdown()` stops the accept loop and waits for it to leave its select,
         `server_close()` closes the socket, and the handler threads are joined with a
         deadline - a client that never finishes is reported rather than waited on for
-        ever. The requests already accepted get their answer first.
+        ever. The requests already accepted get their answer first. The threads being
+        joined are the fixed pool `_ThreadedServer` makes when it starts, not one made
+        per request.
         """
         httpd = self._httpd
         self._httpd = None
