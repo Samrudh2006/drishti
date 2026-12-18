@@ -27,6 +27,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11"
       - name: Install Drishti v0.1.3 and verify the official Windows cloudflared binary
         shell: pwsh

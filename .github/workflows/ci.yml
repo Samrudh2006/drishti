@@ -91,7 +91,13 @@ jobs:
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
-          python-version: "3.11"
+          # The exact patch, not the range: a range lets setup-python serve the image's
+          # cached build, and that build's Tcl is what could not find tk.tcl inside
+          # pytest on 18 December 2026 - the Tk check at the top of this job passed, the
+          # overlay test could not start Tk twelve minutes later, and the guard turned
+          # that skip into a red. An exact patch makes setup-python fetch a real
+          # installer instead.
+          python-version: "3.11.9"
       - name: Tk starts, and ttk loads (the overlay test needs both)
         run: |
           python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"

@@ -1,0 +1,122 @@
+name: Optional v0.1.3 installer phone tunnel proof
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-tunnel-installer-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installed-phone-tunnel:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11"
+      - name: Install test-only drivers (not Drishti)
+        run: python -m pip install pillow==13.0.0 websockets==15.0.1
+      - name: Download, verify, and install the exact published Drishti v0.1.3 setup.exe
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $setup = Join-Path $env:RUNNER_TEMP 'Drishti-windows-x64-setup.exe'
+          $log = Join-Path $env:GITHUB_WORKSPACE 'installed-tunnel-setup.log'
+          curl.exe --fail --silent --show-error --location --max-time 90 `
+            https://github.com/Samrudh2006/drishti/releases/download/v0.1.3/Drishti-windows-x64-setup.exe --output $setup
+          $digest = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLowerInvariant()
+          if ($digest -ne 'e09760fd328c84cf0b530037e5bf5c4b9a995a1fc0e97b122635ed7fdef43acd') {
+            throw 'Released setup.exe SHA-256 mismatch'
+          }
+          Write-Host "Pinned setup.exe SHA-256: $digest"
+          if (Get-Command drishti -ErrorAction SilentlyContinue) { throw 'Runner already has Drishti on PATH' }
+          $before = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=`"$log`"" -PassThru
+          if (-not $p.WaitForExit(180000)) {
+            taskkill.exe /PID $p.Id /T /F
+            throw 'The released installer did not finish within 180 seconds'
+          }
+          if ($p.ExitCode -ne 0) { throw "The released installer failed ($($p.ExitCode)); see Inno log" }
+          if ($before -ne [Environment]::GetEnvironmentVariable('Path', 'User')) { throw 'Installer unexpectedly changed user PATH' }
+          if (Get-Command drishti -ErrorAction SilentlyContinue) { throw 'Installer unexpectedly added a bare drishti command' }
+          Write-Host 'Bare drishti is not on PATH after installation. User PATH unchanged.'
+      - name: Start the installed app through its real Windows Start menu shortcut
+        shell: pwsh
+        timeout-minutes: 3
+        run: python -u scripts/ci/installed_start_check.py --out installed-tunnel-shortcut --timeout 40
+      - name: Verify the installed CLI and its missing-cloudflared message before installing the connector
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Drishti\drishti\drishti.exe'
+          if (-not (Test-Path $exe)) { throw "Missing installed console executable: $exe" }
+          Write-Host "Installed command: & `"$exe`" tunnel"
+          $version = (& $exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '0\.1\.3') { throw "Expected installed 0.1.3, got $version" }
+          Write-Host "Installed CLI version: $version"
+          & $exe tunnel --help
+          if ($LASTEXITCODE -ne 0) { throw 'The installed CLI has no working tunnel help' }
+          $empty = Join-Path $env:RUNNER_TEMP 'drishti-empty-path'
+          New-Item -ItemType Directory -Force -Path $empty | Out-Null
+          $saved = $env:PATH
+          try {
+            $env:PATH = $empty
+            $missing = (& $exe tunnel 2>&1 | Out-String).Trim()
+            $exit = $LASTEXITCODE
+          } finally {
+            $env:PATH = $saved
+          }
+          Write-Host "Without cloudflared (exit $exit): $missing"
+          if ($exit -ne 2 -or $missing -notmatch 'cloudflared not found') { throw 'Installed tunnel did not give the missing-connector message' }
+      - name: Verify the separately installed Windows cloudflared binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bin = Join-Path $env:RUNNER_TEMP 'drishti-cloudflared'
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          $exe = Join-Path $bin 'cloudflared.exe'
+          curl.exe --fail --silent --show-error --location --max-time 60 `
+            https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe --output $exe
+          if ((Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant() -ne '6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264') { throw 'cloudflared checksum mismatch' }
+          & $exe --version
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Verify the installed tunnel's public 401 and desktop-approved synthetic state
+        shell: pwsh
+        timeout-minutes: 4
+        run: python -u scripts/phone_tunnel_installed_smoke.py
+      - name: Check proof processes stopped and uninstall the test copy
+        if: always()
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $left = @(Get-Process -Name cloudflared,drishti,drishti-client -ErrorAction SilentlyContinue)
+          $left | Stop-Process -Force
+          $uninstall = Join-Path $env:LOCALAPPDATA 'Programs\Drishti\unins000.exe'
+          if (Test-Path $uninstall) {
+            $p = Start-Process -FilePath $uninstall -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+            if (-not $p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw 'Uninstall did not finish cleanly' }
+          }
+          if ($left.Count) { throw "Proof left $($left.Count) process(es) open; forced them closed" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installed-tunnel-launch-proof
+          retention-days: 7
+          path: |
+            installed-tunnel-setup.log
+            installed-tunnel-shortcut/*.png
+          if-no-files-found: ignore
