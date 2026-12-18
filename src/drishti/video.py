@@ -18,6 +18,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,16 +41,26 @@ def have_ffmpeg() -> bool:
 
 @lru_cache(maxsize=1)
 def have_subtitle_filter() -> bool:
-    """Whether this ffmpeg can burn subtitles at all.
+    """Whether this ffmpeg can actually burn a subtitle - not merely advertise one.
 
-    The `subtitles` filter needs an ffmpeg built with libass, and a build without it
-    answers a burn with "[AVFilterGraph] No such filter: 'subtitles' ... Filter not
-    found" - a line for someone who already knows what libass is. Asking once, up
-    front, is what lets the refusal below be a sentence instead. Cached because the
-    answer cannot change while the process runs and the probe costs a subprocess.
+    The listing is the fast path and only its NO is trusted. A build can list the
+    `subtitles` filter and still fail to instantiate it - a missing libass library
+    looks exactly like that, and a darwin runner did exactly that: `ffmpeg -filters`
+    named the filter, and the burn answered "[AVFilterGraph] No such filter:
+    'subtitles'". So a listed filter is confirmed by asking ffmpeg to do the thing:
+    one black frame, sixteen pixels square, with the filter applied, thrown away.
+
+    Cached because the answer cannot change while the process runs and the probe
+    costs a subprocess.
     """
     if not shutil.which(FFMPEG):
         return False
+    if not _lists_subtitle_filter():
+        return False
+    return _burns_a_frame()
+
+
+def _lists_subtitle_filter() -> bool:
     try:
         out = subprocess.run(  # noqa: S603 - a fixed argv, no shell
             [FFMPEG, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=20
@@ -57,6 +68,27 @@ def have_subtitle_filter() -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return any(line.split()[1:2] == ["subtitles"] for line in out.stdout.splitlines() if line.strip())
+
+
+def _burns_a_frame() -> bool:
+    """The definitive probe: apply the filter to one frame and see whether it works."""
+    with tempfile.TemporaryDirectory() as tmp:
+        srt = Path(tmp) / "probe.srt"
+        srt.write_text("1\n00:00:00,000 --> 00:00:00,040\nprobe\n", encoding="utf-8")
+        try:
+            out = subprocess.run(  # noqa: S603 - a fixed argv, no shell
+                [
+                    FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "color=c=black:s=16x16:d=0.1",
+                    "-vf", f"subtitles={srt}", "-frames:v", "1", "-f", "null", "-",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return out.returncode == 0
 
 
 @dataclass(frozen=True)

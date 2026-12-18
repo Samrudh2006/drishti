@@ -27,6 +27,21 @@ sentence instead of doing nothing.
 | Voice in, speech out | yes | yes, portable (sounddevice, the same providers) | untested |
 | Phone tunnel | yes | yes, portable | untested |
 
+Captions: burning a supplied .srt needs an ffmpeg built with libass. The product
+asks before it burns - a build that does not list the `subtitles` filter is refused
+at once, and a build that lists it is confirmed by applying the filter to one frame,
+because a missing libass library advertises the filter and then fails. On a build
+without it the person gets a sentence naming libass rather than ffmpeg's "No such
+filter".
+
+Where each part is exercised: the burn is tested on Windows and on Linux, where the
+binary is ours or comes from a distribution that builds it with libass. The refusal
+is what the macOS job exercises, because the runner's ffmpeg has no libass -
+`brew install ffmpeg` pours 9.1_1 with eleven dependencies and libass is not among
+them - and that is a real machine with a real limitation, not a broken one. We do
+not vendor a static ffmpeg into CI to make that test burn: it would buy a badge
+rather than a proof, on a platform we do not ship.
+
 Wayland: XTest extends an X server, and a Wayland session has none to extend, so
 input is refused in words there. XWayland reports one monitor for the whole
 output, so the display list is coarse under Wayland and the capture is the

@@ -238,6 +238,48 @@ def test_captions_refuse_in_words_when_ffmpeg_has_no_subtitle_filter(
     assert "No such filter" not in sentence, "the raw ffmpeg line is not the sentence a person gets"
 
 
+def test_the_listing_can_only_refuse_and_never_confirm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A build that does not list the filter cannot burn: one cheap call, no probe."""
+    from drishti import video as video_module
+
+    video_module.have_subtitle_filter.cache_clear()
+    monkeypatch.setattr(video_module, "_lists_subtitle_filter", lambda: False)
+    monkeypatch.setattr(video_module, "_burns_a_frame", lambda: pytest.fail("the probe should not run"))
+    try:
+        assert video_module.have_subtitle_filter() is False
+    finally:
+        video_module.have_subtitle_filter.cache_clear()
+
+
+def test_a_listed_filter_that_cannot_instantiate_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lie a darwin runner told: `-filters` named it, the burn said no such filter.
+
+    That is what a missing libass library looks like from outside, so the listing is
+    never allowed to answer yes on its own - the frame is what confirms it.
+    """
+    from drishti import video as video_module
+
+    video_module.have_subtitle_filter.cache_clear()
+    monkeypatch.setattr(video_module, "_lists_subtitle_filter", lambda: True)
+    monkeypatch.setattr(video_module, "_burns_a_frame", lambda: False)
+    try:
+        assert video_module.have_subtitle_filter() is False
+    finally:
+        video_module.have_subtitle_filter.cache_clear()
+
+
+@requires_ffmpeg
+def test_the_probe_says_yes_where_ffmpeg_can_burn() -> None:
+    """The other direction, on a machine whose ffmpeg does have libass."""
+    from drishti import video as video_module
+
+    video_module.have_subtitle_filter.cache_clear()
+    try:
+        assert video_module.have_subtitle_filter() is True
+    finally:
+        video_module.have_subtitle_filter.cache_clear()
+
+
 def test_a_plan_with_nothing_in_it_is_refused() -> None:
     with pytest.raises(VideoError):
         run(EditPlan())
