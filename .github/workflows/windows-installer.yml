@@ -349,8 +349,14 @@ jobs:
         id: model
         shell: pwsh
         run: |
-          $tag = (python -c "from drishti.client.setup import LOCAL_PULL; print(LOCAL_PULL)").Trim()
+          # LOCAL_PULL is the whole command the first-run page shows - "ollama pull qwen3-vl:8b"
+          # - and not the model id. `ollama pull "ollama pull qwen3-vl:8b"` is a 400 Bad
+          # Request, which is what the first run of this step produced three times. The model
+          # is the last whitespace-separated token of the command.
+          $command = (python -c "from drishti.client.setup import LOCAL_PULL; print(LOCAL_PULL)").Trim()
+          $tag = ($command -split '\s+')[-1]
           if (-not $tag) { throw "the first-run page names no model, so nothing can be cached" }
+          Write-Host "the page's command: $command"
           Write-Host "the page pulls: $tag"
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "DRISHTI_MODEL_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
