@@ -324,7 +324,13 @@ class DesktopActor:
         if sent != len(records):
             error = ctypes.get_last_error() if hasattr(ctypes, "get_last_error") else "unknown"
             raise WindowsRefused(f"Windows took {sent} of {len(records)} key events (error {error})")
-        time.sleep(0.3)  # the edit control applies them before the next frame
+        # Windows applies the keys on the edit control's own thread, after SendInput
+        # returns. The ordinary path reads the field back in `run()`, which already
+        # polls. A confirmed write does not read the field back at all, so it waits
+        # here. Both were a flat 0.3 s until this change; both now stop as soon as
+        # the field holds the line, and 0.3 s stays the longest either will wait.
+        if preserve_focus:
+            self._wait_until_shown(text)
         return len(text)
 
     def _press(self, key: str) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
@@ -497,7 +503,49 @@ class DesktopActor:
         user32.ShowWindow(hwnd, SW_RESTORE)
         user32.SetForegroundWindow(hwnd)
         user32.BringWindowToTop(hwnd)
-        time.sleep(0.2)
+        self._wait_foreground(hwnd)
+
+    def _wait_foreground(self, hwnd: int, seconds: float = 0.2) -> None:  # pragma: no cover
+
+        """Wait until Windows says this window is in front, or until `seconds` pass.
+
+        The 0.2 s this replaces was a flat sleep after every focus. A window that is
+        already in front - the ordinary case, and the one every typed line pays for -
+        should not cost 200 ms, and a window that is not yet in front should not be
+        typed into. Windows' own answer is the condition, so the wait ends when the
+        fact is true rather than when a timer expires. The bound is the old sleep, so
+        the slow case is no worse than it was.
+        """
+        user32 = self._user32()
+        deadline = time.monotonic() + seconds
+        while True:
+            try:
+                front = int(user32.GetForegroundWindow() or 0)
+            except Exception:
+                front = 0
+            if front == int(hwnd):
+                return
+            if time.monotonic() >= deadline:
+                return
+            time.sleep(0.005)
+
+    def _wait_until_shown(self, text: str, seconds: float = 0.3) -> None:  # pragma: no cover
+
+        """Wait until the window holds `text`, or until `seconds` pass.
+
+        The 0.3 s this replaces was a flat sleep after every typed line. On an idle
+        machine the edit control already holds the line when SendInput returns; on a
+        loaded one it may not. Polling gives the fast case its time back and keeps the
+        old bound for the slow one, so nothing that used to pass can now be read early.
+        """
+        deadline = time.monotonic() + seconds
+        while True:
+            shown = self.read_text()
+            if shown is not None and text in shown:
+                return
+            if time.monotonic() >= deadline:
+                return
+            time.sleep(readback.STEP_S)
 
     def _read_back(self, text: str) -> str | None:
         """The window's text once it holds what was typed, or its last answer.

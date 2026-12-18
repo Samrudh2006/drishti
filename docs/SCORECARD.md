@@ -82,7 +82,7 @@ number.
 | G1 | Import time | **pass**, 0.1 ms | `import drishti` timed at 0.1 ms: the heavy modules are imported lazily |
 | G2 | Doctor startup | **pass**, 201 ms | `drishti doctor` wall clock, this host, cold interpreter |
 | G3 | Memory at rest | **pass**, 10.7 MB | `resource.getrusage().ru_maxrss` after `import drishti` |
-| G4 | Capture-to-plan latency | **unmeasured** | needs a Windows desktop and a provider key; `bench_live.py` is excluded from the suite on purpose |
+| G4 | Capture-to-plan latency | **part**, p50 46.7 ms / p95 78.7 ms | `docs/MEASURED.md`; `scripts/ci/measure_latency.py` in the `latency` workflow, run 50209018274 at `da6dc6c` on windows-latest, 10 samples after two warm-up runs, from the start of the capture to the first command reaching the client. The provider is scripted, so no model inference is in this number: that half still needs a provider key, which a runner must not have |
 | G5 | Named bench clocks | **part**, 3 named clocks | `scripts/benchmark_desktop.py` names `request_to_first_fixture_action_ms`, `request_to_terminal_observation_ms`, `first_fixture_action_ms`; the plan's "six clocks" has no list in the tree to check against |
 
 ## Release and packaging
@@ -98,9 +98,9 @@ number.
 ## Where they stand
 
 - **pass (30):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, G1, G2, G3, H1, H2, H3, H4, H5
-- **part (6):** A6, B5, B6, C4, F4, G5
+- **part (7):** A6, B5, B6, C4, F4, G4, G5
 - **fail (2):** A5, B7
-- **unmeasured (7):** D2, D3, D4, F2, F3, F5, G4
+- **unmeasured (6):** D2, D3, D4, F2, F3, F5
 
 Forty-five rows: the forty the plan asked for in eight groups of five, plus five
 the measurement produced on its own (A6 OpenSSF Scorecard, B6 workflow minutes
