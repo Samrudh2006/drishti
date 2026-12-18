@@ -84,6 +84,26 @@ jobs:
           $after = & ".\dist\drishti\drishti.exe" speech-model status
           if (-not ($after -contains "swanada:te ready")) { throw "the Telugu model is not ready after install" }
 
+      - name: the packaged brain hears a Telugu sentence, in Telugu script
+        # The end of the chain the product rests on: the frozen exe runs the recogniser
+        # on a real FLEURS clip and answers in Telugu letters. Not "the model
+        # downloaded" - the recogniser ran, inside the build a person installs. The
+        # clip is one of the 30 pinned by id and sha256 in evals/stt/manifest.json, and
+        # `voice final:` is printed by the chain whatever the intent decider decides,
+        # so the transcript is what is asserted and not the exit code.
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $env:DRISHTI_MODELS_DIR = "$env:RUNNER_TEMP\models"
+          python -m pip install --quiet pyarrow
+          python evals/stt/fetch_fleurs.py --out fleurs --language te_in
+          $clip = Get-ChildItem fleurs/audio -Filter "te_in-*.wav" | Sort-Object Name | Select-Object -First 1
+          if (-not $clip) { throw "no Telugu clip was fetched, so nothing could be heard" }
+          Write-Host "clip $($clip.Name) $($clip.Length) bytes"
+          $heard = & .\dist\drishti\drishti.exe run --voice-file $clip.FullName --stt swanada:te --stt-language te --provider fake: --decider local 2>&1 | Out-String
+          Write-Host $heard
+          if ($heard -notmatch "[\u0C00-\u0C7F]") { throw "the packaged brain did not answer in Telugu script: the recogniser is not wired into this build" }
+
       - name: lay them out exactly as the zip does
         shell: pwsh
         run: |

@@ -72,6 +72,42 @@ jobs:
           Write-Host "drishti.exe is $size bytes"
           if ($size -lt 1MB) { throw "the exe is too small to be a packaged brain" }
 
+      - name: the frozen brain carries the on-device recogniser
+        # A brain that cannot hear Telugu starts, serves and answers doctor, and the only
+        # place it shows is here, in two shapes: `unavailable` when the interpreter is
+        # outside 3.12-3.13 (the published v0.1.3 brain, built on 3.11), and
+        # `needs-runtime` when the local-stt extra is missing. Both mean the same thing
+        # to a person: every Telugu sentence goes to the hosted model without saying so.
+        shell: pwsh
+        run: |
+          $status = & .\dist\drishti\drishti.exe speech-model status
+          $status | Write-Host
+          if ($status -contains "unavailable") { throw "this brain is not on an interpreter the recogniser supports: it would send Telugu to the hosted model" }
+          if ($status -contains "needs-runtime") { throw "the packaged brain has no on-device runtime: this build would send Telugu to the hosted model" }
+          if (-not ($status -contains "swanada:te missing") -and -not ($status -contains "swanada:te ready")) { throw "the packaged brain does not list the Telugu model at all" }
+
+      - name: the Telugu tier's own module is inside the archive that ships
+        # The status line above reads distribution metadata; it does not import the
+        # tier. `swanada` is reached through importlib.import_module, so a spec that
+        # forgot it produces a build that looks healthy until the first Telugu
+        # sentence. This reads the PYZ archive itself, which is the file a person runs.
+        shell: pwsh
+        run: |
+          $pyz = Get-ChildItem -Path dist\drishti -Recurse -Filter "PYZ-*.pyz" | Select-Object -First 1
+          if (-not $pyz) { throw "no PYZ archive in the build, so nothing can be read about what ships" }
+          Write-Host "archive $($pyz.FullName)"
+          $check = @'
+          import sys
+          from PyInstaller.archive.readers import ZlibArchiveReader
+          names = set(ZlibArchiveReader(sys.argv[1]).toc)
+          missing = [m for m in ("swanada", "onnx_asr", "onnxruntime") if m not in names]
+          print("swanada modules in the bundle:", len([n for n in names if n == "swanada" or n.startswith("swanada.")]))
+          if missing:
+              sys.exit("not in the bundle: " + ", ".join(missing))
+          '@
+          Set-Content -Path check_bundle.py -Value $check -Encoding utf8
+          python check_bundle.py "$($pyz.FullName)"
+
       - name: the frozen brain can answer doctor
         # Moved here from ci.yml's `package` job, which built this same spec on the
         # same runner to run this same command. One build, one place: this job has
