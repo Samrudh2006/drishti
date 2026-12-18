@@ -14,9 +14,6 @@ from pathlib import Path
 from types import FrameType
 from typing import Any
 
-from drishti.config import Config
-from drishti.phone.control import endpoint
-from drishti.server import Hub, _start_windows_control
 from phone_tunnel_smoke import probe
 
 PUBLIC_URL = re.compile(r"https://([a-z0-9-]+\.trycloudflare\.com)\b")
@@ -97,6 +94,10 @@ def run_cli(port: int) -> None:
 
 
 async def prove() -> None:
+    from drishti.config import Config
+    from drishti.phone.control import endpoint
+    from drishti.server import Hub, _start_windows_control
+
     async def accept_ready(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         writer.close()
         await writer.wait_closed()

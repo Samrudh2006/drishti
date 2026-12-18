@@ -60,7 +60,12 @@ class Control(socketserver.StreamRequestHandler):
         self.wfile.write(json.dumps({"value": value}).encode() + b"\n")
 
 
-def probe(child: subprocess.Popen[str], *, on_output: Callable[[str], None] | None = None) -> None:
+def probe(
+    child: subprocess.Popen[str],
+    *,
+    on_output: Callable[[str], None] | None = None,
+    expected_state: dict[str, object] | None = None,
+) -> None:
     assert child.stdout is not None
     url, local = "", ""
     for line in child.stdout:
@@ -118,8 +123,11 @@ def probe(child: subprocess.Popen[str], *, on_output: Callable[[str], None] | No
         raise RuntimeError("expected a secure phone pairing cookie")
     status, headers, body = curl(url + "/api/state", headers={"Cookie": token.split(";")[0]})
     require("Paired public access to synthetic state", status, 200)
-    if "cf-ray" not in headers or json.loads(body)["label"] != "Synthetic tunnel proof":
+    state = json.loads(body)
+    expected = {"label": "Synthetic tunnel proof"} if expected_state is None else expected_state
+    if "cf-ray" not in headers or any(state.get(key) != value for key, value in expected.items()):
         raise RuntimeError("did not get the test state through the public edge")
+    print(f"Paired public state matched synthetic markers: {expected}", flush=True)
 
 
 def main() -> None:
