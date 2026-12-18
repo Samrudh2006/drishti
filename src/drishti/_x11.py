@@ -435,14 +435,26 @@ class X11:
 
     # -- the clipboard ------------------------------------------------------
 
-    def create_window(self) -> int:
-        """A one-pixel window, used only to own a selection."""
+    def create_window(self, width: int = 1, height: int = 1) -> int:
+        """A window of ours: one pixel to own a selection, or bigger to be clicked."""
         self.lib.XCreateSimpleWindow.argtypes = [
             ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
             ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_ulong,
         ]
         self.lib.XCreateSimpleWindow.restype = ctypes.c_ulong
-        return int(self.lib.XCreateSimpleWindow(self.display, self.root, 0, 0, 1, 1, 0, 0, 0))
+        return int(self.lib.XCreateSimpleWindow(self.display, self.root, 0, 0, width, height, 0, 0, 0))
+
+    def select_input(self, window: int, mask: int) -> None:
+        """Ask the server to deliver these events to this client for that window."""
+        self.lib.XSelectInput.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_long]
+        self.lib.XSelectInput.restype = ctypes.c_int
+        self.lib.XSelectInput(self.display, window, mask)
+
+    def map_window(self, window: int) -> None:
+        self.lib.XMapWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.lib.XMapWindow.restype = ctypes.c_int
+        self.lib.XMapWindow(self.display, window)
+        self.sync()
 
     def destroy_window(self, window: int) -> None:
         self.lib.XDestroyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
