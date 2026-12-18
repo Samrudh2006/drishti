@@ -158,6 +158,18 @@ def tabs_opened(before: set[int], after: list[tuple[int, str, str]], url: str = 
     ]
 
 
+def console_log(out: Path) -> list[str]:
+    """What the client wrote to the console it was given. Never raises."""
+    try:
+        target = out / "client-console.log"
+        if not target.exists():
+            return ["(no console output)"]
+        text = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        return text[-20:] or ["(console output was empty)"]
+    except Exception as exc:
+        return [f"(the console output could not be read: {type(exc).__name__}: {exc})"]
+
+
 def client_log(env: dict[str, str]) -> list[str]:
     """The client's own log, if it wrote one. Never raises: a missing log is not a failure."""
     try:
@@ -369,7 +381,16 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
     state.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "DRISHTI_STATE_DIR": str(state)}
     launch = time.monotonic()
-    running = subprocess.Popen([str(exe)], env=env)  # no arguments: a double-click
+    # Not inheriting the step's stdout. The client is a windowed exe that outlives this
+    # script, and a child holding the pipe keeps the step's `python ... | Tee-Object`
+    # pipeline open after the script returns - which is how a check that waits 45 seconds
+    # timed out at 600 with one line printed and no FAIL. Its own stdout goes to a file so
+    # nothing it says is lost either.
+    console = out / "client-console.log"
+    stdout_handle = open(console, "w", encoding="utf-8", errors="replace")
+    running = subprocess.Popen(  # no arguments: a double-click
+        [str(exe)], env=env, stdout=stdout_handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
+    )
     try:
         deadline = time.monotonic() + timeout
         found: list[tuple[int, str]] = []
@@ -385,6 +406,11 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             grab(out / "0-rest.png")
             shots.append(str(out / "0-rest.png"))
             print(f"FAIL: no {PILL_CLASS} window appeared within {timeout:.0f} s")
+            print(f"the client is still running: {running.poll() is None}")
+            for line in console_log(out):
+                print(f"client console: {line}")
+            for line in client_log(env):
+                print(f"client log: {line}")
             return 1
         hwnd, klass = found[0]
         if not grab_window(hwnd, out / "0-rest.png"):
@@ -499,6 +525,8 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         print(f"screenshots, in order: {shots}")
         for line in client_log(env):
             print(f"client log (after the press): {line}")
+        for line in console_log(out):
+            print(f"client console (after the press): {line}")
 
 
 def main(argv: list[str] | None = None) -> int:
