@@ -221,7 +221,10 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: pytest on 3.12.7 (tracks the abort, does not gate)
         timeout-minutes: 30
-        run: pytest -q -rs
+        # DIAGNOSTIC RUN, one file on purpose: does this file reproduce the abort on its
+        # own? A single-file reproducer turns every later experiment from five minutes
+        # into seconds. This line goes back to `pytest -q -rs` when it has answered.
+        run: pytest -q -rs tests/test_client_brainhost.py
 
   macos:
     # The first job that runs this suite on darwin, and its job is to name what
