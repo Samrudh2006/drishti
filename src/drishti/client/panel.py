@@ -58,7 +58,7 @@ class Panel:
         create, start = self._create, self._start
         if create is None or start is None:
             try:
-                import webview  # type: ignore[import-not-found]
+                import webview
 
                 create, start = webview.create_window, webview.start
             except Exception as exc:  # no pywebview in this build, or no runtime

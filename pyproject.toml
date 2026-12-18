@@ -195,5 +195,15 @@ ignore_missing_imports = true
 module = ["Quartz.*", "ApplicationServices.*", "ScreenCaptureKit.*", "Foundation.*", "AppKit.*", "AVFoundation.*"]
 ignore_missing_imports = true
 
+# pywebview ships no type information and is absent from a source-only checkout, so an
+# inline `# type: ignore[import-not-found]` is right in one environment and an unused
+# ignore - an error under warn-unused-ignores - in the other. CI installs it and the
+# comment was unused there, which is why mypy went red on four jobs at ca9676d; a
+# checkout without it needs the ignore. The override serves both, the same way the
+# pyobjc one does.
+[[tool.mypy.overrides]]
+module = ["webview.*"]
+ignore_missing_imports = true
+
 [tool.setuptools.dynamic]
 version = { attr = "drishti.__version__" }
