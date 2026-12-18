@@ -41,7 +41,7 @@ from drishti.engine.commands import (
 from drishti.decide import base as dq
 from drishti.decide.base import Decider
 from drishti.open_links import SCHEME
-from drishti.engine.provider.base import Message, Provider
+from drishti.engine.provider.base import Message, Provider, images_for, sees_images
 from drishti.engine.provider.errors import ending
 from drishti.engine.provenance import Source
 from drishti.engine.safety import (
@@ -1296,7 +1296,13 @@ class Brain:
             **{**parts, "hints": [h for h in self.hints if h not in self.private_hints], "app_notes": None}  # type: ignore[arg-type]
         )
         self.feedback = []
-        images = list(frames) + self.extra_images
+        # A model that cannot see is not handed a frame. Saying it out loud once per turn
+        # is the difference between "this model is bad at the job" and "this model was
+        # never shown the screen", and the log keeps it after the run.
+        if not sees_images(self.provider) and (frames or self.extra_images):
+            self.print(f"{self.provider.name} cannot read pictures: planning from the element table, not the frame")
+            self._log("no-vision", model=self.provider.name, dropped=len(frames) + len(self.extra_images))
+        images = images_for(self.provider, frames, self.extra_images)
         self.extra_images = []
         prompt = system_prompt(
             self.space,

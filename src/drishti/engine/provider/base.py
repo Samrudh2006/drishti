@@ -92,6 +92,77 @@ class StreamTiming:
         self.done_at = time.monotonic()
 
 
+# Model families that can read a picture. A local provider serves whatever the person
+# configured, so for those the model's own name is the only honest answer to "can it
+# see" - and `supports_images = True` on the adapter was being taken as yes for a
+# text-only model, which meant screenshots sent to a model that could not read them.
+VISION_FAMILIES: tuple[str, ...] = (
+    "qwen3-vl",
+    "qwen2.5-vl",
+    "qwen2-vl",
+    "qwen3.5-vl",
+    "gemma3",
+    "llava",
+    "moondream",
+    "minicpm-v",
+    "llama3.2-vision",
+    "llama4",
+    "pixtral",
+    "internvl",
+)
+
+# Names inside a family that are text-only anyway: Gemma 3's 1B has no vision encoder
+# while its 4B, 12B and 27B do. Checked before the families, because a family match
+# would otherwise say yes to the one member that cannot see.
+TEXT_ONLY_NAMES: tuple[str, ...] = ("gemma3:1b", "gemma-3-1b")
+
+# Vendors that serve a model this machine runs, where the name decides.
+LOCAL_MODEL_VENDORS: tuple[str, ...] = ("ollama", "llamacpp")
+
+
+def model_sees(model: str) -> bool:
+    """Whether a model name is one of the families that can read a picture."""
+    name = (model or "").strip().lower().rsplit("/", 1)[-1]
+    if any(name.startswith(text_only) for text_only in TEXT_ONLY_NAMES):
+        return False
+    return any(name.startswith(family) for family in VISION_FAMILIES)
+
+
+def sees_images(provider: object) -> bool:
+    """Whether this provider may be handed a frame.
+
+    A hosted provider was chosen by name as a vision model, so its own declaration is
+    the answer. A local one serves whatever model the person configured, and a text-only
+    model handed a screenshot does not fail loudly: it answers about text it was given
+    and ignores a picture it cannot see, which reads as a model that is bad at the job
+    rather than one that was never shown it. So for a local provider the model's name
+    decides, and a family not on the list is a no.
+
+    A provider with another behind it (a local model that hands over to a hosted one) is
+    not gated here: the hosted model may see, and dropping the frame would blind it.
+    """
+    if not bool(getattr(provider, "supports_images", False)):
+        return False
+    name = str(getattr(provider, "name", "") or "")
+    if " then " in name:
+        return True
+    vendor, _, model = name.partition(":")
+    if vendor.strip().lower() not in LOCAL_MODEL_VENDORS:
+        return True
+    return model_sees(model)
+
+
+def images_for(provider: object, frames: Sequence[Frame], extra: Sequence[Frame] = ()) -> list[Frame]:
+    """The frames a provider may be handed: all of them when it can see, none when not.
+
+    One function so every caller asks the same question. A model that cannot see still
+    gets the element table in its prompt, which is what it plans from.
+    """
+    if not sees_images(provider):
+        return []
+    return list(frames) + list(extra)
+
+
 @runtime_checkable
 class Provider(Protocol):
     name: str  # "openai:gpt-6.1-terra"
