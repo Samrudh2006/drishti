@@ -165,3 +165,37 @@ def test_ci_still_gates_what_it_gated() -> None:
         ("the wheel is not empty of our package", "the wheel check"),
     ):
         assert check in ci, f"ci.yml dropped {why}: {check}"
+
+
+def test_no_step_has_two_of_the_same_key() -> None:
+    """A duplicate mapping key is rejected by GitHub and invisible to a YAML parse.
+
+    cc1d3c5 gave the linux job's checkout step a second `with:` when it already had one, so
+    the file became unparseable to Actions and run 50250540493 was named after the file with
+    zero jobs. PyYAML takes the last duplicate silently, so a parse would have passed - the
+    check is text for that reason, and it looks for the shape that produced it rather than
+    for one key name.
+    """
+    for workflow in WORKFLOWS:
+        lines = workflow.read_text(encoding="utf-8").splitlines()
+        step: list[tuple[int, str]] = []
+        steps: list[list[tuple[int, str]]] = []
+        for line in lines:
+            stripped = line.strip()
+            if line.startswith("      - ") or line.startswith("    - "):
+                if step:
+                    steps.append(step)
+                step = [(len(line) - len(line.lstrip()), stripped)]
+            elif step and stripped:
+                step.append((len(line) - len(line.lstrip()), stripped))
+        if step:
+            steps.append(step)
+        for index, one in enumerate(steps):
+            keys: dict[tuple[int, str], int] = {}
+            for indent, text in one:
+                if text.endswith(":") and " " not in text[:-1]:
+                    keys[(indent, text)] = keys.get((indent, text), 0) + 1
+            duplicated = [key for key, count in keys.items() if count > 1]
+            assert not duplicated, (
+                f"{workflow.name} step {index + 1} repeats a key at the same indent: {duplicated}"
+            )
