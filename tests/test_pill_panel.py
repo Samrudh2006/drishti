@@ -223,8 +223,15 @@ def test_the_key_badge_names_the_keys_the_hotkey_uses() -> None:
         assert cap in HOLD_TEXT, cap
 
 
-def test_the_badge_is_only_on_the_row_while_the_row_is_the_invitation() -> None:
-    """Once the row carries the run's own words, the width belongs to them."""
+def test_the_row_invites_nothing_it_cannot_deliver() -> None:
+    """The key badge is gone until the chord it names exists in the client.
+
+    It used to draw Ctrl Alt Space on the invitation row. The installed client never
+    registered that chord - `client/hotkey.py` is wired in `talk.py` and
+    `session_build.py` only - so the panel's first line told a person to press keys that
+    did nothing, and on v0.1.4 that is the first sentence he read. The badge comes back
+    with the hook, and this test then changes with it.
+    """
     prompt = render(PillModel(), FLAT, at=0.0).convert("RGB")
     heard = render(PillModel().heard("open chrome"), FLAT, at=0.0).convert("RGB")
     geo = panel_geometry(PillModel(), THEME)
@@ -233,8 +240,8 @@ def test_the_badge_is_only_on_the_row_while_the_row_is_the_invitation() -> None:
     def ink(image: Image.Image) -> int:
         return sum(1 for pixel in image.crop(band).getdata() if sum(pixel) > 200)
 
-    assert ink(prompt) > 40, "the key badge is not on the invitation"
-    assert ink(heard) < ink(prompt), "the key badge stayed on the row while it spoke"
+    assert ink(prompt) < 40, "a key badge is drawn on a chord the client does not have"
+    assert ink(heard) <= ink(prompt), "the row says something it cannot deliver when it speaks"
 
 
 # --- the step list ------------------------------------------------------------

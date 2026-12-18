@@ -696,10 +696,13 @@ def _draw_voice(draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, g
     glyph = 13 * scale
     _draw_mic(draw, (mic_cx - glyph / 2, cy - glyph / 2, mic_cx + glyph / 2, cy + glyph / 2), theme, model.muted)
 
-    # The key badge is the invitation, so it is on the row while the row is the
-    # invitation. Once the row is carrying words that came back from the run - a
-    # transcript, a question, a reason - every pixel of it belongs to those words.
-    show_badge = model.voice_is_prompt() or model.phase == "listen"
+    # No key badge. The panel used to invite a person to hold Ctrl Alt Space, and the
+    # installed client does not register that chord at all: `client/hotkey.py` is wired
+    # in `talk.py` and `session_build.py`, the two CLI paths, and nowhere in
+    # `src/drishti/client/`. A first line that instructs a person to press a chord the
+    # product does not have is worse than a first line that says nothing, so the badge
+    # comes back with the hook that makes the chord real and not before.
+    show_badge = False
     if show_badge:
         badge_left = _key_caps(draw, theme, row[2] - 10 * scale, cy)
         text_right = badge_left - 10 * scale
