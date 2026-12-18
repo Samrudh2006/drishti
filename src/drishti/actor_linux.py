@@ -155,6 +155,10 @@ class LinuxActor(DesktopActor):
                 continue
             if width <= 1 or height <= 1:
                 continue
+            # An unmapped window is not on screen: finding it would point the next
+            # click at a place nobody can see, and focusing it raises BadMatch.
+            if not self._x.is_mapped(window):
+                continue
             out.append(window)
         return out
 
@@ -233,17 +237,18 @@ class LinuxActor(DesktopActor):
 
     # -- read-back ----------------------------------------------------------
 
-    def _read_back(self, text: str) -> str | None:
-        """No read-back yet: AT-SPI is not written, and None says so.
-
-        `run()` treats None as "could not read", not as "it failed", so the
-        acknowledgement reports the characters posted and claims nothing about
-        where they landed. A wrong sentence here would be worse than a quiet one.
-        """
-        return None
-
     def read_text(self) -> str | None:
-        return None
+        """What the focused control shows, read over AT-SPI.
+
+        The polling is the base class's: it reads in short steps inside
+        readback.DEADLINE_S, because an application applies our keys on its own
+        thread and one read straight after posting them can land early. None still
+        means "could not read" - no accessibility bus, no gdbus, a password field -
+        and the acknowledgement treats it that way rather than as a success.
+        """
+        from .act.atspi_linux import read_focused_text
+
+        return read_focused_text()
 
     def close(self) -> None:
         if self._input is not None:

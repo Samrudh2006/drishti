@@ -415,6 +415,13 @@ class X11:
         )
         return (int(x.value), int(y.value), int(attrs.width), int(attrs.height))
 
+    def is_mapped(self, window: int) -> bool:
+        """Whether the window is on screen. IsViewable is 2; focus needs a mapped window."""
+        attrs = XWindowAttributes()
+        if not self.lib.XGetWindowAttributes(self.display, window, ctypes.byref(attrs)):
+            return False
+        return int(attrs.map_state) == 2
+
     def raise_and_focus(self, window: int) -> None:
         self.lib.XRaiseWindow(self.display, window)
         self.lib.XSetInputFocus(self.display, window, 1, 0)  # RevertToPointerRoot

@@ -17,9 +17,9 @@ sentence instead of doing nothing.
 | Press named keys | yes | yes, XTest | **no backend** |
 | Type ASCII text | yes | yes, XTest | **no backend** |
 | Type text that is not on the layout (Telugu, emoji) | yes, Unicode key events | **no**: a non-ASCII keysym types nothing on Tk or GTK here, so this needs the clipboard path, which is not written | **no** |
-| Read elements (accessibility tree) | yes, UI Automation | **no**: AT-SPI is not written | code (AX), never run |
+| Read elements (accessibility tree) | yes, UI Automation | partial: the tree is walked to find the focused text control, which is what read-back needs; it is not exposed to the planner as a numbered vocabulary | code (AX), never run |
 | Press a named element | yes | **no**: it needs the tree above | code (AX), never run |
-| Read a text field back after typing | yes, UI Automation | **no**: the ack reports characters posted and claims nothing about where they landed | code (AX), never run |
+| Read a text field back after typing | yes, UI Automation | yes, AT-SPI through `gdbus`; text typed into a real GTK entry is read back in a test | code (AX), never run |
 | Floating indicator (the pill) | yes | no: the pill window is Win32 | no |
 | Global hotkey | yes, low-level keyboard hook | no: the hook is Win32 | no |
 | The driving border | yes | yes, a Tk window on X11 | untested |
@@ -33,7 +33,9 @@ output, so the display list is coarse under Wayland and the capture is the
 compositor's, not a monitor's.
 
 The Windows column is what ships. The Linux column is what the tests in
-`tests/test_act_linux.py`, `tests/test_actor_linux.py` and
-`tests/test_capture_linux.py` prove under Xvfb, plus `drishti make` from the
-installed wheel. The macOS column is code that has never been executed by a
+`tests/test_act_linux.py`, `tests/test_actor_linux.py`, `tests/test_capture_linux.py`
+and `tests/test_atspi_linux.py` prove under Xvfb with a session bus, plus
+`drishti make` from the installed wheel. Read-back needs `gdbus` and an
+accessibility bus; without either it returns nothing and the acknowledgement says
+so instead of claiming the text landed. A password field is never read. The macOS column is code that has never been executed by a
 runner, and it is written that way on purpose.
