@@ -22,6 +22,8 @@ from typing import Any, Callable, Iterable, cast
 
 from PIL import Image
 
+from .client.desktop import on_the_desktop
+
 HEADER = struct.Struct(">BdI")
 FRAME_KIND = 1
 
@@ -253,9 +255,11 @@ class Harness:
         ok = True
         observed: dict[str, Any] = {"via": "harness", "planned": [cmd.get("line", "")]}
         if self.actor is not None and cmd.get("mode") != "dry-run":
-            # The client's job: carry the line out, then say what was done.
+            # The client's job: carry the line out, then say what was done. Off the
+            # loop, on the one thread that owns the desktop: a line takes as long as
+            # the desktop takes, and this loop is the one answering the session.
             try:
-                done = self.actor.run(cmd)
+                done = await on_the_desktop(self.actor.run, cmd)
                 observed = dict(done)
             except Exception as exc:  # a refused command is a refusal, not a success
                 ok = False
@@ -293,7 +297,7 @@ class Harness:
         # than becoming a change this client invented.
         if self.recapture is not None:
             try:
-                fresh = self.recapture()
+                fresh = await on_the_desktop(self.recapture)
             except Exception:
                 fresh = None
             if fresh:
