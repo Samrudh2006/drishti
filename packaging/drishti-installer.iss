@@ -3,8 +3,9 @@
 ; The payload is the same folder the zip carries (drishti-client.exe, the brain in
 ; drishti\ beside it, LICENSE, NOTICE, READ-ME-FIRST.txt). This script adds the
 ; three things a zip cannot: a Start menu entry, an entry in Add/Remove programs,
-; and an uninstaller. It adds nothing else on purpose - no autostart, no scheduled
-; task, no service, no bundled model - and the wizard says so on the page that
+; and an uninstaller. Two optional ticks sit on top of that, both unchecked: a desktop
+; shortcut, and starting when the person signs in. It adds nothing else on purpose - no
+; scheduled task, no service, no bundled model - and the wizard says so on the page that
 ; lists what it will do, because a person who has been told what an installer will
 ; not touch can check it afterwards.
 ;
@@ -90,8 +91,12 @@ WelcomeLabel1=Install {#AppName} for this Windows account
 WelcomeLabel2=This puts {#AppName} in your own user folder, adds a Start menu entry and registers an uninstaller. It does not add anything that starts by itself, and it does not download a model.
 
 [Tasks]
-; One optional task, unchecked: a desktop shortcut. A person who wants one ticks it.
+; Two optional tasks, both unchecked: a desktop shortcut, and starting with Windows. A
+; person who wants either ticks it. Starting with Windows is offered because the panel
+; behind the chord is only reachable if the client is running, and a program a person
+; has to remember to start after every reboot is not there when the chord is pressed.
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+Name: "autostart"; Description: "Start {#AppName} when I sign in"; GroupDescription: "Startup:"; Flags: unchecked
 
 [Files]
 ; The payload, exactly as the zip carries it, and nothing outside it.
@@ -101,6 +106,11 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cr
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Registry]
+; The startup entry, per user, and only when the person ticked the box. Removed on
+; uninstall, so an uninstalled Drishti does not leave a launch that fails at every sign-in.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
 ; Offered at the end, and skipped in a silent install so an automated check can
@@ -163,8 +173,9 @@ begin
     'Read this before continuing.',
     'It will: put Drishti in your own user folder, add a Start menu entry, and register ' +
     'an uninstaller you can find in Add or remove programs.' + #13#10 + #13#10 +
-    'It will not: add anything that starts with Windows, add a scheduled task, install a ' +
-    'service, download a model, or touch any file outside its own folder.' + #13#10 + #13#10 +
+    'It will not: add anything that starts with Windows unless you tick the startup box ' +
+    'on the next page, add a scheduled task, install a service, download a model, or touch ' +
+    'any file outside its own folder.' + #13#10 + #13#10 +
     'This build is not code-signed, so Windows will warn you about an unknown publisher ' +
     'the first time you start it.',
     False, False);

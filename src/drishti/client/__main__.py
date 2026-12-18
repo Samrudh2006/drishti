@@ -67,6 +67,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-setup", action="store_true", help="never show the first-run page")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
     parser.add_argument(
+        "--autostart",
+        choices=("on", "off", "status"),
+        help="start Drishti when you sign in: turn it on, off, or say which it is, then exit",
+    )
+    parser.add_argument(
         "--licence",
         action="store_true",
         help="print the licence and the upstream notices bundled in this build, exit 0",
@@ -838,6 +843,21 @@ def _default_log() -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
+    if args.autostart is not None:
+        # Before the lock and before a pill: this is a question about the next sign-in,
+        # and answering it must work on a machine where Drishti is already running.
+        from drishti.client import autostart as autostart_mod
+
+        if args.autostart == "status":
+            print(autostart_mod.sentence(), flush=True)
+            return 0
+        wanted = args.autostart == "on"
+        done = autostart_mod.enable() if wanted else autostart_mod.disable()
+        if not done:
+            print("[drishti] that could not be changed on this machine", flush=True)
+            return 1
+        print(autostart_mod.sentence(), flush=True)
+        return 0
     if _already_running():
         # A second client would make a second pill, a second chord and a second session
         # against one brain - and its dismissal would stop a brain the first is using.
