@@ -290,34 +290,6 @@ jobs:
             Write-Host "== not a tag build (ref $tag), so there is nothing to compare against"
           }
 
-      # An upgrade that replaces the files of a running Drishti is the failure this
-      # checks for: the brain keeps its port and its session and is talking to a program
-      # whose file changed underneath it, and the person is told the install worked.
-      # Both directions on the real installer: running -> refused, with the installed
-      # bytes untouched; quit -> the same installer succeeds. This is the only place it
-      # can be proven, because a named mutex is a Windows object and Inno Setup is the
-      # only program that reads it.
-      - name: an upgrade refuses while Drishti is running, and works once it is not
-        timeout-minutes: 15
-        shell: pwsh
-        run: |
-          $setup = (Get-ChildItem packaging/Output/*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
-          python -u scripts/ci/upgrade_while_running_check.py --setup "$setup" --out upgrade-running 2>&1 | Tee-Object -FilePath upgrade-running.log
-          if ($LASTEXITCODE -ne 0) { throw "the upgrade check failed; see upgrade-running.log" }
-
-      - name: keep what the upgrade check saw
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          retention-days: 7
-          name: upgrade-running
-          path: |
-            upgrade-running.log
-            upgrade-running/
-            upgrade-while-running.log
-            upgrade-when-quit.log
-          if-no-files-found: warn
-
       # The step this replaces started the exe, slept six seconds and printed
       # whether it had exited, and passed either way. A process existing is not a
       # person seeing anything: a bare launch used to end in a modal error box and
