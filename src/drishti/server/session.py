@@ -2605,6 +2605,13 @@ class Session:
         use it. Starting twice is harmless - `should_capture` is false once a
         capturer exists.
         """
+        if self.capture is not None:
+            # The display set can change under a session that is already capturing, and
+            # the capturer keeps the geometry it was built with. This is the only place
+            # a call passes through on its way to a capture, so the question is asked
+            # here; `_repick_display` decides whether anything changed.
+            self._repick_display()
+            return
         if not self.should_capture(op):
             return
         from drishti.capture.backends import make_backend
@@ -2631,6 +2638,36 @@ class Session:
             jpeg_quality=self.cfg.jpeg_quality,
             gate=ChangeGate(self.cfg.change_threshold, self.cfg.heartbeat_s),
         ).start()
+
+    def _repick_display(self) -> None:
+        """Follow the display set when it changes under a long-lived session.
+
+        Once every few seconds at most: enumerating displays is a system call, and a
+        call arrives far more often than a monitor is plugged in. The window is short
+        enough that a person who moves a window to the other screen and then asks gets
+        the screen they are looking at.
+        """
+        import time as time_mod
+
+        from drishti.capture.displays import repick
+
+        capture = self.capture
+        if capture is None:
+            return
+        now = time_mod.monotonic()
+        if now - getattr(self, "_display_checked", 0.0) < 5.0:
+            return
+        self._display_checked = now
+        current = capture.display
+        fresh = repick(current, self.cfg.display)
+        if fresh is None:
+            return
+        capture.display = fresh
+        print(
+            f"capture: the screen it is on changed, display {getattr(current, 'id', '?')} -> "
+            f"{getattr(fresh, 'id', '?')} ({fresh.width_pt:g}x{fresh.height_pt:g} at {fresh.x:g},{fresh.y:g})",
+            flush=True,
+        )
 
     def _look_at_screen(self) -> float | None:
         """One fresh look at the screen, and when it happened on the session clock.

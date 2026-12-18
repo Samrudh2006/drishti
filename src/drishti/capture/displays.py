@@ -72,6 +72,26 @@ def cursor_position() -> tuple[float, float]:
     return _cursor_position_quartz()
 
 
+def repick(current: DisplayGeometry, index: int = 0) -> DisplayGeometry | None:
+    """The display to grab now, or None when the one in hand is still the right one.
+
+    A session outlives the display set it started on: a monitor is unplugged, a laptop
+    docks, the person drags the window they asked about onto the other screen. The
+    capturer holds one geometry and grabs with it on every frame, so the pick has to be
+    made again; this answers the only question the caller has, which is whether making
+    it again changed anything.
+
+    No active display - the screen asleep or locked - keeps the geometry in hand: a grab
+    with a stale geometry fails and says so, which is recoverable, where replacing it
+    with nothing is not.
+    """
+    try:
+        fresh = pick_display(index)
+    except RuntimeError:
+        return None
+    return None if fresh == current else fresh
+
+
 def display_at(x: float, y: float, displays: list[DisplayGeometry] | None = None) -> DisplayGeometry | None:
     for d in displays or list_displays():
         if d.x <= x < d.x + d.width_pt and d.y <= y < d.y + d.height_pt:
