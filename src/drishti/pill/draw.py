@@ -563,7 +563,7 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
     # is in, and a mode nobody can change is a mode that lies about being a choice.
     # Its box is measured from the words that get drawn, in pixels, the same way the
     # answers' boxes are, so the press and the picture cannot disagree.
-    mode_text = model.mode_name() + "  \u25be"
+    mode_text = model.mode_name()
     mode_w = text_width(mode_text, theme.size("note")) / theme.scale
     footer_top = footer_y - theme.footer_h / 2
     geometry["mode_box"] = (
@@ -800,10 +800,11 @@ def _draw_now(
     if geo["footer_y"] is not None:
         footer = font(theme.size("note"))
         footer_y = geometry_float(geo, "footer_y") * scale
-        mode_text = model.mode_name() + "  \u25be"
-        # Cream, with a hairline under it and a caret after it: the two things that
-        # say "this can be changed" without drawing a button on a surface that has
-        # no buttons. The word is the run's mode, and it is also the way to the next.
+        mode_text = model.mode_name()
+        # Cream, with a hairline under it: the two things that say "this is a value
+        # you can change" without drawing a button on a surface that has no buttons.
+        # No caret: a triangle promises a list, and this press moves to the next mode
+        # instead, so the mark would be promising something the control does not do.
         draw.text((x0 + pad, footer_y), mode_text, font=footer, fill=theme.text, anchor="lm")
         mode_w = draw.textlength(mode_text, font=footer)
         draw.line(
