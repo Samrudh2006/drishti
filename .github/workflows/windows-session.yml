@@ -323,6 +323,48 @@ jobs:
             first-run-shots/
           if-no-files-found: warn
 
+  icon-entry:
+    # He photographed the first-run page in a browser tab and said the app's face should be
+    # a small floating icon. The code for that is on main; nothing ran it. This job is the
+    # proof: a fresh state folder, the packaged client launched with no arguments, the pill
+    # window found and photographed, pressed, and what opened photographed - and a failure if
+    # any browser process started at any point between launch and the panel being open.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]" "uiautomation==2.0.29" pyinstaller
+      - name: build the exe a person downloads
+        run: python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+      - name: the icon appears, and pressing it opens our own window
+        shell: pwsh
+        run: |
+          # A fresh state folder, so this is a genuine first run rather than a machine that
+          # has already been set up and would show the panel for that reason.
+          $env:DRISHTI_STATE_DIR = Join-Path $env:RUNNER_TEMP ("drishti-state-" + [guid]::NewGuid().ToString())
+          $env:DRISHTI_HOME = Join-Path $env:RUNNER_TEMP "drishti-home"
+          New-Item -ItemType Directory -Force -Path $env:DRISHTI_STATE_DIR | Out-Null
+          python -u scripts/ci/icon_entry_check.py --out icon-entry --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath icon-entry.log
+          if ($LASTEXITCODE -ne 0) { throw "the icon did not appear, or pressing it did not open our own window" }
+      - name: keep the pictures and the log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: icon-entry
+          path: |
+            icon-entry.log
+            icon-entry/
+          if-no-files-found: warn
+
   ours-through-the-client:
     runs-on: windows-latest
     timeout-minutes: 20
