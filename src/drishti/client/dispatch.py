@@ -17,10 +17,12 @@ Two rules it keeps:
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
 from .. import driving as drive
+from .desktop import desktop, on_the_desktop
 from .lines import BadLine, Line, parse
 
 # The protocol's client error codes, so a refusal reads the same here as in any
@@ -93,7 +95,9 @@ def desktop_actor(platform: str | None = None) -> Any:
         if not have_actor():
             return None
         try:
-            return LinuxActor(this)
+            # Built on the desktop thread, like the Windows actor: the object that
+            # drives the desktop is made where it is used, not handed across.
+            return desktop().build(LinuxActor, this)
         except Exception as exc:
             print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
             return None
@@ -102,7 +106,11 @@ def desktop_actor(platform: str | None = None) -> Any:
     from drishti.actor import DesktopActor
 
     try:
-        return DesktopActor()
+        # The actor is built on the one thread that owns the COM apartment, and every
+        # call to it is handed back to that thread. Built here instead, its handles
+        # belong to a thread the apartment does not own, which is what the frozen
+        # build refused when the call was moved to a pool thread and nothing else was.
+        return desktop().build(DesktopActor)
     except Exception as exc:  # a Windows session with no desktop is still a client
         print(f"cannot drive this desktop: {type(exc).__name__}: {exc}", flush=True)
         return None
@@ -128,6 +136,33 @@ def element_centre(element: dict[str, Any]) -> tuple[int, int] | None:
     if w <= 0 or h <= 0:
         return None
     return x + w // 2, y + h // 2
+
+
+# A desktop line has no business taking two seconds: a focus, one SendInput and a
+# read-back poll are all under it. A line that is still running after this long is written
+# to the client's log, and again every few seconds until it returns - because the failure
+# this instrument exists for is a call that never returns at all, and a line logged only
+# on the way out would say nothing in exactly that case.
+SLOW_LINE_S = 2.0
+SLOW_EVERY_S = 5.0
+
+
+def _note(text: str) -> None:
+    """Write one line to the client's log, and never raise: a log must not stop a line."""
+    try:
+        from . import applog
+
+        applog.write(text)
+    except Exception:
+        pass
+
+
+async def _watch_line(text: str, started: float) -> None:
+    """Say a line is still running, every few seconds, until the caller cancels this."""
+    await asyncio.sleep(SLOW_LINE_S)
+    while True:
+        _note(f"still running after {time.monotonic() - started:.1f}s: {text[:120]!r}")
+        await asyncio.sleep(SLOW_EVERY_S)
 
 
 class Dispatcher:
@@ -300,10 +335,18 @@ class Dispatcher:
             item["element"] = cmd["element"]
         if "confirmed_target" in cmd or "expected_text_focus" in cmd:
             item["preserve_focus"] = True
+        # Off the loop: the line takes as long as the desktop takes, and the loop has a
+        # socket to keep answering - the keepalive included - while it does. A watchdog
+        # on the loop says so in the log for as long as it is still running, so a call
+        # that never comes back names itself instead of leaving an exit code to guess at.
+        started = time.monotonic()
+        watcher = asyncio.create_task(_watch_line(line.text, started))
         try:
-            done = self.actor.run(item)
+            done = await on_the_desktop(self.actor.run, item)
         except Exception as exc:
             return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
+        finally:
+            watcher.cancel()
         observed = dict(done)
         observed.setdefault("did", line.text)
         return Outcome(True, observed)

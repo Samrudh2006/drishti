@@ -141,6 +141,10 @@ def spawn(
     return proc, handle
 
 
+# How long one desktop line may take before the harness says so, in seconds. A UIA
+# call that never returns is a fact worth naming; a bound that lets the lane pass
+# would hide it.
+LINE_BUDGET = 60.0
 RECORD_FPS = 4.0
 
 
@@ -520,6 +524,13 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
         # every change check had no newer frame to read and a run whose work really
         # happened ended "done with an unreadable screen".
         recapture=capture_desktop,
+        # Run 50355215878: the session went quiet after four frames and the socket's
+        # keepalive closed it twenty seconds later, reporting the brain as silent -
+        # but the brain's own log showed no gap in its loop, so the client was the
+        # side that had stopped. A desktop line awaited with nothing timing it out is
+        # the shape that does this. The bound names the verb and fails the lane; it
+        # does not turn a hang into a refusal that would pass.
+        line_budget=LINE_BUDGET,
     )
     await harness.open()
     seen["session"] = harness.result.session
@@ -547,15 +558,23 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     seen["saved_frames"] = saved
     seen["blank_frames"] = blank
 
-    for utterance in spec["utterances"]:
-        seen_before = len(harness.result.tasks)
-        await harness.say(utterance)
-        # Three minutes, not one: this frame now covers a plan, a person's go and
-        # then the line. A human decision is legitimately slower than a model turn,
-        # and a shorter wait would only make the frame flaky rather than faster.
-        await pump_and_answer(
-            harness, seen, 180.0, lambda res, before=seen_before: len(res.tasks) > before and settled(res)
-        )
+    try:
+        for utterance in spec["utterances"]:
+            seen_before = len(harness.result.tasks)
+            await harness.say(utterance)
+            # Three minutes, not one: this frame now covers a plan, a person's go and
+            # then the line. A human decision is legitimately slower than a model turn,
+            # and a shorter wait would only make the frame flaky rather than faster.
+            await pump_and_answer(
+                harness, seen, 180.0, lambda res, before=seen_before: len(res.tasks) > before and settled(res)
+            )
+    except Exception:
+        # The lane stays red: this prints what the stand-in's own numbers say, then
+        # re-raises. Run 50356744665 closed with a keepalive error and nothing else,
+        # so whether this reader starved its own pong handling or the server went
+        # quiet could not be told apart - these numbers separate them.
+        print(harness.close_report(), flush=True)
+        raise
     result = harness.result
     # One more frame after the task, at full resolution: this is the one that
     # shows what the run did, and it is cropped to the window the actor used.

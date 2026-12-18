@@ -15,6 +15,8 @@ import secrets
 import struct
 import sys
 import tempfile
+import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -65,9 +67,24 @@ class Hub:
                 raise ValueError
             await s.create(first["data"])
             self.sessions.add(s)
+            answered = [time.monotonic()]
+            heard = [time.monotonic()]
+            quiet = asyncio.create_task(_report_a_quiet_connection(heard, CONNECTION_QUIET_S, ws))
             async for msg in ws:
+                heard[0] = time.monotonic()
+                # The answer runs as its own task so a watchdog can say what it is
+                # waiting on. The exceptions still surface here, on the await below.
+                answer = asyncio.ensure_future(s.receive(msg))
+                slow = asyncio.create_task(
+                    _report_a_slow_answer(
+                        answer,
+                        ANSWER_QUIET_S,
+                        lambda started=time.monotonic(): time.monotonic() - started,
+                        ws,
+                    )
+                )
                 try:
-                    await s.receive(msg)
+                    await answer
                 except DryRunOnly as exc:
                     await s.emit("error", code="dry_run_only", message=str(exc))
                 except MissingKey as exc:
@@ -88,11 +105,15 @@ class Hub:
                         code="bad_event",
                         message="Invalid event or busy session",
                     )
+                finally:
+                    slow.cancel()
+                    answered[0] = time.monotonic()
         except (ValueError, TypeError, KeyError, IndexError, RecursionError, TimeoutError):
             await ws.close(1008, "invalid session.create or missing consent")
         except ConnectionClosed:
             pass
         finally:
+            quiet.cancel()
             self.sessions.discard(s)
             await s.close()
 
@@ -193,6 +214,157 @@ def ws_logger() -> logging.Logger:
     return log
 
 
+# How long this loop may go unserved before it is written to the log. The session's
+# keepalive is answered from this loop, so a gap longer than the keepalive's own window is
+# the difference between a live session and a client that closes it with 1011. One second
+# is far below any keepalive window and far above the cost of an ordinary turn, so a line
+# here is a block, not noise.
+LOOP_GAP_S = 1.0
+
+
+async def _watch_the_loop(gap_s: float = LOOP_GAP_S) -> None:
+    """Write a line whenever this loop goes unserved for longer than `gap_s`.
+
+    The three Windows lanes that fail with `1011 keepalive ping timeout` have been blamed
+    on the client, on the desktop and on COM, and none of it could be checked: a blocked
+    loop leaves no trace of itself. This does. A gap here means the brain could not answer
+    a ping while it was inside something, and the number says how long - which is the one
+    fact that tells a blocked brain from a client that closed a healthy connection.
+    """
+    from .session import log
+
+    last = time.monotonic()
+    while True:
+        await asyncio.sleep(0.05)
+        now = time.monotonic()
+        gap = now - last
+        last = now
+        if gap >= gap_s:
+            log(f"loop: the brain's event loop went {gap:.1f}s without running; nothing on it answered a ping in that time")
+
+
+# How long one message may take to answer before this connection says so. The socket is
+# read by the same coroutine that answers a message, so a slow answer stops the pings as
+# well: the client then closes with 1011 and reports the server as silent. Run
+# 50357706883 measured exactly that from the other end - a reader that read for fifty
+# seconds, no event for forty-eight of them, and never a pong - so this is the line that
+# says which side went quiet.
+ANSWER_QUIET_S = 5.0
+# How long a connection may hear nothing before it says so. Twenty seconds is the window a
+# client's keepalive gives a server to answer a ping, so silence this long is exactly the
+# condition that ends a session with 1011 - and far longer than the gap between two
+# ordinary messages, so a line here is a fact and not the shape of a normal turn.
+CONNECTION_QUIET_S = 20.0
+
+
+def _awaiting(task: Any) -> str:
+    """Where a task is waiting, in words a person can act on: the call, then its file."""
+    try:
+        coro = task.get_coro()
+    except Exception:  # a task that cannot be read is still worth reporting
+        return "somewhere this could not read"
+    frames: list[str] = []
+    while coro is not None and len(frames) < 6:
+        frame = getattr(coro, "cr_frame", None)
+        if frame is not None:
+            frames.append(f"{frame.f_code.co_name} ({Path(frame.f_code.co_filename).name}:{frame.f_lineno})")
+        coro = getattr(coro, "cr_await", None)
+    if not frames:
+        return "no frame was readable"
+    return " -> ".join(frames[-3:])
+
+
+def _backlog(ws: Any) -> str:
+    """What is waiting to be read, in the library's own queue, when that is readable."""
+    try:
+        for name in ("recv_messages", "messages"):
+            queue = getattr(ws, name, None)
+            if queue is not None:
+                try:
+                    return f"{len(queue)} message(s) waiting to be read"
+                except TypeError:  # an async iterator is not a queue: nothing to count
+                    continue
+        protocol = getattr(ws, "protocol", None)
+        for name in ("messages", "recv_queue"):
+            queue = getattr(protocol, name, None) if protocol is not None else None
+            if queue is not None:
+                try:
+                    return f"{len(queue)} message(s) waiting to be read"
+                except TypeError:
+                    continue
+    except Exception as exc:  # a library that raises here must not silence the line
+        return f"not readable ({type(exc).__name__})"
+    return "not readable on this library build"
+
+
+async def _report_a_slow_answer(task: Any, seconds: float, since_read: Any, ws: Any) -> None:
+    """One line when answering a message has taken long enough to stop the pings.
+
+    A report, not a verdict. It answers two questions that lead to different repairs:
+    what the session is awaiting (a future that never completes is one bug), and whether
+    this connection is still reading at all (a session that must keep consuming while a
+    task runs is another). The second one is the mechanism the keepalive lane proposed:
+    `async for msg in ws: await s.receive(msg)` stops consuming while it answers, the
+    receive path backs up, the transport stops pulling from the socket, arriving pings are
+    never seen, no pong goes out, and the client closes with 1011 - all while this loop
+    keeps turning and the loop-watch writes nothing.
+    """
+    from .session import log
+
+    await asyncio.sleep(seconds)
+    if task.done():
+        return
+    try:
+        _say_how_long_one_message_took(task, seconds, since_read, ws, log)
+    except Exception as exc:  # an instrument that can die silently is worse than none
+        log(f"read loop quiet, a report and not a verdict: the report itself failed ({type(exc).__name__}); the session is still answering one message")
+
+
+def _say_how_long_one_message_took(task: Any, seconds: float, since_read: Any, ws: Any, log: Any) -> None:
+    log(
+        "read loop quiet, a report and not a verdict: one message has been answered for "
+        f"{seconds:.0f}s, so nothing else on this connection is being read - not even a "
+        f"keepalive. Still reading: no, this coroutine has not returned since it took that "
+        f"message {since_read():.1f}s ago. Backlog: {_backlog(ws)}. The session is awaiting "
+        f"{_awaiting(task)}"
+    )
+
+
+async def _report_a_quiet_connection(last_message: Any, seconds: float, ws: Any) -> None:
+    """One line when a connection that is open has heard nothing for a while.
+
+    The watchdog above covers a session stuck inside one message. Run 50358696609 showed
+    the other shape: the brain logged four client frames and then nothing at all, the
+    session answered each of them promptly - so that watchdog never fired - and the client
+    waited on a fifth message that never arrived. An open connection that has heard nothing
+    is a different repair from a session stuck in a call, and only a watch on the gap
+    between messages can see it.
+
+    A report, not a verdict, and it says which of the two it is.
+    """
+    from .session import log
+
+    while True:
+        await asyncio.sleep(seconds)
+        quiet = time.monotonic() - last_message[0]
+        if quiet < seconds:
+            continue
+        try:
+            _say_how_long_a_connection_was_quiet(quiet, ws, log)
+        except Exception as exc:  # an instrument that can die silently is worse than none
+            log(f"connection quiet, a report and not a verdict: the report itself failed ({type(exc).__name__}); this session has heard nothing for {quiet:.0f}s")
+        return
+
+
+def _say_how_long_a_connection_was_quiet(quiet: float, ws: Any, log: Any) -> None:
+    log(
+        "connection quiet, a report and not a verdict: this session has heard nothing for "
+        f"{quiet:.0f}s and is waiting for the next message, so the session itself is not "
+        f"stuck in a call - either the client stopped sending or the transport stopped "
+        f"pulling from the socket. Backlog: {_backlog(ws)}"
+    )
+
+
 async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = False) -> Any:
     hub = Hub(cfg, scripted_no_confirm=scripted_no_confirm)
     path = socket_path(port)
@@ -202,7 +374,23 @@ async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = F
         from .session import log
 
         warmup = asyncio.create_task(chains.prewarm(lambda event, **data: log(f"{event} {data}")))
+    watcher: asyncio.Task[None] | None = None
     try:
+        watcher = asyncio.create_task(_watch_the_loop())
+        # Said once, at startup, so an artifact can be read without inference: which build
+        # this process is, and that the watches are armed. Run 50361024749 had no quiet
+        # line in its brain log and there was no way to tell "the watch never fired" from
+        # "this process is not that build". Now the log answers it in one line.
+        from .session import log
+
+        try:
+            from drishti import __version__
+
+            version = f"drishti {__version__}"
+        except Exception:
+            version = "drishti unknown version"
+        log(f"watches armed: loop gap at {LOOP_GAP_S:.0f}s, quiet answer at {ANSWER_QUIET_S:.0f}s, "
+            f"quiet connection at {CONNECTION_QUIET_S:.0f}s; this brain is {version}")
         async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
             if sys.platform == "win32":
                 control = await _start_windows_control(hub, path)
@@ -217,6 +405,10 @@ async def serve(host: Any, port: Any, cfg: Any, *, scripted_no_confirm: bool = F
                     )
                 await asyncio.Future()
     finally:
+        if watcher is not None:
+            watcher.cancel()
+            with suppress(asyncio.CancelledError):
+                await watcher
         # warmup is only created inside `if chains`, so a set warmup means chains is
         # set too; the second test is what tells the checker that.
         if warmup is not None and chains is not None:

@@ -18,6 +18,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence, cast
@@ -877,6 +878,34 @@ def _default_log() -> str:
         return ""
 
 
+def _log_exit(report: Any) -> None:
+    """Why this process ends the way it does, in the log, before it ends.
+
+    A windowed build has no console, so a run that exits non-zero leaves a check with one
+    number and nothing to read. On run 50348321028 the packaged client exited 1 with an
+    empty stderr and two startup lines in its log, and the question "which line exited
+    one" cost a merge and a revert to ask. The report already knows: it carries how the
+    session ended, every command that was refused and every error the brain sent. This
+    writes that down, once, in the same file the rest of the run writes to.
+    """
+    from drishti.client import applog
+
+    code = int(getattr(report, "exit_code", 1))
+    ended = str(getattr(report, "closed", "") or "with no ending recorded")
+    refused = list(getattr(report, "refused", []) or [])
+    errors = list(getattr(report, "errors", []) or [])
+    commands = list(getattr(report, "commands", []) or [])
+    if code == 0:
+        applog.write(f"exit {code}: {ended}")
+        return
+    applog.write(f"exit {code}: ended {ended!r}; {len(commands)} command(s), {len(refused)} refused, "
+                 f"{len(errors)} error(s)")
+    for command in refused[:5]:
+        applog.write(f"  refused {str(command.get('line'))[:120]!r}: {str(command.get('error'))[:200]}")
+    for error in errors[:5]:
+        applog.write(f"  error {str(error)[:200]}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
     if args.autostart is not None:
@@ -939,6 +968,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     # shows it from a checkout on purpose.
     # What this launch runs as, decided before anything is started: the page says
     # which mode it got, so the answer has to exist before the page does.
+    # The main thread keeps the desktop. Claimed here, before anything builds an actor,
+    # so `desktop_actor()` builds it on this thread and every call to it is carried out
+    # here - which is where every packaged build that could drive the desktop drove it
+    # from. The asyncio loop then runs on a thread of its own, below, and this thread
+    # serves the desktop while it does. See `client/desktop.py` for why both halves are
+    # needed at once.
+    from drishti.client.desktop import desktop
+
+    desktop().served_here()
     dispatcher = build_dispatcher(args.mode)
     chosen = mode_for(args, can_drive=getattr(dispatcher, "actor", None) is not None)
     if chosen != args.mode:
@@ -1046,8 +1084,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     # that dies on an exception shows a dialog and waits for a person, and the
     # process then outlives a deadline that was only ever armed inside run().
     client.arm_deadline()
+    # The loop on a worker thread, the desktop on this one. A desktop line takes as long
+    # as the desktop takes; a loop inside that call answers nothing, the session's
+    # keepalive included, and the connection closes mid-line. The loop therefore runs
+    # where it can always answer, and this thread carries the desktop calls out.
+    outcome: dict[str, Any] = {}
+
+    def run_the_loop() -> None:
+        try:
+            outcome["report"] = asyncio.run(_run_with_setup(client, setup_box))
+        except BaseException as exc:  # carried to the main thread and answered there
+            outcome["error"] = exc
+        finally:
+            desktop().stop()  # this thread is serving the desktop; let it finish
+
+    loop_thread = threading.Thread(target=run_the_loop, name="drishti-loop", daemon=True)
     try:
-        report = asyncio.run(_run_with_setup(client, setup_box))
+        loop_thread.start()
+        desktop().serve_here()
+        loop_thread.join(20.0)
+        if "error" in outcome:
+            raise outcome["error"]
+        report = cast("ClientReport", outcome["report"])
     except trouble.BrainTrouble as exc:
         # One sentence a person can act on, and a status a script can read. No type
         # name and no traceback: the person who double-clicked the exe is not reading
@@ -1094,6 +1152,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # than before the connect so that a failed run says only why it failed, and so
         # that a check reading the output of a failure sees one line and not two.
         firstrun.say_planned_once(trouble.say)
+    _log_exit(report)
     return report.exit_code
 
 

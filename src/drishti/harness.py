@@ -22,6 +22,8 @@ from typing import Any, Callable, Iterable, cast
 
 from PIL import Image
 
+from .client.desktop import on_the_desktop
+
 HEADER = struct.Struct(">BdI")
 FRAME_KIND = 1
 
@@ -72,6 +74,7 @@ class Harness:
         target_app: str = "",
         approve: bool = True,
         recapture: Callable[[], bytes | None] | None = None,
+        line_budget: float | None = None,
     ) -> None:
         self.url = url
         self.mode = mode
@@ -94,16 +97,80 @@ class Harness:
         # None means this harness photographs nothing, which is the older behaviour
         # the protocol tests that predate this rely on.
         self.recapture = recapture
+        # How long one desktop line may take before this stand-in says so. None means
+        # no bound, which is what every caller had before run 50355215878: the
+        # harness awaited `actor.run` with nothing timing it out, so a desktop call
+        # that never returned stopped the session silently and twenty seconds later
+        # the socket's own keepalive closed the connection and reported the server
+        # as silent. The server was answering; the client was waiting on a call that
+        # had not come back. This is an instrument, not a fix: it names the verb and
+        # keeps the run red rather than turning a hang into a refusal that passes.
+        self.line_budget = line_budget
+        # Two numbers that separate "this stand-in starved its own keepalive" from
+        # "the server really went quiet", because run 50356744665 could not tell them
+        # apart: how many times the pump cancelled its read, and when the last event
+        # arrived. Nothing here changes behaviour; it only counts.
+        self.recv_cancels = 0
+        self.last_event_at: float | None = None
+        self.opened_at: float | None = None
+        # The client's half of the same report: what it sent, what completed, what is
+        # still pending, and how many connections this stand-in ever opened - because a
+        # client that reads one socket and writes another would explain both logs at once.
+        self.sends_started = 0
+        self.sends_done = 0
+        self.sends_pending = 0
+        self.last_send_at: float | None = None
+        self.last_send_kind = ""
+        self.connections_opened = 0
+        self.connection_id = ""
+        # The read discipline. The shipped client reads its socket continuously and never
+        # cancels a read; this stand-in used to call recv() inside a half-second wait_for,
+        # so it cancelled the read twice a second for a whole session. Runs 50358696609,
+        # 50359998778 and 50361024749 all closed with `sent 1011 keepalive ping timeout`
+        # while the packaged client's own session (ours-through-the-client) was green on
+        # the same runner with the same brain. So the reader runs on its own, the same way
+        # the real client's does, and everything else drains what it brings.
+        self._inbox: asyncio.Queue[Any] = asyncio.Queue()
+        self._reader: asyncio.Task[Any] | None = None
+        self._reader_error: BaseException | None = None
         self._ws: Any = None
         self._seq = 0
         self._standin: tuple[bytes, float] | None = None
         self._cmd_seq = 0
+
+    def close_report(self) -> str:
+        """What the stand-in's own numbers say when a session ends badly.
+
+        Run 50356744665 failed with a keepalive close and nothing else: the bound on a
+        desktop line never fired, so the hang was somewhere else, and the log could not
+        say whether this reader had starved its own pong handling or the server had
+        gone quiet. These four numbers answer that, and the sentence says which side it
+        is talking about so a reader does not take it as a verdict on the product.
+        """
+        now = time.monotonic()
+        age = "unknown" if self.opened_at is None else f"{now - self.opened_at:.1f}s"
+        since = "never" if self.last_event_at is None else f"{now - self.last_event_at:.1f}s"
+        latency = getattr(self._ws, "latency", None)
+        sent_since = "never" if self.last_send_at is None else f"{now - self.last_send_at:.1f}s"
+        return (
+            f"harness report, about this stand-in client and not the product: the session was open "
+            f"for {age}; the last event arrived {since} before the close; the pump cancelled its "
+            f"read {self.recv_cancels} time(s) (pump slices, not socket reads - the reader "
+            f"is a task of its own since 8e174e4); the socket's own latency reading was "
+            f"{latency if latency is not None else 'not available'}. Sent: {self.sends_started} "
+            f"message(s) started, {self.sends_done} completed, {self.sends_pending} still pending, "
+            f"the last a {self.last_send_kind!r} {sent_since} before the close. Connections opened: "
+            f"{self.connections_opened}, this one {self.connection_id or 'none'}"
+        )
 
     # ------------------------------------------------------------- lifecycle
     async def open(self, timeout: float = 10.0) -> dict[str, Any]:
         import websockets
 
         self._ws = await asyncio.wait_for(websockets.connect(self.url, max_size=8 << 20), timeout)
+        self.connections_opened += 1
+        self.connection_id = f"0x{id(self._ws):x}"
+        self._reader = asyncio.create_task(self._read_forever())
         await self.send(
             "session.create",
             {
@@ -134,16 +201,39 @@ class Harness:
                 f"expected session.created data to be an object, got {type(data).__name__}"
             )
         self.result.session = data
+        self.opened_at = time.monotonic()
         return self.result.session
 
     async def close(self) -> None:
+        if self._reader is not None:
+            self._reader.cancel()
+            with __import__("contextlib").suppress(BaseException):
+                await self._reader
+            self._reader = None
         if self._ws is not None:
             await self._ws.close()
             self._ws = None
 
     # ---------------------------------------------------------------- sending
     async def send(self, kind: str, data: dict[str, Any]) -> None:
-        await self._ws.send(json.dumps({"type": kind, "data": data}))
+        """Send one message, counting it and saying whether it ever completed.
+
+        The server's log for run 50358696609 shows four client frames and never a fifth,
+        while this client read for fifty seconds and heard nothing for forty-eight of them.
+        Those two logs together cannot say whether the fifth frame was never written or was
+        written and never arrived - so every send is counted, and the count is in the
+        report. A send that is still pending when the session closes is the one number that
+        separates a client that stopped talking from a transport that stopped delivering.
+        """
+        self.sends_started += 1
+        self.sends_pending += 1
+        self.last_send_kind = kind
+        try:
+            await self._ws.send(json.dumps({"type": kind, "data": data}))
+        finally:
+            self.sends_pending -= 1
+        self.sends_done += 1
+        self.last_send_at = time.monotonic()
 
     async def frame(
         self,
@@ -201,9 +291,28 @@ class Harness:
         await self.send("stop", {})
 
     # ---------------------------------------------------------------- reading
+    async def _read_forever(self) -> None:
+        """Read the socket continuously, the way the shipped client does.
+
+        Nothing here cancels a read: the loop runs until the connection ends, and what it
+        receives is queued for whoever is pumping. That is the difference the packaged
+        client proved on the same runner - its transport held where this one closed.
+        """
+        try:
+            while True:
+                message = await self._ws.recv()
+                await self._inbox.put(message)
+        except asyncio.CancelledError:
+            raise
+        except BaseException as exc:  # the close is delivered to whoever is pumping
+            self._reader_error = exc
+            await self._inbox.put(None)
+
     async def _next_json(self) -> dict[str, Any]:
         while True:
-            message = await self._ws.recv()
+            message = await self._inbox.get()
+            if message is None:  # the reader ended: hand its reason to the caller
+                raise self._reader_error or RuntimeError("the connection ended")
             if isinstance(message, bytes):
                 continue
             return cast("dict[str, Any]", json.loads(message))
@@ -215,6 +324,7 @@ class Harness:
             try:
                 event = await asyncio.wait_for(self._next_json(), max(0.05, deadline - time.monotonic()))
             except asyncio.TimeoutError:
+                self.recv_cancels += 1
                 break
             await self._handle(event)
             if stop_when is not None and stop_when(self.result):
@@ -222,6 +332,7 @@ class Harness:
         return self.result
 
     async def _handle(self, event: dict[str, Any]) -> None:
+        self.last_event_at = time.monotonic()
         kind = event.get("type")
         data = event.get("data") or {}
         if kind == "task.updated":
@@ -253,10 +364,27 @@ class Harness:
         ok = True
         observed: dict[str, Any] = {"via": "harness", "planned": [cmd.get("line", "")]}
         if self.actor is not None and cmd.get("mode") != "dry-run":
-            # The client's job: carry the line out, then say what was done.
+            # The client's job: carry the line out, then say what was done. Off the
+            # loop, on the one thread that owns the desktop: a line takes as long as
+            # the desktop takes, and this loop is the one answering the session.
+            verb = str(cmd.get("line", "")).partition(" ")[0].strip()
+            started = time.monotonic()
             try:
-                done = self.actor.run(cmd)
+                if self.line_budget is None:
+                    done = await on_the_desktop(self.actor.run, cmd)
+                else:
+                    done = await asyncio.wait_for(on_the_desktop(self.actor.run, cmd), self.line_budget)
                 observed = dict(done)
+            except asyncio.TimeoutError:
+                # Said as a failure, not sent as a refusal: a lane that reads this as
+                # an ordinary refusal would go green on a desktop call that never
+                # came back, which is the one outcome that would tell us nothing.
+                elapsed = time.monotonic() - started
+                raise RuntimeError(
+                    f"the desktop call for {verb!r} did not return after {elapsed:.1f}s "
+                    f"(budget {self.line_budget:.0f}s); the session was still open and the "
+                    "brain was still answering, so this is the client side of the line"
+                ) from None
             except Exception as exc:  # a refused command is a refusal, not a success
                 ok = False
                 observed = {"via": "harness-actor", "error": f"{type(exc).__name__}: {exc}"}
@@ -293,7 +421,7 @@ class Harness:
         # than becoming a change this client invented.
         if self.recapture is not None:
             try:
-                fresh = self.recapture()
+                fresh = await on_the_desktop(self.recapture)
             except Exception:
                 fresh = None
             if fresh:

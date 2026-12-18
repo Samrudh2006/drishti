@@ -15,7 +15,10 @@ name: windows-session
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # Every branch, not just main: a check that only judges a fix after it has merged is
+    # judging it too late, and on 18 December that cost two merges to main and two reverts.
+    # The path list below is what keeps the volume down.
+    branches: ["**"]
     # Anything that could change what this job proves. A file-by-file list is a guess
     # about where a fix lands, and the guess was wrong once already: the fix for this
     # job's own failure landed in src/drishti/actor.py, which the list did not name, so
@@ -365,6 +368,12 @@ jobs:
           # failure is what made three runs in a row say nothing.
           if ($LASTEXITCODE -eq 2) {
             Write-Host "::warning::the icon appeared and no browser opened; the press could not be driven from this session"
+            # The verdict is this branch's, so it has to end the step. Writing the warning and
+            # falling through left the step to exit on the check's own status: run 50353299286
+            # printed the warning above and then reported "Process completed with exit code 1",
+            # a product failure where the product had done nothing wrong. The warning stays in
+            # the log, so no run reads as proof that the press works.
+            exit 0
           } elseif ($LASTEXITCODE -ne 0) {
             throw "the icon did not appear, or pressing it opened something other than our own window"
           }
