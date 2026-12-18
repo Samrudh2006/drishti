@@ -22,6 +22,12 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 _held: list[BinaryIO] = []
+_mutex: int | None = None
+
+# The name Inno Setup checks through `AppMutex`. The installer script carries the same
+# string and `tests/test_installer_mutex.py` fails if the two ever disagree, because a
+# guard whose two halves name different things is a guard that never fires.
+INSTALLER_MUTEX = "Local\\Drishti"
 
 
 def _state_dir() -> Path:
@@ -66,6 +72,49 @@ def acquire() -> bool:
         handle.close()
         return False
     _held.append(handle)
+    hold_installer_mutex()
+    return True
+
+
+def hold_installer_mutex() -> bool:
+    """Create the named mutex an installer checks before it replaces files.
+
+    Why this exists beside the file lock: an upgrade overwrites `drishti-brain.exe` and
+    the client that started it, and replacing the file of a program that is running
+    leaves the person with a session talking to something whose file changed underneath
+    it. The file lock is the product's own guard; this is the same fact in the one form
+    an installer can read, since Inno Setup can only ask whether a named mutex is open.
+
+    It is not a lock and it refuses nothing here: a second client is refused by
+    `acquire`, and this only says "a Drishti program is running" to anything that looks.
+    Windows only, because a named mutex is a Windows object; elsewhere the same question
+    is asked by the file lock and answered by the installer's own check on Linux
+    packaging, which has no equivalent directive.
+
+    Returns True when the name is now held by this process. A failure to create it
+    returns False rather than raising: a machine where this cannot be created must still
+    start, and the cost of False is an installer that cannot tell - which is where we
+    were before this existed.
+    """
+    global _mutex
+    if _mutex is not None:
+        return True
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import WinDLL  # type: ignore[attr-defined]  # only exists on Windows
+
+        kernel32 = WinDLL("kernel32", use_last_error=True)
+        create = kernel32.CreateMutexW
+        create.restype = ctypes.c_void_p
+        create.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        handle = create(None, 0, INSTALLER_MUTEX)
+    except Exception:
+        return False
+    if not handle:
+        return False
+    _mutex = int(handle)
     return True
 
 

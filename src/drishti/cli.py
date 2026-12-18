@@ -1684,7 +1684,13 @@ def _scripted_no_confirm(args: argparse.Namespace, cfg: Config) -> bool:
 
 
 def cmd_serve(args: argparse.Namespace) -> int | None:
+    from drishti.client.instance import hold_installer_mutex
     from drishti.server import serve
+
+    # A brain can run with no client at all (a terminal, the bundled build's child, a
+    # previous version's leftover). The installer replaces this program's file, so this
+    # program is what has to say it is running - not only the client.
+    hold_installer_mutex()
 
     cfg = _config_from_args(args)
     try:

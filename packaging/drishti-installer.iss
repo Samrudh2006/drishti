@@ -22,6 +22,10 @@
 #endif
 
 #define AppName "Drishti"
+; The name the client and the brain create when they start, and the one this installer
+; refuses to install over. Both halves are the same string: `src/drishti/client/instance.py`
+; holds `INSTALLER_MUTEX`, and tests/test_installer_mutex.py fails if they disagree.
+#define InstallerMutex "Local\Drishti"
 #define AppExe "drishti-client.exe"
 #define AppPublisher "Samrudh Dwivedula"
 #define AppUrl "https://drishti.samrudh.dev"
@@ -60,6 +64,13 @@ WizardStyle=modern
 ; The wizard's own text: what this installer does, in the order it does it.
 InfoBeforeFile=
 LicenseFile=
+; A running Drishti is asked to be closed by us, in [Code], rather than by Inno's own
+; Restart Manager: Restart Manager closes the brain and then offers to restart it with no
+; arguments, which is a brain that starts in the wrong place with no log. CloseApplications=no
+; keeps that machinery away from a program whose child process is the thing being replaced.
+AppMutex={#InstallerMutex}
+CloseApplications=no
+RestartApplications=no
 ; No restart is ever needed and none is offered.
 RestartIfNeededByRun=no
 ; Nothing here writes to a shared location, so nothing needs elevation to undo.
@@ -111,6 +122,24 @@ Type: dirifempty; Name: "{app}"
 [Code]
 var
   DataPage: TInputOptionWizardPage;
+
+function InitializeSetup: Boolean;
+begin
+  { Setup's own AppMutex prompt asks a person to close Drishti and then carries on, and a
+    silent install has nobody to ask. Both cases are decided here instead, before a single
+    file is written: while any Drishti program is running, the files this would replace are
+    the ones it has open, so the install stops and says so. Nothing is changed, and running
+    it again after quitting Drishti is all it takes. }
+  Result := True;
+  if CheckForMutexes('{#InstallerMutex}') then
+  begin
+    Log('Drishti is running (' + '{#InstallerMutex}' + ' is held), so its files are in use; refusing to replace them.');
+    if not WizardSilent then
+      SuppressibleMsgBox('Drishti is running. Quit it from its icon, then run this installer again.' + #13#10 +
+        'Nothing has been changed.', mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
 
 function DataFolder(which: string): string;
 begin

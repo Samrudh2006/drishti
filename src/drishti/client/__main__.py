@@ -578,6 +578,12 @@ def self_test(args: argparse.Namespace) -> int:
             asyncio.run(client.close())
         except Exception:
             pass
+    from drishti.client import instance
+
+    # Said out loud because an installer can only see this mutex, and the only machine
+    # that can prove it was created is a Windows runner.
+    held = instance.hold_installer_mutex()
+    print(f"installer mutex: {'held' if held else 'not available on this platform'}", flush=True)
     print(f"self-test ok: {client.report.session.get('brain', 'a brain')} answered")
     return 0
 
