@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ctypes
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,13 @@ from drishti.client.dispatch import desktop_actor
 
 
 class Recorder(DesktopActor):
-    """A Windows actor whose OS calls are recorded instead of made."""
+    """A Windows actor whose OS calls are recorded instead of made.
+
+    Everything that posts input ends at one of two calls - `_send_mouse` and
+    `_send_keys` - so recording those two records every verb, including the ones
+    built out of others: a drag is points and two mouse events, a chord is four key
+    events, and none of them needs a Windows desktop to be checked.
+    """
 
     def __init__(self) -> None:
         super().__init__(platform="win32")
@@ -22,15 +29,25 @@ class Recorder(DesktopActor):
     def _open(self, target: str) -> None:
         self.calls.append(("open", target))
 
-    def _type(self, text: str) -> int:
+    def _type(self, text: str, *, preserve_focus: bool = False) -> int:
         self.calls.append(("type", text))
         return len(text)
 
     def _point(self, x: int, y: int) -> None:
         self.calls.append(("point", (x, y)))
 
-    def _click(self) -> None:
-        self.calls.append(("click", None))
+    def _send_mouse(self, records: list[Any]) -> None:
+        # mouseData is a DWORD and a wheel delta is signed, so it is read back the
+        # way Windows reads it: -360 arrives as 4294966936 in the field.
+        self.calls.append(
+            ("mouse", [(int(r.u.mi.dwFlags), ctypes.c_int32(int(r.u.mi.mouseData)).value) for r in records])
+        )
+
+    def _send_keys(self, records: list[Any]) -> None:
+        self.calls.append(("keys", [(int(r.u.ki.wVk), int(r.u.ki.dwFlags)) for r in records]))
+
+    def events(self, kind: str) -> list[Any]:
+        return [payload for name, payload in self.calls if name == kind]
 
 
 def test_it_opens_an_app() -> None:
@@ -51,10 +68,204 @@ def test_it_moves_and_clicks() -> None:
     actor = Recorder()
     actor.run({"line": "move 320 200"})
     actor.run({"line": "click 320 200"})
-    assert actor.calls == [("point", (320, 200)), ("point", (320, 200)), ("click", None)]
+    assert actor.calls == [
+        ("point", (320, 200)),
+        ("point", (320, 200)),
+        ("mouse", [(0x0002, 0), (0x0004, 0)]),
+    ]
 
 
-@pytest.mark.parametrize("line", ["scroll 0 0 0 100", "press cmd+a", "say hello", 'done "x"'])
+def test_a_right_click_presses_the_right_button() -> None:
+    """The verb spelling, not only the option: `rightclick` was a left click."""
+    actor = Recorder()
+    actor.run({"line": "rightclick 40 50"})
+    assert actor.events("mouse") == [[(0x0008, 0), (0x0010, 0)]]
+
+
+def test_a_double_click_is_two_clicks_in_one_call() -> None:
+    """Windows decides a double click by the clock, so both pairs go in one call."""
+    actor = Recorder()
+    actor.run({"line": "double 10 20"})
+    assert actor.events("mouse") == [[(0x0002, 0), (0x0004, 0), (0x0002, 0), (0x0004, 0)]]
+
+
+def test_a_drag_presses_walks_and_lets_go() -> None:
+    """The middle of a drag is the point: a slider needs the pointer to pass through."""
+    actor = Recorder()
+    done = actor.run({"line": "drag 0 0 100 100 200 40"})
+    mouse = actor.events("mouse")
+    assert mouse[0] == [(0x0002, 0)]  # the button goes down at the first point
+    assert mouse[-1] == [(0x0004, 0)]  # and comes up at the last
+    walked = [point for name, point in actor.calls if name == "point"]
+    assert walked[0] == (0, 0)
+    assert walked[-1] == (200, 40)
+    assert len(walked) > 3  # more than the corners: the space between was walked
+    assert "3 points" in done["did"]
+
+
+def test_a_drag_lets_go_even_when_a_point_fails() -> None:
+    """A button left down makes every later line land wrong, so it is released."""
+
+    class Broken(Recorder):
+        def _point(self, x: int, y: int) -> None:
+            if (x, y) == (200, 40):
+                raise RuntimeError("the pointer could not move")
+            super()._point(x, y)
+
+    actor = Broken()
+    with pytest.raises(RuntimeError):
+        actor.run({"line": "drag 0 0 100 100 200 40"})
+    assert actor.events("mouse")[-1] == [(0x0004, 0)]
+
+
+def test_a_scroll_turns_the_wheel_by_whole_notches() -> None:
+    """Positive dy is down the page, and the wheel counts notches away from you."""
+    actor = Recorder()
+    actor.run({"line": "scroll 5 6 0 120"})
+    assert actor.events("mouse") == [[(0x0800, -3 * 120)]]
+    actor = Recorder()
+    actor.run({"line": "scroll 5 6 0 -10"})  # a delta too small for a notch still turns one
+    assert actor.events("mouse") == [[(0x0800, 120)]]
+
+
+def test_a_chord_holds_the_modifiers_round_the_key() -> None:
+    actor = Recorder()
+    actor.run({"line": "press ctrl+s"})
+    assert actor.events("keys") == [[(0x11, 0), (0x53, 0), (0x53, 2), (0x11, 2)]]
+
+
+def test_a_key_it_cannot_press_is_refused_by_name_and_nothing_is_posted() -> None:
+    actor = Recorder()
+    with pytest.raises(Unsupported, match="nosuchkey"):
+        actor.run({"line": "press nosuchkey"})
+    with pytest.raises(Unsupported, match="nosuchkey"):
+        actor.run({"line": "press ctrl+nosuchkey"})
+    assert actor.calls == []
+
+
+def test_a_modifier_on_its_own_is_refused_with_the_verb_that_does_it() -> None:
+    actor = Recorder()
+    with pytest.raises(Unsupported, match="hold ctrl"):
+        actor.run({"line": "press ctrl"})
+    assert actor.calls == []
+
+
+def test_holding_and_releasing_is_two_lines_of_state() -> None:
+    actor = Recorder()
+    assert "holding the left button" in actor.run({"line": "hold mouse"})["did"]
+    assert actor.run({"line": "hold mouse"})["did"] == "the left button is already held"
+    assert "released the left button" in actor.run({"line": "release mouse"})["did"]
+    assert actor.events("mouse") == [[(0x0002, 0)], [(0x0004, 0)]]
+    # A release with nothing held is refused: it means the hold never happened.
+    with pytest.raises(Unsupported, match="not held"):
+        actor.run({"line": "release mouse"})
+
+
+def test_holding_a_key_and_letting_go_of_everything() -> None:
+    actor = Recorder()
+    actor.run({"line": "hold ctrl"})
+    actor.run({"line": "hold shift"})
+    assert actor.run({"line": "release all"})["did"] == "released control, shift"
+    assert actor.events("keys") == [[(0x11, 0)], [(0x10, 0)], [(0x11, 2)], [(0x10, 2)]]
+
+
+def test_a_command_answers_with_its_exit_code_and_output() -> None:
+    """A non-zero exit is a real answer, not a failure of the verb."""
+    import sys
+
+    actor = Recorder()
+    done = actor._run({"command": f'"{sys.executable}" -c "print(42)"'})
+    assert done["exit_code"] == 0
+    assert "42" in done["stdout"]
+    failed = actor._run({"command": f'"{sys.executable}" -c "raise SystemExit(3)"'})
+    assert failed["exit_code"] == 3
+    assert "exited 3" in failed["did"]
+
+
+def test_a_command_in_a_folder_that_is_not_there_is_refused(tmp_path: Path) -> None:
+    actor = Recorder()
+    missing = tmp_path / "no-such-folder"
+    with pytest.raises(Unsupported, match="is not a folder"):
+        actor._run({"command": "echo hi", "dir": str(missing)})
+
+
+def test_a_file_is_read_and_written_through_the_filesystem(tmp_path: Path) -> None:
+    actor = Recorder()
+    path = tmp_path / "notes.txt"
+    written = actor._write({"path": str(path), "text": "one\ntwo"})
+    assert written["bytes"] == 7
+    assert path.read_text(encoding="utf-8") == "one\ntwo"
+    read = actor._read({"path": str(path)})
+    assert read["text"] == "one\ntwo"
+    assert read["bytes"] == 7
+    assert read["truncated"] is False
+
+
+def test_a_file_it_cannot_read_or_write_is_refused_by_name(tmp_path: Path) -> None:
+    actor = Recorder()
+    with pytest.raises(Unsupported, match="is not a file"):
+        actor._read({"path": str(tmp_path / "missing.txt")})
+    with pytest.raises(Unsupported, match="does not exist"):
+        actor._write({"path": str(tmp_path / "no-folder" / "out.txt"), "text": "x"})
+
+
+def test_the_model_is_told_what_a_command_said() -> None:
+    from drishti.engine.loop import output_note
+
+    assert output_note("run", {"exit_code": 1, "stdout": "", "stderr": "boom"}) == (
+        "run: it exited 1; stderr: boom"
+    )
+    assert output_note("run", {"exit_code": 0, "stdout": "ok"}) == "run: it exited 0; stdout: ok"
+    assert output_note("read", {"text": "hello", "bytes": 5}).startswith("read: 5 bytes")
+    assert output_note("read", {"text": "", "bytes": 0}) == "read: the file is empty (0 bytes)"
+    assert output_note("write", {"bytes": 12}) == "write: 12 bytes written"
+    assert output_note("click", {"text": "ignored"}) == ""
+
+
+def test_a_wait_for_a_window_returns_as_soon_as_it_is_there() -> None:
+    class Appears(Recorder):
+        def window_titled(self, needle: str) -> bool:
+            return needle == "Notepad"
+
+    done = Appears().run({"line": 'wait window "Notepad"'})
+    assert "appeared" in done["did"]
+    assert done["waited_ms"] >= 0
+
+
+def test_a_wait_that_never_happens_is_refused_with_the_right_code() -> None:
+    """A screen that never showed it is `stale_target`; a greyed control is not."""
+    from drishti.actor import WaitTimedOut
+
+    class Never(Recorder):
+        def window_titled(self, needle: str) -> bool:
+            return False
+
+        def text_shown(self, needle: str) -> bool:
+            return False
+
+        def element_enabled(self, number: int) -> bool:
+            return False
+
+    actor = Never()
+    with pytest.raises(WaitTimedOut) as slow_window:
+        actor._wait({"kind": "window", "text": "Save As", "ms": 60})
+    assert slow_window.value.code == "stale_target"
+    assert "waited 0.1 s for a window titled 'Save As'" in slow_window.value.words
+    with pytest.raises(WaitTimedOut) as disabled:
+        actor._wait({"kind": "enabled", "n": 4, "ms": 60})
+    assert disabled.value.code == "element_disabled"
+
+
+def test_a_wait_for_text_reads_the_window_and_its_controls() -> None:
+    class Shown(Recorder):
+        def read_text(self) -> str | None:
+            return "All changes saved"
+
+    assert Shown().text_shown("changes saved")
+    assert not Shown().text_shown("nothing like it")
+
+
+@pytest.mark.parametrize("line", ["drag 1 2", "press ctrl", "say hello", 'done "x"', "wait sideways 5"])
 def test_it_refuses_what_it_does_not_carry_out(line: str) -> None:
     actor = Recorder()
     with pytest.raises(Unsupported):
@@ -64,7 +275,7 @@ def test_it_refuses_what_it_does_not_carry_out(line: str) -> None:
 
 def test_a_point_it_cannot_read_is_refused() -> None:
     actor = Recorder()
-    with pytest.raises(Unsupported, match="needs a point"):
+    with pytest.raises(Unsupported, match="not a number"):
         actor.run({"line": "click nowhere"})
 
 
@@ -89,7 +300,7 @@ def test_the_harness_reports_a_refusal_instead_of_success() -> None:
         sent.append({"type": kind, "data": data})
 
     harness.send = capture  # type: ignore[method-assign]
-    asyncio.run(harness._answer({"cmd_id": "c_1", "line": "scroll 0 0 0 100", "mode": "background"}))
+    asyncio.run(harness._answer({"cmd_id": "c_1", "line": "drag 1 2", "mode": "background"}))
     assert sent[0]["data"]["results"][0]["ok"] is False
     assert "Unsupported" in sent[0]["data"]["results"][0]["observed"]["error"]
 

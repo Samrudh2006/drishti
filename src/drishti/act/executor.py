@@ -41,6 +41,10 @@ class ExecResult:
     # field has a value, and the client already reports it (`observed.text`). None
     # means nothing read the field, which is not the same as an empty field.
     shown: str | None = None
+    # The whole of what the client observed, for the lines whose result is not on the
+    # screen at all: a command's exit code, its output, a file's contents. A build log
+    # scrolls past and a file is not open; the ack is where their answer lives.
+    observed: dict[str, Any] = field(default_factory=dict)
 
 
 class Executor:

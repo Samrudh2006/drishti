@@ -1,8 +1,9 @@
 """The desktop actor on Linux: the same verbs, the same `run()`, X11 underneath.
 
-`DesktopActor` already decides what "open", "type", "press", "move" and "click"
-mean and writes the acknowledgement for each. What changes per OS is only the
-five OS calls underneath them, so this class overrides those and nothing else:
+`DesktopActor` already decides what every verb means - open, type, press, move,
+click, double, drag, scroll, hold, release and wait - and writes the
+acknowledgement for each. What changes per OS is only the OS calls underneath them,
+so this class overrides those and nothing else:
 the verb grammar, the notes, the window bookkeeping and the refusal sentences
 are Windows' own code, reached by inheritance rather than copied. That is the
 answer to "can the two actors drift apart": the verbs cannot, because there is
@@ -33,7 +34,19 @@ from drishti._x11 import X11, X11Error, open_display
 
 from .act.events import OSEvent
 from .act.linux import LinuxBackend
-from .actor import PRESS_KEYS, DesktopActor, Unsupported, WindowsRefused
+from .actor import (
+    KEY_SETTLE_S,
+    MODIFIERS,
+    DesktopActor,
+    Unsupported,
+    WindowsRefused,
+    canonical_key,
+)
+
+# The names this backend's keysym table uses. The actor names keys the Windows way
+# (a key called "win"), and X11 has no keysym by that name: the Super key is "cmd"
+# in engine/keys.py, which is what the backend's table is keyed on.
+_LINUX_KEYS = {"win": "cmd"}
 
 # Windows executable names in actor.py's table mean nothing here; the Linux
 # command is what a person would type. A name not in this table is tried as-is.
@@ -57,6 +70,9 @@ class LinuxActor(DesktopActor):
         self.exe: str = ""
         self.notes: list[str] = []
         self.candidates: tuple[str, ...] = ()
+        # What is held down between a `hold` and its `release`, as on Windows.
+        self.held_button: str = ""
+        self.held_keys: list[str] = []
         self._x: X11 = open_display()
         self._input: LinuxBackend | None = None
         self._started = time.monotonic()
@@ -133,20 +149,47 @@ class LinuxActor(DesktopActor):
         time.sleep(0.2)  # the toolkit applies the keys before the next frame
         return len(text)
 
+    def _linux_key(self, key: str) -> str:
+        name = canonical_key(key)
+        return _LINUX_KEYS.get(name, name)
+
     def _press(self, key: str) -> None:
-        if key not in PRESS_KEYS:
-            raise Unsupported(f"the harness actor presses single keys, not {key!r}")
-        self.input.post(OSEvent(kind="key_down", key=key))
-        self.input.post(OSEvent(kind="key_up", key=key))
-        time.sleep(0.05)
+        name = canonical_key(key)
+        if name in MODIFIERS:
+            raise Unsupported(
+                f"press {key} on its own does nothing; hold {key} then release {key} holds it down"
+            )
+        self._key_down(name)
+        self._key_up(name)
+        time.sleep(KEY_SETTLE_S)
+
+    def _key_down(self, key: str) -> None:
+        self.input.post(OSEvent(kind="key_down", key=self._linux_key(key)))
+
+    def _key_up(self, key: str) -> None:
+        self.input.post(OSEvent(kind="key_up", key=self._linux_key(key)))
+
+    def _mouse_down(self, button: str = "left") -> None:
+        x, y = self._x.pointer()
+        self.input.post(OSEvent(kind="mouse_down", x=x, y=y, button=button))
+
+    def _mouse_up(self, button: str = "left") -> None:
+        x, y = self._x.pointer()
+        self.input.post(OSEvent(kind="mouse_up", x=x, y=y, button=button))
+
+    def _wheel(self, lines_x: int, lines_y: int) -> None:
+        """Turn the wheel by whole notches. The backend takes the same units."""
+        if lines_y or lines_x:
+            self.input.post(OSEvent(kind="scroll", dx=float(lines_x), dy=float(lines_y)))
 
     def _point(self, x: int, y: int) -> None:
         self.input.post(OSEvent(kind="mouse_move", x=float(x), y=float(y)))
 
-    def _click(self) -> None:
+    def _click(self, button: str = "left", count: int = 1) -> None:
         x, y = self._x.pointer()
-        self.input.post(OSEvent(kind="mouse_down", x=x, y=y, button="left"))
-        self.input.post(OSEvent(kind="mouse_up", x=x, y=y, button="left"))
+        for _ in range(max(1, min(int(count), 3))):
+            self.input.post(OSEvent(kind="mouse_down", x=x, y=y, button=button))
+            self.input.post(OSEvent(kind="mouse_up", x=x, y=y, button=button))
 
     def _click_inside(self, window: int) -> None:
         rect = self.window_rect()
