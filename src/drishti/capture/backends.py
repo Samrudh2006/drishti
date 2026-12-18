@@ -118,9 +118,37 @@ class MSSBackend:
     def __init__(self) -> None:
         import mss
 
-        # mss objects are thread-affine on Windows (capture runs on the
-        # Capturer thread), so create one per grab instead of sharing it.
+        # An mss object is an open connection to the display server, and opening one
+        # is the expensive half of a grab: 2.95 ms for a grab that opens its own,
+        # 0.32 ms for the same grab on a connection already open (40 grabs each, X11
+        # at 1920x1080, scripts/ci/measure_latency.py's plan phase). Every frame paid
+        # it again.
+        #
+        # The connection is kept per thread rather than shared, because an mss object
+        # is thread-affine on Windows: the capture thread owns its GDI device context,
+        # and a one-shot capture on another thread must not take it from the loop that
+        # streams frames. One per thread that captures, opened on its first grab and
+        # closed when that thread's state is freed.
         self._mss = mss.MSS
+        self._sessions = threading.local()
+
+    def _session(self) -> Any:
+        """This thread's connection, opened once."""
+        session = getattr(self._sessions, "session", None)
+        if session is None:
+            session = self._mss()
+            self._sessions.session = session
+        return session
+
+    def close(self) -> None:
+        """Close this thread's connection. Called by `Capturer.stop()` and at exit."""
+        session = getattr(self._sessions, "session", None)
+        self._sessions.session = None
+        if session is not None:
+            try:
+                session.close()
+            except Exception:  # a connection that is already gone has nothing to close
+                pass
 
     def grab(self, display: DisplayGeometry, max_edge: int) -> Image.Image:
         region = {
@@ -129,8 +157,16 @@ class MSSBackend:
             "width": int(display.width_pt),
             "height": int(display.height_pt),
         }
-        with self._mss() as sct:
-            shot = sct.grab(region)
+        try:
+            shot = self._session().grab(region)
+        except Exception:
+            # A connection outlives the state it was opened in: a screen that locked, a
+            # display that changed, an X server that restarted. Those healed by
+            # themselves while every grab opened its own; a kept one does not, so a
+            # failed grab drops it and tries once more on a fresh connection. A second
+            # failure is the real one and is raised as it is.
+            self.close()
+            shot = self._session().grab(region)
         # ScreenShot.bgra copies the whole buffer. Pillow can read raw directly
         # and still give us an independent RGB image.
         pixels = getattr(shot, "raw", None)
