@@ -191,11 +191,23 @@ jobs:
       # run saw; before.png and after.png are the proof the clip is playing.
       - name: the hero's screen, on a runner, from a real browser
         if: always()
-        timeout-minutes: 12
+        timeout-minutes: 20
         shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          python -m pip install ".[dev,uia]" imageio-ffmpeg
+          python -m pip install ".[dev,uia]" imageio-ffmpeg "uiautomation==2.0.29" pyinstaller
+          # The press has to be the shipped binary rather than a development entry point:
+          # the frame claims a product pressed a control by name, and only the packaged
+          # client is that product. Built in this step because a file another job made is
+          # not here to use, and with the same spec the release builds with. A build that
+          # produced no exe throws, so a missing client can never read as a frame.
+          python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+          if (-not (Test-Path dist/drishti-client.exe)) {
+            throw "no packaged client was built, so nothing in this job can press a control by name"
+          }
+          Write-Host "drishti-client.exe is $((Get-Item dist/drishti-client.exe).Length) bytes"
+          # The script fails when the picture cannot be shown to be moving; it writes no
+          # frame in that case, so a red step is the honest outcome and there is no hero.
           python scripts/ci/windows_video_shot.py --out frames-video --press-play
       - name: the hero's screen, its report and its proof frames
         if: always()
@@ -208,6 +220,7 @@ jobs:
             frames-video/report.json
             frames-video/before.png
             frames-video/after.png
+            frames-video/press-*.log
           if-no-files-found: warn
 
       # The six frames on their own, without the recording: the whole artifact is
