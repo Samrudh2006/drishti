@@ -239,12 +239,17 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         print("the chord opened the panel from another application's focus")
 
         chord()
-        gone = wait_for(lambda: not pill_windows(), timeout)
+        # Closing the panel returns to the icon, it does not take the icon away: the eye
+        # is on screen whenever Drishti is running, which is the requirement this whole
+        # check exists under. So "closed" is the window back at its rest size and title,
+        # not the window gone - asking for it to be gone failed on run 50339871273 after
+        # the chord had opened the panel correctly.
+        gone = wait_for(lambda: not _panel_open(hwnd, rect), timeout)
         grab(out / "1b-chord-closed.png")
         if not gone:
             print("FAIL: the chord did not close the panel it had opened")
             return 1
-        print("the chord closed it again")
+        print("the chord closed it again, back to the icon")
 
         chord()
         back = wait_for(pill_windows, timeout)
@@ -256,7 +261,7 @@ def check(out: Path, exe: Path, timeout: float) -> int:
 
         # Esc, because the dismissal must not rest on the newest code in the path.
         escape()
-        gone = wait_for(lambda: not pill_windows(), timeout)
+        gone = wait_for(lambda: not _panel_open(hwnd, rect), timeout)
         grab(out / "3-escape-closed.png")
         if not gone:
             print("FAIL: Esc did not close the panel")
