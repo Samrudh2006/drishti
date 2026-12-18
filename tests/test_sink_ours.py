@@ -187,7 +187,10 @@ def test_an_element_command_sends_the_table_and_the_number() -> None:
     table = {"app": "Notepad", "rows": []}
     result, session = compare(lambda: cmd("el_press", "el_press 3 12", element=ELEMENT, table=table, el=3), frame())
     assert result.error is None
-    assert session.requests[0][3]["cmds"][0]["element"] == {"table": table, "n": 3}
+    # The box travels with the line: the client presses the centre of the box the brain
+    # checked, so the payload carries the box as well as the table and the number. Both
+    # sinks post this same message, which is what this file exists to hold.
+    assert session.requests[0][3]["cmds"][0]["element"] == {**ELEMENT, "table": table, "n": 3}
 
 
 def test_an_ax_only_line_says_so() -> None:

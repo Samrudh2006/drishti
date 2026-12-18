@@ -254,8 +254,18 @@ class WireSink(Executor):
         if cmd.verb in ELEMENT_REF_VERBS:
             if cmd.args.get("table") is None:
                 return ExecResult(cmd, error="no element table")
-            # The client resolves #N in this table and re-reads the element.
-            item["element"] = dict(table=cmd.args["table"], n=cmd.args["el"])
+            # The client resolves #N in this table and re-reads the element. The box
+            # travels with it when the brain has one, so both sinks post the same
+            # message: a client that acts on a control presses the centre of the box
+            # this line was checked against, and a client that re-reads it still has
+            # the table and the number. tests/test_sink_ours.py holds the two sinks to
+            # the same payload, and it is right to.
+            element = cmd.args.get("element")
+            item["element"] = dict(
+                element if isinstance(element, dict) else {},
+                table=cmd.args["table"],
+                n=cmd.args["el"],
+            )
             if cmd.args.get("ax_only"):
                 # The line took the gate's fast path: no click or keys at the
                 # element's centre if AX focus fails (ax_focus_failed).
