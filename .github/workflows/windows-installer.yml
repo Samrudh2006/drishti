@@ -332,6 +332,11 @@ jobs:
       # a number that read as his machine would be worse than no number. A phase that
       # times out writes null, not an estimate.
       - name: install to first task, with the RAM and the seconds written down
+        # NOT a gate. This downloads model weights over the network to time a first task; a
+        # download that fails says nothing about whether the installer works, and every
+        # installer assertion is above this step. The number is worth having when the network
+        # cooperates, so the step still runs and still reports - it just cannot block a build.
+        continue-on-error: true
         timeout-minutes: 45
         shell: pwsh
         run: |
