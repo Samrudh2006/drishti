@@ -197,6 +197,39 @@ jobs:
           if (-not $entry.UninstallString) { throw "the uninstall entry has no uninstall command" }
           Write-Host "== Add or Remove programs has the entry"
 
+      - name: the version it installs is the version on the tag
+        # Twice now the number has disagreed with the tag: v0.1.1 installed a program
+        # that said 0.1.0, and the first v0.1.3 build installed one that said 0.1.2,
+        # because src/drishti/__init__.py was not bumped before the tag was cut. A
+        # release whose name and installed version disagree should be impossible
+        # rather than something a person finds in Add or remove programs.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Drishti"
+          $keys = @(
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+          )
+          $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -eq "Drishti" } | Select-Object -First 1
+          if (-not $entry) { throw "no uninstall entry named Drishti" }
+          $installed = "$($entry.DisplayVersion)".Trim()
+          $program = (& "$installDir\drishti.exe" --version 2>&1 | Out-String).Trim()
+          Write-Host "Add or remove programs says: $installed"
+          Write-Host "the program says: $program"
+          $tag = "${{ github.ref_name }}"
+          if ($tag -like "v*") {
+            $wanted = $tag.TrimStart("v")
+            if ($installed -ne $wanted) { throw "the installer installs $installed but the tag is $tag" }
+            if ($program -notmatch [regex]::Escape($wanted)) { throw "the program says '$program' but the tag is $tag" }
+            Write-Host "== the installed version matches the tag ($wanted)"
+          } else {
+            Write-Host "== not a tag build (ref $tag), so there is nothing to compare against"
+          }
+
       # The step this replaces started the exe, slept six seconds and printed
       # whether it had exited, and passed either way. A process existing is not a
       # person seeing anything: a bare launch used to end in a modal error box and
