@@ -100,7 +100,15 @@ def text_width(text: str, size: int, bold: bool = False) -> float:
 
 
 def wrap_text(text: str, size: int, max_width: float, max_lines: int = 2, bold: bool = False) -> list[str]:
-    """The words in as few lines as fit, cut with an ellipsis past `max_lines`."""
+    """The words in as few lines as fit, cut with an ellipsis past `max_lines`.
+
+    Every line is measured against the column on the way out, because a word with no
+    spaces in it - a URL, a Windows path - is wider than the column on its own and the
+    loop below puts it on a line whatever its width. Cutting it is the rule: a line
+    that runs past its box is a line over someone else's pixels, and breaking a path
+    mid-segment reads as corruption, so the cut is an ellipsis and the reason is the
+    width.
+    """
     words = (text or "").split()
     if not words:
         return []
@@ -116,10 +124,10 @@ def wrap_text(text: str, size: int, max_width: float, max_lines: int = 2, bold: 
         if len(lines) == max_lines:
             rest = " ".join(words[index:])
             lines[-1] = fit_text_width(lines[-1] + " " + rest, size, max_width, bold)
-            return lines
+            return [fit_text_width(line, size, max_width, bold) for line in lines]
     if current:
         lines.append(current)
-    return lines
+    return [fit_text_width(line, size, max_width, bold) for line in lines]
 
 
 def fit_text_width(text: str, size: int, max_width: float, bold: bool = False) -> str:
@@ -342,7 +350,13 @@ def reason_lines(text: str, theme: PillTheme) -> list[str]:
 
 
 def _draw_row_marker(
-    draw: ImageDraw.ImageDraw, state: str, cx: float, cy: float, scale: float, theme: PillTheme
+    draw: ImageDraw.ImageDraw,
+    state: str,
+    cx: float,
+    cy: float,
+    scale: float,
+    theme: PillTheme,
+    ground: tuple[int, int, int, int] | None = None,
 ) -> None:
     """A step's mark: a plain dot that fills as the step runs, and a tick when it is done.
 
@@ -355,16 +369,23 @@ def _draw_row_marker(
     """
     radius = 5 * scale
     ring = max(1, int(round(1.0 * scale)))
+
+    # The marks sit on the card, so a translucent ring is laid on the card's own fill
+    # first: drawn straight onto the frame it would be a hole, and the desktop behind
+    # the card would decide how bright the mark is.
+    def on(colour: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        return _over(ground, colour) if ground is not None and colour[3] < 255 else colour
+
     if state == "running":
         draw.ellipse(
             (cx - radius - 3 * scale, cy - radius - 3 * scale, cx + radius + 3 * scale, cy + radius + 3 * scale),
-            outline=rgba(MARIGOLD, 90),
+            outline=on(rgba(MARIGOLD, 90)),
             width=ring,
         )
         draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=rgba(MARIGOLD, 255))
         return
     if state == "done":
-        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=rgba(CREAM, 235))
+        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=on(rgba(CREAM, 235)))
         draw.line(
             (
                 cx - 2.4 * scale,
@@ -384,7 +405,7 @@ def _draw_row_marker(
         return
     draw.ellipse(
         (cx - radius, cy - radius, cx + radius, cy + radius),
-        outline=rgba(CREAM, 70),
+        outline=on(rgba(CREAM, 70)),
         width=ring,
     )
 
@@ -418,8 +439,14 @@ def box_of(geometry: dict[str, object], key: str) -> tuple[float, float, float, 
 
 
 def caption_width(theme: PillTheme) -> float:
-    """How much width the words under the eye get, in device-independent pixels."""
-    return theme.width - theme.padding_x * 2
+    """How much width the words under the eye get, inside the scrim's own padding.
+
+    The scrim is the words plus `caption_pad` on each side, and it may not be wider
+    than the surface. So the column the words wrap to is the surface less its padding
+    and less the scrim's: a line that used the whole surface would touch the edge of
+    its own ground, which reads as a line that was cut rather than one that fitted.
+    """
+    return theme.width - theme.padding_x * 2 - theme.caption_pad * 2
 
 
 def caption_lines(model: PillModel, theme: PillTheme, now: float | None = None) -> list[str]:
@@ -663,6 +690,24 @@ def _draw_caption(
 # --- the task's card ---------------------------------------------------------
 
 
+def _over(base: tuple[int, int, int, int], tint: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """A translucent tint laid over an opaque ground, as one colour.
+
+    `ImageDraw` writes a fill's own alpha into an RGBA frame instead of compositing it,
+    so a translucent band drawn onto the card punches a hole in the card and lets the
+    desktop through: the running row's band was 16/255 opaque, which made the step that
+    is happening now the least legible row on the surface on a light desktop. Laying the
+    tint on the card's own fill here keeps the card opaque and its words legible.
+    """
+    share = tint[3] / 255.0
+    return (
+        int(round(base[0] + (tint[0] - base[0]) * share)),
+        int(round(base[1] + (tint[1] - base[1]) * share)),
+        int(round(base[2] + (tint[2] - base[2]) * share)),
+        base[3],
+    )
+
+
 def _draw_now(
     draw: ImageDraw.ImageDraw, model: PillModel, theme: PillTheme, geo: dict[str, object], now: float
 ) -> None:
@@ -673,26 +718,36 @@ def _draw_now(
         (x0, y0, x1, y1),
         radius=theme.inner_radius * scale,
         fill=theme.row_fill,
-        outline=theme.row_border,
+        outline=_over(theme.row_fill, theme.row_border),
         width=max(1, int(round(theme.scale))),
     )
     pad = theme.padding_x * scale
     small = font(theme.size("clock"))
     title_font = font(theme.size("title"), bold=True)
 
+    def on_card(colour: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        """A colour as it looks on the card, so the desktop behind it cannot change it.
+
+        `ImageDraw` writes a fill's alpha rather than compositing it, so a dim word
+        drawn straight onto the frame is not dim on the card: it is the desktop showing
+        through the word. On a white page the quiet rows came out brighter than the
+        running one. Laid on the card's fill first, the hierarchy holds on any desktop.
+        """
+        return _over(theme.row_fill, colour) if colour[3] < 255 else colour
+
     # The clock sits on the name's first line, so it stays level with the words
     # whether the name is one line or two.
     head_cy = y0 + (theme.now_card_pad + first_title_cy(model, theme)) * scale
     started = model.task_started
     elapsed = _clock(model.elapsed_at(now)) if started is not None else "0:00"
-    draw.text((x1 - pad, head_cy), elapsed, font=small, fill=theme.text_dim, anchor="rm")
+    draw.text((x1 - pad, head_cy), elapsed, font=small, fill=on_card(theme.text_dim), anchor="rm")
 
     for index, title_line in enumerate(title_lines(model, theme)):
         draw.text(
             (x0 + pad, head_cy + index * theme.title_line_h * scale),
             title_line,
             font=title_font,
-            fill=theme.text,
+            fill=on_card(theme.text),
             anchor="lm",
         )
 
@@ -715,7 +770,7 @@ def _draw_now(
                 marker_x,
                 rows[-1]["y"] * scale + theme.step_h * scale / 2,
             ),
-            fill=theme.connector,
+            fill=_over(theme.row_fill, theme.connector),
             width=max(1, int(round(theme.scale))),
         )
 
@@ -731,14 +786,14 @@ def _draw_now(
         draw.rounded_rectangle(
             (x0 + pad * 0.45, band_top, x1 - pad * 0.45, band_bottom),
             radius=theme.inner_radius * scale * 0.6,
-            fill=rgba(CREAM, 16),
+            fill=_over(theme.row_fill, rgba(CREAM, 16)),
         )
 
     for step, row in zip(shown, rows):
         cy = row["y"] * scale + theme.step_h * scale / 2
         running = step.state == "running"
         row_font = step_bold if running else step_font
-        _draw_row_marker(draw, step.state, marker_x, cy, scale, theme)
+        _draw_row_marker(draw, step.state, marker_x, cy, scale, theme, theme.row_fill)
         when = step_time(step, now)
         reserve = max(52 * scale, draw.textlength(when, font=time_font) + 10 * scale) if when else 52 * scale
         if running:
@@ -753,7 +808,7 @@ def _draw_now(
             (text_x, cy),
             fit_text(draw, step.text, row_font, time_right - text_x - reserve),
             font=row_font,
-            fill=words_fill,
+            fill=on_card(words_fill),
             anchor="lm",
         )
         if when:
@@ -761,7 +816,7 @@ def _draw_now(
                 (time_right, cy),
                 when,
                 font=time_font,
-                fill=theme.step_time_live if running else theme.text_dim,
+                fill=on_card(theme.step_time_live if running else theme.text_dim),
                 anchor="rm",
             )
         if step.state == "failed" and step.reason and row["reason_y"] >= 0:
@@ -771,7 +826,7 @@ def _draw_now(
                     (text_x, (row["reason_y"] + index * theme.reason_line_h) * scale),
                     reason_line,
                     font=note,
-                    fill=theme.text_dim,
+                    fill=on_card(theme.text_dim),
                     anchor="lm",
                 )
 
@@ -781,7 +836,7 @@ def _draw_now(
             (text_x, geometry_float(geo, "more_y") * scale),
             line,
             font=font(theme.size("note")),
-            fill=theme.text_dim,
+            fill=on_card(theme.text_dim),
             anchor="lm",
         )
     if geo["queue_y"] is not None and model.queue:
@@ -794,7 +849,7 @@ def _draw_now(
             (text_x, geometry_float(geo, "queue_y") * scale),
             fit_text(draw, line, font(theme.size("note")), time_right - text_x),
             font=font(theme.size("note")),
-            fill=theme.text_dim,
+            fill=on_card(theme.text_dim),
             anchor="lm",
         )
 
@@ -810,7 +865,7 @@ def _draw_now(
         # you can change" without drawing a button on a surface that has no buttons.
         # No caret: a triangle promises a list, and this press moves to the next mode
         # instead, so the mark would be promising something the control does not do.
-        draw.text((x0 + pad, footer_y), mode_text, font=footer, fill=theme.text, anchor="lm")
+        draw.text((x0 + pad, footer_y), mode_text, font=footer, fill=on_card(theme.text), anchor="lm")
         mode_w = draw.textlength(mode_text, font=footer)
         draw.line(
             (
@@ -819,14 +874,14 @@ def _draw_now(
                 x0 + pad + mode_w,
                 footer_y + theme.footer_h * scale * 0.42,
             ),
-            fill=rgba(CREAM, 60),
+            fill=_over(theme.row_fill, rgba(CREAM, 60)),
             width=max(1, int(round(scale))),
         )
         draw.text(
             (x1 - pad, geometry_float(geo, "footer_y") * scale),
             "Esc twice stops",
             font=footer,
-            fill=theme.text_dim,
+            fill=on_card(theme.text_dim),
             anchor="rm",
         )
 
