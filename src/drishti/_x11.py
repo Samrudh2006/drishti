@@ -433,6 +433,73 @@ class X11:
         self.lib.XGetInputFocus(self.display, ctypes.byref(win), ctypes.byref(revert))
         return int(win.value)
 
+    # -- the clipboard ------------------------------------------------------
+
+    def create_window(self) -> int:
+        """A one-pixel window, used only to own a selection."""
+        self.lib.XCreateSimpleWindow.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+            ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_ulong,
+        ]
+        self.lib.XCreateSimpleWindow.restype = ctypes.c_ulong
+        return int(self.lib.XCreateSimpleWindow(self.display, self.root, 0, 0, 1, 1, 0, 0, 0))
+
+    def destroy_window(self, window: int) -> None:
+        self.lib.XDestroyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.lib.XDestroyWindow.restype = ctypes.c_int
+        self.lib.XDestroyWindow(self.display, window)
+
+    def selection_owner(self, selection: str = "CLIPBOARD") -> int:
+        self.lib.XGetSelectionOwner.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.lib.XGetSelectionOwner.restype = ctypes.c_ulong
+        return int(self.lib.XGetSelectionOwner(self.display, self.atom(selection)))
+
+    def own_selection(self, window: int, selection: str = "CLIPBOARD") -> None:
+        self.lib.XSetSelectionOwner.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
+        ]
+        self.lib.XSetSelectionOwner.restype = ctypes.c_int
+        self.lib.XSetSelectionOwner(self.display, self.atom(selection), window, 0)  # CurrentTime
+        self.sync()
+
+    def set_prop(self, window: int, prop: int, type_atom: int, fmt: int, data: bytes) -> None:
+        """Write a property by atom, so the clipboard can answer with text or with atoms."""
+        self.lib.XChangeProperty.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
+            ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int,
+        ]
+        self.lib.XChangeProperty.restype = ctypes.c_int
+        buf = ctypes.create_string_buffer(data, max(1, len(data)))
+        self.lib.XChangeProperty(self.display, window, prop, type_atom, fmt, 0, buf, len(data))
+
+    def pending(self) -> bool:
+        self.lib.XPending.argtypes = [ctypes.c_void_p]
+        self.lib.XPending.restype = ctypes.c_int
+        return bool(self.lib.XPending(self.display))
+
+    def next_event(self) -> bytes:
+        """The next event as its raw bytes; the caller reads the fields it needs."""
+        self.lib.XNextEvent.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        self.lib.XNextEvent.restype = ctypes.c_int
+        buf = ctypes.create_string_buffer(192)
+        self.lib.XNextEvent(self.display, buf)
+        return bytes(buf.raw)
+
+    def connection_fd(self) -> int:
+        self.lib.XConnectionNumber.argtypes = [ctypes.c_void_p]
+        self.lib.XConnectionNumber.restype = ctypes.c_int
+        return int(self.lib.XConnectionNumber(self.display))
+
+    def send_selection_notify(self, requestor: int, selection: int, target: int, prop: int, event_bytes: bytes) -> None:
+        """Deliver one SelectionNotify. The bytes are built by the caller."""
+        self.lib.XSendEvent.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.c_void_p,
+        ]
+        self.lib.XSendEvent.restype = ctypes.c_int
+        buf = ctypes.create_string_buffer(event_bytes, len(event_bytes))
+        self.lib.XSendEvent(self.display, requestor, 0, 0, buf)
+        self.sync()
+
     def close(self) -> None:
         if getattr(self, "display", None):
             self.lib.XCloseDisplay(self.display)

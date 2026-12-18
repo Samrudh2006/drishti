@@ -115,9 +115,21 @@ class LinuxActor(DesktopActor):
         self.notes.append("no window yet; it is looked for again before the next step")
 
     def _type(self, text: str, *, preserve_focus: bool = False) -> int:
+        """Type the text: keys for what the layout can press, a paste for what it cannot.
+
+        A character outside ASCII has no keycode here and the server types nothing
+        for it (measured on Tk and GTK), so text that contains one goes through the
+        clipboard instead: own the selection, answer the application's request, send
+        the paste key, then hand the clipboard back to whoever had it.
+        """
         if self.window and not preserve_focus:
             self._focus(self.window)
-        self.input.post(OSEvent(kind="unicode", text=text))
+        if any(ord(ch) > 0x7E for ch in text):
+            from .act.clipboard_linux import type_text
+
+            type_text(self._x, self.input, text)
+        else:
+            self.input.post(OSEvent(kind="unicode", text=text))
         time.sleep(0.2)  # the toolkit applies the keys before the next frame
         return len(text)
 
