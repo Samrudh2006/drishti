@@ -428,15 +428,28 @@ def test_a_dry_run_ask_gets_the_dry_run_backend() -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="this is the other platform's path")
-def test_live_input_on_a_platform_with_no_backend_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
-    """macOS has no input backend yet, and reaching for a framework would hide that.
+def test_a_platform_with_no_backend_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A desktop this project has written nothing for must refuse in words.
 
-    Linux is no longer this test's subject: it has a backend (act/linux.py), and
-    tests/test_act_linux.py proves it by clicking a real control. What is left is
-    the platform that genuinely has nothing, which must say so in words.
+    macOS was this test's subject until `act/macos.py` existed; it has a backend now and
+    tests/test_act_macos.py proves what that backend posts. What is left is the case that
+    has to keep working for any future platform: no module, no framework reached for,
+    one sentence naming the platform.
     """
+    monkeypatch.setattr(sys, "platform", "freebsd")
+    with pytest.raises(RuntimeError, match="no backend on freebsd"):
+        sub("backend").live_backend()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="this is the other platform's path")
+def test_macos_without_the_grant_refuses_and_names_the_pane(monkeypatch: pytest.MonkeyPatch) -> None:
+    """macOS drops a posted event when the Accessibility grant is missing, without an
+    error. So the refusal is the product working: a backend that posted anyway would
+    report a click that never happened."""
+    macos = sub("macos")
     monkeypatch.setattr(sys, "platform", "darwin")
-    with pytest.raises(RuntimeError, match="no backend on darwin"):
+    monkeypatch.setattr(macos, "available", lambda: False)
+    with pytest.raises(RuntimeError, match="Accessibility"):
         sub("backend").live_backend()
 
 
