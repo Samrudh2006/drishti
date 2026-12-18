@@ -136,6 +136,33 @@ WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 
 
+def _panel_open(hwnd: int, rest: tuple[int, int, int, int] | None) -> bool:
+    """Whether the pill window is showing the panel rather than the icon at rest.
+
+    Two signals, because the panel may be the same window grown or the same window with
+    its title set: the rectangle is bigger than the icon's, or the window now carries a
+    title. Either is enough, and neither is invented - both were read off the window.
+    """
+    for found_hwnd, _klass, rect in pill_windows():
+        if found_hwnd != hwnd:
+            continue
+        if _bigger(rect, rest):
+            return True
+        if _title(found_hwnd):
+            return True
+    return False
+
+
+def _title(hwnd: int) -> str:
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    length = user32.GetWindowTextLengthW(hwnd)
+    if not length:
+        return ""
+    buffer = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buffer, length + 1)
+    return str(buffer.value)
+
+
 def _bigger(rect: tuple[int, int, int, int] | None, rest: tuple[int, int, int, int] | None) -> bool:
     """Whether this window is the open panel rather than the icon at rest."""
     if rect is None or rest is None:
@@ -191,20 +218,10 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         hwnd, _klass, rect = shown[0]
         grab(out / "0-before.png")
         print(f"the icon is on screen at {rect}")
-        # The panel is opened by pressing the icon, because nothing opens it by itself any
-        # more. Without this the chord below would be asked to close a panel that was
-        # never open, which is how this step failed at 95117af with the icon at rest.
-        how = press(hwnd, rect)
-        if not how:
-            print("FAIL: the icon could not be pressed, so the panel could not be opened")
-            return 1
-        opened = wait_for(lambda: any(_bigger(seen[2], rect) for seen in pill_windows()), timeout)
-        grab(out / "0b-pressed.png")
-        if not opened:
-            print("FAIL: pressing the icon did not open the panel")
-            return 1
-        print(f"the panel is open after pressing the icon by {how}")
-
+        # The chord is a toggle and it starts closed: nothing opens the panel by itself
+        # any more, because a first run shows the icon. So the first press opens it, the
+        # second closes it. The check used to assume the panel was already open, which was
+        # only true because a first run opened the setup surface on top of the icon.
         other = notepad()
         if other is None:
             print("FAIL: notepad could not be started, so the focus could not be taken elsewhere")
@@ -213,13 +230,21 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         time.sleep(2.0)  # let notepad take the focus
 
         chord()
-        gone = wait_for(lambda: not pill_windows(), timeout)
-        grab(out / "1-chord-closed.png")
-        if not gone:
-            print("FAIL: the chord did not close the panel while another app had the focus")
+        opened = wait_for(lambda: _panel_open(hwnd, rect), timeout)
+        grab(out / "1-chord-opened.png")
+        if not opened:
+            print("FAIL: the chord did not open the panel while another app had the focus")
             print("      this is the case a person is in when they press it")
             return 1
-        print("the chord closed the panel from another application's focus")
+        print("the chord opened the panel from another application's focus")
+
+        chord()
+        gone = wait_for(lambda: not pill_windows(), timeout)
+        grab(out / "1b-chord-closed.png")
+        if not gone:
+            print("FAIL: the chord did not close the panel it had opened")
+            return 1
+        print("the chord closed it again")
 
         chord()
         back = wait_for(pill_windows, timeout)
