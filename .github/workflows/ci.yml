@@ -40,13 +40,6 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-        with:
-          # The provenance tests unpack a pinned commit from this repository's own history
-          # with `git archive`, and a depth-1 clone does not have it: the job printed
-          # "upstream checkout failed, so the provenance comparison will skip" and then the
-          # test ran anyway and failed on "not a valid object name". A full history is what
-          # makes the check real.
-          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           cache: pip
