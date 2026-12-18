@@ -7,8 +7,10 @@ cd "$SRC/drishti"
 pip3 install .
 pip3 install atheris
 
-# The harness has to arrive in $OUT executable: that directory is scanned for
-# runnable fuzz targets, and a readable-but-not-executable file is invisible to
-# the scan ("No fuzz targets found in out dir").
-cp fuzz/*.py "$OUT/"
-chmod +x "$OUT"/*.py
+# `compile_python_fuzzer` is the base-builder-python helper that turns a
+# `fuzz_*.py` into a runnable target in $OUT. Copying the file there by hand is
+# not the same thing: the build check scans $OUT for targets and a plain script
+# is not one ("No fuzz targets found in out dir").
+for fuzzer in fuzz/fuzz_*.py; do
+  compile_python_fuzzer "$fuzzer"
+done
