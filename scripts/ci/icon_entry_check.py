@@ -49,6 +49,11 @@ SCAN_SECONDS = 8.0
 # The whole check's own budget. The step gives it ten minutes; this gives up earlier and
 # says where it was, because a step that is killed by its limit prints nothing about why.
 BUDGET_SECONDS = 240.0
+# A screen grab is the other call here with no deadline of its own: on run 50332303884
+# `ImageGrab.grab` never returned and the check's own clock named the phase before it,
+# which was "looking for a DrishtiPillWindow window" - true of where it was, not of what
+# it was waiting on.
+SCREENSHOT_SECONDS = 20.0
 PILL_WIDTH = 420
 PILL_HEIGHT = 175
 WM_LBUTTONDOWN = 0x0201
@@ -497,19 +502,26 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
                 return 1
             time.sleep(1.0)
         if not found:
-            grab(out / "0-rest.png")
-            shots.append(str(out / "0-rest.png"))
+            # The verdict is printed before the picture is taken. On run 50332303884 the
+            # grab never returned, so the sentence that said no icon appeared was never
+            # reached and the only line in the log named the search instead.
             print(f"FAIL: no {PILL_CLASS} window appeared within {timeout:.0f} s")
             print(f"the client is still running: {running.poll() is None}")
             for line in console_log(out):
                 print(f"client console: {line}")
             for line in client_log(env):
                 print(f"client log: {line}")
+            where[0] = "taking a screenshot of the desktop"
+            if scan_within(SCREENSHOT_SECONDS, lambda: grab(out / "0-rest.png")) is None:
+                print(f"FAIL: the screenshot did not come back in {SCREENSHOT_SECONDS:.0f} s")
+            else:
+                shots.append(str(out / "0-rest.png"))
             return 1
         hwnd, klass = found[0]
-        if not grab_window(hwnd, out / "0-rest.png"):
+        where[0] = "taking a screenshot of the icon"
+        if scan_within(SCREENSHOT_SECONDS, lambda: grab_window(hwnd, out / "0-rest.png")) is not True:
             box = rect_of(hwnd)
-            grab(out / "0-rest.png", box)
+            scan_within(SCREENSHOT_SECONDS, lambda: grab(out / "0-rest.png", box))
             if box is None:
                 print("(the pill's rect could not be read, so the rest shot is the whole screen)")
         shots.append(str(out / "0-rest.png"))
@@ -586,8 +598,10 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
                 break
             time.sleep(1.0)
         panel_hwnd = panel[0][0] if panel else 0
-        if not (panel_hwnd and grab_window(panel_hwnd, out / "1-pressed.png")):
-            grab(out / "1-pressed.png")
+        where[0] = "taking a screenshot of what the press opened"
+        shot = scan_within(SCREENSHOT_SECONDS, lambda: grab_window(panel_hwnd, out / "1-pressed.png")) if panel_hwnd else None
+        if shot is not True:
+            scan_within(SCREENSHOT_SECONDS, lambda: grab(out / "1-pressed.png"))
         shots.append(str(out / "1-pressed.png"))
 
         # The assertion this check exists for, over everything from launch to now. The
