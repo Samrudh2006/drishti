@@ -35,17 +35,101 @@ RETRYABLE = frozenset(
 
 MAX_RETRIES = 1
 
+# The screen failures worth another route rather than another attempt: the control was
+# gone, greyed out or something else by the time the line went out. A fresh look can
+# change the answer to every one of them, which is what makes them worth a turn.
+REPLANNABLE = frozenset(
+    {
+        "element_moved",
+        "element_disabled",
+        "element_gone",
+        "off_target_element",
+        "control_changed",
+    }
+)
+
+# Waits between attempts. Small enough not to be felt on the first try, capped so a
+# client that is not answering cannot hold a turn open by being retried.
+BASE_BACKOFF_S = 0.35
+MAX_BACKOFF_S = 5.0
+
+# The three answers a failure can have. The reference names five - stop, retry, replan
+# on a fresh snapshot, surface a notice, ask for more context - and the last two are left
+# out because nothing in our loop produces them; a name with no producer is a branch
+# nobody runs, which is the kind of dead code this engine keeps deleting. They are the whole set the loop acts on: a
+# failure it cannot place is `stop`, and a name nothing produces would be the kind of
+# dead branch this engine keeps finding and deleting.
+RETRY = "retry"
+REPLAN = "replan"
+STOP = "stop"
+ACTIONS = (RETRY, REPLAN, STOP)
+
+
+def backoff_for(attempt: int) -> float:
+    """How long to wait before the attempt numbered `attempt` (1 is the first retry)."""
+    if attempt <= 0:
+        return 0.0
+    return float(min(MAX_BACKOFF_S, BASE_BACKOFF_S * (2 ** (attempt - 1))))
+
 
 @dataclass(frozen=True)
 class Verdict:
-    """What to do about one failed line."""
+    """What to do about one failed line, with the attempt and the wait on the object.
 
-    action: str  # retry | stop
-    reason: str
+    The reason, the attempt number and the wait are decided where the failure is known
+    and travel with it, so nothing downstream has to infer them from a count or a
+    sentence. `note` is the one line the planner reads next turn, and it is empty for a
+    stop: there is no next turn to read anything.
+    """
+
+    action: str  # retry | replan | stop
+    reason: str = ""
+    attempt: int = 0
+    wait_s: float = 0.0
+    note: str = ""
 
     @property
     def retry(self) -> bool:
-        return self.action == "retry"
+        return self.action == RETRY
+
+    @property
+    def replan(self) -> bool:
+        return self.action == REPLAN
+
+    @property
+    def stop(self) -> bool:
+        return self.action == STOP
+
+
+def classify(
+    named: str,
+    detail: str,
+    *,
+    refused: bool = False,
+    safety: bool = False,
+    attempt: int = 0,
+    note: str = "",
+) -> Verdict:
+    """What a failure means, from the failure itself.
+
+    A refusal from our own rules stops: those lines were never meant to run, so asking
+    again asks for the same refusal. A wire failure retries once, because "that did not
+    land" is what it says. A screen failure replans, because another attempt at the same
+    dead control is a click that fails again. Anything unclassified stops with its own
+    words: a recovery invented for an unknown reason is a run that keeps going for a
+    cause nobody can state.
+    """
+    text = (detail or "").strip()
+    code = text.split(":", 1)[0].strip().lower()
+    if safety or refused:
+        return Verdict(STOP, reason=text or "the line was refused before it was sent")
+    if code in RETRYABLE:
+        if attempt >= MAX_RETRIES:
+            return Verdict(STOP, reason=f"{code}: already retried once, so stopping", attempt=attempt)
+        return Verdict(RETRY, reason=text or code, attempt=attempt + 1, wait_s=backoff_for(attempt + 1), note=note)
+    if code in REPLANNABLE:
+        return Verdict(REPLAN, reason=text or code, attempt=attempt, note=note)
+    return Verdict(STOP, reason=text or "the line did not work")
 
 
 @dataclass

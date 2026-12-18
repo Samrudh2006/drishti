@@ -321,7 +321,10 @@ def test_a_line_read_from_an_old_frame_is_not_sent() -> None:
         frame.t = 0.5
     ours.clock.t0_mono -= 5.0
     result = run(ours)
-    assert result.status == "stuck", result.status
+    # The ending and the caller's status agree on one word for it: the agent tried and
+    # nothing was sent. It used to read "stuck", which named the repeat guard rather
+    # than the refusal, and the reason now travels with the result that produced it.
+    assert result.status == "nothing sent", result.status
     assert "click 10 20" not in sink.seen, sink.seen
 
 

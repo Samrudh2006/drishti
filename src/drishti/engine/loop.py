@@ -114,6 +114,12 @@ class Outcome:
     # screen changed. `counts` needs the effect; `sent` is what says a line went out,
     # and the endings that ask "did this run do anything at all" ask this, not counts.
     sent: bool = False
+    # The line did not work, and the failure is one the planner can route around: the
+    # screen moved under the plan, the control it named is gone. Decided where the
+    # failure is known rather than guessed at afterwards, so the reason travels with
+    # the result that produced it. `note` is the one line the planner reads next turn.
+    replan: bool = False
+    note: str = ""
 
     def __post_init__(self) -> None:
         # Something verified the line, so the line went out: a caller that reports an
@@ -225,6 +231,12 @@ class Run:
 
 
 TYPING_VERBS = frozenset({"type", "el_type"})
+
+
+def _replan_sentence(line: str, detail: str) -> str:
+    """The one line the planner reads when a result says to look again, and named no words."""
+    named = _named([line]) if line else "that line"
+    return f"{named} did not work ({detail}). Look at the screen again and choose another route."
 
 # The verbs that say where the pointer is when they run, and the ones that act
 # wherever the pointer was left. A repeat is keyed on the line *and* the place it
@@ -406,6 +418,7 @@ class EngineLoop:
         verify: Callable[[str], float | None] | None = None,
         done_threshold: float = 0.5,
         still_wait: float = 0.0,
+        tree: Callable[[], Any] | None = None,
         max_still: int = 1,
         max_repairs: int = 2,
         journal: Callable[[dict[str, Any]], None] | None = None,
@@ -445,6 +458,11 @@ class EngineLoop:
         # predates this still passes; the adapter passes the session's own response
         # window, so a real run waits rather than concluding.
         self.still_wait = max(0.0, float(still_wait))
+        # A second reader for the settle wait: the controls on screen, when the caller
+        # has them. Pixels can stop while a window is still filling itself in, and a
+        # wait that watches only the frame calls that settled. None is what a caller
+        # without such a tree passes, and then this changes nothing.
+        self.tree = tree
         # How many times a run may tell the model "nothing visibly changed" and ask
         # again. One: a second telling is a model pressing the same dead button, and
         # the run ends with the ending it printed before this existed.
@@ -477,6 +495,17 @@ class EngineLoop:
             return True
         return not needs_decision(b, a, min_area=self.min_area)
 
+    def _read_tree(self) -> Any:
+        """The controls on screen, for the settle wait, or None when there are none."""
+        if self.tree is None:
+            return None
+        try:
+            return self.tree()
+        except Exception:
+            # A tree that cannot be read is silence about it, not a reason to stop
+            # waiting on the screen: the frame pair still decides.
+            return None
+
     def _read_after_action(self) -> Frame | None:
         """The screen after an action: read until it stops moving, then hand it over.
 
@@ -489,6 +518,7 @@ class EngineLoop:
             return self.capture.newest()
         settled = settle(
             self.capture.newest,
+            also=self._read_tree,
             same=self._settled_same,
             floor_ms=FLOOR_MS,
             cap_ms=min(int(self.still_wait * 1000), SETTLE_CAP_MS),
@@ -520,6 +550,7 @@ class EngineLoop:
                 return None
             settled = settle(
                 self.capture.newest,
+                also=self._read_tree,
                 same=self._settled_same,
                 floor_ms=min(FLOOR_MS, max(1, int(left * 250))),
                 cap_ms=min(int(left * 1000), SETTLE_CAP_MS),
@@ -712,6 +743,16 @@ class EngineLoop:
                             run.stopped = "done with nothing sent"
                             return run
                         if run.steps and not any(step.sent for step in run.steps):
+                            if any(not step.ok for step in run.steps):
+                                # Every line this run tried was refused before it reached
+                                # the client. Not "planned", which would claim a plan that
+                                # never ran, and not "step failed", which names one line:
+                                # the person watched the agent try and saw nothing happen.
+                                # The ending says that and carries the refusal that stopped
+                                # it, so the history and the run use one word for it.
+                                run.stopped = "nothing sent"
+                                run.detail = run.steps[-1].detail or "the line was refused before it was sent"
+                                return run
                             # Every line this run sent was planned rather than posted, so
                             # the screen could not have changed because of it. The run
                             # planned what it was asked to plan and was never permitted to
@@ -898,15 +939,30 @@ class EngineLoop:
                         # it does answer, the rest of this plan is dropped rather than
                         # run - those lines were written on this one having worked -
                         # and the sentence it returns says so in the model's own turn.
-                        repair = self.repairs.consider(
+                        if outcome.replan:
+                            # The line's own producer decided this failure is one to
+                            # look again after, and said why. Its sentence is used as
+                            # it stands: a second opinion composed here would be a
+                            # guess about a reason that is already known, and the two
+                            # could disagree.
+                            run.repairs += 1
+                            run.said.append(outcome.note or _replan_sentence(last_line, outcome.detail))
+                            break
+                        verdict = self.repairs.consider(
                             _named([last_line]) if last_line else "",
                             outcome.detail,
                             refused=outcome.refused,
                             safety=outcome.safety,
                         )
-                        if repair is not None:
+                        if verdict is not None:
                             run.repairs += 1
-                            run.said.append(repair)
+                            if verdict.retry and verdict.wait_s > 0:
+                                # The wait belongs to the decision, not to the loop: a
+                                # line that did not land gets its look after the time
+                                # the verdict says, and a client that is slow is not
+                                # asked again inside the same instant.
+                                time.sleep(verdict.wait_s)
+                            run.said.append(verdict.note or verdict.reason)
                             break
                         # The reason travels with the ending, not only on the step.
                         run.stopped = "step failed"

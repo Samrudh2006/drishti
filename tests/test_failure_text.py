@@ -102,3 +102,22 @@ def test_every_status_reads_as_a_sentence(status: str) -> None:
     text = failure_message(Result(status))
     assert text and text[0].isupper(), text
     assert not text.endswith((":", " -")), text
+
+
+def test_a_run_that_sent_nothing_says_so_and_names_the_refusal() -> None:
+    """The word the loop and the caller now share for "it tried, nothing went out"."""
+    text = failure_message(
+        Result(
+            "nothing sent",
+            error="the frame this line was read from is 4.5 s old, so the target may have moved",
+            refusals=["click 10 20: the frame this line was read from is 4.5 s old"],
+        )
+    )
+    assert text.startswith("Nothing was sent: the frame this line was read from is 4.5 s old"), text
+    assert "Refused before it was sent: click 10 20" in text, text
+
+
+def test_the_word_is_not_the_old_one_for_a_run_that_did_send() -> None:
+    """A run that got one line out and then failed keeps its own ending."""
+    text = failure_message(Result("stuck", error="the client refused the second line"))
+    assert not text.startswith("Nothing was sent"), text

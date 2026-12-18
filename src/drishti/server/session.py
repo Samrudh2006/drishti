@@ -243,6 +243,11 @@ def failure_message(result: Any) -> str:
             # No reason at all: say only that it stopped, because a cause nobody
             # established is the thing the repeat sentence was wrongly supplying.
             text = "Stopped: the task could not make progress"
+    elif result.status == "nothing sent":
+        # Every line the agent wrote was refused before it reached the client. The
+        # sentence says what the person saw - it tried, nothing went out - and then
+        # the reason, because the reason is the only thing they can act on.
+        text = "Nothing was sent" + (f": {reason}" if reason else "")
     elif result.status == "stopped":
         text = "Task stopped" + (f": {result.summary}" if result.summary and result.summary != "stopped" else "")
     else:

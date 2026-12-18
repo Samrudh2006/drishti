@@ -54,6 +54,11 @@ class Settled:
     # The reads were the same value twice in a row. False when the cap ended the wait
     # first, which means the screen was still moving when the turn gave up on it.
     stable: bool
+    # The second reader, when the caller passed one: whether its own two reads agreed,
+    # and how many times it could be compared at all. A screen whose pixels have stopped
+    # can still be filling its controls in, and the second reader is how the wait knows.
+    also_stable: bool = True
+    also_reads: int = 0
 
     @property
     def changed(self) -> bool:
@@ -64,7 +69,9 @@ class Settled:
 def settle(
     read: Callable[[], Any],
     *,
+    also: Callable[[], Any] | None = None,
     same: Callable[[Any, Any], bool] | None = None,
+    same_also: Callable[[Any, Any], bool] | None = None,
     floor_ms: int = FLOOR_MS,
     cap_ms: int = CAP_MS,
     interval_ms: int = INTERVAL_MS,
@@ -76,12 +83,23 @@ def settle(
     `read` returns whatever the caller compares - a frame, an element table's text, a
     window list. `same` says whether two reads agree; the default is equality, which
     is what a frame that carries its own sequence number wants.
+
+    `also` is a second reader the caller wants agreement on before the wait is called
+    over. Pixels can sit still while a window is still filling its controls in, so a
+    wait that watches only the frame settles on a screen that has not finished
+    arriving. Two reads of both, agreeing, are what "stopped moving" means when a
+    second reader is given. A None from the second reader is silence about it rather
+    than disagreement - a client with no such tree has nothing to wait for.
     """
     agree = same or (lambda a, b: a is b or a == b)
+    agree_also = same_also or (lambda a, b: a is b or a == b)
     started = now()
     first = read()
     previous = first
     reads = 1
+    first_also = also() if also is not None else None
+    previous_also = first_also
+    also_reads = 0
     floor_s = max(0.0, floor_ms / 1000.0)
     cap_s = max(0.0, cap_ms / 1000.0)
     interval_s = max(0.001, interval_ms / 1000.0)
@@ -90,7 +108,9 @@ def settle(
     while True:
         elapsed = now() - started
         if elapsed >= cap_s:
-            return Settled(previous, first, reads, elapsed * 1000.0, CAP, False)
+            return Settled(
+                previous, first, reads, elapsed * 1000.0, CAP, False, also_stable=False, also_reads=also_reads
+            )
         sleep(min(interval_s, max(0.0, cap_s - elapsed)))
         current = read()
         reads += 1
@@ -98,9 +118,21 @@ def settle(
             # A read that came back empty is not agreement: the capture dropped a
             # frame, and the last real one is what the caller gets.
             continue
+        if also is not None:
+            current_also = also()
+            if current_also is not None and previous_also is not None:
+                also_reads += 1
+                if not agree_also(current_also, previous_also):
+                    # The pixels agreed and the tree is still arriving. Keep reading:
+                    # this is the screen a person is still waiting for.
+                    previous = current
+                    previous_also = current_also
+                    continue
+            if current_also is not None:
+                previous_also = current_also
         elapsed = now() - started
         if elapsed >= floor_s and agree(current, previous):
-            return Settled(current, first, reads, elapsed * 1000.0, STABLE, True)
+            return Settled(current, first, reads, elapsed * 1000.0, STABLE, True, also_reads=also_reads)
         previous = current
 
 
@@ -111,4 +143,8 @@ def settled_after(settled: Settled) -> str:
     took = f"{settled.waited_ms:.0f} ms over {settled.reads} read{'s' if settled.reads != 1 else ''}"
     if settled.stable:
         return f"the screen settled after {took}"
+    if not settled.also_stable and settled.also_reads:
+        # The pixels stopped and the controls were still arriving: naming which one
+        # did not settle is the difference between a slow app and a live desktop.
+        return f"the screen stopped moving but its controls were still filling in after {took}"
     return f"the screen was still changing after {took}, so I used the last frame"

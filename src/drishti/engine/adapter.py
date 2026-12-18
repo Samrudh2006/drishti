@@ -81,6 +81,11 @@ STATUS = {
     "planned": "planned",
     "budget": "max_turns",
     "step failed": "stuck",
+    # A run whose every line was refused before it reached the client: the agent
+    # tried and nothing was sent. The caller had no word for that - "stuck" names the
+    # repeat guard and "planned" claims a plan that never ran - so the word is added
+    # rather than borrowed, and the run's own ending and the caller's status agree.
+    "nothing sent": "nothing sent",
     "nothing to do": "stuck",
     # The repeat guard's own ending: the same actions ran twice, no frame arrived
     # after them, so the third copy was not sent. A stuck run, with the reason on
@@ -806,6 +811,30 @@ class OurBrain:
             table = inner
         return None
 
+    def _tree_signature(self) -> Any:
+        """A comparable snapshot of the element table, or None when there is none.
+
+        Only what a person would call the controls being there: which ones, their
+        names, roles, values, whether they are usable, and where they are. Two equal
+        snapshots mean the tree stopped arriving, which is what the settle wait needs
+        to know and the frames alone cannot say.
+        """
+        rows = self._rows()
+        if not rows:
+            return None
+        items = list(rows.values()) if isinstance(rows, Mapping) else list(rows)
+        return tuple(
+            (
+                int(getattr(item, "id", getattr(item, "eid", -1)) or -1),
+                str(getattr(item, "name", "") or ""),
+                str(getattr(item, "role", "") or ""),
+                str(getattr(item, "value", "") or ""),
+                bool(getattr(item, "enabled", True)),
+                str(getattr(item, "rect", "") or ""),
+            )
+            for item in items
+        )
+
     def _element_known(self, element: int) -> bool:
         """Is this element number in the table the turn was shown?"""
         table = self._rows()
@@ -995,8 +1024,16 @@ class OurBrain:
         if stale:
             # Not a failure of the app and not a refusal by the gate: the plan was
             # written from a screen that is no longer the screen. The model is told
-            # in those words, which is what makes it look again instead of repeating.
-            return Outcome(False, detail=stale, refused=True)
+            # in those words, which is what makes it look again instead of repeating,
+            # and the result itself says so - the reason belongs to the line that hit
+            # it, not to a rule applied to failures in general.
+            return Outcome(
+                False,
+                detail=stale,
+                refused=True,
+                replan=True,
+                note=f"the screen changed before that line was sent ({stale}). Look at it again and choose another route.",
+            )
         if decision.verb == "ink":
             return self._execute_ink(decision)
         if decision.on_element:
@@ -1082,7 +1119,17 @@ class OurBrain:
     def _execute_on_element(self, decision: Decision) -> Outcome:
         """An element line: the client acts on the element itself, not on pixels."""
         if not self._element_known(decision.element):
-            return Outcome(False, detail=f"element {decision.element} is not in the table this turn was shown")
+            # The table the line names is not the table on screen any more: the same
+            # kind of failure as a stale frame, and the same answer - look again.
+            return Outcome(
+                False,
+                detail=f"element {decision.element} is not in the table this turn was shown",
+                replan=True,
+                note=(
+                    f"element {decision.element} is not on the screen this turn was shown. "
+                    "Look at it again and choose another route."
+                ),
+            )
         command = _element_command(decision, self._element_payload(decision.element), table=self._table_id())
         if getattr(self._screen_planner, "active", False):
             command.origin = Source.SCREEN_PROPOSAL
@@ -1158,6 +1205,10 @@ class OurBrain:
             # is waited for rather than concluded about, and a screen that never
             # changes still ends the run at the bound instead of hanging.
             still_wait=float(getattr(self.config, "app_response_timeout_s", 1.5) or 0.0),
+            # The same wait also asks the element table: a window can hold its pixels
+            # still while its controls are still arriving, and the model must not be
+            # shown half a table as a settled screen. No table, no second reader.
+            tree=self._tree_signature if live else None,
             # The table tier needs a table: with none, the frame check is the
             # evidence and the verdict is not installed at all, rather than installed
             # and always answering None, which would make every table-less client
@@ -1262,7 +1313,7 @@ class OurBrain:
         # it was not marked done: the client shows that sentence and the History note
         # keeps it as "Not verified: <claim>". A refusal nobody is shown is the same
         # silent drop as a drawing line that vanishes.
-        error = run.detail if status in ("unverified", "stuck") else None
+        error = run.detail if status in ("unverified", "stuck", "nothing sent") else None
         return Result(
             status=status,
             summary=run.done_summary,

@@ -34,6 +34,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
+
+from .recover import RETRY, Verdict, classify
 
 # The failures the screen produces: the control was not there any more, was greyed
 # out, was something else by the time the line went out, or the app had moved on.
@@ -106,7 +109,7 @@ class Repairs:
     taken: int = 0
     done: set[tuple[str, str]] = field(default_factory=set)
 
-    def consider(self, named: str, detail: str, *, refused: bool = False, safety: bool = False) -> str | None:
+    def consider(self, named: str, detail: str, *, refused: bool = False, safety: bool = False) -> Any:
         """The sentence to send back, or None when the run ends as it would have.
 
         None is the answer for a refusal from our own rules, for a failure nothing
@@ -120,6 +123,10 @@ class Repairs:
         code = code_of(detail)
         if code not in REPAIRABLE:
             return None
+        # The decision itself belongs to `recover`, which is the one place that knows
+        # what a failure means: retry once for a line that did not land, replan for a
+        # screen that moved, stop for anything else. What lives here is the budget and
+        # the memory of which line already had its look.
         key = (named, code)
         if key in self.done:
             # The same line failed the same way after it was already given another
@@ -130,4 +137,21 @@ class Repairs:
             return None
         self.done.add(key)
         self.taken += 1
-        return sentence(named, detail)
+        verdict = classify(named, detail, note=sentence(named, detail))
+        if verdict.retry:
+            # A line that did not land is asked for again on a fresh look, and the
+            # wait before that look is on the verdict rather than inferred here.
+            verdict = Verdict(
+                RETRY,
+                reason=verdict.reason,
+                attempt=verdict.attempt,
+                wait_s=verdict.wait_s,
+                note=(
+                    f"{named or 'the line before this'} did not land: {reason_of(detail)}. "
+                    "It was not run again: look at the screen and take another route."
+                ),
+            )
+        if verdict.stop:
+            # The ending the loop had before this module existed.
+            return None
+        return verdict
