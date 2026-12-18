@@ -201,7 +201,6 @@ def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeou
 
         # The model, through the page's own button.
         post(url, "api/pull", {})
-        pull_started = time.monotonic()
         state, took = wait_until(read_state, lambda s: pulled(s) in ("done", "failed"), deadline_s=pull_timeout)
         record["ram_mb"]["during_pull"] = working_set_mb(pids().get(CLIENT, ""))
         grab(out / "2-model.png")
@@ -214,7 +213,6 @@ def measure(out: Path, instruction: str, *, exe: Path | None = None, page_timeou
 
         # One task, through the page's own box.
         post(url, "api/say", {"text": instruction})
-        task_started = time.monotonic()
         state, took = wait_until(read_state, task_done, deadline_s=task_timeout, every_s=3.0)
         record["phases"]["first_task_s"] = None if took is None else round(took, 1)
         record["ram_mb"]["after_first_task"] = working_set_mb(pids().get(CLIENT, ""))
