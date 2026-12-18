@@ -160,10 +160,31 @@ def capability(instruction: str) -> str | None:
 
 
 def route(instruction: str) -> str:
-    """'artifact' for a file, 'media' for playback, 'screen' for an app state."""
+    """'artifact' for a file, 'media' for playback, 'api' for a served topic, 'screen' otherwise.
+
+    The API route is an override, not a default: with no provider registered for the
+    topic the answer is exactly what it was before, and the screen stays the route for
+    everything nobody serves.
+    """
     text = instruction.lower().strip()
     if not text:
         return "screen"
+    # A programmatic route beats a click when one exists: an API does in seconds what
+    # a screen agent does in a minute of frames, and does it exactly. It does not beat
+    # an instruction that names a screen verb, and it does not beat a file the person
+    # asked to be built here.
+    from . import capabilities
+
+    if capabilities.route_for(instruction) is not None:
+        if acts_on_something_that_exists(text):
+            return "screen"
+        # A person who says "make me a spreadsheet" wants a file they can hold, and a
+        # person who says "add a row to my google sheet" wants the row in their sheet.
+        # The making verb is what tells the two apart.
+        makes = any(re.search(r"\b%s\b" % verb, text) for verb in _MAKE_VERBS)
+        if capability(text) is not None and makes:
+            return "artifact"
+        return "api"
     # Playback is neither a file nor a click: the media keys reach the player with
     # nothing focused, so "pause" must not become a browser trip.
     from .media import parse as parse_media
