@@ -68,7 +68,13 @@ def test_a_confirmation_is_refused_when_there_is_nobody_to_ask() -> None:
     handle(c, "confirm.request", {"confirm_id": "k1", "question": "click Buy?"})
     assert c.report.confirms and c.report.confirms[0]["confirm_id"] == "k1"
     reply = c._ws.of_kind("confirm.reply")[0]["data"]
-    assert reply == {"confirm_id": "k1", "approved": False}
+    assert reply["confirm_id"] == "k1"
+    assert reply["approved"] is False
+    # And nothing behind the verdict: no reading of a person's input, which is what
+    # `engine/answered.py` needs before it will treat this as an answer at all. The
+    # reply carries an `evidence` field now, and for a client with nobody to ask it is
+    # empty - the assertion is on that, not on the exact shape of the whole message.
+    assert reply.get("evidence") is None
 
 
 def test_words_are_shown_and_kept() -> None:

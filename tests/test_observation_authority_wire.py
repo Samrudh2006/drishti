@@ -42,7 +42,30 @@ class CaptureSession(FakeSession):
         self.requests.append((key, kind, timeout, payload))
         if kind == "confirm.request":
             assert not any(event[1] == "computer.commands" for event in self.requests)
-            return {"approved": self.approved, "source": "client", "answered_at": self.clock.now()}
+            if not self.approved:
+                # What a client that answered itself looks like on the wire: a verdict
+                # and nothing behind it. It is not an answer, and this is the half of the
+                # test that proves so.
+                return {"approved": False, "source": "client", "answered_at": self.clock.now()}
+            # A press the pill's window reports: a hardware click inside the button the
+            # question drew, after it was painted, on this question. `engine/answered.py`
+            # is what decides it is an answer - not the session being told to approve.
+            asked = str(payload.get("confirm_id", key))
+            return {
+                "approved": True,
+                "source": "client",
+                "answered_at": self.clock.now(),
+                "confirm_id": asked,
+                "evidence": {
+                    "how": "click",
+                    "attested": True,
+                    "at": float(self.clock.now()),
+                    "shown_at": 0.0,
+                    "point": [15, 15],
+                    "inside": True,
+                    "window": asked,
+                },
+            }
         return {"ok": True, "at": self.clock.now()}
 
 
