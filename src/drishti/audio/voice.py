@@ -82,6 +82,11 @@ class VoicePipeline:
     # Reasons of the final transcriptions that failed (stt_failure_reason).
     stt_failures: list[str] = field(default_factory=list)
     had_final_decision_failure: bool = field(default=False, init=False)
+    # Every transcript this pipeline produced, in order, whatever the decider made of it.
+    # The decider decides whether an utterance was ADDRESSED to the agent; it says nothing
+    # about whether the recogniser worked, and a check that wants the latter must not have
+    # to guess it from the former. This is what the packaged-brain Telugu check reads.
+    heard: list[str] = field(default_factory=list)
     on_intent: Callable[[str], Awaitable[None] | None] | None = None
     on_final: Callable[[str], Awaitable[None] | None] | None = None
     # Which partials may start their action before the sentence ends. None uses our
@@ -138,6 +143,7 @@ class VoicePipeline:
             t0 = time.perf_counter()
             try:
                 text = clean_transcript(await self.stt.transcribe(pcm, rate))
+                self.heard.append(text)
             except Exception:
                 return
             if not accept_partials:
@@ -214,6 +220,7 @@ class VoicePipeline:
         t0 = time.perf_counter()
         try:
             text = clean_transcript(await self.stt.transcribe(pcm, rate))
+            self.heard.append(text)
         except Exception as exc:
             reason = stt_failure_reason(exc)
             self.stt_failures.append(reason)

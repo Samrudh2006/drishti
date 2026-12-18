@@ -1003,6 +1003,12 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
                 out(f"voice input unavailable: {exc}")
                 return 2
             if task_text is None:
+                # Say what was heard before saying nothing was addressed to us: the two are
+                # different facts, and a person with a microphone and a check that wants to
+                # know whether the recogniser worked both need the first one.
+                heard = getattr(brain, "_voice_heard", None) or []
+                for line in heard:
+                    out(f"voice heard: {line!r}")
                 out("no utterance addressed to the agent; nothing to do")
                 return 1
             voice_task = brain._voice_task  # type: ignore[attr-defined]
@@ -1145,6 +1151,9 @@ async def _voice_start(args: argparse.Namespace, cfg: Config, decider: Any, brai
 
     worker = asyncio.create_task(run_pipe())
     brain._voice_task = worker
+    # The pipeline's own record of what it heard, so a caller can say it after the fact.
+    # getattr, because a pipeline that does not keep one is still a pipeline.
+    brain._voice_heard = getattr(pipe, "heard", [])
     try:
         return await first
     except asyncio.CancelledError:
