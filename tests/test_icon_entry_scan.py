@@ -47,3 +47,31 @@ def test_the_failure_sentence_carries_the_duration() -> None:
     assert "8 s" in sentence, sentence
     assert "did not return" in sentence, sentence
     assert sentence.startswith("FAIL:"), "a check that gives up must say FAIL, not note: " + sentence
+
+
+def test_the_check_gives_up_with_a_sentence_that_names_the_phase() -> None:
+    """The later phases are bounded one by one, and the whole check is bounded too.
+
+    A PowerShell start or a screen grab that never returns is the same hazard the scan
+    was, one phase later: the step's ten-minute limit kills it and prints nothing about
+    where. The clock over the whole check names the phase it died in.
+    """
+    module = icon_check()
+    gave_up: list[int] = []
+    started = time.monotonic()
+    module.watch_the_clock(0.3, lambda: "waiting for what the press opened", gave_up.append)
+    for _ in range(200):
+        if gave_up:
+            break
+        time.sleep(0.02)
+    took = time.monotonic() - started
+    assert gave_up == [1], "the clock did not end the check"
+    assert took < 5.0, f"the clock took {took:.2f}s to fire on a 0.3s budget"
+
+
+def test_the_overrun_sentence_carries_the_budget_and_the_phase() -> None:
+    module = icon_check()
+    sentence = module.overrun_sentence(240.0, "pressing the icon")
+    assert sentence.startswith("FAIL:"), sentence
+    assert "240 s" in sentence, sentence
+    assert "pressing the icon" in sentence, sentence

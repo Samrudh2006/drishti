@@ -46,6 +46,9 @@ T = TypeVar("T")
 # The pill's own drawing size, from pill/win.py. Used only when a rect cannot be read.
 # How long one window scan may take before the desktop is called not answering.
 SCAN_SECONDS = 8.0
+# The whole check's own budget. The step gives it ten minutes; this gives up earlier and
+# says where it was, because a step that is killed by its limit prints nothing about why.
+BUDGET_SECONDS = 240.0
 PILL_WIDTH = 420
 PILL_HEIGHT = 175
 WM_LBUTTONDOWN = 0x0201
@@ -72,6 +75,31 @@ def scan_within(seconds: float, work: Callable[[], T]) -> T | None:
     thread.start()
     thread.join(seconds)
     return box[0] if box else None
+
+
+def overrun_sentence(budget: float, where: str) -> str:
+    """What the check says when its own budget runs out. Carries the budget and the phase."""
+    return (
+        f"FAIL: the icon check gave up after {budget:.0f} s while {where}; the phase it was in is "
+        "the one holding it, and that phase now needs a deadline of its own"
+    )
+
+
+def watch_the_clock(budget: float, where: Callable[[], str], give_up: Callable[[int], None]) -> None:
+    """End the check with a sentence if it overruns `budget`.
+
+    The scan taught us what an unbounded call costs: ten minutes, one line of log and no
+    screenshot. The later phases have their own deadlines but each iteration inside them
+    can still be a PowerShell start or a screen grab that never returns, so the check now
+    has one clock over all of it and names the phase it died in.
+    """
+
+    def run() -> None:
+        time.sleep(budget)
+        print(overrun_sentence(budget, where()), flush=True)
+        give_up(1)
+
+    threading.Thread(target=run, name="check-watchdog", daemon=True).start()
 
 
 def scan_failed(seconds: float) -> str:
@@ -415,6 +443,9 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         print(f"FAIL: there is no client at {exe}")
         return 1
     shots: list[str] = []
+    where = ["starting up"]
+    watch_the_clock(BUDGET_SECONDS, lambda: where[0], os._exit)
+    where[0] = "reading the browser list before the launch"
     browsers_before = {pid for pid, _exe, _line in browser_processes()}
     print(f"browsers running before the launch: {sorted(browsers_before) or 'none'}")
 
@@ -434,11 +465,13 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
     # Printed before the launch and again after it, so the log can tell the two failures
     # apart: no pid line means the launch itself never came back, a pid line and no scan
     # sentence means the process started and the scan is where it stopped.
+    where[0] = "launching the installed client"
     print(f"launching {exe} with no arguments, from {out}")
     running = subprocess.Popen(  # no arguments: a double-click
         [str(exe)], env=env, stdout=stdout_handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
     )
     try:
+        where[0] = f"looking for a {PILL_CLASS} window"
         print(f"the client is running as pid {running.pid}; looking for a {PILL_CLASS} window")
         deadline = time.monotonic() + timeout
         found: list[tuple[int, str]] = []
@@ -479,6 +512,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         # What is already open BEFORE the press. Without this the check cannot tell a tab
         # the press opened from a tab the client opened on its own at launch, and the first
         # two runs could not answer that - the same browser would be reported either way.
+        where[0] = "reading the browser list with the icon at rest"
         already = browsers_before
         at_rest = browser_processes()
         print(f"browsers open with the icon at rest, before any press: {sorted(set(at_rest) - set(already)) or 'none'}")
@@ -486,6 +520,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         # icon is on screen, and nothing else opens". Saying which windows our own process
         # has open proves the second half directly instead of leaving it to be inferred
         # from a screenshot that would not show an absence.
+        where[0] = "reading which windows our own process has open"
         attributed = scan_within(SCAN_SECONDS, lambda: client_windows(running.pid))
         if attributed is None:
             print(
@@ -512,6 +547,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
                 "window ownership"
             )
 
+        where[0] = "pressing the icon"
         how = press(hwnd)
         if not how:
             # Third iteration on this line, and the honest conclusion: on this runner the
@@ -530,6 +566,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             return 2
         print(f"pressed the icon by {how}")
         # The setup surface, and any browser that came with it, over the whole wait.
+        where[0] = "waiting for what the press opened"
         deadline = time.monotonic() + timeout
         opened: list[tuple[int, str]] = []
         panel: list[tuple[int, str]] = []
@@ -562,6 +599,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
         # assistant left. This waits and looks again, so a lifetime regression shows up here
         # rather than on his desktop.
         if hold > 0:
+            where[0] = f"holding for {hold:.0f} s to see the icon is still there"
             time.sleep(hold)
             still = scan_within(SCAN_SECONDS, pill_windows) or []
             elapsed = time.monotonic() - launch
@@ -578,6 +616,7 @@ def check(out: Path, exe: Path, timeout: float, hold: float = 0.0) -> int:
             print(f"the icon is still on screen {elapsed:.0f} s after launch: {still[0][1]}")
         return 0
     finally:
+        where[0] = "cleaning up"
         stop()
         (out / "shots.json").write_text(json.dumps({"screenshots": shots}, indent=2), encoding="utf-8")
         print(f"screenshots, in order: {shots}")
