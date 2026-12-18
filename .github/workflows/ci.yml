@@ -221,10 +221,12 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: pytest on 3.12.7 (tracks the abort, does not gate)
         timeout-minutes: 30
-        # DIAGNOSTIC RUN, one file on purpose: does this file reproduce the abort on its
-        # own? A single-file reproducer turns every later experiment from five minutes
-        # into seconds. This line goes back to `pytest -q -rs` when it has answered.
-        run: pytest -q -rs tests/test_client_brainhost.py
+        # DIAGNOSTIC RUN: the collection order up to and including
+        # tests/test_client_brainhost.py - 63 files, 857 of the suite's 6583 tests, which
+        # is where the abort has landed every time (12-13%). The file alone passes, so the
+        # question is which earlier file plants it. This line goes back to `pytest -q -rs`
+        # when the bisect has an answer.
+        run: pytest -q -rs tests/test_a_mode_tab_changes_the_mode.py tests/test_abandoned_tasks.py tests/test_acknowledgement_is_not_an_action.py tests/test_act_linux.py tests/test_action_rate_wire.py tests/test_actor.py tests/test_actor_linux.py tests/test_actor_read_back.py tests/test_actor_title_refresh.py tests/test_adaptive_brains.py tests/test_aim_screen.py tests/test_annotate.py tests/test_app_notes_corpus.py tests/test_atspi_linux.py tests/test_atspi_live_reader.py tests/test_audio_bridge.py tests/test_audio_bridge_lifecycle.py tests/test_audio_sources_characterization.py tests/test_ax_only_wire.py tests/test_bare_launch_check.py tests/test_benchmark_desktop.py tests/test_benchmark_real_env.py tests/test_brain_characterization.py tests/test_brain_prompt_characterization.py tests/test_brain_rules.py tests/test_brand_icon.py tests/test_bridge_ours.py tests/test_browser_cdp.py tests/test_browser_probe.py tests/test_capability_routing.py tests/test_capture_area_average.py tests/test_capture_backends_contract.py tests/test_capture_coverage.py tests/test_capture_diagnosis.py tests/test_capture_displays_contract.py tests/test_capture_gate.py tests/test_capture_gate_characterization.py tests/test_capture_ladder.py tests/test_capture_linux.py tests/test_capture_mask.py tests/test_capture_notes.py tests/test_capture_probe.py tests/test_catalog_characterization.py tests/test_change_baseline.py tests/test_change_check_clock.py tests/test_change_check_pixels.py tests/test_change_flag.py tests/test_change_states.py tests/test_changed_rect.py tests/test_ci_page_pump.py tests/test_ci_pill_ending.py tests/test_ci_windows_session.py tests/test_cli.py tests/test_cli_characterization.py tests/test_cli_commands.py tests/test_click_effect.py tests/test_click_landing.py tests/test_click_mark.py tests/test_clickmark.py tests/test_client_app.py tests/test_client_autostart.py tests/test_client_brain_trouble.py tests/test_client_brainhost.py
 
   macos:
     # The first job that runs this suite on darwin, and its job is to name what
