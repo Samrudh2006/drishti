@@ -76,6 +76,8 @@ def test_required_reason_is_painted_once_in_the_native_pill(
 
     class Window:
         answer = True
+        shown_at = 1.0
+        decision = {"how": "click", "attested": True, "at": 2.0, "point": [5, 5], "inside": True, "window": "q"}
 
         def __init__(self, theme: Any, *, interactive: bool) -> None:
             assert interactive

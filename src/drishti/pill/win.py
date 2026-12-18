@@ -226,6 +226,13 @@ class PillWindow:
         self._interactive = interactive
         self._decision: tuple[dict[bool, tuple[int, int, int, int]], float, int] | None = None
         self.answer: bool | None = None
+        # What produced the answer, so it can be carried to the brain instead of a bare
+        # "yes". Windows attested the message's origin in `_click`; that reading is the
+        # only thing that separates a person's click from a client answering itself.
+        self.decision: dict[str, Any] | None = None
+        # The moment the question was painted, on the same monotonic clock as `at`, so
+        # an input from before the question can be told apart from an answer to it.
+        self.shown_at: float | None = None
         self._wndproc: Any = None
         self.calls: list[str] = []
         # What a press on the panel does, and what a key does, decided by the caller: the
@@ -689,6 +696,8 @@ class PillWindow:
         """Arm only after the question was painted. An older mouse-down is not a click."""
         tick = int(self._dlls("kernel32").GetTickCount()) & 0xFFFFFFFF
         self._decision = (boxes, deadline, tick)
+        self.decision = None
+        self.shown_at = time.monotonic()
 
     def _click(self, lparam: int) -> None:
         if self._decision is None or self.answer is not None:
@@ -711,7 +720,28 @@ class PillWindow:
         for answer, (x0, y0, x1, y1) in boxes.items():
             if x0 <= x < x1 and y0 <= y < y1:
                 self.answer = answer
+                # The reading that makes this an answer: a hardware mouse, after the
+                # question was painted, inside the box drawn for this button.
+                self.decision = {
+                    "how": "click",
+                    "attested": True,
+                    "at": time.monotonic(),
+                    "point": [x, y],
+                    "inside": True,
+                    "window": str(self._hwnd or ""),
+                }
                 return
+        # A click inside the window but outside the two buttons is not an answer, and
+        # it is recorded as such rather than ignored: a person who missed the button
+        # should see the question still open, not a yes.
+        self.decision = {
+            "how": "click",
+            "attested": True,
+            "at": time.monotonic(),
+            "point": [x, y],
+            "inside": False,
+            "window": str(self._hwnd or ""),
+        }
 
     def pump(self) -> None:
         """Run this window's pending input on the thread that opened it."""

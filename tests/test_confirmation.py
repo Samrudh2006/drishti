@@ -293,7 +293,24 @@ def test_wire_yes_rechecks_the_named_control(change: str, monkeypatch: pytest.Mo
         return next(reads)
 
     monkeypatch.setattr(confirmtarget, "read_target", read)
-    session = Session({"approved": True, "source": "client", "answered_at": 100.0})
+    # A bound client answers with the reading of the input that produced the yes; a
+    # bare "approved" is a prompt that was shown, which is not an answer (`answered`).
+    session = Session(
+        {
+            "approved": True,
+            "source": "client",
+            "answered_at": 100.0,
+            "evidence": {
+                "how": "click",
+                "attested": True,
+                "at": 100.0,
+                "shown_at": 99.0,
+                "point": [5, 5],
+                "inside": True,
+                "window": "q",
+            },
+        }
+    )
     session.capabilities = {confirmtarget.CAPABILITY}
     session.same_machine = True
     assert ask(session) is (change == "same")

@@ -251,7 +251,9 @@ def test_a_confirmation_with_nobody_to_ask_is_refused() -> None:
     socket = _RecordingSocket()
     client._ws = socket  # type: ignore[assignment]
     asyncio.run(client._handle({"type": "confirm.request", "data": {"confirm_id": "k1", "summary": "send it"}}))
-    assert socket.sent[-1]["data"] == {"confirm_id": "k1", "approved": False}
+    # A refusal carries no evidence, because nothing was answered: the field says so
+    # rather than leaving the brain to guess.
+    assert socket.sent[-1]["data"] == {"confirm_id": "k1", "approved": False, "evidence": None}
     assert client.report.confirms == [{"confirm_id": "k1", "summary": "send it"}]
 
 
