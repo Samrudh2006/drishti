@@ -23,6 +23,20 @@ import urllib.request
 PARQUET = "https://huggingface.co/datasets/google/fleurs/resolve/refs%2Fconvert%2Fparquet/{lang}/test/0000.parquet"
 
 
+def as_pcm16(raw: bytes) -> bytes:
+    """The same audio as a 16-bit PCM WAV. Float samples are clipped, not scaled twice."""
+    import numpy as np
+
+    i = raw.find(b"data")
+    body = raw[i + 8:i + 8 + struct.unpack("<I", raw[i + 4:i + 8])[0]]
+    samples = np.frombuffer(body, dtype="<f4")
+    pcm = np.clip(samples, -1.0, 1.0)
+    pcm = (pcm * 32767).astype("<i2").tobytes()
+    header = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(pcm), b"WAVE", b"fmt ", 16, 1, 1,
+                         16000, 32000, 2, 16, b"data", len(pcm))
+    return header + pcm
+
+
 def wav_shape(raw: bytes) -> tuple[int, int, int, int]:
     assert raw[:4] == b"RIFF" and raw[8:12] == b"WAVE", raw[:12]
     i = raw.find(b"fmt ")
@@ -65,11 +79,17 @@ def main() -> int:
                 assert (channels, rate) == (1, 16000), (channels, rate)
                 path = out / item["file"]
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(raw)
                 digest = hashlib.sha256(raw).hexdigest()
                 if digest != item["wav_sha256"] or row["transcription"] != item["transcription"]:
                     print(f"MISMATCH {item['file']}: the dataset changed under this manifest")
                     bad += 1
+                # The hash above is of the dataset's own bytes, and that is what the manifest
+                # pins. What gets written is PCM16: FLEURS ships IEEE float (format 3) and the
+                # brain's reader takes the formats the `wave` module does, so a float file
+                # reached it as "unknown format: 3" and nothing was transcribed. Converting
+                # here keeps the manifest check honest and hands the brain a file a person
+                # could have recorded.
+                path.write_bytes(as_pcm16(raw) if tag == 3 else raw)
                 found += 1
                 if found == len(want):
                     break
