@@ -299,7 +299,16 @@ class LiveSession:
         last = next((t for t in transcripts if t.final), None)
         final = last.text if last is not None else ""
         if not final:
-            self.pill.hold()
+            # A chain that refused the language has no text and one sentence to say.
+            # Holding here would swallow the only explanation the person gets, which
+            # is exactly the failure the refusal exists to end.
+            backend = getattr(self.transcriber, "backend", None)
+            note = str(getattr(backend, "last_note", "") or "")
+            if note:
+                self.pill.say(note)
+                backend.last_note = ""
+            else:
+                self.pill.hold()
             self.paint()
             return []
         return self.run_utterance(
