@@ -463,28 +463,6 @@ def _start_hotkey(icon: Any, box: list[Any]) -> Any:
     return hook
 
 
-# What this client started and has to stop. The window procedure cannot unwind a
-# `finally` - it runs on the window's own thread and the only way out of it is
-# `os._exit` - so the stops are registered here and called from the exit path. Before
-# this, dismissing the panel left `drishti.exe serve` running: the next launch found it
-# listening and silently reused it, and Task Manager was the only way to end it.
-_STOPPERS: list[Any] = []
-
-
-def _register_stopper(stop: Any) -> None:
-    _STOPPERS.append(stop)
-
-
-def _stop_everything() -> None:
-    """Stop what this client started, newest first, and never raise on the way out."""
-    while _STOPPERS:
-        stop = _STOPPERS.pop()
-        try:
-            stop()
-        except Exception:
-            pass
-
-
 def _dismissed(icon: Any, hook: Any = None) -> None:
     """The panel was dismissed: Esc, Alt+F4 or its own close box.
 
@@ -513,7 +491,6 @@ def _dismissed(icon: Any, hook: Any = None) -> None:
                 stream.flush()
         except Exception:
             pass
-    _stop_everything()
     try:
         icon.close()
     except Exception:
@@ -907,10 +884,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         # whole surface: a press on the eye opens the panel with the page inside it, or the
         # page itself when no panel can start. Nothing opens by itself, and `--setup` is
         # how a caller asks for the page now.
-
-        if setup_page is not None:
-            _register_stopper(setup_page.stop)
-
         icon.route(open_setup=lambda: _open_setup_surface(setup_page))
         if args.setup:
             setup_surface = _open_setup_surface(setup_page)
@@ -922,8 +895,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             # program: the step this removes is "start a brain in a terminal first",
             # and it removes no other caveat.
             hosted = brainhost.start_if_needed(args.url, log=Path(args.log) if args.log else None)
-            if hosted is not None:
-                _register_stopper(hosted.stop)
         except (OSError, RuntimeError, TimeoutError) as exc:
             sentence = trouble.failed_to_start(args.url, str(exc), args.log).sentence
             _report_failure(icon, sentence)
