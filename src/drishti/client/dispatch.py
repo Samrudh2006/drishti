@@ -67,6 +67,21 @@ def _refused(code: str, words: str) -> Outcome:
     return Outcome(ok=False, observed={"via": "client", "notes": [words]}, error=f"{code}: {words}")
 
 
+def _actor_refusal(exc: Exception, line: Line) -> Outcome:
+    """The refusal for anything the actor raised while carrying out one line.
+
+    A wait that reached its ceiling knows which code it is - a screen that never
+    showed what the line expected, or a control that is still greyed out - and that
+    code decides whether the planner gets another turn or the task stops. Everything
+    else is a line the client could not carry out, which is what `bad_command` says.
+    """
+    from ..actor import WaitTimedOut
+
+    if isinstance(exc, WaitTimedOut):
+        return _refused(exc.code, exc.words)
+    return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
+
+
 def desktop_actor(platform: str | None = None) -> Any:
     """The actor this client drives the desktop with, or None when it cannot.
 
@@ -189,8 +204,9 @@ class Dispatcher:
         if line.lane == "draw":
             return await self._draw(line)
         if line.lane == "wait":
-            await asyncio.sleep(int(line.args["ms"]) / 1000)
-            return Outcome(True, {"via": "noop", "did": f"waited {line.args['ms']} ms"})
+            return await self._wait(cmd, line)
+        if line.lane == "file":
+            return await self._file(cmd, line)
         if line.lane == "element":
             return await self._element(cmd, line)
         return await self._input(cmd, line)
@@ -218,6 +234,58 @@ class Dispatcher:
         except Exception as exc:
             return _refused(DRAW_PAUSED, f"the drawing layer refused {line.verb}: {exc}")
         return Outcome(True, {"via": "overlay", **dict(done)})
+
+    async def _wait(self, cmd: dict[str, Any], line: Line) -> Outcome:
+        """Time passing, or the screen reaching the state a line expects.
+
+        A sleep posts nothing and is answered here. A wait for a window, for text, or
+        for a control to stop being greyed out is spent looking at the screen, so it
+        belongs to the actor that owns the screen - and it runs off the event loop,
+        because ten seconds of looking is ten seconds in which this session's socket
+        would stop being answered. That is the same fault a long line of typing had,
+        and it is not repeated in the one verb that is defined by being slow.
+        """
+        kind = str(line.args.get("kind") or "ms")
+        if kind == "ms":
+            await asyncio.sleep(int(line.args.get("ms") or 0) / 1000)
+            return Outcome(True, {"via": "noop", "did": f"waited {line.args.get('ms')} ms"})
+        if self.actor is None:
+            return _refused(
+                NO_TARGET_APP, f"this client has no desktop to watch, so {line.text!r} was not run"
+            )
+        if not hasattr(self.actor, "wait"):
+            return _refused(
+                BAD_COMMAND, f"this client cannot wait for {kind} yet, so {line.text!r} was not run"
+            )
+        item = {"line": line.text, "mode": cmd.get("mode") or self.mode}
+        try:
+            done = await asyncio.to_thread(self.actor.run, item)
+        except Exception as exc:
+            return _actor_refusal(exc, line)
+        observed = dict(done)
+        observed.setdefault("did", line.text)
+        return Outcome(True, observed)
+
+    async def _file(self, cmd: dict[str, Any], line: Line) -> Outcome:
+        """A line that changes the machine instead of the screen: a command, a file.
+
+        It runs off the event loop, like a wait does: a command is allowed a minute and
+        the session's socket has to keep being answered while it runs. The line is not
+        an input line, so there is no beat before it - nothing is about to be typed
+        into anybody's window.
+        """
+        if self.actor is None:
+            return _refused(
+                NO_TARGET_APP, f"this client has nothing that can run a command, so {line.text!r} was not run"
+            )
+        item = {"line": line.text, "mode": cmd.get("mode") or self.mode}
+        try:
+            done = await asyncio.to_thread(self.actor.run, item)
+        except Exception as exc:
+            return _actor_refusal(exc, line)
+        observed = dict(done)
+        observed.setdefault("did", line.text)
+        return Outcome(True, observed)
 
     async def _element(self, cmd: dict[str, Any], line: Line) -> Outcome:
         element = cmd.get("element")
@@ -303,7 +371,7 @@ class Dispatcher:
         try:
             done = self.actor.run(item)
         except Exception as exc:
-            return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
+            return _actor_refusal(exc, line)
         observed = dict(done)
         observed.setdefault("did", line.text)
         return Outcome(True, observed)

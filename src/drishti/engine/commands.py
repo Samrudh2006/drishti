@@ -61,6 +61,9 @@ VERBS = {
     "open",
     "ink",
     "copy",
+    "run",
+    "read",
+    "write",
 } | INK_VERBS
 
 # The other names a model uses for a verb it means, each mapped to the verb that runs.
@@ -86,7 +89,10 @@ ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
 
 # Lines that change something outside this process. The safety gate and the timings read
 # this set, so a verb that acts has to be listed here or it is treated as harmless.
-MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy"} | ELEMENT_VERBS
+# A shell command and a file write change the machine as surely as a click does, so
+# they are in this set: the safety gate and the confirmation read it, and a verb that
+# acts outside this process but is not listed here would be treated as harmless.
+MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy", "run", "write"} | ELEMENT_VERBS
 
 # Lines that put the pointer somewhere, with or without pressing.
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
@@ -117,6 +123,19 @@ GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect"} | SHOW_VERBS
 STRING_VERBS = {"type", "say", "done", "note", "point", "open"}
 
 MAX_WAIT_MS = 10_000
+# A wait for the screen to reach a state has its own ceiling: it is spent looking at
+# the screen rather than doing nothing, and it is the one verb that is supposed to be
+# slow, so it gets more room than a sleep.
+WAIT_FOR_MS = 10_000
+# A drag is a path. Two ends are the ordinary case; more points are a slider walked,
+# a selection round a corner or a stroke on a canvas.
+MAX_DRAG_POINTS = 8
+# A command line, a path and a file's contents. The command is one line of a plan and
+# the contents are what a generated patch or a note looks like; both are bounded so a
+# model cannot spend a turn's budget writing a novel into a quoted string.
+MAX_RUN_CHARS = 1_000
+MAX_PATH_CHARS = 1_000
+MAX_WRITE_CHARS = 20_000
 MIN_COPY_PX = 8  # smaller than this is a slip, not a picture
 MAX_TYPE_CHARS = 2_000
 MAX_POINT_CHARS = 200
@@ -711,6 +730,133 @@ def _four_number_line(
     return Command(verb, dict(zip(_FOUR_NUMBER_KEYS[verb], values)), raw, index)
 
 
+_RUN_DIR = re.compile(r"\s+in\s+('[^']*'|\"[^\"]*\")$", re.IGNORECASE)
+
+
+def _split_quoted(text: str) -> tuple[str, str] | None:
+    """The first quoted string and what follows it, or None when it does not start with one."""
+    s = text.strip()
+    if not s or s[0] not in "\"'":
+        return None
+    quote_char = s[0]
+    index = 1
+    while index < len(s):
+        if s[index] == "\\":
+            index += 2
+            continue
+        if s[index] == quote_char:
+            return s[: index + 1], s[index + 1 :].strip()
+        index += 1
+    return None
+
+
+def _two_quoted_strings(text: str) -> bool:
+    """Whether this text is one quoted string and then another, which is a file write."""
+    split = _split_quoted(text)
+    return split is not None and _is_quoted(split[1])
+
+
+def _run_line(rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
+    """`run "command" [in "directory"]`: a command line, and where to run it.
+
+    The command is one string, because that is what a shell takes and because a plan
+    that has to split its own arguments is a plan that gets them wrong. The directory
+    is optional and separate, so "run the tests" does not depend on the terminal
+    happening to be somewhere.
+    """
+    text = rest.strip()
+    if not text:
+        return bad('run needs a command in quotes, like run "git status"')
+    directory = ""
+    tail = _RUN_DIR.search(text)
+    if tail is not None:
+        directory = _unquote(tail.group(1))
+        text = text[: tail.start()].strip()
+    if not _is_quoted(text):
+        return bad('run needs the command in quotes, like run "git status"')
+    command = _unquote(text)
+    if not command.strip():
+        return bad("run needs a command")
+    if len(command) > MAX_RUN_CHARS:
+        return bad(f"run takes at most {MAX_RUN_CHARS} characters")
+    args: dict[str, Any] = {"command": command}
+    if directory:
+        if len(directory) > MAX_PATH_CHARS:
+            return bad(f"a directory path takes at most {MAX_PATH_CHARS} characters")
+        args["dir"] = directory
+    return Command("run", args, raw, index)
+
+
+def _file_line(verb: str, rest: str, raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
+    """`read "path"` and `write "path" "text"`.
+
+    The filesystem, not the screen: reading a file to know what is in it is cheaper and
+    more exact than scrolling an editor, and writing one is how a generated patch
+    lands. Both name a path, which is a thing the grammar can check, and neither goes
+    through the pointer at all.
+    """
+    split = _split_quoted(rest)
+    if split is None:
+        return bad(f'{verb} needs a path in quotes, like {verb} "C:\\work\\notes.txt"')
+    head, tail = split
+    path = _unquote(head)
+    if not path.strip():
+        return bad(f"{verb} needs a path")
+    if len(path) > MAX_PATH_CHARS:
+        return bad(f"a path takes at most {MAX_PATH_CHARS} characters")
+    if verb == "read":
+        if tail:
+            return bad("read takes one path and nothing after it")
+        return Command("read", {"path": path}, raw, index)
+    if not tail or not _is_quoted(tail):
+        return bad('write needs the text in quotes after the path, like write "notes.txt" "hello"')
+    text = _unquote(tail)
+    if len(text) > MAX_WRITE_CHARS:
+        return bad(f"write takes at most {MAX_WRITE_CHARS} characters")
+    return Command("write", {"path": path, "text": text}, raw, index)
+
+
+def _drag_line(
+    tokens: list[str],
+    raw: str,
+    index: int,
+    bad: Callable[[str], Rejected],
+    in_bounds: Callable[[int, int], bool],
+) -> Parsed:
+    """A drag is a path: two ends, or more points for a stroke or a slider.
+
+    The two-point form is the one every planner writes and it keeps its meaning. More
+    points are a stroke - a freehand line on a canvas, a selection round a corner, a
+    slider walked rather than jumped - and every point has to be on the screenshot,
+    because a point off the picture is not somewhere the pointer can go.
+    """
+    if len(tokens) < 4 or len(tokens) % 2:
+        return bad("drag needs X1 Y1 X2 Y2")
+    if len(tokens) > 2 * MAX_DRAG_POINTS:
+        return bad(f"drag takes at most {MAX_DRAG_POINTS} points")
+    values = _nums(tokens, len(tokens))
+    if values is None:
+        return bad("drag needs X1 Y1 X2 Y2 as whole numbers")
+    # Lists, not tuples: this is the shape the corpus records and the shape the
+    # client receives, so one parse is comparable with the other.
+    points = [[values[at], values[at + 1]] for at in range(0, len(values), 2)]
+    for x, y in points:
+        if not in_bounds(x, y):
+            return bad("drag point outside screenshot")
+    args: dict[str, Any] = {
+        "x1": points[0][0],
+        "y1": points[0][1],
+        "x2": points[1][0],
+        "y2": points[1][1],
+    }
+    # The path travels with the ends only when there is one, so a two-point drag is
+    # exactly the command it has always been and everything that reads x1..y2 keeps
+    # working; a stroke is one line and not four that each land somewhere else.
+    if len(points) > 2:
+        args["points"] = points
+    return Command("drag", args, raw, index)
+
+
 def _point_verb_line(
     verb: str,
     verb_raw: str,
@@ -834,11 +980,36 @@ def _press_line(rest: str, tokens: list[str], raw: str, index: int, bad: Callabl
     return Command("press", {"keys": combo}, raw, index)
 
 
-def _wait_line(tokens: list[str], raw: str, index: int, bad: Callable[[str], Rejected]) -> Parsed:
-    """`wait MS`: a wait is a number of milliseconds with a ceiling on it."""
+def _wait_line(
+    rest: str, tokens: list[str], raw: str, index: int, bad: Callable[[str], Rejected]
+) -> Parsed:
+    """`wait MS`, or a wait for the screen to reach a state.
+
+    A sleep is a guess at how long something takes, and a guess is how a line lands on
+    a screen that has not finished loading. The three conditions are the answer to the
+    guess: a window that has not appeared, text that has not arrived, and a control
+    that is still greyed out. All three are checked by the client, which is the only
+    thing that can see the screen.
+    """
+    if not tokens:
+        return bad("wait needs MS, window TEXT, text TEXT or enabled #N")
+    head = tokens[0].lower()
+    after = rest.strip()[len(tokens[0]) :].strip()
+    if head in {"window", "text"}:
+        needle = _unquote(after)
+        if not needle.strip():
+            return bad(f"wait {head} needs what to wait for, in quotes")
+        if len(needle) > MAX_OPEN_CHARS:
+            return bad(f"wait {head} takes at most {MAX_OPEN_CHARS} characters")
+        return Command("wait", {"kind": head, "text": needle, "ms": WAIT_FOR_MS}, raw, index)
+    if head == "enabled":
+        match = re.fullmatch(r"#(\d+)", after.strip())
+        if match is None:
+            return bad("wait enabled needs #N, the number of a control in the list")
+        return Command("wait", {"kind": "enabled", "n": int(match.group(1)), "ms": WAIT_FOR_MS}, raw, index)
     values = _nums(tokens, 1)
     if values is None:
-        return bad("wait needs MS")
+        return bad("wait needs MS, window TEXT, text TEXT or enabled #N")
     if not 0 <= values[0] <= MAX_WAIT_MS:
         return bad(f"wait must be 0-{MAX_WAIT_MS} ms")
     return Command("wait", {"ms": values[0]}, raw, index)
@@ -857,7 +1028,14 @@ def parse_line(
     written = opening.group(1)
     as_written = written.lower()
     rest = opening.group(2).strip()
-    verb = VERB_ALIASES.get(as_written, as_written)
+    # `write` is two verbs in one word: a model that writes "write hello" means type it,
+    # and a plan that writes `write "notes.txt" "hello"` means put that in a file. The
+    # second is told apart by its shape - a quoted path followed by a quoted body - and
+    # only that shape reaches the file verb.
+    if as_written == "write" and _two_quoted_strings(rest):
+        verb = "write"
+    else:
+        verb = VERB_ALIASES.get(as_written, as_written)
     if verb not in VERBS:
         return _unknown_verb(text, as_written, index)
 
@@ -893,6 +1071,9 @@ def parse_line(
     if verb in {"move", "double", "click"}:
         return _point_verb_line(verb, as_written, written, rest, tokens, raw, index, bad, in_bounds)
 
+    if verb == "drag":
+        return _drag_line(tokens, raw, index, bad, in_bounds)
+
     if verb in _FOUR_NUMBER_VERBS:
         return _four_number_line(verb, tokens, raw, index, bad, in_bounds)
 
@@ -903,10 +1084,16 @@ def parse_line(
         return _hold_line(verb, tokens, raw, index, bad)
 
     if verb == "wait":
-        return _wait_line(tokens, raw, index, bad)
+        return _wait_line(rest, tokens, raw, index, bad)
 
     if verb == "task":
         return _task_line(rest, raw, index, bad)
+
+    if verb == "run":
+        return _run_line(rest, raw, index, bad)
+
+    if verb in {"read", "write"}:
+        return _file_line(verb, rest, raw, index, bad)
 
     return None
 
@@ -940,7 +1127,11 @@ _FORMATTERS: dict[str, Callable[[str, dict[str, Any]], str]] = {
     "double": lambda verb, a: f"{verb} {a['x']} {a['y']}",
     "click": lambda verb, a: f"click {a['x']} {a['y']} {a['button']}"
     + (f" x{a['count']}" if a["count"] > 1 else ""),
-    "drag": lambda verb, a: f"drag {a['x1']} {a['y1']} {a['x2']} {a['y2']}",
+    "run": lambda verb, a: f"run {quote(a['command'])}" + (f" in {quote(a['dir'])}" if a.get("dir") else ""),
+    "read": lambda verb, a: f"read {quote(a['path'])}",
+    "write": lambda verb, a: f"write {quote(a['path'])} {quote(a['text'])}",
+    "drag": lambda verb, a: "drag "
+    + " ".join(f"{x} {y}" for x, y in (a.get("points") or [(a["x1"], a["y1"]), (a["x2"], a["y2"])])),
     "scroll": lambda verb, a: f"scroll {a['x']} {a['y']} {a['dx']} {a['dy']}",
     "inspect": lambda verb, a: f"inspect {a['x']} {a['y']} {a['w']} {a['h']}",
     "highlight": lambda verb, a: f"highlight {a['x']} {a['y']} {a['w']} {a['h']}",
@@ -971,6 +1162,12 @@ def _grid_points(args: dict[str, Any], width: int, height: int) -> dict[str, Any
         if key_x in args:
             args[key_x] = grid_to_px(args[key_x], width)
             args[key_y] = grid_to_px(args[key_y], height)
+    if isinstance(args.get("points"), list):
+        # A path is every point in it, or the ends would be in pixels and the middle
+        # of the stroke still on the grid.
+        args["points"] = [
+            [grid_to_px(point[0], width), grid_to_px(point[1], height)] for point in args["points"]
+        ]
     return args
 
 

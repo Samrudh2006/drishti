@@ -332,6 +332,7 @@ class ClientSink(Executor):
         # "sent", however plainly the field showed the text.
         observed = reply.get("observed")
         if isinstance(observed, dict):
+            result.observed = observed
             held = observed.get("text")
             if isinstance(held, str):
                 result.shown = held

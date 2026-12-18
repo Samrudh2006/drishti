@@ -73,6 +73,51 @@ def _box(element: Any) -> tuple[int, int, int, int] | None:
     return x, y, w, h
 
 
+def numbered(
+    elements: Iterable[Any],
+    *,
+    frame: Any = None,
+    display: Any = None,
+    limit: int = MAX_WIRE_ELEMENTS,
+) -> list[Any]:
+    """The elements the wire table numbers, in the order it numbers them.
+
+    One place decides which controls make the list and in what order, because two
+    places deciding is how `press #4` and `wait enabled #4` end up meaning two
+    different controls: the model is shown this list, the client presses by its
+    numbers, and a wait that rebuilt the list its own way would wait on something
+    else. With no frame the centre check is skipped, which is what a caller with no
+    screenshot (a wait) needs: the drops that remain are the ones that are facts
+    about the element itself.
+    """
+    from drishti.engine.framespace import scale_for
+
+    scale_x, scale_y = scale_for(frame, display) if frame is not None else (1.0, 1.0)
+    frame_w = int(getattr(frame, "width", 0) or 0)
+    frame_h = int(getattr(frame, "height", 0) or 0)
+    kept: list[Any] = []
+    for element in elements:
+        role = str(getattr(element, "role", "") or "").strip().lower()
+        box = _box(element)
+        if not role or box is None:
+            continue
+        x, y, w, h = box
+        if w <= 0 or h <= 0:
+            continue
+        if frame is not None:
+            # The box in the frame the model is looking at, so the brain's own check
+            # ("the centre is inside the frame") means what it says.
+            fx, fy = round(x / scale_x), round(y / scale_y)
+            fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
+            cx, cy = fx + fw // 2, fy + fh // 2
+            if not (0 <= cx < frame_w and 0 <= cy < frame_h):
+                continue
+        kept.append(element)
+        if len(kept) >= max(1, limit):
+            break
+    return kept
+
+
 def table_payload(
     elements: Iterable[Any],
     *,
@@ -93,21 +138,16 @@ def table_payload(
     scale = scale_for(frame, display) or (1.0, 1.0)
     scale_x, scale_y = scale
     out: list[dict[str, Any]] = []
-    for element in elements:
+    for element in numbered(elements, frame=frame, display=display, limit=limit):
         role = str(getattr(element, "role", "") or "").strip().lower()
         box = _box(element)
-        if not role or box is None:
+        if not role or box is None:  # numbered() already dropped these; kept as a guard
             continue
         x, y, w, h = box
-        if w <= 0 or h <= 0:
-            continue
         # The box in the frame the model is looking at, so the brain's own check
         # ("the centre is inside the frame") means what it says.
         fx, fy = round(x / scale_x), round(y / scale_y)
         fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
-        cx, cy = fx + fw // 2, fy + fh // 2
-        if not (0 <= cx < frame_w and 0 <= cy < frame_h):
-            continue
         # Two spaces, named, because one name carried two beliefs: `x, y, w, h` is the
         # frame the model was shown, and `sx, sy, sw, sh` is the same box in screen
         # pixels - what a pointer can actually reach. The click reads the screen box;
@@ -137,8 +177,6 @@ def table_payload(
         if dialog:
             item["dialog"] = dialog[:120]
         out.append(item)
-        if len(out) >= max(1, limit):
-            break
     return {"table": table_id, "frame_seq": int(frame_seq), "frame": [frame_w, frame_h], "elements": out}
 
 
