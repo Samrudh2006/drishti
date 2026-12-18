@@ -265,12 +265,16 @@ def test_the_first_run_page_offers_the_practice(state_dir: Path, monkeypatch: py
 
     from drishti.client import __main__ as entry
 
+    # _open_setup starts the server and returns; the caller shows it, and the surface is
+    # the panel first with a tab only as the fallback. Asserting that a tab opened here
+    # would be asserting the defect he photographed - a fresh install putting setup in a
+    # browser beside the icon.
     opened: list[str] = []
     monkeypatch.setattr(setup, "open_page", lambda url: opened.append(url) or False)
     box: dict[str, Any] = {}
     page = entry._open_setup(Namespace(url="ws://127.0.0.1:8765/v1/session", mode="drive"), box)
     try:
-        assert opened, "the page was not opened at all"
+        assert not opened, "a tab opened at startup; the surface belongs to the caller"
         assert page.state()["practice"]["available"] is True
         assert box["practice"] is not None
         # And the page it serves carries the card and the way in.

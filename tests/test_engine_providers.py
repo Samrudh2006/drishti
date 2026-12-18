@@ -135,6 +135,7 @@ def test_the_specs_a_caller_can_write_today() -> None:
         "claude",
         "codex",
         "deepseek",
+        "demo",
         "fake",
         "gemini",
         "gemini-computer-use",
@@ -165,7 +166,7 @@ def test_an_unknown_vendor_is_refused_with_the_known_list() -> None:
     with pytest.raises(ValueError) as caught:
         pkg().get_provider("nope:model")
     assert str(caught.value) == (
-        "unknown provider vendor 'nope'; known: anthropic, chatgpt, claude, codex, deepseek, fake, gemini, "
+        "unknown provider vendor 'nope'; known: anthropic, chatgpt, claude, codex, deepseek, demo, fake, gemini, "
         "gemini-computer-use, gemini-live, google, llama-cpp, llama.cpp, llamacpp, lmstudio, ollama, openai, "
         "openai-compatible, "
         "openai-realtime, openai-responses, openrouter, realtime, vercel, vllm"
