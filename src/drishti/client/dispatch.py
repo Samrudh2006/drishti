@@ -17,9 +17,8 @@ Two rules it keeps:
 from __future__ import annotations
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Callable, Protocol, TypeVar
+from typing import Any, Callable, Protocol
 
 from .. import driving as drive
 from .lines import BadLine, Line, parse
@@ -33,27 +32,6 @@ OFF_TARGET_ELEMENT = "off_target_element"
 BAD_COMMAND = "bad_command"
 DRAW_PAUSED = "draw_paused"
 NO_POINTER = "no_pointer"
-
-# One thread, for the whole process, carries out every desktop line. The session's
-# socket is served by the client's own event loop, and a line that runs on that loop
-# blocks it: the loop cannot answer the socket's keepalive, the connection dies
-# mid-line, and a read-back taken at the end sees whatever the desktop had managed to
-# take. That is the whole of the Windows `1011 keepalive ping timeout` and of a line
-# that typed one character of seventy-eight. One thread rather than a pool because a
-# desktop takes one line at a time, and two lines on two threads would race for focus.
-_DESKTOP = ThreadPoolExecutor(max_workers=1, thread_name_prefix="drishti-desktop")
-
-T = TypeVar("T")
-
-
-async def on_the_desktop(work: Callable[..., T], *args: Any) -> T:
-    """Run a call that drives the desktop, off the loop, on the one desktop thread.
-
-    Every desktop call goes through here: typing, pressing, capturing. The loop it is
-    taken off is the one serving the session's socket, and a call left on it stops the
-    keepalive being answered for as long as the desktop takes.
-    """
-    return await asyncio.get_running_loop().run_in_executor(_DESKTOP, work, *args)
 
 
 class Screen(Protocol):
@@ -323,9 +301,7 @@ class Dispatcher:
         if "confirmed_target" in cmd or "expected_text_focus" in cmd:
             item["preserve_focus"] = True
         try:
-            # Off the loop: the line takes as long as the desktop takes, and the loop
-            # has a socket to keep answering while it does.
-            done = await on_the_desktop(self.actor.run, item)
+            done = self.actor.run(item)
         except Exception as exc:
             return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
         observed = dict(done)

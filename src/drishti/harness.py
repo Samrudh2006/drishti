@@ -22,8 +22,6 @@ from typing import Any, Callable, Iterable, cast
 
 from PIL import Image
 
-from .client.dispatch import on_the_desktop
-
 HEADER = struct.Struct(">BdI")
 FRAME_KIND = 1
 
@@ -257,7 +255,7 @@ class Harness:
         if self.actor is not None and cmd.get("mode") != "dry-run":
             # The client's job: carry the line out, then say what was done.
             try:
-                done = await on_the_desktop(self.actor.run, cmd)
+                done = self.actor.run(cmd)
                 observed = dict(done)
             except Exception as exc:  # a refused command is a refusal, not a success
                 ok = False
@@ -295,7 +293,7 @@ class Harness:
         # than becoming a change this client invented.
         if self.recapture is not None:
             try:
-                fresh = await on_the_desktop(self.recapture)
+                fresh = self.recapture()
             except Exception:
                 fresh = None
             if fresh:
