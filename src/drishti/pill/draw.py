@@ -432,16 +432,31 @@ def caption_width(theme: PillTheme) -> float:
 
 
 def caption_lines(model: PillModel, theme: PillTheme, now: float | None = None) -> list[str]:
-    """The line under the eye, wrapped. Empty when there is nothing to say.
+    """The line under the eye, wrapped and balanced. Empty when there is nothing to say.
 
     The words come from the model (`caption_now`), never from this module: what the
     eye says, and how long it says it for, is the model's business, and the fade is
     a number the model hands over rather than a second clock here.
+
+    The wrap is balanced rather than greedy. A greedy wrap leaves one word alone on
+    the second line - "folder" under a full line - and an orphaned word under a
+    question makes the surface look careless at the exact moment it is asking the
+    person to trust it. So the column narrows until the last line carries at least
+    two words, which costs nothing and reads as if someone laid it out.
     """
     text = model.caption_now(now)[0]
     if not text:
         return []
-    return wrap_text(text, theme.size("caption"), caption_width(theme) * theme.scale, max_lines=theme.caption_max_lines)
+    size = theme.size("caption")
+    width = caption_width(theme) * theme.scale
+    lines = wrap_text(text, size, width, max_lines=theme.caption_max_lines)
+    if len(lines) < 2 or len(lines[-1].split()) > 1:
+        return lines
+    for share in (0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.7):
+        balanced = wrap_text(text, size, width * share, max_lines=theme.caption_max_lines)
+        if len(balanced) == len(lines) and len(balanced[-1].split()) > 1:
+            return balanced
+    return lines
 
 
 def caption_height(model: PillModel, theme: PillTheme, now: float | None = None) -> int:
