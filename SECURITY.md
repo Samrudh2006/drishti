@@ -9,8 +9,10 @@ code already guarantees, with the file each guarantee lives in.
 
 Report it privately, never in a public issue.
 
-1. Open the repository's **Security** tab and choose **Report a vulnerability**.
-   That opens a private advisory only you and the maintainer can read.
+1. Open the private advisory form at
+   https://github.com/Samrudh2006/drishti/security/advisories/new and fill it in.
+   It is also the repository's **Security** tab, then **Report a vulnerability**.
+   Either way the advisory is private: only you and the maintainer can read it.
 2. If that page offers you no form, open an issue that says only that you have a
    security report and asks for a private channel. Put no details, no reproducer
    and no screenshot in it.
