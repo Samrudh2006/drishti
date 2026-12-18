@@ -109,6 +109,11 @@ STATUS = {
     "model failed": "error",
     "no frame": "error",
     "too many refusals": "stopped",
+    # A plan-driven run whose step did not work: the next step is not in the plan the
+    # person approved, so the run stops and the question is theirs. "asked" is the
+    # product's own word for a task that needs an answer, and the sentence travels in
+    # the result's error so the pill and the history both carry it.
+    "the plan's step did not work": "asked",
     # The model never answered inside the bound: the task ends, and the sentence in
     # the result's error is what the person is shown.
     "no answer from the model": "stuck",
@@ -647,6 +652,32 @@ class OurBrain:
         frame = start if start is not None else (ring.newest() if ring is not None else None)
         _trace(f"task starts: {task!r} lane={lane} start_seq={getattr(frame, 'seq', None)!r}")
         return frame
+
+    def _planned(self, steps: Sequence[str]) -> Any:
+        """The plan's own lines, one per turn, instead of a model call.
+
+        This is what makes an approval mean what it says: the lines a person saw are
+        the lines that run, so there is no second ask to diverge from. Each step is read
+        by the same parser a model's line goes through, so an element id, a refusal and a
+        prose line are treated exactly as they are on the model path - the only thing
+        missing is the model.
+        """
+        left = list(steps)
+
+        def decide(
+            frame: OurFrame, task: str, said: Sequence[str], turn: Any = None
+        ) -> Iterator[Decision | Refusal]:
+            self._shown = frame
+            self._shown_at = self.clock.now() if self.clock is not None else None
+            if not left:
+                return
+            line = left.pop(0)
+            _trace(f"plan step {len(steps) - len(left)} of {len(steps)}: {line}")
+            typed = self._typed(line)
+            if typed is not None:
+                yield typed
+
+        return decide
 
     def _decide(
         self, frame: OurFrame, task: str, said: Sequence[str], turn: Any = None
@@ -1374,8 +1405,19 @@ class OurBrain:
 
     # -- the vendored shape -------------------------------------------------
 
-    async def run(self, task: str) -> Result:
-        """Run one task, and return a result the caller can compare with the default."""
+    async def run_with_plan(self, task: str, steps: Sequence[str]) -> Result:
+        """Run exactly these steps: the approved plan, with no second ask of the model."""
+        return await self.run(task, plan=list(steps))
+
+    async def run(self, task: str, plan: Sequence[str] | None = None) -> Result:
+        """Run one task, and return a result the caller can compare with the default.
+
+        `plan` is the approved plan, when there is one: the run then executes its steps
+        and asks the model nothing, so what runs cannot differ from what was approved. A
+        step that does not work ends the run with that sentence instead of asking for a
+        new plan (`engine/loop.py`), because a step that is not in the plan has not been
+        approved.
+        """
         handed_back = self._handed_back(task)
         if isinstance(handed_back, Result):
             return handed_back
@@ -1407,7 +1449,8 @@ class OurBrain:
         capture: Any = _LiveFrames(self) if live else _OneFrame(frame)
         loop = EngineLoop(
             capture=capture,
-            decide=self._decide,
+            decide=self._decide if plan is None else self._planned(plan),
+            plan_driven=plan is not None,
             execute=self._execute,
             min_area=self._min_area(),
             max_steps=int(getattr(self.config, "max_turns", 6) or 6),
@@ -1533,7 +1576,7 @@ class OurBrain:
             # A run that stopped without finishing and touched the machine is the one a
             # person can hand back. Anything else has nothing to hand back.
             self._remember_handoff(task, run)
-        error = run.detail if status in ("unverified", "stuck", "nothing sent") else None
+        error = run.detail if status in ("unverified", "stuck", "nothing sent", "asked") else None
         return Result(
             status=status,
             summary=run.done_summary,

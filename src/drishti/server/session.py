@@ -1839,7 +1839,12 @@ class Session:
         ran_before = len(self.posted_lines)
         self.line_task = t.id
         try:
-            result = await b.run(t.title)
+            # The approved steps are what run. Asking the model again here is what made
+            # the run a second, unapproved plan - the reason the binding had to refuse
+            # divergence at all - so an engine that can take the plan is given it, and the
+            # one that cannot is left to ask as it always did.
+            runner = getattr(b, "run_with_plan", None)
+            result = await (runner(t.title, list(binding.steps)) if runner is not None else b.run(t.title))
         finally:
             self.line_task = None
             self.approved_plan = None

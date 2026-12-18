@@ -455,9 +455,15 @@ class EngineLoop:
         max_repairs: int = 2,
         journal: Callable[[dict[str, Any]], None] | None = None,
         briefing: str = "",
+        plan_driven: bool = False,
     ) -> None:
         self.capture = capture
         self.decide = decide
+        # Whether the lines this run carries are a plan a person approved, rather than a
+        # model's answers. It changes one thing: a step that does not work ends the run
+        # instead of asking for another plan, because a step that is not in the plan has
+        # not been approved (see the failure path in `run`).
+        self.plan_driven = plan_driven
         self.execute = execute
         # Whether the screen has changed since the last action, as the caller can
         # see it: True, False, or None when it cannot tell (no newer frame arrived).
@@ -991,6 +997,19 @@ class EngineLoop:
                         # it does answer, the rest of this plan is dropped rather than
                         # run - those lines were written on this one having worked -
                         # and the sentence it returns says so in the model's own turn.
+                        if self.plan_driven:
+                            # The run is the plan a person approved. A step that did not
+                            # work needs a step that is not in that plan, and inventing
+                            # one is exactly what the approval does not cover: the run
+                            # stops here and the sentence says so, rather than the model
+                            # being asked to route around it.
+                            run.stopped = "the plan's step did not work"
+                            run.detail = (
+                                "the approved plan's step did not work ("
+                                + (outcome.detail or "no detail")
+                                + "), and a step that is not in the plan needs your approval"
+                            )
+                            return run
                         if outcome.replan:
                             # The line's own producer decided this failure is one to
                             # look again after, and said why. Its sentence is used as

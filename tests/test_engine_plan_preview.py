@@ -29,7 +29,7 @@ LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
 # and that refusal is proved in tests/test_engine_plan_binding.py. A fixture whose
 # second reply invented a step would be testing that the engine runs something the
 # person never saw.
-PLAN = '1. click 2\n2. open "Notepad"\n3. done\n---\nopen "Notepad"\ndone "opened Notepad"\n---\nopen "Notepad"\ndone "opened Notepad"\n'
+PLAN = '1. click 10 20\n2. open "Notepad"\n3. done\n---\nopen "Notepad"\ndone "opened Notepad"\n---\nopen "Notepad"\ndone "opened Notepad"\n'
 
 
 def start(tmp_path: Path) -> tuple[subprocess.Popen[bytes], Path, Any]:
