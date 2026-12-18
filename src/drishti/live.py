@@ -302,11 +302,11 @@ class LiveSession:
             # A chain that refused the language has no text and one sentence to say.
             # Holding here would swallow the only explanation the person gets, which
             # is exactly the failure the refusal exists to end.
-            backend = getattr(self.transcriber, "backend", None)
+            backend: object = getattr(self.transcriber, "backend", None)
             note = str(getattr(backend, "last_note", "") or "")
             if note:
                 self.pill.say(note)
-                backend.last_note = ""
+                setattr(backend, "last_note", "")  # noqa: B010 - the backend is duck-typed
             else:
                 self.pill.hold()
             self.paint()
