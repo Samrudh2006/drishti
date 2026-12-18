@@ -220,6 +220,12 @@ jobs:
           if (-not $finished) { throw "the installer did not finish in 13 minutes (payload $($payload.Count) files, $payloadBytes bytes)" }
           if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
           Write-Host "== install finished, exit 0"
+          # The install is half of "install to first task" and it happens here, before the
+          # measuring step exists. Handed over in the job environment, where the measuring
+          # step reads it and writes both numbers: the install alone, and install + launch.
+          "DRISHTI_INSTALL_SECONDS=$([math]::Round($clock.Elapsed.TotalSeconds, 1))" |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "== install took $([math]::Round($clock.Elapsed.TotalSeconds, 1))s"
 
       - name: what the install put down
         timeout-minutes: 5
@@ -311,6 +317,14 @@ jobs:
         timeout-minutes: 15
         shell: pwsh
         run: |
+          # The weights go in the workspace, not in the runner user's profile, so the
+          # cache below can name one path and restore it into the next run. The server
+          # reads OLLAMA_MODELS when it starts, so this has to be set before it does.
+          $models = Join-Path $env:GITHUB_WORKSPACE "ollama-models"
+          New-Item -ItemType Directory -Force -Path $models | Out-Null
+          "OLLAMA_MODELS=$models" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $env:OLLAMA_MODELS = $models
+          Write-Host "models will be kept in $models"
           winget install --id Ollama.Ollama -e --silent --accept-package-agreements --accept-source-agreements
           $ollama = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
           if (-not (Test-Path $ollama)) { $ollama = (Get-Command ollama -ErrorAction SilentlyContinue).Source }
@@ -325,22 +339,90 @@ jobs:
             throw "ollama serve never listened on 11434, so the model download cannot be measured"
           }
 
+      # Two runs died here on the download rather than on the app - the last one 1.96 GB
+      # in, on a runner's network. The weights do not change between runs, so they are
+      # downloaded once, kept, and restored before the measurement. What that changes is
+      # named in the record: `model_present_before` says the weights were restored from
+      # the cache, and `pre_pull` carries the download that filled it, so a run that
+      # measured the product is never mistaken for a run that measured the network.
+      - name: which model the page downloads, so the cache is keyed on it
+        id: model
+        shell: pwsh
+        run: |
+          $tag = (python -c "from drishti.client.setup import LOCAL_PULL; print(LOCAL_PULL)").Trim()
+          if (-not $tag) { throw "the first-run page names no model, so nothing can be cached" }
+          Write-Host "the page pulls: $tag"
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "DRISHTI_MODEL_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: restore the weights a run before this one already downloaded
+        id: model-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ github.workspace }}/ollama-models
+          key: ollama-${{ steps.model.outputs.tag }}-v1
+
+      - name: have the model on disk before anything is timed
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:DRISHTI_MODEL_TAG
+          $cached = "${{ steps.model-cache.outputs.cache-hit }}" -eq "true"
+          $ollama = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
+          if (-not (Test-Path $ollama)) { $ollama = (Get-Command ollama -ErrorAction SilentlyContinue).Source }
+          if (-not $ollama) { throw "Ollama is not on this runner, so the model cannot be present" }
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          $attempt = 0
+          $present = $false
+          while (-not $present -and $attempt -lt 3) {
+            $attempt++
+            # A pull with the blobs already here verifies and returns; a pull that failed
+            # half way resumes, because Ollama keeps the blobs it finished.
+            & $ollama pull $tag
+            if ($LASTEXITCODE -eq 0) { $present = $true } else { Write-Host "pull attempt $attempt exited $LASTEXITCODE"; Start-Sleep -Seconds 10 }
+          }
+          $clock.Stop()
+          if (-not $present) { throw "the model $tag is not on this runner after $attempt attempt(s), so the first-task number cannot be measured" }
+          $seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
+          Write-Host "== model present after $seconds s ($attempt attempt(s), cache hit: $cached)"
+          "DRISHTI_MODEL_PRESENT=$(if ($cached) { 'cache' } else { 'pulled' })" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "DRISHTI_MODEL_FROM_CACHE=$($cached.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if (-not $cached) {
+            # Only a run that really transferred writes this. A cache hit is not a
+            # download, and a number that said it was would be the flattering kind.
+            "DRISHTI_MODEL_DOWNLOAD_SECONDS=$seconds" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "DRISHTI_PRE_PULL_NETWORK=the runner's own network, github-hosted windows-latest" |
+              Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - name: keep the weights for the next run
+        # `if: always()` on purpose: a measurement that fails after the download must not
+        # throw the download away and make the next run pay for it again.
+        if: always() && steps.model-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ github.workspace }}/ollama-models
+          key: ollama-${{ steps.model.outputs.tag }}-v1
+
       # The numbers he asked for, measured where they can be measured: a clean Windows
-      # machine with the build installed, the model downloaded through the page's own
-      # button, and one instruction sent through the page's own box. Every line of
+      # machine with the build installed, the model already on disk, and one instruction
+      # sent through the page's own box. Every line of
       # numbers.json says "windows-latest runner", because a runner is not a laptop and
       # a number that read as his machine would be worse than no number. A phase that
       # times out writes null, not an estimate.
       - name: install to first task, with the RAM and the seconds written down
-        # NOT a gate. This downloads model weights over the network to time a first task; a
-        # download that fails says nothing about whether the installer works, and every
-        # installer assertion is above this step. The number is worth having when the network
-        # cooperates, so the step still runs and still reports - it just cannot block a build.
+        # NOT a gate, and the reason is narrower than it was: the weights are on disk
+        # before this step now, so a failure here is a failure of the measurement or of
+        # the app rather than of the runner's network. It stays non-blocking until a run
+        # has shown it green twice, because the page's own pull is still in the flow.
         continue-on-error: true
         timeout-minutes: 45
         shell: pwsh
         run: |
-          python -u scripts/ci/first_task_measure.py --out first-task 2>&1 | Tee-Object -FilePath first-task.log
+          # The model is here, so a pull that has not finished in five minutes means the
+          # model is not here after all: fail in five, not in an hour.
+          python -u scripts/ci/first_task_measure.py --out first-task --pull-timeout 300 2>&1 | Tee-Object -FilePath first-task.log
           $code = $LASTEXITCODE
           if (Test-Path first-task/numbers.json) { Get-Content first-task/numbers.json -Raw | Write-Host }
           # The measurement itself is the deliverable, so a step that measured nothing is
