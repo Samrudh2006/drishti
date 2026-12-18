@@ -50,17 +50,27 @@ class NowPlaying:
     def idle(self) -> bool:
         return not self.title.strip()
 
+    def body(self) -> str:
+        """The track itself: "Kesariya - Arijit Singh (Spotify)", with no state word.
+
+        A sentence that already says whether it is playing needs this one, or the
+        answer reads "Still playing: Playing: Kesariya".
+        """
+        if self.idle:
+            return "Nothing playing"
+        text = self.title.strip()
+        if self.artist.strip():
+            text = f"{text} - {self.artist.strip()}"
+        if self.app.strip():
+            text = f"{text} ({self.app.strip()})"
+        return text
+
     def line(self) -> str:
         """The pill's one line. No track means say so, never invent one."""
         if self.idle:
             return "Nothing playing"
-        body = self.title.strip()
-        if self.artist.strip():
-            body = f"{body} - {self.artist.strip()}"
         state = "Playing" if self.playing else "Paused"
-        if self.app.strip():
-            return f"{state}: {body} ({self.app.strip()})"
-        return f"{state}: {body}"
+        return f"{state}: {self.body()}"
 
     def matches(self, query: str) -> bool:
         """Is this the track the user asked for? Title or artist, loosely."""
@@ -70,14 +80,65 @@ class NowPlaying:
         haystack = _fold(f"{self.title} {self.artist}")
         if wanted in haystack:
             return True
+        # He says "కేసరియా" and the player shows "Kesariya": the same word in two
+        # scripts. Comparing only the script he spoke would report the right song
+        # as unconfirmed, which is the failure the confirmation exists to avoid.
+        latin = _latin(query)
+        if latin and latin != wanted and (latin in haystack or _words_in(latin, haystack)):
+            return True
         # "kesariya" should match "Kesariya (From Brahmastra)"; a title with a
         # parenthetical is the same song. So do word-by-word containment.
-        words = [word for word in wanted.split() if len(word) > 2]
-        return bool(words) and all(word in haystack for word in words)
+        return _words_in(wanted, haystack)
 
 
 def _fold(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").lower()).strip()
+
+
+def _words_in(wanted: str, haystack: str) -> bool:
+    """Every word of `wanted` longer than two letters appears in `haystack`."""
+    words = [word for word in wanted.split() if len(word) > 2]
+    return bool(words) and all(word in haystack for word in words)
+
+
+def _latin(text: str) -> str:
+    """A query written in an Indic script, as the same words in Latin.
+
+    The romaniser is the one a transcript already goes through, so the comparison
+    uses the same mapping the rest of the product does. It is imported here because
+    a Latin query never needs it.
+    """
+    if not re.search(r"[\u0900-\u097f\u0c00-\u0c7f]", text or ""):
+        return ""
+    try:
+        from drishti.voice.romanise import to_latin
+
+        return _fold(to_latin(text))
+    except Exception:
+        # `drishti.voice` pulls in the streaming stack, and the audio path being
+        # importable on this machine has nothing to do with a song title. Fall back to
+        # the transliterator alone rather than reporting the right song as unconfirmed.
+        return _fold(_transliterate(text))
+
+
+def _transliterate(text: str) -> str:
+    """The words in Latin, through the transliterator and nothing else."""
+    try:
+        import unicodedata
+
+        from indic_transliteration import sanscript  # type: ignore[import-untyped]
+        from indic_transliteration.sanscript import transliterate  # type: ignore[import-untyped]
+    except Exception:
+        return ""
+    scheme = sanscript.TELUGU if re.search(r"[\u0c00-\u0c7f]", text) else sanscript.DEVANAGARI
+    try:
+        raw = transliterate(text, scheme, sanscript.ITRANS)
+    except Exception:
+        return ""
+    plain = unicodedata.normalize("NFKD", raw)
+    # Lowercased because this is only ever compared: ITRANS writes a long vowel as a
+    # capital ("kesariyA") and the title it is compared against does not.
+    return "".join(ch for ch in plain if ch.isascii()).lower()
 
 
 class SessionReader(Protocol):
@@ -238,6 +299,13 @@ _KEY_FOR: dict[str, int] = {
 _IDEMPOTENT_CHECK: dict[str, str] = {"play": "playing", "pause": "paused"}
 
 
+# One media volume key press moves the system volume by 2%. Pressed once, "volume
+# up" is inaudible and reads as "it did not work", so the request is a step: five
+# presses for "louder", two for "konchem penchu".
+VOLUME_STEP = 5
+VOLUME_STEP_LITTLE = 2
+
+
 def key_code(action: str) -> int:
     """The virtual-key code for a transport action."""
     try:
@@ -259,6 +327,18 @@ def press_count(action: str, state: NowPlaying) -> int:
         if state.playing == wants_playing:
             return 0
     return 1
+
+
+def presses_for(command: MediaCommand, state: NowPlaying) -> int:
+    """How many key presses this command needs, not just whether it needs one.
+
+    `press_count` answers the toggle question (should the key be pressed at all).
+    A volume change also has a size, and the size is presses.
+    """
+    count = press_count(command.action, state)
+    if command.action in ("volume_up", "volume_down") and count:
+        return VOLUME_STEP_LITTLE if command.amount == "little" else VOLUME_STEP
+    return count
 
 
 class Transport(Protocol):
@@ -326,10 +406,16 @@ class MediaCommand:
     # "playlist" when he said the word: it changes which deep link is the right
     # one, and it must not end up inside the search text.
     kind: str = ""
+    # "little" when he said "konchem" or "thoda": a volume change is a number of
+    # key presses, and "a little louder" is not the same request as "louder".
+    amount: str = ""
 
     def line(self) -> str:
         if self.action == "now":
             return "what is playing"
+        if self.action == "play_mood":
+            where = f" on {self.app}" if self.app else ""
+            return f"Play something {self.query}{where}"
         if self.action == "play_track":
             where = f" on {self.app}" if self.app else ""
             what = f"playlist {self.query!r}" if self.kind == "playlist" else repr(self.query)
@@ -423,15 +509,42 @@ _VOLUME_DOWN = (
     "volume తగ్గించు", "శబ్దం తగ్గించు", "आवाज़ कम", "volume kam", "awaaz kam",
 )
 
+# The everyday Tenglish and Hindi ways he actually says it, kept in one block so
+# an addition is reviewable in one place instead of scattered through eight
+# tuples. "vey" and "esey" are the Telugu imperatives for putting a song on, and
+# "konchem" is the small volume change he asks for by default.
+_MORE: dict[str, tuple[str, ...]] = {
+    "next": (
+        "paata maru", "maru paata", "song maru", "change the song", "change song",
+        "next one", "inka paata",
+    ),
+    "previous": ("venakki paata", "venaka paata", "వెనక్కి", "पीछे"),
+    "play": (
+        "vey", "veyyi", "veyyandi", "esey", "eseyi", "paata vey", "song vey",
+        "music vey", "వెయ్", "పెట్టు", "लगाओ", "सुनाओ", "chala do",
+    ),
+    "pause": ("konchem aapu", "aapesi", "ఆపేయి", "रोक दो"),
+    "stop": ("paata aapesi", "music aapu", "music band", "बंद करो", "band kar do"),    "volume_up": (
+        "konchem penchu", "koncham penchu", "jara penchu", "zara penchu",
+        "konchem loud", "thoda badhao", "zara badhao",
+    ),
+    "volume_down": (
+        "konchem taggu", "koncham taggu", "jara taggu", "zara taggu",
+        "thoda kam", "zara kam",
+    ),
+}
+
 _FAMILIES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("next", _NEXT),
-    ("previous", _PREVIOUS),
-    ("volume_up", _VOLUME_UP),
-    ("volume_down", _VOLUME_DOWN),
+    ("next", _NEXT + _MORE["next"]),
+    ("previous", _PREVIOUS + _MORE["previous"]),
+    ("volume_up", _VOLUME_UP + _MORE["volume_up"]),
+    ("volume_down", _VOLUME_DOWN + _MORE["volume_down"]),
     ("mute", _MUTE),
-    ("stop", _STOP),
-    ("pause", _PAUSE),
-    ("play", _PLAY),
+    # Pause is read before stop because the two share a Telugu verb: "konchem aapu"
+    # is a pause and "paata aapu" is a stop, and the longer phrase has to win.
+    ("pause", _PAUSE + _MORE["pause"]),
+    ("stop", _STOP + _MORE["stop"]),
+    ("play", _PLAY + _MORE["play"]),
 )
 
 # Words that are part of a media phrase and must not end up in a track name.
@@ -450,6 +563,14 @@ _FILLER = (
     "par", "pe", "se", "ka", "ki", "ke", "wala", "wali",
     # A named playlist is a kind, not part of the search text.
     "playlist", "प्लेलिस्ट", "ప్లేలిస్ట్", "प्लेलिस्ट्",
+    # "play something telugu": "something" is the sentence's glue. Without this
+    # the track came out as "something telugu" and the search found nothing.
+    "something", "songs", "paatalu", "edaina", "emaina", "ఏదైనా", "कुछ", "कोई",
+    # "konchem telugu paata vey" is still a mood: the size word is the sentence's,
+    # not the music's. Telugu writes the plural onto the word, so the plural is
+    # dropped before the singular, or "పాటలు" leaves "లు" behind.
+    "konchem", "koncham", "jara", "zara", "thoda", "పాటలు", "పాటల", "గీతాలు",
+    "కొంచెం", "కొంచం",
 )
 
 # "open spotify and play kesariya" is one request to play, not a launcher job.
@@ -474,6 +595,42 @@ _NOT_MEDIA = frozenset({
     "game", "games", "chess", "ludo", "cricket", "match", "cards", "football",
     "video game", "puzzle", "hide and seek", "tag",
 })
+
+# "a little louder" and "louder" are different requests: a volume key moves the
+# system volume by 2%, so the size of the change is the number of presses.
+_LITTLE = (
+    "konchem", "koncham", "kontha", "jara", "zara", "thoda", "thoda sa",
+    "a little", "little", "కొంచెం", "కొంచం", "जरा", "थोड़ा", "थोड़ा सा",
+)
+
+# "play something Telugu" asks for a kind of music, not a track called "something
+# telugu". A mood is a search that returns a long playlist video rather than one
+# song, which is what "something" means; measured on the build box on 18 December
+# 2026, the top result for "telugu hit songs jukebox" is a 30-song Telugu playlist.
+MOODS: dict[str, tuple[str, ...]] = {
+    "telugu": ("telugu", "telugu songs", "telugu paatalu", "tollywood", "తెలుగు", "తెలుగు పాటలు", "तेलुगु"),
+    "hindi": ("hindi", "hindi songs", "bollywood", "हिंदी", "बॉलीवुड"),
+    "english": ("english", "english songs", "western"),
+}
+
+# The query a mood becomes: the one a person would type, not a curated playlist we
+# do not maintain. Each of these resolved to a long playlist video on the build box.
+MOOD_QUERY = {
+    "telugu": "telugu hit songs jukebox",
+    "hindi": "hindi hit songs jukebox",
+    "english": "english hit songs playlist",
+}
+
+
+def _mood_in(text: str) -> str:
+    """The kind of music `text` names, when it names one and nothing else."""
+    folded = _fold(text)
+    if not folded:
+        return ""
+    for mood, words in MOODS.items():
+        if folded in words:
+            return mood
+    return ""
 
 
 _PHRASE_CACHE: dict[str, re.Pattern[str]] = {}
@@ -545,7 +702,7 @@ def parse(text: str, *, language: str = "") -> MediaCommand | None:
     if action in ("play", "pause") and app:
         query = _track_from(raw, action=action, app=app)
         if query:
-            return MediaCommand("play_track", app=app, query=query, language=lang, kind=kind)
+            return _playing(query, app=app, language=lang, kind=kind)
 
     if action == "play":
         query = _track_from(raw, action=action, app=app)
@@ -554,7 +711,7 @@ def parse(text: str, *, language: str = "") -> MediaCommand | None:
         # "play kesariya" with no app is still a track request: it goes to
         # whatever is playing, or the browser's own search if nothing is.
         if query:
-            return MediaCommand("play_track", app=app, query=query, language=lang, kind=kind)
+            return _playing(query, app=app, language=lang, kind=kind)
 
     # A bare word that could be about something else is not a media command:
     # "stop" on its own means stop the agent, "play" could be a game, "next"
@@ -570,7 +727,22 @@ def parse(text: str, *, language: str = "") -> MediaCommand | None:
         if not has_context and (hit is None or (" " not in hit and latin)):
             return None
 
-    return MediaCommand(action, app=app, language=lang)
+    return MediaCommand(action, app=app, language=lang, amount=_amount(action, lowered))
+
+
+def _playing(query: str, *, app: str, language: str, kind: str) -> MediaCommand:
+    """A named thing to play: a kind of music when it names one, else a track."""
+    mood = _mood_in(query)
+    if mood:
+        return MediaCommand("play_mood", app=app, query=mood, language=language, kind="mood")
+    return MediaCommand("play_track", app=app, query=query, language=language, kind=kind)
+
+
+def _amount(action: str, text: str) -> str:
+    """How big a volume change was asked for: "little" when he said so."""
+    if action not in ("volume_up", "volume_down"):
+        return ""
+    return "little" if any(_phrase(word).search(text) for word in _LITTLE) else ""
 
 
 def _guess_language(text: str) -> str:
@@ -637,6 +809,24 @@ NOTHING = {
     "tenglish": "Emi play avvatledu, so pause cheyyaniki emi ledu.",
     "te": "ఏమీ ప్లే అవ్వట్లేదు, ఆపడానికి ఏమీ లేదు.",
     "hi": "कुछ नहीं चल रहा, रोकने के लिए कुछ नहीं है।",
+}
+NOTHING_TO_RESUME = {
+    "en": "Nothing is playing, so there is nothing to resume. Name a song and I will start it.",
+    "tenglish": "Emi play avvatledu, resume cheyyaniki emi ledu. Paata peru cheppu, nenu start chesta.",
+    "te": "ఏమీ ప్లే అవ్వట్లేదు, రెజ్యూమ్ చేయడానికి ఏమీ లేదు. పాట పేరు చెప్పు, నేను మొదలుపెడతాను.",
+    "hi": "कुछ नहीं चल रहा, फिर से शुरू करने के लिए कुछ नहीं है। गाने का नाम बताओ, मैं शुरू कर दूँगा।",
+}
+STILL_PLAYING = {
+    "en": "The stop key did not take, and pause did not either. Still playing: {actual}.",
+    "tenglish": "Stop key pani cheyyaledu, pause kuda. Inka vastunnadi: {actual}.",
+    "te": "స్టాప్ కీ పని చేయలేదు, పాజ్ కూడా. ఇంకా వస్తున్నది: {actual}.",
+    "hi": "स्टॉप कुंजी काम नहीं आई, पॉज़ भी नहीं। अभी भी चल रहा है: {actual}।",
+}
+PLAYER_NOT_PLAYING = {
+    "en": "I opened {app}, but the system is showing {actual}.",
+    "tenglish": "{app} open chesanu, kani system lo {actual} chupistundi.",
+    "te": "{app} తెరిచాను, కానీ సిస్టమ్ లో {actual} చూపిస్తోంది.",
+    "hi": "{app} खोल दिया, पर सिस्टम {actual} दिखा रहा है।",
 }
 
 
@@ -707,19 +897,53 @@ class MediaRouter:
             return MediaResult(True, state.line(), state)
         if command.action == "play_track":
             return self._play_track(command)
+        if command.action == "play_mood":
+            return self._play_mood(command)
         before = self.session.now_playing()
-        count = press_count(command.action, before)
+        if command.action == "play" and command.app:
+            return self._resume_in(command, before)
+        count = presses_for(command, before)
         if count == 0:
             return MediaResult(True, before.line(), before)
+        if before.idle and command.action == "play":
+            # A play key with no session does nothing at all, and reporting the
+            # idle line with a tick would say the request was carried out.
+            return MediaResult(
+                False,
+                NOTHING_TO_RESUME.get(command.language, NOTHING_TO_RESUME["en"]),
+                before,
+            )
         if before.idle and command.action in ("pause", "next", "previous", "stop"):
             return MediaResult(
                 False,
                 NOTHING.get(command.language, NOTHING["en"]),
                 before,
             )
+        if command.action == "stop":
+            return self._stop(command, before)
         self.transport.press(command.action, count)
         after = self.session.now_playing()
         return MediaResult(True, after.line(), after, ((command.action, count),))
+
+    def _stop(self, command: MediaCommand, before: NowPlaying) -> MediaResult:
+        """Stop, and if the player ignores it, pause it and say what is still playing.
+
+        The stop key is a request, not a guarantee: several players treat it as
+        pause and a few ignore it. Reporting "stopped" off one key would be the same
+        lie as claiming a track that never started.
+        """
+        pressed: list[tuple[str, int]] = [("stop", 1)]
+        self.transport.press("stop", 1)
+        after = self.session.now_playing()
+        if after.playing:
+            pressed.append(("pause", 1))
+            self.transport.press("pause", 1)
+            self._settle(400)
+            after = self.session.now_playing()
+        if after.playing:
+            said = STILL_PLAYING.get(command.language, STILL_PLAYING["en"]).format(actual=after.body())
+            return MediaResult(False, said, after, tuple(pressed), path="keys")
+        return MediaResult(True, after.line(), after, tuple(pressed), path="keys")
 
     def _play_track(self, command: MediaCommand) -> MediaResult:
         """A named track: the fast path when there is a launcher, else the old one."""
@@ -789,7 +1013,11 @@ class MediaRouter:
             after = self.session.now_playing()
             return MediaResult(True, after.line(), after, tuple(pressed), path="already")
 
-        app = command.app
+        # No app named is still a request: it goes to the player that is playing,
+        # or to YouTube, which needs nothing installed and starts from a watch URL.
+        # Falling through to a sentence about an unnamed player is what made
+        # "play kesariya" - his shortest sentence - do nothing at all.
+        app = command.app or self._player_playing(before) or YOUTUBE
         served = ""
         title = ""
         try:
@@ -797,12 +1025,15 @@ class MediaRouter:
                 if app == YOUTUBE and self.resolver is not None:
                     found = self.resolver.resolve(command.query)
                     if found is not None:
+                        self._yield_to(before, app, pressed)
                         self.launcher.open_uri(found.url)
                         served, title = "resolved", found.title
                 if not served:
+                    self._yield_to(before, app, pressed)
                     self.launcher.open_uri(search_url(app, command.query))
                     served = "search"
             elif app == SPOTIFY:
+                self._yield_to(before, app, pressed)
                 self.launcher.open_uri(spotify_uri(command.query, command.kind))
                 served = "spotify"
                 self._settle(600)
@@ -822,8 +1053,8 @@ class MediaRouter:
             said = CANNOT_OPEN.get(command.language, CANNOT_OPEN["en"]).format(app=app or "the player")
             return MediaResult(False, said, before, (), path="failed")
 
-        after = self._confirm(command.query)
-        if after.matches(command.query):
+        after = self._confirm(command.query, title=title)
+        if after.matches(command.query) or shows_video(after, title):
             if not after.playing:
                 self.transport.press("play", 1)
                 pressed.append(("play", 1))
@@ -839,13 +1070,150 @@ class MediaRouter:
             )
         return MediaResult(False, said, after, tuple(pressed), path=served, title=title)
 
-    def _confirm(self, query: str, tries: int = 6, step: int = 300) -> NowPlaying:
-        """Read the session until it shows `query`, or give up and say what it shows."""
+    def _confirm(self, query: str, tries: int = 6, step: int = 300, title: str = "") -> NowPlaying:
+        """Read the session until it shows what was asked for, or give up and say what is there.
+
+        Two things count as confirmation: the session matching his words, and the
+        session showing the video whose title we just read off YouTube. The second one
+        is what makes a play in Telugu or Hindi script confirmable at all.
+        """
         state = self.session.now_playing()
         for _ in range(max(0, tries - 1)):
-            if state.matches(query):
+            if state.matches(query) or shows_video(state, title):
                 return state
             self._settle(step)
+            state = self.session.now_playing()
+        return state
+
+    # -- the player that is playing, and the one about to start --------------
+
+    def _player_playing(self, state: NowPlaying) -> str:
+        """The player that owns the session now, when it is one we can drive.
+
+        This is what makes "play kesariya" with no app named land where the music
+        already is: Spotify if Spotify is playing, YouTube if a browser is.
+        """
+        if state.idle:
+            return ""
+        player = player_of(state.app)
+        if player == SPOTIFY:
+            return SPOTIFY
+        if player == "browser":
+            return YOUTUBE
+        return ""
+
+    def _yield_to(self, state: NowPlaying, app: str, pressed: list[tuple[str, int]]) -> None:
+        """Pause the player that is playing when `app` is about to start another one.
+
+        Opening a second player does not stop the first: Spotify keeps playing under
+        a YouTube tab and the user hears both. The media key reaches the session that
+        is playing now, so the pause has to come before the new link opens - after
+        it, the same key would pause the thing that was just started.
+        """
+        if not needs_yield(state, app):
+            return
+        self.transport.press("pause", 1)
+        pressed.append(("pause", 1))
+        self._settle(300)
+
+    def _resume_in(self, command: MediaCommand, before: NowPlaying) -> MediaResult:
+        """"spotify lo paata vey" with no song named: open that player and start it.
+
+        The play key reaches the session that is playing now, so a play with an app
+        named has to make that app the session first. Without that, the key toggles
+        whatever was playing: "spotify lo paata vey" while YouTube played paused
+        YouTube.
+        """
+        assert self.launcher is not None
+        app = command.app
+        pressed: list[tuple[str, int]] = []
+        uri = app_uri(app)
+        if not uri:
+            said = NO_FAST_PATH.get(command.language, NO_FAST_PATH["en"]).format(app=app)
+            return MediaResult(False, said, before, (), path="refused")
+        state = before
+        try:
+            self._yield_to(before, app, pressed)
+            self.launcher.open_uri(uri)
+            self._settle(1200)
+            state = self.session.now_playing()
+            if in_app(state, app) and not state.playing:
+                self.transport.press("play", 1)
+                pressed.append(("play", 1))
+                self._settle(400)
+                state = self.session.now_playing()
+        except OSError:
+            said = CANNOT_OPEN.get(command.language, CANNOT_OPEN["en"]).format(app=app)
+            return MediaResult(False, said, before, (), path="failed")
+        if in_app(state, app):
+            return MediaResult(True, state.line(), state, tuple(pressed), path="resume")
+        said = PLAYER_NOT_PLAYING.get(command.language, PLAYER_NOT_PLAYING["en"]).format(
+            app=app, actual=state.line()
+        )
+        return MediaResult(False, said, state, tuple(pressed), path="resume")
+
+    def _play_mood(self, command: MediaCommand) -> MediaResult:
+        """A kind of music rather than a title: start a long playlist and say what did.
+
+        There is no title to match, so the confirmation is that playback started: a
+        session that was not playing before, or a different track from the one that
+        was. That is the honest test for "play something Telugu".
+        """
+        assert self.launcher is not None
+        before = self.session.now_playing()
+        pressed: list[tuple[str, int]] = []
+        app = command.app or self._player_playing(before) or YOUTUBE
+        query = MOOD_QUERY.get(command.query, command.query)
+        served = ""
+        title = ""
+        try:
+            if app in _BROWSER_MEDIA:
+                found = (
+                    self.resolver.resolve(query)
+                    if app == YOUTUBE and self.resolver is not None
+                    else None
+                )
+                self._yield_to(before, app, pressed)
+                if found is not None:
+                    self.launcher.open_uri(found.url)
+                    served, title = "resolved", found.title
+                else:
+                    self.launcher.open_uri(search_url(app, query))
+                    served = "search"
+            elif app == SPOTIFY:
+                self._yield_to(before, app, pressed)
+                self.launcher.open_uri(spotify_uri(query))
+                served = "spotify"
+                self._settle(600)
+                if (
+                    self.confirm_key
+                    and self.foreground is not None
+                    and _same_app(self.foreground.app(), SPOTIFY)
+                ):
+                    self.transport.press_key(VK_RETURN)
+            else:
+                said = NO_FAST_PATH.get(command.language, NO_FAST_PATH["en"]).format(app=app)
+                return MediaResult(False, said, before, (), path="refused")
+        except OSError:
+            said = CANNOT_OPEN.get(command.language, CANNOT_OPEN["en"]).format(app=app or "the player")
+            return MediaResult(False, said, before, (), path="failed")
+
+        after = self._confirm_playing(before)
+        if started(before, after) or shows_video(after, title):
+            return MediaResult(True, after.line(), after, tuple(pressed), path=served, title=title)
+        if title:
+            said = OPENED_WATCH.get(command.language, OPENED_WATCH["en"]).format(title=title)
+        else:
+            said = OPENED_SEARCH.get(command.language, OPENED_SEARCH["en"]).format(app=app, query=query)
+        return MediaResult(False, said, after, tuple(pressed), path=served, title=title)
+
+    def _confirm_playing(self, before: NowPlaying) -> NowPlaying:
+        """Read until something started that was not playing before, or give up."""
+        state = self.session.now_playing()
+        for _ in range(CONFIRM_TRIES - 1):
+            if started(before, state):
+                return state
+            self._settle(300)
             state = self.session.now_playing()
         return state
 
@@ -906,6 +1274,99 @@ SPOTIFY = "Spotify"
 # The two players whose playback starts from a page rather than from the app's own
 # search: a watch URL autoplays, and a search page does not.
 _BROWSER_MEDIA = frozenset({YOUTUBE, YOUTUBE_MUSIC})
+
+# The browsers a YouTube tab lives in. The session reader names the process, not the
+# site, so a YouTube video reports "Chrome" and a Spotify track reports "Spotify".
+_BROWSERS = (
+    "chrome", "chromium", "msedge", "microsoft edge", "edge", "firefox", "brave",
+    "opera", "vivaldi", "safari", "librewolf",
+)
+
+
+# The app's own entry point, for a play with no song named: opening it is what makes
+# it the session the play key reaches.
+APP_URI = {
+    SPOTIFY: "spotify:",
+    YOUTUBE: "https://www.youtube.com",
+    YOUTUBE_MUSIC: "https://music.youtube.com",
+}
+
+
+def app_uri(app: str) -> str:
+    """The URI that opens `app`, or "" for one we have no entry point for."""
+    return APP_URI.get(app, "")
+
+
+def player_of(app: str) -> str:
+    """Which player an app name belongs to: Spotify, a browser, or itself."""
+    folded = _fold(app)
+    if not folded:
+        return ""
+    if folded.startswith("spotify"):
+        return SPOTIFY
+    if any(word in folded for word in _BROWSERS):
+        return "browser"
+    return folded
+
+
+def in_app(state: NowPlaying, app: str) -> bool:
+    """Is the session playing now owned by `app`? A browser tab counts for the site."""
+    if state.idle or not app:
+        return False
+    mine = player_of(state.app)
+    if mine == player_of(app):
+        return True
+    return app in _BROWSER_MEDIA and mine == "browser"
+
+
+def needs_yield(state: NowPlaying, app: str) -> bool:
+    """Does the player that is playing have to be paused before `app` starts?
+
+    Two different players would play over each other: Spotify keeps going under a
+    YouTube tab. And the same browser is still a new tab: the video playing now
+    keeps playing under the one about to start.
+    """
+    if state.idle or not state.playing:
+        return False
+    if player_of(state.app) != player_of(app):
+        return True
+    return app in _BROWSER_MEDIA
+
+
+def shows_video(state: NowPlaying, title: str) -> bool:
+    """Is the session showing the video we just opened?
+
+    A resolved play knows the video's title, because YouTube's own page gave it to us,
+    and the session reports the title of what is playing. So the confirmation compares
+    two titles instead of comparing his words to a title: the words may be in Telugu or
+    Hindi script and the title is in Latin, and a confirmation that depends on
+    transliterating them is a confirmation that can fail for a reason that has nothing
+    to do with whether the song started.
+    """
+    if state.idle or not title:
+        return False
+    shown = _fold(state.title)
+    wanted = _fold(title)
+    if not shown or not wanted:
+        return False
+    if shown.startswith(wanted) or wanted.startswith(shown):
+        return True
+    # A browser's session title sometimes carries the site's name on the end, and a
+    # player's sometimes carries the channel: three words of the video's own title is
+    # specific enough to be the same video and loose enough to survive that.
+    words = wanted.split()
+    return len(words) >= 3 and shown.startswith(" ".join(words[:3]))
+
+
+def started(before: NowPlaying, after: NowPlaying) -> bool:
+    """Did a mood request actually start something?
+
+    There is no title to match, so the test is playback: a session that was not
+    playing before, or a different track from the one that was.
+    """
+    if after.idle or not after.playing:
+        return False
+    return not before.playing or after.title != before.title
 
 # A YouTube watch URL is what makes the difference between "opened a search" and
 # "playing": the player starts the video, so nothing has to be clicked.
@@ -972,22 +1433,25 @@ def route_for(command: MediaCommand, *, can_resolve: bool = True) -> Route:
                 "one media key, after reading whether it is playing (the key toggles)",
             )
         return Route("keys", KEYS_MS, KEYS_MS, "one media key; nothing has to be focused")
-    if command.action == "play_track":
-        if command.app == YOUTUBE and can_resolve:
+    if command.action in ("play_track", "play_mood"):
+        # No app named is still a request, and YouTube is the player that needs
+        # nothing installed and starts from a watch URL.
+        app = command.app or YOUTUBE
+        if app == YOUTUBE and can_resolve:
             return Route(
                 "resolved",
                 RESOLVE_MS + URI_MS + SETTLE_MS,
                 RESOLVE_MS + URI_MS + SETTLE_MS + CONFIRM_TRIES * 300 + SMTC_READ_MS,
                 "YouTube's search page -> the top video's watch URL -> the player starts it",
             )
-        if command.app in _BROWSER_MEDIA:
+        if app in _BROWSER_MEDIA:
             return Route(
                 "search",
                 URI_MS + SETTLE_MS,
                 URI_MS + SETTLE_MS + CONFIRM_TRIES * 300 + SMTC_READ_MS,
-                f"{command.app}'s search page; the first result needs a click",
+                f"{app}'s search page; the first result needs a click",
             )
-        if command.app == SPOTIFY:
+        if app == SPOTIFY:
             return Route(
                 "spotify",
                 URI_MS + 600 + SETTLE_MS,
@@ -1275,4 +1739,23 @@ SPOKEN_SET: tuple[tuple[str, str, str, str], ...] = (
     ("paata aapu", "stop", "", ""),
     ("పాట ఆపు", "stop", "", ""),
     ("what is playing", "now", "", ""),
+    # his shortest sentence, with no app named: it must not fall to the planner
+    ("play kesariya", "play_track", "", "kesariya"),
+    ("kesariya vey", "play_track", "", "kesariya"),
+    ("tum hi ho esey", "play_track", "", "tum hi ho"),
+    # a kind of music rather than a title
+    ("play something telugu", "play_mood", "", "telugu"),
+    ("telugu paata vey", "play_mood", "", "telugu"),
+    ("konchem telugu paatalu vey", "play_mood", "", "telugu"),
+    ("తెలుగు పాటలు వెయ్", "play_mood", "", "telugu"),
+    ("play something hindi", "play_mood", "", "hindi"),
+    ("hindi songs play chey", "play_mood", "", "hindi"),
+    # a play with an app and no song: the player that is not playing becomes it
+    ("spotify lo paata vey", "play", "Spotify", ""),
+    ("youtube lo music play chey", "play", "YouTube", ""),
+    # the everyday Tenglish ways of saying skip, back and volume
+    ("paata maru", "next", "", ""),
+    ("venakki paata", "previous", "", ""),
+    ("konchem volume penchu", "volume_up", "", ""),
+    ("volume konchem taggu", "volume_down", "", ""),
 )

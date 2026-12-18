@@ -4,6 +4,29 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Music is the daily case, so it is driven the way he actually talks.** "play
+  kesariya" with no app named now plays it on the player that is already playing, or
+  on YouTube, instead of falling to a sentence about an unnamed player; "play
+  something telugu" and "telugu paata vey" become one playlist search rather than a
+  search for the words themselves; a play that starts a different player pauses the
+  one that is playing first, because opening a second player does not stop the first;
+  a play with an app named and no song opens that app before pressing play, so it does
+  not toggle whatever was playing; volume is a step of five presses, two for
+  "konchem", because one press moves the system volume 2% and reads as nothing; a stop
+  the player ignores is paused and then reported as still playing; and a play with
+  nothing playing is a refusal rather than a tick. A query written in Telugu or Hindi
+  script now confirms against a Latin title through the romaniser, so the right song
+  is not reported as unconfirmed - and a resolved YouTube play is confirmed against the
+  title of the video it opened, so the confirmation does not depend on transliteration
+  at all and cannot tell the user "I could not tell if it started" about a video it
+  demonstrably opened. The Tenglish and Hindi phrasings he actually uses
+  ("kesariya vey", "paata maru", "venakki paata", "konchem penchu") are in the fixed
+  set, now 53 rows, and `tests/test_media_daily.py` runs the eight daily requests end
+  to end in all four ways he says them. `drishti media --keys` builds the same router
+  the session does, so the check exercises the fast path rather than the old callback
+  route. **Unexecuted on the machine this was built on:** every syscall - the media
+  keys, the SMTC read, `os.startfile` - and what two real players do when one is
+  paused for the other. Method and limits: `docs/MEDIA.md`.
 - **A watch is a condition, not a clock.** "Tell me when this appears" is now
   `drishti watch "download complete" --window Chrome`, `--title` for a window opening,
   or `--file ~/Downloads` for a download finishing. A sighting has to survive to be

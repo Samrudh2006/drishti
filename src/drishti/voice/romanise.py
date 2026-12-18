@@ -44,8 +44,15 @@ ANUSVARA = [("Md", "nd"), ("MT", "nt"), ("Mg", "ng"), ("Mk", "nk"), ("Mb", "mb")
             ("Mp", "mp"), ("Mc", "nch"), ("Mj", "nj"), ("M", "m")]
 
 
+DEVANAGARI = (0x0900, 0x097F)
+
+
 def _is_telugu(token: str) -> bool:
     return any(TELUGU[0] <= ord(ch) <= TELUGU[1] for ch in token)
+
+
+def _is_devanagari(token: str) -> bool:
+    return any(DEVANAGARI[0] <= ord(ch) <= DEVANAGARI[1] for ch in token)
 
 
 def _casual(latin: str) -> str:
@@ -112,6 +119,28 @@ def romanise(text: str, *, loanwords: bool = True) -> tuple[str, dict[str, int]]
             out.append(token)
             stats["untouched"] += 1
     return " ".join(out), stats
+
+
+def to_latin(text: str) -> str:
+    """Any of the two scripts he speaks, as the casual Latin a person would type.
+
+    `romanise` is about a Telugu transcript and is Telugu-only on purpose. This is
+    the same mapping for a single word in either script, which is what a comparison
+    against a Latin title needs: he says "కేసరియా" or "केसरिया" and the player shows
+    "Kesariya".
+    """
+    from indic_transliteration import sanscript
+    from indic_transliteration.sanscript import transliterate
+
+    out: list[str] = []
+    for token in (text or "").split():
+        if _is_telugu(token):
+            out.append(_casual(transliterate(token, sanscript.TELUGU, sanscript.ITRANS)))
+        elif _is_devanagari(token):
+            out.append(_casual(transliterate(token, sanscript.DEVANAGARI, sanscript.ITRANS)))
+        else:
+            out.append(token)
+    return " ".join(out)
 
 
 def roundtrip(token: str) -> str:
