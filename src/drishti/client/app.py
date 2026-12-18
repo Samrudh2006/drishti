@@ -227,6 +227,9 @@ class Client:
         # Only a desktop entry point provides a person to ask. Clients that run
         # unattended still refuse instead of becoming an approval mechanism.
         self.on_confirm = on_confirm
+        # What the prompt said about the input behind its answer, carried to the brain
+        # with the reply. None when the answer came from a surface that cannot attest it.
+        self.last_evidence: dict[str, Any] | None = None
         self.desktop_confirmations = desktop_confirmations and sys.platform == "win32"
         self._kill = KillSwitch()
         self._ask_task: asyncio.Task[None] | None = None
@@ -859,8 +862,12 @@ class Client:
                 approved = all(isinstance(event.get(k), str) and event[k] for k in ("cmd_id", "line"))
                 self._approved_ask = event if approved else None
             if not self._kill.stopped:
+                # The evidence travels with the answer. Without it the brain has only
+                # the word "yes", and a yes nothing attests is what row 30 of the audit
+                # is about: a prompt that was shown, not a person who answered.
                 await self.send("confirm.reply", {
                     "confirm_id": event["confirm_id"], "approved": approved,
+                    "evidence": self.last_evidence,
                     **({"unavailable": True} if unavailable else {}),
                 })
         finally:
@@ -879,6 +886,7 @@ class Client:
         the question's own countdown, and a wait that runs out cancels it - a
         question nobody answered is a no.
         """
+        self.last_evidence = None
         if self.on_confirm is None:
             # Nobody to ask. A client with no prompt refuses; it does not approve.
             return False
@@ -895,6 +903,11 @@ class Client:
             answer = self.on_confirm({**asked, "deadline": deadline} if self.desktop_confirmations else asked)
             if asyncio.iscoroutine(answer) or isinstance(answer, asyncio.Future):
                 answer = await asyncio.wait_for(answer, timeout)
+            if isinstance(answer, dict):
+                # The desktop prompt answers with its evidence; an older callable
+                # answers with a bare bool, which carries none.
+                self.last_evidence = answer.get("evidence")
+                return answer.get("approved") is True and time.monotonic() < deadline
             return answer is True and time.monotonic() < deadline
         except NoConfirmationWindow:
             raise

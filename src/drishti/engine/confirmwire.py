@@ -84,6 +84,12 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
     question = confirmation.Confirmation(
         opened_at=session.clock.now(),
         control=None if before is None else before.control,
+        # The packaged client reads the answer off the desktop it acts on, so it can
+        # say what input produced it. Anything less than that reading is not an answer
+        # to a question about this machine, and row 30 of the audit is that sentence:
+        # "A confirmation a person actually answers".
+        require="attested" if bound_client else "any",
+        confirm_id=key,
     )
     extra: dict[str, Any] = {}
     if bound_client:
@@ -109,6 +115,12 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
     if before is not None and positive:
         after = await confirmtarget.read_target(point)
     approved, why = question.answer(reply, after=None if after is None else after.control)
+    if isinstance(reply, dict) and reply.get("evidence") is not None:
+        from .answered import read as read_answer
+
+        _, evidence, _ = read_answer(reply)
+        if evidence is not None:
+            print(f"confirmation: the answer was {evidence.sentence()}", file=sys.stderr, flush=True)
     if approved and before is not None and after is not None:
         if after.runtime_id != before.runtime_id or after.focus_id != before.focus_id:
             approved, why = False, "the control or focus changed while I was asking"

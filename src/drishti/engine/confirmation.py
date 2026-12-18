@@ -62,6 +62,14 @@ class Confirmation:
     # that names no control carries none, and then a yes means only itself.
     control: Any = None
     focus: str = ""
+    # What kind of answer this question needs: "any" is the meaning it always had (a
+    # person's word, from any surface), and "attested" is a reading of this desktop's
+    # own input, which is what a mandatory approval needs. `engine/answered.py` owns
+    # the rules; this field is how a caller says which ones apply.
+    require: str = "any"
+    # The id the question was asked under, so an answer for a different question cannot
+    # be taken for this one.
+    confirm_id: str = ""
 
     def answer(
         self,
@@ -80,6 +88,12 @@ class Confirmation:
         """
         if reply is None:
             return False, f"nobody answered within {self.answer_s:.0f} seconds, so nothing was done"
+        if self.require != "any":
+            from .answered import verdict
+
+            ok, why, _ = verdict(reply, confirm_id=self.confirm_id, require=self.require)
+            if not ok:
+                return False, why
         source = _field(reply, "source")
         if source is not None and str(source) == self.asker:
             # Whatever the message says about itself, the side that asked is not the

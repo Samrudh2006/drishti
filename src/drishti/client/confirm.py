@@ -16,20 +16,34 @@ from drishti.pill.theme import PillTheme
 from drishti.pill.win import PillWindow, has_input_desktop
 
 
+def answer_payload(window: Any, approved: bool, shown_at: float | None) -> dict[str, Any]:
+    """The answer and the evidence behind it, in the shape the brain reads.
+
+    A bare `True` says only that a prompt was shown and something said yes. The
+    evidence says what input produced it, when, and where - which is what lets the
+    brain refuse a yes that nothing attests.
+    """
+    evidence: dict[str, Any] = dict(getattr(window, "decision", None) or {})
+    evidence.setdefault("how", "none")
+    evidence.setdefault("attested", False)
+    evidence["shown_at"] = shown_at if shown_at is not None else getattr(window, "shown_at", None)
+    return {"approved": bool(approved), "evidence": evidence}
+
+
 class DesktopConfirmation:
     def __init__(self, mode: str, stop: KillSwitch) -> None:
         self.mode = mode
         self.stop = stop
 
-    async def ask(self, data: dict[str, Any]) -> bool:
+    async def ask(self, data: dict[str, Any]) -> dict[str, Any]:
         if self.stop.stopped:
-            return False
+            return {"approved": False, "evidence": {"how": "none", "attested": False}}
         if sys.platform != "win32" or not has_input_desktop():
             raise NoConfirmationWindow("no interactive desktop")
         deadline = float(data["deadline"])
         summary = data.get("summary")
         if not isinstance(summary, str) or not summary.strip() or not summary.isprintable():
-            return False
+            return {"approved": False, "evidence": {"how": "none", "attested": False}}
         question = "Run this? " + " ".join(summary.split())
         theme = PillTheme()
         model = PillModel().set_mode(self.mode).ask(question, deadline)
@@ -39,7 +53,7 @@ class DesktopConfirmation:
         if " ".join(lines) != question or any(
             text_width(line, theme.size("caption")) > caption_width(theme) for line in lines
         ):
-            return False
+            return {"approved": False, "evidence": {"how": "none", "attested": False}}
         window = PillWindow(theme, interactive=True)
         try:
             window.open()
@@ -58,7 +72,8 @@ class DesktopConfirmation:
             while not self.stop.stopped and (now := time.monotonic()) < deadline:
                 window.pump()
                 if window.answer is not None:
-                    return window.answer and not self.stop.stopped and time.monotonic() < deadline
+                    approved = window.answer and not self.stop.stopped and time.monotonic() < deadline
+                    return answer_payload(window, approved, window.shown_at)
                 left = model.answer_seconds(now)
                 if left != shown:
                     window.show(render(model, theme, at=now), geometry)
@@ -70,4 +85,6 @@ class DesktopConfirmation:
         finally:
             with suppress(Exception):
                 window.close()
-        return False
+        # The countdown ran out with nothing pressed: the question was shown and nobody
+        # answered, which is a no and carries no evidence of a person.
+        return {"approved": False, "evidence": {"how": "none", "attested": False}}
