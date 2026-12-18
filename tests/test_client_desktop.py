@@ -240,3 +240,52 @@ def test_the_stand_in_client_answers_off_the_loop_too() -> None:
     assert harness.result.steps and harness.result.steps[0]["ok"]
     assert sent and sent[-1]["type"] == "computer.command.results"
     assert gap < FREE_S, f"the loop went {gap:.2f}s without running while the harness answered"
+
+
+def test_a_refused_line_is_written_to_the_log_with_its_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A windowed build has no console, so a non-zero exit has to say why in its log."""
+    from drishti.client import __main__ as entry
+    from drishti.client.app import ClientReport
+
+    lines: list[str] = []
+    monkeypatch.setattr("drishti.client.applog.write", lines.append)
+    report = ClientReport(url="ws://127.0.0.1:1")
+    report.closed = "time (a command was still in flight)"
+    report.commands.append({"line": 'open "Notepad"', "ok": False, "error": "bad_command: no window"})
+    entry._log_exit(report)
+    joined = "\n".join(lines)
+    assert "exit 1" in joined
+    assert "a command was still in flight" in joined
+    assert 'open "Notepad"' in joined
+    assert "no window" in joined
+
+
+def test_a_clean_run_says_only_how_it_ended(monkeypatch: pytest.MonkeyPatch) -> None:
+    from drishti.client import __main__ as entry
+    from drishti.client.app import ClientReport
+
+    lines: list[str] = []
+    monkeypatch.setattr("drishti.client.applog.write", lines.append)
+    report = ClientReport(url="ws://127.0.0.1:1")
+    report.closed = "done"
+    entry._log_exit(report)
+    assert lines == ["exit 0: done"]
+
+
+def test_a_line_that_hangs_is_named_in_the_log(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The instrument that would have named the verb that never came back."""
+    from drishti.client import dispatch as dispatch_module
+
+    lines: list[str] = []
+    monkeypatch.setattr("drishti.client.applog.write", lines.append)
+    monkeypatch.setattr(dispatch_module, "SLOW_LINE_S", 0.01)
+
+    class Stuck:
+        def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
+            time.sleep(0.05)
+            return {"via": "stuck", "did": "opened"}
+
+    dispatcher = Dispatcher(actor=Stuck(), mode="drive", beat_ms=0)
+    outcome = asyncio.run(dispatcher.run({"cmd_id": "1", "line": 'open "Notepad"', "mode": "drive"}))
+    assert outcome.ok
+    assert lines and "slow line" in lines[0] and 'open "Notepad"' in lines[0]

@@ -877,6 +877,33 @@ def _default_log() -> str:
         return ""
 
 
+def _log_exit(report: Any) -> None:
+    """Why this process ends the way it does, in the log, before it ends.
+
+    A windowed build has no console, so a run that exits non-zero leaves a check with one
+    number and nothing to read. On run 50348321028 the packaged client exited 1 with an
+    empty stderr and two startup lines in its log, and the question "which line exited
+    one" cost a merge and a revert to ask. The report already knows: it carries how the
+    session ended, every command that was refused and every error the brain sent. This
+    writes that down, once, in the same file the rest of the run writes to.
+    """
+    from drishti.client import applog
+
+    code = report.exit_code
+    ended = report.closed or "with no ending recorded"
+    if code == 0:
+        applog.write(f"exit {code}: {ended}")
+        return
+    applog.write(
+        f"exit {code}: ended {ended!r}; "
+        f"{len(report.commands)} command(s), {len(report.refused)} refused, {len(report.errors)} error(s)"
+    )
+    for command in report.refused[:5]:
+        applog.write(f"  refused {str(command.get('line'))[:120]!r}: {str(command.get('error'))[:200]}")
+    for error in report.errors[:5]:
+        applog.write(f"  error {str(error)[:200]}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
     if args.autostart is not None:
@@ -1094,6 +1121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # than before the connect so that a failed run says only why it failed, and so
         # that a check reading the output of a failure sees one line and not two.
         firstrun.say_planned_once(trouble.say)
+    _log_exit(report)
     return report.exit_code
 
 

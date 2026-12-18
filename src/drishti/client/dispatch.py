@@ -17,6 +17,7 @@ Two rules it keeps:
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
@@ -135,6 +136,26 @@ def element_centre(element: dict[str, Any]) -> tuple[int, int] | None:
     if w <= 0 or h <= 0:
         return None
     return x + w // 2, y + h // 2
+
+
+# A desktop line that takes longer than this is written to the client's log with what it
+# was and how long it took. A line has no business taking two seconds - a focus, one
+# SendInput and a read-back poll are all under it - so a line that does is either a
+# window that never appeared or a call that is not coming back, and both are invisible in
+# a windowed build's exit code.
+SLOW_LINE_S = 2.0
+
+
+def _note_slow(text: str, seconds: float) -> None:
+    """Write one line when a desktop line took longer than it should, and never raise."""
+    if seconds < SLOW_LINE_S:
+        return
+    try:
+        from . import applog
+
+        applog.write(f"slow line: {text[:120]!r} took {seconds:.1f}s")
+    except Exception:
+        pass
 
 
 class Dispatcher:
@@ -307,12 +328,15 @@ class Dispatcher:
             item["element"] = cmd["element"]
         if "confirmed_target" in cmd or "expected_text_focus" in cmd:
             item["preserve_focus"] = True
+        started = time.monotonic()
         try:
             # Off the loop: the line takes as long as the desktop takes, and the loop
             # has a socket to keep answering - the keepalive included - while it does.
             done = await on_the_desktop(self.actor.run, item)
         except Exception as exc:
+            _note_slow(line.text, time.monotonic() - started)
             return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
+        _note_slow(line.text, time.monotonic() - started)
         observed = dict(done)
         observed.setdefault("did", line.text)
         return Outcome(True, observed)
