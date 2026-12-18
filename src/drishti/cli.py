@@ -1910,15 +1910,21 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
         except PointerError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
-    print(
-        f"brain listening on ws://{args.host}:{args.port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
-        flush=True,
-    )
+    def say_listening() -> None:
+        # Called by `serve()` once the port is bound. Printed before that, the line
+        # claimed a port nothing was listening on yet, and a client that read it and
+        # connected at once was refused.
+        print(
+            f"brain listening on ws://{args.host}:{args.port}/v1/session "
+            f"(provider={cfg.provider} decider={cfg.decider})",
+            flush=True,
+        )
+
     try:
         if scripted_no_confirm:
-            asyncio.run(serve(args.host, args.port, cfg, scripted_no_confirm=True))
+            asyncio.run(serve(args.host, args.port, cfg, scripted_no_confirm=True, on_listening=say_listening))
         else:
-            asyncio.run(serve(args.host, args.port, cfg))
+            asyncio.run(serve(args.host, args.port, cfg, on_listening=say_listening))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):
@@ -2210,16 +2216,20 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
     port = args.port or _free_port()
-    print(
-        f"brain listening on ws://{args.host}:{port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
-        flush=True,
-    )
-    print(f"start Drishti with: drishti-client --url ws://{args.host}:{port}/v1/session", flush=True)
+
+    def say_listening() -> None:
+        # Bound now, so both lines are true: `serve()` calls this once the port is open.
+        print(
+            f"brain listening on ws://{args.host}:{port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
+            flush=True,
+        )
+        print(f"start Drishti with: drishti-client --url ws://{args.host}:{port}/v1/session", flush=True)
+
     try:
         if scripted_no_confirm:
-            asyncio.run(serve(args.host, port, cfg, scripted_no_confirm=True))
+            asyncio.run(serve(args.host, port, cfg, scripted_no_confirm=True, on_listening=say_listening))
         else:
-            asyncio.run(serve(args.host, port, cfg))
+            asyncio.run(serve(args.host, port, cfg, on_listening=say_listening))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):
