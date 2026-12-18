@@ -168,7 +168,12 @@ def runnable_env(folder: Path, reply: str) -> dict[str, str]:
         # carries whatever he happened to have in it, and the numbers depend on that.
         # HOME and XDG_CONFIG_HOME above already point that way on most builds; this says
         # it outright so the next reader does not have to work out which one wins.
-        "DRISHTI_HOME": str(folder),
+        # The state folder is a subfolder, not the fixture root. The fixture root is
+        # where the tasks keep their own files and where artifacts are written, and a
+        # guard that refuses everything under the config folder then refused the
+        # fixture's own output folder: four artifact and edit cases scored as product
+        # failures that were really this layout.
+        "DRISHTI_HOME": str(folder / "state"),
         "DRISHTI_DATA_DIR": str(folder / "data"),
         "DRISHTI_ARTIFACTS": str(folder / "out"),
         "DRISHTI_FAKE_SCRIPT_FILE": str(path),
