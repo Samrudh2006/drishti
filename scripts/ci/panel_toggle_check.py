@@ -132,6 +132,36 @@ def stop() -> None:
         subprocess.run(["taskkill", "/IM", image, "/T", "/F"], capture_output=True, timeout=60)
 
 
+WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
+
+
+def _bigger(rect: tuple[int, int, int, int] | None, rest: tuple[int, int, int, int] | None) -> bool:
+    """Whether this window is the open panel rather than the icon at rest."""
+    if rect is None or rest is None:
+        return False
+    return rect[2] > rest[2] or rect[3] > rest[3]
+
+
+def press(hwnd: int, rect: tuple[int, int, int, int] | None) -> str:
+    """A left click at the middle of the icon, the way a person opens the panel.
+
+    The check used to find the panel already open at launch, because a first run opened the
+    setup surface by itself. A first run shows the icon now - that was the point of the
+    change - so the panel has to be opened the way a person opens it, by pressing the icon,
+    before the chord can be tested on a panel that is there.
+    """
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    if rect is None:
+        return ""
+    _left, _top, width, height = rect
+    point = ((height // 2) << 16) | (width // 2)
+    if not user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point):
+        return ""
+    user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
+    return f"client point {width // 2},{height // 2} of a {width}x{height} rect"
+
+
 def wait_for(predicate, timeout: float, interval: float = 0.5):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -158,9 +188,22 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         if not shown:
             print(f"FAIL: no {PILL_CLASS} window appeared within {timeout:.0f} s")
             return 1
-        _hwnd, _klass, rect = shown[0]
+        hwnd, _klass, rect = shown[0]
         grab(out / "0-before.png")
-        print(f"the panel is on screen at {rect}")
+        print(f"the icon is on screen at {rect}")
+        # The panel is opened by pressing the icon, because nothing opens it by itself any
+        # more. Without this the chord below would be asked to close a panel that was
+        # never open, which is how this step failed at 95117af with the icon at rest.
+        how = press(hwnd, rect)
+        if not how:
+            print("FAIL: the icon could not be pressed, so the panel could not be opened")
+            return 1
+        opened = wait_for(lambda: any(_bigger(seen[2], rect) for seen in pill_windows()), timeout)
+        grab(out / "0b-pressed.png")
+        if not opened:
+            print("FAIL: pressing the icon did not open the panel")
+            return 1
+        print(f"the panel is open after pressing the icon by {how}")
 
         other = notepad()
         if other is None:
