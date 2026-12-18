@@ -85,6 +85,30 @@ def test_the_entry_point_builds_a_dispatcher_and_arms_before_running(monkeypatch
             return type("Report", (), {"session": {"brain": "a brain"}, "exit_code": 0})()
 
     monkeypatch.setattr("drishti.client.app.Client", FakeClient)
+
+    class FakeIcon:
+        """A stand-in for the pill, because this test is about the entry point.
+
+        Without this the test opened a real Win32 window: `main` builds the icon before
+        it does anything else, and on the Windows runner `pill/win.py:402` raised an
+        access violation inside `CreateWindowEx` on a session with no desktop. That is the
+        native abort that killed windows-313 at 13% of the suite, with the whole run's
+        output lost - the faulthandler dump names this test as the frame it died in.
+        """
+
+        def route(self, **_kwargs: Any) -> "FakeIcon":
+            return self
+
+        def set_mode(self, _mode: str) -> None:
+            pass
+
+        def refuse(self, _reason: str) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(entry, "_open_icon", lambda **_kwargs: FakeIcon())
     code = entry.main(["--url", "ws://127.0.0.1:1/v1/session", "--mode", "drive", "--seconds", "1"])
     assert code == 0
     assert isinstance(seen.get("dispatcher"), Dispatcher), seen
