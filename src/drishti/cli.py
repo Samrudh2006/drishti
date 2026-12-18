@@ -1275,6 +1275,64 @@ def cmd_undo(args: argparse.Namespace) -> int:
     return 0 if any(item.sent for item in taken) else 1
 
 
+# ----------------------------------------------------------------------- watch
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Say when something appears on screen, and say nothing until it does.
+
+    A watch is a condition, not a clock: the person asked to hear about the thing
+    appearing, and a schedule that fires whether or not it appeared is a timer they
+    did not ask for. The rule that decides when to speak lives in `engine/watch.py`,
+    including why a sighting has to survive before it counts.
+
+    Nothing here takes the screen: the reads are the window list, an accessibility walk
+    and a folder listing, and the announcement is a line on this terminal. The same
+    module is what a session uses, so the rule proved here is the rule the product runs.
+    """
+    from .engine.watch import CONFIRM_S, INTERVAL_S, Files, FolderDesk, Phrase, Watch, Window, WindowsDesk
+
+    words = " ".join(args.words).strip()
+    if not words and not args.file:
+        print("nothing to watch for: give a phrase, a window title or a folder")
+        return 2
+    if args.file:
+        condition: Any = Files(folder=args.file, words=words)
+        desk: Any = FolderDesk(args.file)
+    elif args.title:
+        condition = Window(words)
+        desk = WindowsDesk()
+    else:
+        condition = Phrase(words, window=args.window or "")
+        desk = WindowsDesk()
+    if not args.file and sys.platform != "win32":
+        print(
+            "watching the screen needs Windows: the window list and the accessibility text are read with "
+            "Win32 and UI Automation. Watching a folder works here with --file."
+        )
+        return 2
+
+    def say(sentence: str) -> None:
+        print(f"watch: {sentence}", flush=True)
+
+    watch = Watch(
+        condition,
+        desk,
+        notify=say,
+        interval_s=args.interval if args.interval is not None else INTERVAL_S,
+        confirm_s=args.confirm if args.confirm is not None else CONFIRM_S,
+        timeout_s=args.timeout or 0.0,
+        repeat=bool(args.repeat),
+    )
+    print(f"watching for {condition.sentence()}", flush=True)
+    try:
+        ending = watch.run()
+    except KeyboardInterrupt:
+        watch.stop()
+        print("stopped watching")
+        return 130
+    print(ending.sentence)
+    return 0 if ending.kind == "fired" else 1
+
+
 # ---------------------------------------------------------------------- replay
 def cmd_replay(args: argparse.Namespace) -> int:
     from drishti.brain import timing_table
@@ -3111,6 +3169,19 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--dry-run", action="store_true", help="say what would be taken back, and send nothing")
     u.add_argument("--runs-dir", help="where the journal is (default: the configured runs folder)")
     u.set_defaults(func=cmd_undo)
+
+    w = sub.add_parser("watch", help="say when something appears: a phrase, a window title, or a file")
+    common(w)
+    w.add_argument("words", nargs="*", help="what to watch for: a phrase, a window title, or a file name")
+    w.add_argument("--window", help="read this window's text (default: the window in front)")
+    w.add_argument("--title", action="store_true", help="the words are a window title that should open")
+    w.add_argument("--file", metavar="FOLDER", help="watch a folder for a new file instead of the screen")
+    w.add_argument("--timeout", type=float, default=0.0, help="give up after this many seconds (0: no limit)")
+    w.add_argument("--interval", type=float, help="how often to look, in seconds (default: 2)")
+    w.add_argument("--confirm", type=float, help="how long a sighting must last to count (default: 2)")
+    w.add_argument("--repeat", action="store_true", help="speak for every appearance, not only the first")
+    w.set_defaults(func=cmd_watch)
+
 
     d = sub.add_parser("doctor", help="check permissions, keys and providers")
     common(d)
