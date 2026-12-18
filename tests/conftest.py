@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+from typing import Any
 
 import pytest
 
@@ -121,6 +122,12 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    if LEAKED_DEADLINE_TIMERS:
+        print(
+            "\nThese tests ended with a deadline timer still armed, and a timer that "
+            "outlives its process is the Windows trap that killed run 50363672725's "
+            "windows-312 job:\n  " + "\n  ".join(LEAKED_DEADLINE_TIMERS)
+        )
     if sys.platform != "win32":
         return
     if len(STATED_GAPS) > len(STATED_GAP_TESTS):
@@ -145,3 +152,36 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         "proved nothing about them:\n  " + "\n  ".join(sorted(unexplained))
     )
     session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+# A deadline timer that outlives the test that armed it is a thread whose only action is
+# os._exit(), waiting inside a process that has already finished. Run 50363672725's
+# windows-312 job died with `Windows fatal exception: code 0x80000003` in a thread whose
+# last frames were `threading.Event.set` inside `_bootstrap_inner` - which is a
+# `threading.Timer` finishing or being cancelled - and the suite never reached a summary.
+# `Client.close()` disarms the timer, so either a test builds a client and never closes it,
+# or the timer is cancelled during interpreter shutdown. This names which.
+LEAKED_DEADLINE_TIMERS: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def a_deadline_timer_does_not_outlive_its_test(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Any:
+    """Record any deadline timer still armed when this test ends.
+
+    A report and not a verdict at the point of the test: the assertion is at the end of
+    the session, so one run names every leaking test instead of stopping at the first.
+    """
+    import threading
+
+    armed: list[Any] = []
+    real_timer = threading.Timer
+
+    class Recorded(real_timer):  # type: ignore[misc, valid-type]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            armed.append(self)
+
+    monkeypatch.setattr(threading, "Timer", Recorded)
+    yield
+    still = [t for t in armed if t.is_alive() and not t.finished.is_set()]
+    if still:
+        LEAKED_DEADLINE_TIMERS.append(f"{request.node.nodeid} ({len(still)} still armed)")
