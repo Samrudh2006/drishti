@@ -31,6 +31,17 @@ a = Analysis(
         "PIL",
         "pptx",
         "docx",
+        # The Telugu and Hindi tier is loaded by name at runtime
+        # (`importlib.import_module("swanada")` in src/drishti/voice/swanada.py), so
+        # PyInstaller's import scan cannot see it. A build without these three names
+        # starts, serves, answers `doctor` and lists the model, and then the first
+        # Telugu sentence raises ModuleNotFoundError inside the tier and falls through
+        # to the hosted recogniser - which is the defect this build exists to fix, one
+        # layer deeper. onnx-asr and onnxruntime are imported inside functions in
+        # audio/local_speech.py; named here too so a refactor cannot drop them.
+        "swanada",
+        "onnx_asr",
+        "onnxruntime",
     ],
     hookspath=[],
     runtime_hooks=[],

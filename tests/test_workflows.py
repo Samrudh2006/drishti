@@ -161,7 +161,7 @@ def test_ci_still_gates_what_it_gated() -> None:
         ("pytest -q -m windows -v -rs", "the desktop tests"),
         ("--cov-fail-under=80", "the coverage floor"),
         ("the coverage report is not empty", "the check that the floor measured something"),
-        ('python: ["3.11", "3.12"]', "both Python versions"),
+        ('python: ["3.11", "3.12", "3.13"]', "every Python version the product runs on"),
         ("the wheel is not empty of our package", "the wheel check"),
     ):
         assert check in ci, f"ci.yml dropped {why}: {check}"

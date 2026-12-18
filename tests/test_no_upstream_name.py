@@ -33,6 +33,12 @@ EXEMPT_PATHS = (
 )
 
 ALLOWED = {
+    ('tests/test_first_run_demo.py', UPSTREAM + "'s onboarding runs a dry run with no model, no key and no permission, so a"):
+        "a design note naming the project this one came from, in the prose and not in the product's name",
+    ('tests/test_setup_panel_shape.py', "opensky's whole floating bar is a list of rows and " + UPSTREAM + ' puts its settings inside the'):
+        "a design note naming the project this one came from, in the prose and not in the product's name",
+    ('src/drishti/client/setup_page.py', 'list and ' + UPSTREAM + ' puts its settings inside the same panel; both learned the same'):
+        "a design note naming the project this one came from, in the prose and not in the product's name",
     ("docs/compare.html", '<p class="sechead__lede">Thirteen independent open projects. Fifteen entries were read, but one is a fork of another (#4, Anil-matcha\'s open-skydive, whose LICENSE names ' + UPSTREAM + " as the original work and whose Windows interrupt file is byte-identical) and one is a client to OpenAI's closed Skydive (#11, colonelpanic8's " + UPSTREAM + '), so this table compares us with thirteen. The name is a trap worth naming: <code>skydive-project/skydive</code> is a Go network-topology project last released in 2021, not a screen agent, and it is not one of them. Every row below states our state with the file or run that proves it, their best state with the source, and the thing that would end our claim. A row whose last column cannot be filled is a row where nothing is being measured.</p>'):
         "the compared-entries table names the upstream project among the fifteen it read",
     ("docs/compare.html", '<td data-label="Their best state, and the source">DeskDive has the strongest published safety story in the fifteen: a local <code>Confirm</code> gate that MCP cannot bypass, and a <code>verify = "os"</code> runtime. ' + UPSTREAM + ' asks before what cannot be undone. None of the fifteen publishes a step that only counts after an observed screen change. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>'):

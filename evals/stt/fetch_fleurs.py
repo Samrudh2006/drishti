@@ -37,6 +37,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="/tmp/fleurs")
     ap.add_argument("--parquet-dir", default="", help="reuse already downloaded parquet files")
+    ap.add_argument("--language", default="", help="fetch one language only, e.g. te_in")
     args = ap.parse_args()
     out = pathlib.Path(args.out)
     (out / "audio").mkdir(parents=True, exist_ok=True)
@@ -45,6 +46,8 @@ def main() -> int:
 
     bad = 0
     for lang, spec in manifest["languages"].items():
+        if args.language and lang != args.language:
+            continue
         source = pathlib.Path(args.parquet_dir) / f"{lang}.parquet" if args.parquet_dir else out / f"{lang}.parquet"
         if not source.exists():
             print(f"downloading {lang} ...", flush=True)
