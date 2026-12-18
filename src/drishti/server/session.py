@@ -1150,7 +1150,12 @@ class Session:
                 max_turns=cfg.turns_for(self.mode),
                 max_seconds=cfg.max_seconds,
                 max_tokens=cfg.max_tokens,
-                runs_dir=cfg.runs_dir if getattr(cfg, "log_sessions", False) else "",
+                # The action journal is kept whether or not the session's own timing
+                # log is on: it is the record of what the agent did, it is what undo
+                # reads back, and a person who is shown an undo that has nothing to read
+                # has been told a lie. `log_sessions` keeps its own meaning - one JSONL
+                # timing log per app session - and nothing here widens it.
+                runs_dir=cfg.runs_dir,
                 frames_per_turn=cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
                 coordinate_space=cfg.coordinate_space,

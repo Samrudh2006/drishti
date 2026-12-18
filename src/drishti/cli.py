@@ -1185,6 +1185,72 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 130
 
 
+# ------------------------------------------------------------------------ undo
+def cmd_undo(args: argparse.Namespace) -> int:
+    """Take back the last action the agent took, or the last few.
+
+    It reads the same journal the loop writes and sends its reversals through the same
+    executor a live run uses, so there is one record of what happened and one path for
+    input. The safety gate is not asked, on purpose: the gate asks whether an action may
+    run at all, and this one may run only when the field itself proves it is still the
+    field that was typed into, which is a stronger question than a model's opinion.
+
+    Nothing here writes a reversal it did not attempt: a refusal and a "nothing to put
+    back" are written to the journal as their own lines, because a log that shows the
+    action and not the refusal to take it back is the half-truth this exists to fix.
+    """
+    from drishti.engine.journal import Journal, records
+    from drishti.engine.undo import SILENT, Undoer, entries, preview
+
+    cfg = _config_from_args(args)
+    path = Path(cfg.runs_dir) / "journal.jsonl"
+    if not path.exists():
+        print(f"nothing to take back: there is no action journal at {path}")
+        return 1
+    broken = Journal(path).verify()
+    if broken is not None:
+        # The chain is what says which line is the last one. Without it the wrong action
+        # could be reversed, so this is the one case that must not guess.
+        print(f"the journal does not follow at line {broken}, so I cannot tell which action was last. Nothing was touched.")
+        return 2
+    if not [entry for entry in entries(records(path)) if entry.verb not in SILENT]:
+        print("nothing to take back: the journal holds no action yet")
+        return 1
+
+    last = max(1, int(args.last or 1))
+    if args.dry_run:
+        print("preview only; nothing is sent and nothing is written")
+        for item in preview(Journal(path), last):
+            print(f"  {item.sentence}")
+        return 0
+
+    from drishti.act.backend import make_input_backend
+    from drishti.act.executor import Executor
+    from drishti.clock import SessionClock
+    from drishti.engine.commands import Command
+    from drishti.engine.focusfield import read as read_field
+    from drishti.killswitch import KillSwitch
+
+    try:
+        backend = make_input_backend(True)
+    except RuntimeError as exc:
+        print(f"nothing was taken back: {exc}")
+        return 2
+    executor = Executor(backend, SessionClock(), KillSwitch(), live=True)
+
+    def send(key: str) -> str | None:
+        command = Command(verb="press", args={"keys": [key]}, raw=f"press {key}")
+        result = asyncio.run(executor.execute(command, None))
+        error = getattr(result, "error", None)
+        return str(error) if error else None
+
+    taken = Undoer(Journal(path), send, read_field, report=print).undo(last)
+    if not taken:
+        print("nothing to take back")
+        return 1
+    return 0 if any(item.sent for item in taken) else 1
+
+
 # ---------------------------------------------------------------------- replay
 def cmd_replay(args: argparse.Namespace) -> int:
     from drishti.brain import timing_table
@@ -2713,6 +2779,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument("--quiet", action="store_true", help="hide mapped OS events")
     r.set_defaults(func=cmd_run)
+
+    u = sub.add_parser("undo", help="take back the last action the agent took, or the last few")
+    common(u)
+    u.add_argument("--last", type=int, default=1, help="how many actions to take back, newest first (default: 1)")
+    u.add_argument("--dry-run", action="store_true", help="say what would be taken back, and send nothing")
+    u.add_argument("--runs-dir", help="where the journal is (default: the configured runs folder)")
+    u.set_defaults(func=cmd_undo)
 
     d = sub.add_parser("doctor", help="check permissions, keys and providers")
     common(d)

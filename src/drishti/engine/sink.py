@@ -13,7 +13,8 @@ so the arithmetic that a person can see on screen lives in one place.
 from __future__ import annotations
 
 import math
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
@@ -22,6 +23,8 @@ from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
 from . import bridge, controlguard
+from .journal import Journal
+from .undo import typing_evidence
 
 __all__ = ["CLIPBOARD_NOTICE", "ClientSink", "reaches_client"]
 
@@ -57,6 +60,64 @@ class ClientSink(Executor):
         # The brain's stop check: asked again after the last await, before a line
         # is posted, because a stop can land while the label is going out.
         self.stopping: Any = lambda: False
+        # Where a line is written down, when this is the engine that has no hook of its
+        # own for it. See `_journal`.
+        self.journal = self._journal()
+
+    def _journal(self) -> Callable[[dict[str, Any]], None] | None:
+        """The action journal, for the engine that does not write one itself.
+
+        Our own engine hands every action to the journal from its loop, where the
+        outcome and the frames on either side of the line are in hand. The vendored
+        loop has no such hook, and a packaged build always runs it, so without this the
+        one record of what the agent did would be missing from every shipped install.
+
+        Off when our engine is the one running, so a line is never written twice, and off
+        when the session has nowhere to keep it. A folder that cannot be read is not a
+        reason to refuse the work: the journal is a record of the work, not a condition
+        of it.
+        """
+        from .select import VENDORED, engine_from_env, resolve
+
+        if resolve(engine_from_env()) != VENDORED:
+            return None
+        cfg = getattr(self.s, "cfg", None)
+        folder = str(getattr(cfg, "runs_dir", "") or "").strip()
+        if not folder:
+            return None
+        try:
+            return Journal(Path(folder) / "journal.jsonl").record_from
+        except OSError:
+            return None
+
+    def _record(self, cmd: Any, frame: Any, result: Any) -> None:
+        """One line for the line that went out, with what undo will need on it.
+
+        The sink can say what was sent and what the client answered it; it cannot say
+        what the screen held before or after, because it sees one frame and no settle.
+        Those stay empty rather than being filled with the same frame twice: a click that
+        changed nothing and a click that opened a window would then read alike, and undo
+        would pass over a click that really did something.
+        """
+        if self.journal is None or getattr(result, "planned", False):
+            return
+        verb = str(cmd.verb)
+        typed = str(cmd.args.get("text") or "") if verb in ("type", "el_type") else ""
+        shown = getattr(result, "shown", None)
+        action: dict[str, Any] = {"verb": verb, "frame_seq": int(getattr(frame, "seq", 0) or 0)}
+        if verb in ("type", "el_type"):
+            action.update(typing_evidence(typed, shown if isinstance(shown, str) else None))
+        self.journal(
+            dict(
+                line=str(cmd.raw or verb),
+                before="",
+                after="",
+                sent=True,
+                verified=bool(typed) and isinstance(shown, str) and typed in shown,
+                detail=f"sent {verb}",
+                action=action,
+            )
+        )
 
     @staticmethod
     def _owned_by_pending(session: Any, pending: Any) -> bool:
@@ -139,6 +200,8 @@ class ClientSink(Executor):
                 local.planned = True
             if cmd.verb == "scroll" and local.error is None:
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
+            if local.error is None:
+                self._record(cmd, frame, local)
             return local
 
         s.validate_mode(s.mode)
@@ -239,4 +302,5 @@ class ClientSink(Executor):
             # The client answered ok for a line it only planned: an acknowledgement
             # of a plan is not an effect, so the caller may not count it.
             result.planned = True
+        self._record(cmd, frame, result)
         return result

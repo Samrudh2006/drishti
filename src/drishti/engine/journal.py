@@ -13,11 +13,13 @@ An inconsistent chain fails `verify()` at the first link that does not follow.
 Verification checks the file that is present; it is not a signed proof of what
 was present before. Check a quiescent file or a copy, not a live write.
 
-What this does not do is judge. It is not a gate and it is not an undo: it records
-what happened, including what failed and what was never verified, and the ending of a
-run is still decided by the loop. The hashes make the record tamper-evident, not
-secret - a journal is a file on the person's own machine, and the point is that they
-can hand it to someone else and that someone can check it.
+What this does not do is judge. It is not a gate: it records what happened, including
+what failed and what was never verified, and the ending of a run is still decided by
+the loop. The hashes make the record tamper-evident, not secret - a journal is a file
+on the person's own machine, and the point is that they can hand it to someone else
+and that someone can check it. Undo is built on this file rather than beside it
+(`engine/undo.py`): a reversal is read from the lines here and written back here as its
+own line, so the log holds both what was done and what was taken back.
 
 Nothing here posts input or reads a frame: the caller hands over the
 fields, which is what makes it testable without a desktop.
@@ -105,6 +107,19 @@ def digest(body: dict[str, Any], prev: str) -> str:
     return hashlib.sha256((prev + _canonical(body)).encode("utf-8")).hexdigest()
 
 
+def _redacted(fields: dict[str, Any]) -> dict[str, Any]:
+    """The same mapping with every string in it redacted at the writer.
+
+    The action's evidence is text a person typed, so it leaves through the same door
+    as the line does. Numbers and booleans are left alone: a count of characters and a
+    yes-or-no are what undo needs, and neither can hold a secret.
+    """
+    out: dict[str, Any] = {}
+    for key, value in fields.items():
+        out[str(key)] = redact(value) if isinstance(value, str) else value
+    return out
+
+
 @dataclass(frozen=True)
 class Record:
     """One action, as it is written down.
@@ -113,6 +128,11 @@ class Record:
     sequence, the window count, and how much of the screen the client said changed. A
     person reading the file later can tell a click that opened a window from one that
     landed on nothing, without a screenshot being kept.
+
+    `action` is what undo needs and the screen cannot say: which verb ran, how many
+    characters it typed, and what the field held on either side of them when the client
+    read it back. It is optional, because a journal written before this existed is still
+    a journal, and a record without it is a record undo will not guess about.
     """
 
     at: float
@@ -122,9 +142,10 @@ class Record:
     sent: bool = False
     verified: bool = False
     detail: str = ""
+    action: dict[str, Any] | None = None
 
     def body(self) -> dict[str, Any]:
-        return {
+        out = {
             "at": round(float(self.at), 3),
             "line": redact(self.line),
             "before": redact(self.before),
@@ -133,6 +154,9 @@ class Record:
             "verified": bool(self.verified),
             "detail": redact(self.detail),
         }
+        if self.action:
+            out["action"] = _redacted(self.action)
+        return out
 
 
 @dataclass
@@ -193,6 +217,7 @@ class Journal:
         sent: bool = False,
         verified: bool = False,
         detail: str = "",
+        action: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Append one action and return the record as it was written.
 
@@ -200,7 +225,7 @@ class Journal:
         written even when it failed, because a journal that only holds successes
         answers the wrong question.
         """
-        entry = Record(self.clock(), line, before, after, sent, verified, detail).body()
+        entry = Record(self.clock(), line, before, after, sent, verified, detail, action).body()
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with _append_lock(self.path):
             prev = self._last_hash()
@@ -217,6 +242,7 @@ class Journal:
         The loop hands over what it knows as a dict so the hook stays one type; the
         named arguments are where the shape is actually checked.
         """
+        action = fields.get("action")
         self.record(
             str(fields.get("line") or ""),
             before=str(fields.get("before") or ""),
@@ -224,6 +250,7 @@ class Journal:
             sent=bool(fields.get("sent")),
             verified=bool(fields.get("verified")),
             detail=str(fields.get("detail") or ""),
+            action=dict(action) if isinstance(action, dict) else None,
         )
 
     def verify(self) -> int | None:

@@ -4,6 +4,14 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- `drishti undo [--last N]`: the last action the agent took, or the last few, taken back through the same
+  executor a live run uses. A typed line is reversed exactly - one backspace per character, the field read before
+  the first press and after every one - and the reversal is written into the same hash-chained journal as its own
+  line. A click, a key press, a drag, a scroll and an open cannot be taken back by this program, and each says so
+  with its reason; a click that changed nothing is passed over, so the last thing still on the machine is the one
+  before it.
+- The action journal is kept for every served session, not only when `log_sessions` is on: it is the record of
+  what the agent did and the file undo reads back. `log_sessions` still turns on its own per-session timing log.
 - `docs/SCORECARD.md`: the 45 rows this project is measured on, each with the
   command, file, URL or run id behind it, and eleven rows marked unmeasured
   rather than counted as passes.

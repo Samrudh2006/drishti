@@ -47,6 +47,7 @@ from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
 from .provider.base import ProviderError
 from .provider.errors import ending
 from .textcheck import normalise
+from .undo import typing_evidence
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
@@ -1047,12 +1048,20 @@ class OurBrain:
         if not isinstance(shown, str):
             return self._outcome(result, detail)
         typed = decision.text or ""
+        evidence = typing_evidence(typed, shown)
         if normalise(typed) and normalise(typed) in normalise(shown):
-            return Outcome(True, verified=True, shown=shown, detail=f"{detail}, and the field shows it")
+            return Outcome(
+                True,
+                verified=True,
+                shown=shown,
+                detail=f"{detail}, and the field shows it",
+                undo=evidence,
+            )
         return Outcome(
             False,
             shown=shown,
             detail="the field does not show the text that was typed into it, so I did not count it",
+            undo=evidence,
         )
 
     def _execute_ink(self, decision: Decision) -> Outcome:

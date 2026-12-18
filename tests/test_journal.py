@@ -155,7 +155,16 @@ def test_the_screen_description_never_carries_the_picture() -> None:
     assert screen_says(None) == ""
 
 
-def test_the_served_planner_writes_a_redacted_action_journal_only_when_enabled(tmp_path, monkeypatch) -> None:
+def test_the_served_planner_writes_a_redacted_action_journal_whether_or_not_run_logging_is_on(
+    tmp_path, monkeypatch
+) -> None:
+    """The journal is the record of the work, so it is not a side effect of a log switch.
+
+    `log_sessions` turns on one JSONL timing log per app session. The action journal used
+    to ride on it, which meant a default install recorded nothing about what the agent
+    did and undo had nothing to read. Both answers are checked here: the journal is
+    written either way, and the key in the line is still redacted at the writer.
+    """
     from drishti.config import Config
     from drishti.server.session import Session
     from tests.test_engine_vendored_parity import Provider
@@ -164,23 +173,22 @@ def test_the_served_planner_writes_a_redacted_action_journal_only_when_enabled(t
     key = "fixture-provider-secret-not-real"
     monkeypatch.setenv("DRISHTI_TEST_API_KEY", key)
     data = {"line": f'type "{key}"', "detail": f"adapter echoed {key}", "sent": True}
-    for opted_in in (False, True):
-        home = tmp_path / str(opted_in)
+    for run_logging in (False, True):
+        home = tmp_path / str(run_logging)
         runs = home / "runs"
         path = runs / "journal.jsonl"
-        session = Session(Config(data_dir=str(home), runs_dir=str(runs), log_sessions=opted_in, provider="fake:plan"))
+        session = Session(
+            Config(data_dir=str(home), runs_dir=str(runs), log_sessions=run_logging, provider="fake:plan")
+        )
         try:
             journal = session.brain(model=Provider([]), planning=True)._journal()
-            if opted_in:
-                assert journal is not None
-                journal(data)
-                assert key not in path.read_text(encoding="utf-8")
-                written = list(records(path))
-                assert written[0]["line"] == 'type "[redacted]"'
-                assert written[0]["detail"] == "adapter echoed [redacted]"
-                assert Journal(path).verify() is None
-            else:
-                assert journal is None and not path.exists()
+            assert journal is not None
+            journal(data)
+            assert key not in path.read_text(encoding="utf-8")
+            written = list(records(path))
+            assert written[0]["line"] == 'type "[redacted]"'
+            assert written[0]["detail"] == "adapter echoed [redacted]"
+            assert Journal(path).verify() is None
         finally:
             if session.telemetry is not None:
                 session.telemetry.close()

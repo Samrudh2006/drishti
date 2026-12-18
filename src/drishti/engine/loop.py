@@ -97,6 +97,11 @@ class Outcome:
     verified: bool = False
     detail: str = ""
     shown: str | None = None  # what the field held afterwards, when it could be read
+    # What undo needs about this line and the screen cannot say: the verb, how many
+    # characters it typed, and what the field held on either side of them. Built by the
+    # caller that talked to the client, because only it knows the client's limits, and
+    # passed through to the journal untouched.
+    undo: dict[str, Any] | None = None
     # The safety gate refused this line, rather than the screen or the wire failing it.
     # A refusal like that is never treated as "already done", however often it repeats.
     safety: bool = False
@@ -829,7 +834,9 @@ class EngineLoop:
                     )
                     if self.journal is not None:
                         # One line per action, whatever it did: a journal of the
-                        # successes answers the wrong question.
+                        # successes answers the wrong question. The action's own
+                        # evidence rides along, so undo can read this line later
+                        # without asking the model or the screen what it meant.
                         self.journal(
                             dict(
                                 line=last_line,
@@ -838,6 +845,7 @@ class EngineLoop:
                                 sent=outcome.sent,
                                 verified=outcome.verified,
                                 detail=outcome.detail,
+                                action={**(outcome.undo or {}), "verb": decision.verb},
                             )
                         )
                     if outcome.safety or outcome.refused:
