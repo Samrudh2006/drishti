@@ -38,10 +38,19 @@ class Icon:
         *,
         open_setup: Callable[[], None] | None = None,
         listen: Callable[[], None] | None = None,
+        on_mode: Callable[[str], None] | None = None,
+        on_dismiss: Callable[[], None] | None = None,
         build: Callable[..., Any] | None = None,
     ) -> None:
         self._open_setup = open_setup or (lambda: None)
         self._listen = listen or (lambda: None)
+        # A mode tab on the panel asks for that mode. The panel shows the mode the
+        # session is in, so this is a request, and the client decides what it can do
+        # with it - the panel does not paint a mode that nothing has agreed to.
+        self._on_mode = on_mode
+        # What a dismissal does. The window is gone before this runs, so whatever the
+        # client does here cannot leave a panel on top of the desktop with no exit.
+        self._on_dismiss = on_dismiss
         self._build = build or indicator_module.build
         self._indicator: Any = None
         self.face = face_module.NO_MODEL
@@ -51,10 +60,20 @@ class Icon:
         self.face = face_module.face_for(model_ready=model_ready, busy=busy, stopped=stopped)
         if self._indicator is None:
             self._indicator = self._build()
+            # The panel's own presses: the gear opens setup, a tab asks for a mode.
+            route = getattr(self._indicator, "route", None)
+            if route is not None:
+                route(open_setup=self._open_setup, on_mode=self._on_mode, on_dismiss=self._on_dismiss)
         self._indicator._set(self.face, "" if self.face != face_module.NO_MODEL else face_module.NO_MODEL_LINE)
         return self
 
-    def route(self, *, open_setup: Callable[[], None] | None = None, listen: Callable[[], None] | None = None) -> "Icon":
+    def route(
+        self,
+        *,
+        open_setup: Callable[[], None] | None = None,
+        listen: Callable[[], None] | None = None,
+        on_dismiss: Callable[[], None] | None = None,
+    ) -> "Icon":
         """Say where a press goes, once the setup surface exists.
 
         The icon is built before the page, because the page's mode is decided by the same
@@ -64,7 +83,33 @@ class Icon:
             self._open_setup = open_setup
         if listen is not None:
             self._listen = listen
+        if on_dismiss is not None:
+            self._on_dismiss = on_dismiss
+        route = getattr(self._indicator, "route", None)
+        if route is not None:
+            route(open_setup=self._open_setup, on_mode=self._on_mode, on_dismiss=self._on_dismiss)
         return self
+
+    def owns_point(self, x: int, y: int) -> bool:
+        """Whether a press at this point landed on the icon.
+
+        Handed to the input monitor, which must not read a press on our own strip as the
+        person taking over the run.
+        """
+        surface = self._indicator
+        ask = getattr(surface, "owns_point", None)
+        if ask is None:
+            return False
+        try:
+            return bool(ask(x, y))
+        except Exception:
+            return False
+
+    def hide(self) -> None:
+        """Take the panel off the screen: Esc, Alt+F4, or the hotkey a second time."""
+        dismiss = getattr(self._indicator, "dismiss", None)
+        if dismiss is not None:
+            dismiss()
 
     def press(self) -> str:
         """What a press does, as the thing it opened. The runner's check reads this too."""

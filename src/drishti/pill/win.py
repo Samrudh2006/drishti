@@ -3,11 +3,16 @@
 Four properties matter here, and each one is a window style rather than a
 promise:
 
-* **It never takes focus.** `WS_EX_NOACTIVATE` plus `SW_SHOWNOACTIVATE` plus
-  `SWP_NOACTIVATE`, and nothing in this file ever calls `SetForegroundWindow` or
-  `SetActiveWindow`. Typing keeps going where it was going.
-* **It is normally click-through.** The confirmation window alone takes mouse
-  input, without ever taking focus from the control it is asking about.
+* **It does not take focus by appearing.** `SW_SHOWNOACTIVATE` and `SWP_NOACTIVATE`, so
+  the panel does not steal the keyboard from the app a run is driving just by being
+  painted.
+* **It does take focus when the person presses it.** The panel is the product's entry
+  surface, and a surface that cannot be pressed or typed into is a picture. It was
+  click-through (`WS_EX_TRANSPARENT`) and never-activating (`WS_EX_NOACTIVATE`) for as
+  long as it was only a status line; on v0.1.4 a person installed it, saw the panel, and
+  said it looked like a static image, which is exactly what those two flags make.
+  A window built with `interactive=False` keeps the old behaviour for a surface that only
+  shows state.
 * **It never appears in its own capture.** `SetWindowDisplayAffinity` with
   `WDA_EXCLUDEFROMCAPTURE`, falling back to `WDA_MONITOR` on older builds, so
   every capture path - ours, PrintWindow, BitBlt, Desktop Duplication - leaves
@@ -39,6 +44,11 @@ from .theme import PillTheme
 WM_MOUSEACTIVATE = 0x0021
 WM_LBUTTONDOWN = 0x0201
 MA_NOACTIVATE = 3
+MA_ACTIVATE = 1
+WM_KEYDOWN = 0x0100
+WM_CLOSE = 0x0010
+SW_HIDE = 0
+VK_ESCAPE = 0x1B
 PM_REMOVE = 1
 IMDT_MOUSE = 2
 IMO_HARDWARE = 1
@@ -105,6 +115,11 @@ class POINT(ctypes.Structure):
 
 class SIZE(ctypes.Structure):
     _fields_ = [("cx", ctypes.c_int32), ("cy", ctypes.c_int32)]
+
+
+def _point(lparam: int) -> tuple[int, int]:
+    """A mouse message's position, as the two signed 16-bit halves Windows packs it in."""
+    return int(ctypes.c_int16(lparam).value), int(ctypes.c_int16(lparam >> 16).value)
 
 
 def _on_windows() -> bool:
@@ -201,6 +216,18 @@ class PillWindow:
         self.answer: bool | None = None
         self._wndproc: Any = None
         self.calls: list[str] = []
+        # What a press on the panel does, and what a key does, decided by the caller: the
+        # window knows where the rows are, not what pressing one means.
+        self.on_click: Callable[[str], None] | None = None
+        self.on_key: Callable[[int], None] | None = None
+        # A press of Esc, Alt+F4 or the window's own close box. The window hides first and
+        # then says so: a surface a person cannot dismiss is worse than one that never
+        # opened, and v0.1.4 shipped one that could not be dismissed at all.
+        self.on_dismiss: Callable[[], None] | None = None
+        self._hidden = False
+        # The geometry of the last frame painted. A press is answered from this rather
+        # than from a guess, so the target cannot drift from the picture.
+        self._geometry: dict[str, Any] | None = None
 
     # -- placement ---------------------------------------------------------
 
@@ -246,8 +273,15 @@ class PillWindow:
         return (x, y)
 
     def style(self) -> int:
-        transparent = 0 if self._interactive else WS_EX_TRANSPARENT
-        return WS_EX_LAYERED | transparent | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE
+        """The window's extended style.
+
+        An interactive window is the panel: it takes clicks, so it must not be
+        `WS_EX_TRANSPARENT`, and it must be able to take the keyboard, so it must not be
+        `WS_EX_NOACTIVATE`. A window built for display only keeps both, which is what the
+        pill was before it became the way into the product.
+        """
+        passive = 0 if self._interactive else (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
+        return WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | passive
 
     # -- window lifecycle --------------------------------------------------
 
@@ -328,12 +362,30 @@ class PillWindow:
         """
         if self._interactive:
             if msg == WM_MOUSEACTIVATE:
-                return MA_NOACTIVATE
+                # Activate: a panel the person pressed has to be able to take the
+                # keyboard, or the press lands and the typing goes to whatever was in
+                # front. `MA_NOACTIVATE` is what made the panel a picture.
+                return MA_ACTIVATE
             if msg == WM_LBUTTONDOWN:
+                point = _point(int(lparam or 0))
                 try:
                     self._click(int(lparam or 0))
                 except (AttributeError, OSError):
                     pass  # cannot establish a real mouse input source
+                self._pressed(point)
+                return 0
+            if msg == WM_KEYDOWN:
+                if int(wparam or 0) == VK_ESCAPE:
+                    # Esc closes the panel. It is the key a person tries first, and the
+                    # one that did nothing when the window could not take the keyboard.
+                    self.hide()
+                    return 0
+                self._key(int(wparam or 0))
+                return 0
+            if msg == WM_CLOSE:
+                # Alt+F4 and the close box both land here. Hiding rather than ignoring is
+                # the whole point: there is no state where the panel is on top and deaf.
+                self.hide()
                 return 0
         call = self._dlls("user32").DefWindowProcW
         try:
@@ -343,6 +395,96 @@ class PillWindow:
             # A test seam's callable has no ctypes metadata; it needs none.
             pass
         return int(call(hwnd, msg, wparam, lparam) or 0)
+
+    def rect(self) -> tuple[int, int, int, int] | None:
+        """Where this window is on the desktop, or None when it cannot be read.
+
+        The input monitor asks: a press inside this rectangle is a press on our own strip,
+        and that is the person using the product rather than taking the run away from it.
+        """
+        hwnd = self._hwnd
+        if hwnd is None:
+            return None
+        try:
+            box = wintypes.RECT()
+            if not self._dlls("user32").GetWindowRect(hwnd, ctypes.byref(box)):
+                return None
+        except (AttributeError, OSError, TypeError):
+            return None
+        return int(box.left), int(box.top), int(box.right), int(box.bottom)
+
+    def _pressed(self, point: tuple[int, int]) -> None:
+        """A press on the panel: bring it forward, then say what was hit.
+
+        The window is activated first, so the keyboard follows the click - the second
+        half of what made it look like a picture.
+        """
+        hwnd = self._hwnd
+        if hwnd is None:
+            return
+        try:
+            user32 = self._dlls("user32")
+            if self._dlls is _dll:
+                # Without these the handle is passed as a 32-bit int and truncated on a
+                # 64-bit build, so the window that comes forward is not this one.
+                user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+                user32.SetForegroundWindow.restype = wintypes.BOOL
+                user32.SetFocus.argtypes = [wintypes.HWND]
+                user32.SetFocus.restype = wintypes.HWND
+            user32.SetForegroundWindow(hwnd)
+            user32.SetFocus(hwnd)
+        except (AttributeError, OSError):
+            pass  # activation is best effort; the press is still reported
+        target = self.hit_target(*point)
+        if target and self.on_click is not None:
+            try:
+                self.on_click(target)
+            except Exception:
+                pass  # a click handler that raises is not a window that dies
+
+    def hide(self) -> None:
+        """Take the panel off the screen, and tell the caller it was dismissed."""
+        hwnd = self._hwnd
+        self._hidden = True
+        if hwnd is not None:
+            try:
+                self._dlls("user32").ShowWindow(hwnd, SW_HIDE)
+            except (AttributeError, OSError):
+                pass  # the callback below still runs: hiding is what the person asked for
+        dismiss = self.on_dismiss
+        if dismiss is not None:
+            try:
+                dismiss()
+            except Exception:
+                pass  # a dismiss handler that raises must not leave the window up
+
+    def unhide(self) -> None:
+        """Put the panel back, after a dismiss or before a new state is painted."""
+        hwnd = self._hwnd
+        self._hidden = False
+        if hwnd is not None:
+            try:
+                self._dlls("user32").ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+            except (AttributeError, OSError):
+                pass
+
+    def _key(self, keycode: int) -> None:
+        if self.on_key is not None:
+            try:
+                self.on_key(keycode)
+            except Exception:
+                pass
+
+    def hit_target(self, x: float, y: float) -> str:
+        """What is drawn at this point, from the geometry of the last frame painted."""
+        if self._geometry is None or self.theme is None:
+            return ""
+        from .hit import hit_test
+
+        try:
+            return hit_test(self._geometry, self.theme, x, y)
+        except Exception:
+            return ""
 
     def arm_decision(self, boxes: dict[bool, tuple[int, int, int, int]], deadline: float) -> None:
         """Arm only after the question was painted. An older mouse-down is not a click."""
@@ -426,10 +568,16 @@ class PillWindow:
                 continue
         self.calls.append("exclude:failed")
 
-    def show(self, image: Image.Image) -> None:
+    def show(self, image: Image.Image, geometry: dict[str, Any] | None = None) -> None:
         """Paint one frame: the pill for the current state."""
         if self._hwnd is None:
             raise WindowUnavailable("the window is not open")
+        if geometry is not None:
+            self._geometry = geometry
+        if self._hidden:
+            # A dismissed panel comes back when there is something new to say, and only
+            # then: nothing reopens it on a clock.
+            self.unhide()
         gdi32 = self._dlls("gdi32")
         user32 = self._dlls("user32")
         width, height = image.size
@@ -521,9 +669,14 @@ def _screen_size(window: PillWindow) -> tuple[int, int]:
         return (1920, 1080)
 
 
-def open_pill(theme: PillTheme | None = None) -> PillWindow | None:
-    """Open the pill if this machine can, otherwise None (never an exception)."""
-    window = PillWindow(theme)
+def open_pill(theme: PillTheme | None = None, *, interactive: bool = True) -> PillWindow | None:
+    """Open the pill if this machine can, otherwise None (never an exception).
+
+    Interactive by default: the panel is the product's entry surface, and the whole point
+    of this file's change is that it takes the press. A display-only pill passes
+    `interactive=False` and keeps the click-through behaviour.
+    """
+    window = PillWindow(theme, interactive=interactive)
     try:
         window.open()
     except Exception:

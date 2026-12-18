@@ -267,10 +267,12 @@ class PillPainter:
         return True
 
     def paint(self, model: Any) -> None:  # pragma: no cover - needs Windows
-        from .pill.draw import render
+        from .pill.draw import panel_geometry, render
 
         if self._window is not None and self._theme is not None:
-            self._window.show(render(model, self._theme))
+            # The geometry goes with the frame: a press is answered from the rows this
+            # frame was drawn with, not from a second set of numbers.
+            self._window.show(render(model, self._theme), panel_geometry(model, self._theme))
 
     def close(self) -> None:  # pragma: no cover - needs Windows
         window, self._window = self._window, None
@@ -293,6 +295,11 @@ class PillIndicator:
 
     def __init__(self) -> None:
         self._window: Any = None
+        # What a press on the panel means: the gear opens setup, a mode tab asks for that
+        # mode. The window knows where the rows are; these know what they do.
+        self._on_setup: Callable[[], None] | None = None
+        self._on_mode_click: Callable[[str], None] | None = None
+        self._on_dismiss: Callable[[], None] | None = None
         self._model: Any = None
         self._theme: Any = None
         self._pulses: list[float] = []
@@ -327,14 +334,63 @@ class PillIndicator:
         from .pill.theme import PillTheme
         from .pill.win import open_pill
 
-        window = open_pill(PillTheme())
+        # Interactive: the panel is the way into the product, so it takes the press.
+        window = open_pill(PillTheme(), interactive=True)
         if window is None:
             return False
+        window.on_click = self._clicked
+        window.on_key = self._keyed
+        window.on_dismiss = self._dismissed
         self._window = window
         self._model = PillModel()
         self._theme = PillTheme()
         self._paint()
         return True
+
+    def route(self, *, open_setup: Callable[[], None] | None = None,
+              on_mode: Callable[[str], None] | None = None,
+              on_dismiss: Callable[[], None] | None = None) -> None:
+        """Where the panel's own presses go, once the things they open exist."""
+        if open_setup is not None:
+            self._on_setup = open_setup
+        if on_mode is not None:
+            self._on_mode_click = on_mode
+        if on_dismiss is not None:
+            self._on_dismiss = on_dismiss
+
+    def dismiss(self) -> None:
+        """Take the panel off the screen. Esc, Alt+F4 and the hotkey all end here."""
+        if self._window is not None:
+            self._window.hide()
+
+    def _dismissed(self) -> None:  # pragma: no cover - needs Windows
+        if self._on_dismiss is not None:
+            self._on_dismiss()
+
+    def _clicked(self, target: str) -> None:  # pragma: no cover - needs Windows
+        """A press landed on `target`, from `pill.hit`."""
+        if target == "gear":
+            if self._on_setup is not None:
+                self._on_setup()
+            return
+        if target.startswith("mode:") and self._on_mode_click is not None:
+            self._on_mode_click(target[len("mode:") :])
+
+    def _keyed(self, keycode: int) -> None:  # pragma: no cover - needs Windows
+        """Keys the panel answers: 1, 2, 3 choose a mode; the arrows move along them."""
+        from .pill.model import MODES
+
+        index = MODES.index(self._mode) if self._mode in MODES else 0
+        wanted: int | None = None
+        if 0x31 <= keycode <= 0x33:  # 1, 2, 3
+            wanted = keycode - 0x31
+        elif keycode == 0x27:  # right
+            wanted = min(index + 1, len(MODES) - 1)
+        elif keycode == 0x25:  # left
+            wanted = max(index - 1, 0)
+        if wanted is not None and self._on_mode_click is not None:
+            self._on_mode_click(MODES[wanted])
+
 
     def _paint(self, at: float | None = None) -> None:  # pragma: no cover - needs Windows
         from .pill.draw import render

@@ -330,6 +330,40 @@ def _started_line() -> str:
         f"client starting: {_build_line()} state={state} fresh={_fresh(state)} "
         f"installed={installed} setup_seen={seen}"
     )
+def _asked_mode(mode: str) -> None:
+    """A mode tab on the panel was pressed.
+
+    The mode a run is in belongs to the session, and the client has no path that changes
+    it: the panel is told the mode by the session (`session.set_mode`) and paints that.
+    So a press is recorded as a request and the panel keeps showing the mode the run is
+    really in - a panel that painted "Drive" over a session that is planning would be the
+    exact claim this product exists not to make. Giving the press a channel is the next
+    change, not a silent no-op now.
+    """
+    print(f"[drishti] the panel asked for {mode}; this run takes its mode from the session", flush=True)
+
+
+def _dismissed(icon: Any) -> None:
+    """The panel was dismissed: Esc, Alt+F4 or its own close box.
+
+    The window is already hidden when this runs, so nothing here can leave it on top of
+    the desktop. The client then leaves with it: a dismissed panel with a client still
+    running behind it is a process a person cannot see and cannot reach, and v0.1.4
+    shipped a panel that could not be dismissed at all, which is worse than one that
+    never opened. Said plainly rather than hidden: dismissing the panel ends the client.
+    """
+    print("[drishti] the panel was dismissed; the client is closing", flush=True)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None:
+                stream.flush()
+        except Exception:
+            pass
+    try:
+        icon.close()
+    except Exception:
+        pass
+    os._exit(0)
 
 
 def _open_icon(*, notes: bool = False) -> Any:
@@ -353,10 +387,14 @@ def _open_icon(*, notes: bool = False) -> Any:
         # is output the person did not ask for and a check cannot tell apart.
         return indicator_module.build(notes=notes)
 
+    # `on_dismiss` needs the icon itself, so it is wired after the icon exists.
+    icon = icon_module.Icon(build=build, on_mode=_asked_mode, on_dismiss=lambda: None)
     try:
-        return icon_module.Icon(build=build).show(model_ready=ready)
+        icon.show(model_ready=ready)
     except Exception:
-        return icon_module.Icon(build=build)
+        pass
+    icon.route(on_dismiss=lambda: _dismissed(icon))
+    return icon
 
 
 def self_test(args: argparse.Namespace) -> int:
