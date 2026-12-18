@@ -168,7 +168,7 @@ class Client:
         platform: str = "windows",
         dispatcher: Dispatcher | None = None,
         client_name: str = CLIENT_NAME,
-        seconds: float = 30.0,
+        seconds: float | None = 30.0,
         utterance: str = "",
         exit_when_done: bool = False,
         display: tuple[int, int] = (1920, 1080),
@@ -524,8 +524,13 @@ class Client:
             })
             self._reported_app, self._focus_report, self._focus_binding = name, focus, binding
 
-    def arm_deadline(self) -> threading.Timer:
+    def arm_deadline(self) -> threading.Timer | None:
         """End the process at the deadline even if the loop cannot get there.
+
+        `None` for `seconds` means there is no deadline: the client is the program a
+        person installed, its face is an icon, and it is open until they close it. A
+        watchdog armed for a deadline nobody set would end a session the person was
+        still using, which is the defect this exists to not repeat.
 
         Armed once. The entry point arms it before the first thing that can raise
         and run() arms it again; the second call returns the timer already armed
@@ -553,6 +558,8 @@ class Client:
             finally:
                 os._exit(self.EXIT_DEADLINE)
 
+        if self.seconds is None:
+            return None
         if self._deadline_timer is not None:
             return self._deadline_timer
         timer = threading.Timer(self.seconds + self.GRACE + self.EXIT_MARGIN, stop)
@@ -588,7 +595,13 @@ class Client:
             if self.utterance:
                 await self.say(self.utterance)
             try:
-                await asyncio.wait_for(self._pump(), self.seconds + self.GRACE)
+                if self.seconds is None:
+                    # No clock and no wait_for: the loop ends when the brain closes the
+                    # session or when the person stops the client, and those are the two
+                    # endings an installed program has.
+                    await self._pump()
+                else:
+                    await asyncio.wait_for(self._pump(), self.seconds + self.GRACE)
             except asyncio.TimeoutError:
                 # The pump checks the clock between events, so one command that
                 # never returns would keep the process alive past its time - which
@@ -603,7 +616,8 @@ class Client:
             if front is not None:
                 front.cancel()
             await self.close()
-            timer.cancel()
+            if timer is not None:
+                timer.cancel()
         return self.report
 
     def _check_the_close(self, started: float) -> None:
@@ -671,12 +685,15 @@ class Client:
             await asyncio.sleep(1.0)
 
     async def _pump(self) -> None:
-        deadline = time.monotonic() + self.seconds
+        deadline = None if self.seconds is None else time.monotonic() + self.seconds
         while True:
-            left = deadline - time.monotonic()
-            if left <= 0:
-                self.report.closed = "time"
-                return
+            if deadline is None:
+                left = 1.0
+            else:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    self.report.closed = "time"
+                    return
             try:
                 event = await asyncio.wait_for(self._next(), min(left, 1.0))
             except asyncio.TimeoutError:

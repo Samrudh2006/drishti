@@ -336,14 +336,20 @@ def test_a_report_with_nothing_in_it_is_empty_not_a_crash() -> None:
 # ------------------------------------------------------------ the entry point
 
 
-def test_the_first_run_gets_a_longer_life_than_a_plain_run() -> None:
+def test_the_first_run_no_longer_stretches_the_life_of_the_client() -> None:
+    """The page used to set the run to thirty minutes. The lifetime is the client's.
+
+    A fresh install got half an hour because a page was open, and the icon went with it;
+    the same install on its second launch got thirty seconds. Neither number is the
+    client's, and the page is not allowed to set one.
+    """
     from drishti.client import __main__ as entry
 
     plain = entry.parse([])
-    assert plain.seconds == entry.DEFAULT_SECONDS and plain.seconds_default is True
+    assert plain.seconds is None and plain.seconds_default is True
     given = entry.parse(["--seconds", "5"])
     assert given.seconds == 5.0 and given.seconds_default is False
-    assert entry.SETUP_SECONDS > entry.DEFAULT_SECONDS
+    assert not hasattr(entry, "SETUP_SECONDS")
 
 
 def test_the_page_and_the_client_are_served_from_one_lifetime() -> None:

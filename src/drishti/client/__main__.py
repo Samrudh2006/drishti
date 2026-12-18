@@ -26,12 +26,20 @@ if TYPE_CHECKING:
     from drishti.client.app import ClientReport
 
 DEFAULT_URL = "ws://127.0.0.1:8765/v1/session"
-# How long a plain run stays open, and how long a first run does. The first-run
-# page is where a person reads the hotkey, picks a model and runs one task, and
-# thirty seconds is not enough time to do any of it: a page that dies mid-setup is
-# worse than no page, because the person was in the middle of following it.
+# How long a run that nobody gave a deadline stays open.
+#
+# The client is the program a person installed, and its face is a floating icon: it is
+# open until they close it, so an installed launch has no deadline at all (`STAY_OPEN`).
+# A run from a checkout is a check - a CI step, a script, a test - and a check that never
+# ends is a hung job, so that one still ends on its own.
+#
+# It used to be the other way round for a first run: the page stretched the run to
+# thirty minutes, because the page was the reason to stay open. That tied the program's
+# lifetime to a page. A fresh install got half an hour and the icon went with it, while
+# the same install on its second launch got thirty seconds. The lifetime is the
+# client's, not the page's, and a page that wants more time does not get to decide.
 DEFAULT_SECONDS = 30.0
-SETUP_SECONDS = 1800.0
+STAY_OPEN: float | None = None
 
 
 def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -122,10 +130,26 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     args.mode_given = args.mode is not None
     args.mode = args.mode or "background"
+    # `--seconds` is the only thing that sets a deadline, and it stays None when nobody
+    # said: `lifetime` decides what that means, because the answer depends on whether
+    # this is the installed program or a checkout.
     args.seconds_default = args.seconds is None
-    if args.seconds is None:
-        args.seconds = DEFAULT_SECONDS
     return args
+
+
+def lifetime(args: argparse.Namespace, *, installed: bool) -> float | None:
+    """How long this launch stays open, and the one rule that decides it.
+
+    A deadline somebody gave is theirs and is kept, whatever this is. With none given,
+    the program a person installed stays open until they close it, and a run from a
+    checkout ends on its own so a check cannot hang. Nothing here looks at the first-run
+    page: a page that is open when the client ends is a page that ends with it, and a
+    client kept alive for a page is a client that dies on a timer while the person is
+    still using the icon.
+    """
+    if args.seconds is not None:
+        return float(args.seconds)
+    return STAY_OPEN if installed else DEFAULT_SECONDS
 
 
 def mode_for(args: argparse.Namespace, *, can_drive: bool) -> str:
@@ -306,7 +330,7 @@ def _started_line() -> str:
     )
 
 
-def _open_icon() -> Any:
+def _open_icon(*, notes: bool = False) -> Any:
     """The floating icon, wearing the face the model reading says.
 
     A missing model is the face of a fresh install, so the icon is shown in that state and
@@ -314,16 +338,23 @@ def _open_icon() -> Any:
     layered pill window on Windows, tkinter, or one log line when neither can start - a
     machine with no surface behaves as it did rather than failing.
     """
+    from drishti import indicator as indicator_module
     from drishti.client import icon as icon_module, setup as first_page
 
     try:
         ready = bool(first_page.detect().ready)
     except Exception:  # a broken config is a face, not a crash before the window opens
         ready = False
+    def build() -> Any:
+        # The face line goes to stderr only when this run has a log file to land in: a
+        # console run prints the sentences a person reads, and a face line among them
+        # is output the person did not ask for and a check cannot tell apart.
+        return indicator_module.build(notes=notes)
+
     try:
-        return icon_module.Icon().show(model_ready=ready)
+        return icon_module.Icon(build=build).show(model_ready=ready)
     except Exception:
-        return icon_module.Icon()
+        return icon_module.Icon(build=build)
 
 
 def self_test(args: argparse.Namespace) -> int:
@@ -641,16 +672,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         applog.write(_started_line())
     except Exception:  # a log that cannot even be imported must not stop the client
         pass
-    icon = _open_icon()
-    applog.write(f"icon: {'shown' if icon is not None else 'not shown'}")
+    # The face line goes to a console only when the run was given a --log file: an
+    # installed client has no console, and printing a face there put "[drishti] no model
+    # yet" into the middle of the trouble sentence.
+    icon = _open_icon(notes=bool(args.log))
+    try:
+        from drishti.client import applog
+
+        applog.write(f"icon: {'shown' if icon is not None else 'not shown'}")
+    except Exception:
+        pass
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
         setup_page = _open_setup(args, setup_box)
         icon.route(open_setup=lambda: _open_setup_surface(setup_page))
         setup_surface = _open_setup_surface(setup_page)
-        if setup_page is not None and args.seconds_default:
-            # Not an extension of somebody's deadline: no deadline was given, and
-            # the page is the reason this run stays open.
-            args.seconds = SETUP_SECONDS
 
     hosted: brainhost.HostedBrain | None = None
     if not args.no_spawn:
@@ -674,7 +709,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         mode=args.mode,
         dispatcher=dispatcher,
         platform="windows",
-        seconds=args.seconds if args.seconds is not None else 120.0,
+        seconds=lifetime(args, installed=_is_installed()),
         utterance=args.utterance,
         desktop_confirmations=not getattr(args, "unattended", False),
         report_windows_focus=True,

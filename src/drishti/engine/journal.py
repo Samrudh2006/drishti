@@ -143,6 +143,7 @@ class Record:
     verified: bool = False
     detail: str = ""
     action: dict[str, Any] | None = None
+    planned: bool = False
 
     def body(self) -> dict[str, Any]:
         out = {
@@ -154,6 +155,11 @@ class Record:
             "verified": bool(self.verified),
             "detail": redact(self.detail),
         }
+        # Written only when it is true, so a journal from before this field existed still
+        # reads as what it was: every line in it was sent, because nothing else was ever
+        # written down.
+        if self.planned:
+            out["planned"] = True
         if self.action:
             out["action"] = _redacted(self.action)
         return out
@@ -218,14 +224,18 @@ class Journal:
         verified: bool = False,
         detail: str = "",
         action: dict[str, Any] | None = None,
+        planned: bool = False,
     ) -> dict[str, Any]:
         """Append one action and return the record as it was written.
 
         `prev` and `hash` are the chain; everything else is what happened. A line is
         written even when it failed, because a journal that only holds successes
-        answers the wrong question.
+        answers the wrong question. A line that was only planned is written with
+        `planned: true` and `sent: false`: a dry run that left no record at all would be
+        a run the person cannot read afterwards, and a line recorded as sent would be a
+        script presented as the real thing.
         """
-        entry = Record(self.clock(), line, before, after, sent, verified, detail, action).body()
+        entry = Record(self.clock(), line, before, after, sent, verified, detail, action, planned).body()
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with _append_lock(self.path):
             prev = self._last_hash()
@@ -251,6 +261,7 @@ class Journal:
             verified=bool(fields.get("verified")),
             detail=str(fields.get("detail") or ""),
             action=dict(action) if isinstance(action, dict) else None,
+            planned=bool(fields.get("planned")),
         )
 
     def verify(self) -> int | None:

@@ -76,6 +76,10 @@ class Indicator:
         self._on_change = on_change
         self._on_close: Callable[[], None] | None = None
         self._on_mode: Callable[[str], None] | None = None
+        # Whether the stderr fallback says which face it would have worn. It lives here as
+        # well as on PillIndicator because build() sets it on whichever surface it returns,
+        # and the note is worth a line only when the run has a log file to land in.
+        self._notes = False
 
     def close(self) -> None:
         close, self._on_close = self._on_close, None
@@ -295,6 +299,11 @@ class PillIndicator:
         self._clock: Any = None
         self._stopping = threading.Event()
         self._mode = "dry-run"
+        # Whether a face with no window to draw it is worth a line on stderr. It is
+        # worth one when the run has a log file to land in, because then the line is
+        # the only evidence there is; on a console run the client already prints the
+        # sentences a person reads, and a face line among them reads as output.
+        self._notes = False
 
     def set_mode(self, mode: str) -> None:
         """The run's mode: the panel says which one it is, and it is the real one."""
@@ -409,7 +418,8 @@ class PillIndicator:
             # actions of a run that is still going, and an idle mark is still.
             self._pulses = []
         if self._window is None:
-            print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
+            if self._notes:
+                print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
             return
         self._paint()
         if self._picture_changes_over_time(model):
@@ -430,9 +440,19 @@ class PillIndicator:
             self._window = None
 
 
-def build(on_change: Callable[[IndicatorState], None] | None = None, gui: bool = True) -> Indicator:
-    """An Indicator wired to a window when one can be opened, otherwise to stderr."""
+def build(
+    on_change: Callable[[IndicatorState], None] | None = None,
+    gui: bool = True,
+    notes: bool = False,
+) -> Indicator:
+    """An Indicator wired to a window when one can be opened, otherwise to stderr.
+
+    `notes` is whether the stderr fallback says which face it would have worn. The
+    caller decides: a run with a log file wants the line, and a console run that is
+    already printing sentences does not.
+    """
     indicator = Indicator()
+    indicator._notes = notes
     if gui:
         pill = PillIndicator()
         if pill.open():
@@ -446,7 +466,8 @@ def build(on_change: Callable[[IndicatorState], None] | None = None, gui: bool =
             indicator._on_close = window.close
             return indicator
     def _log(state: IndicatorState) -> None:
-        print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
+        if notes:
+            print(f"[drishti] {state.label}", file=sys.stderr, flush=True)
 
     indicator._on_change = on_change or _log
     return indicator

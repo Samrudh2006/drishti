@@ -508,7 +508,12 @@ def test_our_engine_does_not_write_the_same_line_twice(tmp_path: Path, monkeypat
     assert not (tmp_path / "journal.jsonl").exists()
 
 
-def test_a_dry_run_is_not_written_down(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_dry_run_is_written_down_as_planned(tmp_path: Path, monkeypatch: Any) -> None:
+    """It used to write nothing at all, which left a scripted run with no record.
+
+    Nothing scripted is presented as live, and nothing scripted is silently dropped
+    either: the line is in the journal with `planned` on it and `sent` false.
+    """
     from drishti.engine.commands import Command
     from drishti.engine.sink import ClientSink
     from tests.test_sink_ours import frame
@@ -517,4 +522,6 @@ def test_a_dry_run_is_not_written_down(tmp_path: Path, monkeypatch: Any) -> None
     session = sink_session(tmp_path, mode="dry-run")
     sink = ClientSink(session)
     asyncio.run(sink.execute(Command(verb="type", args={"text": "hello"}, raw='type "hello"'), frame()))
-    assert not (tmp_path / "journal.jsonl").exists()
+    rows = list(records(tmp_path / "journal.jsonl"))
+    assert len(rows) == 1
+    assert rows[0]["planned"] is True and rows[0]["sent"] is False

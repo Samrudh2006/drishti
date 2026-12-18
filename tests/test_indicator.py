@@ -66,4 +66,16 @@ def test_history_keeps_what_it_showed() -> None:
 def test_headless_build_does_not_raise(capsys) -> None:
     indicator = build(gui=False)
     indicator.feed("client.state", state="listening")
+    assert indicator.state.state == "listening"
+
+
+def test_the_face_line_is_asked_for_and_not_printed_by_default(capsys) -> None:
+    """An installed client has no console, so a face line lands in the middle of the
+    trouble sentence a person reads. It is worth one only when the run has a log file."""
+    quiet = build(gui=False)
+    quiet.feed("client.state", state="listening")
+    assert capsys.readouterr().err == ""
+
+    asked = build(gui=False, notes=True)
+    asked.feed("client.state", state="listening")
     assert "listening" in capsys.readouterr().err

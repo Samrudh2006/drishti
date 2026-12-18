@@ -99,8 +99,14 @@ class ClientSink(Executor):
         changed nothing and a click that opened a window would then read alike, and undo
         would pass over a click that really did something.
         """
-        if self.journal is None or getattr(result, "planned", False):
+        if self.journal is None:
             return
+        # A planned line is written down, and written down as planned. Dropping it left a
+        # dry run with an empty journal - a run the person cannot read afterwards, which
+        # is the opposite of what the file is for - and recording it as sent would present
+        # a script as the real thing. `planned` and `sent: false` are both in the record,
+        # so nothing has to be inferred from the absence of a line.
+        planned = bool(getattr(result, "planned", False))
         verb = str(cmd.verb)
         typed = str(cmd.args.get("text") or "") if verb in ("type", "el_type") else ""
         shown = getattr(result, "shown", None)
@@ -112,10 +118,11 @@ class ClientSink(Executor):
                 line=str(cmd.raw or verb),
                 before="",
                 after="",
-                sent=True,
-                verified=bool(typed) and isinstance(shown, str) and typed in shown,
-                detail=f"sent {verb}",
+                sent=not planned,
+                verified=not planned and bool(typed) and isinstance(shown, str) and typed in shown,
+                detail=f"planned {verb}, not sent" if planned else f"sent {verb}",
                 action=action,
+                planned=planned,
             )
         )
 

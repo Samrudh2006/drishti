@@ -90,6 +90,10 @@ class Entry:
     screen_before: str = ""
     screen_after: str = ""
     action: dict[str, Any] = field(default_factory=dict)
+    # A line that was only planned never touched the machine, so there is nothing to take
+    # back and undo must not try: a reversal of a line that never ran is a press the
+    # person did not ask for on a screen that never changed.
+    planned: bool = False
 
     @property
     def typed_chars(self) -> int:
@@ -147,6 +151,11 @@ class Taken:
     @property
     def counts(self) -> bool:
         return self.sent and self.verified
+
+
+def _undoable(entry: Entry) -> bool:
+    """Whether undo may consider this line at all: not silent, and not only planned."""
+    return entry.verb not in SILENT and not entry.planned
 
 
 def _verb_of(row: dict[str, Any]) -> str:
@@ -212,6 +221,7 @@ def entries(rows: Iterable[dict[str, Any]]) -> list[Entry]:
                 screen_before=str(row.get("before") or ""),
                 screen_after=str(row.get("after") or ""),
                 action=dict(action) if isinstance(action, dict) else {},
+                planned=bool(row.get("planned")),
             )
         )
     return out
@@ -409,7 +419,7 @@ class Undoer:
             return []
         from .journal import records
 
-        chosen = [entry for entry in entries(records(self.book.path)) if entry.verb not in SILENT][-wanted:]
+        chosen = [entry for entry in entries(records(self.book.path)) if _undoable(entry)][-wanted:]
         if not chosen:
             return []
         done: list[Taken] = []
@@ -437,5 +447,5 @@ def preview(book: Any, last: int = 1) -> Sequence[Plan | Nothing | Refusal]:
     """What `undo(last)` would do, decided without sending or writing anything."""
     from .journal import records
 
-    chosen = [entry for entry in entries(records(book.path)) if entry.verb not in SILENT][-max(1, int(last)) :]
+    chosen = [entry for entry in entries(records(book.path)) if _undoable(entry)][-max(1, int(last)) :]
     return [plan(entry) for entry in reversed(chosen)]
