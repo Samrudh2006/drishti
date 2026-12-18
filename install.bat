@@ -49,19 +49,31 @@ rem is a tag that goes stale the moment a release is cut, and a stale tag here h
 rem person a build that was superseded. The hash is the published one for that same
 rem file, so what is checked and what is downloaded are always the same release.
 set "BASE=https://github.com/Samrudh2006/drishti/releases/latest/download"
-set "ZIP=%~dp0drishti-windows-x64.zip"
-set "SHA=%~dp0drishti-windows-x64.zip.sha256"
-echo Downloading drishti-windows-x64.zip ...
+rem The zip this used to fetch is not published by every release - v0.1.4 publishes the
+rem installer alone - so the name is read from the release rather than written here. A name
+rem written here is a name that 404s the first time a release is cut differently, and it
+rem 404s silently: the download fails, the script falls back, and the automated path is dead
+rem on the one release we point people at.
+set "ASSET="
+for /f "usebackq tokens=*" %%A in (`powershell -NoProfile -Command "(Invoke-RestMethod 'https://api.github.com/repos/Samrudh2006/drishti/releases/latest').assets | Where-Object { $_.name -like '*-setup.exe' } | Select-Object -First 1 -ExpandProperty name"`) do if not defined ASSET set "ASSET=%%A"
+if not defined ASSET (
+  echo The newest release publishes no installer. Get the client by hand from:
+  echo   https://github.com/Samrudh2006/drishti/releases
+  goto engine_done
+)
+set "ZIP=%~dp0%ASSET%"
+set "SHA=%~dp0%ASSET%.sha256"
+echo Downloading %ASSET% ...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "Invoke-WebRequest -Uri '%BASE%/drishti-windows-x64.zip' -OutFile '%ZIP%' -UseBasicParsing;" ^
-  "Invoke-WebRequest -Uri '%BASE%/drishti-windows-x64.zip.sha256' -OutFile '%SHA%' -UseBasicParsing"
+  "Invoke-WebRequest -Uri '%BASE%/%ASSET%' -OutFile '%ZIP%' -UseBasicParsing;" ^
+  "Invoke-WebRequest -Uri '%BASE%/%ASSET%.sha256' -OutFile '%SHA%' -UseBasicParsing"
 if not exist "%ZIP%" (
-  echo Could not download the zip. Get the client by hand from:
+  echo Could not download %ASSET%. Get the client by hand from:
   echo   https://github.com/Samrudh2006/drishti/releases
   goto engine_done
 )
 if not exist "%SHA%" (
-  echo The published SHA256 for the zip did not download, so nothing is unpacked.
+  echo The published SHA256 for %ASSET% did not download, so nothing is installed.
   echo Get the client by hand from:
   echo   https://github.com/Samrudh2006/drishti/releases
   del "%ZIP%" >nul 2>nul
@@ -79,15 +91,19 @@ if /I not "!GOT!"=="!WANT!" (
   del "%SHA%" >nul 2>nul
   goto engine_done
 )
-echo Checksum matches the published one: %ZIP%
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "Expand-Archive -Path '%ZIP%' -DestinationPath '%~dp0' -Force"
-if not exist "%CLIENT%" (
-  echo The zip unpacked but it held no drishti-client.exe. Get the client by hand from:
-  echo   https://github.com/Samrudh2006/drishti/releases
+echo Checksum matches the published one: %ASSET%
+rem The release publishes an installer rather than a zip, so this installs rather than
+rem unpacks. It is the same program the README tells a person to run by hand, with the same
+rem hash checked before it starts: the automated path and the manual one now install the same
+rem thing, which they did not before.
+echo Installing Drishti from %ASSET% ...
+start /wait "" "%ZIP%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+if errorlevel 1 (
+  echo The installer exited with %errorlevel%. Run it yourself from:
+  echo   %ZIP%
   goto engine_done
 )
-echo Client unpacked from the verified zip: %CLIENT% ^(its brain is in the same folder^)
+echo Installed. Start Drishti from the Start menu.
 :engine_done
 
 echo.
