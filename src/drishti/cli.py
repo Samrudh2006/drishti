@@ -1380,6 +1380,28 @@ def cmd_journal(args: argparse.Namespace) -> int:
     return 1 if replay.missing else 0
 
 
+def cmd_recall(args: argparse.Namespace) -> int:
+    """Ask the action journal a question, in the language it was asked in.
+
+    This is the read side of the journal with a question in front of it: it opens the
+    file, answers from the lines that are in it, and prints the answer with what it read
+    and what it could not tell apart. It sends no input, calls no model and looks at no
+    screen, so an answer cannot be a guess at what probably happened.
+
+    Exit 1 when there is no journal to read or the question is not one the record can
+    answer, so a script can tell an answer from a sentence about why there is none.
+    """
+    from drishti.history import answer, as_dict, render
+
+    path = Path(args.journal) if args.journal else Path(_config_from_args(args).runs_dir) / "journal.jsonl"
+    found = answer(args.question, path)
+    if args.json:
+        print(json.dumps(as_dict(found), ensure_ascii=False, indent=1))
+    else:
+        print(render(found))
+    return 0 if found.known and not found.missing else 1
+
+
 # ----------------------------------------------------------------------- bench
 def cmd_bench(args: argparse.Namespace) -> int:
     if args.target == "live" and sys.platform == "win32":
@@ -2129,6 +2151,25 @@ def _run_skill_with_browser(goal: str, skills_root: str) -> Any:
         chrome.close()
 
 
+def _journal_answer(goal: str, journal: Path | None) -> str:
+    """The answer when a goal is a question the action journal can answer, else "".
+
+    The instruction lane carries questions as well as instructions - "where did I put the
+    invoice" arrives through the same door as "open notepad" - and a question about what
+    already happened is answered from the journal before the intent gate sees it: no
+    model, no screen and no task in the queue. An empty string means the journal has
+    nothing to say about this goal, and the lane carries on as it always did.
+    """
+    if journal is None:
+        return ""
+    from .history import answer, asks
+
+    if not asks(goal):
+        return ""
+    found = answer(goal, journal)
+    return found.spoken if found.known else ""
+
+
 def _cmd_do(args: argparse.Namespace) -> int:
     """Several instructions in one breath, run in order, recorded in the task store."""
     from .scheduler import Scheduler
@@ -2143,7 +2184,22 @@ def _cmd_do(args: argparse.Namespace) -> int:
     except Exception:
         store = TaskStore(":memory:")
 
+    # Where the action journal is, for the questions it can answer. A config that cannot
+    # be read turns that off rather than failing the instruction: the journal is a
+    # convenience here, and the work is not conditional on it.
+    try:
+        journal: Path | None = Path(_config_from_args(args).runs_dir) / "journal.jsonl"
+    except Exception:
+        journal = None
+
     def run_one(goal: str) -> dict[str, Any]:
+        # A question about what already happened is answered from the action journal
+        # before the intent gate: it is a question, the journal holds the answer, and
+        # answering it needs no model and no screen. A question the record cannot answer
+        # falls through to the gate below, which says so in its own words.
+        answered = _journal_answer(goal, journal)
+        if answered:
+            return {"ok": True, "summary": answered, "steps": 0, "reason": "the action journal"}
         # The intent gate runs before anything is queued or routed.
         from .intent import classify, refusal, should_act
 
@@ -3087,6 +3143,17 @@ def build_parser() -> argparse.ArgumentParser:
     jr.add_argument("--config", help="TOML config path")
     jr.add_argument("--runs-dir", help="where the journal is, when no path is given")
     jr.set_defaults(func=cmd_journal)
+
+    rc = sub.add_parser("recall", help="ask the action journal a question: where a file went, what happened on a day")
+    rc.add_argument(
+        "question",
+        help='the question, in English, Telugu, Hindi or Tenglish: drishti recall "where did I put the invoice"',
+    )
+    rc.add_argument("--journal", default="", metavar="JOURNAL", help="journal.jsonl (default: the runs dir's)")
+    rc.add_argument("--json", action="store_true", help="one JSON object, for a caller that wants the fields")
+    rc.add_argument("--config", help="TOML config path")
+    rc.add_argument("--runs-dir", help="where the journal is, when no path is given")
+    rc.set_defaults(func=cmd_recall)
 
     b = sub.add_parser("bench", help="measure capture and provider latency, or Live mode vs the planner (bench live)")
     common(b)
