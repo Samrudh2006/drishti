@@ -425,11 +425,22 @@ def test_dxgi_creates_its_camera_through_the_binding(monkeypatch: pytest.MonkeyP
     assert created == [{"device_idx": 0, "output_idx": 0, "output_color": "RGB"}]
 
 
-def test_mss_rung_builds_the_engine_backend_lazily() -> None:
-    if sys.platform == "win32":
-        pytest.skip("a Windows box has a screen, so this would capture")
+def test_mss_rung_builds_the_engine_backend_lazily(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rung builds the engine's backend on first grab, and does not swallow its error.
+
+    This used to skip on Windows and rely on every other host having no screen, which
+    is false on a Mac. The backend is patched to refuse instead, so the same two facts
+    - built lazily, error passed through - are asserted on every platform.
+    """
     from mss.exception import ScreenShotError
 
+    from drishti.capture import backends as backends_module
+
+    class Refusing:
+        def grab(self, display: object, max_edge: int) -> object:
+            raise ScreenShotError("this backend cannot see a screen")
+
+    monkeypatch.setattr(backends_module, "MSSBackend", Refusing)
     rung = MssRung()
     with pytest.raises(ScreenShotError):
         rung.grab(Display(), 1280)

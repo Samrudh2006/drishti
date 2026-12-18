@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 
 import pytest
 
@@ -20,9 +19,26 @@ def test_probe_reports_every_rung(capsys: pytest.CaptureFixture[str]) -> None:
     assert out["current"] == next(r["name"] for r in rungs if r["available"])
 
 
-def test_probe_grab_fails_loudly_when_no_rung_can_see_a_screen(capsys: pytest.CaptureFixture[str]) -> None:
-    if sys.platform == "win32":
-        pytest.skip("a Windows box does have a screen")
+def test_probe_grab_fails_loudly_when_no_rung_can_see_a_screen(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loud failure, on every host, instead of on the hosts without a screen.
+
+    This used to skip on Windows and assume that everything else had no screen,
+    which is false on a Mac and was only ever true of a headless Linux box. A
+    ladder whose every rung refuses is the state the sentence is for, and it can be
+    built anywhere - so the assertion now runs on Windows and macOS too, and it
+    tests the message rather than the machine.
+    """
+    from drishti.capture import ladder as ladder_module
+
+    def nothing_can_see(self: object, display: object, max_edge: int) -> None:
+        # The sentence names every rung it tried, which is what makes it useful to
+        # whoever reads it: "no usable frame" alone does not say what was attempted.
+        rungs = getattr(self, "_rungs", [])
+        raise ladder_module.CaptureUnavailable("; ".join(f"{r.name}: cannot see a screen" for r in rungs))
+
+    monkeypatch.setattr(ladder_module.CaptureLadder, "grab", nothing_can_see)
     assert main(["capture-probe", "--grab"]) == 1
     out = capsys.readouterr().out
     assert out.startswith("no usable frame:")

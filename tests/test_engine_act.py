@@ -580,8 +580,16 @@ def test_the_escape_code_is_the_platform_one() -> None:
     assert sub("interrupt").ESC_KEYCODE == (0x1B if sys.platform == "win32" else 53)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="this is the other platform's path")
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses its own hook, tested above")
 def test_a_missing_input_permission_is_an_error_not_a_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the framework the monitor says so and keeps running.
+
+    Run on a Mac, the framework is there and the runner reports the permission as
+    granted, so the error was None and this asserted nothing. A module set to None in
+    sys.modules makes the import fail everywhere, so the sentence is checked on the
+    platform whose users actually meet it.
+    """
+    monkeypatch.setitem(sys.modules, "Quartz", None)
     m = monitor(monkeypatch)
     m._run()
     assert m.error and "Quartz" in m.error
@@ -606,8 +614,16 @@ def test_a_long_element_name_is_cut_and_kept_on_one_line(monkeypatch: pytest.Mon
     assert len(label) < 90
 
 
-def test_accessibility_without_the_framework_fails_soft() -> None:
-    """No permission, no framework, not on this platform: the agent works from pixels."""
+def test_accessibility_without_the_framework_fails_soft(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No framework means no elements, no press, and no trusted access - on any host.
+
+    This used to assert that by being run on a machine where pyobjc is absent, which
+    meant it never exercised the path it names on the one platform that has the
+    framework. A module set to None in sys.modules makes the import fail everywhere,
+    so the soft failure is asserted on macOS too - where a Mac user without
+    Accessibility permission is exactly who this behaviour is for.
+    """
+    monkeypatch.setitem(sys.modules, "ApplicationServices", None)
     ax = sub("ax")
     assert ax.element_chain(10.0, 10.0) == []
     assert ax.press(ax.AXElement()) is False

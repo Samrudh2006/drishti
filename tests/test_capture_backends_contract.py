@@ -13,8 +13,23 @@ import pytest
 from drishti.capture import backends
 
 
-def test_auto_on_this_host_lands_on_the_portable_backend(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "platform", "linux")
+def test_auto_lands_on_the_portable_backend_when_the_preferred_one_cannot_load(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The fallback, tested by making the preferred backend refuse rather than by lying
+    about the platform.
+
+    The old version patched sys.platform to "linux" and expected the ScreenCaptureKit
+    import to fail. That passed for the wrong reason even on Linux - it was pyobjc
+    being absent that made it work, not the platform name - and on a Mac, where pyobjc
+    is installed, the same call returns SCK. What "auto" promises is the fallback when
+    the preferred backend cannot be built, so that is what this makes happen.
+    """
+    class Refusing:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            raise RuntimeError("no ScreenCaptureKit on this host")
+
+    monkeypatch.setattr(backends, "SCKBackend", Refusing)
     backend = backends.make_backend("auto")
     assert isinstance(backend, backends.MSSBackend)
     assert backend.name == "mss"

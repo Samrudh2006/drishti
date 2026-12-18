@@ -317,9 +317,20 @@ def run(plan: EditPlan, *, timeout: float = 900.0) -> Clip:
             check=False,
         )
         if done.returncode != 0:
-            message = (done.stderr or "").strip().splitlines()
-            raise VideoError(f"{step.why} failed: {message[-1] if message else 'ffmpeg failed'}")
+            raise VideoError(f"{step.why} failed: {_why(done.stderr)}")
     return probe(plan.out)
+
+
+def _why(stderr: str | None) -> str:
+    """The last three lines ffmpeg wrote, joined, because the useful one is rarely last.
+
+    ffmpeg reports "Error opening output files: Invalid argument" as its final line and
+    names the file, the font or the filter it could not use a line or two earlier. Keeping
+    only the last line threw that away and cost a triage round on darwin, where the
+    difference between a missing font and an unescaped path is the whole answer.
+    """
+    lines = [line.strip() for line in (stderr or "").strip().splitlines() if line.strip()]
+    return " / ".join(lines[-3:]) if lines else "ffmpeg failed"
 
 
 def describe(clip: Clip) -> str:
