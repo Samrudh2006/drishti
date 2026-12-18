@@ -21,7 +21,7 @@ sentence instead of doing nothing.
 | Press a named element | yes | **no**: it needs the tree above | code (AX), never run |
 | Read a text field back after typing | yes, UI Automation | yes, AT-SPI through `gdbus`; text typed into a real GTK entry is read back in a test | code (AX), never run |
 | Floating indicator (the pill) | yes | no: the pill window is Win32 | no |
-| Global hotkey | yes, low-level keyboard hook | no: the hook is Win32 | no |
+| Global hotkey | yes, low-level keyboard hook | yes, a passive grab on Ctrl+Alt+Space (XGrabKey); the grab delivers the chord to us and to nobody else, so those keys do not reach the focused window while it is held. Not yet wired into the client's talk loop | no |
 | The driving border | yes | yes, a Tk window on X11 | untested |
 | Generate files (pptx, docx, xlsx, png, video) | yes | yes; a 36 KB .docx from the installed wheel is checked in CI | untested |
 | Voice in, speech out | yes | yes, portable (sounddevice, the same providers) | untested |
