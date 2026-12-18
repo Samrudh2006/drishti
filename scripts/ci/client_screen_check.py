@@ -164,6 +164,33 @@ def element_dump(folder: Path) -> tuple[str, int]:
     return text, count
 
 
+def applog_copy(folder: Path) -> Path | None:
+    """The client's own log, copied where the artifact already carries it.
+
+    The packaged client writes `%LOCALAPPDATA%\\Drishti\\drishti.log` through
+    `applog`, and nothing kept that file: this step uploaded the client's stdout,
+    its stderr and the brain's log, and threw away the one file the client writes
+    when it has no console. Run 50348321028 exited 1 with two startup lines in its
+    stdout log and nothing anywhere else, and the file that would have said how far
+    it got was deleted with the runner.
+
+    A log we generate and then discard is worse than no log, because it reads like
+    observability we have.
+    """
+    try:
+        base = os.environ.get("LOCALAPPDATA")
+        if not base:
+            return None
+        source = Path(base) / "Drishti" / "drishti.log"
+        if not source.exists():
+            return None
+        target = folder / "client-applog.log"
+        target.write_bytes(source.read_bytes())
+        return target
+    except Exception:  # a log we cannot copy is not a reason to fail the check
+        return None
+
+
 def tail(path: Path, limit: int = 1200) -> str:
     if not path.exists():
         return ""
@@ -204,7 +231,18 @@ def main(argv: list[str] | None = None) -> int:
         move_cursor(0, 0)
         before = cursor()
         code, shot = run_exe(args.exe, address, folder)
-        print(f"client exited with {code}", flush=True)
+        # The number as the process left it, and in hex. `client exited with 1` cannot
+        # tell a status this program chose from a bootloader's summary of a crash, and
+        # the run that read exactly that line could not be read any further.
+        shown = f"{code}" if not isinstance(code, int) else f"{code} (0x{code & 0xFFFFFFFF:X})"
+        print(f"client exited with {shown}", flush=True)
+        logged = applog_copy(folder)
+        if code not in (0, None):
+            # Printed here as well as uploaded: the job log is what a person reads
+            # first, and making them open an artifact to find out why is a step they
+            # will skip.
+            print("--- the client's own log (tail) ---", flush=True)
+            print(tail(logged) if logged is not None else "no log at %LOCALAPPDATA%\\Drishti\\drishti.log", flush=True)
         time.sleep(1.0)
 
         text, count = element_dump(folder)
@@ -241,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
         handle.close()
 
     if problems:
-        for path in (folder / "client.log", folder / "client.out", folder / "client.err", folder / "brain.log"):
+        for path in (folder / "client.log", folder / "client.out", folder / "client.err", folder / "client-applog.log", folder / "brain.log"):
             print(f"--- {path.name} (tail) ---", flush=True)
             print(tail(path), flush=True)
         return 1
