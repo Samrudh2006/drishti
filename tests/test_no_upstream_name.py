@@ -33,6 +33,8 @@ EXEMPT_PATHS = (
 )
 
 ALLOWED = {
+    (".github/workflows/ci.yml", f"https://{REPO}.git"):
+        "the provenance test checks our claims against a checkout of the pinned upstream commit",
     ("docs/compare.html", f'<th scope="row">{UPSTREAM}<span>{REPO}</span></th>'): "identifies the compared upstream project",
     ("docs/compare.html", f"<b>{UPSTREAM.title()} is this project's upstream, not a rival.</b>"): "explicit upstream credit",
     ("docs/compare.html", f"<b>Where {UPSTREAM}'s README reads wider than its repo.</b>"): "identifies the third-party README being discussed",
