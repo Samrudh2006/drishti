@@ -244,3 +244,66 @@ def test_a_confirmation_goes_to_the_person_when_there_is_one() -> None:
     asyncio.run(client._handle({"type": "confirm.request", "data": {"confirm_id": "k2"}}))
     assert asked == [{"confirm_id": "k2"}]
     assert socket.sent[-1]["data"]["approved"] is True
+
+
+def test_a_first_run_shows_the_icon_and_does_not_open_the_page_by_itself(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first thing a person sees after installing is the eye, not a page.
+
+    He installed a desktop agent and got a web page, and concluded the app was broken -
+    "only looking like static image". The pill is what a first run shows; setup is what
+    the pill offers when it is pressed. So the surface must not open on launch, and the
+    route that opens it on a press must still be registered.
+    """
+    from drishti.client import __main__ as entry
+
+    seen: dict[str, Any] = {"routed": [], "opened": 0}
+
+    class FakeIcon:
+        def route(self, **kwargs: Any) -> "FakeIcon":
+            seen["routed"].append(kwargs)
+            return self
+
+        def set_mode(self, mode: str) -> None:
+            seen["mode"] = mode
+
+        def refuse(self, reason: str) -> None:
+            seen["refused"] = reason
+
+        def close(self) -> None:
+            seen["closed"] = True
+
+    class FakePage:
+        def url(self) -> str:
+            return "http://127.0.0.1:1/s/x/"
+
+        def stop(self) -> None:
+            seen["stopped"] = True
+
+    class FakeClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def arm_deadline(self) -> None:
+            pass
+
+        async def run(self) -> Any:
+            return type("Report", (), {"session": {"brain": "a brain"}, "exit_code": 0, "done_titles": []})()
+
+    def opened(*_args: Any, **_kwargs: Any) -> Any:
+        seen["opened"] += 1
+        return None
+
+    monkeypatch.setattr("drishti.client.app.Client", FakeClient)
+    monkeypatch.setattr(entry, "_open_icon", lambda **_kwargs: FakeIcon())
+    monkeypatch.setattr(entry, "_open_setup", lambda *_args, **_kwargs: FakePage())
+    monkeypatch.setattr(entry, "_open_setup_surface", opened)
+    monkeypatch.setattr(entry, "_is_installed", lambda: True)
+    monkeypatch.setattr("drishti.client.setup.seen", lambda: False)
+    code = entry.main(["--url", "ws://127.0.0.1:1/v1/session", "--mode", "drive", "--seconds", "1", "--no-spawn"])
+    assert code == 0
+    assert seen["opened"] == 0, "a first run opened the setup page by itself"
+    assert any("open_setup" in kwargs for kwargs in seen["routed"]), (
+        "the icon has no way to open setup, so the page can never be reached: " + repr(seen["routed"])
+    )

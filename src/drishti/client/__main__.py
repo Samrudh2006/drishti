@@ -877,8 +877,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("[drishti] the Ctrl Alt Space chord is not installed on this machine", flush=True)
     if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
         setup_page = _open_setup(args, setup_box)
+        # The pill is what a first run shows; setup is what the pill offers. Opening the
+        # surface here as well made the first thing a person saw after installing a
+        # desktop agent a page - the complaint that started the icon work: he installed an
+        # app and got a web page, and concluded the app was broken. The route below is the
+        # whole surface: a press on the eye opens the panel with the page inside it, or the
+        # page itself when no panel can start. Nothing opens by itself, and `--setup` is
+        # how a caller asks for the page now.
         icon.route(open_setup=lambda: _open_setup_surface(setup_page))
-        setup_surface = _open_setup_surface(setup_page)
+        if args.setup:
+            setup_surface = _open_setup_surface(setup_page)
 
     hosted: brainhost.HostedBrain | None = None
     if not args.no_spawn:
