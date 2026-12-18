@@ -22,6 +22,14 @@ promises, in the order a person meets it:
   printed, so the shortcut launch cannot be asked for it; the direct launch is the
   same binary, same folder, same page.
 
+The client serves that page for as many seconds as `--seconds` asks and then exits,
+so the fetch has to happen inside that lifetime. The fifth version of this check ran
+the direct launch to completion and fetched afterwards, and lost that race: the
+client had exited, the port was closed, and the run failed on a connection refusal
+that says nothing about Drishti. So the client is given a lifetime longer than the
+whole poll, the URL is read from its log while it is running, and the fetch retries
+a refusal until the window closes.
+
 Whether a browser opened is printed and never fails the run: a runner may have no
 default browser, and that is the runner's business. If the client never tries to open
 one, that is a product finding for the report, not a red step here.
@@ -302,6 +310,61 @@ def fetch(url: str) -> tuple[int, str]:
         return 0, str(exc)
 
 
+def first_run_page(out: Path) -> tuple[str, int, str]:
+    """The URL a direct launch prints, and the page it answers with while still up.
+
+    Returns (url, status, body). An empty url means no launch named one, and the
+    body carries the sentence to print. The client is stopped before this returns,
+    so nothing is left running past the check's own end.
+    """
+    install = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti"
+    exe = install / CLIENT
+    if not exe.is_file():
+        return "", 0, f"the installed client is not at {exe}"
+    log = out / "client-direct.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if log.is_file():
+        log.unlink()
+    # Longer than the whole poll below, so the page is still being served when the
+    # fetch runs. The number is the client's own lifetime flag, not a sleep.
+    lifetime = 45
+    running = subprocess.Popen([str(exe), "--log", str(log), "--seconds", str(lifetime)])
+    try:
+        url = ""
+        deadline = time.monotonic() + 30.0
+        while time.monotonic() < deadline:
+            if log.is_file():
+                for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if "first-run page:" in line and "127.0.0.1" in line:
+                        url = line.split("first-run page:", 1)[1].strip()
+                        break
+            if url or running.poll() is not None:
+                break
+            time.sleep(0.5)
+        if log.is_file():
+            lines = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+            for line in lines[-8:]:
+                print(f"  client: {line}")
+        if not url:
+            if running.poll() is not None:
+                return "", 0, f"the direct launch exited {running.returncode} and named no first-run URL on 127.0.0.1"
+            return "", 0, "no direct launch named a first-run URL on 127.0.0.1 in 30 s"
+        # The socket is bound before the line is written, but a refusal here is still
+        # worth one retry rather than a verdict.
+        status, body = 0, "not asked"
+        deadline = time.monotonic() + 15.0
+        while time.monotonic() < deadline:
+            status, body = fetch(url)
+            if status == 200:
+                break
+            time.sleep(1.0)
+        return url, status, body
+    finally:
+        if running.poll() is None:
+            subprocess.run(["taskkill", "/PID", str(running.pid), "/F"], capture_output=True, timeout=30)
+            running.wait(timeout=30)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="installed-start", help="folder for the screenshots")
@@ -347,12 +410,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"the client is running (pid {pid}); listening rows for it: {listening(pid) or 'none seen by netstat'}")
 
-    url = first_run_url(out)
+    url, status, body = first_run_page(out)
     if not url:
-        print("FAIL: no direct launch named a first-run URL on 127.0.0.1")
+        print(f"FAIL: {body}")
         return 1
     print(f"first-run page: {url}")
-    status, body = fetch(url)
     if status != 200:
         print(f"FAIL: {url} answered {status or 'nothing'}: {body[:200]}")
         return 1
