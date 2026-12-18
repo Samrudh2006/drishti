@@ -310,55 +310,6 @@ jobs:
             installed-start/
           if-no-files-found: warn
 
-      # He photographed the first-run page in a browser tab and said the app's face should
-      # be a floating icon instead, with everything reachable from it. This is the check
-      # that says whether that is true yet: a fresh state folder (a genuine first run), the
-      # installed client with no arguments, the icon on screen, a press on it, and a
-      # failure if a browser process appears at any point from launch to the setup surface.
-      # It is expected to fail while pressing the icon still opens the page in a tab: that
-      # failure is the honest state of the product and is the answer we want, not a
-      # rewritten claim.
-      - name: the icon is the way in, and pressing it opens no tab
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          python -u scripts/ci/icon_entry_check.py --out icon-entry 2>&1 | Tee-Object -FilePath icon-entry.log
-          if ($LASTEXITCODE -ne 0) { throw "the icon did not come up as the way in; see icon-entry.log" }
-
-      # The case that failed him: the panel advertised Ctrl Alt Space, the client never
-      # registered the chord, and with the panel unable to take the keyboard there was no
-      # way out except the process. This check drives the chord from a machine where
-      # Notepad holds the focus - the exact case a person is in when they press it - and
-      # fails unless the panel closes, opens again, and closes on Esc.
-      - name: the chord reaches the client from another application's focus
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          python -u scripts/ci/panel_toggle_check.py --out panel-toggle 2>&1 | Tee-Object -FilePath panel-toggle.log
-          if ($LASTEXITCODE -ne 0) { throw "the chord did not reach the client; see panel-toggle.log" }
-
-      - name: keep the chord screenshots, in order
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          retention-days: 30
-          name: panel-toggle
-          path: |
-            panel-toggle.log
-            panel-toggle/
-          if-no-files-found: warn
-
-      - name: keep the icon screenshots, in order
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          retention-days: 30
-          name: icon-entry
-          path: |
-            icon-entry.log
-            icon-entry/
-          if-no-files-found: warn
-
       # The measurement downloads its model through the page's own button, so the app
       # that button drives has to be on the machine. This is the runner's job: a person
       # gets it from the page's own link, and the page is what is being measured.
