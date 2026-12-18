@@ -4,6 +4,25 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Linux and macOS, in our own Python.** macOS now has the three pieces the Windows
+  client has, written fresh rather than ported: `structure/ax_mac.py` walks the AX tree
+  into the same numbered vocabulary UI Automation and AT-SPI fill, `act/macos.py` posts
+  clicks, keys and unicode text as CGEvents, and `act/ax.py` reads the focused control's
+  value back. `structure/reader.py` and `act/backend.py` answer darwin with those, so a
+  session on a Mac reads named controls and acts on them the way it does elsewhere.
+  Linux's half of the same claim is now proved end to end: `tests/test_named_control_linux.py`
+  reads a real GTK window's tree, resolves the name "Save" with the product's own
+  resolver, clicks that element's box with XTest, and the button's own callback writes
+  the marker file; a second test types a line into the entry found the same way and
+  reads it back over AT-SPI. **Unexecuted on the machine this was built on:** the macOS
+  tree read, press and typing, because all three need the Accessibility grant and this
+  is not a Mac. The decisions are proved against a fake AX layer on every runner, and
+  `scripts/ci/macos_desktop_check.py` measures on a real macOS runner what a machine
+  with nobody at it can establish - frameworks, displays, the real pyobjc bindings our
+  backend calls, and that the product refuses in words where macOS would silently drop
+  a posted event. Running that script on a Mac with the grants is the one step left.
+  Method and limits: `docs/PLATFORMS.md`.
+
 - **Closing is in the same lane as opening, and asks first.** "close chrome",
   "notpad close chey", "క్లోజ్ చెయ్", "बंद करो" - no model and no plan, but nothing is
   closed until he says yes, because open can be undone and close cannot. An app with

@@ -7,14 +7,9 @@ nothing. A vocabulary that nothing fills is a feature that does not exist, howev
 the module is.
 
 So the platform choice lives here, in one place, and the callers ask for elements. The
-two readers do not return the same shape and are not meant to: `uia_win` builds
-`Element`s directly, `atspi_linux` returns the dicts `tree_from_json` already knows how
-to read, because the AT-SPI side was written against that shape from the start.
-
-What this does not do yet: `UiaReader` (the live, window-scoped reader the brain uses
-while a session is running) has no AT-SPI counterpart, so the places that need a reader
-object rather than a list still name the Windows one. That is a separate job with a real
-shape of its own, and it is not pretended to be done here.
+readers do not return the same shape and are not meant to: `uia_win` builds `Element`s
+directly, while `atspi_linux` and `ax_mac` return the dicts `tree_from_json` already
+knows how to read, because those two were written against that shape from the start.
 """
 
 from __future__ import annotations
@@ -39,9 +34,13 @@ def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int 
         from .atspi_linux import elements as read_atspi
 
         return tree_from_json(read_atspi())
+    if sys.platform == "darwin":
+        from .ax_mac import elements as read_ax
+
+        return tree_from_json(read_ax())
     raise ReaderUnavailable(
         f"reading the screen's elements is not implemented on {sys.platform}: "
-        "the Windows reader needs UI Automation and the Linux one needs AT-SPI"
+        "the Windows reader needs UI Automation, the Linux one AT-SPI and the macOS one the AX API"
     )
 
 
@@ -60,9 +59,13 @@ def make_reader(platform: str | None = None) -> Any:
         from .atspi_linux import AtspiReader
 
         return AtspiReader()
+    if which == "darwin":
+        from .ax_mac import AxReader
+
+        return AxReader()
     raise ReaderUnavailable(
-        f"there is no element reader for {which}: the Windows one needs UI Automation "
-        "and the Linux one needs AT-SPI"
+        f"there is no element reader for {which}: the Windows one needs UI Automation, "
+        "the Linux one AT-SPI and the macOS one the AX API"
     )
 
 
@@ -79,4 +82,11 @@ def reader_for(platform: str) -> Callable[..., list[Element]] | None:
             return tree_from_json(elements())
 
         return read_atspi
+    if platform == "darwin":
+        def read_ax(auto: Any = None, *, title_contains: str = "", max_depth: int | None = None) -> list[Element]:
+            from .ax_mac import elements
+
+            return tree_from_json(elements())
+
+        return read_ax
     return None
