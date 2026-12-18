@@ -77,9 +77,10 @@ TYPEABLE = frozenset({"edit"})
 
 
 def _property(address: str, dest: str, path: str, name: str) -> object | None:
-    got = reader._call(address, dest, path, f"{PROPERTIES}.Get", ACCESSIBLE, name)
+    got: object = reader._call(address, dest, path, f"{PROPERTIES}.Get", ACCESSIBLE, name)
     if isinstance(got, tuple) and got:
-        return got[0]
+        first: object = got[0]
+        return first
     return None
 
 
