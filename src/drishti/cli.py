@@ -3,7 +3,7 @@
 One parser for everything the product does. The commands the engine needs
 (`run`, `doctor`, `replay`, `bench`, `serve`, `mcp`, `notes`, `speech-model`,
 `models`, `update`) came from the vendored CLI and behave as they did there; the
-commands the product added (`make`, `do`, `status`, `skills`, `live`, `browser`
+commands the product added (`make`, `do`, `status`, `skills`, `lessons`, `live`, `browser`
 and the rest) are ours and keep their behaviour. `serve` is the vendored session
 server, because `mcp` talks to the control channel it opens.
 """
@@ -916,6 +916,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     gate.audit_preference = tasks.audit_approval
     from .act.ax import element_chain
+    from .intelligence import open_lessons, open_skills
 
     brain = Brain(
         provider=provider,
@@ -930,6 +931,10 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         printer=out,
         cursor=cursor_position,
         ax_chain=None if sys.platform == "win32" else element_chain,
+        # The same two the app's session hands its brain: a terminal run learns from
+        # its failed lines and follows a skill exactly as the window does.
+        lessons=open_lessons(cfg.data_dir),
+        skills=open_skills(cfg.data_dir),
         config=BrainConfig(
             max_turns=cfg.turns_for("drive" if live else "dry-run"),
             max_seconds=cfg.max_seconds,
@@ -2230,12 +2235,19 @@ def _cmd_disclosure(args: argparse.Namespace) -> int:
 
 
 def _cmd_skills(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .intelligence import open_skills, user_root
     from .record import Recording
     from .skills import SkillError, import_skill, load_skills, match, warnings_for
 
+    # No --root means every folder this machine reads skills from: the user's own, then
+    # the ones that shipped with the build. Naming a root still means exactly that root,
+    # which is what the tests and a person debugging one folder want.
+    root = str(getattr(args, "root", "") or "")
     if args.import_from:
         try:
-            imported = import_skill(Path(args.import_from), Path(args.root), overwrite=args.overwrite)
+            target = Path(root) if root else user_root(load_config(getattr(args, "config", None)).data_dir)
+            imported = import_skill(Path(args.import_from), target, overwrite=args.overwrite)
         except SkillError as exc:
             print(f"could not import: {exc}")
             return 1
@@ -2244,9 +2256,9 @@ def _cmd_skills(args: argparse.Namespace) -> int:
             print(f"  note: {note}")
         return 0
 
-    skills = load_skills(Path(args.root))
+    skills = load_skills(Path(root)) if root else open_skills()
     if not skills:
-        print(f"no skills under {args.root}")
+        print(f"no skills under {root}" if root else "no skills found: none shipped and none imported")
         return 0
     if args.request:
         chosen = match(args.request, skills)
@@ -2267,6 +2279,35 @@ def _cmd_skills(args: argparse.Namespace) -> int:
         recording = Recording.load(skill.path)
         recorded = f", {len(recording.steps)} recorded steps" if recording else ""
         print(f"{skill.name}: {len(skill.steps)} steps{recorded} - when: {', '.join(skill.when)}")
+    return 0
+
+
+def _cmd_lessons(args: argparse.Namespace) -> int:
+    """What this machine has learned from its own failed lines, and how to forget it."""
+    from .config import load_config
+    from .intelligence import open_lessons
+
+    cfg = load_config(getattr(args, "config", None))
+    store = open_lessons(getattr(cfg, "data_dir", ""))
+    if store is None:
+        print("this build has no data folder, so there is nowhere to keep a lesson")
+        return 1
+    if args.forget:
+        dropped = store.forget("" if args.forget == "all" else args.forget)
+        print(f"forgot {dropped} lesson(s)" + ("" if args.forget == "all" else f" for {args.forget}"))
+        return 0
+    lessons = store.all()
+    if args.json:
+        print(json.dumps({"path": str(store.path), "lessons": [lesson.as_dict() for lesson in lessons]}, indent=2))
+        return 0
+    if not lessons:
+        print(f"nothing learned yet: no line has failed on this machine ({store.path})")
+        return 0
+    print(f"{len(lessons)} lesson(s) from this machine's own runs, in {store.path}:")
+    for lesson in lessons:
+        print(f"  {lesson.app}: {lesson.verb or 'a line'} {lesson.code} x{lesson.count}")
+        print(f"    do this instead: {lesson.fix}")
+    print("forget one app with: drishti lessons --forget <app>  (or --forget all)")
     return 0
 
 
@@ -3176,11 +3217,17 @@ def build_parser() -> argparse.ArgumentParser:
     disclosure = sub.add_parser("disclosure", help="every service that receives a screen, a word or a voice")
     disclosure.set_defaults(func=_cmd_disclosure)
 
+    lessons = sub.add_parser("lessons", help="what this machine has learned from its own failed lines")
+    lessons.add_argument("--forget", default="", help="forget one app's lessons, or 'all'")
+    lessons.add_argument("--json", action="store_true")
+    lessons.add_argument("--config", default=None)
+    lessons.set_defaults(func=_cmd_lessons)
+
     skills = sub.add_parser("skills", help="list skills, match one to a request, or import one")
     skills.add_argument("--import-from", dest="import_from", default="", help="a skill folder to import")
     skills.add_argument("--overwrite", action="store_true", help="replace an existing skill of the same name")
     skills.add_argument("request", nargs="?", default="")
-    skills.add_argument("--root", default="skills")
+    skills.add_argument("--root", default="", help="one folder instead of every folder this machine reads")
     skills.set_defaults(func=_cmd_skills)
 
     indicator = sub.add_parser("indicator", help="show the floating listening indicator")

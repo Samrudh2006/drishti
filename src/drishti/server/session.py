@@ -20,6 +20,7 @@ from PIL import Image
 from drishti import draw
 from drishti import instant
 from drishti.engine import pii
+from drishti import intelligence
 from drishti.app_notes import AppNotes
 from drishti.audio.local_speech import LocalSpeechError, is_local
 from drishti.audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
@@ -1216,6 +1217,13 @@ class Session:
             # model was never offered a name to press and had to guess pixels.
             elements=self.elements,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
+            # What this machine has learned, and the skills it can see: the lessons file
+            # is the same folder the notes live in, and the skills are read from the
+            # user's own folder first, then the ones that shipped with the build. Both
+            # are None when the config names no data folder, and both engines take them
+            # (ours keeps them; the vendored one reads them in its prompt).
+            lessons=intelligence.open_lessons(getattr(cfg, "data_dir", "")),
+            skills=intelligence.open_skills(getattr(cfg, "data_dir", "")),
             telemetry=self.telemetry,
             config=BrainConfig(
                 dry_run=self.mode == "dry-run",

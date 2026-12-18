@@ -55,6 +55,7 @@ from drishti.engine.token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKEN
 from drishti.engine.types import Frame
 from drishti.platforms import resolve_platform
 from drishti.brain.prompt import build_context, system_prompt
+from drishti.intelligence import brief
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 # How long a run or batch that ends on an error, a cancel or a closed
@@ -293,10 +294,18 @@ class Brain:
         pointer: Any = None,
         elements: Any = None,
         app_notes: Any = None,
+        lessons: Any = None,
+        skills: Any = None,
     ) -> None:
         self.provider = provider
         # The user's per-app notes (app_notes.AppNotes); None = none sent.
         self.app_notes = app_notes
+        # What this machine has learned (lessons.Lessons) and the skills it can see
+        # (a list of skills.Skill, already loaded by the session): the two things that
+        # make the second attempt at a job better than the first. None = none of either,
+        # which is what every test that builds this brain without them gets.
+        self.lessons = lessons
+        self.skills = skills
         # Pointer lane for `point "..."` lines; None = not available here.
         self.pointer = pointer
         # Accessibility element tables from the client (elements.ElementStore);
@@ -1289,6 +1298,7 @@ class Brain:
             elements_truncated=bool(table and table.truncated),
             guide=self.cfg.guide,
             app_notes=self.app_notes.for_app(self.notes_app()) if self.app_notes else None,
+            intelligence=self.learned_lines(),
         )
         context = build_context(**parts)  # type: ignore[arg-type]
         # Private hints (the user's memory) and per-app notes reach the model but never the run log.
@@ -1649,6 +1659,19 @@ class Brain:
     def notes_app(self) -> str | None:
         """The app whose notes this turn may see (None: no notes)."""
         return self.frontmost_app()
+
+    def learned_lines(self) -> list[str]:
+        """A skill that covers this task, and what this machine has already got wrong in
+        this app, for the planner.
+
+        Read per turn, because the app in front can change under a task and a lesson
+        learned one line ago is the most useful one there is. Never raises: a lesson
+        file that cannot be read is no lines, not a failed turn.
+        """
+        try:
+            return brief(task=self.task, app=self.notes_app(), lessons=self.lessons, skills=self.skills)
+        except Exception:
+            return []
 
     def _app_check(self) -> str | None:
         """After `open "X"`: why the screen does not show X in front, or None.

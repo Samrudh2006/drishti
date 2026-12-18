@@ -59,13 +59,17 @@ a tool this build does not have and saying so is better than refusing the folder
 ## Importing one
 
 ```
-drishti skills --import-from path/to/my-skill --root skills
+drishti skills --import-from path/to/my-skill
 ```
+
+With no `--root`, the import lands in the user's own folder, `<data_dir>/skills`, which an
+update does not replace, and `drishti skills` then reads it ahead of the skills that
+shipped with the build - so an imported skill of the same name replaces the shipped one.
 
 The import validates first and copies second, so a skill that cannot be loaded is
 never half-copied. An existing skill of the same name is not replaced unless
-`--overwrite` is passed. After the copy, `drishti skills --root skills` lists it
-with any warnings.
+`--overwrite` is passed. After the copy, `drishti skills` lists it
+with any warnings, and `drishti skills "<a request>"` shows whether it matches.
 
 ## Drafts
 
