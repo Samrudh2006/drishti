@@ -211,8 +211,8 @@ def _is_installed() -> bool:
 
 
 def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
-    """Start the first-run page and open it, or say where it is when no browser opened."""
-    from drishti.client import brainhost, practice as practice_mod, setup as first_page, trouble
+    """Start the first-run page. The caller shows it - in our window, or a tab."""
+    from drishti.client import brainhost, practice as practice_mod, setup as first_page
 
     port = brainhost.address(args.url)
     phones = first_page.Phones(port[1] if port is not None else 8765)
@@ -228,14 +228,11 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         task=lambda: first_page.task_state(box.get("client")),
         practice=canvas,
     )
-    url = page.start()
-    if first_page.open_page(url):
-        if sys.stdout is not None:
-            print(f"first-run page: {url}", flush=True)
-    else:
-        # A machine with no browser, or one where the default browser refused. The
-        # address is the only thing that can still get the person to the page.
-        trouble.say(f"the first-run page is at {url}")
+    page.start()
+    # The caller shows the surface: _open_setup_surface puts the page in our own window and
+    # only falls back to a tab when no window can start. Opening a tab here as well was the
+    # defect he photographed - a fresh install put the setup page in Edge while the icon sat
+    # on the desktop beside it, so the app's face was still a browser tab.
     return page
 
 
