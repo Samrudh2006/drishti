@@ -259,9 +259,6 @@ class Client:
         self.report = ClientReport(url=url)
         self._ws: Any = None
         self._seq = 0
-        # What the panel does with the mode the session reports. Set by the entry point,
-        # which is the only thing that holds both the client and the icon.
-        self.on_mode: Callable[[str], None] | None = None
         self._cmds = 0
         self._reported_app: str | None = None
         self.report_windows_focus = report_windows_focus and sys.platform == "win32"
@@ -472,16 +469,6 @@ class Client:
 
     async def say(self, text: str) -> None:
         await self.send("input.text.append", {"text": text})
-
-    async def set_mode(self, mode: str) -> None:
-        """Ask the session for a mode. The session decides; the panel is told the answer.
-
-        The mode belongs to the session - it is what decides whether a line is sent - so a
-        press on a tab is a request, not a local change. The session validates it (an
-        unavailable mode, or drive without consent, is refused) and emits the mode it is
-        actually in, which is what the panel then paints.
-        """
-        await self.send("client.set_mode", {"mode": mode})
 
     async def frame(self, jpeg: bytes, *, width: int, height: int, captured: float | None = None) -> None:
         """Hand over one captured frame, in the protocol's own framing.
@@ -854,15 +841,7 @@ class Client:
         # brain chose to put it in.
         if isinstance(data.get("elements"), int):
             self.report.elements = int(data["elements"])
-        if kind == "mode":
-            # The session's own answer to a press, and its mode at any other time it
-            # chooses to say. The panel paints this and nothing else: a tab that showed
-            # "Drive" over a session that is planning would be the claim this product
-            # exists not to make.
-            mode = data.get("mode")
-            if isinstance(mode, str) and self.on_mode is not None:
-                self.on_mode(mode)
-        elif kind == "computer.commands":
+        if kind == "computer.commands":
             for cmd in data.get("cmds", []) or []:
                 await self._carry(cmd)
         elif kind == "confirm.request":

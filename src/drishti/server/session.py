@@ -906,19 +906,6 @@ class Session:
                     if not self.consent and self.mode == "drive":
                         await self.stop()
                         self.mode = "dry-run"
-            case "client.set_mode":
-                # The person pressed a mode tab on the panel. The mode belongs to the
-                # session, so the session is what changes it - the same setter the control
-                # channel uses, with the same validation: an unavailable mode is refused
-                # here and the panel goes on showing the mode the run is really in.
-                wanted = d.get("mode")
-                self.validate_mode(wanted)
-                # validate_mode has refused anything that is not a mode, so this is a str.
-                mode: str = wanted if isinstance(wanted, str) else ""
-                if mode != self.mode:
-                    self.idle()
-                    self.mode = mode
-                    await self.emit("mode", mode=self.mode)
             case "plan.reply":
                 # The user read the plan: a yes runs it, anything else leaves it
                 # on screen and runs nothing.
