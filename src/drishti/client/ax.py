@@ -108,7 +108,24 @@ def table_payload(
         cx, cy = fx + fw // 2, fy + fh // 2
         if not (0 <= cx < frame_w and 0 <= cy < frame_h):
             continue
-        item: dict[str, Any] = {"n": len(out) + 1, "role": role, "x": fx, "y": fy, "w": fw, "h": fh}
+        # Two spaces, named, because one name carried two beliefs: `x, y, w, h` is the
+        # frame the model was shown, and `sx, sy, sw, sh` is the same box in screen
+        # pixels - what a pointer can actually reach. The click reads the screen box;
+        # before this, it read the frame box as though it were screen, so on any
+        # downscaled capture every press landed somewhere between the control and the
+        # top-left corner of the screen.
+        item: dict[str, Any] = {
+            "n": len(out) + 1,
+            "role": role,
+            "x": fx,
+            "y": fy,
+            "w": fw,
+            "h": fh,
+            "sx": x,
+            "sy": y,
+            "sw": w,
+            "sh": h,
+        }
         # The reader's Element calls it `name`; only a fake calls it `title`. Reading
         # one name was the same fault as reading x/y/w/h: the table went to the model
         # with roles and boxes and no titles at all, which is the one thing a click by

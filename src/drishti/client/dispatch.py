@@ -109,13 +109,17 @@ def desktop_actor(platform: str | None = None) -> Any:
 
 
 def element_centre(element: dict[str, Any]) -> tuple[int, int] | None:
-    """The point a person would press: the centre of the control's box.
+    """The point a person would press: the centre of the control's box, in screen pixels.
 
-    The box is in screen pixels, as the reader listed it. A box with no size is not a
-    control on screen, and half a box is not a place, so both answer None.
+    The table carries the box twice: `x, y, w, h` in the frame the model was shown, and
+    `sx, sy, sw, sh` in screen pixels. A pointer only understands the second, so it is
+    preferred; a table from an older client has only the first, and that is used as it
+    always was. A box with no size is not a control on screen, and half a box is not a
+    place, so both answer None.
     """
     numbers: list[int] = []
-    for key in ("x", "y", "w", "h"):
+    keys = ("sx", "sy", "sw", "sh") if "sx" in element else ("x", "y", "w", "h")
+    for key in keys:
         value = element.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return None

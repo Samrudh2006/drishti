@@ -252,3 +252,30 @@ def test_a_client_with_no_actor_advertises_nothing_it_cannot_do() -> None:
     """
     said = client(Dispatcher(actor=None, mode="dry-run", supports_elements=True)).capabilities()
     assert "elements" not in said, said
+
+
+def test_a_downscaled_frame_still_clicks_the_control_on_screen() -> None:
+    """The table carries the box in two spaces, and the click reads the screen one.
+
+    This is the fault the audit found: the table was built in frame pixels and the click
+    read them as screen pixels, so on a 1280x720 capture of a 1920x1080 screen every
+    press landed at two thirds of where the control was - and any control past the frame
+    was dropped from the table entirely.
+    """
+    from types import SimpleNamespace
+
+    from drishti.client.ax import table_payload
+    from drishti.client.dispatch import element_centre
+    from drishti.structure.elements import Rect
+
+    element = SimpleNamespace(role="button", name="Save", rect=Rect(1500, 900, 100, 40))
+    frame = SimpleNamespace(width=1280, height=720)
+    display = SimpleNamespace(width_pt=1920, height_pt=1080)
+    payload = table_payload([element], frame=frame, display=display, frame_seq=1, table_id="t")
+    item = payload["elements"][0]
+
+    # The model's view is the frame it was shown.
+    assert (item["x"], item["y"]) == (1000, 600)
+    # The click's view is the screen the pointer moves in.
+    assert (item["sx"], item["sy"]) == (1500, 900)
+    assert element_centre(item) == (1550, 920), "the press must land on the control, not on the frame's idea of it"
