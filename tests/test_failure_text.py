@@ -134,6 +134,22 @@ def test_a_refusal_code_is_replaced_by_its_sentence_and_its_way_out() -> None:
     assert text.endswith(CODE_FIXES["guide_mode"]), text
 
 
+def test_a_line_the_client_refused_reaches_the_ending_with_its_action() -> None:
+    """A refusal that came back on the ack is the commonest way a person meets one."""
+    from drishti.brain.loop import RunResult
+
+    result = RunResult(
+        "stopped",
+        summary="command failed or denied",
+        refusals=[
+            "click 10 20: confirmation_pending: a confirmation is on screen and unanswered, so this line did not run"
+        ],
+    )
+    text = failure_message(result)
+    assert "Refused before it was sent: click 10 20: a confirmation is on screen" in text, text
+    assert text.endswith(CODE_FIXES["confirmation_pending"]), text
+
+
 def test_an_unclassified_reason_says_no_step_is_known() -> None:
     text = failure_message(Result("error", error="something nobody classified"))
     assert text == "Task failed: something nobody classified. " + NO_FIX

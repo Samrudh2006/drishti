@@ -275,7 +275,10 @@ def failure_message(result: Any) -> str:
     # so a second next action over it would be two voices saying one thing.
     if result.status == "error" and getattr(result, "failed_model", ""):
         return text[:300]
-    return endings.with_fix(text, endings.fix_for(raw, ended_as))
+    # The refusal's own code is the narrowest fact the ending has - the client saying why
+    # it would not run the line - so it decides the action before the status does.
+    fix = endings.fix_for_refusal(refused[0]) if refused else ""
+    return endings.with_fix(text, fix or endings.fix_for(raw, ended_as))
 
 
 def failure_note(result: Any, message: str) -> str:

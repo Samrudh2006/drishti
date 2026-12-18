@@ -86,6 +86,18 @@ def fix_for(reason: str = "", status: str = "") -> str:
     return CODE_FIXES.get(code_of(reason), "") or STATUS_FIXES.get(status, "")
 
 
+def fix_for_refusal(refusal: str, status: str = "") -> str:
+    """The next action for a refused line: the code on the reason it carries.
+
+    A refusal is recorded as the line and then the reason ("click 10 20: stale_target: the
+    screen changed..."), so the code is behind the first colon and space, not at the front
+    of the string. That code is the narrowest fact the ending has - it is the client
+    saying why it would not run the line - so it decides the action before the status does.
+    """
+    _line, sep, reason = refusal.partition(": ")
+    return fix_for(reason if sep else refusal, status)
+
+
 def plain(reason: str) -> str:
     """A reason as a person reads it: the sentence after a code this build explains.
 

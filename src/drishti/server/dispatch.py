@@ -513,6 +513,13 @@ class SessionBrain(Brain):
             return
         if error or timing.extra.get("verdict") == "deny":
             self._done_summary = None
+            if error:
+                # The line never ran and the client said why. Recorded on the run, because
+                # this is the only place that knows: a line the client refused leaves no
+                # other trace, and the ending is the one place the person can read it.
+                # Recording changes nothing else - the verdict below still decides the
+                # stop, and the status the run ends in is the same one it ended in before.
+                self.refusals.append(f"{cmd.raw}: {error}")
             # A previous click may have succeeded. Its screen cannot verify the refused step.
             self._refused_turn = True
             self.interrupt("command rejected")

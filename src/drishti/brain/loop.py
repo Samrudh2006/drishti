@@ -228,6 +228,10 @@ class RunResult:
     timings: list[ActionTiming] = field(default_factory=list)
     error: str | None = None
     verified_p: float | None = None  # step_done probability when the model said done
+    # Lines the client refused: what it said, so the ending can show it. A refusal that
+    # comes back on the ack is the commonest way a person meets one, and it leaves no
+    # other trace - nothing was posted, so the trace has no line for it.
+    refusals: list[str] = field(default_factory=list)
     # status "error": the provider's name ("openai:gpt-6-luna") when the model
     # call itself failed (bad key, rate limit, network, a reply that could not
     # be read); "" for any other failure.
@@ -343,6 +347,8 @@ class Brain:
         self.ax_chain = ax_chain
         self.user_idle = user_idle
         self.confirmed: list[str] = []
+        # Client refusals, in the order they came back. The ending reads the first.
+        self.refusals: list[str] = []
         self.feedback: list[str] = []
         self.transcript: list[str] = []
         self.hints: list[str] = []
@@ -1990,6 +1996,7 @@ class Brain:
         if released:
             self.print(f"released held input: {' '.join(e.describe() for e in released)}")
         result.timings = self.timings
+        result.refusals = list(self.refusals)
         for t in self.timings:
             self._log("timing", **t.to_dict())
         self._log(

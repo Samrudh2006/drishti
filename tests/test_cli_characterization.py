@@ -444,9 +444,11 @@ def test_a_model_whose_own_key_is_missing_names_the_key_and_an_alternative() -> 
     cfg = Cfg(provider="claude:claude-haiku-5-5", keys={})
     (fix,) = cli.doctor_fixes([], {"openrouter"}, set(), cfg)
     assert fix == (
-        "The configured model claude:claude-haiku-5-5 needs ANTHROPIC_API_KEY, which is not set. Set "
-        "ANTHROPIC_API_KEY in your environment, or use a model you have a key for: "
-        "--provider openrouter:google/gemini-3.1-flash-lite."
+        "The configured model claude:claude-haiku-5-5 needs ANTHROPIC_API_KEY, which is not set. Run a "
+        "model with no key at all: drishti local names one this machine can run. Set ANTHROPIC_API_KEY "
+        "in your environment, or use a model you have a key for: "
+        "--provider openrouter:google/gemini-3.1-flash-lite. "
+        "drishti free-models lists the OpenRouter models that cost nothing."
     )
 
 
