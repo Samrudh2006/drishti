@@ -1,0 +1,60 @@
+# D3: the suite's flakiness, measured rather than assumed.
+#
+# Two runs of the same sha, back to back, and the difference in outcomes printed
+# where a person can read it. It runs at night because a flaky test found at 3am
+# is as findable as one found at 3pm, and doubling the slowest leg of every push
+# to measure something that changes slowly is a tax on the pushes that matter.
+#
+# It reports and does not fail. A red at 3am wakes nobody, and the failure this
+# exists to catch is already published in the step summary. When there is a place
+# for a nightly failure to land, this becomes a failure.
+name: nightly-suite
+
+on:
+  schedule:
+    # 01:30 IST, after the day's merges have settled.
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-suite
+  cancel-in-progress: false
+
+jobs:
+  twice:
+    name: the suite twice on one sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: ffmpeg (the video tests need ffprobe; without it they skip)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: install
+        run: pip install -e ".[dev]"
+      - name: record the sha the two runs measured
+        run: git rev-parse HEAD | tee sha.txt
+      - name: run 1
+        # A failure here must not stop run 2: the difference is the measurement.
+        run: python -m pytest -q --junitxml=run1.xml -p no:cacheprovider || true
+      - name: run 2
+        run: python -m pytest -q --junitxml=run2.xml -p no:cacheprovider || true
+      - name: the difference in outcomes
+        run: python scripts/ci/nightly_difference.py run1.xml run2.xml | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: keep both runs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: nightly-junit
+          path: |
+            run1.xml
+            run2.xml
+            sha.txt
+          retention-days: 14

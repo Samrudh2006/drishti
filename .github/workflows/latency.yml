@@ -1,0 +1,67 @@
+# Measured latency and targeting accuracy, on a real Windows desktop.
+#
+# What this produces: four numbers from the machine that runs this job - click,
+# type, capture-to-plan and by-name targeting accuracy - each with its sample
+# size and the machine's own facts, written to the job summary and kept as
+# latency.json. The same numbers go into docs/MEASURED.md, so the document is a
+# copy of a run rather than a claim.
+#
+# What it does not prove: a laptop, a person at the keyboard, a real model, or
+# speech. The provider is the scripted one and every socket is loopback, so the
+# capture-to-plan number contains no model inference and is a floor. A runner is
+# a runner: its CPU is shared and its desktop is not a person's.
+#
+# Dispatch-only, plus one run a week. A measurement is a deliberate act with a
+# date on it, and a push is the wrong trigger for one: a job on every push would
+# spend minutes on a number nobody asked for, and the number does not change
+# between two commits that do not touch the code it measures. A week is the right
+# cadence for a latency figure, so Monday morning refreshes it without a person;
+# run it by hand whenever a change to the typing or click path needs a new number.
+name: latency
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Monday 02:30 UTC, which is 08:00 in the timezone this project is written in.
+    - cron: "30 2 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: latency-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]"
+      - name: the numbers
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/measure_latency.py --out latency.json 2>&1 | Tee-Object -FilePath latency.log
+          $code = $LASTEXITCODE
+          Get-Content latency.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) { throw "the measurement exited $code (see latency.log)" }
+      - name: keep the record
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 30
+          name: latency
+          path: |
+            latency.json
+            latency.log
+          if-no-files-found: warn

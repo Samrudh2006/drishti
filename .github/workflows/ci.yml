@@ -38,8 +38,10 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
           python-version: ${{ matrix.python }}
-      - name: ffmpeg (the video tests need ffprobe; without it they skip)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: ffmpeg, Xvfb and the accessibility bus (video, the input layer, read-back)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg xvfb at-spi2-core python3-gi gir1.2-gtk-3.0
       - name: install
         run: |
           python -m pip install --upgrade pip
@@ -48,8 +50,24 @@ jobs:
         run: ruff check src/drishti tests
       - name: mypy strict (our package only)
         run: mypy --strict src/drishti
+      # A path named in a document and not in the tree is a claim nobody checked.
+      # The checker found two of those on main (a workflow that never existed) and
+      # nothing noticed, because nothing ran it.
+      - name: the paths the documents name exist
+        run: python scripts/ci/doc_refs_check.py
       - name: intent eval set (the differentiator; a regression here is a real bug)
         run: pytest -q tests/test_intent.py
+      # tests/test_documented_provenance.py checks our claims against upstream's own
+      # source. Without a clone of it the strongest of those tests can only skip, so
+      # the job carries the clone and the variable the test looks for.
+      - name: upstream, for the provenance test (it skips with a reason without this)
+        run: |
+          if git clone --quiet --filter=blob:none https://github.com/walidboulanouar/freefall.git /tmp/upstream \
+             && git -C /tmp/upstream checkout --quiet 027b9aa6bb363acadb06f3843113fe5f9ee093ae; then
+            echo "DRISHTI_UPSTREAM=/tmp/upstream" >> "$GITHUB_ENV"
+          else
+            echo "::warning::upstream checkout failed, so the provenance comparison will skip"
+          fi
 
       # The floor is not enough on its own: a run that imports nothing reports
       # 100 percent of nothing and can satisfy a floor it never measured. The XML
@@ -57,6 +75,22 @@ jobs:
       # measured nothing fails here instead of passing quietly.
       - name: pytest with coverage floor
         run: pytest -rs --cov=drishti --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=80
+      # The suite above runs with no display, so tests/test_act_linux.py skips there
+      # and says so in -rs. This step gives it a real X server. Xvfb has the XTEST
+      # extension, so these are real clicks on real controls: a button's own callback
+      # fires. Without this a platform can look supported while nothing has ever
+      # clicked on it, which is the failure this step exists to prevent.
+      - name: the Linux desktop layer, on a real X server and a real session bus
+        # Input, capture, the actor and read-back: a click that fires a real control's
+        # own callback, a frame that carries a window's own colour, a plan line that
+        # becomes a click, and text typed into a real GTK entry then read back over
+        # AT-SPI. dbus-run-session gives the accessibility bus somewhere to live; the
+        # GTK application the read-back test drives comes from the system python,
+        # which is where python3-gi is. They skip, named by -rs, without a display.
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" pytest -q -rs \
+            tests/test_act_linux.py tests/test_capture_linux.py tests/test_actor_linux.py \
+            tests/test_atspi_linux.py tests/test_clipboard_linux.py
       - name: the coverage report is not empty
         run: |
           python -c "import sys, xml.etree.ElementTree as ET, pathlib; f=pathlib.Path('coverage.xml'); sys.exit('coverage.xml was not written: this job measured nothing') if not f.is_file() else None; r=ET.parse(f).getroot(); rate=r.get('line-rate'); n=int(r.get('lines-valid') or 0); sys.exit(f'coverage report is empty or tiny: line-rate={rate} lines={n}') if (rate is None or n < 1000) else print(f'coverage line rate {rate} over {n} statements')"
@@ -144,6 +178,49 @@ jobs:
         timeout-minutes: 30
         run: pytest -q -rs
 
+  macos:
+    # The first job that runs this suite on darwin, and its job is to name what
+    # breaks there rather than to be green. It runs the same commands as the linux
+    # job, so a red here is a real failure on that OS and not a different test.
+    #
+    # No coverage floor on this run: the floor measures the suite, and a statement
+    # darwin never reaches would fail the job before it printed the failures it
+    # exists to name. The floor goes on once this job is green, in its own change.
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          # 3.12, because the pyobjc frameworks this project pins ship cp312
+          # universal2 wheels and 3.12 is the newest interpreter those pins cover
+          # on macOS. 3.11 follows once this job is green.
+          python-version: "3.12"
+      - name: ffmpeg (the video tests need ffprobe; without it they skip)
+        run: |
+          if command -v ffprobe >/dev/null 2>&1; then
+            echo "ffprobe is already on this image: $(command -v ffprobe)"
+          else
+            brew install ffmpeg
+          fi
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: the frameworks the macOS backends import actually load here
+        run: python -c "import Quartz, ApplicationServices, ScreenCaptureKit, AVFoundation; print('pyobjc frameworks import')"
+      - name: ruff
+        run: ruff check src/drishti tests
+      - name: mypy strict (our package only)
+        run: mypy --strict src/drishti
+      # -rs names every skip with its reason. On this platform the Windows-marked
+      # tests are the ones that skip, and the reason is printed rather than assumed.
+      - name: pytest, every failure named
+        timeout-minutes: 25
+        run: pytest -q -rs
+
   wheel:
     runs-on: ubuntu-latest
     steps:
@@ -167,5 +244,29 @@ jobs:
           cp scripts/ci/wheel_check.py /tmp/wheel_check.py
           cd /tmp
           /tmp/clean/bin/python /tmp/wheel_check.py
+      # The artifact checks: what a person gets from `pip install`, used outside the
+      # checkout, on the two things that make a Linux build worth downloading - a
+      # real file, and a click that fires a real control.
+      - name: a real file, from the installed wheel
+        run: |
+          cd /tmp
+          mkdir -p /tmp/made
+          /tmp/clean/bin/python -m drishti make "a one page note that says hello" --format docx --out /tmp/made
+          python - <<'PY'
+          import glob, os, zipfile
+          made = glob.glob("/tmp/made/**/*.docx", recursive=True)
+          assert made, "drishti make wrote no document"
+          size = max(os.path.getsize(p) for p in made)
+          assert size > 10000, f"the document is only {size} bytes"
+          assert "word/document.xml" in zipfile.ZipFile(made[0]).namelist(), "not a real .docx"
+          print("made", made[0], size, "bytes")
+          PY
+      - name: the installed wheel clicks a real control on Linux
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          cp scripts/ci/linux_install_check.py /tmp/linux_install_check.py
+          cd /tmp
+          xvfb-run -a -s "-screen 0 1280x800x24" /tmp/clean/bin/python /tmp/linux_install_check.py
+
       - name: the wheel is not empty of our package
         run: python -c "import glob, zipfile; w = glob.glob('dist/*.whl')[0]; names = zipfile.ZipFile(w).namelist(); print(w, len(names), 'files'); assert any(n.startswith('drishti/') for n in names), names[:20]"

@@ -162,10 +162,11 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Get-DisplayResolution
-      # DRISHTI_ENGINE=ours is the only way to reach our engine today. The done
-      # check is on by default now, so this run answers the question that matters:
-      # does a real desktop's frame actually change when the task acts on it, or
-      # does the check refuse correct work on a slow screen.
+      # DRISHTI_ENGINE=ours names our engine explicitly. It has been the default since
+      # afa4b34, and naming it keeps this job independent of what the default does next.
+      # The done check is on by default now, so this run answers the question that
+      # matters: does a real desktop's frame actually change when the task acts on it,
+      # or does the check refuse correct work on a slow screen.
       - name: our engine, one task, a real desktop
         env:
           DRISHTI_ENGINE: ours

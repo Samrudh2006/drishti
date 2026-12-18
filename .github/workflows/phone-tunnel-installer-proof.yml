@@ -80,6 +80,11 @@ jobs:
           }
           Write-Host "Without cloudflared (exit $exit): $missing"
           if ($exit -ne 2 -or $missing -notmatch 'cloudflared not found') { throw 'Installed tunnel did not give the missing-connector message' }
+          # This step asks for exit 2 on purpose, and a PowerShell script that ends with a
+          # non-zero native exit code hands that code to the runner: the step went red at
+          # 1fdac2d with the right sentence and the right code in the log and nothing wrong
+          # with the product. Ending on a clean exit makes the assertion above the verdict.
+          exit 0
       - name: Verify the separately installed Windows cloudflared binary
         shell: pwsh
         run: |

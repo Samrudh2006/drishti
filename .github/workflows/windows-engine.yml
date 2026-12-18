@@ -4,9 +4,10 @@ name: windows-engine
 #
 # What this proves and what it does not: it runs the brain with DRISHTI_ENGINE=ours on
 # windows-latest, captures the runner's real desktop, and drives one task through the
-# protocol with our harness standing in for the Rust client. It does not prove the shipped
-# client works with our engine - that needs the MSI on a machine - but it does exercise a
-# live session on a real screen, which is what has never happened.
+# protocol with our harness standing in for the client. That was the first live session on
+# a real screen; the packaged client has its own job now (ours-through-the-client in
+# windows-session.yml). What it does not prove is a person at the keyboard, or the
+# shipped client: the harness is not the client.
 #
 # The planner is the scripted one (a fake provider, no model, no key, no bill): the job is
 # about our engine, our sink and our protocol, and a script answers that on its own. The
