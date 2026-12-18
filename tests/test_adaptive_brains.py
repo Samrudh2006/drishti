@@ -473,7 +473,7 @@ def test_the_flag_names_the_loop_it_needs_and_a_plain_serve_is_untouched(monkeyp
 
     reached = {}
 
-    async def fake_serve(host, port, cfg):
+    async def fake_serve(host, port, cfg, *, on_listening=None):
         reached["served"] = True
         return 0
 
