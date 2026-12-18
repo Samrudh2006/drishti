@@ -319,3 +319,41 @@ def test_say_writes_which_path_it_took(tmp_path: Path, monkeypatch: pytest.Monke
     trouble.say("the brain did not answer")
     lines = marker.read_text(encoding="utf-8").splitlines()
     assert any(line.startswith("path: no stream, drawing a box") for line in lines), lines
+
+
+def test_a_null_device_stream_is_not_a_stream_a_person_can_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A PyInstaller windowed build hands the process a TextIOWrapper over NUL.
+
+    That object is not None, so a check for None never fires in a packaged build and the box
+    was never drawn for anyone. The packaged run that reached a laptop got silence instead of
+    the sentence, which is the failure this module exists to stop.
+    """
+    from drishti.client import trouble
+
+    marker = tmp_path / "markers.txt"
+    monkeypatch.setenv("DRISHTI_CLIENT_MARKER", str(marker))
+    drew: list[str] = []
+    monkeypatch.setattr(trouble, "_message_box", lambda text, title: drew.append(text))
+    trouble.reset_said()
+
+    class NullStream:
+        """What PyInstaller hands a windowed build: a real object that swallows every write."""
+
+        name = "nul"
+
+        def write(self, text: str) -> int:
+            return len(text)
+
+        def flush(self) -> None:
+            return None
+
+    nul = NullStream()
+    monkeypatch.setattr(trouble.sys, "stdout", nul)
+    monkeypatch.setattr(trouble.sys, "stderr", nul)
+    trouble.say("the brain did not answer")
+
+    assert drew == ["the brain did not answer"], "a null-device stream must still draw the box"
+    lines = marker.read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("path: no stream, drawing a box") for line in lines), lines

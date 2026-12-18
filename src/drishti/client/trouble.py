@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from typing import Any
 
 EXIT_OK = 0
 EXIT_OTHER = 1
@@ -155,6 +156,27 @@ def reset_said() -> None:
     _said = None
 
 
+def _readable_stream() -> Any:
+    """The stream a person can actually read, or None.
+
+    A PyInstaller windowed build is not streamless: it hands the process a TextIOWrapper over
+    the null device, so sys.stdout is a real object that swallows every write. Checking for
+    None therefore never fires there, and the box - the only way a packaged client can say a
+    sentence - was never drawn for anyone. A run that reached the panel on a laptop got
+    silence instead of the sentence, which is the failure this whole module exists to stop.
+
+    A stream whose name is the null device is not a stream a person can read.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None:
+            continue
+        name = getattr(stream, "name", None)
+        if isinstance(name, str) and name.strip().lower().rstrip(":") in ("nul", os.devnull):
+            continue
+        return stream
+    return None
+
+
 def say(text: str, *, title: str = "Drishti") -> None:
     """Put one sentence where a person can see it.
 
@@ -172,7 +194,7 @@ def say(text: str, *, title: str = "Drishti") -> None:
         return  # the same sentence twice in one process is one box, not two
     _said = text
     _marker(f"decided: {text[:120]}")
-    stream = sys.stdout if sys.stdout is not None else sys.stderr
+    stream = _readable_stream()
     # Which path was taken, in one line. A check that reads this no longer has to infer
     # from the absence of a box whether the box was never drawn or drawn and not seen.
     # The stream's own repr goes in the line. A run that says "printed" without saying what it
