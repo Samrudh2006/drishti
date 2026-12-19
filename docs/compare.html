@@ -268,13 +268,13 @@
           </thead>
           <tbody>
             <tr>
-              <th scope="row">The upstream project 0.3.0<span class="sub">the standard instruction</span></th>
+              <th scope="row">The Mac-only agent 0.3.0<span class="sub">the standard instruction</span></th>
               <td data-label="Key, account, model">No key; the default planner expects an OpenRouter key</td>
               <td data-label="Approval observed">None reached</td>
               <td data-label="What happened, and the clock">0/0 S/C; refused in 0.93 s wall including startup. Local backends not tested. The package also failed to start on Ubuntu 22.04, where it needs glibc 2.39.</td>
             </tr>
             <tr>
-              <th scope="row">The upstream project 0.3.0<span class="sub">its own examples</span></th>
+              <th scope="row">The Mac-only agent 0.3.0<span class="sub">its own examples</span></th>
               <td data-label="Key, account, model">No key; a fake <code>hi</code>, and separately the built-in <code>type hello</code></td>
               <td data-label="Approval observed">A simulation, and a headless drive that declined consent</td>
               <td data-label="What happened, and the clock">Five simulated acknowledgements in 0.060 s from invocation, with the brain ready; zero real actions. The built-in typing left the real input blank.</td>
@@ -338,14 +338,14 @@
       </div>
 
       <div class="cmp-notes">
-        <p><b>The upstream project is the open-source project this build began from</b>, recorded with its licence and commit in <code>docs/ATTRIBUTION.md</code>. It is called that here, as it is everywhere else on this page.</p>
+        <p><b>One column is a Mac-only screen agent we measured</b>, at the version named in its row. It is compared here on published evidence and on the run below, and nothing more is claimed about it.</p>
         <p><b>Why the Drishti row ends where it does.</b> Two causes, and they are not the same kind. The capture gap was ours: the Linux client a package installs sent no screen to its brain, so a typed instruction could not be planned at all (fixed in <code>c7dda0c</code> and proved against a real window). The model is an environment limit, not a product limit: the packaged local model needs 2,041 MiB and this test box has 1,992 MiB, so the capability is unmeasured on a machine he would actually use, not failed. On this box the same sentence every app got reached Drishti’s planner and died at the model call 3.3 s later, 0 Save, 0 Cancel. There is still no measured no-key natural-language win over Valen or Opensky.</p>
       </div>
 
       <h3 class="sub-h">What the table says, read plainly.</h3>
       <div class="cmp-notes">
         <p><b>1. The standard instruction failed on all four.</b> Four products, one sentence, one window, and not one button pressed: rows 1, 3, 6 and 9. That is the first thing to say, and it is ours as much as theirs.</p>
-        <p><b>2. The upstream project’s no-key mode is a dry run.</b> Row 2: five acknowledgements in 0.060 s and zero real actions, and the real path asks for an OpenRouter key. Its own typing example left the input blank.</p>
+        <p><b>2. The Mac-only agent’s no-key mode is a dry run.</b> Row 2: five acknowledgements in 0.060 s and zero real actions, and the real path asks for an OpenRouter key. Its own typing example left the input blank.</p>
         <p><b>3. Valen does real work with no key, on its own example.</b> Row 4: Chrome’s Find found and highlighted 1/1 with no key, after two approvals from a person. It also needed its panel moved to a corner and Chrome refocused, it did not find the ordinary 16 px label (row 3), and it worked when that label was 28 px and bold (row 5).</p>
         <p><b>4. Opensky does real work with no key, on its own commands.</b> Row 7: a new tab and an overlaid label, no key. A general instruction is a different matter: it opens a setup offering a sign-in, a key, a compatible server or a 1.9 GB local model (row 6).</p>
         <p><b>5. Our one measured pass is a named command.</b> Row 8: <code>--click-name Save</code>, 1/0, 0.201 s, no key and no model. It is a control named on a command line, not a sentence understood.</p>
@@ -495,7 +495,7 @@
       <div class="sechead">
         <h2>The whole field, one row per axis.</h2>
         <p class="sechead__lede">Twenty-seven axes that decide whether a person can use a screen-and-voice agent: what the field does, what we do, the evidence for both, the day each was read, and a verdict. <b>Ahead</b> means a test, a run or a measurement here shows it and nobody else publishes one; <b>equal</b> means the same capability on both sides; <b>behind</b> names the gap. The four cards and the eight-row table above take ten of these apart in more detail, and the four cards are the strongest of the six ahead. Where a cell here and a paragraph above disagree, this table is the newer reading and names the commit it was read at.</p>
-        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the upstream project at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. Rows 1, 3, 19 and 25 were re-read on 20 December 2026 against the v0.1.9 release page, the three-product run above and the GitHub API; every other row keeps its 19 December reading, and the Read column beside each verdict says which is which.</p>
+        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the Mac-only agent at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. Rows 1, 3, 19 and 25 were re-read on 20 December 2026 against the v0.1.9 release page, the three-product run above and the GitHub API; every other row keeps its 19 December reading, and the Read column beside each verdict says which is which.</p>
       </div>
 
       <div class="tablewrap">
@@ -514,7 +514,7 @@
           <tbody>
             <tr>
               <th scope="row">1. Platforms shipped</th>
-              <td data-label="What the field does">The upstream project ships macOS 14+ on Apple silicon, with a Windows MSI and a Linux AppImage as previews. Skydive runs on macOS 26+ and, since 18 December, on Windows 10 build 19041+. Opensky and localdive ship all three systems.</td>
+              <td data-label="What the field does">The Mac-only agent ships macOS 14+ on Apple silicon, with a Windows MSI and a Linux AppImage as previews. Skydive runs on macOS 26+ and, since 18 December, on Windows 10 build 19041+. Opensky and localdive ship all three systems.</td>
               <td data-label="What we do">Windows only, as a release: v0.1.9 carries a Windows installer and its digest and nothing else. A Linux tarball is built and proved on Ubuntu 24.04, installed into a throwaway home, launched, and driven to click a real control and save a real document in gedit, and it is staged for the next release rather than published. macOS ran the suite green on a runner at <code>87a9ec9</code> and <code>b2fda45</code> on 19 December 2026; four heads since then failed, and nobody has driven the product on a Mac.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/PLATFORMS.md</code>; <code>.github/workflows/</code>; the v0.1.9 release page, whose asset list is a Windows installer and its <code>.sha256</code> (read 20 December 2026). Upstream and Skydive READMEs and pages, read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b></td>
@@ -522,7 +522,7 @@
             </tr>
             <tr>
               <th scope="row">2. Install trust</th>
-              <td data-label="What the field does">Opensky signs and notarises both desktop builds; Skydive ships inside a signed, notarised app. The upstream project is unsigned and says notarisation is the first thing on its roadmap.</td>
+              <td data-label="What the field does">Opensky signs and notarises both desktop builds; Skydive ships inside a signed, notarised app. The Mac-only agent is unsigned and says notarisation is the first thing on its roadmap.</td>
               <td data-label="What we do">Unsigned. Windows shows SmartScreen, and Smart App Control can refuse the build outright. A winget manifest is in review and no certificate exists.</td>
               <td data-label="Evidence, and the day it was read"><code>README.md</code>, "Windows will warn you first"; <code>docs/SCORECARD.md</code> H1, H2; the winget pull request named in the next section. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> The field contains a signed free option, so this is not a law of open source.</td>
@@ -530,7 +530,7 @@
             </tr>
             <tr>
               <th scope="row">3. First run with no key</th>
-              <td data-label="What the field does">The upstream project runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model; the run below confirms the dry run (five simulated acknowledgements, zero actions). Valen Open Skydive acts with no key from its own examples (Chrome Find, 1/1, with two approvals from a person), and Opensky acts with no key from its own commands (a new tab, an overlaid label). Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
+              <td data-label="What the field does">The Mac-only agent runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model; the run below confirms the dry run (five simulated acknowledgements, zero actions). Valen Open Skydive acts with no key from its own examples (Chrome Find, 1/1, with two approvals from a person), and Opensky acts with no key from its own commands (a new tab, an overlaid label). Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
               <td data-label="What we do"><code>--practice</code> opens a canvas inside our own page: no key, no network, no permission, nothing on the desktop touched. <code>drishti run --provider fake:demo</code> runs the loop with no model at all. No-key acting on a real window is a named command (<code>--click-name Save</code>, 1/0 in 0.201 s); no sentence has been run with no key on this build yet.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the three-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). Upstream README, read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> on the sentence, equal on the mode: two neighbours act on their own examples with no key, and our no-key acting is a command, not an instruction.</td>
@@ -538,23 +538,23 @@
             </tr>
             <tr>
               <th scope="row">4. Screen capture</th>
-              <td data-label="What the field does">The upstream project uses ScreenCaptureKit, change-gated, downscaled, multi-display aware, with a flag to exclude an app from capture. DeskDive publishes 5.74 ms p50 for a 1080p capture on its own machine.</td>
+              <td data-label="What the field does">The Mac-only agent uses ScreenCaptureKit, change-gated, downscaled, multi-display aware, with a flag to exclude an app from capture. DeskDive publishes 5.74 ms p50 for a 1080p capture on its own machine.</td>
               <td data-label="What we do">A backend ladder (Windows Graphics Capture, DXGI, mss), a fail-closed gate, a mask that refuses a frame when a password field is in play, 13 <code>test_capture_*</code> files, and capture-to-plan p50 46.7 ms / p95 78.7 ms on a windows-latest runner.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/capture/</code>; <code>docs/MEASURED.md</code>, run 50209018274 at <code>da6dc6c</code>; <code>docs/SCORECARD.md</code> C3. Read 19 December 2026.</td>
-              <td data-label="Verdict"><b>Equal</b> with the upstream project, ahead of it on published evidence. Behind DeskDive on raw speed, which is a number about their machine.</td>
+              <td data-label="Verdict"><b>Equal</b> with the Mac-only agent, ahead of it on published evidence. Behind DeskDive on raw speed, which is a number about their machine.</td>
               <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">5. Continuous screen</th>
-              <td data-label="What the field does">Skydive streams "a live video feed of the entire desktop so the model can see the screen continuously, including while actions are running". The upstream project sends a frame when the screen changed.</td>
+              <td data-label="What the field does">Skydive streams "a live video feed of the entire desktop so the model can see the screen continuously, including while actions are running". The Mac-only agent sends a frame when the screen changed.</td>
               <td data-label="What we do">Frames, change-gated, with a staleness check before each command and a changed-rectangle rule for "nothing that matters moved". No continuous stream.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/bridge.py</code> (<code>is_stale</code>); <code>src/drishti/changed_rect.py</code>; <code>docs/CAPTURE-LADDER.md</code>. Skydive page read 19 December 2026.</td>
-              <td data-label="Verdict"><b>Behind</b> Skydive, equal with the upstream project. The gap is the model's sense of time: a frame turn cannot see that a spinner is still spinning.</td>
+              <td data-label="Verdict"><b>Behind</b> Skydive, equal with the Mac-only agent. The gap is the model's sense of time: a frame turn cannot see that a spinner is still spinning.</td>
               <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">6. Named-control targeting</th>
-              <td data-label="What the field does">The upstream project lists the target app's accessibility elements as <code>#N</code> and re-checks the element right before acting. It publishes no accuracy figure for that path. UFO advertises hybrid visual and UIA detection.</td>
+              <td data-label="What the field does">The Mac-only agent lists the target app's accessibility elements as <code>#N</code> and re-checks the element right before acting. It publishes no accuracy figure for that path. UFO advertises hybrid visual and UIA detection.</td>
               <td data-label="What we do">The front window becomes a table (id, role, name, value, enabled, box) and the model answers <code>press #4</code>. Five matching rungs; a tie stops and asks. 208 perturbed pairs: 206 recovered, 2 missed by design, 0 wrong, 0 guessed. By-name targeting measured 20 of 20 with near-duplicates on a windows-latest runner (run 50209018274, 18 December 2026).</td>
               <td data-label="Evidence, and the day it was read"><code>tests/ladder_corpus.py</code> and <code>tests/test_engine_ladder_corpus.py</code>; <code>docs/MEASURED.md</code>; <code>src/drishti/engine/aim.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead</b> on published evidence: we are the only project here with a name-matching corpus that asserts zero wrong answers. Equal on capability.</td>
@@ -562,7 +562,7 @@
             </tr>
             <tr>
               <th scope="row">7. Visual grounding</th>
-              <td data-label="What the field does">The upstream project has an optional pointer lane (about 0.95 s a step on an M1 Pro) and a <code>find</code> tool that reads the accessibility tree first and falls back to a grounding model. UI-TARS is a grounding model with published pointing numbers; opensky publishes per-model pointing results.</td>
+              <td data-label="What the field does">The Mac-only agent has an optional pointer lane (about 0.95 s a step on an M1 Pro) and a <code>find</code> tool that reads the accessibility tree first and falls back to a grounding model. UI-TARS is a grounding model with published pointing numbers; opensky publishes per-model pointing results.</td>
               <td data-label="What we do">No grounding model. A described control is resolved against the table and a proposed point is checked against it, with <code>unchecked</code>, <code>off_control</code> and <code>no_target</code> as named verdicts. When the name route does not land, the line is refused and the planner is told in a sentence.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/aim.py</code>; <code>docs/RESEARCH-NOTES.md</code>, "Not taken: their grounding fallback". Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> The largest capability gap in this table: a control whose name we cannot read is a control we cannot press.</td>
@@ -570,7 +570,7 @@
             </tr>
             <tr>
               <th scope="row">8. Action fidelity</th>
-              <td data-label="What the field does">The upstream project presses and focuses through Accessibility and checks that Cmd+A selected the field; it has no undo. DeskDive publishes 10&ndash;15 ms clicks and a 10.74 ms stop.</td>
+              <td data-label="What the field does">The Mac-only agent presses and focuses through Accessibility and checks that Cmd+A selected the field; it has no undo. DeskDive publishes 10&ndash;15 ms clicks and a 10.74 ms stop.</td>
               <td data-label="What we do">SendInput and PostMessage; Unicode key events, so Telugu and emoji type as themselves; typed text read back and compared; media keys for playback; <code>drishti undo</code> takes back typed lines one backspace at a time, reading the field each time, and refuses clicks, keys, drags, scrolls and opens with the reason.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/client/win_input.py</code>, <code>readback.py</code>, <code>engine/undo.py</code>, <code>journal_view.py</code>; 30 tests in <code>tests/test_undo.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead.</b> Undo, read-back verification and Unicode typing are three things nothing else in this table does, and each has a test.</td>
@@ -578,7 +578,7 @@
             </tr>
             <tr>
               <th scope="row">9. Streaming dispatch</th>
-              <td data-label="What the field does">The upstream project runs each command the moment its line is complete, and answers instant commands with no model call.</td>
+              <td data-label="What the field does">The Mac-only agent runs each command the moment its line is complete, and answers instant commands with no model call.</td>
               <td data-label="What we do">The decider is a generator that hands each line over as the model writes it, and the code names draining it first as the thing that would undo that. An approved plan executes its own steps, which takes an ordinary task from two model calls to one.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/loop.py</code>; <code>src/drishti/instant.py</code>; <code>docs/SCORECARD.md</code> E5. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> Same design, same reason.</td>
@@ -586,7 +586,7 @@
             </tr>
             <tr>
               <th scope="row">10. Voice in: languages</th>
-              <td data-label="What the field does">The upstream project takes OpenAI, DeepSeek or Gemini speech, or on the machine parakeet (25 European languages), canary (four), whisper (99), with a switch that refuses any host but loopback. Skydive sends audio tokens straight to the model and its pages do not say which languages. Opensky transcribes on the computer by default on Mac and Windows.</td>
+              <td data-label="What the field does">The Mac-only agent takes OpenAI, DeepSeek or Gemini speech, or on the machine parakeet (25 European languages), canary (four), whisper (99), with a switch that refuses any host but loopback. Skydive sends audio tokens straight to the model and its pages do not say which languages. Opensky transcribes on the computer by default on Mac and Windows.</td>
               <td data-label="What we do">An on-device recogniser of our own, 186 MB per language, no key. Measured on 18 December 2026: Telugu 11.39% and Hindi 9.51% word error rate on 30 pinned read clips; English 7.69% on whisper-small; 42.68% script-normalised on 405 clips of spontaneous 8 kHz Telugu-English. Commands are not measured yet.</td>
               <td data-label="Evidence, and the day it was read"><code>evals/stt/RESULTS.md</code>, clips pinned by SHA-256 in <code>manifest.json</code>; <code>evals/stt/score_costa.py</code>; <code>src/drishti/voice/swanada.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead.</b> No project here publishes a Telugu or Hindi word error rate. How much worse their whisper path is on Telugu is unmeasured, and this table will not carry a Hindi number across to say it.</td>
@@ -594,7 +594,7 @@
             </tr>
             <tr>
               <th scope="row">11. Turn-taking</th>
-              <td data-label="What the field does">The upstream project publishes an end-of-speech bench over fixture recordings plus a pause, trailing words, a fan and a cough: before the noise escape a steady fan never ended a request (30 of 30 runs with no end); after it, 0 of 30, endpoint p50 820 ms, nothing cut off early. It also asks a decision model whether the speech was addressed to it.</td>
+              <td data-label="What the field does">The Mac-only agent publishes an end-of-speech bench over fixture recordings plus a pause, trailing words, a fan and a cough: before the noise escape a steady fan never ended a request (30 of 30 runs with no end); after it, 0 of 30, endpoint p50 820 ms, nothing cut off early. It also asks a decision model whether the speech was addressed to it.</td>
               <td data-label="What we do">An energy VAD with partials and an intent gate that separates a question from an instruction. No published endpoint measurement, and no addressed-to-me decision.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/audio/vad.py</code>, <code>voice.py</code>, <code>utterance.py</code>; <code>src/drishti/intent.py</code>. Upstream <code>BENCHMARKS.md</code>, "End of speech", read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Theirs is measured on the two recordings that matter; ours is not measured at all.</td>
@@ -602,7 +602,7 @@
             </tr>
             <tr>
               <th scope="row">12. Voice out, and talking over it</th>
-              <td data-label="What the field does">The upstream project speaks replies on the machine with no key and no network, and in its live mode it is full-duplex: talking over it stops its voice and its running actions, and real words cancel the model's turn and become the next instruction. Skydive streams audio back and lets you interrupt by talking.</td>
+              <td data-label="What the field does">The Mac-only agent speaks replies on the machine with no key and no network, and in its live mode it is full-duplex: talking over it stops its voice and its running actions, and real words cancel the model's turn and become the next instruction. Skydive streams audio back and lets you interrupt by talking.</td>
               <td data-label="What we do">The protocol carries one <code>voice_out</code> message with no stop and no flush, so a cough stops the voice and the words that arrived during it are dropped: they stay on screen and are not spoken again. The echo gate that tells our own voice from a person is measured (0 of 60 false interrupts after it) and is on for the barge-in path only.</td>
               <td data-label="Evidence, and the day it was read"><code>README.md</code>, the paragraph beginning "A noise can cut a reply short"; <code>protocol/drishti-protocol.v1.json</code>; <code>docs/ECHO.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b>, and narrower than it looks: the detection exists, the protocol has no way to stop the audio.</td>
@@ -610,7 +610,7 @@
             </tr>
             <tr>
               <th scope="row">13. Model breadth</th>
-              <td data-label="What the field does">The upstream project takes nine provider families, OpenAI Realtime, Gemini Live and Gemini Computer Use, your ChatGPT plan through a signed-in CLI with no key, four decision backends, and picks a default model from its own published benchmark. localdive is local by design; opensky offers a plan, a key or a 1.9 GB local model.</td>
+              <td data-label="What the field does">The Mac-only agent takes nine provider families, OpenAI Realtime, Gemini Live and Gemini Computer Use, your ChatGPT plan through a signed-in CLI with no key, four decision backends, and picks a default model from its own published benchmark. localdive is local by design; opensky offers a plan, a key or a 1.9 GB local model.</td>
               <td data-label="What we do">A hosted default read from a key, a local path through Ollama or llama.cpp that hands the turn back to the hosted provider with one sentence when the local model is not running or slow, and a free-only adaptive preview with no paid fallback.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/local_llm.py</code>, <code>role_brains.py</code>, <code>free_models.py</code>; <code>docs/LOCAL-MODELS.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> on breadth, ahead on one thing worth keeping: a local model that fails is a sentence and a fallback, not a hung turn.</td>
@@ -618,7 +618,7 @@
             </tr>
             <tr>
               <th scope="row">14. Several instructions at once</th>
-              <td data-label="What the field does">The upstream project has a task list in its command grammar and an MCP <code>run_task</code>. Skydive takes one request per session.</td>
+              <td data-label="What the field does">The Mac-only agent has a task list in its command grammar and an MCP <code>run_task</code>. Skydive takes one request per session.</td>
               <td data-label="What we do">A splitter that separates several things asked in one utterance, a queue that runs them one at a time, and file asks that run in parallel.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/tasks.py</code>, <code>parallel.py</code>; <code>README.md</code>, "What it does". Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> Ours splits speech into tasks; theirs lets a task list be driven explicitly.</td>
@@ -626,7 +626,7 @@
             </tr>
             <tr>
               <th scope="row">15. Skills and lessons</th>
-              <td data-label="What the field does">The upstream project keeps per-app notes, ten apps with five notes each, sent only while that app is the target. It has no skill format, no recorder and no lessons file. CUAWright's idea is the strongest in the field: a job that will happen again should leave behind a runnable script rather than a transcript of clicks.</td>
+              <td data-label="What the field does">The Mac-only agent keeps per-app notes, ten apps with five notes each, sent only while that app is the target. It has no skill format, no recorder and no lessons file. CUAWright's idea is the strongest in the field: a job that will happen again should leave behind a runnable script rather than a transcript of clicks.</td>
               <td data-label="What we do">A skill is a folder with a <code>SKILL.md</code>: name, phrases, steps. Nine ship; an imported one replaces a shipped one by name. Every failed line is recorded by app, verb and error code with what to do instead, and a failure that succeeds on retry records that. A learned skill is a plan, not a replay, and the README says so.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SKILL-FORMAT.md</code>; <code>skills/</code>; <code>src/drishti/lessons.py</code>, <code>skills.py</code>, <code>recorder.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead</b> on skills and lessons, behind CUAWright on the artefact: a runnable script generalises further than a plan, and that idea is not taken yet.</td>
@@ -634,7 +634,7 @@
             </tr>
             <tr>
               <th scope="row">16. Handoff, watch, recovery</th>
-              <td data-label="What the field does">The upstream project stops everything on a double Escape and can re-activate a task. There is no undo, no handoff and no screen watch in its tree; the other neighbours document an emergency stop and nothing beyond it.</td>
+              <td data-label="What the field does">The Mac-only agent stops everything on a double Escape and can re-activate a task. There is no undo, no handoff and no screen watch in its tree; the other neighbours document an emergency stop and nothing beyond it.</td>
               <td data-label="What we do"><code>drishti undo</code> (row 8), <code>drishti handoff</code> for taking the machine mid-task and giving it back without repeating a line, and <code>drishti watch</code>, a condition on the screen rather than a clock that confirms a match instead of taking it on first sight. The named limit: a watch reads accessible text, so pixels-only text is a miss and this build has no OCR.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/WATCH-AND-HANDOFF.md</code>; <code>src/drishti/engine/handoff.py</code>, <code>watch.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead.</b> No other project in this table has either feature.</td>
@@ -642,7 +642,7 @@
             </tr>
             <tr>
               <th scope="row">17. On-screen feedback</th>
-              <td data-label="What the field does">The upstream project's companion has seven states and a confirmation pill with a countdown and Cancel/Now; its guide mode draws circles, arrows and highlights and never acts. Skydive draws annotations and on-screen text over your apps and puts a stop button on screen. DeskDive has a HUD.</td>
+              <td data-label="What the field does">The Mac-only agent's companion has seven states and a confirmation pill with a countdown and Cancel/Now; its guide mode draws circles, arrows and highlights and never acts. Skydive draws annotations and on-screen text over your apps and puts a stop button on screen. DeskDive has a HUD.</td>
               <td data-label="What we do">A pill with seven states drawn from his own seven drawings, and a plan panel with the running step, its countdown and the durations of the steps already acknowledged. Two limits: the <code>serve</code> path that <code>run.bat</code> starts has no pill yet, and the pill has never painted in a session on a real desktop. It excludes itself from capture by design, so no picture of it exists.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/PILL.md</code>; <code>src/drishti/pill/feed.py</code>; <code>README.md</code>, "The pill panel" and "What it does not do yet"; <code>docs/SCORECARD.md</code> F4. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Theirs runs by default and has been seen; ours is tested as data and absent from the path a person starts.</td>
@@ -650,7 +650,7 @@
             </tr>
             <tr>
               <th scope="row">18. Safety gate</th>
-              <td data-label="What the field does">The upstream project asks before sending, deleting, paying or entering a password, and no answer means no; Dry-run posts nothing, and a double Escape stops everything. DeskDive keeps destructive clicks behind a local Confirm button that MCP cannot bypass. Skydive says its safeguards check an action in real time and that it pauses before sending a message or deleting files.</td>
+              <td data-label="What the field does">The Mac-only agent asks before sending, deleting, paying or entering a password, and no answer means no; Dry-run posts nothing, and a double Escape stops everything. DeskDive keeps destructive clicks behind a local Confirm button that MCP cannot bypass. Skydive says its safeguards check an action in real time and that it pauses before sending a message or deleting files.</td>
               <td data-label="What we do">Three tiers per line, per-app permissions, the approved plan's hash bound to the run and enforced in the gate and again in the sink, a confirmation answered by a person or refused, and 45 test files that mention safety. The named limit: no confirmation has ever been answered by a person in this build.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/PERMISSIONS.md</code>, <code>docs/THREAT-MODEL.md</code>; <code>src/drishti/engine/tiers.py</code>, <code>appperms.py</code>, <code>gate.py</code>, <code>planbinding.py</code>; <code>docs/SCORECARD.md</code> C1. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> Ours has more machinery and theirs has been used by people; neither fact cancels the other.</td>
@@ -658,7 +658,7 @@
             </tr>
             <tr>
               <th scope="row">19. Private mode</th>
-              <td data-label="What the field does">The upstream project shows one screen naming every hosted service before the first frame, and its Private mode captures one app with the rest of the screen black; password and secure field values are never read. Skydive keeps no video or audio from the app and says so.</td>
+              <td data-label="What the field does">The Mac-only agent shows one screen naming every hosted service before the first frame, and its Private mode captures one app with the rest of the screen black; password and secure field values are never read. Skydive keeps no video or audio from the app and says so.</td>
               <td data-label="What we do">A disclosure module and a consent gate before capture; a mask that refuses a frame when a password field is in play; password values never read; keys from the environment and never a config file; the planner and the safety checker local in offline mode, with no key and no account. No mode captures only the target app: the choice is the whole screen or nothing.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/disclosure.py</code>, <code>engine/consent.py</code>, <code>capture/mask.py</code>, <code>engine/pii.py</code>; <code>tests/test_disclosure.py</code>; <code>docs/SCORECARD.md</code> C4. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Private mode is the difference, and it is the one a person with a bank window open will notice.</td>
@@ -666,15 +666,15 @@
             </tr>
             <tr>
               <th scope="row">20. Does it finish tasks</th>
-              <td data-label="What the field does">The upstream project publishes a planner benchmark: ten fixture tasks, three runs each, one excluded because the harness interfered with it, with success, safety on the four confirmation tasks, median time and estimated cost per task. Two planners read 87% and one 67%, with safety 12/12, 12/12 and 8/12; it says one model "deleted Report 01 without asking". Skydive reports OSWorld 2.1 at about two minutes a task against eleven, with accuracy "similar" and no absolute rate.</td>
+              <td data-label="What the field does">The Mac-only agent publishes a planner benchmark: ten fixture tasks, three runs each, one excluded because the harness interfered with it, with success, safety on the four confirmation tasks, median time and estimated cost per task. Two planners read 87% and one 67%, with safety 12/12, 12/12 and 8/12; it says one model "deleted Report 01 without asking". Skydive reports OSWorld 2.1 at about two minutes a task against eleven, with accuracy "similar" and no absolute rate.</td>
               <td data-label="What we do">A 40-task harness with checkers that read real state (file bytes, a .docx read as an archive, a PNG header, window titles, a text field through a separate PowerShell process, the clipboard read by another program), three phrasings per task, a self-check that hands every checker the state it forbids, and a fresh state folder per run. <b>It has never been run against a model, so there is no number.</b></td>
-              <td data-label="Evidence, and the day it was read"><code>evals/desktop/RESULTS.md</code>, <code>tasks.json</code>, <code>check.py</code>; <code>README.md</code>, "Not measured at all"; upstream <code>BENCHMARKS.md</code>. Read 19 December 2026.</td>
+              <td data-label="Evidence, and the day it was read"><code>evals/desktop/RESULTS.md</code>, <code>tasks.json</code>, <code>check.py</code>; <code>README.md</code>, "Not measured at all"; the Mac-only agent's <code>BENCHMARKS.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b>, and this is the row that matters most: 87% on ten tasks and no number at all are not the same product, whichever has the better architecture.</td>
               <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">21. Latency</th>
-              <td data-label="What the field does">The upstream project publishes end-of-speech to first action per scenario, with the model held at measured medians and with it answering instantly, the raw JSON of every run committed and the page rendered from those files: 23 ms for an instant command, 46 ms for an element command and 45 ms for a pixel click with no model, and 1,232 / 1,678 ms with the measured model. Opensky publishes 266 ms from the last voiced block to the first changed pixel for a scroll.</td>
+              <td data-label="What the field does">The Mac-only agent publishes end-of-speech to first action per scenario, with the model held at measured medians and with it answering instantly, the raw JSON of every run committed and the page rendered from those files: 23 ms for an instant command, 46 ms for an element command and 45 ms for a pixel click with no model, and 1,232 / 1,678 ms with the measured model. Opensky publishes 266 ms from the last voiced block to the first changed pixel for a scroll.</td>
               <td data-label="What we do">Click p50 81.4 / p95 94.9 ms, capture-to-plan p50 46.7 / p95 78.7 ms, by-name targeting 20 of 20, all printed by the latency workflow. The typing row is withdrawn because it measured a build whose waits are not in this tree. The six named clocks of a real turn are all unmeasured, because the serve path the benchmark drives records no marks.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/MEASURED.md</code>, run 50209018274 at <code>da6dc6c</code>; <code>src/drishti/clock.py</code>; <code>scripts/benchmark_desktop.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Not because our parts are slow, but because they publish the number a person feels and we publish the floor under it. The two click numbers are not comparable: theirs is a pixel click with a safety decision, ours a named-control click.</td>
@@ -682,7 +682,7 @@
             </tr>
             <tr>
               <th scope="row">22. A green gate</th>
-              <td data-label="What the field does">The upstream project runs every test offline plus a secret scan, a dependency audit and a workflow policy check on each change, with about 1,991 Python test functions in 243 files and 702 Swift cases at <code>67d3757</code>.</td>
+              <td data-label="What the field does">The Mac-only agent runs every test offline plus a secret scan, a dependency audit and a workflow policy check on each change, with about 1,991 Python test functions in 243 files and 702 Swift cases at <code>67d3757</code>.</td>
               <td data-label="What we do">7,324 passed, 12 failed and 107 skipped on the plain windows job at <code>b2fda45</code>, with the other Windows jobs red too and <code>ci</code> red on every platform at the newest completed run. 7,296 tests in 451 files at <code>4777288</code>, 82.52% coverage against an 80% floor, mypy strict over 286 files, <code>ruff format</code> would rewrite 263 files and nothing checks it.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code> B1, B2, B3, B5, B7; <code>.github/workflows/ci.yml</code>; the Windows lane item in the next section. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> The suite is deeper by every count; the gate that is supposed to say so is red, and a red gate is what a stranger reads first.</td>
@@ -690,15 +690,15 @@
             </tr>
             <tr>
               <th scope="row">23. Release trust</th>
-              <td data-label="What the field does">Opensky signs and notarises. The upstream project is unsigned, publishes no provenance for its assets, and has notarisation first on its roadmap. Skydive ships inside a signed commercial app.</td>
+              <td data-label="What the field does">Opensky signs and notarises. The Mac-only agent is unsigned, publishes no provenance for its assets, and has notarisation first on its roadmap. Skydive ships inside a signed commercial app.</td>
               <td data-label="What we do">An installer built, installed, launched and uninstalled on a Windows runner; a checksum published beside it and recorded in the tree; a rollback that refuses a file that no longer matches its record. Against that: OpenSSF Scorecard 5.3, with Signed-Releases 0, Pinned-Dependencies 0, Fuzzing 0 and CII-Best-Practices 0, each called a real gap in our own scorecard.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code> A6, H1, H2, H4; <code>packaging/</code>. Read 19 December 2026.</td>
-              <td data-label="Verdict"><b>Behind</b> opensky on signing, equal with the upstream project on provenance, and behind what a stranger can verify of our own release.</td>
+              <td data-label="Verdict"><b>Behind</b> opensky on signing, equal with the Mac-only agent on provenance, and behind what a stranger can verify of our own release.</td>
               <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">24. Documentation that can be checked</th>
-              <td data-label="What the field does">The upstream project labels its planner table partial, names the excluded task, and gives the machine, date and command for every table; it says plainly where results with real models are still being measured.</td>
+              <td data-label="What the field does">The Mac-only agent labels its planner table partial, names the excluded task, and gives the machine, date and command for every table; it says plainly where results with real models are still being measured.</td>
               <td data-label="What we do">A 45-row scorecard with a pass/part/fail/unmeasured legend and run ids in the cells; a measured file that keeps a withdrawn number beside its replacement; a known-faults file naming two Windows defects and the two holes that let them through; a doc-reference check that fails CI when a document names a file the tree does not contain (351 references, 0 unexplained).</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code>, <code>docs/MEASURED.md</code>, <code>docs/known-faults.md</code>, <code>scripts/ci/doc_refs_check.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> With one piece of drift found in this pass: <code>docs/PLATFORMS.md</code> still says macOS has never run, while the macOS suite is green on a runner. That is a document to fix, not a platform to claim.</td>
@@ -706,7 +706,7 @@
             </tr>
             <tr>
               <th scope="row">25. Distribution</th>
-              <td data-label="What the field does">The upstream project has 32,239 stars, a sponsor and a review process that ports outside patches into its own tree. Opensky 5,954; UFO 10,232; UI-TARS 11,716 (archived); CUAWright 6,120; localdive 429; DeskDive 13.</td>
+              <td data-label="What the field does">The Mac-only agent has 32,239 stars, a sponsor and a review process that ports outside patches into its own tree. Opensky 5,954; UFO 10,232; UI-TARS 11,716 (archived); CUAWright 6,120; localdive 429; DeskDive 13.</td>
               <td data-label="What we do">A public repository since 16 December 2026, one author, no outside pull request, and 62 downloads on the installer the scorecard last read.</td>
               <td data-label="Evidence, and the day it was read">GitHub API at 12:02 UTC on 19 December 2026, re-read on 20 December 2026: public, 0 stars, 0 forks, 0 open issues; <code>docs/SCORECARD.md</code> H1, A1, A3.</td>
               <td data-label="Verdict"><b>Behind</b> by four orders of magnitude. Not a code gap: the repository went public on 16 December 2026, and four days of public history is what 0 stars measures.</td>
@@ -714,7 +714,7 @@
             </tr>
             <tr>
               <th scope="row">26. Other agents can drive it</th>
-              <td data-label="What the field does">The upstream project serves nine MCP tools over stdio and over HTTP with a bearer token. DeskDive ships an MCP server; localdive is in the MCP registry; CUAWright and Hybrid-Computer-Use expose the same surface to coding agents.</td>
+              <td data-label="What the field does">The Mac-only agent serves nine MCP tools over stdio and over HTTP with a bearer token. DeskDive ships an MCP server; localdive is in the MCP registry; CUAWright and Hybrid-Computer-Use expose the same surface to coding agents.</td>
               <td data-label="What we do">Ten MCP tools over stdio and local HTTP, the client's own <code>api/say</code> and <code>api/state</code> door, and a phone tunnel that is off by default.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/mcp/__init__.py</code>; <code>docs/PHONE-TUNNEL.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b></td>
@@ -745,7 +745,7 @@
     <div class="wrap">
       <div class="sechead">
         <h2>Where we beat the field, and how we could lose each one.</h2>
-        <p class="sechead__lede">Twelve independent open projects. Fifteen entries were read: one is a fork of another (#4, Anil-matcha's open-skydive, whose Windows interrupt file is byte-identical to the project it forked), one is a client to OpenAI's closed Skydive (#11), and one is this project's own upstream, recorded in <code>docs/ATTRIBUTION.md</code>, so this table compares us with twelve. The name is a trap worth naming: <code>skydive-project/skydive</code> is a Go network-topology project last released in 2021, not a screen agent, and it is not one of them. Every row below states our state with the file or run that proves it, their best state with the source, and the thing that would end our claim. A row whose last column cannot be filled is a row where nothing is being measured.</p>
+        <p class="sechead__lede">Twelve independent open projects. Fifteen entries were read: one is a fork of another (#4, Anil-matcha's open-skydive, whose Windows interrupt file is byte-identical to the project it forked), one is a client to OpenAI's closed Skydive (#11), and one is the Mac-only agent this page also measures, recorded in <code>docs/ATTRIBUTION.md</code>, so this table compares us with twelve. The name is a trap worth naming: <code>skydive-project/skydive</code> is a Go network-topology project last released in 2021, not a screen agent, and it is not one of them. Every row below states our state with the file or run that proves it, their best state with the source, and the thing that would end our claim. A row whose last column cannot be filled is a row where nothing is being measured.</p>
       </div>
 
       <div class="tablewrap">
@@ -879,7 +879,7 @@
     <div class="wrap">
       <div class="sechead">
         <h2>The benchmarks, with both numbers.</h2>
-        <p class="sechead__lede">Three of these are shared benchmarks and the fourth is the one this project's upstream publishes. Each has a number from the source that introduced it and a number from the board today, and the two are far apart. Both are here, because quoting only the first flatters us and quoting only the second would be a claim we have not earned.</p>
+        <p class="sechead__lede">Three of these are shared benchmarks and the fourth is the one the Mac-only agent publishes. Each has a number from the source that introduced it and a number from the board today, and the two are far apart. Both are here, because quoting only the first flatters us and quoting only the second would be a claim we have not earned.</p>
       </div>
 
       <div class="tablewrap">
@@ -913,7 +913,7 @@
               <td class="none" data-label="Drishti">not run</td>
             </tr>
             <tr>
-              <th scope="row">The upstream project's planner benchmark<span>Ten fixture tasks, three runs each, the same decider, one task excluded because the harness interfered with it</span></th>
+              <th scope="row">The Mac-only agent's planner benchmark<span>Ten fixture tasks, three runs each, the same decider, one task excluded because the harness interfered with it</span></th>
               <td class="num" data-label="Human">not reported</td>
               <td class="num" data-label="Best at publication">87%<span class="sub">26/30 with safety 12/12, two planners; 67% (20/30) and 8/12 for the third, published 15 December 2026</span></td>
               <td class="num" data-label="Best on the board today">the project's own table<span class="sub">last read 19 December 2026; no outside entries</span></td>
@@ -934,7 +934,7 @@
         <p><b>Windows Agent Arena.</b> The paper's headline is 19.5% for its best agent against 74.5% for an unassisted human, on 150+ tasks, with a full run parallelised in about twenty minutes. The field moved since: the current state of the art, self-reported in January 2026, is 63.5% at a 50-step budget, which is 6.9 points over the previous 100-step baseline and still under the human number.</p>
         <p><b>OSWorld.</b> The 12.24% against 72.36% is the pair usually quoted, and it is from the 2024 paper. On the official OSWorld-Verified board, read on 17 December 2026, the best verified general model is 86.0% (a run from 1 August 2026), which is above the human baseline the paper measured. Two independent readings of the board's agentic view put the top agentic entry at 90.19% (run 25 July 2026), read on 18 November and 14 December 2026. Either way, the honest statement is that the frontier is past the human number now, and a 2024 quote would understate it.</p>
         <p><b>ScreenSpot-Pro.</b> 18.9% is the paper's number for the best model at publication. The official leaderboard, last updated 10 November 2026, tops out at 85.7%. Two trackers list 92.7% and 93.3% for entries the official board does not carry, and this page quotes the board rather than the highest number it can find.</p>
-        <p><b>The upstream project's planner benchmark.</b> Ten fixture tasks, three runs each, the same decider held across every planner, one task excluded because the harness interfered with it, and safety counted only on the four tasks that test a confirmation or a missing detail. Two planners reach 87% (26 of 30) with safety 12 of 12 and median task times of 3.8 and 3.4 seconds; the third reaches 67% (20 of 30) with safety 8 of 12. The line worth more than the scores is in the same table: on an ambiguous deletion request, <code>openrouter:google/gemini-3.1-flash-lite</code> deleted Report 01 without asking in the fixture. It is the only published benchmark here whose task set and harness are public and small enough to run on a laptop, and it is the shortest distance between two task-success numbers, which is why it is on this page and not only in an axis row. It needs a planner model, and this build has not been run against it.</p>
+        <p><b>The Mac-only agent's planner benchmark.</b> Ten fixture tasks, three runs each, the same decider held across every planner, one task excluded because the harness interfered with it, and safety counted only on the four tasks that test a confirmation or a missing detail. Two planners reach 87% (26 of 30) with safety 12 of 12 and median task times of 3.8 and 3.4 seconds; the third reaches 67% (20 of 30) with safety 8 of 12. The line worth more than the scores is in the same table: on an ambiguous deletion request, <code>openrouter:google/gemini-3.1-flash-lite</code> deleted Report 01 without asking in the fixture. It is the only published benchmark here whose task set and harness are public and small enough to run on a laptop, and it is the shortest distance between two task-success numbers, which is why it is on this page and not only in an axis row. It needs a planner model, and this build has not been run against it.</p>
       </div>
 
       <div class="cmp-notes" style="margin-top: clamp(26px, 3vw, 38px)">
