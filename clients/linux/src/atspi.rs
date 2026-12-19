@@ -86,6 +86,12 @@ pub fn to_node(a: &Accessible, app: TargetBinding) -> Node {
         id: None,
         // A protected field's text is dropped here, before the core sees it.
         value: if secure { None } else { a.text.clone() },
+        // AT-SPI's nearest thing to help text is the description, which `label`
+        // already carries; it has no per-element ancestor or dialog name that
+        // this walk reads, so these stay empty rather than guessed at.
+        help: None,
+        ancestor: None,
+        dialog: None,
         enabled: a.enabled,
         secure,
         owner: Some(app),

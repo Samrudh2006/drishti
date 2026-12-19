@@ -69,8 +69,12 @@ pub mod property {
     pub const AUTOMATION_ID: i32 = 30011;
     pub const HELP_TEXT: i32 = 30013;
     pub const IS_PASSWORD: i32 = 30019;
+    /// The element that labels this one, when the app says which it is.
+    pub const LABELED_BY: i32 = 30018;
+    /// UIA_IsDialogPropertyId: whether the element is a dialog window.
+    pub const IS_DIALOG: i32 = 30174;
 
-    pub const CACHED: [i32; 8] = [
+    pub const CACHED: [i32; 9] = [
         BOUNDING_RECTANGLE,
         PROCESS_ID,
         CONTROL_TYPE,
@@ -79,6 +83,7 @@ pub mod property {
         AUTOMATION_ID,
         HELP_TEXT,
         IS_PASSWORD,
+        IS_DIALOG,
     ];
 }
 
@@ -111,11 +116,20 @@ pub struct Element {
     pub name: String,
     pub automation_id: String,
     pub help_text: String,
+    /// The Name of the element that labels this one (LabeledBy), when the app
+    /// says which one it is.
+    pub labeled_by: Option<String>,
     /// ValuePattern.Value; never read for password fields.
     pub value: Option<String>,
     pub is_enabled: bool,
     /// UIA_IsPasswordPropertyId.
     pub is_password: bool,
+    /// UIA_IsDialogPropertyId: true for a dialog window, false for anything else.
+    pub is_dialog: bool,
+    /// Filled by `annotate` after the read: the nearest named ancestor that is
+    /// not a window, and the modal window above the element.
+    pub ancestor: Option<String>,
+    pub dialog: Option<String>,
     pub process_id: u32,
     /// BoundingRectangle mapped to frame pixels by the reader.
     pub rect: [i64; 4],
@@ -133,7 +147,22 @@ pub fn to_node(e: &Element, start_time: &dyn Fn(u32) -> Option<u64>) -> Node {
     Node {
         role: role(e.control_type).to_string(),
         title: non_empty(&e.name),
-        label: non_empty(&e.help_text),
+        // `label` is what names the control for a reader: the element the app
+        // points at with LabeledBy when it says so. It keeps its old value -
+        // the help text - as the fallback, because a control whose Name is
+        // empty had nothing else describing it and blanking that would take a
+        // description away from the model. `help` carries the tooltip under its
+        // own name now, so the two can part when the prompt reads `help`.
+        label: e
+            .labeled_by
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| non_empty(&e.help_text)),
+        help: non_empty(&e.help_text),
+        ancestor: e.ancestor.clone(),
+        dialog: e.dialog.clone(),
         placeholder: None,
         id: non_empty(&e.automation_id),
         // A password field's value is dropped here, before the core sees it:
@@ -156,6 +185,34 @@ pub fn to_node(e: &Element, start_time: &dyn Fn(u32) -> Option<u64>) -> Node {
             e.children.iter().map(|c| to_node(c, start_time)).collect()
         },
     }
+}
+
+/// Fill `ancestor` and `dialog` on one window's read tree.
+///
+/// `ancestor` is the nearest named ancestor that is not a window, and only for
+/// an element that has no name of its own: it is what tells the brain that the
+/// unlabelled field at (10, 200) is inside the "Shipping address" group.
+/// `dialog` is the nearest ancestor window that UI Automation itself calls a
+/// dialog (UIA_IsDialogPropertyId), and its name is the title the person sees. Both are pure over the tree the reader already built, so both
+/// are tested on any OS.
+pub fn annotate(root: &mut Element) {
+    fn walk(e: &mut Element, ancestor: Option<&str>, dialog: Option<&str>) {
+        let name = e.name.trim().to_string();
+        let named = !name.is_empty();
+        let is_window = role(e.control_type) == "window";
+        e.ancestor = if named { None } else { ancestor.map(str::to_string) };
+        e.dialog = dialog.map(str::to_string);
+        let next_ancestor = if named && !is_window { Some(name.as_str()) } else { ancestor };
+        let next_dialog = if is_window && e.is_dialog && named {
+            Some(name.as_str())
+        } else {
+            dialog
+        };
+        for c in &mut e.children {
+            walk(c, next_ancestor, next_dialog);
+        }
+    }
+    walk(root, None, None);
 }
 
 /// The live element the session picked from the table: walked with the same
@@ -419,5 +476,49 @@ mod tests {
             !property::CACHED.contains(&30045),
             "the value is never in the cache request"
         );
+    }
+
+    #[test]
+    fn help_ancestor_and_dialog_are_filled_and_never_invented() {
+        let mut dialog = el(control::WINDOW, "Save changes?", 10, [100, 100, 400, 200]);
+        dialog.is_dialog = true;
+        let mut group = el(50033, "Shipping address", 10, [110, 140, 300, 100]);
+        group.children = vec![
+            el(control::EDIT, "", 10, [120, 160, 200, 24]),
+            el(control::BUTTON, "Cancel", 10, [120, 200, 80, 24]),
+        ];
+        dialog.children = vec![group];
+        let mut window = el(control::WINDOW, "Fixture", 10, [0, 0, 800, 600]);
+        window.children = vec![dialog, el(control::BUTTON, "Save", 10, [0, 500, 80, 24])];
+        annotate(&mut window);
+        let start = |pid: u32| (pid == 10).then_some(99);
+        let root = to_node(&window, &start);
+        let saved = &root.children[0]; // the modal window
+        assert_eq!(saved.dialog, None, "a window does not sit in itself");
+        assert_eq!(saved.children[0].children[0].dialog.as_deref(), Some("Save changes?"));
+        // The nameless field is described by the group it is in; the named
+        // button is not, because it does not need one.
+        assert_eq!(saved.children[0].children[0].ancestor.as_deref(), Some("Shipping address"));
+        assert_eq!(saved.children[0].children[1].ancestor, None);
+        // Nothing outside the dialog is told it sits in one.
+        assert_eq!(root.children[1].dialog, None);
+    }
+
+    #[test]
+    fn a_label_comes_from_labeled_by_and_falls_back_to_the_help_text() {
+        let mut named = el(control::EDIT, "", 10, [0, 0, 100, 20]);
+        named.help_text = "Your work email".into();
+        named.labeled_by = Some("Email".into());
+        let node = to_node(&named, &|_| Some(1));
+        assert_eq!(node.label.as_deref(), Some("Email"));
+        assert_eq!(node.help.as_deref(), Some("Your work email"));
+        // No LabeledBy: the help text is still what names it, as before.
+        named.labeled_by = None;
+        let node = to_node(&named, &|_| Some(1));
+        assert_eq!(node.label.as_deref(), Some("Your work email"));
+        // Neither: both stay empty rather than invented.
+        let bare = el(control::EDIT, "", 10, [0, 0, 100, 20]);
+        let node = to_node(&bare, &|_| Some(1));
+        assert_eq!((node.label, node.help), (None, None));
     }
 }

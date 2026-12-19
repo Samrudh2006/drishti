@@ -37,6 +37,12 @@ pub struct Node {
     pub id: Option<String>,
     /// What the field holds now, when the backend read it.
     pub value: Option<String>,
+    /// AX help text (a tooltip), when the backend has one.
+    pub help: Option<String>,
+    /// For an element with no name: its nearest named ancestor, not a window.
+    pub ancestor: Option<String>,
+    /// The title of the sheet, dialog or alert the element sits in.
+    pub dialog: Option<String>,
     pub enabled: bool,
     /// Password or other protected text: never listed, nor anything under it.
     pub secure: bool,
@@ -198,6 +204,9 @@ pub fn table(roots: &[Node], binding: TargetBinding, frame: [u32; 2]) -> Table {
             label: n.label.clone(),
             placeholder: n.placeholder.clone(),
             id: n.id.clone(),
+            help: n.help.as_deref().map(Node::clip).filter(|v| !v.is_empty()),
+            ancestor: n.ancestor.as_deref().map(Node::clip).filter(|v| !v.is_empty()),
+            dialog: n.dialog.as_deref().map(Node::clip).filter(|v| !v.is_empty()),
             // The one place a table entry's value is decided: a readable role
             // carries the value it was read with, clipped; nothing else does.
             value: readable(&n.role).then(|| Node::clip(n.value.as_deref().unwrap_or(""))).filter(|v| !v.is_empty()),

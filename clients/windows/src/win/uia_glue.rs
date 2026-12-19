@@ -33,8 +33,8 @@ use windows::Win32::UI::Accessibility::{
     IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Subtree, UIA_AutomationIdPropertyId,
     UIA_BoundingRectanglePropertyId, UIA_ControlTypePropertyId, UIA_ExpandCollapsePatternId, UIA_HelpTextPropertyId,
     UIA_InvokePatternId, UIA_IsEnabledPropertyId, UIA_IsPasswordPropertyId, UIA_LegacyIAccessiblePatternId,
-    UIA_NamePropertyId, UIA_PROPERTY_ID, UIA_ProcessIdPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
-    UIA_ValuePatternId,
+    UIA_IsDialogPropertyId, UIA_LabeledByPropertyId, UIA_NamePropertyId, UIA_PROPERTY_ID, UIA_ProcessIdPropertyId,
+    UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
 use windows::core::BSTR;
 
@@ -52,6 +52,8 @@ const _: () = {
     assert!(UIA_AutomationIdPropertyId.0 == property::AUTOMATION_ID);
     assert!(UIA_HelpTextPropertyId.0 == property::HELP_TEXT);
     assert!(UIA_IsPasswordPropertyId.0 == property::IS_PASSWORD);
+    assert!(UIA_LabeledByPropertyId.0 == property::LABELED_BY);
+    assert!(UIA_IsDialogPropertyId.0 == property::IS_DIALOG);
 };
 
 /// Bounds of one read, so a huge app cannot stall the session.
@@ -149,14 +151,32 @@ impl WinAx {
             let control_type = e.CachedControlType().map(|c| c.0).unwrap_or(0); // unknown: "group", never listed as a control
             let is_password = e.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(true); // unknown: treat as secret
             let r = e.CachedBoundingRectangle().unwrap_or_default();
+            let name = e.CachedName().map(|s| s.to_string()).unwrap_or_default();
             let mut out = Element {
                 handle: self.store.len(),
                 control_type,
-                name: e.CachedName().map(|s| s.to_string()).unwrap_or_default(),
+                name: name.clone(),
                 automation_id: e.CachedAutomationId().map(|s| s.to_string()).unwrap_or_default(),
                 help_text: e.CachedHelpText().map(|s| s.to_string()).unwrap_or_default(),
                 is_enabled: e.CachedIsEnabled().map(|b| b.as_bool()).unwrap_or(false),
                 is_password,
+                // Asked through the interface that carries it; an older
+                // element, or one that is not a window, answers false.
+                is_dialog: windows::core::Interface::cast::<windows::Win32::UI::Accessibility::IUIAutomationElement9>(e)
+                    .and_then(|e9| e9.CachedIsDialog())
+                    .map(|b| b.as_bool())
+                    .unwrap_or(false),
+                // The element the app says labels this one, asked only when the
+                // element has no name of its own: a named control needs no label,
+                // and this is one live call on the element LabeledBy points at.
+                labeled_by: if name.trim().is_empty() {
+                    e.CachedLabeledBy()
+                        .ok()
+                        .and_then(|el| el.CurrentName().ok())
+                        .map(|s| s.to_string())
+                } else {
+                    None
+                },
                 process_id: e.CachedProcessId().unwrap_or(0) as u32,
                 // Screen rect for now; mapped to frame pixels by `tree`.
                 rect: [
@@ -252,6 +272,9 @@ impl Accessibility for WinAx {
                 Err(_) => continue, // closed between the list and the read
             };
             let mut e = self.read(&root, false, 0)?;
+            // The two names that are facts about the tree rather than the
+            // element: what it sits inside, and whether that is a dialog.
+            tree_win::annotate(&mut e);
             map_rects(&mut e, region, frame);
             self.last.push(e);
         }
