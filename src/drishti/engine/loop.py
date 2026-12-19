@@ -102,6 +102,12 @@ class Outcome:
     # caller that talked to the client, because only it knows the client's limits, and
     # passed through to the journal untouched.
     undo: dict[str, Any] | None = None
+    # What the client reported about the line, when it reported anything: a `run`,
+    # `read` or `write` line answers with its output, and the output is the result.
+    # Carried here because the loop never sees the client's reply - the executor does,
+    # and this is how it hands it over. Without the field the note below was always
+    # empty, which is how a failing build came back as silence.
+    observed: dict[str, Any] = field(default_factory=dict)
     # The safety gate refused this line, rather than the screen or the wire failing it.
     # A refusal like that is never treated as "already done", however often it repeats.
     safety: bool = False
@@ -271,6 +277,49 @@ def action_key(decision: Any, pointer: tuple[int, int] | None) -> str:
 
 
 _QUOTED = re.compile(r'"[^"]*"')
+
+
+# How much of a command's output or a file's contents the model is shown. Enough for a
+# stack trace or the head of a file, far short of a turn's budget: a file can be a
+# megabyte and the model reads a few lines of it.
+MAX_OUTPUT_CHARS = 1_200
+MAX_FILE_CHARS = 1_500
+
+
+def output_note(verb: str, observed: Any) -> str:
+    """What a command or a file said, in the one line the model reads next turn.
+
+    A command that exits non-zero is a real answer and is reported as one: the exit
+    code, then whatever it printed. Silence here is what makes an agent run a failing
+    build and report the task done.
+    """
+    if not isinstance(observed, dict) or not observed:
+        return ""
+    if verb == "run":
+        code = observed.get("exit_code")
+        out = str(observed.get("stdout") or "").strip()
+        err = str(observed.get("stderr") or "").strip()
+        said = "it exited 0" if code == 0 else f"it exited {code}"
+        if out:
+            said += f"; stdout: {out[:MAX_OUTPUT_CHARS]}"
+        if err:
+            said += f"; stderr: {err[:MAX_OUTPUT_CHARS]}"
+        return f"run: {said}"
+    if verb == "read":
+        text = str(observed.get("text") or "")
+        size = observed.get("bytes", len(text))
+        if not text:
+            return f"read: the file is empty ({size} bytes)"
+        more = " (cut off)" if observed.get("truncated") else ""
+        return f"read: {size} bytes{more}: {text[:MAX_FILE_CHARS]}"
+    if verb == "write":
+        return f"write: {observed.get('bytes', 0)} bytes written"
+    if verb == "clipboard":
+        text = str(observed.get("text") or "")
+        if not text:
+            return ""
+        return f"clipboard: {observed.get('bytes', len(text))} bytes: {text[:MAX_FILE_CHARS]}"
+    return ""
 
 
 def _named(keys: Iterable[str]) -> str:
@@ -954,6 +1003,14 @@ class EngineLoop:
                         # no other trace, and history then shows a task that failed for
                         # no stated cause.
                         run.refusals.append(f"{decision.summary()}: {outcome.detail}")
+                    if outcome.ok and decision.verb in ("run", "read", "write", "clipboard"):
+                        # The output is the result, and it goes back to the model as the
+                        # next turn's feedback: a build log has scrolled past by the time
+                        # the next screenshot is taken, and the whole reason to read a
+                        # file is not having to scroll an editor to see it.
+                        said = output_note(decision.verb, outcome.observed)
+                        if said:
+                            run.said.append(said)
                     if outcome.ok:
                         # The pointer's position comes from what actually ran, not from
                         # what was planned: a line the client refused moved nothing.

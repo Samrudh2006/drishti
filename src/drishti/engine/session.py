@@ -214,6 +214,10 @@ class SessionOurBrain(OurBrain):
         if edited is not None:
             print(f"engine: {redact(task)!r} answered by the direct edit lane, not the screen", flush=True)
             return edited
+        served = await self.direct_api(task)
+        if served is not None:
+            print(f"engine: {redact(task)!r} answered by the api lane, not the screen", flush=True)
+            return served
         built = await self.direct_artifact(task)
         if built is not None:
             print(f"engine: {redact(task)!r} answered by the artifact lane, not the screen", flush=True)
@@ -388,6 +392,33 @@ class SessionOurBrain(OurBrain):
         if not told:
             return self._undelivered(f"{edit.summary}; {line or 'not checked'}", what="the edit was applied")
         return Result("done", summary=f"{edit.summary}; {line or 'not checked'}", turns=1, commands=0)
+
+    async def direct_api(self, task: str) -> Any | None:
+        """The programmatic route, when this build has a provider for what the task is about.
+
+        This is the place a provider plugs in, and the place the screen is spared. A row
+        into a spreadsheet, a message sent, an event on a calendar: an API does that in
+        seconds and does it exactly. Tonight no provider is registered, so this answers
+        None for every task and the screen is the route - and the moment one is
+        registered, an API-able task stops reaching the screen at all, which is what the
+        test with a fake provider proves.
+        """
+        from .. import capabilities
+        from .adapter import Result
+
+        if not getattr(self.config, "direct_tools", True):
+            return None
+        # The screen is evidence the words do not have: a window in front means the
+        # person is looking at it and meant it.
+        if asks_for_the_screen(task) or names_a_window(task):
+            return None
+        route = capabilities.route_for(task)
+        if route is None:
+            return None
+        said = f"{route.sentence}. The {route.provider} route is not wired into this build yet."
+        if not await self._say_line(said):
+            return self._undelivered(said, what="the api route was chosen")
+        return Result("error", error=f"api_route: {route.provider}", summary=said, turns=0, commands=0)
 
     async def direct_artifact(self, task: str) -> Any | None:
         """Build the file the instruction asks for, or None to use the screen."""

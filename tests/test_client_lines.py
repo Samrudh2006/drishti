@@ -15,8 +15,44 @@ from drishti.client.lines import BadLine, parse
 def test_a_pointer_line_takes_spaces_or_commas() -> None:
     assert parse("click 10, 20").args == {"x": 10, "y": 20, "button": "left", "count": 1}
     assert parse("move 640 360").args == {"x": 640, "y": 360}
+    # A two-point drag is the command it has always been: four numbers, no path.
     assert parse("drag 1 2 3 4").args == {"x1": 1, "y1": 2, "x2": 3, "y2": 4}
     assert parse("scroll 5 6 -3 120").args == {"x": 5, "y": 6, "dx": -3, "dy": 120}
+
+
+def test_a_drag_is_a_path_and_not_only_two_ends() -> None:
+    """A stroke, a slider and a selection are the same verb with more points."""
+    line = parse("drag 1 2 3 4 5 6")
+    assert line.args["points"] == [[1, 2], [3, 4], [5, 6]]
+    # The two-point names still read the ends, for everything that thinks in two.
+    assert (line.args["x1"], line.args["y1"], line.args["x2"], line.args["y2"]) == (1, 2, 3, 4)
+    with pytest.raises(BadLine, match="whole number of points"):
+        parse("drag 1 2 3")
+    with pytest.raises(BadLine, match="at most"):
+        parse("drag " + " ".join(str(n) for n in range(1, 19)))
+
+
+def test_a_right_click_is_the_same_verb_however_it_is_spelled() -> None:
+    """`rightclick 40 50` used to be a left click with nothing said."""
+    assert parse("rightclick 40 50").args["button"] == "right"
+    assert parse("click 40 50 right").args["button"] == "right"
+    assert parse("double 40 50 right").args["button"] == "right"
+    assert parse("click 40 50").args["button"] == "left"
+
+
+def test_a_wait_is_a_sleep_or_something_to_wait_for() -> None:
+    assert parse("wait 500").args == {"ms": 500}
+    assert parse('wait window "Save As"').args == {"kind": "window", "text": "Save As", "ms": 10_000}
+    assert parse('wait text "All changes saved"').args == {
+        "kind": "text",
+        "text": "All changes saved",
+        "ms": 10_000,
+    }
+    assert parse("wait enabled #4").args == {"kind": "enabled", "n": 4, "ms": 10_000}
+    with pytest.raises(BadLine, match="quotes"):
+        parse("wait window")
+    with pytest.raises(BadLine, match="#N"):
+        parse("wait enabled 4")
 
 
 def test_a_click_can_name_its_button_and_count() -> None:
@@ -50,6 +86,31 @@ def test_a_key_combination_is_split_into_keys() -> None:
     assert parse("press return").args["keys"] == ["return"]
     with pytest.raises(BadLine):
         parse("press")
+
+
+def test_a_command_and_a_file_are_their_own_lane() -> None:
+    """They change the machine, not the screen, and they name a path or a command."""
+    run = parse('run "git status"')
+    assert (run.verb, run.lane, run.args) == ("run", "file", {"command": "git status"})
+    assert parse('run "npm test" in "C:/work"').args == {"command": "npm test", "dir": "C:/work"}
+    read = parse('read "C:/work/notes.txt"')
+    assert (read.lane, read.args) == ("file", {"path": "C:/work/notes.txt"})
+    write = parse('write "out.txt" "hello"')
+    assert write.args == {"path": "out.txt", "text": "hello"}
+    with pytest.raises(BadLine, match="in quotes"):
+        parse("run git status")
+    with pytest.raises(BadLine, match="path in quotes"):
+        parse("read")
+    # One quoted string is the alias it always was: `write "hello"` types it. Only a
+    # path and a body together reach the file verb.
+    assert parse('write "hello"').verb == "type"
+
+
+def test_the_clipboard_is_a_file_lane_verb() -> None:
+    assert parse("clipboard read").args == {"op": "read"}
+    assert parse('clipboard write "hello"').args == {"op": "write", "text": "hello"}
+    with pytest.raises(BadLine, match="read or write"):
+        parse("clipboard wipe")
 
 
 def test_element_lines_are_their_own_lane() -> None:

@@ -61,13 +61,16 @@ Commands (coordinates are pixels in the attached screenshot, origin top-left):
 move X Y
 click X Y [left|right|middle] [xN]
 double X Y
-drag X1 Y1 X2 Y2
+drag X1 Y1 X2 Y2 [X3 Y3 ...]   (a slider, a selection or a stroke: each extra point walks the pointer through it)
 scroll X Y DX DY          (DY > 0 scrolls down by about DY pixels)
 type "text"               (types into the focused field; \\n for newline)
 press KEY[+KEY]           (e.g. press {modifier}+l, press return, press {modifier}+shift+t)
 hold KEY | release KEY    (modifiers only, release what you hold)
 hold mouse [left|right|middle] | release mouse   (press or release a button at the pointer; move while held drags)
-wait MS                   (max 10000)
+wait MS                   (max 10000; a guess at how long something takes)
+wait window "Title"       (until a window whose title contains this is on screen)
+wait text "words"         (until these words are on screen)
+wait enabled #N           (until control #N can be clicked; use after a step that greys things out)
 inspect X Y W H           (zoom into a region; you get it next turn)
 say "short reply"         (spoken/printed to the user, keep it brief)
 note "text"               (remember something for later turns)
@@ -78,6 +81,7 @@ How to work:
 - Start with the single most useful command immediately; speed matters.
 - Emit only the next few commands you are confident about (at most 6), then stop. You will get a fresh screenshot showing the result.
 - End the turn after anything that changes the screen a lot (opening an app, loading a page, a dialog).
+- When the next step needs something that is not on screen yet, wait for it by name instead of guessing a sleep.
 {shortcuts}
 - Click the center of targets. Never guess coordinates outside the screenshot.
 {draw_in_app}
@@ -159,6 +163,10 @@ OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
+    'run "command" [in "folder"] (a shell command; you are told its exit code and what it printed)\n'
+    'read "path"               (a file, straight from the disk and not from the screen)\n'
+    'write "path" "text"       (put text in a file; the folder has to exist)\n'
+    'clipboard read | clipboard write "text"  (move an answer between apps without typing it)\n'
 )
 
 # Background mode acts inside one app at a time without the user's focus or

@@ -12,7 +12,8 @@ Three rules this module keeps:
   return value is checked, and the ack carries the refusal;
 - an app that is already open is focused rather than opened twice, so a plan
   that runs once per task does not leave two windows on the desktop;
-- anything outside the five verbs is refused rather than pretended.
+- anything outside the verbs it carries out is refused rather than pretended, in a
+  sentence that names what it could not do.
 """
 
 from __future__ import annotations
@@ -28,9 +29,33 @@ from typing import Any
 from drishti import opening, readback
 from drishti._win32 import OUR_TAG
 
-__all__ = ["DesktopActor", "INPUT", "Unsupported"]
+__all__ = ["DesktopActor", "INPUT", "Unsupported", "WaitTimedOut"]
 
-SUPPORTED = ("open", "type", "press", "move", "click")
+# Every verb this actor carries out. The list is short because each one is a real
+# capability with a proof behind it, not because the product only needs five: a
+# person drags a slider, scrolls a page, right-clicks a file, presses Ctrl+S and
+# waits for a window to appear, and a desktop agent that cannot do those cannot do
+# most of what a desktop is for.
+SUPPORTED = (
+    "open",
+    "type",
+    "press",
+    "move",
+    "click",
+    "double",
+    "drag",
+    "scroll",
+    "hold",
+    "release",
+    "wait",
+    # Not the screen at all: the shell and the filesystem. They are here because this
+    # is the program with the person's own permissions, and because a build that has
+    # to be run and a patch that has to land are work the screen is bad at.
+    "run",
+    "read",
+    "write",
+    "clipboard",
+)
 
 # The named keys a plan can press, as Windows virtual-key codes. A key, not a
 # character: Enter is VK_RETURN, and a unicode event for U+000A is not the same
@@ -52,6 +77,129 @@ PRESS_KEYS = {
     "left": 0x25,
     "right": 0x27,
 }
+# Every key a line may name, as a Windows virtual-key code. PRESS_KEYS above is the
+# named keys this actor has always pressed; this adds the letters, the digits and the
+# function keys, because a chord is made of them: Ctrl+S is two of these and not a
+# character, and a character event for "s" is not the same thing as the S key.
+KEY_CODES: dict[str, int] = dict(PRESS_KEYS)
+KEY_CODES.update({letter: ord(letter.upper()) for letter in "abcdefghijklmnopqrstuvwxyz"})
+KEY_CODES.update({digit: ord(digit) for digit in "0123456789"})
+KEY_CODES.update({f"f{n}": 0x70 + n - 1 for n in range(1, 25)})
+KEY_CODES.update(
+    {
+        "insert": 0x2D,
+        "capslock": 0x14,
+        "printscreen": 0x2C,
+        ";": 0xBA,
+        "=": 0xBB,
+        "+": 0xBB,
+        ",": 0xBC,
+        "-": 0xBD,
+        ".": 0xBE,
+        "/": 0xBF,
+        "`": 0xC0,
+        "[": 0xDB,
+        "\\": 0xDC,
+        "]": 0xDD,
+        "'": 0xDE,
+        "control": 0x11,
+        "shift": 0x10,
+        "option": 0x12,
+        "win": 0x5B,
+    }
+)
+
+# The other names a person or a model writes for the same key.
+KEY_ALIASES = {
+    "ctrl": "control",
+    "ctl": "control",
+    "alt": "option",
+    "opt": "option",
+    "cmd": "win",
+    "super": "win",
+    "meta": "win",
+    "windows": "win",
+    "enter": "return",
+    "ret": "return",
+    "esc": "escape",
+    "del": "delete",
+    "bksp": "backspace",
+    "pgup": "pageup",
+    "pgdn": "pagedown",
+    "page_up": "pageup",
+    "page_down": "pagedown",
+    "arrowleft": "left",
+    "arrowright": "right",
+    "arrowup": "up",
+    "arrowdown": "down",
+    "spacebar": "space",
+}
+
+MODIFIERS = frozenset({"control", "shift", "option", "win"})
+
+
+def canonical_key(name: str) -> str:
+    """The name this actor presses for a key a line wrote."""
+    key = str(name).strip().lower()
+    return KEY_ALIASES.get(key, key)
+
+
+def key_code(name: str) -> int:
+    """The Windows virtual-key code for a key name, or a refusal that names it.
+
+    Never zero: VK 0 is no key at all, so a guessed code posts nothing and reports a
+    key press. A name this table does not know is refused by name instead.
+    """
+    key = canonical_key(name)
+    if key not in KEY_CODES:
+        raise Unsupported(f"{name!r} is not a key this actor can press")
+    return KEY_CODES[key]
+
+
+# The mouse buttons, as the flags Windows posts for each one.
+MOUSE_DOWN = {"left": 0x0002, "right": 0x0008, "middle": 0x0020}
+MOUSE_UP = {"left": 0x0004, "right": 0x0010, "middle": 0x0040}
+INPUT_MOUSE = 0
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_HWHEEL = 0x01000
+WHEEL_DELTA = 120
+
+# A wheel notch moves about this many pixels of content, which is the number the
+# brain's own input path uses: a line written for one route scrolls the same amount
+# on the other.
+SCROLL_PX_PER_LINE = 40
+
+# How a drag is walked out. The ends are the line's, the points between are the
+# application's: a slider, a text selection and a paint stroke all need the pointer
+# to pass through the space, not to teleport across it.
+DRAG_STEPS = 8
+DRAG_STEP_PX = 25
+MAX_DRAG_STEPS = 64
+DRAG_STEP_S = 0.012
+DRAG_HOLD_S = 0.05
+
+# The pause after a key or a click, so the control has applied it before the next
+# frame is read. Small enough not to be felt, long enough that a read-back is not
+# racing the application.
+KEY_SETTLE_S = 0.05
+CLICK_SETTLE_S = 0.02
+
+# How often a wait looks again, and the ceiling on any wait for a condition. Ten
+# seconds is longer than a window takes to appear and shorter than a person's
+# patience for a task that is not going to work.
+WAIT_STEP_S = 0.1
+WAIT_FOR_MS = 10_000
+MAX_WAIT_FOR_MS = 20_000
+
+# A command's ceiling. Long enough for a test suite or a build, short enough that a
+# command waiting on a prompt nobody will answer does not hold the session for ever.
+MAX_RUN_S = 60.0
+MAX_RUN_OUTPUT = 4_000
+# A file is read into the ack, not into the model: a megabyte of source is read to
+# answer a question about four lines of it.
+MAX_READ_BYTES = 200_000
+MAX_READ_TEXT = 8_000
+
 KEYEVENTF_UNICODE = 0x0004
 KEYEVENTF_KEYUP = 0x0002
 SW_RESTORE = 9
@@ -123,6 +271,22 @@ class WindowsRefused(RuntimeError):
     """Windows refused an input call. A refusal is reported, never swallowed."""
 
 
+class WaitTimedOut(RuntimeError):
+    """A wait reached its ceiling.
+
+    It carries the code the brain routes on, because the two timeouts mean different
+    things: text or a window that never appeared is a screen that is not in the state
+    the line expected (`stale_target`), and a control that is still greyed out is a
+    control that is still greyed out (`element_disabled`). A timeout reported as
+    `bad_command` would tell the planner its line was wrong when the line was fine.
+    """
+
+    def __init__(self, code: str, words: str) -> None:
+        super().__init__(words)
+        self.code = code
+        self.words = words
+
+
 EXECUTABLES = {
     "notepad": "notepad.exe",
     "calculator": "calc.exe",
@@ -182,23 +346,39 @@ class DesktopActor:
         self.exe: str = ""  # the app it launched, for a window that shows up later
         self.notes: list[str] = []  # what happened, in order, for the report
         self.candidates: tuple[str, ...] = ()  # window images to look for
+        # What is being held down right now. `hold` and `release` are two lines and
+        # the state lives between them, so it has to live somewhere: a drag is
+        # press, move, move, release, and the middle of it is not a line.
+        self.held_button: str = ""
+        self.held_keys: list[str] = []
         self._make_dpi_aware()
 
     # -- the verbs ----------------------------------------------------------
 
     def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
-        """Carry out one command. Returns what was done, for the acknowledgement."""
+        """Carry out one command. Returns what was done, for the acknowledgement.
+
+        The line is read by the same reader the dispatcher used to route it, so a
+        verb means one thing in this program. Reading the text a second way here is
+        how `click 40 50 right` would become a left click: the router would know the
+        button and the actor would have parsed the numbers again and lost it.
+        """
         line = str(cmd.get("line", ""))
-        verb, _, rest = line.partition(" ")
-        verb = verb.strip()
+        try:
+            from .client.lines import BadLine, parse
+
+            parsed = parse(line)
+        except BadLine as bad:
+            raise Unsupported(bad.words) from None
+        verb, args = parsed.verb, parsed.args
         if verb not in SUPPORTED:
             raise Unsupported(f"the harness actor does not carry out {verb!r}")
         if verb == "open":
-            target = rest.strip().strip('"')
+            target = str(args.get("target", ""))
             self._open(target)
             return {"via": "harness-actor", "did": f"open {target}", "window": self.title, "notes": self.notes}
         if verb == "type":
-            text = rest.strip().strip('"')
+            text = str(args.get("text", ""))
             preserve_focus = cmd.get("preserve_focus") is True
             typed = self._type(text, preserve_focus=True) if preserve_focus else self._type(text)
             # A confirmed write does not re-focus the actor's previous window just
@@ -220,18 +400,54 @@ class DesktopActor:
                 **({"text": shown[:200]} if shown is not None else {}),
             }
         if verb == "press":
-            key = rest.strip().lower()
-            if key not in PRESS_KEYS:
-                raise Unsupported(f"the harness actor presses single keys, not {key!r}")
-            self._press(key)
-            return {"via": "harness-actor", "did": f"pressed {key}"}
-        numbers = [int(part) for part in rest.split() if part.lstrip("-").isdigit()]
-        if len(numbers) < 2:
-            raise Unsupported(f"{verb} needs a point: {line!r}")
-        self._point(numbers[0], numbers[1])
-        if verb == "click":
-            self._click()
-        return {"via": "harness-actor", "did": f"{verb} {numbers[0]} {numbers[1]}"}
+            keys = [str(key) for key in args.get("keys", [])]
+            if not keys:
+                raise Unsupported("press needs a key")
+            if len(keys) == 1:
+                self._press(keys[0])
+                return {"via": "harness-actor", "did": f"pressed {keys[0]}"}
+            self._chord(keys)
+            return {"via": "harness-actor", "did": f"pressed {'+'.join(keys)}"}
+        if verb in ("move", "click", "double"):
+            x, y = int(args["x"]), int(args["y"])
+            self._point(x, y)
+            if verb == "click":
+                self._click(str(args.get("button", "left")), int(args.get("count", 1)))
+            elif verb == "double":
+                self._click(str(args.get("button", "left")), 2)
+            return {"via": "harness-actor", "did": f"{verb} {x} {y}"}
+        if verb == "drag":
+            points = [(int(px), int(py)) for px, py in args.get("points") or [(args["x1"], args["y1"]), (args["x2"], args["y2"])]]
+            if len(points) < 2:
+                raise Unsupported(f"drag needs two points: {line!r}")
+            self._drag(points, str(args.get("button", "left")))
+            return {
+                "via": "harness-actor",
+                "did": f"dragged {len(points)} points from {points[0]} to {points[-1]}",
+            }
+        if verb == "scroll":
+            x, y = int(args["x"]), int(args["y"])
+            self._point(x, y)
+            self._scroll(int(args.get("dx", 0)), int(args.get("dy", 0)))
+            return {
+                "via": "harness-actor",
+                "did": f"scrolled {args.get('dx', 0)},{args.get('dy', 0)} at {x},{y}",
+            }
+        if verb == "hold":
+            return self._hold(str(args.get("key", "")))
+        if verb == "release":
+            return self._release(str(args.get("key", "")))
+        if verb == "wait":
+            return self._wait(args)
+        if verb == "run":
+            return self._run(args)
+        if verb == "read":
+            return self._read(args)
+        if verb == "write":
+            return self._write(args)
+        if verb == "clipboard":
+            return self._clipboard(args)
+        raise Unsupported(f"{verb!r} is not a verb this actor carries out")
 
     # -- the OS calls -------------------------------------------------------
 
@@ -348,26 +564,507 @@ class DesktopActor:
 
     def _press(self, key: str) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 
-        """Press and release one named key, and check Windows took both events."""
-        vk = PRESS_KEYS[key]
-        records = [key_record(vk=vk), key_record(vk=vk, flags=KEYEVENTF_KEYUP)]
-        array = (INPUT * len(records))(*records)
-        sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
-        if sent != len(records):
-            error = ctypes.get_last_error() if hasattr(ctypes, "get_last_error") else "unknown"
-            raise WindowsRefused(f"Windows took {sent} of {len(records)} key events for {key!r} (error {error})")
-        time.sleep(0.05)  # the control applies the key before the next frame
+        """Press and release one key, and check Windows took both events.
+
+        A single modifier is refused rather than pressed: pressing and releasing
+        Control on its own is not a keystroke, it is nothing, and the line that meant
+        "hold it" is `hold`.
+        """
+        name = canonical_key(key)
+        if name in MODIFIERS:
+            raise Unsupported(
+                f"press {key} on its own does nothing; hold {key} then release {key} holds it down"
+            )
+        vk = key_code(key)
+        self._send_keys([key_record(vk=vk), key_record(vk=vk, flags=KEYEVENTF_KEYUP)])
+        time.sleep(KEY_SETTLE_S)  # the control applies the key before the next frame
+
+    # -- the shell, and the filesystem --------------------------------------
+
+    def _run(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Run a command and answer with its exit code and what it printed.
+
+        A non-zero exit is a real answer, not a failure of the verb: the build failed,
+        and that is the result the person needs. A command that outlives its ceiling is
+        stopped and reported as a timeout, because a verb that waits for ever is a
+        session that never answers again.
+        """
+        command = str(args.get("command", ""))
+        directory = str(args.get("dir") or "") or None
+        if directory and not os.path.isdir(directory):
+            raise Unsupported(f"{directory!r} is not a folder on this machine, so {command!r} was not run")
+        started = time.monotonic()
+        try:
+            done = subprocess.run(  # noqa: S602 - the plan's own line, run where the person is
+                command,
+                shell=True,
+                cwd=directory,
+                capture_output=True,
+                text=True,
+                timeout=MAX_RUN_S,
+                errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            raise WaitTimedOut(
+                "timeout", f"{command!r} was still running after {MAX_RUN_S:.0f} s and was stopped"
+            ) from None
+        except OSError as exc:
+            raise Unsupported(f"{command!r} could not be started: {exc}") from None
+        seconds = round(time.monotonic() - started, 2)
+        return {
+            "via": "harness-actor",
+            "did": f"ran {command!r}: it exited {done.returncode} after {seconds} s",
+            "exit_code": int(done.returncode),
+            "stdout": (done.stdout or "")[:MAX_RUN_OUTPUT],
+            "stderr": (done.stderr or "")[:MAX_RUN_OUTPUT],
+            "seconds": seconds,
+        }
+
+    def _read(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Read a file, and answer with what is in it."""
+        path = str(args.get("path", ""))
+        if not os.path.isfile(path):
+            raise Unsupported(f"{path!r} is not a file on this machine, so nothing was read")
+        try:
+            with open(path, "rb") as handle:
+                raw = handle.read(MAX_READ_BYTES + 1)
+        except OSError as exc:
+            raise Unsupported(f"{path!r} could not be read: {exc}") from None
+        truncated = len(raw) > MAX_READ_BYTES
+        raw = raw[:MAX_READ_BYTES]
+        return {
+            "via": "harness-actor",
+            "did": f"read {len(raw)} bytes from {path}",
+            "text": raw.decode("utf-8", errors="replace")[:MAX_READ_TEXT],
+            "bytes": len(raw),
+            "truncated": truncated,
+        }
+
+    def _write(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Write a file, and say how much landed.
+
+        The folder has to exist: a path whose folder is missing is a typo or a plan that
+        assumed a directory, and creating the tree silently puts the file somewhere
+        nobody will look.
+        """
+        path = str(args.get("path", ""))
+        text = str(args.get("text", ""))
+        folder = os.path.dirname(os.path.abspath(path))
+        if not os.path.isdir(folder):
+            raise Unsupported(f"the folder {folder!r} does not exist, so {path!r} was not written")
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                written = handle.write(text)
+        except OSError as exc:
+            raise Unsupported(f"{path!r} could not be written: {exc}") from None
+        return {
+            "via": "harness-actor",
+            "did": f"wrote {written} characters to {path}",
+            "bytes": len(text.encode("utf-8")),
+        }
+
+    def _clipboard(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Read the clipboard, or put text on it.
+
+        This is how one app's answer reaches another app's box: a generated prompt copied
+        out of a page and pasted into an editor is a paste, not a typing job, and typing a
+        long answer character by character is slow and loses characters on a loaded
+        machine.
+        """
+        operation = str(args.get("op") or "")
+        if operation == "write":
+            text = str(args.get("text", ""))
+            self._clipboard_write(text)
+            return {
+                "via": "harness-actor",
+                "did": f"put {len(text)} characters on the clipboard",
+                "bytes": len(text.encode("utf-8")),
+            }
+        if operation == "read":
+            text = self._clipboard_read()
+            return {
+                "via": "harness-actor",
+                "did": f"read {len(text)} characters from the clipboard",
+                "text": text[:MAX_READ_TEXT],
+                "bytes": len(text.encode("utf-8")),
+                "truncated": len(text) > MAX_READ_TEXT,
+            }
+        raise Unsupported(f"clipboard {operation!r} is not something this actor can do")
+
+    def _clipboard_write(self, text: str) -> None:  # pragma: no cover - Windows only
+        """Put text on the Windows clipboard as CF_UNICODETEXT."""
+        user32 = self._user32()
+        kernel32 = self._kernel32()
+        GMEM_MOVEABLE = 0x0002
+        CF_UNICODETEXT = 13
+        data = (text + "\0").encode("utf-16-le")
+        if not user32.OpenClipboard(None):
+            raise WindowsRefused("the clipboard is open in another program, so nothing was put on it")
+        try:
+            if not user32.EmptyClipboard():
+                raise WindowsRefused("the clipboard could not be emptied")
+            handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not handle:
+                raise WindowsRefused("there was no memory to put the text on the clipboard")
+            pointer = kernel32.GlobalLock(handle)
+            if not pointer:
+                raise WindowsRefused("the clipboard memory could not be written")
+            try:
+                ctypes.memmove(pointer, data, len(data))
+            finally:
+                kernel32.GlobalUnlock(handle)
+            if not user32.SetClipboardData(CF_UNICODETEXT, handle):
+                raise WindowsRefused("Windows refused the text for the clipboard")
+        finally:
+            user32.CloseClipboard()
+
+    def _clipboard_read(self) -> str:  # pragma: no cover - Windows only
+        """What the Windows clipboard holds as text, or a refusal naming the reason."""
+        user32 = self._user32()
+        kernel32 = self._kernel32()
+        CF_UNICODETEXT = 13
+        if not user32.OpenClipboard(None):
+            raise WindowsRefused("the clipboard is open in another program, so it could not be read")
+        try:
+            handle = user32.GetClipboardData(CF_UNICODETEXT)
+            if not handle:
+                raise WindowsRefused("the clipboard holds no text")
+            pointer = kernel32.GlobalLock(handle)
+            if not pointer:
+                raise WindowsRefused("the clipboard memory could not be read")
+            try:
+                return str(ctypes.wstring_at(pointer))
+            finally:
+                kernel32.GlobalUnlock(handle)
+        finally:
+            user32.CloseClipboard()
+
+    # -- holding, and waiting ----------------------------------------------
+
+    def _hold(self, key: str) -> dict[str, Any]:
+        """Put a mouse button or a key down, and leave it down until `release`."""
+        name = str(key)
+        if name.startswith("mouse_"):
+            button = name.split("_", 1)[1]
+            if self.held_button:
+                return {"via": "harness-actor", "did": f"the {self.held_button} button is already held"}
+            self._mouse_down(button)
+            self.held_button = button
+            return {"via": "harness-actor", "did": f"holding the {button} button down"}
+        held = canonical_key(name)
+        if held in self.held_keys:
+            return {"via": "harness-actor", "did": f"{held} is already held"}
+        self._key_down(held)
+        self.held_keys.append(held)
+        return {"via": "harness-actor", "did": f"holding {held} down"}
+
+    def _release(self, key: str) -> dict[str, Any]:
+        """Let go of a button, a key, or everything that is down.
+
+        A release with nothing held is refused rather than acknowledged: it means the
+        line that was supposed to hold something did not, and saying "released" over
+        an empty hand is the shape of a task that reports work it never did.
+        """
+        name = str(key)
+        if name == "all":
+            released: list[str] = []
+            if self.held_button:
+                self._mouse_up(self.held_button)
+                released.append(f"the {self.held_button} button")
+                self.held_button = ""
+            for held in list(self.held_keys):
+                self._key_up(held)
+                released.append(held)
+                self.held_keys.remove(held)
+            said = f"released {', '.join(released)}" if released else "nothing was held"
+            return {"via": "harness-actor", "did": said}
+        if name.startswith("mouse_"):
+            button = name.split("_", 1)[1]
+            if self.held_button != button:
+                raise Unsupported(f"the {button} button is not held, so there is nothing to release")
+            self._mouse_up(button)
+            self.held_button = ""
+            return {"via": "harness-actor", "did": f"released the {button} button"}
+        held = canonical_key(name)
+        if held not in self.held_keys:
+            raise Unsupported(f"{held} is not held, so there is nothing to release")
+        self._key_up(held)
+        self.held_keys.remove(held)
+        return {"via": "harness-actor", "did": f"released {held}"}
+
+    def _wait(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Wait for time to pass, or for the screen to reach the state a line expects."""
+        kind = str(args.get("kind") or "ms")
+        budget = int(args.get("ms") or 0)
+        if kind == "ms":
+            time.sleep(max(0, budget) / 1000)
+            return {"via": "harness-actor", "did": f"waited {budget} ms"}
+        budget = min(max(budget, 1), MAX_WAIT_FOR_MS)
+        if kind == "window":
+            needle = str(args.get("text", ""))
+            waited = self._wait_until(
+                lambda: self.window_titled(needle), budget, f"a window titled {needle!r}", "stale_target"
+            )
+            return {"via": "harness-actor", "did": f"a window titled {needle!r} appeared", "waited_ms": waited}
+        if kind == "text":
+            needle = str(args.get("text", ""))
+            waited = self._wait_until(
+                lambda: self.text_shown(needle), budget, f"the text {needle!r} on screen", "stale_target"
+            )
+            return {"via": "harness-actor", "did": f"the text {needle!r} appeared", "waited_ms": waited}
+        if kind == "enabled":
+            number = int(args.get("n") or 0)
+            waited = self._wait_until(
+                lambda: self.element_enabled(number),
+                budget,
+                f"element #{number} to become enabled",
+                "element_disabled",
+            )
+            return {
+                "via": "harness-actor",
+                "did": f"element #{number} is enabled",
+                "waited_ms": waited,
+            }
+        raise Unsupported(f"wait {kind!r} is not something this actor knows how to wait for")
+
+    def _wait_until(
+        self, check: Any, budget_ms: int, what: str, code: str
+    ) -> int:  # pragma: no cover - the conditions are the screen
+        """Look until `check` is true or the ceiling is reached; return how long it took.
+
+        A reader that cannot run counts as "not yet" rather than as an exception: on a
+        screen that is still loading the tree is often unreadable for a moment, and
+        the answer to that is to look again, not to fail the line.
+        """
+        started = time.monotonic()
+        deadline = started + budget_ms / 1000.0
+        last_error = ""
+        while True:
+            try:
+                if check():
+                    return int((time.monotonic() - started) * 1000)
+            except Exception as exc:  # a tree that cannot be read yet is not a verdict
+                last_error = f" ({type(exc).__name__}: {exc})"
+            if time.monotonic() >= deadline:
+                raise WaitTimedOut(
+                    code,
+                    f"waited {budget_ms / 1000:.1f} s for {what} and it did not happen{last_error}",
+                )
+            time.sleep(WAIT_STEP_S)
+
+    def window_titled(self, needle: str) -> bool:  # pragma: no cover - the screen
+        """Whether a visible window's title contains this text."""
+        target = str(needle).strip().lower()
+        if not target:
+            return False
+        return any(target in title.lower() for _hwnd, title in self._visible_titles())
+
+    def _visible_titles(self) -> list[tuple[int, str]]:  # pragma: no cover - Windows only
+        """Every visible top-level window with a title, whoever owns it."""
+        user32 = self._user32()
+        found: list[tuple[int, str]] = []
+        winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
+        callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def visit(hwnd: int, _param: int) -> bool:
+            if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+                found.append((int(hwnd), self._title(hwnd)))
+            return True
+
+        user32.EnumWindows(callback(visit), 0)
+        return found
+
+    def elements_now(self) -> list[Any]:  # pragma: no cover - the screen
+        """The controls on screen now, as the reader sees them.
+
+        The same reader the brain is shown, so a wait and the table the model reads
+        cannot disagree about what is on the screen.
+        """
+        try:
+            from drishti.structure.reader import read_elements
+
+            return list(read_elements())
+        except Exception:
+            return []
+
+    def text_shown(self, needle: str) -> bool:  # pragma: no cover - the screen
+        """Whether this text is on screen, in the window's text or in its controls."""
+        target = str(needle).strip().lower()
+        if not target:
+            return False
+        shown = self.read_text()
+        if shown and target in shown.lower():
+            return True
+        for element in self.elements_now():
+            for name in ("name", "value", "title"):
+                value = str(getattr(element, name, "") or "").lower()
+                if value and target in value:
+                    return True
+        return False
+
+    def element_enabled(self, number: int) -> bool:  # pragma: no cover - the screen
+        """Whether the control numbered `number` is on screen now and not greyed out.
+
+        The number is the one in the table the model was shown, rebuilt the same way
+        it was built then, so `wait enabled #4` waits on the control `press #4` would
+        press.
+        """
+        from .client import ax
+
+        table = ax.numbered(self.elements_now())
+        if number < 1 or number > len(table):
+            return False
+        return bool(getattr(table[number - 1], "enabled", False))
 
     def _point(self, x: int, y: int) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 
         if not self._user32().SetCursorPos(int(x), int(y)):
             raise WindowsRefused(f"could not move the pointer to {x},{y}")
 
-    def _click(self) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
+    def _mouse(self, flags: int, data: int = 0) -> INPUT:  # pragma: no cover - Windows only
 
-        user32 = self._user32()
-        user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-        user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        """One mouse record, marked as this program's.
+
+        SendInput rather than mouse_event, for the same reason the keys are: the mark
+        is what lets the client's own input monitor tell the agent's drag from a
+        person taking the mouse, and a drag is the line where that distinction
+        matters most - an untagged stroke can stop the task that is drawing it.
+        """
+        return INPUT(type=INPUT_MOUSE, u=_INPUTUNION(mi=MOUSEINPUT(0, 0, data, flags, 0, OUR_TAG)))
+
+    def _send_mouse(self, records: list[INPUT]) -> None:  # pragma: no cover - Windows only
+
+        if not records:
+            return
+        array = (INPUT * len(records))(*records)
+        sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
+        if sent != len(records):
+            raise WindowsRefused(f"Windows took {sent} of {len(records)} mouse events")
+
+    def _click(self, button: str = "left", count: int = 1) -> None:  # pragma: no cover - Windows only
+
+        down, up = MOUSE_DOWN.get(button), MOUSE_UP.get(button)
+        if down is None or up is None:
+            raise Unsupported(f"{button!r} is not a mouse button this actor can press")
+        records: list[INPUT] = []
+        # A double click is two clicks with nothing between them, in one call: Windows
+        # decides it was a double click by the clock, and anything slower is two clicks.
+        for _ in range(max(1, min(int(count), 3))):
+            records += [self._mouse(down), self._mouse(up)]
+        self._send_mouse(records)
+        time.sleep(CLICK_SETTLE_S)
+
+    def _mouse_down(self, button: str = "left") -> None:  # pragma: no cover - Windows only
+
+        flags = MOUSE_DOWN.get(button)
+        if flags is None:
+            raise Unsupported(f"{button!r} is not a mouse button this actor can press")
+        self._send_mouse([self._mouse(flags)])
+
+    def _mouse_up(self, button: str = "left") -> None:  # pragma: no cover - Windows only
+
+        flags = MOUSE_UP.get(button)
+        if flags is None:
+            raise Unsupported(f"{button!r} is not a mouse button this actor can press")
+        self._send_mouse([self._mouse(flags)])
+
+    def _drag(self, points: list[tuple[int, int]], button: str = "left") -> None:  # pragma: no cover
+
+        """Press at the first point, walk through the rest, let go at the last.
+
+        The button is released in a `finally`, because a drag that raises half way
+        leaves a button held down on somebody's desktop and every later line in the
+        session lands wrong. One held button is worth more than one honest exception.
+        """
+        x, y = points[0]
+        self._point(x, y)
+        self._mouse_down(button)
+        time.sleep(DRAG_HOLD_S)
+        try:
+            for target in points[1:]:
+                self._walk((x, y), target)
+                x, y = target
+        finally:
+            self._mouse_up(button)
+        time.sleep(CLICK_SETTLE_S)
+
+    def _walk(self, start: tuple[int, int], end: tuple[int, int]) -> None:  # pragma: no cover
+
+        """Move from one point to another in small steps, as a hand would."""
+        x1, y1 = start
+        x2, y2 = end
+        span = max(abs(x2 - x1), abs(y2 - y1))
+        steps = max(DRAG_STEPS, min(MAX_DRAG_STEPS, span // DRAG_STEP_PX))
+        for step in range(1, steps + 1):
+            self._point(round(x1 + (x2 - x1) * step / steps), round(y1 + (y2 - y1) * step / steps))
+            time.sleep(DRAG_STEP_S)
+
+    def _wheel(self, lines_x: int, lines_y: int) -> None:  # pragma: no cover - Windows only
+
+        """Turn the wheel by whole notches. Positive is away from the person."""
+        records: list[INPUT] = []
+        if lines_y:
+            records.append(self._mouse(MOUSEEVENTF_WHEEL, data=int(lines_y) * WHEEL_DELTA))
+        if lines_x:
+            records.append(self._mouse(MOUSEEVENTF_HWHEEL, data=int(lines_x) * WHEEL_DELTA))
+        self._send_mouse(records)
+
+    def _scroll(self, dx: int = 0, dy: int = 0) -> None:  # pragma: no cover - Windows only
+
+        """Scroll by pixel deltas, the way a plan writes them: positive dy is down.
+
+        The plan thinks in pixels of content and the wheel thinks in notches pointing
+        away from the person, so the sign flips here and nowhere else. A delta too
+        small for one notch still turns one: a scroll that rounds to nothing is a
+        line that reported it scrolled and moved nothing.
+        """
+        lines_y = -round(dy / SCROLL_PX_PER_LINE) if dy else 0
+        lines_x = round(dx / SCROLL_PX_PER_LINE) if dx else 0
+        if dy and lines_y == 0:
+            lines_y = -1 if dy > 0 else 1
+        if dx and lines_x == 0:
+            lines_x = 1 if dx > 0 else -1
+        self._wheel(lines_x, lines_y)
+
+    def _send_keys(self, records: list[INPUT]) -> None:  # pragma: no cover - Windows only
+
+        array = (INPUT * len(records))(*records)
+        sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
+        if sent != len(records):
+            error = ctypes.get_last_error() if hasattr(ctypes, "get_last_error") else "unknown"
+            raise WindowsRefused(f"Windows took {sent} of {len(records)} key events (error {error})")
+
+    def _key_down(self, key: str) -> None:  # pragma: no cover - Windows only
+
+        self._send_keys([key_record(vk=key_code(key))])
+
+    def _key_up(self, key: str) -> None:  # pragma: no cover - Windows only
+
+        self._send_keys([key_record(vk=key_code(key), flags=KEYEVENTF_KEYUP)])
+
+    def _chord(self, keys: list[str]) -> None:  # pragma: no cover - Windows only
+
+        """Press a combination: the modifiers down, the key, then everything up.
+
+        Every name is checked before anything is posted. A chord that fails half way
+        leaves Control held down, and the next line in the session types into
+        whatever shortcut it makes - which is a worse outcome than a refusal.
+        """
+        names = [canonical_key(key) for key in keys]
+        modifiers = [name for name in names if name in MODIFIERS]
+        mains = [name for name in names if name not in MODIFIERS]
+        if not mains:
+            raise Unsupported(
+                f"press {'+'.join(keys)} names only modifiers; hold one and press another key with it"
+            )
+        for name in names:  # a refusal before the first event, never halfway through
+            key_code(name)
+        records = [key_record(vk=key_code(name)) for name in modifiers]
+        for name in mains:
+            records += [key_record(vk=key_code(name)), key_record(vk=key_code(name), flags=KEYEVENTF_KEYUP)]
+        records += [key_record(vk=key_code(name), flags=KEYEVENTF_KEYUP) for name in reversed(modifiers)]
+        self._send_keys(records)
+        time.sleep(KEY_SETTLE_S)
 
     def _click_inside(self, hwnd: int) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 
