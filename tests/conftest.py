@@ -20,12 +20,12 @@ from typing import Any
 
 import pytest
 
-# Which thread opens the COM apartment is the fact the Windows abort turns on, and the abort
-# happens here, in the suite - not in `python -m drishti.client`. Installed at conftest
-# import, it is in place before any test module loads, and it says "already-imported" if
-# something got there first.
 from drishti.client import comthread
+from tests import comtypes_probe
 
+# The detailed probe also runs here when pytest was started without -p.
+# Neither finder loads comtypes; an already-loaded module is reported as such.
+comtypes_probe.install("conftest")
 comthread.watch()
 COMTHREAD_WATCHED = True
 
@@ -203,6 +203,7 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    comtypes_probe.report_session_end()
     audit = session.config.stash.get(_THREAD_AUDIT, None)
     if audit is not None:
         audit.report()
