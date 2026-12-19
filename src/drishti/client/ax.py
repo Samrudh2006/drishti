@@ -132,6 +132,46 @@ def _drop_reason(element: Any, *, frame: Any = None, display: Any = None) -> str
     return None
 
 
+def frame_and_element_report(elements: Iterable[Any], *, frame: Any, display: Any) -> str:
+    """The numbers behind a "dropped N outside the frame": one element, both spaces.
+
+    A coordinate mismatch is a ratio, and a ratio is obvious the moment the four
+    numbers sit next to each other - the frame's size, the display's, the scale
+    between them, and the box and centre of an element that did not fit. On 19
+    December the lane reported 16 of 35 dropped for this reason and nothing said
+    which of the three it was: a smaller capture, a different scale, or a different
+    display.
+    """
+    from drishti.engine.framespace import scale_for
+
+    scale_x, scale_y = scale_for(frame, display) or (1.0, 1.0)
+    frame_w = int(getattr(frame, "width", 0) or 0)
+    frame_h = int(getattr(frame, "height", 0) or 0)
+    display_w = getattr(display, "width_pt", None)
+    display_h = getattr(display, "height_pt", None)
+    parts = [
+        f"the frame is {frame_w}x{frame_h}",
+        f"the display is {display_w}x{display_h}",
+        f"the scale is {scale_x:.3f}x{scale_y:.3f}",
+    ]
+    for element in elements:
+        if _drop_reason(element, frame=frame, display=display) != "outside the frame":
+            continue
+        box = _box(element)
+        if box is None:
+            continue
+        x, y, w, h = box
+        fx, fy = round(x / scale_x), round(y / scale_y)
+        fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
+        parts.append(
+            f"one dropped {str(getattr(element, 'role', '?'))!r} has its screen box at "
+            f"{x},{y} {w}x{h} and its frame box at {fx},{fy} {fw}x{fh}, "
+            f"centre {fx + fw // 2},{fy + fh // 2}, which is outside {frame_w}x{frame_h}"
+        )
+        break
+    return "; ".join(parts)
+
+
 def dropped(elements: Iterable[Any], *, frame: Any = None, display: Any = None) -> dict[str, int]:
     """How many elements each drop reason removed, in the order they are checked.
 

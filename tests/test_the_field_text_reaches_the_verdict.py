@@ -84,3 +84,25 @@ def test_the_drop_count_says_where_the_missing_elements_went() -> None:
     counts = dropped(elements, frame=frame, display=None)
     assert counts == {"no role": 1, "no box": 1, "empty box": 1, "outside the frame": 1}
     assert len(numbered(elements, frame=frame, display=None)) == 1
+
+
+def test_the_report_names_the_numbers_behind_an_outside_the_frame_drop() -> None:
+    """16 of 35 dropped for one reason said where; this says how far off it is.
+
+    A coordinate mismatch is a ratio: the frame's size, the display's, the scale
+    between them, and one dropped element's box in both spaces. Without the four
+    numbers next to each other, "outside the frame" could be a smaller capture, a
+    different scale or a different display, and nothing chose between them.
+    """
+    from drishti.client.ax import frame_and_element_report
+
+    frame = Frame(width=1280, height=720, t=0.0)
+    display = SimpleNamespace(width_pt=1920, height_pt=1080)
+    report = frame_and_element_report(
+        [field(value="hello", x=4000, y=4000)], frame=frame, display=display
+    )
+    assert "the frame is 1280x720" in report
+    assert "the display is 1920x1080" in report
+    assert "the scale is 1.500x1.500" in report
+    assert "screen box at 4000,4000" in report
+    assert "outside 1280x720" in report

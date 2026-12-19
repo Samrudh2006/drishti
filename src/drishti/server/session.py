@@ -3087,6 +3087,13 @@ class Session:
                 "elements: dropped "
                 + ", ".join(f"{count} {reason}" for reason, count in dropped.items() if count)
             )
+            # One dropped element, with the numbers that decide between a smaller
+            # capture, a different scale and a different display.
+            if dropped.get("outside the frame"):
+                log(
+                    "elements: "
+                    + ax_module.frame_and_element_report(found, frame=frame, display=display)
+                )
         if found and not payload.get("elements"):
             # Every element was dropped, so the two numbers agree on zero and nothing
             # has been read. Say why, with the numbers the drop compares.
