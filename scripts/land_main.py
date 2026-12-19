@@ -152,7 +152,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         return 0
     url = f"https://Samrudh2006:{token}@github.com/{args.repo}.git"
-    return subprocess.call(["git", "push", url, "HEAD:main"])  # noqa: S603 - a fixed host and this repo
+    code = subprocess.call(["git", "push", url, "HEAD:main"])  # noqa: S603 - a fixed host and this repo
+    if code == 0:
+        # The push moves the remote and leaves this checkout's `origin/main` behind it, so the
+        # next branch cut starts on a base missing the commits just pushed - and a clean rebase
+        # onto that base looks exactly like success. On 20 December two staged branches were cut
+        # from a ref three commits old for this reason. Fetching here means the ref is never
+        # behind a push this script made, rather than relying on a person to remember.
+        fetch()
+    return code
 
 
 if __name__ == "__main__":
