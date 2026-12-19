@@ -10,6 +10,7 @@ from drishti.decide.local import readings
 from drishti.elements import ACTIONABLE, ElementTable
 from drishti.redact import redact
 from drishti.engine.safety import SENSITIVE_FIELD, SafetyGate, fast_name_ok
+from drishti.structure import ladder
 
 MAX_STEPS = 40
 
@@ -86,22 +87,41 @@ class Step:
             raise ValueError("unexpected routine field")
         return step
 
+    def recover(self, table: ElementTable, request: str = "") -> ladder.Answer:
+        """The control this step names, resolved by the ladder rather than by exact name.
+
+        The recorded role is kept: a recovery may find a control that was renamed, never
+        a different kind of control. A question (``ask``) is returned to the caller, so a
+        routine that cannot be certain says so instead of acting on a guess.
+        """
+        if self.action == "plan" or table.truncated:
+            return ladder.Answer(ladder.NONE, question="this step names no control")
+        answer = ladder.resolve(ladder.rows_of(table), self.label, roles=frozenset({ladder.role_name(self.role)}))
+        if answer.state != ladder.FOUND or answer.row is None:
+            return answer
+        el = ladder.element_for(answer.row, table)
+        if el.get("enabled") is False or element_dialog(el):
+            # A routine never presses into a dialog or a greyed-out control: the step was
+            # recorded outside one, and the frame it would land in is not the frame the
+            # person approved.
+            return ladder.Answer(
+                ladder.ASK,
+                answer.rung,
+                candidates=(answer.row,),
+                question=f"{answer.row.describe()} cannot be pressed in this frame",
+            )
+        if self.action == "type" and not _search_field(el):
+            return ladder.Answer(ladder.NONE, answer.rung, question="the recovered control is not a search field")
+        return answer
+
     def resolve(self, table: ElementTable, request: str) -> Command | None:
         """Rebuild an element command for exactly one enabled target in this frame."""
-        if self.action == "plan" or table.truncated:
+        answer = self.recover(table, request)
+        if answer.state != ladder.FOUND or answer.row is None:
             return None
-        matches = [
-            (n, el) for n, el in table.elements.items() if el["role"] == self.role and element_name(el) == self.label
-        ]
-        if len(matches) != 1:
-            return None
-        n, el = matches[0]
-        if el.get("enabled") is False or element_dialog(el):
-            return None
+        n = answer.row.number
         line = f"{self.action} #{n}"
         if self.action == "type":
-            if not _search_field(el):
-                return None
             line += " " + quote(_word(request, self.word))
         cmd = parse_line(line, width=table.width, height=table.height, elements=table)
         return cmd if isinstance(cmd, Command) else None

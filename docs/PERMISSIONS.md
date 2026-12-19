@@ -45,6 +45,12 @@ drishti permissions clear Chrome
 
 A file that cannot be read answers the default for every app. It never reads as `free`.
 
+A target the recovery ladder had to infer (`structure/ladder.py`, rungs `contained` and
+`beside`) carries the same tier as an exact one, and inference never lowers it: a
+recovered "Delete" or "Close" is irreversible and asks at every level, and a label found
+beside an unnamed control is written onto it only when it makes the action cost more.
+`tests/test_engine_ladder.py::test_a_recovered_close_is_a_close_and_asks_like_one`.
+
 ## A yes is about the plan that was shown (`planbinding.py`)
 
 The plan is hashed over its canonical steps, in order. The approval carries the hash,

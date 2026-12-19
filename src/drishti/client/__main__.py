@@ -672,6 +672,15 @@ def click_by_name(args: argparse.Namespace) -> int:
         return trouble.EXIT_OTHER
     found = byname.find(elements, name)
     print(f"click-name: searched {found.total} elements for {name!r}", flush=True)
+    if found.state == "ask":
+        # More than one control carries the name. Nothing is clicked: the ladder found
+        # a question, and a check that pressed the first of two would be reporting a
+        # guess as a pass.
+        print(f"click-name: {found.question}", flush=True)
+        for alt in found.alternatives:
+            print(f"click-name: carries the name: {alt}", flush=True)
+        print(f"check: fail, {found.matches} controls carry {name!r}, so nothing was clicked", flush=True)
+        return trouble.EXIT_AMBIGUOUS
     element = found.element
     rect = element.rect if element is not None else None
     if element is None or rect is None:
@@ -682,7 +691,8 @@ def click_by_name(args: argparse.Namespace) -> int:
         return trouble.EXIT_NO_MATCH
     x, y = rect.x + rect.width // 2, rect.y + rect.height // 2
     print(
-        f"click-name: matched #{found.index} of {found.total} for {name!r}: "
+        f"click-name: matched #{found.index} of {found.total} for {name!r} "
+        f"(by {found.rung or 'exact'}): "
         f"role={element.role} title={element.label()!r} at ({x},{y}) screen pixels "
         f"({found.matches} element(s) carried the name)",
         flush=True,

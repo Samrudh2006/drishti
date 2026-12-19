@@ -6,6 +6,16 @@ that matches must name what it hit - the element's number, its role, its title a
 where the pointer went - because "a click happened" is the same sentence whether it
 landed on Save or on Close.
 
+The matching itself is `structure.ladder`, the same ladder the engine resolves a
+recorded routine with, so the client and the engine cannot disagree about what "Save"
+means. What lives here is the translation: the reader's elements in, the ladder's
+answer out, in the shape the trace and the check already print.
+
+One behaviour changed when the ladder arrived, and it is the point of it: two controls
+that carry the name are no longer a tie to break. A tie is a question, so `find`
+answers with no element, the count, and both names - and `click_by_name` says so
+instead of clicking the first of them.
+
 Everything here is pure: it takes the reader's elements and a phrase and returns
 what it found. The reading and the clicking live in `__main__.click_by_name`.
 """
@@ -15,15 +25,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable, Sequence
 
+from drishti.structure import ladder
 from drishti.structure.elements import ROLE_ACTIONS, Element
 
-
-def _norm(text: str) -> str:
-    return " ".join((text or "").casefold().split())
-
-
-def _actionable(element: Element) -> bool:
-    return bool(element.supported() or ROLE_ACTIONS.get(element.role, frozenset()))
+# The roles a click can land on: the vocabulary's own table, not a second list.
+CLICKABLE = frozenset(role for role, actions in ROLE_ACTIONS.items() if actions)
 
 
 @dataclass
@@ -34,57 +40,57 @@ class Found:
     total: int  # elements searched
     index: int = 0  # 1-based position among the searched elements, 0 when nothing matched
     element: Element | None = None
-    matches: int = 0  # how many elements carried the winning score
+    matches: int = 0  # how many controls carried the name; more than one is a question
     alternatives: list[str] = field(default_factory=list)
+    # Which recovery answered, and the sentence for a person when it is a question.
+    rung: str = ""
+    state: str = ""
+    question: str = ""
+
+
+def _rows(items: Sequence[Element]) -> list[ladder.Row]:
+    """The reader's elements in the ladder's shape: position is the id a line uses."""
+    out = []
+    for position, element in enumerate(items, start=1):
+        rect = element.rect
+        out.append(
+            ladder.Row(
+                number=position,
+                role=element.role,
+                name=element.label(),
+                rect=(rect.x, rect.y, rect.width, rect.height) if rect is not None else None,
+                enabled=element.enabled,
+            )
+        )
+    return out
 
 
 def find(elements: Sequence[Element] | Iterable[Element], name: str) -> Found:
-    """The element `name` means, preferring an exact title and an actionable role.
+    """The element `name` means, or a question when the name is not one control.
 
-    Scores: the whole title is the name (3), the title starts with it (2), the title
-    contains it (1). A tie goes to the element a person can act on, then to the
-    reader's order, so the answer is the same twice.
+    The ladder decides: an exact name, then a case and whitespace variant, then a name
+    that carries or is carried by the one asked for, then a label beside an unnamed
+    control. A rung that finds more than one control stops and is reported here as
+    `matches` with no element - the caller asks, it does not pick.
     """
     items = [element for element in elements]
-    wanted = _norm(name)
     found = Found(name=name, total=len(items))
-    if not wanted:
+    answer = ladder.resolve(_rows(items), name, roles=CLICKABLE)
+    found.state, found.rung, found.question = answer.state, answer.rung, answer.question
+    # How many elements carry the name on screen, whatever their role: the trace prints
+    # this, and a static label that carries the same word is part of the answer a person
+    # reads. It is a count, never a tie-break - which control to press is the ladder's
+    # decision, and the roles it may press are CLICKABLE.
+    wanted = ladder.normalised(name)
+    carried = sum(1 for element in items if wanted and ladder.normalised(element.label()) == wanted)
+    if answer.state == ladder.FOUND and answer.row is not None and 1 <= answer.row.number <= len(items):
+        found.index = answer.row.number
+        found.element = items[answer.row.number - 1]
+        found.matches = max(1, carried)
         return found
-    best = 0
-    # How many elements carried each score, so the count of elements that "carried the
-    # name" is the number that really did. It used to be a running tally reset whenever
-    # a later element won a tie, so three elements with the same title were reported as
-    # one - a wrong number in the sentence a person reads.
-    carried = {1: 0, 2: 0, 3: 0}
-    for position, element in enumerate(items, start=1):
-        label = _norm(element.label())
-        if not label or element.rect is None:
-            continue
-        if label == wanted:
-            score = 3
-        elif label.startswith(wanted):
-            score = 2
-        elif wanted in label:
-            score = 1
-        else:
-            continue
-        carried[score] += 1
-        if score > best or (
-            score == best and found.element is not None and _actionable(element) and not _actionable(found.element)
-        ):
-            best, found.index, found.element = score, position, element
-    if found.element is not None:
-        found.matches = carried[best]
-    if found.element is None:
-        words = [word for word in wanted.split() if len(word) > 2]
-        for position, element in enumerate(items, start=1):
-            label = _norm(element.label())
-            if label and any(word in label for word in words) and len(found.alternatives) < 3:
-                found.alternatives.append(f"#{position} role={element.role} title={element.label()!r}")
-        if not found.alternatives:
-            # Nothing shares a word with the name. The trace still has to say what was
-            # on screen, so it names the controls a person could have meant.
-            for position, element in enumerate(items, start=1):
-                if _actionable(element) and element.label() and len(found.alternatives) < 3:
-                    found.alternatives.append(f"#{position} role={element.role} title={element.label()!r}")
+    if answer.state == ladder.ASK:
+        found.matches = len(answer.candidates)
+        found.alternatives = [candidate.describe() for candidate in answer.candidates[:3]]
+        return found
+    found.alternatives = list(answer.alternatives)
     return found

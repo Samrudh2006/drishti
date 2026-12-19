@@ -1,0 +1,2937 @@
+{
+ "from": [
+  "tests/test_engine_elements.py",
+  "tests/test_engine_routines.py",
+  "tests/test_control_identity.py",
+  "tests/test_stale_target_is_refused_not_clicked.py",
+  "tests/test_element_list_age_bound.py",
+  "tests/test_instant_numbers.py",
+  "tests/test_compound_second_half.py",
+  "tests/test_verb_parity.py",
+  "tests/test_enter_after_typing.py",
+  "tests/test_engine_tiers.py",
+  "tests/test_engine_act.py",
+  "tests/test_gate_characterization.py",
+  "tests/test_provenance_authorisation.py",
+  "tests/test_frame_space.py",
+  "tests/test_engine_ladder.py",
+  "tests/test_live_characterization.py",
+  "tests/test_observation_authority_wire.py",
+  "tests/test_click_landing.py",
+  "tests/test_server_routines_catalog.py"
+ ],
+ "recorded_by": "scripts/record_element_tables.py",
+ "tables": [
+  {
+   "elements": [
+    {
+     "dialog": "Delete Report 12?",
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    200,
+    100
+   ],
+   "frame_seq": 1,
+   "table": "t1",
+   "truncated": false
+  },
+  {
+   "elements": [
+    {
+     "enabled": false,
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "enabled": false,
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    200,
+    100
+   ],
+   "frame_seq": 1,
+   "table": "t1",
+   "truncated": false
+  },
+  {
+   "elements": [
+    {
+     "enabled": false,
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t_new"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "help": "h",
+     "id": "i",
+     "label": "L",
+     "n": 1,
+     "placeholder": "P",
+     "role": "AXButton",
+     "title": "  Send  ",
+     "value": "v",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "secret": "do not carry this",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "A",
+     "w": 20,
+     "x": 40,
+     "y": 20
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Cancel",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    200,
+    100
+   ],
+   "frame_seq": 1,
+   "table": "t1",
+   "truncated": false
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 2,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 20,
+     "y": 0
+    }
+   ],
+   "frame": [
+    200,
+    100
+   ],
+   "frame_seq": 1,
+   "table": "t1",
+   "truncated": false
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 2,
+     "role": "AXGroup",
+     "w": 10,
+     "x": 20,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 3,
+     "role": "AXTextField",
+     "title": "Search",
+     "value": "shoes",
+     "w": 10,
+     "x": 40,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    200,
+    100
+   ],
+   "frame_seq": 1,
+   "table": "t1",
+   "truncated": false
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    200,
+    100
+   ],
+   "frame_seq": 1,
+   "table": "t1",
+   "truncated": true
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 2,
+     "role": "AXButton",
+     "w": 20,
+     "x": 95,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 2,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1",
+   "truncated": true
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 5,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 5,
+   "table": "t2"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 1,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 2,
+     "role": "AXButton",
+     "w": 10,
+     "x": 2,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 3,
+     "role": "AXButton",
+     "w": 10,
+     "x": 3,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 4,
+     "role": "AXButton",
+     "w": 10,
+     "x": 4,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 5,
+     "role": "AXButton",
+     "w": 10,
+     "x": 5,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 6,
+     "role": "AXButton",
+     "w": 10,
+     "x": 6,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 7,
+     "role": "AXButton",
+     "w": 10,
+     "x": 7,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 8,
+     "role": "AXButton",
+     "w": 10,
+     "x": 8,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 9,
+     "role": "AXButton",
+     "w": 10,
+     "x": 9,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 10,
+     "role": "AXButton",
+     "w": 10,
+     "x": 10,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 11,
+     "role": "AXButton",
+     "w": 10,
+     "x": 11,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 12,
+     "role": "AXButton",
+     "w": 10,
+     "x": 12,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 13,
+     "role": "AXButton",
+     "w": 10,
+     "x": 13,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 14,
+     "role": "AXButton",
+     "w": 10,
+     "x": 14,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 15,
+     "role": "AXButton",
+     "w": 10,
+     "x": 15,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 16,
+     "role": "AXButton",
+     "w": 10,
+     "x": 16,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 17,
+     "role": "AXButton",
+     "w": 10,
+     "x": 17,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 18,
+     "role": "AXButton",
+     "w": 10,
+     "x": 18,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 19,
+     "role": "AXButton",
+     "w": 10,
+     "x": 19,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 20,
+     "role": "AXButton",
+     "w": 10,
+     "x": 20,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 21,
+     "role": "AXButton",
+     "w": 10,
+     "x": 21,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 22,
+     "role": "AXButton",
+     "w": 10,
+     "x": 22,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 23,
+     "role": "AXButton",
+     "w": 10,
+     "x": 23,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 24,
+     "role": "AXButton",
+     "w": 10,
+     "x": 24,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 25,
+     "role": "AXButton",
+     "w": 10,
+     "x": 25,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 26,
+     "role": "AXButton",
+     "w": 10,
+     "x": 26,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 27,
+     "role": "AXButton",
+     "w": 10,
+     "x": 27,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 28,
+     "role": "AXButton",
+     "w": 10,
+     "x": 28,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 29,
+     "role": "AXButton",
+     "w": 10,
+     "x": 29,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 30,
+     "role": "AXButton",
+     "w": 10,
+     "x": 30,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 31,
+     "role": "AXButton",
+     "w": 10,
+     "x": 31,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 32,
+     "role": "AXButton",
+     "w": 10,
+     "x": 32,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 33,
+     "role": "AXButton",
+     "w": 10,
+     "x": 33,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 34,
+     "role": "AXButton",
+     "w": 10,
+     "x": 34,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 35,
+     "role": "AXButton",
+     "w": 10,
+     "x": 35,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 36,
+     "role": "AXButton",
+     "w": 10,
+     "x": 36,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 37,
+     "role": "AXButton",
+     "w": 10,
+     "x": 37,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 38,
+     "role": "AXButton",
+     "w": 10,
+     "x": 38,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 39,
+     "role": "AXButton",
+     "w": 10,
+     "x": 39,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 40,
+     "role": "AXButton",
+     "w": 10,
+     "x": 40,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 41,
+     "role": "AXButton",
+     "w": 10,
+     "x": 41,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 42,
+     "role": "AXButton",
+     "w": 10,
+     "x": 42,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 43,
+     "role": "AXButton",
+     "w": 10,
+     "x": 43,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 44,
+     "role": "AXButton",
+     "w": 10,
+     "x": 44,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 45,
+     "role": "AXButton",
+     "w": 10,
+     "x": 45,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 46,
+     "role": "AXButton",
+     "w": 10,
+     "x": 46,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 47,
+     "role": "AXButton",
+     "w": 10,
+     "x": 47,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 48,
+     "role": "AXButton",
+     "w": 10,
+     "x": 48,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 49,
+     "role": "AXButton",
+     "w": 10,
+     "x": 49,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 50,
+     "role": "AXButton",
+     "w": 10,
+     "x": 50,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 51,
+     "role": "AXButton",
+     "w": 10,
+     "x": 51,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 52,
+     "role": "AXButton",
+     "w": 10,
+     "x": 52,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 53,
+     "role": "AXButton",
+     "w": 10,
+     "x": 53,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 54,
+     "role": "AXButton",
+     "w": 10,
+     "x": 54,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 55,
+     "role": "AXButton",
+     "w": 10,
+     "x": 55,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 56,
+     "role": "AXButton",
+     "w": 10,
+     "x": 56,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 57,
+     "role": "AXButton",
+     "w": 10,
+     "x": 57,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 58,
+     "role": "AXButton",
+     "w": 10,
+     "x": 58,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 59,
+     "role": "AXButton",
+     "w": 10,
+     "x": 59,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 60,
+     "role": "AXButton",
+     "w": 10,
+     "x": 60,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 61,
+     "role": "AXButton",
+     "w": 10,
+     "x": 61,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 62,
+     "role": "AXButton",
+     "w": 10,
+     "x": 62,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 63,
+     "role": "AXButton",
+     "w": 10,
+     "x": 63,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 64,
+     "role": "AXButton",
+     "w": 10,
+     "x": 64,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 65,
+     "role": "AXButton",
+     "w": 10,
+     "x": 65,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 66,
+     "role": "AXButton",
+     "w": 10,
+     "x": 66,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 67,
+     "role": "AXButton",
+     "w": 10,
+     "x": 67,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 68,
+     "role": "AXButton",
+     "w": 10,
+     "x": 68,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 69,
+     "role": "AXButton",
+     "w": 10,
+     "x": 69,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 70,
+     "role": "AXButton",
+     "w": 10,
+     "x": 70,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 71,
+     "role": "AXButton",
+     "w": 10,
+     "x": 71,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 72,
+     "role": "AXButton",
+     "w": 10,
+     "x": 72,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 73,
+     "role": "AXButton",
+     "w": 10,
+     "x": 73,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 74,
+     "role": "AXButton",
+     "w": 10,
+     "x": 74,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 75,
+     "role": "AXButton",
+     "w": 10,
+     "x": 75,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 76,
+     "role": "AXButton",
+     "w": 10,
+     "x": 76,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 77,
+     "role": "AXButton",
+     "w": 10,
+     "x": 77,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 78,
+     "role": "AXButton",
+     "w": 10,
+     "x": 78,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 79,
+     "role": "AXButton",
+     "w": 10,
+     "x": 79,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 80,
+     "role": "AXButton",
+     "w": 10,
+     "x": 80,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 81,
+     "role": "AXButton",
+     "w": 10,
+     "x": 81,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 82,
+     "role": "AXButton",
+     "w": 10,
+     "x": 82,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 83,
+     "role": "AXButton",
+     "w": 10,
+     "x": 83,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 84,
+     "role": "AXButton",
+     "w": 10,
+     "x": 84,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 85,
+     "role": "AXButton",
+     "w": 10,
+     "x": 85,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 86,
+     "role": "AXButton",
+     "w": 10,
+     "x": 86,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 87,
+     "role": "AXButton",
+     "w": 10,
+     "x": 87,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 88,
+     "role": "AXButton",
+     "w": 10,
+     "x": 88,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 89,
+     "role": "AXButton",
+     "w": 10,
+     "x": 89,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 90,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 91,
+     "role": "AXButton",
+     "w": 10,
+     "x": 1,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 92,
+     "role": "AXButton",
+     "w": 10,
+     "x": 2,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 93,
+     "role": "AXButton",
+     "w": 10,
+     "x": 3,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 94,
+     "role": "AXButton",
+     "w": 10,
+     "x": 4,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 95,
+     "role": "AXButton",
+     "w": 10,
+     "x": 5,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 96,
+     "role": "AXButton",
+     "w": 10,
+     "x": 6,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 97,
+     "role": "AXButton",
+     "w": 10,
+     "x": 7,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 98,
+     "role": "AXButton",
+     "w": 10,
+     "x": 8,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 99,
+     "role": "AXButton",
+     "w": 10,
+     "x": 9,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 100,
+     "role": "AXButton",
+     "w": 10,
+     "x": 10,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 101,
+     "role": "AXButton",
+     "w": 10,
+     "x": 11,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 102,
+     "role": "AXButton",
+     "w": 10,
+     "x": 12,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 103,
+     "role": "AXButton",
+     "w": 10,
+     "x": 13,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 104,
+     "role": "AXButton",
+     "w": 10,
+     "x": 14,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 105,
+     "role": "AXButton",
+     "w": 10,
+     "x": 15,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 106,
+     "role": "AXButton",
+     "w": 10,
+     "x": 16,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 107,
+     "role": "AXButton",
+     "w": 10,
+     "x": 17,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 108,
+     "role": "AXButton",
+     "w": 10,
+     "x": 18,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 109,
+     "role": "AXButton",
+     "w": 10,
+     "x": 19,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 110,
+     "role": "AXButton",
+     "w": 10,
+     "x": 20,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 111,
+     "role": "AXButton",
+     "w": 10,
+     "x": 21,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 112,
+     "role": "AXButton",
+     "w": 10,
+     "x": 22,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 113,
+     "role": "AXButton",
+     "w": 10,
+     "x": 23,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 114,
+     "role": "AXButton",
+     "w": 10,
+     "x": 24,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 115,
+     "role": "AXButton",
+     "w": 10,
+     "x": 25,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 116,
+     "role": "AXButton",
+     "w": 10,
+     "x": 26,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 117,
+     "role": "AXButton",
+     "w": 10,
+     "x": 27,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 118,
+     "role": "AXButton",
+     "w": 10,
+     "x": 28,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 119,
+     "role": "AXButton",
+     "w": 10,
+     "x": 29,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 120,
+     "role": "AXButton",
+     "w": 10,
+     "x": 30,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 121,
+     "role": "AXButton",
+     "w": 10,
+     "x": 31,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 122,
+     "role": "AXButton",
+     "w": 10,
+     "x": 32,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 123,
+     "role": "AXButton",
+     "w": 10,
+     "x": 33,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 124,
+     "role": "AXButton",
+     "w": 10,
+     "x": 34,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 125,
+     "role": "AXButton",
+     "w": 10,
+     "x": 35,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 126,
+     "role": "AXButton",
+     "w": 10,
+     "x": 36,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 127,
+     "role": "AXButton",
+     "w": 10,
+     "x": 37,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 128,
+     "role": "AXButton",
+     "w": 10,
+     "x": 38,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 129,
+     "role": "AXButton",
+     "w": 10,
+     "x": 39,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 130,
+     "role": "AXButton",
+     "w": 10,
+     "x": 40,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 131,
+     "role": "AXButton",
+     "w": 10,
+     "x": 41,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 132,
+     "role": "AXButton",
+     "w": 10,
+     "x": 42,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 133,
+     "role": "AXButton",
+     "w": 10,
+     "x": 43,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 134,
+     "role": "AXButton",
+     "w": 10,
+     "x": 44,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 135,
+     "role": "AXButton",
+     "w": 10,
+     "x": 45,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 136,
+     "role": "AXButton",
+     "w": 10,
+     "x": 46,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 137,
+     "role": "AXButton",
+     "w": 10,
+     "x": 47,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 138,
+     "role": "AXButton",
+     "w": 10,
+     "x": 48,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 139,
+     "role": "AXButton",
+     "w": 10,
+     "x": 49,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 140,
+     "role": "AXButton",
+     "w": 10,
+     "x": 50,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 141,
+     "role": "AXButton",
+     "w": 10,
+     "x": 51,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 142,
+     "role": "AXButton",
+     "w": 10,
+     "x": 52,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 143,
+     "role": "AXButton",
+     "w": 10,
+     "x": 53,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 144,
+     "role": "AXButton",
+     "w": 10,
+     "x": 54,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 145,
+     "role": "AXButton",
+     "w": 10,
+     "x": 55,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 146,
+     "role": "AXButton",
+     "w": 10,
+     "x": 56,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 147,
+     "role": "AXButton",
+     "w": 10,
+     "x": 57,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 148,
+     "role": "AXButton",
+     "w": 10,
+     "x": 58,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 149,
+     "role": "AXButton",
+     "w": 10,
+     "x": 59,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 150,
+     "role": "AXButton",
+     "w": 10,
+     "x": 60,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 151,
+     "role": "AXButton",
+     "w": 10,
+     "x": 61,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 152,
+     "role": "AXButton",
+     "w": 10,
+     "x": 62,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 153,
+     "role": "AXButton",
+     "w": 10,
+     "x": 63,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 154,
+     "role": "AXButton",
+     "w": 10,
+     "x": 64,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 155,
+     "role": "AXButton",
+     "w": 10,
+     "x": 65,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 156,
+     "role": "AXButton",
+     "w": 10,
+     "x": 66,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 157,
+     "role": "AXButton",
+     "w": 10,
+     "x": 67,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 158,
+     "role": "AXButton",
+     "w": 10,
+     "x": 68,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 159,
+     "role": "AXButton",
+     "w": 10,
+     "x": 69,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 160,
+     "role": "AXButton",
+     "w": 10,
+     "x": 70,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 161,
+     "role": "AXButton",
+     "w": 10,
+     "x": 71,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 162,
+     "role": "AXButton",
+     "w": 10,
+     "x": 72,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 163,
+     "role": "AXButton",
+     "w": 10,
+     "x": 73,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 164,
+     "role": "AXButton",
+     "w": 10,
+     "x": 74,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 165,
+     "role": "AXButton",
+     "w": 10,
+     "x": 75,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 166,
+     "role": "AXButton",
+     "w": 10,
+     "x": 76,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 167,
+     "role": "AXButton",
+     "w": 10,
+     "x": 77,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 168,
+     "role": "AXButton",
+     "w": 10,
+     "x": 78,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 169,
+     "role": "AXButton",
+     "w": 10,
+     "x": 79,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 170,
+     "role": "AXButton",
+     "w": 10,
+     "x": 80,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 171,
+     "role": "AXButton",
+     "w": 10,
+     "x": 81,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 172,
+     "role": "AXButton",
+     "w": 10,
+     "x": 82,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 173,
+     "role": "AXButton",
+     "w": 10,
+     "x": 83,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 174,
+     "role": "AXButton",
+     "w": 10,
+     "x": 84,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 175,
+     "role": "AXButton",
+     "w": 10,
+     "x": 85,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 176,
+     "role": "AXButton",
+     "w": 10,
+     "x": 86,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 177,
+     "role": "AXButton",
+     "w": 10,
+     "x": 87,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 178,
+     "role": "AXButton",
+     "w": 10,
+     "x": 88,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 179,
+     "role": "AXButton",
+     "w": 10,
+     "x": 89,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 180,
+     "role": "AXButton",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 181,
+     "role": "AXButton",
+     "w": 10,
+     "x": 1,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 182,
+     "role": "AXButton",
+     "w": 10,
+     "x": 2,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 183,
+     "role": "AXButton",
+     "w": 10,
+     "x": 3,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 184,
+     "role": "AXButton",
+     "w": 10,
+     "x": 4,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 185,
+     "role": "AXButton",
+     "w": 10,
+     "x": 5,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 186,
+     "role": "AXButton",
+     "w": 10,
+     "x": 6,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 187,
+     "role": "AXButton",
+     "w": 10,
+     "x": 7,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 188,
+     "role": "AXButton",
+     "w": 10,
+     "x": 8,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 189,
+     "role": "AXButton",
+     "w": 10,
+     "x": 9,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 190,
+     "role": "AXButton",
+     "w": 10,
+     "x": 10,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 191,
+     "role": "AXButton",
+     "w": 10,
+     "x": 11,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 192,
+     "role": "AXButton",
+     "w": 10,
+     "x": 12,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 193,
+     "role": "AXButton",
+     "w": 10,
+     "x": 13,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 194,
+     "role": "AXButton",
+     "w": 10,
+     "x": 14,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 195,
+     "role": "AXButton",
+     "w": 10,
+     "x": 15,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 196,
+     "role": "AXButton",
+     "w": 10,
+     "x": 16,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 197,
+     "role": "AXButton",
+     "w": 10,
+     "x": 17,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 198,
+     "role": "AXButton",
+     "w": 10,
+     "x": 18,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 199,
+     "role": "AXButton",
+     "w": 10,
+     "x": 19,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 1,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 2,
+     "role": "AXButton",
+     "w": 10,
+     "x": 2,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 3,
+     "role": "AXButton",
+     "w": 10,
+     "x": 3,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 4,
+     "role": "AXButton",
+     "w": 10,
+     "x": 4,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 5,
+     "role": "AXButton",
+     "w": 10,
+     "x": 5,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 10,
+     "x": 10,
+     "y": 0
+    },
+    {
+     "h": 10,
+     "n": 2,
+     "role": "AXButton",
+     "w": 0,
+     "x": 20,
+     "y": 0
+    },
+    {
+     "h": -1,
+     "n": 3,
+     "role": "AXButton",
+     "w": 10,
+     "x": 40,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXButton",
+     "w": 8,
+     "x": 95,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXSearchField",
+     "title": "Search",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    200,
+    100
+   ],
+   "frame_seq": 1,
+   "table": "t1",
+   "truncated": false
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXTextField",
+     "title": "Search",
+     "value": "shoes",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 1,
+     "role": "AXTextField",
+     "title": "shoes",
+     "value": "shoes",
+     "w": 10,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 10,
+     "n": 2,
+     "role": "AXButton",
+     "title": "Search",
+     "w": 10,
+     "x": 10,
+     "y": 20
+    }
+   ],
+   "frame": [
+    100,
+    50
+   ],
+   "frame_seq": 3,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Pause keyboard shortcut k",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Play (k)",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    },
+    {
+     "h": 24,
+     "n": 5,
+     "role": "AXButton",
+     "title": "Save to playlist",
+     "w": 80,
+     "x": 10,
+     "y": 60
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 7,
+   "table": "chrome-7"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Play (k)",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Purchase",
+     "w": 20,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "controls"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Save to playlist",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    },
+    {
+     "h": 20,
+     "n": 2,
+     "role": "AXButton",
+     "title": "New playlist",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Save to playlist",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    },
+    {
+     "h": 20,
+     "n": 2,
+     "role": "AXButton",
+     "title": "Play (k)",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Save to playlist",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Search",
+     "value": "",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Search",
+     "value": "telugu melody songs",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Subscribe",
+     "w": 40,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 20,
+     "n": 1,
+     "role": "AXComboBox",
+     "title": "Search or ask a question",
+     "w": 100,
+     "x": 10,
+     "y": 10
+    },
+    {
+     "h": 24,
+     "n": 5,
+     "role": "AXButton",
+     "title": "Save to playlist",
+     "w": 80,
+     "x": 10,
+     "y": 60
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 7,
+   "table": "chrome-7"
+  },
+  {
+   "elements": [
+    {
+     "h": 24,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Delete record",
+     "w": 80,
+     "x": 100,
+     "y": 0
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 24,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Delete",
+     "w": 80,
+     "x": 100,
+     "y": 0
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 24,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Save changes",
+     "w": 80,
+     "x": 100,
+     "y": 0
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 24,
+     "n": 1,
+     "role": "AXComboBox",
+     "title": "Search or ask a question",
+     "w": 200,
+     "x": 10,
+     "y": 10
+    },
+    {
+     "h": 24,
+     "n": 5,
+     "role": "AXButton",
+     "title": "Save to playlist",
+     "w": 80,
+     "x": 10,
+     "y": 60
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 7,
+   "table": "chrome-7"
+  },
+  {
+   "elements": [
+    {
+     "h": 24,
+     "n": 1,
+     "role": "AXComboBox",
+     "title": "Search or ask a question",
+     "w": 200,
+     "x": 10,
+     "y": 10
+    }
+   ],
+   "frame": [
+    320,
+    200
+   ],
+   "frame_seq": 7,
+   "table": "chrome-7"
+  },
+  {
+   "elements": [
+    {
+     "h": 24,
+     "n": 1,
+     "role": "AXStaticText",
+     "title": "Delete",
+     "w": 80,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "h": 24,
+     "n": 2,
+     "role": "AXButton",
+     "title": "",
+     "w": 80,
+     "x": 90,
+     "y": 0
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 24,
+     "n": 1,
+     "role": "AXStaticText",
+     "title": "Options",
+     "w": 80,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "h": 24,
+     "n": 2,
+     "role": "AXButton",
+     "title": "",
+     "w": 80,
+     "x": 90,
+     "y": 0
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 1,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Cancel",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    },
+    {
+     "h": 30,
+     "n": 2,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t_new"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Delete",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t_new"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 40,
+     "y": 400
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t_new"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 11,
+   "table": "t_now"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 7,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 7,
+   "table": "t_seen"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t_new"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 500,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 11,
+   "table": "t_now"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 500,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t_new"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "title": "Send",
+     "w": 80,
+     "x": 900,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t2"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    },
+    {
+     "enabled": false,
+     "h": 30,
+     "n": 2,
+     "role": "AXButton",
+     "w": 80,
+     "x": 140,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 7,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    },
+    {
+     "h": 30,
+     "n": 2,
+     "role": "AXButton",
+     "w": 80,
+     "x": 140,
+     "y": 60
+    },
+    {
+     "h": 30,
+     "n": 3,
+     "role": "AXButton",
+     "w": 80,
+     "x": 240,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 7,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 1,
+     "role": "AXButton",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 7,
+   "table": "t1"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 2,
+     "role": "AXButton",
+     "title": "Cancel",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 11,
+   "table": "t_now"
+  },
+  {
+   "elements": [
+    {
+     "h": 30,
+     "n": 2,
+     "role": "AXButton",
+     "title": "Other",
+     "w": 80,
+     "x": 40,
+     "y": 60
+    }
+   ],
+   "frame": [
+    1000,
+    800
+   ],
+   "frame_seq": 9,
+   "table": "t_new"
+  }
+ ]
+}

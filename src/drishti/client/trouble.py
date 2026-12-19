@@ -46,6 +46,10 @@ EXIT_NO_MATCH = 10
 # timed out is not a run that failed for a reason - and a runner that read it as a pass
 # with a slow time would be reporting the one thing the practice exists to measure.
 EXIT_PRACTICE_UNFINISHED = 11
+# The name asked for is carried by more than one control, so nothing was clicked. It is
+# not a miss (the name is on screen) and it is not a click: a tie is a question, and a
+# check that clicked the first of them would be reporting a guess as a pass.
+EXIT_AMBIGUOUS = 12
 
 STATUS = {
     "missing": EXIT_NO_BRAIN,
