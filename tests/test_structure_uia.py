@@ -8,13 +8,17 @@ control types into roles the vocabulary understands.
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from drishti.structure.elements import Snapshot, tree_from_json
+from drishti.structure.elements import Element, Snapshot, tree_from_json
+from drishti.structure.reader import read_elements as read_the_screen
 from drishti.structure.uia_win import UiaReader, UiaUnavailable, merge_children, read_elements, role_for
 
 
@@ -218,3 +222,86 @@ def test_merge_children_flattens_deep_indentation() -> None:
     deep = FakeControl("PaneControl", "P0", children=(FakeControl("PaneControl", "P1", children=(FakeControl("ButtonControl", "Deep"),)),))
     merged = merge_children(UiaReader().read(deep))
     assert max(e.depth for e in merged) == 2
+
+
+PAGE_TITLE = "drishti page probe"
+PAGE_WORD = "drishti-page-word-4821"
+
+
+def _chrome_exe() -> str:
+    """The browser to put a page in front of the reader, or a skip that says why not."""
+    found = shutil.which("chrome") or shutil.which("chrome.exe")
+    if found:
+        return found
+    for guess in (
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ):
+        if Path(guess).exists():
+            return guess
+    pytest.skip("no Chrome here, so there is no page for the reader to see")
+
+
+def _read_until_the_window_is_up(title: str, seconds: float = 30.0) -> list[Element]:
+    """The element table once the browser's window exists.
+
+    A window that has not been created yet is not an empty page, so the two are kept
+    apart: UiaUnavailable means the window is not there yet and the poll continues,
+    while a table of any length is the reader's real answer.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return read_the_screen(title_contains=title)
+        except UiaUnavailable as exc:
+            if "no window title contains" not in str(exc) or time.monotonic() > deadline:
+                raise
+            time.sleep(0.5)
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="UI Automation is Windows-only, so only a Windows runner can answer this",
+)
+def test_a_page_s_own_word_reaches_the_element_table(tmp_path: Path) -> None:
+    """Does the Windows reader see the page, or only the browser's own chrome?
+
+    One question, nothing else in the way: a Chrome window showing a page whose body
+    contains a known word - is that word anywhere in the element table? The Windows
+    session lane failed because a search for 'Play' matched nothing in 74 elements and
+    the nearest names it could see were the window, a pane and 'Minimize'. A tree made
+    of browser chrome is a tree no task on Windows can find anything in, and that would
+    make the Windows cluster one defect rather than a dozen.
+
+    A browser builds its page's accessibility tree on demand and not instantly, so the
+    word is looked for on the first read, again a second later, and again three seconds
+    after that. If a later read has it, the answer is "late, not absent", which is a
+    different fix from "absent".
+    """
+    page = tmp_path / "page.html"
+    page.write_text(
+        f'<!doctype html><html><head><title>{PAGE_TITLE}</title></head>'
+        f"<body><h1>{PAGE_WORD}</h1><button>probe button</button></body></html>",
+        encoding="utf-8",
+    )
+    browser = subprocess.Popen(  # noqa: S603 - the browser is named by this test, not by input
+        [_chrome_exe(), "--new-window", "--no-first-run", "--no-default-browser-check", page.as_uri()],
+    )
+    try:
+        reads: list[tuple[float, list[Element]]] = []
+        for wait in (0.0, 1.0, 3.0):
+            time.sleep(wait)
+            elements = _read_until_the_window_is_up(PAGE_TITLE)
+            reads.append((wait, elements))
+            if any(PAGE_WORD in element.name or PAGE_WORD in element.value for element in elements):
+                return
+    finally:
+        browser.terminate()
+        browser.wait(timeout=30)
+    waited, last = reads[-1]
+    table = ", ".join(f"{element.role} {element.label()!r}" for element in last[:40])
+    raise AssertionError(
+        f"the page's own word {PAGE_WORD!r} is in none of the {len(last)} elements the Windows "
+        f"reader returned, on the first read or after {waited + 4:.0f}s. The table it did return: "
+        f"{table}"
+    )
