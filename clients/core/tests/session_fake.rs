@@ -253,7 +253,7 @@ fn private_background_session_acts_on_the_target_without_the_pointer() {
     let r = command(
         &mut brain,
         &mut c,
-        json!([{"cmd_id": "c6", "line": "press #1", "frame_seq": 2, "mode": "background", "element": el(1)}]),
+        json!([{"cmd_id": "c6", "line": "press #1", "frame_seq": 2, "mode": "background", "element": {"table": "t1", "n": 1}}]),
     );
     assert_eq!(r[0]["error"], json!("stale_target"));
     // Queries answer with the target's elements only.
@@ -969,4 +969,31 @@ fn a_refused_line_is_counted_as_refused() {
     let tally = c.tally();
     assert_eq!((tally.attempted, tally.posted, tally.refused), (1, 0, 1));
     assert_eq!((tally.changed, tally.unchanged, tally.unobservable), (0, 0, 0));
+}
+
+/// An element line says what changed, and is counted like a coordinate one.
+///
+/// The accessibility seam had the same hole the input seam had: `ax-press`
+/// says how the element was acted on, not whether anything changed.
+#[test]
+fn an_element_line_says_whether_its_effect_was_seen() {
+    let (mut c, mut brain, h) = session(Mode::Background, true);
+    h.tree.borrow_mut().push(button("Save", [10, 10, 40, 20], true));
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect("media.frame.meta");
+    brain.expect("ax.elements");
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "e", "line": "press #1", "frame_seq": 1, "mode": "background",
+                "element": {"table": "t1", "n": 1}}]),
+    );
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    assert_eq!(r[0]["observed"]["via"], json!("ax-press"));
+    assert_eq!(r[0]["observed"]["effect"], json!("changed"));
+    assert_eq!(r[0]["observed"]["effect_why"], json!("value"));
+    let tally = c.tally();
+    assert_eq!((tally.attempted, tally.posted, tally.changed), (1, 1, 1));
+    assert_eq!((tally.refused, tally.unchanged, tally.unobservable), (0, 0, 0));
 }

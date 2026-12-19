@@ -96,6 +96,16 @@ impl Accessibility for FakeAccessibility {
         }
         Ok(self.tree.borrow().clone())
     }
+    /// What a fake element shows: how many actions have run on it, so a test
+    /// that acts sees the effect and one that does not sees none.
+    fn observe(&mut self, _target: TargetBinding, _element: &AxElement) -> Option<Observed> {
+        Some(Observed {
+            focus: None,
+            caret: None,
+            value: Some(format!("acts:{}", self.acted.borrow().len())),
+        })
+    }
+
     fn act(&mut self, _target: TargetBinding, element: &AxElement, action: &AxAction) -> Result<&'static str, String> {
         let name = element.title.clone().or(element.label.clone()).unwrap_or_default();
         self.acted.borrow_mut().push((name, action.clone()));

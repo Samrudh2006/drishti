@@ -42,6 +42,16 @@ pub trait Accessibility {
     /// that shows `region` at `frame` size. Reads only that process.
     /// Windows: UI Automation. Linux: AT-SPI.
     fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<Node>, String>;
+    /// A reading of one element, for the before/after comparison that decides
+    /// whether an element line's effect was seen: its value where the client can
+    /// read one, its name otherwise. `None` means this backend cannot read the
+    /// element, which is counted as unobservable and never as an effect.
+    ///
+    /// The element comes from the table this client built, which never lists a
+    /// password field or anything under one, so a read here cannot land on one.
+    fn observe(&mut self, _target: TargetBinding, _element: &AxElement) -> Option<Observed> {
+        None
+    }
     /// Act on an element without the pointer (invoke, focus, set value).
     /// Returns the `observed.via` value: ax-press, ax-focus, ax-insert, ax-value.
     fn act(&mut self, target: TargetBinding, element: &AxElement, action: &AxAction) -> Result<&'static str, String>;

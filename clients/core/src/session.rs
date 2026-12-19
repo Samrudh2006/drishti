@@ -501,21 +501,23 @@ impl<T: Transport> Client<T> {
             return Ok(json!({ "via": "noop" }));
         }
         let target = self.binding();
-        // A line that wants to post is attempted from here on, and refused if it
-        // never gets as far as a post: "attempted" is not "reached the call".
-        // A mode that posts nothing attempts nothing.
+        // A line that wants to post is attempted, and refused if it never gets
+        // as far as a post: "attempted" is not "reached the call". An element
+        // line is counted in `run_element`, so each line is counted once. A mode
+        // that posts nothing attempts nothing.
         let counts = !self.cfg.mode.posts_nothing();
-        if counts {
-            self.tally.attempted += 1;
-        }
         if let Err(e) = safety::check_mode(self.cfg.mode, c.mode, self.cfg.drive_consent, target.is_some()) {
             if counts {
+                self.tally.attempted += 1;
                 self.tally.refused += 1;
             }
             return Err(e);
         }
         if line.is_element() {
             return self.run_element(c, &line);
+        }
+        if counts {
+            self.tally.attempted += 1;
         }
         if matches!(&line, Line::Release { key } if key == "all") {
             if self.cfg.mode == Mode::DryRun {
@@ -654,7 +656,30 @@ impl<T: Transport> Client<T> {
         Err("bad_command: this client cannot open apps or folders yet".into())
     }
 
+    /// An element line, counted like a coordinate one: attempted when it wants
+    /// to act, posted when the accessibility call returned, refused otherwise.
     fn run_element(&mut self, c: &WireCommand, line: &Line) -> Result<Value, String> {
+        let counts = !self.cfg.mode.posts_nothing();
+        if counts {
+            self.tally.attempted += 1;
+        }
+        let out = self.element_action(c, line);
+        if counts {
+            match &out {
+                Ok(value) => {
+                    // A dry-run line plans and returns without acting: it is not
+                    // a post, and the tally must not call it one.
+                    if value.get("via").and_then(Value::as_str) != Some("dry-run") {
+                        self.tally.posted += 1;
+                    }
+                }
+                Err(_) => self.tally.refused += 1,
+            }
+        }
+        out
+    }
+
+    fn element_action(&mut self, c: &WireCommand, line: &Line) -> Result<Value, String> {
         let target = self.binding().ok_or("no_target_app")?;
         let r = c.element.as_ref().ok_or("bad_command: element line without a table")?;
         let n = match line {
@@ -707,6 +732,9 @@ impl<T: Transport> Client<T> {
             };
             return Ok(json!({ "via": "dry-run", "planned": [format!("ax {verb} #{n}")], "element": read_back }));
         }
+        // The reading before the act, so the result can say what changed rather
+        // than only that the call returned.
+        let before = self.b.ax.observe(target, &current);
         let via = self.b.ax.act(target, &current, &action)?;
         let mut observed = json!({ "via": via, "element": read_back });
         if let AxAction::Insert(text) = &action {
@@ -727,6 +755,16 @@ impl<T: Transport> Client<T> {
                 observed["value"] = json!(value);
             }
         }
+        // The effect, read before the act and again after it. The read-back
+        // above answers "did the typed text land"; this answers "did anything
+        // change at all", and the tally keeps the two apart.
+        let effect = match (before, self.b.ax.observe(target, &current)) {
+            (Some(before), Some(after)) => effect::compare(&before, &after),
+            _ => effect::Effect::Unobservable("this backend cannot read the element"),
+        };
+        self.tally.record(&effect);
+        observed["effect"] = json!(effect.as_str());
+        observed["effect_why"] = json!(effect.why());
         Ok(observed)
     }
 
