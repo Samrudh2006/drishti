@@ -761,7 +761,10 @@ def click_by_name(args: argparse.Namespace) -> int:
     # that missed. The tolerance and the sentence below are unchanged.
     at = win_input.pointer_within(x, y)
     print(f"click-name: pointer at {at} after the click", flush=True)
-    if at is None or abs(at[0] - x) > 8 or abs(at[1] - y) > 8:
+    if at is None:
+        print("check: unverified, the click was sent but the pointer could not be read back", flush=True)
+        return trouble.EXIT_OTHER
+    if abs(at[0] - x) > 8 or abs(at[1] - y) > 8:
         print(f"check: fail, aimed at ({x},{y}) for {element.label()!r} and the pointer was at {at}", flush=True)
         return trouble.EXIT_CLICK_MISSED
     # What was measured is where the pointer ended up, not what the control did. Saying

@@ -31,6 +31,7 @@ from drishti.engine import focusfield
 from drishti.act import background
 from drishti.act.pacing import type_paced
 from drishti._win32 import OUR_TAG
+from drishti.structure import win_text
 
 __all__ = ["BackgroundRefused", "DesktopActor", "INPUT", "Unsupported", "WaitTimedOut"]
 
@@ -283,6 +284,14 @@ class WindowsRefused(RuntimeError):
     """Windows refused an input call. A refusal is reported, never swallowed."""
 
 
+class TypingMismatch(WindowsRefused):
+    """Input was sent and a readable field did not show what was sent."""
+
+    def __init__(self, words: str) -> None:
+        super().__init__(words)
+        self.observed = {"via": "harness-actor", "read_back": readback.DIFFERS, "note": words}
+
+
 class BackgroundRefused(RuntimeError):
     """A line Background mode will not carry out, with the code the brain routes on.
 
@@ -457,14 +466,14 @@ class DesktopActor:
             # diagnosis: 78 sent and 74 shown is a race, 78 sent and 0 shown is a
             # window that took nothing.
             if shown is not None and text not in shown:
-                raise WindowsRefused(
+                raise TypingMismatch(
                     f"typed {typed} chars but the window shows {len(shown)} "
-                    f"({shown[:60]!r}) after waiting {readback.DEADLINE_S:.1f}s for the rest"
+                    f"characters after waiting {readback.DEADLINE_S:.1f}s for the rest"
                 )
             return {
                 "via": "harness-actor",
                 "did": f"typed {typed} chars into {self.title or 'the screen'}",
-                **({"text": shown[:200]} if shown is not None else {}),
+                **(readback.typing_observation(shown, text) if not preserve_focus else {}),
             }
         if verb == "press":
             keys = [str(key) for key in args.get("keys", [])]
@@ -590,12 +599,20 @@ class DesktopActor:
         target = self._background_target(cmd)
         poster = background.Poster(self._post_desk(), target, self._post_keys())
         report = self._post_one(poster, verb, args)
+        observation: dict[str, str] = {}
         if report.how == background.POSTED and verb == "type":
-            report = self._posted_text_landed(report, str(args.get("text", "")))
+            text = str(args.get("text", ""))
+            report, observation = self._posted_text_landed(report, text, poster.typing_handle)
         if report.refused:
             raise BackgroundRefused(report.code, report.words)
         if report.fell_back:
-            done = self.run({**cmd, "mode": "drive"})
+            try:
+                done = self.run({**cmd, "mode": "drive"})
+            except TypingMismatch as mismatch:
+                mismatch.observed.update(observation, via="hid-events", window=report.window,
+                                         pointer="moved", because=report.words)
+                raise
+            done.update(observation)
             done["via"] = "hid-events"
             done["window"] = report.window
             done["pointer"] = "moved"
@@ -607,6 +624,7 @@ class DesktopActor:
             "window": report.window,
             "pointer": "untouched",
             "did": f"{verb} posted to {report.window}",
+            **observation,
         }
 
     def _post_one(self, poster: background.Poster, verb: str, args: dict[str, Any]) -> background.Report:
@@ -625,24 +643,21 @@ class DesktopActor:
             return poster.scroll(float(args["x"]), float(args["y"]), int(args.get("dx", 0)), int(args.get("dy", 0)))
         raise Unsupported(f"the harness actor does not carry out {verb!r} in background mode")
 
-    def _posted_text_landed(self, report: background.Report, text: str) -> background.Report:
-        """Whether the field took the posted text, when the window can be read at all.
-
-        A window with no readable edit control says nothing either way, and the answer
-        stays "posted, unverified". A window that is readable and does not hold the
-        text is an app that ignored the messages, which is the case the fallback
-        exists for - and the counts go in the sentence rather than the field's
-        contents, which may be a password.
-        """
+    def _posted_text_landed(
+        self, report: background.Report, text: str, control: int
+    ) -> tuple[background.Report, dict[str, str]]:
+        """Only a readable mismatch on the control we posted to can justify Drive."""
         if not text:
-            return report
-        shown = self._read_back(text)
-        if shown is None or text in shown:
-            return report
+            return report, {}
+        shown = self._read_back(text, control=control)
+        if shown is None:
+            return report, readback.typing_observation(None)
+        if text in shown:
+            return report, readback.typing_observation(shown, text)
         return background.fell_back(
             report.window,
-            f"{report.window} ignored posted text: the field holds {len(shown)} characters, not {len(text)}",
-        )
+            f"{report.window} ignored posted text: the field holds {len(shown)} characters, not the requested line",
+        ), {"before_retry_read_back": readback.DIFFERS}
 
     # -- the OS calls -------------------------------------------------------
 
@@ -1482,7 +1497,7 @@ class DesktopActor:
                 return
             time.sleep(readback.STEP_S)
 
-    def _read_back(self, text: str) -> str | None:
+    def _read_back(self, text: str, *, control: int | None = None) -> str | None:
         """The window's text once it holds what was typed, or its last answer.
 
         Windows applies the keys to the edit control on its own thread, so a single read
@@ -1494,25 +1509,31 @@ class DesktopActor:
         the truncation it exists to catch.
         """
         deadline = time.monotonic() + readback.DEADLINE_S
-        shown = self.read_text()
-        while time.monotonic() < deadline:
-            if shown is not None and text in shown:
+        read = self.read_text if control is None else lambda: self._posted_field_text(control)
+        while True:
+            shown = read()
+            if (shown is not None and text in shown) or time.monotonic() >= deadline:
                 return shown
             time.sleep(readback.STEP_S)
-            shown = self.read_text()
-        return shown
+
+    def _posted_field_text(self, control: int) -> str | None:
+        """Read the input recipient, never the first Edit child of another window."""
+        user32 = self._user32()
+        if not control or not win_text.edit_class(user32, control):
+            return None
+        return win_text.read_edit_text(user32, control)
 
     def read_text(self) -> str | None:
         """What the window's edit control holds, or None when it cannot be read."""
         if not self._resolve_window():
             return None
         user32 = self._user32()
-        for klass in ("Edit", "RichEditD2DPT", "RichEdit20W"):
-            control = user32.FindWindowExW(self.window, None, klass, None)
+        find = user32.FindWindowExW
+        win_text.pin(find, [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p], ctypes.c_void_p)
+        for klass in win_text.EDIT_CLASSES:
+            control = find(self.window, None, klass, None)
             if control:
-                buffer = ctypes.create_unicode_buffer(4096)
-                user32.SendMessageW(control, 0x000D, 4096, buffer)  # WM_GETTEXT
-                return buffer.value
+                return win_text.read_edit_text(user32, control)
         return None
 
     def window_rect(self) -> tuple[int, int, int, int] | None:

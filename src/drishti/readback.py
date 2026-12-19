@@ -27,3 +27,21 @@ DEADLINE_S = 1.5
 # How often it looks while it waits. Short enough that the ordinary case costs one read
 # and a match, long enough not to spin the CPU for the whole window.
 STEP_S = 0.05
+
+
+MATCH = "match"
+DIFFERS = "differs"
+UNREADABLE = "unreadable"
+TYPING_UNREADABLE = "I sent the text but could not read the field back, so I did not type it again."
+
+
+def typing_observation(shown: str | None, expected: str = "") -> dict[str, str]:
+    """The typing acknowledgement for a match or an unreadable field."""
+    if shown is None:
+        return {"read_back": UNREADABLE, "note": TYPING_UNREADABLE}
+    # A clipped observation must not be treated as a complete field value. The
+    # comparison at the client already used the whole value for this match.
+    result = {"read_back": MATCH}
+    if expected in shown[:200]:
+        result["text"] = shown[:200]
+    return result

@@ -36,12 +36,12 @@ class Control:
 class Store:
     """A table that hands back a fresh read each time, like a live session's store."""
 
-    def __init__(self, readings: list[dict[Any, Any]]) -> None:
+    def __init__(self, readings: list[dict[Any, Any] | None]) -> None:
         self.readings = readings
         self.index = 0
 
     @property
-    def latest(self) -> dict[Any, Any]:
+    def latest(self) -> dict[Any, Any] | None:
         value = self.readings[min(self.index, len(self.readings) - 1)]
         self.index += 1
         return value
@@ -130,3 +130,11 @@ def test_the_element_press_goes_through_the_control_check(monkeypatch: Any) -> N
     assert decision is not None
     engine._execute_on_element(decision)
     assert called and called[0] is not None, "the press was sent without looking at the control first"
+
+
+def test_an_unread_table_does_not_prove_the_control_went_away(monkeypatch: Any) -> None:
+    monkeypatch.setattr(adapter_module, "PRESS_AFTER_WAIT_S", 0)
+    engine = engine_with(Store([{7: Control()}, None]))
+    outcome = press(engine)
+    assert outcome.sent and not outcome.verified
+    assert "could not be read" in outcome.detail

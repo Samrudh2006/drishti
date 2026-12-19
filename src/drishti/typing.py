@@ -85,7 +85,7 @@ class Typed:
 
     ok: bool
     route: str = ""
-    read_back: str = ""
+    read_back: str | None = None
     attempts: list[str] = field(default_factory=list)
     seconds: float = 0.0
     said: str = ""
@@ -93,7 +93,7 @@ class Typed:
     @property
     def rate(self) -> float:
         """Characters per second for the route that finally worked."""
-        if self.seconds <= 0:
+        if self.seconds <= 0 or self.read_back is None:
             return 0.0
         return round(len(self.read_back) / self.seconds, 1)
 
@@ -109,7 +109,7 @@ class Typer:
         set_value: Callable[[Target, str], bool],
         type_keys: Callable[[Target, str], bool],
         paste: Callable[[Target, str], bool],
-        read: Callable[[Target], str],
+        read: Callable[[Target], str | None],
         clear: Callable[[Target], None],
         clock: Callable[[], float],
         paste_over: int = PASTE_OVER,
@@ -143,7 +143,13 @@ class Typer:
 
     # -- the work ----------------------------------------------------------
 
-    def _settle(self, target: Target, text: str) -> str:
+    def _try_read(self, target: Target) -> str | None:
+        try:
+            return self._read(target)
+        except Exception:
+            return None
+
+    def _settle(self, target: Target, text: str) -> str | None:
         """Read the field back until it shows the text, or the settle window ends.
 
         A field that updates asynchronously - a browser search box, an app that
@@ -155,8 +161,8 @@ class Typer:
         The window is bounded, and a field that never settles still comes back a
         mismatch: waiting may not turn a real failure into a pass.
         """
-        read_back = self._read(target)
-        if matches(text, read_back):
+        read_back = self._try_read(target)
+        if read_back is not None and matches(text, read_back):
             return read_back
         window = max(0.0, self.settle_seconds)
         deadline = self._clock() + window
@@ -168,8 +174,8 @@ class Typer:
             if self._clock() >= deadline:
                 break
             self._sleep(self.settle_interval)
-            read_back = self._read(target)
-            if matches(text, read_back):
+            read_back = self._try_read(target)
+            if read_back is not None and matches(text, read_back):
                 break
         return read_back
 
@@ -190,12 +196,17 @@ class Typer:
             )
 
         attempts: list[str] = []
+        read_back: str | None = None
         for route in self.order(text, target):
             attempts.append(route)
             started = self._clock()
             self._route(route)(target, text)
             read_back = self._settle(target, text)
             seconds = max(0.0, self._clock() - started)
+            if read_back is None:
+                from .readback import TYPING_UNREADABLE
+
+                return Typed(False, route=route, attempts=attempts, seconds=seconds, said=TYPING_UNREADABLE)
             if matches(text, read_back):
                 return Typed(
                     True,
@@ -211,11 +222,11 @@ class Typer:
         return Typed(
             False,
             route=attempts[-1] if attempts else "",
-            read_back=self._read(target),
+            read_back=read_back,
             attempts=attempts,
             said=(
                 f"I typed it and read it back, and it does not match. Tried "
-                f"{', '.join(attempts)}. The field shows {self._read(target)!r}."
+                f"{', '.join(attempts)}."
             ),
         )
 

@@ -304,7 +304,7 @@ class ProcessReader:
         """What the focused control holds, or None when it cannot say."""
         answer = self._ask("focused_value")
         value = answer.get("value")
-        return None if value is None else str(value)
+        return value if isinstance(value, str) else None
 
     def ping(self) -> dict[str, Any]:
         """That the helper is up, and what it set before reading anything."""

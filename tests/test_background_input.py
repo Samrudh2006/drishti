@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+import pytest
 
 from drishti.act import background
 from drishti.act.background import Msg, Poster, Target
@@ -210,7 +211,7 @@ class FakeDesktop(DesktopActor):
     def _title(self, handle: int) -> str:
         return self.title
 
-    def _read_back(self, text: str) -> str | None:
+    def _read_back(self, text: str, *, control: int | None = None) -> str | None:
         if len(self.answers) > 1:
             return self.answers.pop(0)
         return self.answers[0]
@@ -436,3 +437,82 @@ def test_the_pill_puts_the_pointer_note_under_the_step() -> None:
     # A failure's reason still wins the line: why the run stopped is what is needed first.
     failed = Step("click 10 20", state="failed", reason="the window went away")
     assert note_under(failed) == "the window went away"
+
+
+class NotepadReadBack(FakeDesktop):
+    """Post and Drive both append to one field, even if its reader fails."""
+
+    def __init__(self, *, readable: bool = True, accept_posted: bool = True) -> None:
+        super().__init__(FakeDesk(keys_window=WINDOW))
+        self.value = ""
+        self.readable = readable
+        self.accept_posted = accept_posted
+        post = self.desk.post
+
+        def post_char(handle: int, msg: Msg) -> str:
+            reason = post(handle, msg)
+            if not reason and self.accept_posted and msg.kind == "char":
+                self.value += chr(msg.unit)
+            return reason
+
+        self.desk.post = post_char
+
+    _read_back = DesktopActor._read_back
+
+    def _user32(self) -> Any:
+        return self
+
+    def _resolve_window(self) -> bool:
+        return True
+
+    def FindWindowExW(self, *args: Any) -> int:
+        return WINDOW
+
+    def GetClassNameW(self, handle: Any, buf: Any, capacity: int) -> int:
+        buf.value = "RichEditD2DPT"
+        return len(buf.value)
+
+    def SendMessageW(self, handle: Any, message: int, size: int, buf: Any) -> int:
+        if not self.readable and not self.drive_calls:
+            return 0
+        buf.value = self.value
+        return len(self.value)
+
+    def SendMessageTimeoutW(
+        self, handle: Any, message: int, size: int, buf: Any, flags: int, timeout: int, result: Any
+    ) -> int:
+        if not self.readable and not self.drive_calls:
+            return 0
+        if message == 0x000D:
+            buf.value = self.value
+        result._obj.value = len(self.value)
+        return 1
+
+    def elements_now(self) -> list[Any]:
+        return []
+
+    def _type(self, text: str, *, preserve_focus: bool = False) -> int:
+        self.value += text
+        return super()._type(text, preserve_focus=preserve_focus)
+
+
+@pytest.mark.parametrize(
+    ("readable", "accept_posted", "drive_calls", "status"),
+    [(True, True, [], "match"), (True, False, ["type"], "match"), (False, True, [], "unreadable")],
+    ids=["matches", "readable-empty-retries", "empty-table-refused-read-does-not-retry"],
+)
+def test_notepad_gets_the_check_line_once(
+    monkeypatch: pytest.MonkeyPatch, readable: bool, accept_posted: bool, drive_calls: list[str], status: str
+) -> None:
+    from drishti import readback
+
+    monkeypatch.setattr(readback, "DEADLINE_S", 0)
+    actor = NotepadReadBack(readable=readable, accept_posted=accept_posted)
+    done = actor.run({"line": 'type "drishti click check"', "mode": "background"})
+    assert actor.elements_now() == []
+    assert actor.value == "drishti click check"
+    assert actor.drive_calls == drive_calls
+    assert done["read_back"] == status
+    if not readable:
+        assert "could not read" in done["note"]
+        assert "text" not in done

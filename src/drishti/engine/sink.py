@@ -20,6 +20,7 @@ import math
 from pathlib import Path
 from typing import Any, Callable
 
+from drishti import readback
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
 from drishti.brain.loop import STOPPED_BEFORE_SEND
@@ -48,24 +49,21 @@ TYPED_BACK_INTERVAL_S = 0.05
 async def _read_typed_back(expected: str) -> str | None:
     """What the focused field holds after a local typing line, or None when unread.
 
-    The last value that could be read is returned, not the first: a wrong value is an
-    answer the caller must be able to judge, and only "nothing could be read at all"
-    is None. The wait ends early once the field holds the text.
+    A match ends the wait. Otherwise use the final reading: an earlier mismatch
+    does not prove that the text failed to land if the field is unreadable now.
     """
     from drishti.engine.textcheck import normalise
     from drishti.structure.uia_win import focused_value
 
     want = normalise(expected)
     end = time.monotonic() + TYPED_BACK_WAIT_S
-    seen: str | None = None
     while True:
-        held = focused_value()
-        if held is not None:
-            seen = held
-            if want and want in normalise(held):
-                return held
-        if time.monotonic() >= end:
-            return seen
+        try:
+            held = focused_value()
+        except Exception:
+            held = None
+        if (held is not None and want and want in normalise(held)) or time.monotonic() >= end:
+            return held
         await asyncio.sleep(TYPED_BACK_INTERVAL_S)
 
 
@@ -150,14 +148,28 @@ class ClientSink(Executor):
         action: dict[str, Any] = {"verb": verb, "frame_seq": int(getattr(frame, "seq", 0) or 0)}
         if verb in ("type", "el_type"):
             action.update(typing_evidence(typed, shown if isinstance(shown, str) else None))
+        observed = getattr(result, "observed", None)
+        detail = f"planned {verb}, not sent" if planned else f"sent {verb}"
+        state = None
+        if verb in TYPING_VERBS and isinstance(observed, dict):
+            state = observed.get("read_back")
+            for key in ("read_back", "before_retry_read_back"):
+                if key in observed:
+                    action[key] = observed[key]
+        if not planned and state == readback.UNREADABLE:
+            detail = readback.TYPING_UNREADABLE
+        if not planned and state == readback.DIFFERS:
+            detail = "the field does not show the text that was typed into it"
         self.journal(
             dict(
                 line=str(cmd.raw or verb),
                 before="",
                 after="",
                 sent=not planned,
-                verified=not planned and bool(typed) and isinstance(shown, str) and typed in shown,
-                detail=f"planned {verb}, not sent" if planned else f"sent {verb}",
+                verified=not planned and (
+                    state == readback.MATCH or (state is None and bool(typed) and isinstance(shown, str) and typed in shown)
+                ),
+                detail=detail,
                 action=action,
                 planned=planned,
             )
@@ -371,6 +383,8 @@ class ClientSink(Executor):
                 # verified; read and does not show it, a failure; nothing read, sent
                 # and unverified. This is the probe, not a wider definition of done.
                 local.shown = await _read_typed_back(str(cmd.args.get("text") or ""))
+                if local.shown is None:
+                    local.observed.update(readback.typing_observation(None))
             if cmd.verb == "scroll" and local.error is None:
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
             if local.error is None:
@@ -508,7 +522,11 @@ class ClientSink(Executor):
                 # checked per step, and it is read while the person is still watching.
                 from drishti.act.background import short_honest
 
-                said = short_honest(observed)
+                said = (
+                    readback.TYPING_UNREADABLE
+                    if cmd.verb in TYPING_VERBS and observed.get("read_back") == readback.UNREADABLE
+                    else short_honest(observed)
+                )
                 if said:
                     pill.note(said)
                     if callable(painter):

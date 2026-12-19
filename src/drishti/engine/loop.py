@@ -127,6 +127,8 @@ class Outcome:
     # the result that produced it. `note` is the one line the planner reads next turn.
     replan: bool = False
     note: str = ""
+    # Input was sent but its result was unreadable. This is not a retryable failure.
+    readback_unreadable: bool = False
 
     def __post_init__(self) -> None:
         # Something verified the line, so the line went out: a caller that reports an
@@ -1112,6 +1114,12 @@ class EngineLoop:
                         # successes answers the wrong question. The action's own
                         # evidence rides along, so undo can read this line later
                         # without asking the model or the screen what it meant.
+                        action = {**(outcome.undo or {}), "verb": decision.verb}
+                        if decision.verb in TYPING_VERBS:
+                            action.update(
+                                {key: outcome.observed[key] for key in ("read_back", "before_retry_read_back")
+                                 if key in outcome.observed}
+                            )
                         self.journal(
                             dict(
                                 line=last_line,
@@ -1120,7 +1128,7 @@ class EngineLoop:
                                 sent=outcome.sent,
                                 verified=outcome.verified,
                                 detail=outcome.detail,
-                                action={**(outcome.undo or {}), "verb": decision.verb},
+                                action=action,
                                 by=aimed,
                             )
                         )
@@ -1146,6 +1154,12 @@ class EngineLoop:
                             pointer = (decision.x, decision.y)
                         elif decision.verb == "drag":
                             pointer = (decision.x2, decision.y2)
+                    if outcome.readback_unreadable:
+                        # The input may already be in the form. Do not invite a planner
+                        # retry or carry on into a submit that assumes we checked it.
+                        run.stopped = "typing read-back unreadable"
+                        run.detail = outcome.detail
+                        return run
                     if outcome.ok and not outcome.verified:
                         # The line went out and nothing observed its effect: a dry run's
                         # plan, a task-list note, a rectangle on the overlay, or an action

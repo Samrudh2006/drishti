@@ -323,3 +323,24 @@ def test_a_field_that_never_settles_still_fails_and_says_what_it_shows() -> None
     typed = box.typer().type(FIELD, "hello")
     assert not typed.ok, typed.said
     assert "h" in typed.said, typed.said
+
+
+@pytest.mark.parametrize("refuses", [False, True])
+def test_a_failed_read_never_clears_or_retypes(refuses: bool) -> None:
+    class Unreadable(Box):
+        def read(self, target: Target) -> str | None:
+            if refuses:
+                raise OSError("read refused")
+            return None
+
+        def clear(self, target: Target) -> None:
+            pytest.fail("an unverified write cleared the field")
+
+    box = Unreadable()
+    typer = box.typer()
+    typer.settle_seconds = 0
+    result = typer.type(FIELD, "hello")
+    assert result.read_back is None
+    assert "could not read" in result.said
+    assert box.content == "hello"
+    assert box.used == ["value"]

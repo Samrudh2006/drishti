@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 from typing import Any
+import pytest
 
 from drishti.act.executor import ExecResult
 from drishti.clock import SessionClock
@@ -171,3 +172,35 @@ def test_a_run_whose_field_holds_the_asked_text_is_done() -> None:
     script = Provider([["type \"the code 4471\""], ['done "typed it"']])
     result = asyncio.run(brain(script, ShowingSink("the code 4471"), check_off=True).run('type "the code 4471"'))
     assert result.status == "done", result
+
+
+def test_unreadable_wire_result_stops_the_run_without_repeating_or_submitting() -> None:
+    from drishti import readback
+
+    scripted = Provider([[ASKED, ASKED, "press return"], [ASKED]])
+    session = fake_session({"ok": True, "observed": readback.typing_observation(None)})
+    sink = ClientSink(session, scripted=True)
+    result = asyncio.run(brain(scripted, sink, check_off=True).run(ASKED))
+    assert result.status == "unverified", result
+    assert result.error and "could not read" in result.error
+    assert session.posted_lines == [ASKED]
+
+
+@pytest.mark.parametrize(("status", "verified"), [("match", True), ("differs", False), ("unreadable", False)])
+def test_the_journal_keeps_the_three_read_back_outcomes(
+    monkeypatch: pytest.MonkeyPatch, status: str, verified: bool
+) -> None:
+    from drishti import readback
+
+    scripted = Provider([[ASKED, 'done "typed it"'], ['done "typed it"']])
+    session = fake_session({"ok": True, "observed": {"read_back": status}})
+    engine = brain(scripted, ClientSink(session, scripted=True), check_off=True)
+    journal: list[dict[str, Any]] = []
+    monkeypatch.setattr(engine, "_journal", lambda: journal.append)
+    result = asyncio.run(engine.run(ASKED))
+    assert len(journal) == 1
+    [entry] = journal
+    assert entry["sent"] is True and entry["verified"] is verified
+    assert entry["action"]["read_back"] == status
+    if status == "unreadable":
+        assert entry["detail"] == result.error == readback.TYPING_UNREADABLE

@@ -306,6 +306,7 @@ class Poster:
         self.target = target
         self.keys = keys
         self.posted_count = 0
+        self.typing_handle = 0
         # The last window anything was posted to, for the report.
         self.window = target.name
 
@@ -421,6 +422,7 @@ class Poster:
         handle, why = self._keys_window()
         if not handle:
             return refused(NO_TARGET_WINDOW, why)
+        self.typing_handle = handle
         units = text.encode("utf-16-le")
         messages = [char_msg(units[i] | (units[i + 1] << 8)) for i in range(0, len(units), 2)]
         why = self._post_all(handle, messages)

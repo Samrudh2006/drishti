@@ -60,3 +60,12 @@ def test_a_new_turn_clears_the_retries() -> None:
     recovery.judge(decision(), "stale_target")
     recovery.reset()
     assert recovery.judge(decision(), "stale_target").retry
+
+
+@pytest.mark.parametrize("line", ['type "hello"', "click 10 20", "press return"])
+@pytest.mark.parametrize("failure", ["no_ack", "timeout", "no acknowledgement"])
+def test_an_uncertain_post_is_never_retried(line: str, failure: str) -> None:
+    from drishti.engine.recover import classify
+
+    assert Recovery().judge(decision(line), failure).stop
+    assert classify(line, failure).stop

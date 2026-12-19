@@ -7,9 +7,8 @@ previous app or click a dialog that never opened.
 Two answers, and the error decides which:
 
 * **retry** - only for errors that say "that did not land, try again": a stale target
-  (the screen moved between the read and the click), a missing acknowledgement (the
-  client never said it ran it). One retry, on a fresh frame, and never the same line
-  twice in a row without the screen having been re-read.
+  (the screen moved between the read and the click). One retry, on a fresh frame.
+  Missing acknowledgements and timeouts are not evidence that input did not land.
 * **stop** - for everything else, with the client's own error kept in the reason, so the
   user is told what happened rather than that something happened.
 
@@ -26,8 +25,6 @@ from typing import Any
 RETRYABLE = frozenset(
     {
         "stale_target",
-        "no_ack",
-        "timeout",
         "dry_run_only",
         "element_moved",
     }
@@ -113,8 +110,8 @@ def classify(
     """What a failure means, from the failure itself.
 
     A refusal from our own rules stops: those lines were never meant to run, so asking
-    again asks for the same refusal. A wire failure retries once, because "that did not
-    land" is what it says. A screen failure replans, because another attempt at the same
+    again asks for the same refusal. An unanswered wire does not justify retrying.
+    A screen failure replans, because another attempt at the same
     dead control is a click that fails again. Anything unclassified stops with its own
     words: a recovery invented for an unknown reason is a run that keeps going for a
     cause nobody can state.

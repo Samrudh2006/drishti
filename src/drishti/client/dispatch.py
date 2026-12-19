@@ -78,8 +78,12 @@ def _actor_refusal(exc: Exception, line: Line) -> Outcome:
     code decides whether the planner gets another turn or the task stops. Everything
     else is a line the client could not carry out, which is what `bad_command` says.
     """
-    from ..actor import BackgroundRefused, WaitTimedOut
+    from ..actor import BackgroundRefused, TypingMismatch, WaitTimedOut
 
+    if isinstance(exc, TypingMismatch):
+        # Input reached the platform. The observation, not a pre-send rejection,
+        # tells the brain that the field did not match.
+        return Outcome(True, exc.observed)
     if isinstance(exc, (BackgroundRefused, WaitTimedOut)):
         # Both carry the code the brain routes on: a wait that reached its ceiling and a
         # line Background mode will not carry out are refusals with a reason, and the

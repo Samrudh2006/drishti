@@ -9,8 +9,9 @@ marks. So typing here has one rule and three routes.
 
 **The text is read back out of the field and compared.** A mismatch is a failure,
 not a success. On a mismatch the field is cleared and the text is typed again by the
-next route, so a retry is never appended to the wrong text. If every route fails, the
-answer says so and shows what the field actually contains.
+next route, so a retry is never appended to the wrong text. If the field cannot be read,
+the text is left alone: the result says the input was sent but could not be checked.
+A genuinely empty field is different; a reliable empty read can still justify a retry.
 
 ## The routes, and when each is tried first
 

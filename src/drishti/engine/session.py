@@ -644,6 +644,10 @@ class SessionOurBrain(OurBrain):
         verdict = self.recovery.judge(decision, str(outcome.detail))
         if not verdict.retry:
             self._learn(decision, str(outcome.detail))
+            if outcome.sent:
+                # Readable typing mismatches are observations after the input, not
+                # pre-send refusals. Keep the journal evidence attached to the step.
+                return outcome
             return Outcome(False, detail=verdict.reason)
         sent_again, reason_again = wire.post(decision)
         if not sent_again:

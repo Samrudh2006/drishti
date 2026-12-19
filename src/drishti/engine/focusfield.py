@@ -23,12 +23,12 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+from drishti.structure import win_text
+
 from .undo import Field
 
 __all__ = ["read"]
 
-WM_GETTEXT = 0x000D
-WM_GETTEXTLENGTH = 0x000E
 EM_GETSEL = 0x00B0
 
 
@@ -74,8 +74,10 @@ def read() -> Field | None:
         return None
     if got is None:
         return None
-    caret = got.get("caret")
-    return Field(text=str(got.get("text") or ""), caret=int(caret) if caret is not None else None)
+    text, caret = got.get("text"), got.get("caret")
+    if not isinstance(text, str):
+        return None
+    return Field(text=text, caret=caret if isinstance(caret, int) else None)
 
 
 def _thread_info() -> tuple[Any, Any, Any]:  # pragma: no cover - needs a Windows desktop to answer
@@ -109,8 +111,6 @@ def _thread_info() -> tuple[Any, Any, Any]:  # pragma: no cover - needs a Window
     user32 = windll("user32", use_last_error=True)
     user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
     user32.GetGUIThreadInfo.restype = wintypes.BOOL
-    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    user32.SendMessageW.restype = ctypes.c_ssize_t
 
     info = GUITHREADINFO()
     info.cbSize = ctypes.sizeof(GUITHREADINFO)
@@ -127,21 +127,20 @@ def _focused_control() -> int | None:  # pragma: no cover - needs a Windows desk
 
 
 def _windows() -> Field | None:  # pragma: no cover - needs a Windows desktop to answer
-    info, user32, ctypes = _thread_info()
+    info, user32, _ctypes = _thread_info()
     if info is None:
         return None
-    focus = info.hwndFocus
-
-    length = int(user32.SendMessageW(focus, WM_GETTEXTLENGTH, 0, 0))
-    if length < 0:
+    focus = int(info.hwndFocus)
+    if not win_text.edit_class(user32, focus):
         return None
-    buffer = ctypes.create_unicode_buffer(length + 1)
-    copied = int(user32.SendMessageW(focus, WM_GETTEXT, length + 1, ctypes.cast(buffer, ctypes.c_void_p).value or 0))
-    if copied < 0:
+    text = win_text.read_edit_text(user32, focus, capacity=65536)
+    if text is None:
         return None
-    text = buffer.value
 
-    selection = int(user32.SendMessageW(focus, EM_GETSEL, 0, 0)) & 0xFFFFFFFF
+    raw_selection = win_text.message(user32, focus, EM_GETSEL)
+    if raw_selection is None:
+        return None
+    selection = raw_selection & 0xFFFFFFFF
     start, end = selection & 0xFFFF, (selection >> 16) & 0xFFFF
     # A selection is not a caret: a backspace over one deletes the selection.
     caret = start if start == end else None

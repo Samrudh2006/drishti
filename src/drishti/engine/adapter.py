@@ -147,6 +147,7 @@ STATUS = {
     # without verification: <reason>", not as a failure and not as a success.
     "done with an unchanged screen": "unverified",
     "done with an unreadable screen": "unverified",
+    "typing read-back unreadable": "unverified",
     # The same answer as the two above, named for the situation that produced it: no
     # frame captured after the task arrived within the wait. Without this line the new
     # stop reason fell through to "error", which tells a person something failed when
@@ -1170,7 +1171,7 @@ class OurBrain:
         )
 
     def _element_state(self, element: int) -> Any:
-        """What the control at `element` looks like now, or None when it is not there.
+        """What the control looks like, () when absent, or None when unreadable.
 
         Only the facts a press can change: whether it is there at all, its name, its
         role, what it holds, whether it is usable, where it is, and what it offers.
@@ -1178,8 +1179,9 @@ class OurBrain:
         what makes a change visible - which is exactly the observation a click needs
         and the acknowledgement cannot give.
         """
-        rows = self._rows()
-        if not rows:
+        table = getattr(self.elements, "latest", self.elements)
+        rows = getattr(table, "elements", table)
+        if rows is None:
             return None
         item: Any = None
         if isinstance(rows, Mapping):
@@ -1190,7 +1192,8 @@ class OurBrain:
                     item = candidate
                     break
         if item is None:
-            return None
+            # A missing row in a capped table is not an observed disappearance.
+            return None if getattr(table, "truncated", False) is True else ()
         return (
             str(getattr(item, "name", "") or ""),
             str(getattr(item, "role", "") or ""),
@@ -1344,11 +1347,12 @@ class OurBrain:
         Nothing read at all is the third answer, and it is the one this lane had
         before: sent, and unverified.
         """
-        if before is None:
+        if not before:
             return outcome
         end = time.monotonic() + PRESS_AFTER_WAIT_S
         while True:
-            if self._element_state(decision.element) != before:
+            after = self._element_state(decision.element)
+            if after is not None and after != before:
                 return Outcome(
                     True,
                     verified=True,
@@ -1362,7 +1366,8 @@ class OurBrain:
                     verified=False,
                     sent=outcome.sent,
                     shown=outcome.shown,
-                    detail=f"{outcome.detail}, and the control looks the same afterwards",
+                    detail=(f"{outcome.detail}, but the control could not be read back" if after is None
+                            else f"{outcome.detail}, and the control looks the same afterwards"),
                 )
             time.sleep(PRESS_AFTER_INTERVAL_S)
 
@@ -1720,27 +1725,34 @@ class OurBrain:
         The field's value is compared, never quoted. It can hold a password, and a
         sentence is not worth putting one in the history.
         """
-        shown = getattr(result, "shown", None)
-        if not isinstance(shown, str):
-            return self._outcome(result, detail)
+        from drishti import readback
+
+        outcome = self._outcome(result, detail)
+        if not outcome.sent:
+            return outcome
         typed = decision.text or ""
-        evidence = typing_evidence(typed, shown)
-        if normalise(typed) and normalise(typed) in normalise(shown):
-            return Outcome(
-                True,
-                verified=True,
-                shown=shown,
-                detail=self._how(result, f"{detail}, and the field shows it"),
-                undo=evidence,
-            )
-        return Outcome(
-            False,
-            shown=shown,
-            detail=self._how(
+        shown = getattr(result, "shown", None)
+        state = outcome.observed.get("read_back")
+        if state == readback.UNREADABLE:
+            outcome.detail = self._how(result, readback.TYPING_UNREADABLE)
+            outcome.readback_unreadable = True
+            return outcome
+        if state not in (readback.MATCH, readback.DIFFERS):
+            if not isinstance(shown, str):
+                return outcome  # older clients did not report why there is no value
+            state = readback.MATCH if normalise(typed) and normalise(typed) in normalise(shown) else readback.DIFFERS
+        outcome.observed = {**outcome.observed, "read_back": state}
+        outcome.shown = shown if isinstance(shown, str) else None
+        outcome.undo = typing_evidence(typed, outcome.shown)
+        if state == readback.MATCH:
+            outcome.verified = True
+            outcome.detail = self._how(result, f"{detail}, and the field shows it")
+        else:
+            outcome.ok = False
+            outcome.detail = self._how(
                 result, "the field does not show the text that was typed into it, so I did not count it"
-            ),
-            undo=evidence,
-        )
+            )
+        return outcome
 
     def _execute_ink(self, decision: Decision) -> Outcome:
         """A drawing line: the client's overlay paints it, and nothing on screen changes."""

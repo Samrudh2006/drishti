@@ -404,7 +404,8 @@ def _focused_value_here(auto: Any = None) -> str | None:
         if control is None:
             return None
         pattern = control.GetValuePattern()
-        return str(pattern.Value or "")
+        value = pattern.Value
+        return value if isinstance(value, str) else None
     except Exception:
         return None
 
