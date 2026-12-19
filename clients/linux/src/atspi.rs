@@ -13,7 +13,8 @@
 
 use std::collections::HashMap;
 
-use freefall_client_core::privacy::{AxNode, ProcessProbe, TargetBinding};
+use freefall_client_core::privacy::{ProcessProbe, TargetBinding};
+use freefall_client_core::tree::Node;
 
 /// AT-SPI role name (Accessible.GetRoleName) to a normalized role. The second
 /// value is true for protected text, which is never listed.
@@ -75,14 +76,15 @@ pub struct Accessible {
 /// Every accessible of one application shares its process, so the backend
 /// passes the application's binding (D-Bus connection pid plus /proc start
 /// time); the tree of any other application is never walked.
-pub fn to_ax(a: &Accessible, app: TargetBinding) -> AxNode {
+pub fn to_node(a: &Accessible, app: TargetBinding) -> Node {
     let (role, secure) = role(&a.role_name);
-    AxNode {
+    Node {
         role: role.to_string(),
         title: some(&a.name),
         label: some(&a.description),
         placeholder: None,
         id: None,
+        // A protected field's text is dropped here, before the core sees it.
         value: if secure { None } else { a.text.clone() },
         enabled: a.enabled,
         secure,
@@ -91,7 +93,7 @@ pub fn to_ax(a: &Accessible, app: TargetBinding) -> AxNode {
         children: if secure {
             Vec::new()
         } else {
-            a.children.iter().map(|c| to_ax(c, app)).collect()
+            a.children.iter().map(|c| to_node(c, app)).collect()
         },
     }
 }
@@ -294,7 +296,7 @@ pub fn read_tree(
     probe: &dyn ProcessProbe,
     region: [f64; 4],
     frame: [u32; 2],
-) -> Result<(Vec<AxNode>, Vec<Listed>), String> {
+) -> Result<(Vec<Node>, Vec<Listed>), String> {
     let apps = target_apps(src, target, probe)?;
     let buses = apps.iter().map(|a| (a.bus.clone(), true)).collect();
     let mut w = Walk {
@@ -310,7 +312,7 @@ pub fn read_tree(
     let mut roots = Vec::new();
     for app in &apps {
         if let Some(a) = w.node(app, 0) {
-            roots.push(to_ax(&a, target));
+            roots.push(to_node(&a, target));
         }
     }
     Ok((roots, w.listed))
@@ -333,7 +335,7 @@ pub fn find<'a>(
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use freefall_client_core::privacy::element_table;
+    use freefall_client_core::tree;
     use std::collections::HashMap;
 
     #[test]
@@ -362,9 +364,9 @@ pub mod tests {
             pw,
             acc("push button", "Log in", [0, 60, 80, 20]),
         ];
-        let node = to_ax(&win, app);
+        let node = to_node(&win, app);
         assert!(node.children[1].secure && node.children[1].value.is_none());
-        let (table, _) = element_table(&[node], app, [300, 200]);
+        let table = tree::table(&[node], app, [300, 200]).elements;
         let names: Vec<_> = table.iter().map(|e| e.title.clone().unwrap()).collect();
         assert_eq!(names, ["User", "Log in"]);
         assert_eq!(role("spin button"), ("slider", false));
@@ -626,7 +628,7 @@ pub mod tests {
             !bus.info_reads.contains(&obj(":1.5", "/secret")),
             "hidden subtrees are skipped"
         );
-        let (table, _) = freefall_client_core::privacy::element_table(&roots, target, [800, 600]);
+        let table = tree::table(&roots, target, [800, 600]).elements;
         let rows: Vec<_> = table
             .iter()
             .map(|e| {

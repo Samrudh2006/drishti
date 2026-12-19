@@ -16,12 +16,13 @@ use std::time::{Duration, Instant};
 
 use freefall_client_core::backend::{Accessibility, AxAction, Capture, Input};
 use freefall_client_core::plan::PlannedEvent;
-use freefall_client_core::privacy::{CaptureScope, ProcessProbe, TargetBinding, element_table, plan_capture};
+use freefall_client_core::privacy::{CaptureScope, ProcessProbe, TargetBinding, plan_capture};
+use freefall_client_core::tree;
 use freefall_client_core::protocol::Mode;
 use freefall_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
 use freefall_client_core::safety::{EVENT_TAG, UserEventKind};
 use freefall_linux::atspi_dbus::DbusSource;
-use freefall_linux::ax::AtspiAx;
+use freefall_linux::tree_atspi::AtspiAx;
 use freefall_linux::monitor::ChannelMonitor;
 use freefall_linux::proc::ProcProbe;
 use freefall_linux::x11::{X11, X11Capture, XTestInput, start_monitor};
@@ -135,7 +136,7 @@ fn xvfb_end_to_end() {
     let mut ax = AtspiAx::new(DbusSource::connect().unwrap(), Box::new(ProcProbe));
     let size = [canvas.width, canvas.height];
     let tree = ax.tree(target, plan.region, size).unwrap();
-    let (table, _) = element_table(&tree, target, size);
+    let table = tree::table(&tree, target, size).elements;
     let titles: Vec<String> = table.iter().filter_map(|e| e.title.clone()).collect();
     assert!(
         titles.contains(&"Press me".into()) && titles.contains(&"Name".into()),

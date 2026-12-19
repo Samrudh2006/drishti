@@ -1,9 +1,15 @@
 //! The core's `Accessibility` over AT-SPI: read the bound target's tree, and
 //! act on its elements without the pointer (Action, Component.GrabFocus,
 //! EditableText). Generic over the D-Bus seam so it is tested on any OS.
+//!
+//! The nodes it returns are `freefall_client_core::tree::Node`, and the table
+//! the brain is shown is built by `freefall_client_core::tree`, which is where
+//! a field's value reaches the table and where an element that is left out is
+//! counted with its reason.
 
 use freefall_client_core::backend::{Accessibility, AxAction};
-use freefall_client_core::privacy::{AxNode, ProcessProbe, TargetBinding};
+use freefall_client_core::privacy::{ProcessProbe, TargetBinding};
+use freefall_client_core::tree::Node;
 use freefall_client_core::protocol::AxElement;
 
 use crate::atspi::{self, Listed, PRESS_ACTIONS, Source};
@@ -28,7 +34,7 @@ impl<S: Source> AtspiAx<S> {
 }
 
 impl<S: Source> Accessibility for AtspiAx<S> {
-    fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<AxNode>, String> {
+    fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<Node>, String> {
         let (roots, listed) = atspi::read_tree(&mut self.src, target, self.probe.as_ref(), region, frame)?;
         self.listed = listed;
         self.last_target = Some(target);
@@ -62,7 +68,7 @@ impl<S: Source> Accessibility for AtspiAx<S> {
 mod tests {
     use super::*;
     use crate::atspi::tests::{Alive, FakeBus, obj};
-    use freefall_client_core::privacy::element_table;
+    use freefall_client_core::tree;
     use std::collections::HashMap;
 
     #[test]
@@ -71,7 +77,7 @@ mod tests {
         let mut ax = AtspiAx::new(FakeBus::fixture(), Box::new(Alive(HashMap::from([(10, 7)]))));
         let region = [100.0, 100.0, 400.0, 300.0];
         let roots = ax.tree(target, region, [400, 300]).unwrap();
-        let (table, _) = element_table(&roots, target, [400, 300]);
+        let table = tree::table(&roots, target, [400, 300]).elements;
         let go = table.iter().find(|e| e.title.as_deref() == Some("Go")).unwrap().clone();
         let name = table
             .iter()

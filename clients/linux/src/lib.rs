@@ -12,7 +12,7 @@
 //!   screen, window source for Private mode) with frames from PipeWire
 //!   (`pipewire` feature); drive-mode input through the RemoteDesktop portal;
 //!   the GlobalShortcuts portal binds a stop shortcut that stops everything.
-//! - Accessibility on both ([`atspi`], [`ax`], [`atspi_dbus`]): AT-SPI over
+//! - Accessibility on both ([`atspi`], [`tree_atspi`], [`atspi_dbus`]): AT-SPI over
 //!   D-Bus, only the target's own connections (pid plus start time), checked
 //!   again for every bus name met while walking. Background mode acts through
 //!   Action, EditableText and Component.GrabFocus, never the pointer. Password
@@ -28,7 +28,6 @@
 //! mapping, portal parsing) are pure and tested on any OS.
 
 pub mod atspi;
-pub mod ax;
 pub mod display;
 pub mod input;
 pub mod keysyms;
@@ -37,6 +36,7 @@ pub mod pixels;
 pub mod portal;
 pub mod proc;
 pub mod target;
+pub mod tree_atspi;
 pub mod windows;
 
 #[cfg(target_os = "linux")]
@@ -149,7 +149,8 @@ pub fn real_backends(mode: Mode, private: Option<&str>) -> Result<Real, String> 
 mod linux {
     use super::*;
     use freefall_client_core::backend::{Accessibility, AxAction, Input};
-    use freefall_client_core::privacy::{AxNode, ProcessProbe};
+    use freefall_client_core::privacy::ProcessProbe;
+    use freefall_client_core::tree::Node;
     use freefall_client_core::protocol::AxElement;
 
     use crate::display::{self, DisplayServer};
@@ -246,7 +247,7 @@ mod linux {
 
     fn ax_backend(atspi: Option<atspi_dbus::DbusSource>) -> Box<dyn Accessibility> {
         match atspi {
-            Some(src) => Box::new(ax::AtspiAx::new(src, Box::new(ProcProbe))),
+            Some(src) => Box::new(tree_atspi::AtspiAx::new(src, Box::new(ProcProbe))),
             None => Box::new(NoAccessibility),
         }
     }
@@ -255,7 +256,7 @@ mod linux {
     struct NoAccessibility;
 
     impl Accessibility for NoAccessibility {
-        fn tree(&mut self, _t: TargetBinding, _r: [f64; 4], _f: [u32; 2]) -> Result<Vec<AxNode>, String> {
+        fn tree(&mut self, _t: TargetBinding, _r: [f64; 4], _f: [u32; 2]) -> Result<Vec<Node>, String> {
             Ok(Vec::new())
         }
         fn act(&mut self, _t: TargetBinding, _e: &AxElement, _a: &AxAction) -> Result<&'static str, String> {
