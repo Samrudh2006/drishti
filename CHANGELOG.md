@@ -2,7 +2,7 @@
 
 Newest first. Versions follow the tags in this repository.
 
-## Unreleased
+## 0.2.0
 
 - **One line installs it, on Windows today and on Linux as soon as a release carries the
   tarball.** `scripts/install/install.ps1` resolves the newest release from the GitHub
