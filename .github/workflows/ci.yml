@@ -2,6 +2,14 @@ name: ci
 
 on:
   push:
+    # A docs-only push used to start the full suite on main, and ci queues rather than
+    # cancels on main, so each site push held the next landing for the length of a run:
+    # four of them in forty minutes on 19 December cost four full runs and every landing
+    # window in that hour. The website workflow already covers docs, so nothing goes
+    # unchecked - it goes checked by the workflow that owns it.
+    paths-ignore:
+      - "docs/**"
+      - "tests/site/snapshots/**"
   pull_request:
 
 # Least privilege: the token these jobs get is read-only. Nothing here pushes,
