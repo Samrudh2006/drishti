@@ -10,8 +10,6 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
-
 from drishti.clock import ActionTiming
 from drishti.elements import ElementTable
 from drishti.brain.loop import Brain
