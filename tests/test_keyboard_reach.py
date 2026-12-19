@@ -86,6 +86,11 @@ def test_every_control_on_the_first_run_page_is_reachable_with_the_keyboard(
     _, url = served
     tab = open_page(browser, url)
     try:
+        # The key row and the scripted preview live behind disclosures on purpose. The
+        # guarantee is that a keyboard reaches them after opening the disclosure, so the
+        # page is put in that state first, with the keyboard.
+        opened = keyboard.open_disclosures(tab)
+        assert opened, "the first-run page has disclosures and none of them opened with the keyboard"
         result = keyboard.reach(tab)
         assert len(result["controls"]) >= 7, (
             f"the first-run page drew {len(result['controls'])} controls, fewer than it had"

@@ -108,6 +108,9 @@ def test_focus_follows_the_page_on_the_first_run_screen(browser: Chrome, served:
     _, url = served
     tab = open_page(browser, url)
     try:
+        # The disclosures are opened first, so the controls behind them are on screen
+        # and the order the page reads in includes them, as the order Tab moves does.
+        keyboard.open_disclosures(tab)
         result = focus_order(tab)
         print(f"\nfirst run: {result['expected']}")
         assert result["missing"] == [] and result["extra"] == [] and result["repeated"] == [], describe(
@@ -145,6 +148,9 @@ def test_the_check_fails_when_a_control_is_moved_out_of_the_order(
     _, url = served
     tab = open_page(browser, url)
     try:
+        # The same page state the measurement uses: the disclosures opened, focus where
+        # the browser left it, so the two orders are comparable before the control moves.
+        keyboard.open_disclosures(tab)
         before = focus_order(tab)
         assert before["actual"] == before["expected"], describe(before, "the first-run page")
 

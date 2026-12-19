@@ -24,6 +24,13 @@ Three things are held down here, because a measurement that cannot fail is not o
 
 The label of a control is its id when it has one, and otherwise its tag and the
 first words of its text, so a failure names something a person can find on the page.
+
+The guarantee the two measurements assert: **every control on screen is reachable by
+keyboard, and every control that is not on screen is reachable after opening the
+disclosure that holds it.** A control inside a closed `<details>` is not on screen, so
+it is not counted; the `<summary>` that opens the disclosure is on screen, and it is
+counted and must be reachable. `open_disclosures` puts the page in the state a person
+reaches by opening each one, so the controls behind them are measured too.
 """
 
 from __future__ import annotations
@@ -43,9 +50,13 @@ CONTROLS_JS = """(() => {
     const text = (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 24);
     return el.tagName.toLowerCase() + ':' + text;
   };
-  const sel = 'a[href], button, input, textarea, select, [tabindex]';
+  const sel = 'a[href], button, input, textarea, select, summary, [tabindex]';
+  // A control inside a closed <details> is not on the screen: the browser hides it,
+  // keeps it out of the tab order and does not expose it to assistive technology. The
+  // <summary> that opens it is on the screen, is focusable, and is counted here.
+  const onScreen = (el) => !el.closest('details:not([open])');
   return [...document.querySelectorAll(sel)]
-    .filter((el) => !el.disabled && el.getClientRects().length > 0
+    .filter((el) => onScreen(el) && !el.disabled && el.getClientRects().length > 0
       && getComputedStyle(el).visibility !== 'hidden')
     .map((el) => {
       const r = el.getBoundingClientRect();
@@ -94,7 +105,7 @@ INSTALL_RECORDER = """(() => {
     window.addEventListener(name, () => { window.__keys.pointers += 1; }, true);
   }
   window.addEventListener('click', (event) => {
-    const el = event.target.closest ? event.target.closest('a[href], button, input, textarea, select, [tabindex]') : event.target;
+    const el = event.target.closest ? event.target.closest('a[href], button, input, textarea, select, summary, [tabindex]') : event.target;
     window.__keys.clicks.push({ label: labelOf(el), detail: event.detail });
     event.preventDefault();
     event.stopPropagation();
@@ -191,6 +202,31 @@ def tab_order(page: Any, presses: int) -> list[str]:
             break
         order.append(label)
     return order
+
+
+def open_disclosures(page: Any) -> list[str]:
+    """Open every closed <details>, and leave focus where it was.
+
+    The contents of a disclosure are not on the screen until it is opened, and the
+    guarantee is about what is on the screen. This puts the page in the state a person
+    reaches by opening each one, without moving focus: the walk has to start at the top
+    of the page, and a browser remembers the last focused element rather than resetting
+    when focus is dropped. The <summary> itself stays a control, and the walk tabs to it
+    and activates it like any other.
+    """
+    opened: list[Any] = page.evaluate(
+        """(() => {
+          const out = [];
+          for (const d of document.querySelectorAll('details:not([open])')) {
+            d.open = true;
+            const s = d.querySelector('summary');
+            out.push(((s && s.textContent) || '').trim().replace(/\\s+/g, ' ').slice(0, 24));
+          }
+          return out;
+        })()"""
+    )
+    time.sleep(0.05)
+    return [str(label) for label in opened]
 
 
 def visual_order(found: list[dict[str, Any]]) -> list[str]:
