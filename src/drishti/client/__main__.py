@@ -1036,6 +1036,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     but this is the product answering for itself: `test_main_gives_the_lock_back_when_it_returns`
     starts a second process against the same folder and would fail if this were removed.
     """
+    # COM's apartment, before anything can import `comtypes`: it opens an apartment on
+    # whichever thread first imports it and registers an `atexit` handler that closes it on
+    # the main thread, so a worker that imported first leaves a teardown on a thread that
+    # never initialised - `combase.dll` asserts, and the process dies with `0x80000003` and
+    # no Python traceback. Doing the import here makes the apartment main-owned and the
+    # teardown main-threaded, which is the one pairing COM allows. `sys.coinit_flags` is
+    # `comtypes`' own documented knob, read before it defaults to a single-threaded
+    # apartment, so the model is ours rather than whatever a plugin left behind.
+    if sys.platform == "win32":
+        sys.coinit_flags = 0  # COINIT_APARTMENTTHREADED
+        try:
+            import comtypes  # noqa: F401 - imported for the side effect, on this thread
+        except Exception:
+            # No `uia` extra: the client still runs, and `readiness` says what is missing.
+            pass
+
     # The element helper, before the lock and before anything else: a frozen client has
     # no `python -m` to run it with, so the child is this same executable with a private
     # flag. It takes no lock, owns no window and speaks only on the pipes it was given.
