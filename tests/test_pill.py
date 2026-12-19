@@ -163,8 +163,8 @@ def test_the_plan_pill_is_taller_than_the_others() -> None:
 
 
 def test_muted_and_unmuted_draw_differently() -> None:
-    loud = draw.render(PillModel())
-    muted = draw.render(PillModel().set_muted(True))
+    loud = draw.render(PillModel(), at=1.0)
+    muted = draw.render(PillModel().set_muted(True), at=1.0)
     # Two blank surfaces are equal, and on the Windows 3.11 lane at b2fc746 that is what
     # this reported: the assertion failed with both sides all zeros, which says "the two
     # drawings match" about two pictures that drew nothing at all. Say which it is, so the
@@ -177,6 +177,43 @@ def test_muted_and_unmuted_draw_differently() -> None:
         f"alpha of {loud_ink}, the muted one {muted.width}x{muted.height} with {muted_ink}"
     )
     assert loud.tobytes() != muted.tobytes()
+    assert muted.height > loud.height, "mute must add a readable caption, not recolour the eye"
+
+
+def test_mute_caption_persists_and_does_not_replace_an_active_message() -> None:
+    model = PillModel().set_muted(True)
+    assert model.caption_now(1.0) == (MUTED_TEXT, 1.0)
+    model.said("Just heard that", at=1.0)
+    assert model.caption_now(1.0) == ("Just heard that", 1.0)
+    assert model.caption_now(100.0) == (MUTED_TEXT, 1.0)
+    model.plan(["open Notepad"])
+    assert model.caption_now(100.0) == ("", 0.0)
+    model.hold(muted=False)
+    assert model.caption_now(100.0) == ("", 0.0)
+
+
+def test_each_documented_pill_state_and_finished_plan_renders_distinctly_at_the_same_time() -> None:
+    from itertools import combinations
+    from unittest.mock import patch
+
+    from drishti.pill.eye import state_for
+    from drishti.pill.model import STATES
+
+    # Fix the state birth time as well as the frame time. Otherwise independent
+    # iris seeds can make two identical semantic states look different by chance.
+    with patch("time.monotonic", return_value=100.0):
+        models = [(row.name, row.model(at=100.0)) for row in STATES]
+        models.append(("Finished plan", PillModel().plan(["open Notepad"]).step_done(0)))
+    assert {state_for(model) for _, model in models} == {
+        "idle", "listening", "thinking", "acting", "approval", "done", "error"
+    }
+    for at in (100.0, 100.25, 101.0):
+        renders = [(label, draw.render(model, at=at)) for label, model in models]
+        for label, image in renders:
+            assert image.getchannel("A").getextrema()[1] > 0, f"{label} rendered blank at {at}"
+        for (first, a), (second, b) in combinations(renders, 2):
+            assert (a.size, a.tobytes()) != (b.size, b.tobytes()), f"{first} and {second} match at {at}"
+
 
 
 def test_a_still_waveform_and_a_live_one_draw_differently() -> None:

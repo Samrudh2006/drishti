@@ -282,8 +282,11 @@ class PillModel:
         `CAPTION_SECONDS` and then goes over `CAPTION_FADE`, which is the only
         timed thing on this surface apart from the eye itself.
         """
+        # The eye stays the same resting mark. A held word below it tells the
+        # person that the microphone is off, without making colour the signal.
+        resting = (MUTED_TEXT, 1.0) if self.muted and self.phase in ("hold", "listen") else ("", 0.0)
         if not self.caption:
-            return ("", 0.0)
+            return resting
         if self.caption_holds:
             return (self.caption, 1.0)
         at = time.monotonic() if now is None else float(now)
@@ -291,7 +294,7 @@ class PillModel:
         if age <= CAPTION_SECONDS:
             return (self.caption, 1.0)
         if age >= CAPTION_SECONDS + CAPTION_FADE:
-            return ("", 0.0)
+            return resting
         return (self.caption, 1.0 - (age - CAPTION_SECONDS) / CAPTION_FADE)
 
     def ask(self, question: str, answer_by: float) -> PillModel:
