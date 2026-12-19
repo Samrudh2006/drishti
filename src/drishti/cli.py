@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import ctypes
 import errno
+import io
 import json
 import os
 import shutil
@@ -3808,7 +3809,21 @@ def _arm_fault_dump() -> None:
 
     # Repeats, because the interesting moment is whenever the loop stops
     # answering, not a fixed instant after start.
-    faulthandler.dump_traceback_later(float(os.environ.get("DRISHTI_FAULT_DUMP_SECONDS", "30")), repeat=True)
+    seconds = float(os.environ.get("DRISHTI_FAULT_DUMP_SECONDS", "30"))
+    # A hook that cannot arm must not fail the run it is there to diagnose. faulthandler
+    # writes to a file descriptor, and a captured stderr has none - which is how this
+    # raised io.UnsupportedOperation on Windows and failed thirty-six tests that only
+    # called main(). The real stderr is tried next, and if neither can take it the dump
+    # is skipped.
+    for stream in (sys.stderr, sys.__stderr__):
+        try:
+            fd = stream.fileno() if stream is not None else None
+        except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
+            continue
+        if fd is None:
+            continue
+        faulthandler.dump_traceback_later(seconds, repeat=True, file=fd)
+        return
 
 
 def main(argv: list[str] | None = None) -> int:
