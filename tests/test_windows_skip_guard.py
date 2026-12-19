@@ -38,6 +38,19 @@ def clear() -> None:
     conftest.SKIPPED_WINDOWS_TESTS.clear()
 
 
+def session() -> types.SimpleNamespace:
+    """The two things `pytest_sessionfinish` reads: the exit status and the audit stash.
+
+    The hook also asks the session for the thread audit, which lives in the config's
+    stash. A real pytest session always has one; a stand-in has to carry it, or the
+    guard under test trips over the stub instead of the thing it checks.
+    """
+    return types.SimpleNamespace(
+        exitstatus=pytest.ExitCode.OK,
+        config=types.SimpleNamespace(stash=types.SimpleNamespace(get=lambda *_args: None)),
+    )
+
+
 def test_a_skipped_windows_marked_test_is_recorded_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     windows_platform(monkeypatch)
     clear()
@@ -85,9 +98,9 @@ def test_the_session_fails_and_names_the_tests_when_one_was_skipped(monkeypatch:
     windows_platform(monkeypatch)
     clear()
     conftest.SKIPPED_WINDOWS_TESTS.extend(["tests/test_x.py::one", "tests/test_x.py::two"])
-    session = types.SimpleNamespace(exitstatus=pytest.ExitCode.OK)
-    conftest.pytest_sessionfinish(session, pytest.ExitCode.OK)
-    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
+    fake = session()
+    conftest.pytest_sessionfinish(fake, pytest.ExitCode.OK)
+    assert fake.exitstatus == pytest.ExitCode.TESTS_FAILED
     out = capsys.readouterr().out
     assert "tests/test_x.py::one" in out and "tests/test_x.py::two" in out
     clear()
@@ -96,18 +109,18 @@ def test_the_session_fails_and_names_the_tests_when_one_was_skipped(monkeypatch:
 def test_the_session_is_left_alone_when_nothing_windows_was_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
     windows_platform(monkeypatch)
     clear()
-    session = types.SimpleNamespace(exitstatus=pytest.ExitCode.OK)
-    conftest.pytest_sessionfinish(session, pytest.ExitCode.OK)
-    assert session.exitstatus == pytest.ExitCode.OK
+    fake = session()
+    conftest.pytest_sessionfinish(fake, pytest.ExitCode.OK)
+    assert fake.exitstatus == pytest.ExitCode.OK
 
 
 def test_a_linux_session_is_never_turned_into_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     linux_platform(monkeypatch)
     clear()
     conftest.SKIPPED_WINDOWS_TESTS.append("tests/test_x.py::one")
-    session = types.SimpleNamespace(exitstatus=pytest.ExitCode.OK)
-    conftest.pytest_sessionfinish(session, pytest.ExitCode.OK)
-    assert session.exitstatus == pytest.ExitCode.OK
+    fake = session()
+    conftest.pytest_sessionfinish(fake, pytest.ExitCode.OK)
+    assert fake.exitstatus == pytest.ExitCode.OK
     clear()
 
 
