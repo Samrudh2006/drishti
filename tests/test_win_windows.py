@@ -51,6 +51,7 @@ class User32:
     def __init__(self, windows: list[dict[str, Any]], foreground: int = 0) -> None:
         self.windows = windows
         self.foreground = foreground
+        self.asks: list[tuple[int, int, int]] = []
 
     def GetForegroundWindow(self) -> int:
         return self.foreground
@@ -73,10 +74,25 @@ class User32:
     def GetWindowTextLengthW(self, hwnd: Any) -> int:
         return len(self._of(hwnd).get("title", ""))
 
-    def GetWindowTextW(self, hwnd: Any, buffer: Any, size: int) -> int:
-        title = self._of(hwnd).get("title", "")
+    def SendMessageTimeoutW(
+        self, hwnd: Any, message: int, wparam: Any, buffer: Any, flags: int, wait: int, answered: Any
+    ) -> int:
+        """WM_GETTEXT, the way the code asks for a title.
+
+        A `gone` window is refused the way Windows refuses a dead handle: the call answers
+        0 and the buffer is left alone. `hung` refuses the same way, standing in for a
+        window that does not answer inside the bound.
+        """
+        self.asks.append((int(message), int(flags), int(wait)))
+        window = self._of(hwnd)
+        if window.get("gone", False) or window.get("hung", False):
+            return 0
+        title = window.get("title", "")
         buffer.value = title
-        return len(title)
+        return 1
+
+    def GetWindowTextW(self, hwnd: Any, buffer: Any, size: int) -> int:
+        raise AssertionError("GetWindowTextW dereferences the handle inside the call; nothing may call it")
 
     def GetClassNameW(self, hwnd: Any, buffer: Any, size: int) -> int:
         name = self._of(hwnd).get("class", "Chrome_WidgetWin_1")
@@ -199,26 +215,46 @@ def test_a_window_that_died_after_being_listed_is_skipped(monkeypatch: pytest.Mo
     assert [w.title for w in listed] == ["Here"], [w.title for w in listed]
 
 
-def test_a_title_is_read_in_one_call_not_two() -> None:
-    """A handle can die between two calls on it, so there is only one.
+def test_the_title_comes_from_the_message_queue_not_from_the_handle() -> None:
+    """The read must not be GetWindowTextW, which dereferences the handle inside the call.
 
-    The lane crashed inside GetWindowTextW after GetWindowTextLengthW had already
-    succeeded: the window died between the two touches. An API that offers no length
-    method at all proves the read is single - if `_title` asked for a length first, this
-    would fail with AttributeError rather than return a title.
+    Both earlier versions faulted with an access violation on a handle that died mid-call,
+    the second one behind two IsWindow guards. No guard can close that gap, so the fix is
+    a read the kernel refuses instead of dereferences. The fake raises if GetWindowTextW
+    is touched at all, so this fails if the old call comes back.
     """
-
-    class OneCall:
-        def __init__(self) -> None:
-            self.reads = 0
-
-        def GetWindowTextW(self, hwnd: object, buffer: object, size: int) -> int:
-            self.reads += 1
-            buffer.value = "Save"  # type: ignore[attr-defined]
-            return len("Save")
-
-    api = OneCall()
     from drishti.structure import win_windows
 
+    api = User32([{"hwnd": 1, "title": "Save"}])
     assert win_windows._title(api, 1) == "Save"
-    assert api.reads == 1, "one call, so there is no window between two"
+    assert api.asks == [(win_windows._WM_GETTEXT, win_windows._SMTO_BLOCK | win_windows._SMTO_ABORTIFHUNG, 100)]
+
+
+def test_a_dead_handle_has_no_title_and_the_list_carries_on() -> None:
+    """A handle that dies after IsWindow is refused by the kernel, not dereferenced."""
+    from drishti.structure import win_windows
+
+    api = User32([{"hwnd": 1, "title": "Gone", "gone": True}, {"hwnd": 2, "title": "Here"}])
+    assert win_windows._title(api, 1) == ""
+    listed = win_windows.list_windows(user32=api, dwm=None, cloak=lambda h: False, rect_of=lambda h: (0, 0, 1, 1))
+    assert [w.title for w in listed] == ["Here"], [w.title for w in listed]
+
+
+def test_a_hung_window_is_refused_inside_the_bound() -> None:
+    """SMTO_ABORTIFHUNG with 100 ms: a window that will not answer does not hold the walk."""
+    from drishti.structure import win_windows
+
+    api = User32([{"hwnd": 1, "title": "Hung", "hung": True}, {"hwnd": 2, "title": "Here"}])
+    listed = win_windows.list_windows(user32=api, dwm=None, cloak=lambda h: False, rect_of=lambda h: (0, 0, 1, 1))
+    assert [w.title for w in listed] == ["Here"], [w.title for w in listed]
+    assert api.asks[0][1] & win_windows._SMTO_ABORTIFHUNG, "a hung app would hold the enumeration"
+
+
+def test_the_window_in_front_is_named_rather_than_blank() -> None:
+    """A window whose title could not be read is called something deliberate."""
+    from drishti.structure import win_windows
+
+    api = User32([{"hwnd": 1, "title": "", "class": "Notepad"}])
+    api.GetForegroundWindow = lambda: 1  # type: ignore[method-assign]
+    listed = win_windows.list_windows(user32=api, dwm=None, cloak=lambda h: False, rect_of=lambda h: (0, 0, 1, 1))
+    assert [w.title for w in listed] == ["a window (Notepad)"], [w.title for w in listed]

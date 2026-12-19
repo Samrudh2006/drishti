@@ -148,13 +148,18 @@ def list_windows(
                 return True
             if not api.IsWindow(ctypes.c_void_p(handle)):
                 return True
-            title = _title(api, handle)
-            if _class_name(api, handle) in SHELL_CLASSES:
+            klass = _class_name(api, handle)
+            if klass in SHELL_CLASSES:
                 return True
             if cloaked(handle):
                 return True
-            if not title and handle != foreground:
-                return True
+            title = _title(api, handle)
+            if not title:
+                # An untitled helper window is furniture, not something to report - unless
+                # it is the window in front, where a blank would be the whole answer.
+                if handle != foreground:
+                    return True
+                title = _label_for(klass)
             found.append(Window(handle, title, box(handle), handle == foreground))
         except Exception:
             # One window that will not answer must not end the list.
@@ -168,31 +173,61 @@ def list_windows(
 # The largest title Windows will give: the shell's own limit, so one call always fits.
 _TITLE_MAX = 1024
 
+# How the title is asked for. WM_GETTEXT with SMTO_ABORTIFHUNG, bounded at 100 ms.
+_WM_GETTEXT = 0x000D
+_SMTO_BLOCK = 0x0001
+_SMTO_ABORTIFHUNG = 0x0002
+_TITLE_WAIT_MS = 100
+
 
 def _title(api: Any, hwnd: int) -> str:
-    """The window's title, in one call.
+    """The window's title, asked for in a way a dead handle cannot fault.
 
-    It used to ask for the length first and then read the text, which touched a handle
-    twice - and a window that dies between those two calls takes the process with it,
-    because an access violation is not an exception and no `except` in Python sees it.
-    The Windows lane crashed there four times on 9e5d2ce and again on 8e97aa5 with the
-    IsWindow guards in place, on a runner whose own tests open and close windows while
-    the enumeration is walking the desktop. One call into a fixed buffer removes the
-    window between the two calls; it cannot remove the handle dying inside the call.
+    Two earlier versions of this crashed the Windows lane with an access violation: one
+    that asked for the length and then the text (two touches on a handle that could die
+    between them), and one that made a single GetWindowTextW call behind two IsWindow
+    guards. Neither could work, and the reason is worth more than the fix: GetWindowTextW
+    dereferences the handle inside the call, so no check in front of it closes the gap -
+    the window dies after the check and the call still faults. An access violation is not
+    an exception either, so the `except Exception` below was unreachable in the path that
+    mattered. A guard that cannot run is worse than no guard, because it reads as one.
 
-    The position if it still faults, decided rather than discovered at 2am: a window
-    title is best-effort and the element tree is not. A window that dies mid-enumeration
-    is ordinary on Windows and no guard inside our process can prevent it, so the
-    fallback is a defensive read that carries on - and the product's real dependency,
-    the accessibility tree, must never be taken down by a title read.
+    SendMessageTimeoutW asks the window's message queue for WM_GETTEXT instead of
+    dereferencing anything. An invalid or dead handle is refused by the kernel with 0, and
+    SMTO_ABORTIFHUNG with a 100 ms bound means a hung app cannot hold the enumeration
+    either. A title read that takes longer than that is a window nobody wants a label
+    from. The empty string it returns is "no title", which the caller turns into a label
+    or a skip rather than a blank.
     """
     buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
+    answered = ctypes.c_size_t(0)
     try:
-        api.GetWindowTextW(ctypes.c_void_p(hwnd), buffer, _TITLE_MAX)
+        ok = api.SendMessageTimeoutW(
+            ctypes.c_void_p(hwnd),
+            _WM_GETTEXT,
+            _TITLE_MAX,
+            buffer,
+            _SMTO_BLOCK | _SMTO_ABORTIFHUNG,
+            _TITLE_WAIT_MS,
+            ctypes.byref(answered),
+        )
     except Exception:
         # A backend that refuses the read is a window with no title, not a dead run.
         return ""
+    if not ok:
+        # Dead handle, or a window that would not answer inside the bound. Either way it
+        # has no title; it is not a reason to end the list.
+        return ""
     return str(buffer.value or "")
+
+
+def _label_for(klass: str) -> str:
+    """What to call a window whose title could not be read.
+
+    A blank is not a name. The person asked about "the window in front" and gets either
+    the class name Windows knows it by or, failing that, the words "a window".
+    """
+    return f"a window ({klass})" if klass else "a window"
 
 
 def _class_name(api: Any, hwnd: int) -> str:
