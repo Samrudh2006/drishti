@@ -36,6 +36,13 @@ PINNED = {
     # has to happen even when the measurement below it fails, or the next run pays again.
     "actions/cache/restore@v5",
     "actions/cache/save@v5",
+    # The rust job's toolchain and its build cache. `stable` is deliberate rather than a
+    # pin that drifted: the job exists to check that the crates build against whatever
+    # stable is today, and a version number here would make it check last month's
+    # compiler instead. The cache action keys on clients/Cargo.lock, so a dependency
+    # change misses the cache rather than serving stale artifacts.
+    "dtolnay/rust-toolchain@stable",
+    "Swatinem/rust-cache@v2",
 }
 
 
