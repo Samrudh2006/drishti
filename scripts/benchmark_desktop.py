@@ -38,6 +38,43 @@ LISTENING = re.compile(r"ws://127\.0\.0\.1:\d+/v1/session")
 TERMINAL = {"done", "failed", "stopped"}
 SOURCE = "def total(xs):\n    return sum(xs)\n"
 
+# The six clocks this benchmark publishes, in the order a person waits through them.
+# The names are the product's own - `drishti.clock.CLOCKS`, the same six the session
+# log prints - and the line under each says what the gap contains and therefore what a
+# regression in it would mean. A clock nobody can name is not a measurement, so this
+# table is the list `docs/MEASURED.md` and the run report are read against, and
+# `tests/test_benchmark_clocks.py` holds the two to the product's own six.
+CLOCKS: dict[str, str] = {
+    "observation": "the frame the model saw -> the request that carried it: the loop's own cost before the model is asked",
+    "transport": "the request sent -> the response headers back: the wire and the provider's first byte",
+    "inference": "the headers -> the first token of this command's line: the model writing the line",
+    "dispatch": "the line is complete -> the input is posted: the safety gate and any risk decision, paid per line",
+    "app_response": "the input is posted -> the first frame that changed afterwards: the machine reacting",
+    "feedback": "that changed frame -> the next request that includes it: what the loop pays to learn the screen moved",
+}
+
+# The one fact that leaves every clock without a sample in a run of this suite. The six
+# marks are the planner loop's own (`drishti.clock.ActionTiming`, recorded at the end of
+# `drishti.brain.Brain.run`), and a serve-mode session - the one this suite drives -
+# hands each line to the engine adapter (`engine/adapter.py`), which records none. The
+# reader below is what turns them into numbers the day the adapter records them.
+NO_MARKS = (
+    "no timing record in the run log: the six marks are the planner loop's, and the "
+    "session hands each line to the engine adapter, which records none of them"
+)
+
+# Why a clock can have no samples. A clock with no number is published with its reason
+# and never as a zero: a zero reads as "instant", and this file exists because a number
+# nobody measured is worse than no number.
+NO_SAMPLE: dict[str, str] = {
+    "observation": f"the frame seen to request sent mark: {NO_MARKS}",
+    "transport": f"the request sent to response headers mark: {NO_MARKS}",
+    "inference": f"the headers to first token mark: {NO_MARKS}",
+    "dispatch": f"the line complete to input posted mark: {NO_MARKS}",
+    "app_response": f"the input posted to first changed frame mark: {NO_MARKS}",
+    "feedback": f"the changed frame to next request mark: {NO_MARKS}",
+}
+
 
 class FixtureRefused(ValueError):
     pass
@@ -177,6 +214,12 @@ def runnable_env(folder: Path, reply: str) -> dict[str, str]:
         "DRISHTI_DATA_DIR": str(folder / "data"),
         "DRISHTI_ARTIFACTS": str(folder / "out"),
         "DRISHTI_FAKE_SCRIPT_FILE": str(path),
+        # The six clocks are the brain's own marks, so the run has to keep them: timing
+        # on, one JSONL per session, in a folder inside the fixture rather than the
+        # person's own runs directory.
+        "DRISHTI_TIMING": "1",
+        "DRISHTI_LOG_SESSIONS": "1",
+        "DRISHTI_RUNS_DIR": str(folder / "runs"),
     }
 
 
@@ -429,6 +472,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
                     round((fixture.first_action_at - started) * 1000, 3) if fixture.first_action_at else None
                 )
                 score["request_to_terminal_observation_ms"] = round((finish - started) * 1000, 3)
+                score["clock_samples"], score["clock_records"] = clock_samples(folder / "runs")
                 if not score["passed"]:
                     score["server_log_tail"] = log_path.read_text(encoding="utf-8", errors="replace")[-1600:]
                 return {**base, **score}
@@ -449,6 +493,62 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
                     proc.wait(timeout=3)
 
 
+def clock_samples(runs: Path) -> tuple[dict[str, list[float]], int]:
+    """Every command's clocks from the run record the brain wrote, and how many commands it saw.
+
+    The brain records one `timing` line per command when `DRISHTI_TIMING` is on and
+    the session keeps a run log, and each line carries all six gaps. Nothing here
+    measures anything itself: this reads what the run recorded. A clock the record
+    left null is a clock with no sample, not a zero, and the count of timing records
+    is what lets the report say whether a gap was never closed or never recorded.
+    """
+    out: dict[str, list[float]] = {}
+    records = 0
+    for path in sorted(runs.glob("*.jsonl")):
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue  # an incomplete write is not a measurement
+            if not isinstance(record, dict) or record.get("type") != "timing":
+                continue
+            clocks = record.get("clocks")
+            if not isinstance(clocks, dict):
+                continue
+            records += 1
+            for name, value in clocks.items():
+                if name in CLOCKS and isinstance(value, (int, float)) and not isinstance(value, bool):
+                    out.setdefault(name, []).append(float(value))
+    return out, records
+
+
+def published_clocks(samples: dict[str, list[float]], records: int = 0) -> dict[str, dict[str, Any]]:
+    """All six clocks, each with its numbers or the reason it has none.
+
+    The table is always six rows wide: a clock the run could not measure is published
+    with the reason, so a reader can tell "not measured" from "measured as nothing",
+    and a missing clock is never silently absent from the report.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for name, why in CLOCKS.items():
+        values = samples.get(name) or []
+        if values:
+            out[name] = {
+                "p50_ms": percentile(values, 0.50),
+                "p95_ms": percentile(values, 0.95),
+                "n": len(values),
+                "why": why,
+            }
+        elif not records:
+            out[name] = {"unmeasured": NO_SAMPLE[name], "why": why}
+        else:
+            out[name] = {
+                "unmeasured": f"none of the run's {records} recorded command(s) closed this gap",
+                "why": why,
+            }
+    return out
+
+
 def percentile(values: list[float], quantile: float) -> float | None:
     return sorted(values)[math.ceil(len(values) * quantile) - 1] if values else None
 
@@ -459,6 +559,15 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         for row in rows
         if row["passed"] and row.get("request_to_first_fixture_action_ms") is not None
     ]
+    # The six clocks are per command, so they pool across cases: every command the
+    # suite ran is one sample of each gap, passing or not, because the clock measures
+    # the loop rather than the case's verdict.
+    clocks: dict[str, list[float]] = {}
+    records = 0
+    for row in rows:
+        records += int(row.get("clock_records") or 0)
+        for name, values in (row.get("clock_samples") or {}).items():
+            clocks.setdefault(name, []).extend(values)
     return {
         "passed": sum(row["passed"] for row in rows),
         "total": len(rows),
@@ -477,6 +586,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "p95": percentile(samples, 0.95),
             "n": len(samples),
         },
+        "clocks": published_clocks(clocks, records),
     }
 
 
@@ -614,6 +724,9 @@ def main(argv: list[str] | None = None) -> int:
             "TTS speed",
             "Windows CPU/RAM",
             "voice-to-first-action",
+            # A clock the run could not close is named with its reason, here and in
+            # `summary.clocks`, rather than dropped from the report.
+            *[f"{name}: {item['unmeasured']}" for name, item in totals["clocks"].items() if "unmeasured" in item],
         ],
         "cases": rows,
     }
@@ -623,6 +736,12 @@ def main(argv: list[str] | None = None) -> int:
     scratch.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     scratch.replace(path)
     print(f"\n{SUITE} ({PROFILE}): " + json.dumps(totals), flush=True)
+    print("The six clocks, per command and pooled over the suite:", flush=True)
+    for name, item in totals["clocks"].items():
+        if "unmeasured" in item:
+            print(f"  {name:12s} unmeasured: {item['unmeasured']}", flush=True)
+        else:
+            print(f"  {name:12s} p50 {item['p50_ms']:7.1f} ms  p95 {item['p95_ms']:7.1f} ms  n={item['n']}", flush=True)
     if regressions:
         print("WATCH: newly failing since the previous comparable run: " + ", ".join(regressions), flush=True)
     if totals["false_successes"]:

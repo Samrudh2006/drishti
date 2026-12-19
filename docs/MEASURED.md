@@ -87,6 +87,44 @@ why these are not a claim about your laptop.
   match nothing must click nothing, and did. This measures the reader, the
   matcher and the click. It does not measure a model.
 
+## The six clocks, named
+
+`scripts/benchmark_desktop.py` publishes six clocks, and these are the six: the same
+names and the same two marks as `drishti.clock.CLOCKS`, which is the table the session
+log prints and the protocol's `clock.report` carries. The benchmark keeps its own two
+figures above (`request_to_first_fixture_action_ms` and
+`request_to_terminal_observation_ms`) because they are what a person feels; these six
+are where the time inside that wait went.
+
+| clock | the gap | why it is worth publishing |
+|---|---|---|
+| observation | the frame the model saw -> the request that carried it | the loop's own cost before the model is asked; a regression here is our capture and prompt assembly, not the provider |
+| transport | the request sent -> the response headers back | the wire and the provider's first byte; it separates a slow model from a slow connection |
+| inference | the headers -> the first token of this command's line | the model writing; the only clock a model choice moves |
+| dispatch | the line is complete -> the input is posted | the safety gate and any risk decision, paid per line; a slow decision is a slow action |
+| app_response | the input is posted -> the first frame that changed | the machine reacting; with a scripted provider this is the desktop, not the model |
+| feedback | that changed frame -> the next request that includes it | what the loop pays to learn the screen moved; it bounds how many turns a task can afford |
+
+A clock with no sample is published as unmeasured with its reason and never as a zero,
+because a zero reads as "instant". The report also names every unmeasured clock in its
+`not_measured` list, so a clock cannot quietly disappear from the table.
+
+**What the benchmark publishes today: all six unmeasured, and why.** The six marks are
+the planner loop's own (`drishti.clock.ActionTiming`, recorded at the end of
+`drishti.brain.Brain.run` and written into the run log as one `timing` record per
+command). A serve-mode session - the one the benchmark drives - hands each line to the
+engine adapter (`engine/adapter.py`), which records no marks of its own, so the run log
+holds `task_start` and no `timing` records at all. The benchmark reads that log, so the
+honest publication is six rows with the reason each is missing rather than six numbers
+the run never took.
+
+What would put numbers in the table, in the order worth trying: the adapter recording
+the same marks it already reaches (it traces the task start, the line handed to the
+sink, and the change check, which are five of the six moments), or the planner loop
+keeping its own dispatch so its marks survive. The reader, the table and its tests are
+in place either way; `tests/test_benchmark_clocks.py` holds the list to the product's
+own six and reads a real record to prove the reader works.
+
 ## If you are holding another project's number next to ours
 
 A click or type figure means nothing without its span, and spans differ between
