@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use freefall_client_core::fakes::{self, FakeHandles};
 use freefall_client_core::media;
-use freefall_client_core::privacy::{AxNode, CaptureScope, TargetBinding};
+use freefall_client_core::privacy::{CaptureScope, TargetBinding};
+use freefall_client_core::tree::Node;
 use freefall_client_core::protocol::*;
 use freefall_client_core::safety::{ConfirmPolicy, Decision, UserEvent, UserEventKind};
 use freefall_client_core::transport::{Incoming, MemTransport, Transport, mem_pair};
@@ -79,8 +80,8 @@ fn command(brain: &mut Brain, c: &mut Client<MemTransport>, cmds: Value) -> Vec<
         .clone()
 }
 
-fn button(title: &str, rect: [i64; 4], enabled: bool) -> AxNode {
-    AxNode {
+fn button(title: &str, rect: [i64; 4], enabled: bool) -> Node {
+    Node {
         role: "button".into(),
         title: Some(title.into()),
         enabled,
@@ -814,4 +815,53 @@ fn a_selection_request_this_client_cannot_serve_is_answered_not_ignored() {
     assert_eq!(replaced["ok"], json!(false));
     assert!(replaced["reason"].as_str().unwrap().contains("cannot replace"));
     assert_eq!(h.posted.borrow().len(), posted, "neither request touches input");
+}
+
+#[test]
+fn typing_is_checked_by_looking_until_the_app_shows_what_it_got() {
+    // The answer to "did the typing land?" is a bounded sequence of reads.
+    // Here the app publishes the field's value on the third look, which is
+    // what a slow app does, and the single look after the change gate would
+    // have called it a miss.
+    let (mut c, mut brain, h) = session(Mode::Background, true);
+    let field = |value: Option<&str>| Node {
+        role: "field".into(),
+        title: Some("Search".into()),
+        enabled: true,
+        owner: Some(APP),
+        rect: [600, 300, 200, 30],
+        value: value.map(str::to_string),
+        ..Default::default()
+    };
+    h.tree.borrow_mut().push(field(None));
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect("media.frame.meta");
+    let table = brain.expect("ax.elements");
+    assert_eq!(table["elements"][0]["role"], json!("field"));
+    // An empty field has no value in the table; the key is left out, not faked.
+    assert_eq!(table["elements"][0]["value"], json!(null));
+
+    let blank = vec![field(None)];
+    let typed = vec![field(Some("Jev"))];
+    h.script.borrow_mut().extend([blank.clone(), blank.clone(), blank, typed]);
+    let el = json!({"table": "t1", "n": 1});
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "c1", "line": "type #1 \"Jev\"", "frame_seq": 2, "mode": "background", "element": el}]),
+    );
+    assert_eq!(r[0]["observed"]["via"], json!("ax-insert"));
+    assert_eq!(r[0]["observed"]["landed"], json!(true));
+    assert_eq!(r[0]["observed"]["value"], json!("Jev"));
+    assert_eq!(r[0]["observed"]["looks"], json!(3));
+
+    // An app that never shows the text: three looks, then an honest miss.
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "c2", "line": "type #1 \"Nope\"", "frame_seq": 2, "mode": "background", "element": el}]),
+    );
+    assert_eq!(r[0]["observed"]["landed"], json!(false));
+    assert_eq!(r[0]["observed"]["looks"], json!(3));
 }

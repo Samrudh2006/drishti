@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use freefall_client_core::media::HEADER_BYTES;
-use freefall_client_core::privacy::{AxNode, CaptureScope, TargetBinding, element_table};
+use freefall_client_core::privacy::{CaptureScope, TargetBinding};
+use freefall_client_core::tree::{self, Node};
 use freefall_client_core::protocol::*;
 use serde_json::{Value, json};
 
@@ -167,7 +168,7 @@ fn client_payloads_fit_the_spec() {
         },
     );
     let me = TargetBinding { pid: 1, start_time: 2 };
-    let node = AxNode {
+    let node = Node {
         role: "button".into(),
         title: Some("Go".into()),
         enabled: false,
@@ -175,7 +176,7 @@ fn client_payloads_fit_the_spec() {
         rect: [1, 1, 4, 4],
         ..Default::default()
     };
-    let (els, _) = element_table(&[node], me, [10, 10]);
+    let els = tree::table(&[node], me, [10, 10]).elements;
     keys_fit(&s, "AXElement", &els[0]);
     keys_fit(
         &s,

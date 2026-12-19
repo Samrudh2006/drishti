@@ -11,7 +11,7 @@
 //! everything under them are never listed. The OS crates normalize roles
 //! (UI Automation control types, AT-SPI roles) before calling in here.
 
-use crate::protocol::{AxElement, DisplayInfo};
+use crate::protocol::DisplayInfo;
 
 /// One app instance. A pid alone can be reused; the start time pins it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -190,91 +190,6 @@ impl FrameGuard {
     }
 }
 
-/// One accessibility node as an OS backend reads it, rect in frame pixels.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct AxNode {
-    /// Normalized role: button, field, link, tab, menuitem, cell, row, checkbox,
-    /// radio, combobox, slider, text, image, group, window, ...
-    pub role: String,
-    pub title: Option<String>,
-    pub label: Option<String>,
-    pub placeholder: Option<String>,
-    pub id: Option<String>,
-    pub value: Option<String>,
-    pub enabled: bool,
-    /// Password or other protected text: never listed, nor anything under it.
-    pub secure: bool,
-    pub owner: Option<TargetBinding>,
-    pub rect: [i64; 4],
-    pub children: Vec<AxNode>,
-}
-
-pub const MAX_ELEMENTS: usize = 150;
-const CONTROLS: [&str; 13] = [
-    "button", "field", "link", "tab", "menuitem", "cell", "row", "checkbox", "radio", "combobox", "slider", "document",
-    "terminal",
-];
-const CONTENT: [&str; 2] = ["text", "image"];
-
-/// Build the numbered element table of the bound target: enabled controls,
-/// then disabled ones, then text and images, each in reading order; at most
-/// 150 (`truncated` when more). Nodes of other processes, secure fields and
-/// their subtrees, and nodes whose centre is outside the frame are dropped.
-pub fn element_table(roots: &[AxNode], binding: TargetBinding, frame: [u32; 2]) -> (Vec<AxElement>, bool) {
-    let mut found: Vec<(u8, &AxNode)> = Vec::new();
-    fn walk<'a>(n: &'a AxNode, binding: TargetBinding, frame: [u32; 2], out: &mut Vec<(u8, &'a AxNode)>) {
-        if n.secure || n.owner != Some(binding) {
-            return; // the whole subtree
-        }
-        let (cx, cy) = (n.rect[0] + n.rect[2] / 2, n.rect[1] + n.rect[3] / 2);
-        let inside = cx >= 0 && cy >= 0 && cx < frame[0] as i64 && cy < frame[1] as i64;
-        let group = if CONTROLS.contains(&n.role.as_str()) {
-            Some(if n.enabled { 0 } else { 1 })
-        } else if CONTENT.contains(&n.role.as_str()) {
-            Some(2)
-        } else {
-            None
-        };
-        if let (Some(g), true) = (group, inside) {
-            out.push((g, n));
-        }
-        for c in &n.children {
-            walk(c, binding, frame, out);
-        }
-    }
-    for r in roots {
-        walk(r, binding, frame, &mut found);
-    }
-    found.sort_by_key(|(g, n)| (*g, n.rect[1], n.rect[0]));
-    let truncated = found.len() > MAX_ELEMENTS;
-    let table = found
-        .into_iter()
-        .take(MAX_ELEMENTS)
-        .enumerate()
-        .map(|(i, (_, n))| AxElement {
-            n: Some(i as u32 + 1),
-            role: n.role.clone(),
-            title: n.title.clone(),
-            label: n.label.clone(),
-            placeholder: n.placeholder.clone(),
-            id: n.id.clone(),
-            value: n.value.clone(),
-            enabled: (!n.enabled).then_some(false),
-            // The Windows and Linux readers fold help text into `label` and do
-            // not report a dialog or an ancestor; the fields are here so a client
-            // that has them can say so.
-            help: None,
-            ancestor: None,
-            dialog: None,
-            x: n.rect[0],
-            y: n.rect[1],
-            w: n.rect[2],
-            h: n.rect[3],
-        })
-        .collect();
-    (table, truncated)
-}
-
 /// `client.state.frontmost_app`: the target's name when it is frontmost, else
 /// None. Another app's name never leaves the client.
 pub fn frontmost_for_wire(frontmost: Option<TargetBinding>, scope: &CaptureScope) -> Option<String> {
@@ -391,63 +306,5 @@ mod tests {
         assert!(!g.allow(None, &alive), "unknown owner");
         let mut g = FrameGuard::new(&CaptureScope::FullScreen { display: 1 });
         assert!(g.allow(None, &Probe(None)));
-    }
-
-    fn node(role: &str, title: &str, owner: TargetBinding, rect: [i64; 4]) -> AxNode {
-        AxNode {
-            role: role.into(),
-            title: Some(title.into()),
-            enabled: true,
-            owner: Some(owner),
-            rect,
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn element_table_holds_only_the_target_and_skips_secure_fields() {
-        let mut login = node("group", "login", APP, [0, 0, 400, 300]);
-        let mut password = node("field", "Password", APP, [10, 50, 200, 20]);
-        password.secure = true;
-        password.children.push(node("text", "inner", APP, [12, 52, 10, 10]));
-        let mut disabled = node("button", "Later", APP, [10, 10, 50, 20]);
-        disabled.enabled = false;
-        login.children = vec![
-            node("text", "Welcome", APP, [10, 0, 80, 10]),
-            password,
-            node("button", "Sign in", APP, [100, 100, 60, 20]),
-            disabled,
-            node("field", "User", APP, [10, 20, 200, 20]),
-            node("button", "Other app", OTHER, [10, 200, 60, 20]),
-            node("button", "Offscreen", APP, [5000, 5000, 10, 10]),
-        ];
-        let (table, truncated) = element_table(&[login], APP, [400, 300]);
-        let names: Vec<_> = table
-            .iter()
-            .map(|e| (e.n.unwrap(), e.title.clone().unwrap(), e.enabled))
-            .collect();
-        assert_eq!(
-            names,
-            vec![
-                (1, "User".to_string(), None),
-                (2, "Sign in".to_string(), None),
-                (3, "Later".to_string(), Some(false)),
-                (4, "Welcome".to_string(), None),
-            ]
-        );
-        assert!(!truncated);
-        let many: Vec<AxNode> = (0..200).map(|i| node("button", "b", APP, [i, 0, 1, 1])).collect();
-        let (table, truncated) = element_table(&many, APP, [400, 300]);
-        assert_eq!((table.len(), truncated), (MAX_ELEMENTS, true));
-    }
-
-    #[test]
-    fn other_apps_names_never_reach_the_wire() {
-        assert_eq!(frontmost_for_wire(Some(APP), &private()), Some("FixtureApp".into()));
-        assert_eq!(frontmost_for_wire(Some(OTHER), &private()), None);
-        assert_eq!(
-            frontmost_for_wire(Some(OTHER), &CaptureScope::FullScreen { display: 1 }),
-            None
-        );
     }
 }

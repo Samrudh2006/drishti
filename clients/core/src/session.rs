@@ -16,6 +16,7 @@ use crate::lines::{self, Line};
 use crate::media::{self, MediaKind};
 use crate::plan::{self, Mapping};
 use crate::privacy::{self, CaptureScope, FrameGuard, TargetBinding};
+use crate::tree;
 use crate::protocol::*;
 use crate::safety::{self, ConfirmPolicy, Decision, InputArbiter, UserEvent};
 use crate::transport::{Incoming, Transport};
@@ -50,6 +51,9 @@ impl ClientConfig {
 pub type UserMonitor = Box<dyn FnMut() -> Vec<UserEvent>>;
 
 const KEEP_FRAMES: usize = 16;
+/// Reads spent answering "did the typing land?": one, plus two for an app
+/// that publishes a field's value late.
+const READ_BACK_LOOKS: u8 = 3;
 const KEEP_TABLES: usize = 8;
 
 pub struct Client<T: Transport> {
@@ -249,7 +253,12 @@ impl<T: Transport> Client<T> {
 
     fn send_table(&mut self, target: TargetBinding, seq: u32, region: [f64; 4], size: [u32; 2]) -> Result<(), String> {
         let tree = self.b.ax.tree(target, region, size)?;
-        let (elements, truncated) = privacy::element_table(&tree, target, size);
+        let t = tree::table(&tree, target, size);
+        if t.drops.total() > 0 {
+            let line = t.summary();
+            self.log.push(line);
+        }
+        let (elements, truncated) = (t.elements, t.truncated);
         if self.last_table.as_ref() == Some(&(elements.clone(), size))
             && let Some((table, _)) = self.tables.back()
         {
@@ -373,7 +382,7 @@ impl<T: Transport> Client<T> {
                 let (elements, frame) = match (self.binding(), self.frames.back().map(|(_, m)| *m)) {
                     (Some(target), Some(m)) => {
                         let tree = self.b.ax.tree(target, m.region, m.frame)?;
-                        (privacy::element_table(&tree, target, m.frame).0, Some(m.frame))
+                        (tree::table(&tree, target, m.frame).elements, Some(m.frame))
                     }
                     _ => (Vec::new(), None),
                 };
@@ -602,7 +611,7 @@ impl<T: Transport> Client<T> {
         // Re-read: the element must still be there with the same role, name and frame.
         let m = self.frames.back().map(|(_, m)| *m).ok_or("no_frame_mapping")?;
         let tree = self.b.ax.tree(target, m.region, m.frame)?;
-        let (now, _) = privacy::element_table(&tree, target, m.frame);
+        let now = tree::table(&tree, target, m.frame).elements;
         let same = |e: &AxElement| {
             e.role == el.role
                 && (
@@ -641,7 +650,30 @@ impl<T: Transport> Client<T> {
             return Ok(json!({ "via": "dry-run", "planned": [format!("ax {verb} #{n}")], "element": read_back }));
         }
         let via = self.b.ax.act(target, &current, &action)?;
-        Ok(json!({ "via": via, "element": read_back }))
+        let mut observed = json!({ "via": via, "element": read_back });
+        if let AxAction::Insert(text) = &action {
+            // Read-back: look until the app publishes what was typed. A slow
+            // app does it a read or two later, so one look at the moment the
+            // command returns is not an answer.
+            let mut check = tree::ReadBack::new(text.clone(), READ_BACK_LOOKS);
+            let mut verdict = tree::Verdict::Missing;
+            loop {
+                let seen = match self.b.ax.tree(target, m.region, m.frame) {
+                    Ok(seen) => seen,
+                    Err(_) => break,
+                };
+                verdict = check.look(&seen);
+                if !matches!(verdict, tree::Verdict::Waiting) {
+                    break;
+                }
+            }
+            observed["landed"] = json!(matches!(verdict, tree::Verdict::Landed(_)));
+            observed["looks"] = json!(check.looks_taken());
+            if let tree::Verdict::Landed(value) = verdict {
+                observed["value"] = json!(value);
+            }
+        }
+        Ok(observed)
     }
 
     /// Feed one user input event from the OS monitor. Esc twice stops the

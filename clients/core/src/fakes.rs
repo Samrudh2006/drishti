@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use crate::backend::{Accessibility, AxAction, Backends, Capture, Frame, Input};
 use crate::plan::{Held, PlannedEvent};
-use crate::privacy::{AxNode, CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
+use crate::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
+use crate::tree::Node;
 use crate::protocol::{AxElement, DisplayInfo, Mode};
 
 /// 1280x800 JPEG: white, a blue button-sized block in the middle.
@@ -77,14 +78,21 @@ impl Capture for FakeCapture {
 
 #[derive(Default)]
 pub struct FakeAccessibility {
-    pub tree: Rc<RefCell<Vec<AxNode>>>,
+    pub tree: Rc<RefCell<Vec<Node>>>,
+    /// Trees served one per read, for a test that needs a tree to change
+    /// between reads (a slow app publishing a field's value late). Empty: the
+    /// same tree every read.
+    pub script: Rc<RefCell<std::collections::VecDeque<Vec<Node>>>>,
     pub acted: Rc<RefCell<Vec<(String, AxAction)>>>,
     pub reads: Rc<RefCell<Vec<TargetBinding>>>,
 }
 
 impl Accessibility for FakeAccessibility {
-    fn tree(&mut self, target: TargetBinding, _region: [f64; 4], _frame: [u32; 2]) -> Result<Vec<AxNode>, String> {
+    fn tree(&mut self, target: TargetBinding, _region: [f64; 4], _frame: [u32; 2]) -> Result<Vec<Node>, String> {
         self.reads.borrow_mut().push(target);
+        if let Some(next) = self.script.borrow_mut().pop_front() {
+            return Ok(next);
+        }
         Ok(self.tree.borrow().clone())
     }
     fn act(&mut self, _target: TargetBinding, element: &AxElement, action: &AxAction) -> Result<&'static str, String> {
@@ -177,7 +185,9 @@ impl ProcessProbe for FakeProbe {
 /// Handles to inspect the fakes after they are boxed into `Backends`.
 pub struct FakeHandles {
     pub grabs: Rc<RefCell<u32>>,
-    pub tree: Rc<RefCell<Vec<AxNode>>>,
+    pub tree: Rc<RefCell<Vec<Node>>>,
+    /// Trees served one per read; see [`FakeAccessibility::script`].
+    pub script: Rc<RefCell<std::collections::VecDeque<Vec<Node>>>>,
     pub acted: Rc<RefCell<Vec<(String, AxAction)>>>,
     pub ax_reads: Rc<RefCell<Vec<TargetBinding>>>,
     pub posted: Rc<RefCell<Vec<(Mode, PlannedEvent)>>>,
@@ -206,6 +216,7 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
     let handles = FakeHandles {
         grabs: capture.grabs.clone(),
         tree: ax.tree.clone(),
+        script: ax.script.clone(),
         acted: ax.acted.clone(),
         ax_reads: ax.reads.clone(),
         posted: input.posted.clone(),

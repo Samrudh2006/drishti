@@ -11,7 +11,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use freefall_client_core::fakes;
-use freefall_client_core::privacy::{AxNode, CaptureScope, TargetBinding};
+use freefall_client_core::privacy::{CaptureScope, TargetBinding};
+use freefall_client_core::tree::Node;
 use freefall_client_core::protocol::{BrainEvent, Mode};
 use freefall_client_core::safety::ConfirmPolicy;
 use freefall_client_core::transport::WsTransport;
@@ -220,7 +221,7 @@ fn the_runner_stops_on_escape_twice_from_the_monitor() {
 fn private_background_demo_with_the_real_brain_stays_on_the_target() {
     let Some(b) = brain() else { return };
     let (backends, h) = fakes::backends(Some(APP));
-    h.tree.borrow_mut().push(AxNode {
+    h.tree.borrow_mut().push(Node {
         role: "button".into(),
         title: Some("Search".into()),
         enabled: true,
@@ -229,7 +230,7 @@ fn private_background_demo_with_the_real_brain_stays_on_the_target() {
         ..Default::default()
     });
     // The text field the demo clicks before it types.
-    h.tree.borrow_mut().push(AxNode {
+    h.tree.borrow_mut().push(Node {
         role: "field".into(),
         title: Some("Message".into()),
         enabled: true,
