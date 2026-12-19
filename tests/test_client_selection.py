@@ -8,7 +8,9 @@ instead of claiming a replacement it did not make.
 
 from __future__ import annotations
 
+import sys
 import threading
+from types import ModuleType
 
 import pytest
 
@@ -145,7 +147,7 @@ def test_a_very_long_selection_is_cut_to_what_the_wire_accepts() -> None:
     assert len(payload["text"]) == selection.MAX_SELECTION
 
 
-def test_the_first_importer_of_comtypes_is_recorded() -> None:
+def test_the_first_importer_of_comtypes_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
     """The question is which thread opened the apartment, and it is answered by a name.
 
     `comtypes` opens the apartment on the importing thread and closes it from `atexit` on
@@ -155,7 +157,41 @@ def test_the_first_importer_of_comtypes_is_recorded() -> None:
     """
     from drishti.client import comthread
 
-    comthread.FIRST.clear()
+    monkeypatch.setattr(comthread, "FIRST", {})
+    monkeypatch.delitem(sys.modules, "comtypes", raising=False)
     comthread.watch()
     assert comthread._Watch().find_spec("comtypes") is None, "the watcher must not handle the import"
     assert comthread.FIRST["thread"] == threading.current_thread().name
+
+
+def test_a_comtypes_that_arrived_before_the_watcher_is_named_as_already_here(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If it is in `sys.modules` before we look, say so instead of naming a thread we did not see.
+
+    That case is the one that would mean pytest or a plugin opened the apartment before any of
+    our code ran, which is a different fix from anything inside our entry point.
+    """
+    from drishti.client import comthread
+
+    monkeypatch.setattr(comthread, "FIRST", {})
+    monkeypatch.setitem(sys.modules, "comtypes", ModuleType("comtypes"))
+    comthread.watch()
+    assert comthread.FIRST["already_imported"].startswith("already-imported")
+    assert threading.current_thread().name in comthread.FIRST["already_imported"]
+    assert "thread" not in comthread.FIRST
+
+
+def test_the_suite_installs_the_watcher_before_the_first_test_module_loads() -> None:
+    """The abort happens in the suite, not at the entry point, so conftest has to watch.
+
+    Without this the runs that abort print no thread name at all and the quiet runs print
+    `MainThread`, which reads as evidence and is not.
+    """
+    from drishti.client import comthread
+
+    suite = sys.modules.get("conftest") or sys.modules.get("tests.conftest")
+    assert suite is not None and getattr(suite, "COMTHREAD_WATCHED", False), (
+        "tests/conftest.py must call comthread.watch() at import"
+    )
+    assert any(isinstance(finder, comthread._Watch) for finder in sys.meta_path)

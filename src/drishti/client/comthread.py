@@ -21,6 +21,7 @@ import threading
 from types import ModuleType
 
 FIRST: dict[str, str] = {}
+_REGISTERED: list[bool] = []
 
 
 class _Watch:
@@ -33,9 +34,30 @@ class _Watch:
 
 
 def watch() -> None:
-    """Start watching, and say who it was when the process ends."""
+    """Start watching, and say who it was when the process ends.
+
+    Called from the entry point and again from `tests/conftest.py`, because the abort
+    happens in the suite and not in `python -m drishti.client` - a watcher installed only at
+    the entry point would be silent for exactly the runs that matter. If `comtypes` is
+    already in `sys.modules` by then, the apartment was opened before our code ran at all,
+    and the line says so rather than reporting a thread we did not observe.
+    """
     if "thread" in FIRST:
         return
-    if not any(isinstance(finder, _Watch) for finder in sys.meta_path):
+    if "comtypes" in sys.modules:
+        FIRST.setdefault("already_imported", f"already-imported (seen on {threading.current_thread().name})")
+    elif not any(isinstance(finder, _Watch) for finder in sys.meta_path):
         sys.meta_path.insert(0, _Watch())
-    atexit.register(lambda: print(f"comtypes-first-importer: {FIRST.get('thread', 'never imported')}", flush=True))
+    if not _REGISTERED:
+        _REGISTERED.append(True)
+        atexit.register(_say)
+
+
+def _say() -> None:
+    """One line at exit: which thread imported `comtypes`, or that it was already here."""
+    if "thread" in FIRST:
+        print(f"comtypes-first-importer: {FIRST['thread']}", flush=True)
+    elif "already_imported" in FIRST:
+        print(f"comtypes-first-importer: {FIRST['already_imported']}", flush=True)
+    else:
+        print("comtypes-first-importer: never imported", flush=True)

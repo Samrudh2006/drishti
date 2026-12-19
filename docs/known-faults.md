@@ -58,3 +58,19 @@ returned; the reader closes its worker and the tests close theirs. `test_reader_
 `test_uia_bulk.py` and `test_session_capture.py` now end with no surviving thread. The
 general rule stands and the rest of the family is tracked here: a thread that outlives its
 test is a test that has not finished.
+
+## A stop test that fails only when two files run in one invocation
+
+Reproduced once, not since:
+
+```
+python -m pytest tests/test_engine_multi_task.py tests/test_stop_keeps_what_was_sent.py
+  tests/test_engine_multi_task.py::test_stop_ends_the_running_task_and_keeps_the_queue
+  AssertionError at `assert "type hello" in last and "open Calculator" in last`
+```
+
+The same test alone passes, the pair in the other order passes, and the file on main passes.
+It only appeared when the two files ran together, which is the shape of shared state between
+two test files - each starts its own server and its own harness, so the state is not obvious.
+It is written down rather than closed because a red that reproduces one time in some orderings
+is what becomes an unexplained CI failure later; whoever next sees it has the command.

@@ -20,6 +20,15 @@ from typing import Any
 
 import pytest
 
+# Which thread opens the COM apartment is the fact the Windows abort turns on, and the abort
+# happens here, in the suite - not in `python -m drishti.client`. Installed at conftest
+# import, it is in place before any test module loads, and it says "already-imported" if
+# something got there first.
+from drishti.client import comthread
+
+comthread.watch()
+COMTHREAD_WATCHED = True
+
 SKIPPED_WINDOWS_TESTS: list[str] = []
 STATED_GAPS: list[str] = []
 LEAKED_DEADLINE_TIMERS: list[str] = []
