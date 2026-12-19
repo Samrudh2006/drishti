@@ -163,9 +163,9 @@ Fifteen other open desktop agents were read for this, project by project, each c
 
 | Axis | Here | The other fifteen | Where we are behind |
 |---|---|---|---|
-| **Trust** | A step counts only when the gate saw the screen change; text typed into a field is read back out and retyped when it differs | DeskDive has a local Confirm gate that MCP cannot bypass; freefall asks before what cannot be undone | None of them publishes a step count verified this way - and neither do we for a model-driven run, only for a scripted one |
+| **Trust** | A step counts only when the gate saw the screen change; text typed into a field is read back out and retyped when it differs | DeskDive has a local Confirm gate that MCP cannot bypass; another asks before what cannot be undone | None of them publishes a step count verified this way - and neither do we for a model-driven run, only for a scripted one |
 | **Undo** | `drishti undo` takes back the last line typed, one backspace per character, reading the field before the first press and after each one | Nothing in the fifteen has an undo command | Ours refuses clicks, key presses, drags, scrolls and opens, and says why. It can only take back typing |
-| **Platform** | Windows is what ships: capture, input, the pill, the hotkey, the installer. Linux is proven by tests on a real X server | DeskDive, localdive, open-skydive and opensky claim all three systems; freefall ships macOS on Apple silicon | We ship Windows only. macOS runs the suite and fails seven tests there, and nobody has used the Linux path by hand |
+| **Platform** | Windows is what ships: capture, input, the pill, the hotkey, the installer. Linux is proven by tests on a real X server | DeskDive, localdive, open-skydive and opensky claim all three systems; the project this one came from ships macOS on Apple silicon | We ship Windows only. macOS runs the suite and fails seven tests there, and nobody has used the Linux path by hand |
 | **First run** | `--practice` opens a canvas inside our own window: no key, no network, no permission, and nothing on your desktop is touched | Most of the fifteen need a model key or a paid plan before anything happens; localdive is fully local | A real task still needs a key. Practice is the one-command path, and it is not a task |
 | **Measured** | Latency, speech and a 45-row scorecard, each row carrying its run id | - | Our own benchmark score stays in a private run, and there is no accuracy figure for the planner at all |
 
@@ -224,11 +224,11 @@ Every number below was measured by this repository, and every row names the file
 
 | What | Number | Where it comes from |
 |---|---|---|
-| Our Python, under `src/drishti` | 62,256 lines in 261 files | `python scripts/engine_ratio.py` at `b28b5fa`, 18 December 2026; blank lines and whole-line comments excluded |
+| Our Python, under `src/drishti` | 71,896 lines in 286 files | `python scripts/engine_ratio.py` at `e48ae84`, 19 December 2026; blank lines and whole-line comments excluded |
 | Code the product imports from upstream | 0 lines | the same run: `src/vendored` no longer exists, its last module left in `ea8d4b5` |
 | Rust under `clients/`, kept for reference | 13,428 lines in 59 files | the same run; ten of those files carry our changes, listed in `docs/ATTRIBUTION.md` |
 
-Three numbers and no percentage: one figure would fold code we import and code we only read into the same word. At the `v0.1.0` tag the first row read 37,206 and 13,273.
+Three numbers and no percentage: one figure would fold code we import and code we only read into the same word. At `e48ae84`: 71,896 lines of ours in 286 files, 0 lines imported from upstream, and 13,428 lines of Rust in 59 files under `clients/`, kept for reference and not part of the product. At the `v0.1.0` tag the first row read 37,206 and 13,273.
 
 ### The gates
 
