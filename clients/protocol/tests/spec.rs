@@ -420,18 +420,49 @@ fn a_handshake_opens_only_with_the_session_created_names() {
     assert!(handshake.is_open());
 }
 
+/// The top-level keys one document has that the other does not.
+///
+/// Enough to say which side moved, and cheap: the point is the direction of the
+/// drift, not a full diff a person has to read to find out.
+fn keys_only_in(a: &serde_json::Value, b: &serde_json::Value) -> Vec<String> {
+    let (Some(a), Some(b)) = (a.as_object(), b.as_object()) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = a
+        .keys()
+        .filter(|k| !b.contains_key(*k))
+        .cloned()
+        .collect();
+    out.sort();
+    out
+}
+
 /// The file on disk is the one the crate builds, character for character.
 ///
-/// The document is generated from `src/spec.rs` by `schema::document()`. If this
-/// fails, the fix is `cargo run -p drishti-protocol --bin schema`, never an edit
-/// to the JSON: a hand-edited document is a second source of truth.
+/// The document is generated from `src/spec.rs` by `schema::document()`, and the
+/// failure below says which side is stale, because the two call for opposite
+/// fixes. Regenerating is right when the crate moved and the file did not; it is
+/// destructive when someone edited the file on purpose and the crate was never
+/// told - which is how `voice_stop` and `voice_start` were deleted from the wire
+/// once, by a run of the generator that was told to "fix" a document that was
+/// ahead of the code.
 #[test]
 fn the_document_on_disk_is_the_one_the_crate_builds() {
     let on_disk = std::fs::read_to_string(spec_path()).unwrap();
-    assert!(
-        same(&schema::document(), &spec()),
-        "schema::document() and the file disagree; run `cargo run -p drishti-protocol --bin schema`"
-    );
+    if !same(&schema::document(), &spec()) {
+        // Which side is stale? A key the file has and the crate does not is a
+        // document written ahead of the code: regenerating would delete it, and
+        // the crate is what is missing. A key the crate has and the file does not
+        // is the ordinary case: the code moved and the document needs regenerating.
+        let ahead = keys_only_in(&spec(), &schema::document());
+        let behind = keys_only_in(&schema::document(), &spec());
+        panic!(
+            "the document and the crate disagree.\n\
+             only in the file (the document is ahead of the crate - add these to src/spec.rs, \
+             do NOT regenerate): {ahead:?}\n\
+             only in the crate (the crate is ahead - run `cargo run -p drishti-protocol --bin schema`): {behind:?}"
+        );
+    }
     assert_eq!(
         schema::text(),
         on_disk,

@@ -38,6 +38,10 @@ pub enum MediaKind {
     AudioIn = 2,
     /// Brain -> client PCM16 24 kHz mono agent voice.
     VoiceOut = 3,
+    /// Brain -> client: stop speaking now. No payload.
+    VoiceStop = 4,
+    /// Brain -> client: speech may start again. No payload.
+    VoiceStart = 5,
 }
 
 impl MediaKind {
@@ -46,6 +50,8 @@ impl MediaKind {
             1 => Some(MediaKind::ScreenFrame),
             2 => Some(MediaKind::AudioIn),
             3 => Some(MediaKind::VoiceOut),
+            4 => Some(MediaKind::VoiceStop),
+            5 => Some(MediaKind::VoiceStart),
             _ => None,
         }
     }
@@ -59,7 +65,9 @@ impl MediaKind {
     pub fn direction(self) -> crate::event::Direction {
         match self {
             MediaKind::ScreenFrame | MediaKind::AudioIn => crate::event::Direction::ClientToBrain,
-            MediaKind::VoiceOut => crate::event::Direction::BrainToClient,
+            MediaKind::VoiceOut | MediaKind::VoiceStop | MediaKind::VoiceStart => {
+                crate::event::Direction::BrainToClient
+            }
         }
     }
 }
