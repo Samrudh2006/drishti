@@ -38,25 +38,44 @@ def focused_control() -> int | None:
     The handle, not its text: this is what tells a second line of typing that the
     field the first one landed in still has the caret, so typing into it again does
     not need to click and lose whatever the field was showing.
+
+    Asked of the element helper process: `GetGUIThreadInfo` reads the foreground
+    program's own thread state, which is the same kind of cross-process call the element
+    walk was moved out of this process for. A helper that is dead answers None here,
+    exactly as a control that cannot answer does, because the caller's rule is "I cannot
+    tell" rather than "this failed".
     """
     if sys.platform != "win32":
         return None
     try:
-        return _focused_control()
-    except (OSError, AttributeError, ValueError):
+        from drishti.structure.reader import focused_now
+
+        return focused_now()
+    except Exception:
         return None
 
 
 def read() -> Field | None:
-    """The focused field, or None when nothing here can read one."""
+    """The focused field, or None when nothing here can read one.
+
+    Out of process for the same reason as `focused_control`, and with the same answer
+    when the helper cannot be asked: None, which is what makes undo refuse rather than
+    backspace into a field it cannot see.
+    """
     if sys.platform != "win32":
         return None
     try:
-        return _windows()
-    except (OSError, AttributeError, ValueError):
+        from drishti.structure.reader import field_now
+
+        got = field_now()
+    except Exception:
         # A platform call that will not answer is not a reason to fail a command; it
         # is the reason undo says it cannot see the field.
         return None
+    if got is None:
+        return None
+    caret = got.get("caret")
+    return Field(text=str(got.get("text") or ""), caret=int(caret) if caret is not None else None)
 
 
 def _thread_info() -> tuple[Any, Any, Any]:  # pragma: no cover - needs a Windows desktop to answer

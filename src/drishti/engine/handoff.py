@@ -261,10 +261,11 @@ def observe(desk: Desk | None, *, at: float | None = None) -> Screen:
 class WindowsDesk:
     """The real reading on Windows: window titles, the focused field, a folder's names.
 
-    Every call is passive. `list_windows` enumerates the desktop and `focusfield.read`
+    Every call is passive. The window list enumerates the desktop and `focusfield.read`
     asks the control that has focus what it holds; neither moves the pointer, posts a
     key or brings a window forward, which is what makes it safe to take this reading
-    while the person is using the machine. Both are imported at call time so this
+    while the person is using the machine. Both are asked of the element helper process,
+    so neither is a Win32 call in this one. Both are imported at call time so this
     module stays importable on a machine with no Windows, which is where its tests run.
 
     What it cannot say: a window whose accessibility tree will not answer still has a
@@ -279,9 +280,9 @@ class WindowsDesk:
     def screen(self) -> Screen:
         titles: tuple[str, ...] = ()
         try:
-            from drishti.structure.win_windows import list_windows
+            from drishti.structure.reader import windows_now
 
-            titles = tuple(window.title for window in list_windows() if window.title)
+            titles = tuple(window.title for window in windows_now() if window.title)
         except Exception:
             titles = ()
         field_text: str | None = None

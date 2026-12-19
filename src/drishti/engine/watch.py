@@ -545,10 +545,11 @@ class FolderDesk:
 class WindowsDesk:
     """The real screen on Windows: titles from Win32, text from UI Automation.
 
-    Both reads are passive. `list_windows` enumerates; the accessibility walk reads a
+    Both reads are passive. The window list enumerates; the accessibility walk reads a
     window's tree. Neither moves the pointer, posts a key or brings a window forward,
     which is the property the person asked for and the one a test can check by looking
-    at what this class calls.
+    at what this class calls. Both are asked of the element helper process, so a fault
+    in either ends a helper and not the watch.
 
     `read_elements` is imported here rather than at module load so that this module
     stays importable on a machine with no Windows, which is where most of its tests run.
@@ -577,9 +578,13 @@ class WindowsDesk:
             return found
 
     def _read(self, condition: Condition) -> Sight:
-        from drishti.structure.win_windows import list_windows
+        from drishti.structure.reader import windows_now
 
-        titles = tuple(window.title for window in list_windows() if window.title)
+        # The window list comes from the element helper, not from this process: the
+        # Win32 call that reads another program's title is the one that faulted the
+        # Windows lane, and a watch that faulted the process would be the freeze this
+        # whole ladder exists to avoid, with no sentence at all.
+        titles = tuple(window.title for window in windows_now() if window.title)
         text: tuple[str, ...] = ()
         if isinstance(condition, Phrase):
             wanted = condition.window or (titles[0] if titles else "")
