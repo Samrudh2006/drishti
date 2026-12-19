@@ -2155,8 +2155,17 @@ class Session:
         waiting to be read. The person sent that instruction, so it becomes a task
         rather than disappearing; and it does not start, because the person just
         stopped: the queue keeps it for whenever they ask for the next thing.
+
+        It is the second place an instruction a person said is admitted, so it asks the
+        same question `_start` asks, for the same reason: a boundary with a second door
+        is not a boundary. "hi" typed while a stop lands is still a greeting and still
+        gets no task. What is different here is only what happens to a task - it is
+        queued rather than started - and a conversational sentence is answered, which is
+        an outcome and not a drop.
         """
         if not text.strip():
+            return
+        if await self.converse(text):
             return
         self.add_task(text)
         await self.publish_tasks()

@@ -157,3 +157,43 @@ def test_an_aside_is_acknowledged_and_a_refusal_is_not_run() -> None:
     # "chrome open chey vaddu" is a refusal: it holds an imperative and cancels it.
     refusal = intent.classify("chrome open chey vaddu")
     assert "will not" in converse.reply(refusal, "chrome open chey vaddu")
+
+
+def test_a_stop_landing_on_a_conversational_instruction_makes_no_task() -> None:
+    """The second door into admission, and it is held to the same boundary.
+
+    `Session.hold` is where the wire reader puts an instruction that arrived while a
+    stop was landing. It is the second place a sentence a person said becomes a task,
+    so a greeting typed into that window must be answered as talk and must not fill the
+    queue - and a real instruction in the same window must still be queued, because the
+    guarantee says an accepted instruction either becomes a task or says it was not
+    taken, and this is the "becomes a task" half.
+    """
+    import asyncio
+    import json
+
+    from drishti.config import Config
+    from drishti.server.session import Session
+
+    class Ws:
+        def __init__(self) -> None:
+            self.sent: list[dict[str, object]] = []
+
+        async def send(self, payload: str) -> None:
+            self.sent.append(json.loads(payload))
+
+        def said(self) -> list[str]:
+            return [str(m["data"]["text"]) for m in self.sent if m.get("type") == "say"]
+
+    ws = Ws()
+    session = Session(Config(), ws=ws)
+    # The store is one file for the whole process and outlives a session, so what this
+    # test owns is the difference it made, not the whole list.
+    before = [t.title for t in session.tasks.list()]
+    asyncio.run(session.hold("arey mawa"))
+    assert [t.title for t in session.tasks.list()] == before, "a greeting typed while a stop landed became a task"
+    assert ws.said(), "the greeting was dropped in silence instead of answered"
+
+    asyncio.run(session.hold("open Notepad"))
+    after = [t.title for t in session.tasks.list()]
+    assert after[len(before) :] == ["open Notepad"], f"a real instruction was not queued: {after[len(before):]}"
