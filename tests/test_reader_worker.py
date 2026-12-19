@@ -175,3 +175,34 @@ def test_a_reader_that_is_busy_is_not_an_empty_screen() -> None:
         assert outcome.state == "busy", outcome
     finally:
         DESKTOP.release()
+
+
+def test_a_thread_stuck_in_a_call_that_never_returns_is_not_ended_by_stop() -> None:
+    """What `stop()` cannot do, written as a test instead of left as a hope.
+
+    A thread blocked inside a call cannot be killed from Python. The sentinel `stop()`
+    queues is consumed only when the call returns, and `join(timeout)` gives up and
+    leaves the thread running. So `stop()` ends the workers that come back - the ones
+    waiting on the queue, and the abandoned ones once their call returns - and a call
+    that never returns keeps its thread until the process ends. The container that can
+    actually end it is a child process, because a process can be killed.
+    """
+    worker = Worker(degraded_s=60.0)
+    inside = threading.Event()
+    released = threading.Event()
+
+    def work() -> None:
+        inside.set()
+        released.wait(30.0)
+
+    assert worker.submit(work, 0.02).state == "timeout", "the deadline did not expire"
+    assert inside.wait(1.0), "the work never started"
+    worker.stop(0.2)
+    alive = [thread for thread in threading.enumerate() if thread.name == "uia-read"]
+    assert alive, "a thread inside a call that never returns was expected to still be running"
+    released.set()
+    for thread in alive:
+        thread.join(2.0)
+    assert not [thread for thread in threading.enumerate() if thread.name == "uia-read"], (
+        "once the call returned, the worker should have taken the sentinel and ended"
+    )
