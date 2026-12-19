@@ -388,7 +388,15 @@ fn windows_private_session_announces_the_selected_display_before_the_first_frame
     let mut c = Client::new(cfg, client_end, backends);
     c.start(T).unwrap();
     let create: SessionCreate = serde_json::from_value(brain.expect("session.create")).unwrap();
-    assert_eq!(create.displays.iter().map(|d| d.id).collect::<Vec<_>>(), [7, 1, 3]);
+    assert_eq!(
+        create
+            .displays
+            .unwrap_or_default()
+            .iter()
+            .map(|d| d.id)
+            .collect::<Vec<_>>(),
+        [7, 1, 3]
+    );
     assert!(c.capture_once().unwrap());
     brain.expect("media");
     let meta = brain.expect("media.frame.meta");

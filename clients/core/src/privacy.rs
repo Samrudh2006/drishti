@@ -260,6 +260,12 @@ pub fn element_table(roots: &[AxNode], binding: TargetBinding, frame: [u32; 2]) 
             id: n.id.clone(),
             value: n.value.clone(),
             enabled: (!n.enabled).then_some(false),
+            // The Windows and Linux readers fold help text into `label` and do
+            // not report a dialog or an ancestor; the fields are here so a client
+            // that has them can say so.
+            help: None,
+            ancestor: None,
+            dialog: None,
             x: n.rect[0],
             y: n.rect[1],
             w: n.rect[2],

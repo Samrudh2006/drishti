@@ -41,7 +41,7 @@ impl ClientConfig {
             scope: CaptureScope::FullScreen { display: 1 },
             drive_consent: false,
             confirm: ConfirmPolicy::Deny,
-            platform: platform_of(client_name).map(str::to_string),
+            platform: platform_of(client_name).map(|p| p.as_str().to_string()),
         }
     }
 }
@@ -154,19 +154,25 @@ impl<T: Transport> Client<T> {
             displays[..=index].rotate_right(1);
         }
         let create = SessionCreate {
-            client: self.cfg.client_name.clone(),
-            displays,
+            client: Some(self.cfg.client_name.clone()),
+            displays: Some(displays),
             modes,
             mode: self.cfg.mode,
-            input_backend: if self.cfg.mode.posts_nothing() {
+            input_backend: Some(if self.cfg.mode.posts_nothing() {
                 "dry-run".into()
             } else {
                 self.b.input.name().into()
-            },
+            }),
             target_app,
-            capabilities,
+            capabilities: Some(capabilities),
             drive_consent: (self.cfg.mode == Mode::Drive).then_some(self.cfg.drive_consent),
-            platform: self.cfg.platform.clone(),
+            capture: Some(match &self.cfg.scope {
+                CaptureScope::Private { .. } => Capture::App,
+                CaptureScope::FullScreen { .. } => Capture::Screen,
+            }),
+            confirmations: Some(self.cfg.confirm != ConfirmPolicy::Deny),
+            platform: self.cfg.platform.as_deref().and_then(Platform::parse),
+            app_notes: None,
         };
         self.send(ev::SESSION_CREATE, &create)?;
         let deadline = Instant::now() + timeout;
@@ -215,10 +221,10 @@ impl<T: Transport> Client<T> {
         let private = plan.keep.is_some();
         let meta = FrameMeta {
             seq,
-            width: frame.width,
-            height: frame.height,
-            display,
-            scale: frame.width as f64 / plan.region[2],
+            width: Some(frame.width),
+            height: Some(frame.height),
+            display: Some(display),
+            scale: Some(frame.width as f64 / plan.region[2]),
             changed_rect: None,
             region: private.then_some(plan.region),
             windows: plan.windows,
@@ -292,7 +298,7 @@ impl<T: Transport> Client<T> {
             Some(Incoming::Closed) => return Err("brain closed the session".into()),
             Some(Incoming::Text(t)) => t,
         };
-        let event = BrainEvent::parse(&text)?;
+        let event = BrainEvent::parse(&text).map_err(|e| e.to_string())?;
         self.handle(&event)?;
         Ok(Some(event))
     }
@@ -358,6 +364,7 @@ impl<T: Transport> Client<T> {
                     &ConfirmReply {
                         confirm_id: r.confirm_id.clone(),
                         approved,
+                        unavailable: None,
                     },
                 )?;
             }
@@ -380,11 +387,22 @@ impl<T: Transport> Client<T> {
                         query_id: q.query_id.clone(),
                         app,
                         elements,
+                        windows: None,
                         frame,
                     },
                 )?;
             }
-            BrainEvent::TaskUpdated(_) | BrainEvent::Other(_) => {}
+            // Events this client has nothing to do with, named one by one so a
+            // new event has to be looked at rather than falling into a bucket.
+            BrainEvent::TaskUpdated(_)
+            | BrainEvent::SafetyStarted(_)
+            | BrainEvent::SafetyFinished(_)
+            | BrainEvent::ConsentRequest(_)
+            | BrainEvent::InkDraw(_)
+            | BrainEvent::ClockReport(_)
+            | BrainEvent::LiveState(_)
+            | BrainEvent::LiveTranscript(_)
+            | BrainEvent::LiveActivity(_) => {}
         }
         Ok(())
     }
@@ -424,20 +442,30 @@ impl<T: Transport> Client<T> {
     }
 
     fn execute(&mut self, c: &WireCommand) -> CommandResult {
+        // When the line started, not when it finished: the brain compares this
+        // with the frame the line was planned against, so a line that ran long
+        // is not mistaken for one that ran late.
+        let started = self.now();
         let outcome = self.run(c);
         let at = self.now();
+        let observed = match &outcome {
+            Ok(value) => value.as_object().cloned(),
+            Err(_) => None,
+        };
         match outcome {
-            Ok(observed) => CommandResult {
+            Ok(_) => CommandResult {
                 cmd_id: c.cmd_id.clone(),
                 ok: true,
                 at,
+                started: Some(started),
                 error: None,
-                observed: Some(observed),
+                observed,
             },
             Err(error) => CommandResult {
                 cmd_id: c.cmd_id.clone(),
                 ok: false,
                 at,
+                started: Some(started),
                 error: Some(error),
                 observed: None,
             },
@@ -643,6 +671,7 @@ impl<T: Transport> Client<T> {
             cmd_id: id.clone(),
             ok: false,
             at,
+            started: None,
             error: Some("bad_command: interrupted by the user".into()),
             observed: None,
         }));
@@ -669,6 +698,7 @@ impl<T: Transport> Client<T> {
             frontmost_app: privacy::frontmost_for_wire(frontmost, &self.cfg.scope),
             pointer,
             drive_consent: (self.cfg.mode == Mode::Drive).then_some(self.cfg.drive_consent),
+            ax_focus: None,
         };
         self.send(ev::CLIENT_STATE, &state)
     }

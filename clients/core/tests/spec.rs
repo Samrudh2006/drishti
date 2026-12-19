@@ -88,15 +88,18 @@ fn client_payloads_fit_the_spec() {
         &s,
         "SessionCreate",
         &SessionCreate {
-            client: "freefall-windows/0.1".into(),
-            displays: vec![display],
+            client: Some("drishti-windows/0.1".into()),
+            displays: Some(vec![display]),
             modes: vec![Mode::DryRun, Mode::Background],
             mode: Mode::Background,
-            input_backend: "uia".into(),
+            input_backend: Some("uia".into()),
             target_app: Some("FixtureApp".into()),
-            capabilities: CAPABILITIES.iter().map(|c| c.to_string()).collect(),
+            capabilities: Some(CAPABILITIES.iter().map(|c| c.to_string()).collect()),
             drive_consent: None,
-            platform: Some("windows".into()),
+            capture: Some(Capture::Screen),
+            confirmations: Some(true),
+            platform: Some(Platform::Windows),
+            app_notes: None,
         },
     );
     let platforms: Vec<&str> = s["$defs"]["SessionCreate"]["properties"]["platform"]["enum"]
@@ -111,10 +114,10 @@ fn client_payloads_fit_the_spec() {
         "FrameMeta",
         &FrameMeta {
             seq: 1,
-            width: 2,
-            height: 3,
-            display: 1,
-            scale: 1.0,
+            width: Some(2),
+            height: Some(3),
+            display: Some(1),
+            scale: Some(1.0),
             changed_rect: Some(vec![]),
             region: Some([0.0; 4]),
             windows: Some(1),
@@ -129,8 +132,9 @@ fn client_payloads_fit_the_spec() {
             cmd_id: "c".into(),
             ok: false,
             at: 1.0,
+            started: Some(0.5),
             error: Some("stale_target".into()),
-            observed: Some(json!({})),
+            observed: json!({}).as_object().cloned(),
         },
     );
     keys_fit(
@@ -148,6 +152,7 @@ fn client_payloads_fit_the_spec() {
         &ConfirmReply {
             confirm_id: "c".into(),
             approved: false,
+            unavailable: None,
         },
     );
     keys_fit(
@@ -158,6 +163,7 @@ fn client_payloads_fit_the_spec() {
             frontmost_app: None,
             pointer: Point { x: 1.0, y: 2.0 },
             drive_consent: Some(false),
+            ax_focus: None,
         },
     );
     let me = TargetBinding { pid: 1, start_time: 2 };
@@ -190,6 +196,7 @@ fn client_payloads_fit_the_spec() {
             query_id: "q".into(),
             app: None,
             elements: els,
+            windows: None,
             frame: Some([10, 10]),
         },
     );

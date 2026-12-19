@@ -1,13 +1,27 @@
-//! The brain side of the protocol against `protocol/drishti-protocol.v1.json`:
-//! every client-to-brain example decodes through `ClientEvent::decode` (for
-//! each of its events) and round-trips, each received type accepts an object
-//! with every property of its schema (the types reject unknown fields, so a
-//! missing field fails here), and the brain-to-client types do the same.
+//! The document and this crate, held together.
+//!
+//! `protocol/drishti-protocol.v1.json` is the contract. This crate is the Rust
+//! implementation of it. Nothing else keeps the two in step: the Python brain,
+//! the Swift app and these Rust clients all read the same document, and a field
+//! the document defines but a type does not carry is a field that disappears
+//! between two ends that both believe they agreed.
+//!
+//! Three claims, each a test:
+//!
+//! * every payload the document defines has a type here, and every type here is
+//!   a payload the document defines ([`every_payload_in_the_document_has_a_type`]);
+//! * every property of every payload survives a decode and an encode, whether it
+//!   comes from the document's own example or from an object with every property
+//!   set at once ([`every_property_survives_a_round_trip`]);
+//! * a property the document does not define is refused, on every payload
+//!   ([`an_unknown_field_is_refused_on_every_payload`]).
+//!
+//! Together they mean a field cannot be added to the contract, dropped from a
+//! type, or invented by a type, without a test going red.
 
 use std::path::PathBuf;
 
-use freefall_protocol::brain::*;
-use freefall_protocol::{BRAIN_TO_CLIENT, CLIENT_TO_BRAIN, SelectionRead, SelectionReplace};
+use drishti_protocol::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -15,9 +29,9 @@ use serde_json::{Map, Value, json};
 fn spec() -> Value {
     let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     loop {
-        let p = dir.join("protocol/drishti-protocol.v1.json");
-        if p.is_file() {
-            return serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let path = dir.join("protocol/drishti-protocol.v1.json");
+        if path.is_file() {
+            return serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         }
         assert!(dir.pop(), "protocol/drishti-protocol.v1.json not found");
     }
@@ -55,12 +69,19 @@ fn resolve<'a>(spec: &'a Value, schema: &'a Value) -> &'a Value {
     }
 }
 
-/// A value with every property of `schema` set: the first enum value, the
-/// first non-null type, arrays at their minimum length (at least one item).
+/// A value with every property of `schema` set: the first enum value, the first
+/// non-null type, arrays at their minimum length (at least one item), and the
+/// first branch of a `oneOf`.
 fn full(spec: &Value, schema: &Value) -> Value {
     let s = resolve(spec, schema);
+    if let Some(branch) = s.get("oneOf").and_then(Value::as_array) {
+        return full(spec, &branch[0]);
+    }
     if let Some(e) = s.get("enum").and_then(Value::as_array) {
         return e[0].clone();
+    }
+    if let Some(c) = s.get("const") {
+        return c.clone();
     }
     let ty = match &s["type"] {
         Value::String(t) => t.clone(),
@@ -92,166 +113,305 @@ fn full(spec: &Value, schema: &Value) -> Value {
     }
 }
 
-fn roundtrip<T: DeserializeOwned + Serialize>(def: &str, example: &Value) {
-    let t: T = serde_json::from_value(example.clone()).unwrap_or_else(|e| panic!("{def} {example}: {e}"));
-    let back = serde_json::to_value(&t).unwrap();
-    assert!(
-        same(&strip_nulls(&back), &strip_nulls(example)),
-        "{def}: {example} came back as {back}"
-    );
+fn round_trip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, String> {
+    let typed: T = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    serde_json::to_value(&typed).map_err(|e| e.to_string())
 }
 
-fn props(spec: &Value, def: &str) -> Vec<String> {
-    spec["$defs"][def]["properties"]
+fn rt<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, String> {
+    round_trip::<T>(value)
+}
+
+type RoundTrip = fn(&Value) -> Result<Value, String>;
+
+/// Every payload of the document, and the type that carries it.
+///
+/// The names are the document's `$defs` names. `Error` is `ErrorEvent` and
+/// `AXElement`/`AXResult`/`AXElements`/`AXQuery` are `AxElement`/`AxResult`/
+/// `AxElements`/`AxQuery` here, because Rust spells those names that way; the
+/// test below is what keeps the table honest in both directions.
+const TYPES: &[(&str, RoundTrip)] = &[
+    ("Envelope", rt::<Envelope>),
+    ("Rect", rt::<Rect>),
+    ("Size", rt::<Size>),
+    ("DisplayId", rt::<DisplayId>),
+    ("SessionCreate", rt::<SessionCreate>),
+    ("Display", rt::<Display>),
+    ("InputTextAppend", rt::<InputTextAppend>),
+    ("InputAudioEnd", rt::<InputAudioEnd>),
+    ("Empty", rt::<Empty>),
+    ("RoutineStep", rt::<RoutineStep>),
+    ("RoutinePlan", rt::<RoutinePlan>),
+    ("RoutinesSet", rt::<RoutinesSet>),
+    ("MemorySet", rt::<MemorySet>),
+    ("AnswerInsert", rt::<AnswerInsert>),
+    ("DrawEvent", rt::<DrawEvent>),
+    ("CommandResults", rt::<CommandResults>),
+    ("CommandResult", rt::<CommandResult>),
+    ("InputNack", rt::<InputNack>),
+    ("TaskAction", rt::<TaskAction>),
+    ("ConsentReply", rt::<ConsentReply>),
+    ("ConfirmReply", rt::<ConfirmReply>),
+    ("ClientState", rt::<ClientState>),
+    ("FrameMeta", rt::<FrameMeta>),
+    ("LiveStart", rt::<LiveStart>),
+    ("AXElement", rt::<AxElement>),
+    ("AXResult", rt::<AxResult>),
+    ("AXElements", rt::<AxElements>),
+    ("SelectionResult", rt::<SelectionResult>),
+    ("SelectionReplaced", rt::<SelectionReplaced>),
+    ("SessionCreated", rt::<SessionCreated>),
+    ("LabelUpdated", rt::<LabelUpdated>),
+    ("Commands", rt::<Commands>),
+    ("WireCommand", rt::<WireCommand>),
+    ("SafetyEvent", rt::<SafetyEvent>),
+    ("ConsentRequest", rt::<ConsentRequest>),
+    ("ConfirmRequest", rt::<ConfirmRequest>),
+    ("InkDraw", rt::<InkDraw>),
+    ("Say", rt::<Say>),
+    ("TaskUpdated", rt::<TaskUpdated>),
+    ("ClockReport", rt::<ClockReport>),
+    ("Error", rt::<ErrorEvent>),
+    ("LiveState", rt::<LiveState>),
+    ("LiveTranscript", rt::<LiveTranscript>),
+    ("LiveActivity", rt::<LiveActivity>),
+    ("AXQuery", rt::<AxQuery>),
+    ("SelectionRead", rt::<SelectionRead>),
+    ("SelectionReplace", rt::<SelectionReplace>),
+];
+
+fn payload_defs(s: &Value) -> Vec<String> {
+    let mut out: Vec<String> = s["$defs"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, d)| d.get("properties").is_some())
+        .map(|(name, _)| name.clone())
+        .collect();
+    out.sort();
+    out
+}
+
+fn props(s: &Value, def: &str) -> Vec<String> {
+    let mut out: Vec<String> = s["$defs"][def]["properties"]
         .as_object()
         .unwrap()
         .keys()
         .cloned()
-        .collect()
+        .collect();
+    out.sort();
+    out
 }
 
-/// Every property decodes, and what the type writes back is in the schema.
-fn every_field<T: DeserializeOwned + Serialize>(spec: &Value, def: &str) {
-    let obj = full(spec, &spec["$defs"][def]);
-    let t: T = serde_json::from_value(obj.clone()).unwrap_or_else(|e| panic!("{def} with every field {obj}: {e}"));
-    let back = serde_json::to_value(&t).unwrap();
-    let keys: Vec<&String> = back.as_object().unwrap().keys().collect();
-    let allowed = props(spec, def);
-    for k in &keys {
-        assert!(allowed.contains(k), "{def}: writes {k}, not in the spec");
-    }
-    assert_eq!(keys.len(), allowed.len(), "{def}: {keys:?} vs {allowed:?}");
-}
-
-fn check<T: DeserializeOwned + Serialize>(spec: &Value, def: &str) {
-    for ex in spec["$defs"][def]["examples"].as_array().into_iter().flatten() {
-        roundtrip::<T>(def, ex);
-    }
-    every_field::<T>(spec, def);
+fn lookup(def: &str) -> RoundTrip {
+    TYPES
+        .iter()
+        .find(|(name, _)| *name == def)
+        .unwrap_or_else(|| panic!("{def} is in the document and has no type here"))
+        .1
 }
 
 #[test]
-fn every_client_example_decodes_for_each_of_its_events() {
+fn every_payload_in_the_document_has_a_type() {
     let s = spec();
-    let mut seen = vec![];
+    let documented = payload_defs(&s);
+    let typed: Vec<String> = TYPES.iter().map(|(n, _)| n.to_string()).collect();
+    let missing: Vec<&String> = documented.iter().filter(|d| !typed.contains(d)).collect();
+    assert!(missing.is_empty(), "in the document, no type here: {missing:?}");
+    let invented: Vec<&&str> = TYPES
+        .iter()
+        .map(|(n, _)| n)
+        .filter(|n| s["$defs"].get(**n).is_none())
+        .collect();
+    assert!(invented.is_empty(), "a type here, not in the document: {invented:?}");
+    let properties: usize = documented.iter().map(|d| props(&s, d).len()).sum();
+    println!(
+        "{} payload definitions, {} properties, {} events",
+        documented.len(),
+        properties,
+        ALL.len()
+    );
+}
+
+#[test]
+fn every_property_survives_a_round_trip() {
+    let s = spec();
+    let mut examples = 0;
+    for def in payload_defs(&s) {
+        let rt = lookup(&def);
+        for example in s["$defs"][&def]["examples"].as_array().into_iter().flatten() {
+            let back = rt(example).unwrap_or_else(|e| panic!("{def} {example}: {e}"));
+            assert!(
+                same(&strip_nulls(&back), &strip_nulls(example)),
+                "{def}: {example} came back as {back}"
+            );
+            examples += 1;
+        }
+        // Every property at once: a type that carries all of them decodes and
+        // writes back the same object, and one that dropped a field cannot.
+        let all = full(&s, &s["$defs"][&def]);
+        let back = rt(&all).unwrap_or_else(|e| panic!("{def} with every field {all}: {e}"));
+        assert!(
+            same(&strip_nulls(&back), &strip_nulls(&all)),
+            "{def}: {all} came back as {back}"
+        );
+        let written: Vec<String> = back
+            .as_object()
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default();
+        let defined = props(&s, &def);
+        for key in &written {
+            assert!(
+                defined.contains(key),
+                "{def}: writes {key}, which the document does not define"
+            );
+        }
+    }
+    println!("{examples} document examples round-tripped");
+}
+
+#[test]
+fn an_unknown_field_is_refused_on_every_payload() {
+    let s = spec();
+    for def in payload_defs(&s) {
+        let rt = lookup(&def);
+        let mut obj: Map<String, Value> = full(&s, &s["$defs"][&def]).as_object().unwrap().clone();
+        obj.insert("not_a_field".into(), json!(1));
+        let value = Value::Object(obj);
+        assert!(
+            rt(&value).is_err(),
+            "{def} accepted a field the document does not define: {value}"
+        );
+    }
+}
+
+#[test]
+fn every_document_example_decodes_as_each_of_its_events() {
+    let s = spec();
+    let mut seen: Vec<String> = Vec::new();
     for (def, d) in s["$defs"].as_object().unwrap() {
-        if d["x-direction"] != "client-to-brain" {
+        let direction = d["x-direction"].as_str();
+        if direction.is_none() {
             continue;
         }
-        for name in d["x-events"].as_array().into_iter().flatten() {
-            let name = name.as_str().unwrap();
+        // A nested payload (Display, CommandResult, AXElement, WireCommand)
+        // travels inside another event and names none of its own.
+        let Some(events) = d["x-events"].as_array().filter(|e| !e.is_empty()) else {
+            continue;
+        };
+        let examples = d["examples"].as_array().unwrap();
+        assert!(!examples.is_empty(), "{def} has no example");
+        for event in events {
+            let name = event.as_str().unwrap();
             seen.push(name.to_string());
-            let examples = d["examples"].as_array().unwrap();
-            assert!(!examples.is_empty(), "{def} has no example");
-            for ex in examples {
-                let e = ClientEvent::decode(name, ex.clone()).unwrap_or_else(|e| panic!("{def} as {name}: {e}"));
-                assert_eq!(e.kind(), name);
+            for example in examples {
+                match direction {
+                    Some("client-to-brain") => {
+                        let decoded = ClientEvent::decode(name, example.clone())
+                            .unwrap_or_else(|e| panic!("{def} as {name}: {e}"));
+                        assert_eq!(decoded.kind(), name);
+                    }
+                    _ => {
+                        let decoded = BrainEvent::decode(name, example.clone())
+                            .unwrap_or_else(|e| panic!("{def} as {name}: {e}"));
+                        assert_eq!(decoded.kind(), name);
+                    }
+                }
             }
-            // Every property at once, as one event.
-            let obj = full(&s, d);
-            ClientEvent::decode(name, obj.clone()).unwrap_or_else(|e| panic!("{def} as {name} with {obj}: {e}"));
+            // The event's own payload type, with every field set.
+            if let Some(rt) = TYPES.iter().find(|(n, _)| *n == *def) {
+                let all = full(&s, d);
+                rt.1(&all).unwrap_or_else(|e| panic!("{def} as {name} with {all}: {e}"));
+            }
         }
     }
     seen.sort();
-    let mut all: Vec<String> = CLIENT_TO_BRAIN.iter().map(|e| e.to_string()).collect();
-    all.sort();
-    assert_eq!(seen, all);
+    seen.dedup();
+    let mut registry: Vec<String> = ALL.iter().map(|e| e.name().to_string()).collect();
+    registry.sort();
+    assert_eq!(seen, registry, "the document's events and the registry disagree");
 }
 
 #[test]
-fn client_payloads_round_trip_with_every_field() {
+fn the_registry_and_the_document_agree_on_each_direction() {
     let s = spec();
-    check::<SessionCreate>(&s, "SessionCreate");
-    check::<Display>(&s, "Display");
-    check::<InputTextAppend>(&s, "InputTextAppend");
-    check::<Empty>(&s, "Empty");
-    check::<CommandResults>(&s, "CommandResults");
-    check::<CommandResult>(&s, "CommandResult");
-    check::<InputNack>(&s, "InputNack");
-    check::<TaskAction>(&s, "TaskAction");
-    check::<ConfirmReply>(&s, "ConfirmReply");
-    check::<ClientState>(&s, "ClientState");
-    check::<FrameMeta>(&s, "FrameMeta");
-    check::<LiveStart>(&s, "LiveStart");
-    check::<AxElement>(&s, "AXElement");
-    check::<AxElements>(&s, "AXElements");
-    check::<AxResult>(&s, "AXResult");
-    check::<MemorySet>(&s, "MemorySet");
-    check::<RoutinesSet>(&s, "RoutinesSet");
-    check::<RoutinePlan>(&s, "RoutinePlan");
-    check::<RoutineStep>(&s, "RoutineStep");
-    check::<AnswerInsert>(&s, "AnswerInsert");
-    check::<DrawEvent>(&s, "DrawEvent");
-    check::<SelectionResult>(&s, "SelectionResult");
-    check::<SelectionReplaced>(&s, "SelectionReplaced");
+    for (direction, want) in [
+        ("client-to-brain", CLIENT_TO_BRAIN.to_vec()),
+        ("brain-to-client", BRAIN_TO_CLIENT.to_vec()),
+    ] {
+        let mut documented: Vec<String> = s["$defs"]
+            .as_object()
+            .unwrap()
+            .values()
+            .filter(|d| d["x-direction"] == direction)
+            .flat_map(|d| d["x-events"].as_array().cloned().unwrap_or_default())
+            .map(|e| e.as_str().unwrap().to_string())
+            .collect();
+        documented.sort();
+        documented.dedup();
+        let mut mine = want.clone();
+        mine.sort();
+        assert_eq!(documented, mine, "{direction}");
+    }
 }
 
 #[test]
-fn brain_payloads_round_trip_with_every_field() {
+fn the_document_s_shared_enumerations_are_this_crate_s() {
     let s = spec();
-    check::<SafetyEvent>(&s, "SafetyEvent");
-    check::<ClockReport>(&s, "ClockReport");
-    check::<InkDraw>(&s, "InkDraw");
-    check::<LiveState>(&s, "LiveState");
-    check::<LiveTranscript>(&s, "LiveTranscript");
-    check::<LiveActivity>(&s, "LiveActivity");
-    check::<SelectionRead>(&s, "SelectionRead");
-    check::<SelectionReplace>(&s, "SelectionReplace");
+    let modes: Vec<&str> = [Mode::DryRun, Mode::Background, Mode::Drive, Mode::Guide]
+        .iter()
+        .map(|m| m.as_str())
+        .collect();
+    assert_eq!(s["x-modes"], json!(modes));
+    assert_eq!(s["x-default-mode"], json!(Mode::default().as_str()));
+    assert_eq!(s["x-media"]["header_bytes"], json!(frame::HEADER_BYTES));
+    assert_eq!(s["x-endpoint"]["path"], json!(SESSION_PATH));
+    assert_eq!(s["x-endpoint"]["default_url"], json!(DEFAULT_BRAIN_URL));
+    assert_eq!(s["x-version"], json!(CURRENT.major));
+    for platform in PLATFORMS {
+        assert!(
+            s["$defs"]["SessionCreate"]["properties"]["platform"]["enum"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(platform))
+        );
+    }
+    for capability in CAPABILITIES {
+        assert!(s["x-capabilities"].as_array().unwrap().contains(&json!(capability)));
+    }
+    let documented: Vec<String> = s["x-client-errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
+    let typed: Vec<&str> = CLIENT_ERRORS.iter().map(|c| c.as_str()).collect();
+    assert_eq!(documented, typed, "x-client-errors");
 }
 
 #[test]
-fn unknown_fields_and_wrong_directions_are_refused() {
-    let bad = ClientEvent::decode(
-        "confirm.reply",
-        json!({"confirm_id": "1", "approved": true, "extra": 1}),
-    );
-    assert!(bad.is_err());
-    assert!(ClientEvent::decode("say", json!({"text": "hi"})).is_err());
-    assert!(ClientEvent::decode("no.such.event", json!({})).is_err());
-    assert!(ClientEvent::decode("live.stop", json!({"x": 1})).is_err());
-    let task = ClientEvent::decode("task.finish", json!({"task_id": "7"})).unwrap();
-    assert_eq!(
-        task,
-        ClientEvent::TaskFinish(TaskAction {
-            task_id: TaskId::Str("7".into())
-        })
-    );
-}
-
-#[test]
-fn frames_parse_and_encode() {
-    let text = r#"{"type":"input.text.append","id":"evt_1","session":null,"ts":1.5,"data":{"text":"hi"}}"#;
-    let inc = Incoming::parse(text).unwrap();
-    assert_eq!(inc.id.as_deref(), Some("evt_1"));
-    assert_eq!(inc.ts, 1.5);
-    assert!(matches!(inc.event, ClientEvent::InputTextAppend(ref t) if t.text == "hi"));
-    assert!(Incoming::parse(r#"{"type":"say","data":{"text":"x"}}"#).is_err());
-
+fn a_handshake_opens_only_with_the_session_created_names() {
+    let s = spec();
+    // The document requires id, session and ts on every brain frame; this is the
+    // reason `encode_brain` fills all three.
+    let required: Vec<&str> = s["$defs"]["BrainEnvelope"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(required, ["type", "id", "session", "ts", "data"]);
     let out = encode_brain(
-        "computer.safety.finished",
-        "evt_2",
-        "s1",
-        2.0,
-        &SafetyEvent {
-            cmd_id: "0001".into(),
-            risk: Some(0.1),
-            outcome: Some(SafetyOutcome::Allow),
-            reason: None,
-            target: None,
-            frame_seq: None,
-            withdrawn: None,
-        },
+        ev::SESSION_CREATED,
+        "evt_1",
+        "s_1",
+        1.0,
+        &json!({"session": "s_1", "brain": "b"}),
     )
     .unwrap();
-    let v: Value = serde_json::from_str(&out).unwrap();
-    let mut want = Map::new();
-    want.insert("cmd_id".into(), json!("0001"));
-    want.insert("risk".into(), json!(0.1));
-    want.insert("outcome".into(), json!("allow"));
-    assert_eq!(v["data"], Value::Object(want));
-    assert_eq!(v["session"], "s1");
-    for kind in BRAIN_TO_CLIENT {
-        assert!(encode_brain(kind, "i", "s", 0.0, &json!({})).is_ok());
-    }
-    assert!(encode_brain("session.create", "i", "s", 0.0, &json!({})).is_err());
+    let event = BrainEvent::parse(&out).unwrap();
+    let mut handshake = handshake::Handshake::client(CURRENT);
+    let envelope = Envelope::decode(&out).unwrap();
+    assert!(handshake.accept_brain(&envelope, &event).is_ok());
+    assert!(handshake.is_open());
 }

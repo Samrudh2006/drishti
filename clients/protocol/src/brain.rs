@@ -1,492 +1,91 @@
-//! The brain's side of the wire: every client-to-brain payload with every
-//! field of its schema, and the brain-to-client payloads the client crates
-//! do not decode yet. Rust brain phase 1.
+//! The brain's side of the wire: every event the brain sends, and every field of
+//! each one's payload.
 //!
-//! Received payloads reject unknown fields, as the schema does
-//! (`additionalProperties: false`). `clients/protocol/tests/spec.rs` decodes
-//! every example of the spec through [`ClientEvent::decode`] and checks each
-//! type's fields against the schema.
+//! The types are the same ones a client decodes with. [`BrainEvent`] models all
+//! of them: an event this version knows is decoded into its own variant, so
+//! there is no "something arrived, we did not look" bucket for a field or an
+//! event to disappear into. A name this version does not know is refused with
+//! [`Code::UnknownEvent`], which is the honest answer: the two ends settled a
+//! version in the handshake, and a name outside it is a disagreement worth
+//! stopping for.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Value, json};
 
-use crate::{BRAIN_TO_CLIENT, CLIENT_TO_BRAIN, Envelope, Mode, NackScope, ev};
+use crate::client::RoutinePlan;
+use crate::common::*;
+use crate::error::{Code, ProtocolError};
+use crate::event::{Direction, Event, ev};
 
-// ------------------------------------------------------------------ client -> brain
+// ------------------------------------------------------------------ payloads
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Platform {
-    Macos,
-    Windows,
-    Linux,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Capture {
-    Screen,
-    App,
-}
-
+/// `session.created`: the session exists, and this is what the brain is.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct Display {
-    pub id: u32,
-    pub width_pt: f64,
-    pub height_pt: f64,
-    pub scale: f64,
-    pub origin: [f64; 2],
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct SessionCreate {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub displays: Option<Vec<Display>>,
-    pub modes: Vec<Mode>,
-    pub mode: Mode,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input_backend: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target_app: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capabilities: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drive_consent: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capture: Option<Capture>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub confirmations: Option<bool>,
-    /// Absent: the brain assumes its own OS.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub platform: Option<Platform>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_notes: Option<bool>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct InputTextAppend {
-    pub text: String,
-    /// A History replay: the task starts with origin model, never remembered.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replay: Option<bool>,
-    /// The explicit Run button: the text names a routine, never a new prompt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub routine_only: Option<bool>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Empty {}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct CommandResult {
-    pub cmd_id: String,
-    pub ok: bool,
-    pub at: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub observed: Option<Map<String, Value>>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct CommandResults {
-    pub results: Vec<CommandResult>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct InputNack {
-    pub scope: NackScope,
-    pub cmd_ids: Vec<String>,
-    pub released: Vec<String>,
-}
-
-/// A task id: the brain's own integer, or a string a client echoes back.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[serde(untagged)]
-pub enum TaskId {
-    Int(i64),
-    Str(String),
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct TaskAction {
-    pub task_id: TaskId,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct ConfirmReply {
-    pub confirm_id: String,
-    pub approved: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Point {
-    pub x: f64,
-    pub y: f64,
-}
-
-/// The focused element of the target app: what Space or Return would press.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct AxFocus {
-    pub role: String,
-    pub title: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after_cmd: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct ClientState {
-    pub held: Vec<String>,
-    /// The target's name when it is frontmost, else null.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub frontmost_app: Option<String>,
-    pub pointer: Point,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drive_consent: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ax_focus: Option<AxFocus>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct FrameMeta {
-    pub seq: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub width: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub display: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub changed_rect: Option<Vec<i64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub region: Option<[f64; 4]>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub windows: Option<u32>,
-    /// When the pixels were captured, on the client clock of `ts` and a
-    /// command result's `at` (never later than `ts`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub captured: Option<f64>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct LiveStart {
+pub struct SessionCreated {
+    pub session: String,
+    pub brain: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
-    /// Spoken replies are opt-in: anything but true keeps the voice silent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speak: Option<bool>,
+    pub decider: Option<String>,
+    /// The brain accepts `routines.set` from this client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routines: Option<bool>,
+    /// Speech-to-text runs on this machine, so Live is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_local: Option<bool>,
 }
 
-/// One row of the accessibility table. Role and names are untrusted app text.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+/// `computer.label.updated`: what the client shows while a task runs.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct AxElement {
+pub struct LabelUpdated {
+    pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub n: Option<u32>,
-    pub role: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub placeholder: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub help: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ancestor: Option<String>,
-    /// Title and text of the dialog, sheet or alert around the element.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dialog: Option<String>,
-    pub x: i64,
-    pub y: i64,
-    pub w: i64,
-    pub h: i64,
+    pub detail: Option<String>,
 }
 
+/// One line for a client to carry out.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct AxElements {
-    pub table: String,
-    pub frame_seq: u64,
-    pub frame: [u32; 2],
+pub struct WireCommand {
+    pub cmd_id: String,
+    pub line: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub elements: Option<Vec<AxElement>>,
+    pub seq: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub truncated: Option<bool>,
+    pub frame_seq: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unchanged: Option<bool>,
+    pub mode: Option<Mode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Target>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<ElementRef>,
+    /// For `type`, the exact focused text field report the brain used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_focus_id: Option<String>,
+    /// With an element line on the safety gate's fast path: act through the
+    /// accessibility API, not the pointer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ax_only: Option<bool>,
+    /// With a `copy X Y W H` line: that region of `frame_seq`, cut by the brain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Image>,
 }
 
+/// `computer.commands`: one turn's lines.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct AxResult {
-    pub query_id: String,
+pub struct Commands {
+    pub cmds: Vec<WireCommand>,
+    /// The turn these lines belong to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
-    pub elements: Vec<AxElement>,
+    pub turn: Option<String>,
+    /// The frame the batch was planned against, when the batch says so once
+    /// instead of on every line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub windows: Option<Vec<[i64; 4]>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub frame: Option<[u32; 2]>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct MemorySet {
-    pub text: String,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum RoutineAction {
-    Press,
-    Focus,
-    Type,
-    Plan,
-}
-
-/// One routine step. Which fields an action needs (role and label, and word
-/// for type) is checked where the brain builds the routine catalog.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct RoutineStep {
-    pub action: RoutineAction,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub word: Option<u32>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct RoutinePlan {
-    pub request: String,
-    pub target: String,
-    pub steps: Vec<RoutineStep>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Routine {
-    pub name: String,
-    pub plan: RoutinePlan,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct RoutinesSet {
-    pub routines: Vec<Routine>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct AnswerInsert {
-    pub text: String,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum DrawKind {
-    Cleared,
-    Dismissed,
-    Moved,
-    Paused,
-    Resumed,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum DrawBy {
-    User,
-    Client,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct DrawEvent {
-    pub kind: DrawKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<DrawBy>,
-}
-
-/// `selection.result`: what is selected, or null when nothing is. `app` and
-/// `window` are where it came from, so a replacement can be refused when the
-/// selection has moved since it was read.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct SelectionResult {
-    pub query_id: String,
-    pub text: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub window: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-}
-
-/// `selection.replaced`: whether the replacement was made, and why not when it was not.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct SelectionReplaced {
-    pub query_id: String,
-    pub ok: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-}
-
-/// A decoded client event, as the brain receives it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ClientEvent {
-    SessionCreate(SessionCreate),
-    InputTextAppend(InputTextAppend),
-    InputAudioEnd,
-    CommandResults(CommandResults),
-    InputNack(InputNack),
-    TaskActivate(TaskAction),
-    TaskDismiss(TaskAction),
-    TaskFinish(TaskAction),
-    ConfirmReply(ConfirmReply),
-    ClientState(ClientState),
-    FrameMeta(FrameMeta),
-    LiveStart(LiveStart),
-    LiveStop,
-    AxResult(AxResult),
-    AxElements(AxElements),
-    MemorySet(MemorySet),
-    RoutinesSet(RoutinesSet),
-    AnswerInsert(AnswerInsert),
-    DrawEvent(DrawEvent),
-    SelectionResult(SelectionResult),
-    SelectionReplaced(SelectionReplaced),
-}
-
-/// One received text frame: the envelope's fields and the decoded event.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Incoming {
-    pub id: Option<String>,
-    pub session: Option<String>,
-    pub ts: f64,
-    pub event: ClientEvent,
-}
-
-impl ClientEvent {
-    /// Decode the `data` of a client event named `kind`. A brain-to-client
-    /// name or an unknown name is an error.
-    pub fn decode(kind: &str, data: Value) -> Result<ClientEvent, String> {
-        fn d<T: serde::de::DeserializeOwned>(kind: &str, data: Value) -> Result<T, String> {
-            serde_json::from_value(data).map_err(|e| format!("bad {kind} data: {e}"))
-        }
-        Ok(match kind {
-            ev::SESSION_CREATE => ClientEvent::SessionCreate(d(kind, data)?),
-            ev::INPUT_TEXT_APPEND => ClientEvent::InputTextAppend(d(kind, data)?),
-            ev::INPUT_AUDIO_END => d::<Empty>(kind, data).map(|_| ClientEvent::InputAudioEnd)?,
-            ev::COMMAND_RESULTS => ClientEvent::CommandResults(d(kind, data)?),
-            ev::INPUT_NACK => ClientEvent::InputNack(d(kind, data)?),
-            ev::TASK_ACTIVATE => ClientEvent::TaskActivate(d(kind, data)?),
-            ev::TASK_DISMISS => ClientEvent::TaskDismiss(d(kind, data)?),
-            ev::TASK_FINISH => ClientEvent::TaskFinish(d(kind, data)?),
-            ev::CONFIRM_REPLY => ClientEvent::ConfirmReply(d(kind, data)?),
-            ev::CLIENT_STATE => ClientEvent::ClientState(d(kind, data)?),
-            ev::FRAME_META => ClientEvent::FrameMeta(d(kind, data)?),
-            ev::LIVE_START => ClientEvent::LiveStart(d(kind, data)?),
-            ev::LIVE_STOP => d::<Empty>(kind, data).map(|_| ClientEvent::LiveStop)?,
-            ev::AX_RESULT => ClientEvent::AxResult(d(kind, data)?),
-            ev::AX_ELEMENTS => ClientEvent::AxElements(d(kind, data)?),
-            ev::MEMORY_SET => ClientEvent::MemorySet(d(kind, data)?),
-            ev::ROUTINES_SET => ClientEvent::RoutinesSet(d(kind, data)?),
-            ev::ANSWER_INSERT => ClientEvent::AnswerInsert(d(kind, data)?),
-            ev::DRAW_EVENT => ClientEvent::DrawEvent(d(kind, data)?),
-            ev::SELECTION_RESULT => ClientEvent::SelectionResult(d(kind, data)?),
-            ev::SELECTION_REPLACED => ClientEvent::SelectionReplaced(d(kind, data)?),
-            other if BRAIN_TO_CLIENT.contains(&other) => return Err(format!("{other} goes brain to client")),
-            other => return Err(format!("unknown event {other}")),
-        })
-    }
-
-    /// The event name on the wire.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            ClientEvent::SessionCreate(_) => ev::SESSION_CREATE,
-            ClientEvent::InputTextAppend(_) => ev::INPUT_TEXT_APPEND,
-            ClientEvent::InputAudioEnd => ev::INPUT_AUDIO_END,
-            ClientEvent::CommandResults(_) => ev::COMMAND_RESULTS,
-            ClientEvent::InputNack(_) => ev::INPUT_NACK,
-            ClientEvent::TaskActivate(_) => ev::TASK_ACTIVATE,
-            ClientEvent::TaskDismiss(_) => ev::TASK_DISMISS,
-            ClientEvent::TaskFinish(_) => ev::TASK_FINISH,
-            ClientEvent::ConfirmReply(_) => ev::CONFIRM_REPLY,
-            ClientEvent::ClientState(_) => ev::CLIENT_STATE,
-            ClientEvent::FrameMeta(_) => ev::FRAME_META,
-            ClientEvent::LiveStart(_) => ev::LIVE_START,
-            ClientEvent::LiveStop => ev::LIVE_STOP,
-            ClientEvent::AxResult(_) => ev::AX_RESULT,
-            ClientEvent::AxElements(_) => ev::AX_ELEMENTS,
-            ClientEvent::MemorySet(_) => ev::MEMORY_SET,
-            ClientEvent::RoutinesSet(_) => ev::ROUTINES_SET,
-            ClientEvent::AnswerInsert(_) => ev::ANSWER_INSERT,
-            ClientEvent::DrawEvent(_) => ev::DRAW_EVENT,
-            ClientEvent::SelectionResult(_) => ev::SELECTION_RESULT,
-            ClientEvent::SelectionReplaced(_) => ev::SELECTION_REPLACED,
-        }
-    }
-}
-
-impl Incoming {
-    /// Parse one client text frame.
-    pub fn parse(text: &str) -> Result<Incoming, String> {
-        let env: Envelope = serde_json::from_str(text).map_err(|e| format!("bad envelope: {e}"))?;
-        if !CLIENT_TO_BRAIN.contains(&env.kind.as_str()) {
-            return Err(format!("not a client event: {}", env.kind));
-        }
-        let event = ClientEvent::decode(&env.kind, env.data)?;
-        Ok(Incoming {
-            id: env.id,
-            session: env.session,
-            ts: env.ts,
-            event,
-        })
-    }
-}
-
-// ------------------------------------------------------------------ brain -> client
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum SafetyOutcome {
-    Allow,
-    Confirm,
-    Block,
+    pub frame_seq: Option<u32>,
 }
 
 /// `computer.safety.started` and `computer.safety.finished`.
@@ -500,70 +99,114 @@ pub struct SafetyEvent {
     pub outcome: Option<SafetyOutcome>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// Only on `computer.safety.started` for a line that acts at a point:
-    /// where it will act, in pixels of frame `frame_seq` (feedback only).
+    /// Only on `started`, for a line that acts at a point: where it will act.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target: Option<SafetyTarget>,
+    pub target: Option<Target>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame_seq: Option<u32>,
-    /// Only on a second `computer.safety.finished` for a line that sent a
-    /// target but was not sent after all: the overlay goes back.
+    /// Only on a second `finished` for a line that sent a target but was not
+    /// sent after all: the overlay goes back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withdrawn: Option<bool>,
 }
 
+/// `consent.request`: the disclosure itself, line by line.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ConsentRequest {
+    pub consent_id: String,
+    /// The recipient set this question is about, as the brain names it.
+    pub key: String,
+    /// What leaves this machine and where it goes.
+    pub lines: Vec<String>,
+}
+
+/// `confirm.request`: a line needs a yes before it runs.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct SafetyTarget {
-    pub x: f64,
-    pub y: f64,
+pub struct ConfirmRequest {
+    pub confirm_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub display: Option<u32>,
+    pub cmd_id: Option<String>,
+    pub summary: String,
+    pub countdown_s: f64,
+    /// The exact command line, for a client that binds the question to a
+    /// dispatch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Binding>,
 }
 
-/// Latency of one command, in milliseconds per stage.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct ClockReport {
-    pub cmd_id: String,
-    #[serde(default)]
-    pub obs: Option<f64>,
-    #[serde(default)]
-    pub net: Option<f64>,
-    #[serde(default)]
-    pub inf: Option<f64>,
-    #[serde(default)]
-    pub line: Option<f64>,
-    #[serde(default)]
-    pub disp: Option<f64>,
-    #[serde(default)]
-    pub app: Option<f64>,
-    #[serde(default)]
-    pub fb: Option<f64>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum InkShape {
-    Circle,
-    Rect,
-    Arrow,
-    Line,
-    Text,
-    Clear,
-}
-
+/// `ink.draw`: one shape to draw.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct InkDraw {
     pub shape: InkShape,
-    pub params: Map<String, Value>,
+    pub params: Fields,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ttl_ms: Option<u64>,
 }
 
+/// `say`: one sentence for the client to speak.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    pub text: String,
+}
+
+/// `task.updated`: one task's state.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TaskUpdated {
+    pub task_id: TaskId,
+    /// A string, not an enumeration: the brain also reports `planned`, which the
+    /// document's list of four states does not name.
+    pub state: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Notes>,
+    /// A candidate for the user to review and explicitly save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine: Option<RoutinePlan>,
+    /// `user`: typed, spoken or re-activated in the app; `model`: delegated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
+
+/// `clock.report`: one command's latency, in milliseconds per stage.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ClockReport {
+    pub cmd_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub obs: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inf: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disp: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fb: Option<f64>,
+}
+
+/// `error`: this end refused something, and says why in a code a peer can branch
+/// on. The codes are [`crate::error::Code`].
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ErrorEvent {
+    pub code: String,
+    pub message: String,
+}
+
+/// `live.state`: whether live mode is on, and why not when it is not.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LiveState {
@@ -578,23 +221,20 @@ pub struct LiveState {
     pub error: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Speaker {
-    User,
-    Agent,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+/// `live.transcript`: one line of what was heard or said.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct LiveTranscript {
     pub role: Speaker,
     pub text: String,
-    #[serde(rename = "final", default, skip_serializing_if = "Option::is_none")]
+    /// The field is `final` on the wire, which is a Rust keyword.
+    #[serde(rename = "final")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_final: Option<bool>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+/// `live.activity`: who is talking, and whether they were cut off.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct LiveActivity {
     pub who: Speaker,
@@ -603,17 +243,245 @@ pub struct LiveActivity {
     pub interrupted: Option<bool>,
 }
 
-/// One brain envelope as JSON text: brain frames always carry id, session and ts.
-pub fn encode_brain(kind: &str, id: &str, session: &str, ts: f64, data: &impl Serialize) -> Result<String, String> {
-    if !BRAIN_TO_CLIENT.contains(&kind) {
-        return Err(format!("not a brain event: {kind}"));
+/// `ax.query`: read the target's element table.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AxQuery {
+    pub query_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+}
+
+/// `selection.read`: asks for the text selected in the app input goes to.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionRead {
+    pub query_id: String,
+}
+
+/// `selection.replace`: replace the selection, but only while it is still
+/// `expect`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionReplace {
+    pub query_id: String,
+    pub text: String,
+    pub expect: String,
+}
+
+// ------------------------------------------------------------------ decoding
+
+/// A decoded brain event.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BrainEvent {
+    SessionCreated(SessionCreated),
+    Label(LabelUpdated),
+    Commands(Commands),
+    SafetyStarted(SafetyEvent),
+    SafetyFinished(SafetyEvent),
+    ConsentRequest(ConsentRequest),
+    ConfirmRequest(ConfirmRequest),
+    InkDraw(InkDraw),
+    Say(Say),
+    TaskUpdated(TaskUpdated),
+    ClockReport(ClockReport),
+    Error(ErrorEvent),
+    LiveState(LiveState),
+    LiveTranscript(LiveTranscript),
+    LiveActivity(LiveActivity),
+    AxQuery(AxQuery),
+    SelectionRead(SelectionRead),
+    SelectionReplace(SelectionReplace),
+}
+
+fn payload<T: serde::de::DeserializeOwned>(name: &str, data: Value) -> Result<T, ProtocolError> {
+    serde_json::from_value(data).map_err(|e| ProtocolError::from_json(&e, Code::BadPayload, name))
+}
+
+impl BrainEvent {
+    /// Decode the `data` of the brain event `name`.
+    pub fn decode(name: &str, data: Value) -> Result<BrainEvent, ProtocolError> {
+        let event = Event::parse(name)
+            .ok_or_else(|| ProtocolError::new(Code::UnknownEvent, format!("no event named {name}")))?;
+        if event.direction() != Direction::BrainToClient {
+            return Err(ProtocolError::new(
+                Code::WrongDirection,
+                format!("{name} goes client to brain"),
+            ));
+        }
+        Ok(match event {
+            Event::SessionCreated => BrainEvent::SessionCreated(payload(name, data)?),
+            Event::LabelUpdated => BrainEvent::Label(payload(name, data)?),
+            Event::Commands => {
+                let mut batch: Commands = payload(name, data)?;
+                // The batch may carry the frame once instead of on every line.
+                if let Some(seq) = batch.frame_seq {
+                    for cmd in &mut batch.cmds {
+                        cmd.frame_seq.get_or_insert(seq);
+                    }
+                }
+                BrainEvent::Commands(batch)
+            }
+            Event::SafetyStarted => BrainEvent::SafetyStarted(payload(name, data)?),
+            Event::SafetyFinished => BrainEvent::SafetyFinished(payload(name, data)?),
+            Event::ConsentRequest => BrainEvent::ConsentRequest(payload(name, data)?),
+            Event::ConfirmRequest => BrainEvent::ConfirmRequest(payload(name, data)?),
+            Event::InkDraw => BrainEvent::InkDraw(payload(name, data)?),
+            Event::Say => BrainEvent::Say(payload(name, data)?),
+            Event::TaskUpdated => BrainEvent::TaskUpdated(payload(name, data)?),
+            Event::ClockReport => BrainEvent::ClockReport(payload(name, data)?),
+            Event::Error => BrainEvent::Error(payload(name, data)?),
+            Event::LiveState => BrainEvent::LiveState(payload(name, data)?),
+            Event::LiveTranscript => BrainEvent::LiveTranscript(payload(name, data)?),
+            Event::LiveActivity => BrainEvent::LiveActivity(payload(name, data)?),
+            Event::AxQuery => BrainEvent::AxQuery(payload(name, data)?),
+            Event::SelectionRead => BrainEvent::SelectionRead(payload(name, data)?),
+            Event::SelectionReplace => BrainEvent::SelectionReplace(payload(name, data)?),
+            other => unreachable!("{other:?} is not a brain event"),
+        })
     }
-    let env = Envelope {
-        kind: kind.to_string(),
-        id: Some(id.to_string()),
-        session: Some(session.to_string()),
-        ts,
-        data: serde_json::to_value(data).map_err(|e| e.to_string())?,
-    };
-    serde_json::to_string(&env).map_err(|e| e.to_string())
+
+    /// The event name on the wire.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            BrainEvent::SessionCreated(_) => ev::SESSION_CREATED,
+            BrainEvent::Label(_) => ev::LABEL_UPDATED,
+            BrainEvent::Commands(_) => ev::COMMANDS,
+            BrainEvent::SafetyStarted(_) => ev::SAFETY_STARTED,
+            BrainEvent::SafetyFinished(_) => ev::SAFETY_FINISHED,
+            BrainEvent::ConsentRequest(_) => ev::CONSENT_REQUEST,
+            BrainEvent::ConfirmRequest(_) => ev::CONFIRM_REQUEST,
+            BrainEvent::InkDraw(_) => ev::INK_DRAW,
+            BrainEvent::Say(_) => ev::SAY,
+            BrainEvent::TaskUpdated(_) => ev::TASK_UPDATED,
+            BrainEvent::ClockReport(_) => ev::CLOCK_REPORT,
+            BrainEvent::Error(_) => ev::ERROR,
+            BrainEvent::LiveState(_) => ev::LIVE_STATE,
+            BrainEvent::LiveTranscript(_) => ev::LIVE_TRANSCRIPT,
+            BrainEvent::LiveActivity(_) => ev::LIVE_ACTIVITY,
+            BrainEvent::AxQuery(_) => ev::AX_QUERY,
+            BrainEvent::SelectionRead(_) => ev::SELECTION_READ,
+            BrainEvent::SelectionReplace(_) => ev::SELECTION_REPLACE,
+        }
+    }
+
+    /// The event's `data`, as it goes on the wire.
+    pub fn data(&self) -> Value {
+        match self {
+            BrainEvent::SessionCreated(p) => json!(p),
+            BrainEvent::Label(p) => json!(p),
+            BrainEvent::Commands(p) => json!(p),
+            BrainEvent::SafetyStarted(p) | BrainEvent::SafetyFinished(p) => json!(p),
+            BrainEvent::ConsentRequest(p) => json!(p),
+            BrainEvent::ConfirmRequest(p) => json!(p),
+            BrainEvent::InkDraw(p) => json!(p),
+            BrainEvent::Say(p) => json!(p),
+            BrainEvent::TaskUpdated(p) => json!(p),
+            BrainEvent::ClockReport(p) => json!(p),
+            BrainEvent::Error(p) => json!(p),
+            BrainEvent::LiveState(p) => json!(p),
+            BrainEvent::LiveTranscript(p) => json!(p),
+            BrainEvent::LiveActivity(p) => json!(p),
+            BrainEvent::AxQuery(p) => json!(p),
+            BrainEvent::SelectionRead(p) => json!(p),
+            BrainEvent::SelectionReplace(p) => json!(p),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_batch_supplies_the_frame_the_lines_leave_out() {
+        let text = json!({
+            "cmds": [
+                {"cmd_id": "c1", "line": "click 10 20"},
+                {"cmd_id": "c2", "line": "type hello", "frame_seq": 4}
+            ],
+            "frame_seq": 3
+        });
+        match BrainEvent::decode(ev::COMMANDS, text).unwrap() {
+            BrainEvent::Commands(c) => {
+                assert_eq!(c.cmds[0].frame_seq, Some(3));
+                assert_eq!(c.cmds[1].frame_seq, Some(4));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn every_brain_event_round_trips_through_its_own_data() {
+        let events = [
+            BrainEvent::SessionCreated(SessionCreated {
+                session: "s".into(),
+                brain: "b".into(),
+                provider: None,
+                decider: None,
+                routines: Some(true),
+                voice_local: None,
+            }),
+            BrainEvent::Label(LabelUpdated {
+                label: "Working".into(),
+                detail: None,
+            }),
+            BrainEvent::Say(Say { text: "hi".into() }),
+            BrainEvent::Error(ErrorEvent {
+                code: "unknown_event".into(),
+                message: "no such event".into(),
+            }),
+            BrainEvent::SelectionRead(SelectionRead { query_id: "q".into() }),
+            BrainEvent::SelectionReplace(SelectionReplace {
+                query_id: "q".into(),
+                text: "Could you please send it?".into(),
+                expect: "send it asap".into(),
+            }),
+            BrainEvent::LiveTranscript(LiveTranscript {
+                role: Speaker::User,
+                text: "hello".into(),
+                is_final: Some(true),
+            }),
+            BrainEvent::TaskUpdated(TaskUpdated {
+                task_id: TaskId::Int(7),
+                state: "planned".into(),
+                title: "Type hello".into(),
+                notes: Some(Notes::One("one".into())),
+                routine: None,
+                origin: Some("user".into()),
+            }),
+        ];
+        for event in events {
+            let back = BrainEvent::decode(event.kind(), event.data()).unwrap();
+            assert_eq!(back, event, "{}", event.kind());
+        }
+    }
+
+    #[test]
+    fn the_final_field_is_spelled_as_the_document_spells_it() {
+        let v = json!({"role": "user", "text": "x", "final": true});
+        match BrainEvent::decode(ev::LIVE_TRANSCRIPT, v).unwrap() {
+            BrainEvent::LiveTranscript(t) => assert_eq!(t.is_final, Some(true)),
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            BrainEvent::decode(
+                ev::LIVE_TRANSCRIPT,
+                json!({"role": "user", "text": "x", "is_final": true})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_client_event_at_a_client_and_a_stranger_are_both_refused() {
+        assert_eq!(
+            BrainEvent::decode(ev::SESSION_CREATE, json!({})).unwrap_err().code(),
+            Code::WrongDirection
+        );
+        assert_eq!(
+            BrainEvent::decode("no.such.event", json!({})).unwrap_err().code(),
+            Code::UnknownEvent
+        );
+    }
 }
