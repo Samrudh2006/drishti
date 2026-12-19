@@ -261,6 +261,14 @@ for (const file of files) {
       await visit(page, file);
       await expect(page.locator('[data-reveal]:not(.is-in)')).toHaveCount(0);
       await settle(page);
+      // A baseline may only be captured from a page whose images arrived. The
+      // desktop index baseline was once taken before four cards and a logo had
+      // loaded, which made a broken page the standard and left the check
+      // comparing two blank pages while it reported green.
+      const missing = await page.evaluate(() => Array.from(document.images)
+        .filter(img => !img.complete || img.naturalWidth === 0)
+        .map(img => img.currentSrc || img.src));
+      expect(missing, `${missing.length} image(s) never decoded: ${missing.join(', ')}`).toEqual([]);
       await expect(page).toHaveScreenshot(file.replace(/\.html$/, '.png'), {
         timeout: 35_000, fullPage: true, animations: 'disabled', caret: 'hide', threshold: 0.15,
       });
