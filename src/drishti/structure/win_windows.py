@@ -263,7 +263,12 @@ _SIGNATURES: dict[str, tuple[list[Any], Any]] = {
     ),
 }
 
-_PINNED: set[int] = set()
+# The libraries this has already been done to. Held by reference rather than by id(),
+# because an id is only unique among objects that are alive: the test that pins a fake
+# library and drops it let the next fake reuse the same address, so `_pin` skipped it and
+# its argtypes stayed unset. That failed on Python 3.12 and passed on 3.11, which is
+# exactly the kind of luck a memo keyed on identity should not depend on.
+_PINNED: list[Any] = []
 
 
 def _pin(api: Any) -> None:
@@ -272,9 +277,9 @@ def _pin(api: Any) -> None:
     A backend that is not a DLL (the fakes in the tests) has no signatures to set; that is
     not an error, it is a backend whose arguments are already Python objects.
     """
-    if id(api) in _PINNED:
+    if any(pinned is api for pinned in _PINNED):
         return
-    _PINNED.add(id(api))
+    _PINNED.append(api)
     for name, (arguments, result) in _SIGNATURES.items():
         try:
             function = getattr(api, name)
