@@ -218,8 +218,18 @@ def test_stop_ends_the_running_task_and_keeps_the_queue(tmp_path: Path) -> None:
                 await harness.say("type hello")
                 await harness.say("open Calculator")
                 await harness.stop()
+                # Wait for the accounting, not for a state. Stopping at "the last task is
+                # stopped" closes the connection the moment the stop lands, and on a
+                # slower runner the third instruction is still in the socket when that
+                # happens - read by nobody, reported by nothing. That is how this test
+                # failed on Windows while passing here: the instruction had not vanished,
+                # the test had already closed the door behind it.
                 await harness.pump(
-                    seconds=6.0, stop_when=lambda r: bool(r.tasks) and r.tasks[-1].get("state") == "stopped"
+                    seconds=8.0,
+                    stop_when=lambda r: (
+                        any(t.get("title") == "open Notepad" and t.get("state") == "stopped" for t in r.tasks)
+                        and all(any(t.get("title") == said for t in r.tasks) for said in ("type hello", "open Calculator"))
+                    ),
                 )
             finally:
                 await harness.close()
