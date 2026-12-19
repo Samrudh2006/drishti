@@ -90,8 +90,18 @@ class Worker:
 
         box: dict[str, Any] = {}
         answered = threading.Event()
-        self._jobs.put((work, box, answered))
-        if not answered.wait(max(0.0, deadline_s)):
+        # The desktop lock is taken here, on the caller's thread, and held only for as long
+        # as this caller waits. A provider that never answers therefore cannot hold the
+        # lock: the caller's deadline expires, the lock is released, and the degraded
+        # window below is what keeps anything else out while the abandoned thread finishes.
+        from .desktop_lock import held
+
+        with held(deadline_s) as got:
+            if not got:
+                return Outcome("busy")
+            self._jobs.put((work, box, answered))
+            finished = answered.wait(max(0.0, deadline_s))
+        if not finished:
             with self._lock:
                 self.timeouts += 1
                 self._degraded_until = self._clock() + self._degraded_s

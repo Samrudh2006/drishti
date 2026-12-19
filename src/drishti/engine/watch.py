@@ -554,10 +554,29 @@ class WindowsDesk:
     stays importable on a machine with no Windows, which is where most of its tests run.
     """
 
-    def __init__(self, *, max_lines: int = MAX_LINES) -> None:
+    def __init__(self, *, max_lines: int = MAX_LINES, wait_s: float = 0.25) -> None:
         self.max_lines = max(1, int(max_lines))
+        self.wait_s = wait_s
+        self._last: Sight | None = None
 
     def sight(self, condition: Condition) -> Sight:
+        from drishti.structure.desktop_lock import held
+
+        with held(self.wait_s) as got:
+            if not got:
+                # The desktop is busy with a read that has a deadline of its own. Blocking
+                # here would make the watch wait for exactly as long as a wedged provider
+                # does, and answering with nothing would read as "the window is gone". So
+                # the last sight is returned, carrying the time it was taken: the caller
+                # can see its age, and a sight that was never taken is at 0.0 rather than
+                # stamped now, because a stale reading dressed as a current one is the
+                # thing this whole fix exists to stop.
+                return self._last if self._last is not None else Sight(at=0.0)
+            found = self._read(condition)
+            self._last = found
+            return found
+
+    def _read(self, condition: Condition) -> Sight:
         from drishti.structure.win_windows import list_windows
 
         titles = tuple(window.title for window in list_windows() if window.title)

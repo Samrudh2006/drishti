@@ -282,3 +282,42 @@ def test_a_watch_only_ever_looks() -> None:
     }
     assert forbidden == set()
     assert not any(name in source for name in ("SendInput", "SetForegroundWindow", "SetCursorPos", "keybd_event"))
+
+
+def test_a_busy_desktop_gives_the_last_sight_with_its_own_time() -> None:
+    """The watch does not block on a read that has a deadline of its own.
+
+    Two threads inside user32 at once is what crashed the Windows runner, so the watch
+    takes the same desktop lock the reader does. It takes it with a short bounded wait:
+    if the desktop is busy it answers with the last sight it had, stamped with the time
+    that sight was taken, so the age is visible rather than hidden.
+    """
+    import time
+
+    from drishti.engine.watch import Phrase, WindowsDesk
+    from drishti.structure.desktop_lock import DESKTOP
+
+    desk = WindowsDesk(wait_s=0.05)
+    first = desk.sight(Phrase("anything"))
+    DESKTOP.acquire()
+    try:
+        started = time.monotonic()
+        again = desk.sight(Phrase("anything"))
+        waited = time.monotonic() - started
+    finally:
+        DESKTOP.release()
+    assert waited < 0.5, f"the watch waited {waited:.2f}s for a busy desktop"
+    assert again.at == first.at, "a stale sight was stamped as a current one"
+
+
+def test_a_desktop_never_read_is_not_stamped_now() -> None:
+    """A sight that was never taken says so, rather than pretending to be current."""
+    from drishti.engine.watch import Phrase, WindowsDesk
+    from drishti.structure.desktop_lock import DESKTOP
+
+    desk = WindowsDesk(wait_s=0.05)
+    DESKTOP.acquire()
+    try:
+        assert desk.sight(Phrase("anything")).at == 0.0
+    finally:
+        DESKTOP.release()

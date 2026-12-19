@@ -8,6 +8,7 @@ daemon thread every time", which turns one hung provider into a process that die
 from __future__ import annotations
 
 import threading
+import time
 from typing import Any
 
 from drishti.structure.reader_worker import DEGRADED_S, Worker
@@ -92,3 +93,60 @@ def test_the_worker_is_one_thread_however_many_reads() -> None:
     for _ in range(20):
         assert worker.submit(lambda: 1, 1.0).ok
     assert readers() == before + 1, "more than one thread for twenty reads"
+
+
+def test_two_reads_never_overlap() -> None:
+    """The desktop lock is what stops two threads being inside user32 at once."""
+    from drishti.structure.desktop_lock import DESKTOP
+
+    inside: list[int] = []
+    overlaps: list[int] = []
+
+    def work() -> str:
+        inside.append(1)
+        if len(inside) > 1:
+            overlaps.append(len(inside))
+        time.sleep(0.05)
+        inside.pop()
+        return "done"
+
+    workers = [Worker(name=f"uia-read-{n}") for n in range(2)]
+    threads = [threading.Thread(target=lambda w=w: w.submit(work, 2.0)) for w in workers]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5.0)
+    assert overlaps == [], "two reads were inside the desktop at the same time"
+    assert not DESKTOP.locked()
+
+
+def test_a_wedged_provider_does_not_hold_the_desktop() -> None:
+    """The caller takes the lock, so a worker that never answers cannot keep it.
+
+    This is the whole reason the lock is not taken by the worker: taken there, a provider
+    stuck inside a COM call would hold it for ever and the watch thread would block for
+    exactly as long as the provider did.
+    """
+    from drishti.structure.desktop_lock import held
+
+    worker = Worker(degraded_s=60.0)
+    stuck = threading.Event()
+    try:
+        assert worker.submit(lambda: stuck.wait(5.0), 0.05).state == "timeout"
+        with held(0.5) as got:
+            assert got, "the desktop lock was still held after the caller gave up"
+    finally:
+        stuck.set()
+
+
+def test_a_reader_that_is_busy_is_not_an_empty_screen() -> None:
+    """A caller that could not take the desktop is told so, not handed nothing."""
+    from drishti.structure.desktop_lock import DESKTOP
+
+    worker = Worker()
+    DESKTOP.acquire()
+    try:
+        outcome = worker.submit(lambda: "read", 0.05)
+        assert outcome.state == "busy", outcome
+    finally:
+        DESKTOP.release()

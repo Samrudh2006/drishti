@@ -191,7 +191,7 @@ class UiaReader:
         caller's side.
         """
         outcome = self._worker.submit(lambda: self._read(root), float(self.timeout_s or 0.0))
-        if outcome.state in ("timeout", "degraded"):
+        if outcome.state in ("timeout", "degraded", "busy"):
             self.timed_out = True
             raise UiaTimeout(f"the window did not answer within {float(self.timeout_s or 0.0):.2f}s")
         if outcome.state == "error" and isinstance(outcome.error, BaseException):
