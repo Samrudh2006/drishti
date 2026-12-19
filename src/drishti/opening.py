@@ -650,7 +650,7 @@ def app_index(*, data_dir: str | Path | None = None, refresh: bool = False, now:
     path = Path(data_dir) / "apps.json" if data_dir else None
     if path is not None and path.is_file() and not refresh:
         try:
-            payload = json.loads(path.read_text())
+            payload = json.loads(path.read_text(encoding="utf-8"))
             built = float(payload.get("built_at") or 0)
             if stamp - built < APP_CACHE_SECONDS:
                 entries = [
@@ -690,7 +690,8 @@ def app_index(*, data_dir: str | Path | None = None, refresh: bool = False, now:
                             for entry in entries
                         ],
                     }
-                )
+                ),
+                encoding="utf-8",
             )
         except OSError:
             pass
