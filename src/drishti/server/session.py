@@ -338,6 +338,20 @@ def _window_key(window: Any) -> str:
     return f"obj:{id(window)}"
 
 
+def _reader_degraded(reader: Any) -> bool:
+    """Whether asking the reader again now would only cost the same wait.
+
+    Two readers answer this differently. The in-process one keeps a `Worker` that knows
+    it is inside a degraded window; the process-backed one says so itself. Asked here so
+    the retry below does not have to know which reader it is holding.
+    """
+    ask = getattr(reader, "degraded", None)
+    if callable(ask):
+        return bool(ask())
+    worker = getattr(reader, "_worker", None)
+    return bool(worker is not None and worker.degraded())
+
+
 def _is_loopback(ws: Any) -> bool:
     """Is the client that connected on this machine?
 
@@ -3234,6 +3248,11 @@ class Session:
             reader = make_reader(
                 platform="win32" if which == "windows" else "linux",
                 timeout_s=float(getattr(self, "_read_deadline", PLAN_READ_S)),
+                # The Windows reader's walk is a process now, and a process can die. A
+                # session is the thing a person asks what happened to, so its reader's
+                # deaths are written down here: the journal line and the log line below.
+                on_death=self._reader_death,
+                log_path=self._reader_log(),
             )
             self._element_reader = reader
         cache = getattr(self, "_element_cache", None)
@@ -3301,6 +3320,33 @@ class Session:
             )
         return ActionList(after, reread=True)
 
+    def _reader_log(self) -> Any:
+        """Where the element helper's own stderr goes: the dump of a native fault.
+
+        Beside the journal, in the folder this run already keeps its records in, so the
+        faulthandler dump of a crash outlives the run and the CI log it would otherwise
+        be lost in. None when this session keeps nothing, and the helper then writes to
+        the null device rather than to a path nobody chose.
+        """
+        folder = str(getattr(self.cfg, "runs_dir", "") or "").strip()
+        if not folder:
+            return None
+        return Path(folder) / "element-helper.log"
+
+    def _reader_death(self, death: dict[str, Any]) -> None:
+        """One journal line for a dead element reader, and one line in the log.
+
+        The action journal is the record of what the agent did and what it could not do,
+        and "I could not read the screen" is the second kind. The line is written with the
+        verb `inspect`, which `engine.undo.SILENT` already names as a line undo passes
+        over: a read is not an action, so `drishti undo` must not stop on it, and a person
+        reading the journal must still find the exit code.
+        """
+        log(f"elements: {death.get('sentence')}")
+        from drishti.engine.reader_death import record
+
+        record(str(getattr(self.cfg, "runs_dir", "") or ""), death)
+
     def refresh_elements(self, *, force: bool = False) -> None:
         """Read the window in front and keep its element table for the next turn.
 
@@ -3349,19 +3395,23 @@ class Session:
             log("elements: not read (no frame yet)")
             return
         self.elements_unread = False
-        # The Windows reader has its own timeout type and a retry that is only worth
-        # making when the reader is not degraded. The AT-SPI reader has neither, so the
-        # tuple is empty there and no `except` clause of ours can catch anything: the
+        # The Windows reader has two failure types of its own - a window that did not
+        # answer, and the process that reads it dying - and a retry that is only worth
+        # making when the reader is not degraded. The AT-SPI reader has neither, so both
+        # tuples are empty there and no `except` clause of ours can catch anything: the
         # generic handler below still reports what happened.
         timeouts: tuple[type[BaseException], ...] = ()
+        deaths: tuple[type[BaseException], ...] = ()
         try:
             from drishti.client import ax as ax_module
             from drishti.client.ax import actionable, table_payload
 
             if platform == "windows":
+                from drishti.structure.reader_process import ReaderDied
                 from drishti.structure.uia_win import UiaTimeout
 
                 timeouts = (UiaTimeout,)
+                deaths = (ReaderDied,)
             try:
                 found = self._elements_read(force=force)
             except timeouts:
@@ -3369,11 +3419,18 @@ class Session:
                 # retry, because a provider that hangs once is common and nothing is
                 # being acted on yet; none while the reader is degraded, because that is
                 # the case where every retry costs the same wait again.
-                reader = getattr(self, "_element_reader", None)
-                worker = getattr(reader, "_worker", None)
-                if worker is not None and worker.degraded():
+                if _reader_degraded(getattr(self, "_element_reader", None)):
                     raise
                 found = self._elements_read(force=force)
+        except deaths as died:
+            # The walk's own process died, and a native fault cannot be caught where it
+            # happens - which is the whole reason the walk is in a process of its own.
+            # What it means for this step is the same as a read that did not answer: the
+            # screen was not seen, so nothing may be planned or clicked from it. The exit
+            # code is already in the log and the journal, from the reader's own death hook.
+            self.elements_unread = True
+            log(f"elements: the element reader died ({died}) - planning without a table")
+            return
         except timeouts:
             self.elements_unread = True
             log(
