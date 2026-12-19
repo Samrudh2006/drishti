@@ -222,3 +222,22 @@ def test_an_unknown_state_is_a_bug_and_says_which_rows_exist() -> None:
 def test_the_message_of_a_row_is_the_four_parts_in_order() -> None:
     found = failures.TABLE["elevated_window"]
     assert found.message().splitlines() == [found.title, found.sentence, found.fix, found.safe_exit]
+
+
+def test_a_model_timeout_gets_the_timeout_fix_and_not_the_stuck_one() -> None:
+    """A timeout is not a stuck run, and the advice must not say it is.
+
+    The model-timeout path used to hand back status "stuck", so the pill appended the
+    stuck fix: "Say it again with the window open on the control you want". That tells a
+    person to redo a step the model never reached. The status is the thing that decides
+    the advice, so the status is what this pins.
+    """
+    from drishti.endings import STATUS_FIXES
+    from drishti.engine.adapter import STATUS
+
+    status = STATUS["no answer from the model"]
+    assert status == "timeout", "a model timeout must not borrow the stuck status"
+    fix = STATUS_FIXES[status]
+    assert fix == STATUS_FIXES["timeout"]
+    assert fix != STATUS_FIXES["stuck"]
+    assert "window open on the control" not in fix

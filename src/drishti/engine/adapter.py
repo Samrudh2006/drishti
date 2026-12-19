@@ -140,8 +140,11 @@ STATUS = {
     # the result's error so the pill and the history both carry it.
     "the plan's step did not work": "asked",
     # The model never answered inside the bound: the task ends, and the sentence in
-    # the result's error is what the person is shown.
-    "no answer from the model": "stuck",
+    # the result's error is what the person is shown. Its own status, because a timeout
+    # has its own fix: "say it again with the window open" is advice for a run that was
+    # stuck on the screen, and telling a person to redo a step the model never reached
+    # is the product blaming the wrong thing.
+    "no answer from the model": "timeout",
     # A done the screen does not support, or one nothing could check. Unverified is
     # the product's own word for it, and it reads to the person as "Task ended
     # without verification: <reason>", not as a failure and not as a success.
@@ -2009,7 +2012,7 @@ class OurBrain:
         if run.stopped == "no answer from the model":
             # Before the "nothing happened" check below: nothing happened because
             # nothing came back, and that is what the person has to read.
-            return Result("stuck", error=run.detail or "the model did not answer")
+            return Result("timeout", error=run.detail or "the model did not answer")
         if not run.steps and not run.said:
             # A task that did nothing at all is not a finished task: no line to the
             # client and nothing said to the user. That is the shape of the typing
