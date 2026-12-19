@@ -177,12 +177,46 @@ impl Held {
     }
 }
 
+/// What a line plans: input events to post, or the reason it posts none here.
+///
+/// A `Vec` alone could not tell these apart. Element lines and `release all`
+/// returned an empty vector, which reads exactly like a line that legitimately
+/// planned nothing, so a caller could not tell "this goes through
+/// accessibility" from "this planned nothing and I should not post". The enum
+/// makes the difference part of the type: `Input` always carries at least one
+/// event, and everything else says where it went instead.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Plan {
+    /// Events to post, in order. Never empty.
+    Input(Vec<PlannedEvent>),
+    /// This line posts no input: it is handled somewhere else, and the text
+    /// says where.
+    Elsewhere(&'static str),
+}
+
+impl Plan {
+    /// The events to post, or an empty slice for a line that posts none.
+    pub fn events(&self) -> &[PlannedEvent] {
+        match self {
+            Plan::Input(events) => events,
+            Plan::Elsewhere(_) => &[],
+        }
+    }
+    /// Where a line that posts no input went, or `None` for one that posts.
+    pub fn elsewhere(&self) -> Option<&'static str> {
+        match self {
+            Plan::Elsewhere(why) => Some(why),
+            Plan::Input(_) => None,
+        }
+    }
+}
+
 /// Events for a pixel line. Element lines go through accessibility instead.
-pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
+pub fn plan(line: &Line, map: &Mapping) -> Result<Plan, String> {
     use PlannedEvent::*;
     let at = |x, y| map.to_global(x, y).map(|(x, y)| MouseMove { x, y });
     let click = |button: Button, n: u32| (0..n).flat_map(move |_| [MouseDown { button }, MouseUp { button }]);
-    Ok(match line {
+    let events: Vec<PlannedEvent> = match line {
         Line::Move { x, y } => vec![at(*x, *y)?],
         Line::Click { x, y, button, count } => std::iter::once(at(*x, *y)?).chain(click(*button, *count)).collect(),
         Line::Double { x, y } => std::iter::once(at(*x, *y)?).chain(click(Button::Left, 2)).collect(),
@@ -204,18 +238,22 @@ pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
             None => KeyDown { key: key.clone() },
         }],
         // `release all` lets go of what the input backend holds (session).
-        Line::Release { key } if key == "all" => vec![],
+        Line::Release { key } if key == "all" => {
+            return Ok(Plan::Elsewhere("the session releases what it holds"));
+        }
         Line::Release { key } => vec![match mouse_button(key) {
             Some(button) => MouseUp { button },
             None => KeyUp { key: key.clone() },
         }],
         Line::Wait { ms } => vec![Sleep { ms: *ms }],
-        Line::PressElement { .. }
-        | Line::TypeElement { .. }
-        | Line::FocusElement { .. }
-        | Line::Open { .. }
-        | Line::NoInput { .. } => vec![],
-    })
+        Line::PressElement { .. } => return Ok(Plan::Elsewhere("an element line goes through accessibility")),
+        Line::TypeElement { .. } => return Ok(Plan::Elsewhere("an element line goes through accessibility")),
+        Line::FocusElement { .. } => return Ok(Plan::Elsewhere("an element line goes through accessibility")),
+        Line::Open { .. } => return Ok(Plan::Elsewhere("opening a target is the session's job")),
+        Line::NoInput { .. } => return Ok(Plan::Elsewhere("the line asks for no input")),
+    };
+    debug_assert!(!events.is_empty(), "an input plan is never empty: {line:?}");
+    Ok(Plan::Input(events))
 }
 
 #[cfg(test)]
@@ -227,6 +265,10 @@ mod tests {
         region: [100.0, 50.0, 640.0, 400.0],
         frame: [1280, 800],
     };
+
+    fn events(line: &str) -> Vec<PlannedEvent> {
+        plan(&parse(line).unwrap(), &MAP).unwrap().events().to_vec()
+    }
 
     #[test]
     fn maps_frame_pixels_into_the_region() {
@@ -240,7 +282,7 @@ mod tests {
     fn a_stop_lets_go_where_the_button_went_down() {
         let mut h = Held::default();
         for line in ["move 10 72", "hold mouse", "move 70 74"] {
-            for e in plan(&parse(line).unwrap(), &MAP).unwrap() {
+            for e in events(line) {
                 h.apply(&e);
             }
         }
@@ -260,14 +302,11 @@ mod tests {
 
     #[test]
     fn plans_clicks_combos_and_text() {
-        let click = plan(&parse("click 640 360").unwrap(), &MAP).unwrap();
+        let click: Vec<String> = events("click 640 360").iter().map(ToString::to_string).collect();
+        assert_eq!(click, ["mouse_move 420.2 230.2", "mouse_down left", "mouse_up left"]);
+        let combo: Vec<String> = events("press cmd+shift+t").iter().map(ToString::to_string).collect();
         assert_eq!(
-            click.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ["mouse_move 420.2 230.2", "mouse_down left", "mouse_up left"]
-        );
-        let combo = plan(&parse("press cmd+shift+t").unwrap(), &MAP).unwrap();
-        assert_eq!(
-            combo.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            combo,
             [
                 "key_down cmd",
                 "key_down shift",
@@ -278,8 +317,8 @@ mod tests {
             ]
         );
         // The plan never carries typed text into logs, only its length.
-        let typed = plan(&parse(r#"type "secret words""#).unwrap(), &MAP).unwrap();
-        assert_eq!(typed[0].to_string(), "unicode 12 chars");
+        let typed: Vec<String> = events(r#"type "secret words""#).iter().map(ToString::to_string).collect();
+        assert_eq!(typed, ["unicode 12 chars"]);
         assert!(plan(&parse("click 5000 5").unwrap(), &MAP).is_err());
     }
 
@@ -294,13 +333,16 @@ mod tests {
             "hold mouse right",
             "release mouse right",
         ] {
-            for e in plan(&parse(line).unwrap(), &MAP).unwrap() {
+            for e in events(line) {
                 h.apply(&e);
             }
         }
         assert_eq!(h.names(), ["control", "shift", "mouse_left"]);
         assert!(
-            plan(&parse("release all").unwrap(), &MAP).unwrap().is_empty(),
+            plan(&parse("release all").unwrap(), &MAP)
+                .unwrap()
+                .events()
+                .is_empty(),
             "the session releases all"
         );
         assert_eq!(
@@ -315,5 +357,58 @@ mod tests {
         assert_eq!(h.keys(), ["shift"]);
         h.clear();
         assert!(h.is_empty() && h.release_events().is_empty());
+    }
+
+    /// Every line kind either plans input or says where it went instead.
+    /// This is the test that makes a silent empty plan impossible: a new line
+    /// kind that forgets to say either fails here rather than posting nothing.
+    #[test]
+    fn every_line_kind_says_what_it_plans() {
+        let lines = [
+            "move 10 10",
+            "click 10 10",
+            "double 10 10",
+            "drag 10 10 20 20",
+            "scroll 10 10 -3 5",
+            r#"type "hi""#,
+            "press cmd+a",
+            "hold shift",
+            "release shift",
+            "release all",
+            "wait 40",
+            "press #3",
+            r#"type #3 "hello""#,
+            "focus #3",
+            "say hello",
+            "open Safari",
+        ];
+        let mut posted = 0;
+        let mut elsewhere = 0;
+        for line in lines {
+            let parsed = parse(line).unwrap_or_else(|e| panic!("{line}: {e}"));
+            let planned = plan(&parsed, &MAP).unwrap_or_else(|e| panic!("{line}: {e}"));
+            match &planned {
+                Plan::Input(events) => {
+                    posted += 1;
+                    assert!(!events.is_empty(), "{line} plans an empty input list");
+                }
+                Plan::Elsewhere(why) => {
+                    elsewhere += 1;
+                    assert!(!why.is_empty(), "{line} posts nothing and does not say where it went");
+                }
+            }
+        }
+        assert_eq!(posted + elsewhere, lines.len());
+        assert!(posted >= 10 && elsewhere >= 4, "posted={posted} elsewhere={elsewhere}");
+        // The two shapes a caller used to have to guess between, said out loud.
+        assert_eq!(
+            plan(&parse("release all").unwrap(), &MAP).unwrap().elsewhere(),
+            Some("the session releases what it holds")
+        );
+        assert_eq!(
+            plan(&parse("press #3").unwrap(), &MAP).unwrap().elsewhere(),
+            Some("an element line goes through accessibility")
+        );
+        assert!(plan(&parse("click 10 10").unwrap(), &MAP).unwrap().elsewhere().is_none());
     }
 }

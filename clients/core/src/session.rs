@@ -511,7 +511,7 @@ impl<T: Transport> Client<T> {
                 self.tally.attempted += 1;
                 self.tally.refused += 1;
             }
-            return Err(e);
+            return Err(e.to_string());
         }
         if line.is_element() {
             return self.run_element(c, &line);
@@ -543,7 +543,17 @@ impl<T: Transport> Client<T> {
             return Err("no_frame_mapping".into());
         };
         let events = match plan::plan(&line, &mapping) {
-            Ok(events) => events,
+            Ok(plan::Plan::Input(events)) => events,
+            // A line that posts no input is handled above, before the frame
+            // mapping is needed. Reaching here means a line kind fell through:
+            // say so rather than posting an empty list, which would count as a
+            // post that did nothing.
+            Ok(plan::Plan::Elsewhere(why)) => {
+                if counts {
+                    self.tally.refused += 1;
+                }
+                return Err(format!("bad_command: {why}"));
+            }
             Err(e) => {
                 if counts {
                     self.tally.refused += 1;
