@@ -54,3 +54,11 @@ def test_a_route_on_this_machine_is_named_as_this_machine() -> None:
     config = Config()
     config.image_route = "http://127.0.0.1:8080/draw/{prompt}"
     assert "image generator -> this machine" in text(config)
+
+
+def test_a_cloudflare_route_is_named_by_its_host() -> None:
+    config = Config()
+    config.image_route = (
+        "https://api.cloudflare.com/client/v4/accounts/acc-1/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    )
+    assert "image generator -> api.cloudflare.com" in text(config)

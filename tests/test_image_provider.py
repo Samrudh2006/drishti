@@ -342,3 +342,93 @@ def test_the_service_s_own_free_limit_is_not_called_a_paid_plan(tmp_path: Path) 
     assert not answer.ok
     assert "one picture every 43 seconds" in answer.said
     assert "paid plan" not in answer.said
+
+
+CF = "https://api.cloudflare.com/client/v4/accounts/acc-1/ai/run/@cf/black-forest-labs/flux-1-schnell"
+
+
+def cloudflare(payload: Any, status: int = 200) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json=payload)
+
+    return httpx.MockTransport(handler)
+
+
+def test_cloudflare_returns_a_base64_picture_that_is_verified_and_saved(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import base64
+
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "donkey.png",
+        route=CF,
+        transport=cloudflare({"success": True, "result": {"image": base64.b64encode(a_picture((512, 512))).decode()}}),
+    )
+    assert answer.ok, answer.said
+    assert answer.data["drawn_by"] == "api.cloudflare.com"
+    assert answer.data["width"] == 512
+    with Image.open(tmp_path / "donkey.png") as saved:
+        assert saved.format == "PNG"
+
+
+def test_cloudflare_with_no_token_never_sends_a_request(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    monkeypatch.delenv("CF_API_TOKEN", raising=False)
+
+    def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover - must not run
+        raise AssertionError("no token means no request")
+
+    answer = picture.generate(
+        "generate an image of a donkey", tmp_path / "d.png", route=CF, transport=httpx.MockTransport(handler)
+    )
+    assert not answer.ok
+    assert "no Cloudflare token" in answer.said
+    assert not (tmp_path / "d.png").exists()
+
+
+def test_cloudflare_with_a_wrong_token_says_the_token_was_refused(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "wrong")
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "d.png",
+        route=CF,
+        transport=cloudflare({"success": False, "errors": [{"message": "Authentication error"}]}, status=401),
+    )
+    assert not answer.ok
+    assert "refused the token" in answer.said
+
+
+def test_cloudflare_error_body_is_named(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "d.png",
+        route=CF,
+        transport=cloudflare({"success": False, "errors": [{"message": "out of Neurons for today"}]}),
+    )
+    assert not answer.ok
+    assert "out of Neurons for today" in answer.said
+
+
+def test_cloudflare_with_no_image_field_is_refused(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    answer = picture.generate(
+        "generate an image of a donkey", tmp_path / "d.png", route=CF, transport=cloudflare({"result": {}})
+    )
+    assert not answer.ok
+    assert "without a picture in it" in answer.said
+
+
+def test_cloudflare_with_a_base64_that_is_not_a_picture_is_refused(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import base64
+
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "d.png",
+        route=CF,
+        transport=cloudflare({"result": {"image": base64.b64encode(b"<html>no</html>").decode()}}),
+    )
+    assert not answer.ok
+    assert "not a picture" in answer.said
+    assert not (tmp_path / "d.png").exists()

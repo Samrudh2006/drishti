@@ -64,6 +64,14 @@ HORDE_TIMEOUT_S = 420.0
 HORDE_POLL_S = 4.0
 HORDE_AGENT = "drishti:0.1:(none)"
 
+# Cloudflare Workers AI: free 10,000 Neurons a day on the Workers Free plan, FLUX.1
+# schnell at 4.80 neurons a tile plus 9.60 a step (about 230 pictures a day at 512),
+# Cloudflare-hosted with zero data retention and no mark on the picture. It needs the
+# account id and an API token, and neither is in this tree: the id is config, the token
+# is the environment.
+CLOUDFLARE_HOST = "api.cloudflare.com"
+CLOUDFLARE_TOKEN_ENVS = ("CLOUDFLARE_API_TOKEN", "CF_API_TOKEN")
+
 USER_AGENT = "drishti-image/1.0"
 
 # The request's own words, taken off the front so the service is asked for the subject
@@ -297,6 +305,95 @@ def _horde(
     )
 
 
+def _cloudflare(
+    instruction: str,
+    out: Path,
+    route: str,
+    size: tuple[int, int],
+    transport: Any,
+    timeout_s: float,
+) -> Answer:
+    """Ask Cloudflare Workers AI for the picture: one POST, a base64 image back.
+
+    The token is read from the environment, never from the tree, and a build with no
+    token refuses in its own words rather than sending an unauthenticated request.
+    """
+    import base64
+
+    import httpx
+
+    prompt = prompt_from(instruction)
+    token = next((os.environ.get(name, "") for name in CLOUDFLARE_TOKEN_ENVS if os.environ.get(name)), "")
+    if not token:
+        return Answer.refused(
+            "I cannot make a picture: no Cloudflare token is set on this machine (CLOUDFLARE_API_TOKEN), "
+            "and the image service needs one"
+        )
+    host = urlsplit(route).hostname or CLOUDFLARE_HOST
+    body = {"prompt": prompt, "width": size[0], "height": size[1]}
+    try:
+        with httpx.Client(
+            timeout=httpx.Timeout(timeout_s),
+            transport=transport,
+            follow_redirects=False,
+            trust_env=False,
+            headers={
+                "authorization": f"Bearer {token}",
+                "content-type": "application/json",
+                "accept": "application/json",
+                "user-agent": USER_AGENT,
+            },
+        ) as client:
+            response = client.post(route, json=body)
+    except Exception as exc:  # a service that will not answer is a sentence, not a crash
+        return Answer.refused(f"the image service at {host} could not be reached ({exc}), so nothing was drawn")
+
+    if response.status_code == 401 or response.status_code == 403:
+        return Answer.refused(
+            f"the image service at {host} refused the token on this machine (HTTP {response.status_code}), "
+            "so nothing was drawn"
+        )
+    if response.status_code != 200:
+        return Answer.refused(_refusal_for_status(response, host))
+
+    try:
+        payload = response.json()
+    except Exception:
+        return Answer.refused(f"the image service at {host} answered with something that is not JSON")
+    if isinstance(payload, dict) and payload.get("success") is False:
+        errors = payload.get("errors") or []
+        first = errors[0] if errors and isinstance(errors[0], dict) else {}
+        reason = str(first.get("message") or "no reason given")
+        return Answer.refused(f"the image service at {host} refused the request: {reason}")
+    result = payload.get("result") if isinstance(payload, dict) else None
+    encoded = result.get("image") if isinstance(result, dict) else None
+    if not encoded:
+        return Answer.refused(f"the image service at {host} answered without a picture in it")
+    try:
+        data = base64.b64decode(encoded)
+    except Exception:
+        return Answer.refused(f"the image service at {host} sent a picture field that is not base64")
+
+    try:
+        fmt, drawn_w, drawn_h = verify(data)
+    except NotAPicture as exc:
+        return Answer.refused(f"the image service at {host} sent back something that is not a picture: {exc}")
+    written = _save(data, fmt, out)
+    return Answer(
+        True,
+        f'made {drawn_w}x{drawn_h} picture at {out}, drawn by the image service at {host} from the words "{prompt}"',
+        {
+            "path": str(out),
+            "bytes": written,
+            "width": drawn_w,
+            "height": drawn_h,
+            "format": "PNG",
+            "drawn_by": host,
+            "prompt": prompt,
+        },
+    )
+
+
 def generate(
     instruction: str,
     out: str | Path,
@@ -331,6 +428,8 @@ def generate(
         return Answer.refused(f"the image service address is not one this build will send words to: {exc}")
 
     width, height = size or size_for(instruction)
+    if CLOUDFLARE_HOST in str(route):
+        return _cloudflare(instruction, Path(out), str(route), (width, height), transport, timeout_s)
     if "{prompt}" not in str(route):
         # No {prompt} in the address means the queue shape, not the one-GET shape: the
         # address is a service, and the service decides how a picture is asked for.
