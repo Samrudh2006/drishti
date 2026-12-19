@@ -152,12 +152,25 @@ pub fn find_target(
     name: &str,
     image: &dyn Fn(u32) -> Option<String>,
 ) -> Result<TargetBinding, String> {
-    windows
+    let mut matching = windows
         .iter()
-        .filter(|(_, w)| w.on_screen)
-        .find(|(_, w)| image(w.owner.pid).is_some_and(|p| exe_matches(&p, name)))
-        .map(|(_, w)| w.owner)
-        .ok_or_else(|| format!("no visible window of an app named {name:?}; start it first"))
+        .filter(|(_, w)| image(w.owner.pid).is_some_and(|p| exe_matches(&p, name)));
+    let first = matching.next();
+    let Some(first) = first else {
+        return Err(format!("no window of an app named {name:?}; start it first"));
+    };
+    if first.1.on_screen {
+        return Ok(first.1.owner);
+    }
+    if let Some((_, w)) = matching.find(|(_, w)| w.on_screen) {
+        return Ok(w.owner);
+    }
+    // The app is running and none of its windows is on screen. "Start it
+    // first" is the wrong advice for an app that is already running, so say
+    // what is actually true: it is there and out of reach, and why.
+    Err(format!(
+        "{name:?} is running but has no window on screen: minimized, cloaked, or on another virtual desktop"
+    ))
 }
 
 #[cfg(test)]
@@ -341,5 +354,31 @@ mod tests {
         };
         assert_eq!(find_target(&list, "notepad", &image).unwrap(), a);
         assert!(find_target(&list, "word", &image).is_err());
+    }
+
+    /// Two different refusals, because they call for different things from the
+    /// person: an app that is not running has to be started, and an app that is
+    /// running with nothing on screen has to be brought back.
+    #[test]
+    fn a_running_app_with_nothing_on_screen_is_not_told_to_start() {
+        let a = TargetBinding { pid: 1, start_time: 5 };
+        let w = |on_screen| WindowInfo {
+            owner: a,
+            rect: [0.0, 0.0, 1.0, 1.0],
+            on_screen,
+        };
+        let image = |_: u32| Some(r"C:\a\notepad.exe".to_string());
+        // Running, minimized: visible to EnumWindows, not on screen.
+        let hidden = vec![(1, w(false))];
+        let e = find_target(&hidden, "notepad", &image).unwrap_err();
+        assert!(e.contains("is running but has no window on screen"), "{e}");
+        assert!(!e.contains("start it first"), "{e}");
+        // Not running at all: the old advice is the right one here.
+        let none: Vec<(isize, WindowInfo)> = Vec::new();
+        let e = find_target(&none, "notepad", &image).unwrap_err();
+        assert!(e.contains("start it first"), "{e}");
+        // One of two windows on screen: the on-screen one wins.
+        let both = vec![(1, w(false)), (2, w(true))];
+        assert_eq!(find_target(&both, "notepad", &image).unwrap(), a);
     }
 }
