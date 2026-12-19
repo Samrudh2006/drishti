@@ -101,3 +101,26 @@ def test_an_unwritable_state_folder_does_not_refuse_to_start(tmp_path, monkeypat
     monkeypatch.setattr(instance, "_state_dir", lambda: tmp_path / "nope" / "deep")
     assert instance.acquire() is True
     instance.release()
+
+
+def test_main_gives_the_lock_back_when_it_returns(tmp_path, monkeypatch) -> None:
+    """The product answers for itself, not a test fixture.
+
+    A real launch ends by exiting and the lock goes with the process. `main` returning is
+    not a process ending, so the release has to be the entry point's own `finally`; without
+    it the lock stayed held for the life of whatever called `main` in-process, and the next
+    client started there was told Drishti was already running.
+
+    Proven the way a second client proves it: with a second open file description on the
+    same lock file. If the entry point kept the lock, this flock raises.
+    """
+    from drishti.client import __main__ as entry, applog, instance
+
+    monkeypatch.setattr(applog, "path", lambda: tmp_path / "drishti.log")
+    entry.main(["--url", "ws://127.0.0.1:1/v1/session", "--mode", "drive", "--seconds", "1", "--no-spawn"])
+
+    other = open(instance.lock_path(), "a+b")  # noqa: SIM115 - the second client's handle
+    try:
+        fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # must not raise
+    finally:
+        other.close()

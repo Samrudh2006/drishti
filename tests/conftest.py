@@ -259,3 +259,27 @@ def a_desktop_thread_the_test_started_is_stopped(
     # makes comes back "the desktop has been stopped". `reset()` is the product's own way
     # out: it stops that desktop and forgets it, and the next test gets one of its own.
     desktop_module.reset()
+
+
+@pytest.fixture(autouse=True)
+def the_client_lock_is_given_back() -> Any:
+    """Release the machine-wide client lock a test may have taken, so the next test is clean.
+
+    This is a test's own mess, not the product's: `main` gives its lock back in a `finally`
+    (`src/drishti/client/__main__.py`), and `test_main_gives_the_lock_back_when_it_returns`
+    fails if it ever stops. What still needs cleaning is the tests that take the lock
+    directly on purpose - `tests/test_client_instance.py` holds it with a second open file
+    description to prove a second client is refused - and a lock held for the life of the
+    process would make every later test that starts a real client see
+    "[drishti] drishti is already running; this launch is stopping".
+
+    The distinction matters: a fixture that released a lock the product failed to release
+    would be a permanent silencer for exactly the bug that made tests/test_practice_page.py
+    red whenever tests/test_client_entry.py ran before it.
+    """
+    from drishti.client import instance
+
+    try:
+        yield
+    finally:
+        instance.release()

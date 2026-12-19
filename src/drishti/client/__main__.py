@@ -959,6 +959,30 @@ def _log_exit(report: Any) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """The entry point, and the one place the machine's client lock is given back.
+
+    A real launch ends by exiting, and the process ending drops the lock with the file
+    descriptor it was taken on. Nothing else does: `main` returning is not a process
+    ending, and anything that drives it in-process - every test that calls it, and a
+    launcher that retries - left the lock held for the rest of that process's life. The
+    next client started there was told "drishti is already running" when it was the same
+    Drishti, which is the exact fault `instance.acquire` documents and had already fixed
+    once for a second call in one process.
+
+    So the release is here, in a `finally`, covering every return below it rather than
+    the one path that happens to end the session. Tests clean up after themselves too,
+    but this is the product answering for itself: `test_main_gives_the_lock_back_when_it_returns`
+    starts a second process against the same folder and would fail if this were removed.
+    """
+    try:
+        return _main_locked(argv)
+    finally:
+        from drishti.client import instance
+
+        instance.release()
+
+
+def _main_locked(argv: Sequence[str] | None = None) -> int:
     args = parse(argv)
     if args.autostart is not None:
         # Before the lock and before a pill: this is a question about the next sign-in,
