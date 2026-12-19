@@ -9,22 +9,39 @@ It is pre-alpha and maintained by one person. That sets the bar: a change is
 worth sending when it comes with a test that fails without it, and when every
 sentence it adds to a document is true of the code at the commit it lands on.
 
-## Before you start
+**A test that has never been seen to fail is a claim, not a proof.** Write it,
+watch it go red against the old code, then make it pass. If you cannot make it
+fail, say that in the pull request instead of offering it as evidence. Most of
+this suite is built that way on purpose, and a green test nobody has ever seen
+go red is the one that stops checking without telling anyone.
 
-- Python 3.11 or newer. `requires-python` in `pyproject.toml` is the authority.
-- Windows for the desktop tests. `pytest -m windows` needs a real desktop and a
-  real Tk window; on Linux and macOS those tests skip and say why.
-- No Rust toolchain. The Windows client ships prebuilt.
+## Where it runs, and what a green run means
 
-```
-python -m pip install -e ".[dev]"
-```
+`docs/PLATFORMS.md` is the authority on what works on which platform: every row
+there names the run or the test behind it, and it says plainly where the code
+exists and has never been executed. Read it before you claim a platform. This
+section is only the short version: what to install, and which command to run, on
+the machine you have.
 
-On Windows, add the UI Automation layer when you touch `src/drishti/structure/`:
+| Platform | What it needs | The gate on that machine |
+|---|---|---|
+| Windows | Python 3.11.9 exactly (CI pins the patch: the image's cached Tcl could not find `tk.tcl`), Tk, and the UI Automation client | `python -m pip install -e ".[dev,uia]"`, then `pytest -v -rs`, then `pytest -q -m windows -v -rs` |
+| Linux | Python 3.11 or newer, and `ffmpeg xvfb at-spi2-core python3-gi gir1.2-gtk-3.0` | `python -m pip install -e ".[dev]"`, then `pytest -q -rs`, then the desktop layer under a display: `dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" pytest -q -rs tests/test_act_linux.py tests/test_capture_linux.py tests/test_actor_linux.py tests/test_atspi_linux.py tests/test_clipboard_linux.py` |
+| macOS | Python 3.12 (the pinned pyobjc frameworks ship cp312 wheels) and an ffmpeg built with libass | `python -m pip install -e ".[dev]"`, then `pytest -q -rs`. There is no coverage floor on this job yet, and the product has no input backend on macOS, so a green run here says the suite runs on darwin, not that Drishti can drive a Mac |
 
-```
-python -m pip install -e ".[dev,uia]"
-```
+Three things a local run does differently from CI, all of them stated rather
+than hidden:
+
+- The provenance tests unpack a pinned commit from this repository's history
+  with `git archive`, so a shallow clone makes them skip with a reason. CI checks
+  out with `fetch-depth: 0`; do the same if you are touching `clients/`.
+- The same tests compare against an upstream checkout. Without it they skip, and
+  a skip is not a pass: CI clones the upstream at the pinned commit and sets
+  `DRISHTI_UPSTREAM` so the comparison actually runs.
+- The Linux desktop layer needs a display and an accessibility bus. Without
+  them it skips, named by `-rs`. That is the difference between "the suite is
+  green" and "something clicked on a real control", and it is why the display
+  command above is its own step.
 
 ## The gate
 
@@ -142,6 +159,9 @@ short on purpose: a rule nobody can remember is a rule nobody applies.
 - Numbers are measured or absent. The README prints no pass count, no coverage
   figure and no accuracy score, because each of those is wrong the day after it
   is written.
+- A path named in a document has to exist: `python scripts/ci/doc_refs_check.py`
+  reads every reference in `docs/` and the README and fails on one that names
+  nothing. CI runs it.
 - The upstream MIT project this repository grew out of is named in `NOTICE` and
   `docs/ATTRIBUTION.md` and nowhere else. `tests/test_no_upstream_name.py`
   enforces that, including in this file.
@@ -157,6 +177,17 @@ short on purpose: a rule nobody can remember is a rule nobody applies.
 - A claim about a Windows run that did not happen on Windows. The README's
   "What it does not do yet" section is not marketing, it is the list of things
   nobody has proved.
+- A change under `.github/workflows/` in a pull request from a fork. Workflow
+  files run with the repository's own credentials, so they are reviewed and
+  applied by the maintainer directly.
+
+## Where to start
+
+`docs/GOOD-FIRST-ISSUES.md` lists the small, real gaps in this tree, each with
+the file it lives in and the thing that would prove it fixed. They are written
+for someone who has never read this code. `docs/known-faults.md` is the honest
+list of what is known to be wrong right now, and `ROADMAP.md` is what comes
+next and in what order.
 
 ## Security
 
