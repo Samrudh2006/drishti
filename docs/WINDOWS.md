@@ -28,14 +28,25 @@ path to take if you are changing the code.
 2. `winget install -e --id Ollama.Ollama`, then start Ollama once.
 3. Double-click **install.bat**.
 
-`install.bat` creates `.venv`, installs Drishti, adds multilingual speech support,
-downloads the newest release's `drishti-windows-x64.zip` and the `.sha256` published
-beside it, **checks the zip against that hash and keeps nothing that does not match**,
-unpacks it, and runs `drishti doctor` at the end. No Rust toolchain is needed. The client
-lands in `drishti-windows-x64\drishti-client.exe`, in the same folder as the brain it
-starts; there is no tag written into the script, so a new release needs no edit here.
+`install.bat` creates `.venv` in the checkout, installs the package from it, adds the
+`faster-whisper` speech support, then reads the newest release's asset list, takes the
+`*-setup.exe` name from it and downloads that file with the `.sha256` published beside it.
+It **checks the download against that hash and keeps nothing that does not match**, runs the
+installer silently for this account, and ends by checking whether Ollama is answering. No
+Rust toolchain is needed, and no tag is written into the script, so a new release needs no
+edit here. The release publishes an installer rather than a zip: v0.1.9 carries
+`Drishti-0.1.9-setup.exe` and its `.sha256`, and nothing else.
 
-The client binary is unsigned, so Windows may show a SmartScreen warning; `install.bat` checks the zip against the release's published SHA-256, so only that exact build is unpacked.
+The installer is unsigned, so Windows may show a SmartScreen warning; `install.bat` checks
+the download against the release's published SHA-256, so only that exact build is installed.
+
+**The zip is not the download.** `windows-zip.yml` builds a portable folder on dispatch and
+keeps it as an artifact; it publishes nothing, and no release since v0.1.3 has carried a
+zip. It installs the package with `.[local-stt]` and not the `voice` extra, so the brain it
+carries has no `sounddevice`: that build opens, takes clicks and cannot hear, which is why
+the installer installs `.[local-stt,voice]`. A person who wants the portable copy anyway
+unzips it and runs `drishti-client.exe` from the folder, and should expect the microphone to
+be missing.
 
 ## The first run
 
