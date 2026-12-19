@@ -26,15 +26,19 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-fn spec() -> Value {
+fn spec_path() -> PathBuf {
     let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     loop {
         let path = dir.join("protocol/drishti-protocol.v1.json");
         if path.is_file() {
-            return serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            return path;
         }
         assert!(dir.pop(), "protocol/drishti-protocol.v1.json not found");
     }
+}
+
+fn spec() -> Value {
+    serde_json::from_str(&std::fs::read_to_string(spec_path()).unwrap()).unwrap()
 }
 
 fn strip_nulls(v: &Value) -> Value {
@@ -414,4 +418,54 @@ fn a_handshake_opens_only_with_the_session_created_names() {
     let envelope = Envelope::decode(&out).unwrap();
     assert!(handshake.accept_brain(&envelope, &event).is_ok());
     assert!(handshake.is_open());
+}
+
+/// The file on disk is the one the crate builds, character for character.
+///
+/// The document is generated from `src/spec.rs` by `schema::document()`. If this
+/// fails, the fix is `cargo run -p drishti-protocol --bin schema`, never an edit
+/// to the JSON: a hand-edited document is a second source of truth.
+#[test]
+fn the_document_on_disk_is_the_one_the_crate_builds() {
+    let on_disk = std::fs::read_to_string(spec_path()).unwrap();
+    assert!(
+        same(&schema::document(), &spec()),
+        "schema::document() and the file disagree; run `cargo run -p drishti-protocol --bin schema`"
+    );
+    assert_eq!(
+        schema::text(),
+        on_disk,
+        "the file is not what the generator writes, byte for byte; regenerate it"
+    );
+}
+
+/// The envelope's names and its branches are the registry's, both of them.
+///
+/// The document listed 38 event names while defining 40 payloads' worth of
+/// events: `consent.reply` and `consent.request` were in `$defs` and missing
+/// from the envelope's enumeration, so a validator would have refused the two
+/// events the brain and the client were already sending.
+#[test]
+fn the_envelope_carries_every_event_the_registry_knows() {
+    let s = spec();
+    let listed: Vec<String> = s["$defs"]["Envelope"]["properties"]["type"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
+    let registry: Vec<String> = ALL.iter().map(|e| e.name().to_string()).collect();
+    assert_eq!(listed, registry);
+    assert_eq!(s["$defs"]["Envelope"]["allOf"].as_array().unwrap().len(), ALL.len());
+    for event in ALL {
+        let branch = s["$defs"]["Envelope"]["allOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["if"]["properties"]["type"]["const"] == json!(event.name()))
+            .unwrap_or_else(|| panic!("{} has no branch", event.name()));
+        let payload = branch["then"]["properties"]["data"]["$ref"].as_str().unwrap();
+        let name = payload.trim_start_matches("#/$defs/");
+        assert!(s["$defs"].get(name).is_some(), "{} points at {name}", event.name());
+    }
 }

@@ -41,6 +41,9 @@ pub mod error;
 pub mod event;
 pub mod frame;
 pub mod handshake;
+pub mod schema;
+pub mod spec;
+pub mod spec_types;
 pub mod version;
 
 pub use brain::{
