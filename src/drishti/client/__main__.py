@@ -236,8 +236,19 @@ def _say_through(box: dict[str, Any], text: str) -> tuple[bool, str]:
     try:
         asyncio.run_coroutine_threadsafe(client.say(text), loop).result(timeout=10.0)
     except Exception as exc:
-        return (False, f"the session did not take it ({type(exc).__name__}: {exc})")
+        from drishti.client import applog
+
+        applog.write(f"setup: the session did not take the request ({type(exc).__name__})")
+        return (False, "Drishti couldn't send the task. Wait a moment, then try again.")
     return (True, "")
+
+
+def _quit_from_setup(box: dict[str, Any]) -> bool:
+    client = box.get("client")
+    if client is None:
+        return False
+    client.request_quit()
+    return True
 
 
 def _answer_consent(box: dict[str, Any], approved: bool) -> dict[str, Any]:
@@ -304,7 +315,8 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         phones=phones,
         mode=args.mode,
         say=lambda text: _say_through(box, text),
-        task=lambda: first_page.task_state(box.get("client")),
+        task=lambda: first_page.task_state(getattr(box.get("client"), "report", None)),
+        quit_client=lambda: _quit_from_setup(box),
         practice=canvas,
         consent=lambda: (
             box["client"].consent_state() if box.get("client") else {"needed": False, "lines": [], "consent_id": ""}

@@ -114,6 +114,7 @@ PAGE = """<!doctype html>
   <div class="eye"></div>
   <h1>Drishti</h1>
   <div id="chip">first run</div>
+  <button class="ghost small" id="quit">Quit Drishti</button>
   <button class="ghost small close" id="panelclose" title="Close (Esc)" aria-label="Close">&#215;</button>
 </header>
 
@@ -132,23 +133,96 @@ PAGE = """<!doctype html>
   </div>
 </div>
 
-<div class="card" id="practicecard">
-  <h2>Start here: three minutes, no key needed</h2>
-  <p class="sub">Hold the keys, say what you want, and watch it press the control you named - inside
-     Drishti's own window. Nothing on your desktop is touched, and it needs no model.</p>
-  <p class="sub"><b>This is the real thing:</b> a real control, found and pressed for real.</p>
-  <div class="row"><button class="small" id="practice">Start practice</button>
-    <span class="muted" style="align-self:center" id="practicenote"></span></div>
+<div class="card" id="firstaction">
+  <h2>Get to your first task</h2>
+  <p class="sub" id="firstnext" role="status">Checking which models are ready&hellip;</p>
+  <button class="ghost small hidden" id="practice">Start practice</button>
+  <span class="muted" id="practicenote"></span>
 </div>
 
-<!-- First on the panel, before anything is configured: the question in a person's first
-     minute is "does this work", not "which provider do I want". -->
-<div class="card" id="card-demo">
-  <div class="row" style="padding:0">
-    <button class="small" id="demo">Try it now, with the demo</button>
-    <span class="muted" style="align-self:center"><b>This one is scripted, not a real model:</b> no key,
-      no network, and it describes what it would do instead of clicking anything</span>
+<div class="card hidden" id="card-hotkey">
+  <h2>Hold these three keys</h2>
+  <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
+  <p class="lead">Hold those three keys, say what you want, then let go.</p>
+  <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
+     Hold the keys again while it works to stop it.</p>
+  <p id="herostatus">checking what this run can do&hellip;</p>
+  <ul class="check" id="checklist"></ul>
+  <div id="machine"></div>
+</div>
+
+<div class="card hidden" id="card-model">
+  <h2>What it thinks with</h2>
+  <p class="sub">Set up a model to run desktop tasks.</p>
+  <div class="status">
+    <div class="dot" id="modeldot"></div>
+    <div>
+      <div class="label" id="modellabel">checking&hellip;</div>
+      <div class="detail" id="modeldetail"></div>
+    </div>
   </div>
+
+  <div id="offer" class="hidden">
+    <div class="row">
+      <button class="small" id="uselocal">Use this model</button>
+      <span class="muted" style="align-self:center">it is already on this machine</span>
+    </div>
+    <button class="ghost small" id="recheck">Check again</button>
+    <div id="saved" class="hidden" role="status"></div>
+  </div>
+
+  <div id="ways">
+    <div>
+      <p><b>Run a model on this PC</b></p>
+        <span id="localhave" class="hidden">It is already running here. Press <b>Use this model</b> above,
+          then close Drishti and open it again.</span>
+        <span id="localinstall">
+          <span id="localwhat">Checking for Ollama&hellip;</span>
+          <span class="row" style="margin:8px 0 0">
+            <button class="small" id="download">Download the model</button>
+            <a id="getollama" class="hidden" href="https://ollama.com/download" target="_blank" rel="noreferrer">Install Ollama</a>
+            <button class="ghost small" id="check">Check again</button>
+            <span class="note" id="checknote" role="status"></span>
+          </span>
+          <div id="progress" class="hidden"><div id="bar"><div id="fill"></div></div><span id="pct"></span></div>
+          <span class="note" id="localnote"></span>
+          <span class="note" id="localupgrade"></span>
+        </span>
+    </div>
+    <details>
+      <summary>Use an OpenRouter key instead</summary>
+      <p class="sub">This option sends task data to OpenRouter. Check your model’s price there before using it.</p>
+      <p class="sub">Create a key at <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>, then paste it here:</p>
+      <div class="row"><input id="key" type="password" placeholder="sk-or-..." autocomplete="off" spellcheck="false" aria-label="OpenRouter key">
+      <button class="small" id="usekey">Use this key</button></div>
+      <span class="note" id="keynote" role="status">Saved in your Windows user environment.</span>
+    </details>
+  </div>
+</div>
+
+<div class="card hidden" id="card-phone">
+  <h2>Your phone</h2>
+  <p class="sub">Same Wi-Fi, nothing else. Your phone shows the screen and says what to do; this PC does the work.</p>
+  <div class="row"><button class="small" id="pair">Show the pairing code</button></div>
+  <div id="phonebox" class="hidden">
+    <ol class="steps">
+      <li>On your phone, open <a id="phoneurl" href="#" target="_blank" rel="noreferrer">this address</a>.</li>
+      <li>It shows six digits. Open <a id="consenturl" href="#" target="_blank" rel="noreferrer">the pairing page on this PC</a> and type them.</li>
+    </ol>
+    <div class="muted" id="phonestate"></div>
+  </div>
+</div>
+
+<div class="card hidden" id="card-task">
+  <h2>Your first task</h2>
+  <p class="sub">Type a task below, or hold <b>Ctrl + Alt + Space</b> to speak, then let go.</p>
+  <textarea id="ask" aria-label="Task to run" placeholder="Open Notepad and type hello"></textarea>
+  <div class="row" style="margin-top:10px">
+    <button id="run">Run it</button>
+    <span class="muted" style="align-self:center" id="runwhy"></span>
+  </div>
+  <div id="note" role="status"></div>
+  <div id="said"></div>
 </div>
 
 <!-- The panel is a list of rows, each showing what it is set to. opensky's bar is this
@@ -170,94 +244,16 @@ PAGE = """<!doctype html>
   </ul>
 </div>
 
-<div class="card hidden" id="card-hotkey">
-  <h2>Hold these three keys</h2>
- (setup page: rows that answer what it is set to, and three ways out)
-  <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
-  <p class="lead">Hold those three keys, say what you want, then let go.</p>
-  <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
-     Hold the keys again while it works to stop it.</p>
-  <p id="herostatus">checking what this run can do&hellip;</p>
-  <ul class="check" id="checklist"></ul>
-  <div id="machine"></div>
-</div>
-
-<div class="card hidden" id="card-model">
-  <h2>What it thinks with</h2>
-  <p class="sub">Drishti never spends money. Both ways below are free.</p>
-  <div class="status">
-    <div class="dot" id="modeldot"></div>
-    <div>
-      <div class="label" id="modellabel">checking&hellip;</div>
-      <div class="detail" id="modeldetail"></div>
-    </div>
-  </div>
-
-  <div id="offer" class="hidden">
-    <div class="row">
-      <button class="small" id="uselocal">Use this model</button>
-      <span class="muted" style="align-self:center">it is already on this machine</span>
-    </div>
-    <div id="saved" class="hidden"></div>
-  </div>
-
-  <div id="ways">
-    <ol class="steps">
-      <li><b>On this machine, nothing leaves it.</b>
-        <span id="localhave" class="hidden">It is already running here. Press <b>Use this model</b> above,
-          then close Drishti and open it again.</span>
-        <span id="localinstall">
-          <span id="localwhat">One free app, and the model this machine can run. About a minute to download.</span>
-          <span class="row" style="margin:8px 0 0">
-            <button class="small" id="download">Download the model</button>
-            <a id="getollama" class="hidden" href="https://ollama.com/download" target="_blank" rel="noreferrer">Get Ollama first (free)</a>
-          </span>
-          <div id="progress" class="hidden"><div id="bar"><div id="fill"></div></div><span id="pct"></span></div>
-          <span class="note" id="localnote"></span>
-          <span class="note" id="localupgrade"></span>
-        </span>
-      </li>
-      <li><b>A free key.</b>
-        Make one at <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>, then paste it here:
-        <span class="row" style="margin:8px 0 0"><input id="key" type="password" placeholder="sk-or-..." autocomplete="off" spellcheck="false">
-        <button class="small" id="usekey">Use this key</button></span>
-        <span class="note" id="keynote">Saved in your Windows user environment, which is where Drishti reads it. This page sends it nowhere.
-          Drishti asks only for <code style="border:0;padding:0;background:none">:free</code> models; there is no paid fallback.</span>
-      </li>
-    </ol>
-    <div class="row" style="margin-top:4px">
-      <button class="ghost small" id="check">Check again</button>
-    </div>
-  </div>
-</div>
-
-<div class="card hidden" id="card-phone">
-  <h2>Your phone</h2>
-  <p class="sub">Same Wi-Fi, nothing else. Your phone shows the screen and says what to do; this PC does the work.</p>
-  <div class="row"><button class="small" id="pair">Show the pairing code</button></div>
-  <div id="phonebox" class="hidden">
-    <ol class="steps">
-      <li>On your phone, open <a id="phoneurl" href="#" target="_blank" rel="noreferrer">this address</a>.</li>
-      <li>It shows six digits. Open <a id="consenturl" href="#" target="_blank" rel="noreferrer">the pairing page on this PC</a> and type them.</li>
-    </ol>
-    <div class="muted" id="phonestate"></div>
-  </div>
-</div>
-
-<div class="card hidden" id="card-task">
-  <h2>Your first task</h2>
-  <p class="sub">Or type it here, if talking is not convenient yet.</p>
-  <textarea id="ask" placeholder="open Notepad and type the shopping list"></textarea>
-  <div class="row" style="margin-top:10px">
-    <button id="run">Run it</button>
-    <span class="muted" style="align-self:center" id="runwhy"></span>
-  </div>
-  <div id="note"></div>
-  <div id="said"></div>
-</div>
+<details class="card" id="practicecard">
+  <summary>About practice and scripted preview</summary>
+  <p class="sub">Practice presses a control inside Drishti's practice window. It doesn't use a model or touch other apps.</p>
+  <p class="sub">The scripted preview shows a fixed sequence. It doesn't use a real model or click anything.</p>
+  <div class="row"><button class="ghost small" id="demo">Enable scripted preview</button></div>
+  <p class="note" id="demonote" role="status"></p>
+</details>
 
 <footer>
-  <span class="grow">This page is served on this PC only, at 127.0.0.1. It closes when a request has worked.</span>
+  <span class="grow">Setup runs on this PC.</span>
   <button class="ghost small" id="done">Close for now</button>
 </footer>
 
@@ -265,6 +261,10 @@ PAGE = """<!doctype html>
 const BASE = location.pathname.replace(/\\/+$/, "");
 const $ = (id) => document.getElementById(id);
 let state = null;
+let detail = null;
+let sending = false;
+let pollGeneration = 0;
+let actionsPending = 0;
 
 function text(id, value) { const el = $(id); if (el) el.textContent = value; }
 
@@ -280,29 +280,29 @@ function renderKeys(keys) {
 function renderPractice(p) {
   // A reading, like the model line: the time is shown because a practice finished, not
   // because the page offers one. A practice that was abandoned leaves no number here.
-  $("practicecard").classList.toggle("hidden", !p.available);
+  $("practice").classList.toggle("hidden", !p.available);
   if (!p.available) return;
   $("practice").textContent = p.done ? "Practice again" : "Start practice";
   if (p.done && p.seconds_install_to_first_task !== null && p.seconds_install_to_first_task !== undefined) {
-    text("practicenote", "done: " + p.seconds_install_to_first_task + " s from install to your first finished task");
+    text("practicenote", "Practice ran for " + p.seconds_install_to_first_task + " s (includes time since install).");
   } else if (p.done) {
-    text("practicenote", "done. The next thing is a model, below.");
+    text("practicenote", "Practice complete. It did not run a desktop task.");
   } else {
-    text("practicenote", "no key, no network, no permission");
+    text("practicenote", "Practice stays inside this window. No key or model needed.");
   }
 }
 
 function renderModel(m) {
   $("modeldot").className = "dot" + (m.ready ? " ok" : "");
   text("modellabel", m.label);
-  text("modeldetail", m.detail);
-  $("ways").classList.toggle("hidden", m.ready);
+  text("modeldetail", m.label === "the model check failed" ? "Open Ollama, then press Check again." : m.detail);
+  $("ways").classList.toggle("hidden", m.ready && m.kind !== "demo");
   const offer = m.offer && m.kind !== "local";
   $("offer").classList.toggle("hidden", !offer);
   $("localhave").classList.toggle("hidden", !offer);
   $("localinstall").classList.toggle("hidden", !!offer);
   if (offer) $("uselocal").dataset.spec = m.offer;
-  $("run").disabled = !m.ready;
+  $("run").disabled = !m.ready || sending;
   text("runwhy", m.ready ? "" : (m.offer ? "the model above is not selected yet" : "a model is needed first, above"));
 }
 
@@ -317,16 +317,22 @@ function renderPhone(p) {
   text("phonestate", p.paired ? ("Paired: " + (p.label || "your phone")) : (p.error || "waiting for your phone"));
 }
 
-function openDetail(id) {
-  ["card-model", "card-phone", "card-hotkey", "card-task"].forEach((card) => {
-    const el = $(card);
-    if (el) el.classList.toggle("hidden", card !== id);
-  });
-  const wanted = $(id);
-  if (wanted) wanted.scrollIntoView({block: "nearest", behavior: "smooth"});
+function renderDetail() {
+  const ready = state && state.model.ready;
+  $("card-task").classList.toggle("hidden", !ready);
+  $("card-model").classList.toggle("hidden", !!ready && detail !== "card-model" && state.model.kind !== "demo");
+  for (const id of ["card-phone", "card-hotkey"]) {
+    $(id).classList.toggle("hidden", id !== detail);
+  }
 }
 
-document.querySelectorAll(".row").forEach((row) => {
+function openDetail(id) {
+  detail = id;
+  renderDetail();
+  $(id).scrollIntoView({block: "nearest", behavior: "smooth"});
+}
+
+document.querySelectorAll("button[data-detail]").forEach((row) => {
   row.onclick = () => openDetail(row.dataset.detail);
 });
 
@@ -378,15 +384,31 @@ function renderMachine(m) {
 function renderTask(t) {
   const box = $("said");
   box.innerHTML = "";
-  if (!t || !t.tasks || !t.tasks.length) return;
+  if (!t) return;
+  const hasTask = (t.tasks || []).length > 0;
+  if (t.status === "unread" || t.status === "starting" || (!hasTask && !(t.errors || []).length)) {
+    const status = document.createElement("p");
+    status.className = "muted";
+    status.textContent = t.status === "unread"
+      ? "Drishti couldn't read the task result. Check the app you asked it to use."
+      : t.status === "starting" ? "The task session is still starting." : "No tasks yet.";
+    box.appendChild(status);
+  }
+  const error = (t.errors || []).at(-1);
+  if (error) {
+    const message = document.createElement("p");
+    message.className = "bad";
+    message.textContent = error;
+    box.appendChild(message);
+  }
   const ul = document.createElement("ul");
-  t.tasks.slice(-4).forEach((task) => {
+  (t.tasks || []).slice(-4).forEach((task) => {
     const li = document.createElement("li");
     const name = document.createElement("span"); name.textContent = task.title || "(no title)";
     const st = document.createElement("span"); st.className = "st " + (task.state || ""); st.textContent = task.state || "";
     li.appendChild(name); li.appendChild(st); ul.appendChild(li);
   });
-  box.appendChild(ul);
+  if (ul.children.length) box.appendChild(ul);
   if (t.said && t.said.length) {
     const said = document.createElement("div");
     said.className = "muted";
@@ -398,21 +420,24 @@ function renderTask(t) {
 
 function renderLocal(l, pull) {
   if (!l) return;
-  const name = (l.spec || "").split(":").slice(-1)[0];
+  const name = (l.spec || "").replace(/^ollama:/, "");
   const what = $("localwhat");
-  const size = l.gb ? (l.gb + " GB") : "";
-  if (l.installed) {
-    $("getollama").classList.add("hidden");
-    $("download").classList.remove("hidden");
-    $("download").textContent = l.has ? "Use this model" : ("Download " + name + (size ? " (" + size + ")" : ""));
-    what.textContent = (l.why ? (name + " is what this machine can run: " + l.why) : (name + " is the model this machine can run."))
-      + (l.has || !size ? "" : (" It downloads " + size + " once, and nothing downloads it until you press."));
+  const size = l.gb ? ` (${l.gb} GB)` : "";
+  const downloaded = pull && pull.state === "done";
+  const install = !l.installed && !l.error;
+  $("getollama").classList.toggle("hidden", !install);
+  $("download").classList.toggle("hidden", !l.running || l.has || downloaded);
+  $("download").textContent = "Download " + name + size;
+  if (l.error) {
+    what.textContent = "Drishti couldn't check Ollama. Open Ollama from Start, then press Check again.";
+  } else if (install) {
+    what.textContent = "Install and open Ollama, then come back here and press Check again.";
+  } else if (!l.running) {
+    what.textContent = "Open Ollama from Start, then press Check again.";
+  } else if (!l.has && !downloaded) {
+    what.textContent = "Download " + name + size + " to run tasks on this PC. This can take several minutes.";
   } else {
-    // No Ollama on this machine: one link, and no terminal.
-    $("download").classList.add("hidden");
-    $("getollama").classList.remove("hidden");
-    what.textContent = name + " needs the free Ollama app" + (size ? (" (then " + size + " to download)") : "")
-      + ": install it, come back to this tab, and press Check again.";
+    what.textContent = "The model is on this PC. Press Check again to find it.";
   }
   const running = pull && pull.state === "running";
   $("progress").classList.toggle("hidden", !running);
@@ -423,7 +448,8 @@ function renderLocal(l, pull) {
   } else {
     $("download").disabled = false;
     if (pull && pull.state === "done") $("localnote").textContent = "Downloaded. Press Check again, then Use this model.";
-    else if (pull && pull.state === "failed") $("localnote").textContent = pull.error || "the download stopped";
+    else if (pull && pull.state === "failed") $("localnote").textContent = (pull.error && !pull.error.startsWith("ollama pull exited"))
+      ? pull.error : "The download stopped. Check that Ollama is open and you’re online, then try again.";
     else $("localnote").textContent = "";
   }
   // The larger model is offered with its price. A person on a machine with a graphics
@@ -443,38 +469,26 @@ function render(s) {
   renderKeys(s.hotkey || []);
   renderSteps(s.steps);
   renderMachine(s.machine);
-  // Three states, one sentence each: the hero must not say "no model" over a card
-  // that has just found one.
-  const status = $("herostatus");
   const pr = s.practice || {available: false};
-  status.className = "";
-  if (s.complete) {
-    // The run has a request that worked. Saying anything else here is the page
-    // telling someone to keep setting up after it already works.
-    status.textContent = "It works: " + (s.steps.find((step) => step.key === "first-task") || {}).evidence +
-      ". Close this page and use it.";
+  const status = $("herostatus");
+  const next = $("firstnext");
+  if (s.complete && s.mode === "drive" && s.model.kind !== "demo") {
+    next.textContent = "First task finished. Check the result in the app you asked Drishti to use.";
+  } else if (s.model.kind === "demo") {
+    next.textContent = "Scripted preview is on. It will not click anything. Turn it off below before running desktop tasks.";
+  } else if (s.mode !== "drive" && s.model.ready) {
+    next.textContent = "This run can make a plan, but will not click or type in other apps.";
   } else if (s.model.ready) {
-    status.textContent = "Ready. Hold the keys and say what you want.";
-  } else if (pr.available && !pr.done) {
-    // Not the same sentence as "nothing can run yet": the practice runs now, and saying
-    // otherwise directly under a card that offers it would be the page arguing with itself.
-    status.className = "bad";
-    status.textContent = "Practice works now and needs nothing. A real task needs a model to " +
-      "think with, and the card below has two free ways.";
+    next.textContent = "Ready. Type a task below, or hold Ctrl + Alt + Space to speak.";
   } else if (s.model.offer) {
-    status.className = "bad";
-    status.textContent = "There is a local model on this machine, but Drishti is not set to use it yet: " +
-      "press Use this model below, then reopen Drishti. Until then a task would fail.";
+    next.textContent = "Found a model on this PC. Choose Use this model below.";
   } else {
-    status.className = "bad";
-    status.textContent = "Nothing can run yet: it has no model to think with, so a task would fail. " +
-      "The card below has two free ways, and either one takes a couple of minutes.";
+    next.textContent = "A real desktop task needs a model. Set one up below.";
   }
-  if (s.mode === "drive") {
-    status.textContent += " This run acts on the screen in front of you while you watch.";
-  }
+  status.textContent = next.textContent;
   renderConsent(s.consent);
   renderPractice(pr);
+  $("demo").textContent = s.model.kind === "demo" ? "Turn off scripted preview" : "Enable scripted preview";
   renderModel(s.model);
   text("modelvalue", s.model && s.model.ready ? (s.model.label || "ready") : "not set");
   text("pairvalue", s.phone && s.phone.paired ? ("paired: " + (s.phone.label || "your phone"))
@@ -483,13 +497,14 @@ function render(s) {
   renderLocal(s.local, s.pull);
   renderPhone(s.phone);
   renderTask(s.task);
+  renderDetail();
   // The button says what it does. It closes the page; it does not finish setup,
   // which only a request that worked can do.
   const done = $("done");
   if (s.closed) { done.textContent = "Closed"; done.disabled = true; }
   else { done.textContent = s.complete ? "Done" : "Close for now"; done.disabled = false; }
   $("chip").className = s.complete ? "on" : (s.model.ready ? "on" : "");
-  text("chip", s.complete ? "working" : (s.model.ready ? "ready" : "first run"));
+  text("chip", s.model.kind === "demo" ? "scripted preview" : (s.model.ready ? "model ready" : "first run"));
 }
 
 function renderConsent(c) {
@@ -501,21 +516,37 @@ function renderConsent(c) {
 }
 
 async function load() {
+  if (actionsPending) return;
+  const generation = ++pollGeneration;
   try {
     const r = await fetch(BASE + "/api/state", {cache: "no-store"});
-    if (r.ok) render(await r.json());
-  } catch (e) { /* the page outlives nothing; the next poll tries again */ }
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    if (generation === pollGeneration) render(data);
+  } catch (e) {
+    if (generation === pollGeneration) text("firstnext", "Can't reach Drishti. Close this window and open Drishti from Start.");
+  }
 }
 
 async function post(path, body) {
-  const r = await fetch(BASE + path, {
-    method: "POST", cache: "no-store",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(body || {})
-  });
-  const data = await r.json().catch(() => ({}));
-  if (data.state) render(data.state);
-  return data;
+  ++pollGeneration;
+  ++actionsPending;
+  try {
+    const r = await fetch(BASE + path, {
+      method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body || {})
+    });
+    const data = await r.json();
+    if (data.state) render(data.state);
+    return data;
+  } catch (e) {
+    const error = "Can't reach Drishti. Close this window and open it from Start.";
+    text("firstnext", error);
+    return {error};
+  } finally {
+    --actionsPending;
+  }
 }
 
 $("consentyes").onclick = async () => {
@@ -536,15 +567,23 @@ $("consentno").onclick = async () => {
 
 $("practice").onclick = () => { location.href = BASE + "/practice"; };
 
-$("check").onclick = async () => { $("check").disabled = true; await post("/api/check"); $("check").disabled = false; };
+$("recheck").onclick = $("check").onclick = async () => {
+  $("check").disabled = $("recheck").disabled = true;
+  text("checknote", "Checking…");
+  const data = await post("/api/check");
+  text("checknote", data.error || (data.state?.model?.offer ? "Model found. Choose Use this model above." : "Check complete."));
+  $("check").disabled = $("recheck").disabled = false;
+};
 
 $("uselocal").onclick = async () => {
   const spec = $("uselocal").dataset.spec || "";
+  $("uselocal").disabled = true;
   const data = await post("/api/use-local", {spec});
+  $("uselocal").disabled = !!data.saved;
   const saved = $("saved");
   saved.classList.remove("hidden");
   saved.textContent = data.saved
-    ? ("Saved to " + data.path + ". Close Drishti and open it again, and this line turns green.")
+    ? "Model set. Choose Quit Drishti at the top, then open Drishti from Start."
     : ("Could not save it: " + (data.error || "no reason given"));
 };
 
@@ -554,12 +593,14 @@ $("run").onclick = async () => {
   const ask = $("ask").value.trim();
   const note = $("note");
   note.className = "";
-  if (!ask) { note.textContent = "Say what you want it to do first."; return; }
+  if (!ask) { note.textContent = "Type what you want Drishti to do first."; return; }
+  sending = true;
   $("run").disabled = true;
   const data = await post("/api/say", {text: ask});
   if (!data.accepted) { note.className = "bad"; note.textContent = data.error || "it was not accepted"; }
-  else { note.textContent = "Sent. What it does shows up below as it happens."; $("ask").value = ""; }
-  $("run").disabled = false;
+  else { note.textContent = "Request sent. Watch for a permission prompt or a result below."; $("ask").value = ""; }
+  sending = false;
+  $("run").disabled = !state?.model?.ready;
 };
 
 document.querySelectorAll("[data-copy]").forEach((button) => {
@@ -574,14 +615,16 @@ document.querySelectorAll("[data-copy]").forEach((button) => {
 $("download").onclick = async () => {
   $("download").disabled = true;
   const data = await post("/api/pull");
-  if (!data.started) { $("localnote").textContent = data.error || "the download did not start"; $("download").disabled = false; }
+  if (!data.started) { $("localnote").textContent = data.error || "Could not start the download. Open Ollama and try again."; $("download").disabled = false; }
 };
 
 $("demo").onclick = async () => {
-  const data = await post("/api/use-demo");
-  const note = $("machine");
+  const enabled = state?.model?.kind !== "demo";
+  const data = await post("/api/use-demo", {enabled});
+  const note = $("demonote");
   note.textContent = data.saved
-    ? "The demo is on. Close Drishti and open it again, then hold the keys and say something: it will follow a fixed script and click nothing."
+    ? (enabled ? "Preview set. Choose Quit Drishti, then reopen from Start. It will follow a fixed script and click nothing."
+      : "Preview disabled. Choose Quit Drishti, then reopen from Start to use a real model.")
     : (data.error || "the demo could not be saved");
 };
 
@@ -590,10 +633,21 @@ $("usekey").onclick = async () => {
   const note = $("keynote");
   if (data.saved) {
     $("key").value = "";
-    note.textContent = "Saved as " + data.env + ". Close Drishti and open it again, and the line above turns green.";
+    note.textContent = "Key saved. Choose Quit Drishti at the top, then open it from Start.";
   } else {
     note.textContent = data.error || "the key was not saved";
   }
+};
+
+$("quit").onclick = async () => {
+  $("quit").disabled = true;
+  const data = await post("/api/quit");
+  if (data.accepted) {
+    text("firstnext", "Drishti is quitting. Open it again from Start when you're ready.");
+    return;
+  }
+  text("firstnext", data.error || "Drishti isn't ready to quit yet. Wait a moment and try again.");
+  $("quit").disabled = false;
 };
 
 $("done").onclick = async () => {

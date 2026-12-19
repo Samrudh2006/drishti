@@ -78,7 +78,7 @@ def test_nothing_at_all_says_so_and_the_page_names_both_free_ways() -> None:
     # first minute this page is supposed to remove.
     assert "ollama pull" not in setup.PAGE
     assert "setx " not in setup.PAGE
-    assert "no paid fallback" in setup.PAGE
+    assert "Check your model’s price" in setup.PAGE
     assert "Download the model" in setup.PAGE and "Use this key" in setup.PAGE
 
 
@@ -338,7 +338,40 @@ def test_task_state_is_the_sessions_own_record() -> None:
 
 def test_a_report_with_nothing_in_it_is_empty_not_a_crash() -> None:
     snapshot = setup.task_state(None)
-    assert snapshot == {"tasks": [], "said": [], "errors": []}
+    assert snapshot == {"status": "starting", "tasks": [], "said": [], "errors": []}
+    assert setup.task_state(object())["status"] == "unread"
+
+
+def test_the_opened_setup_page_reads_the_client_report_and_quits_the_client(monkeypatch: Any) -> None:
+    from drishti.client import __main__ as entry
+    from drishti.client.app import Client
+
+    monkeypatch.setattr(setup, "detect", lambda *a, **kw: setup.Model("local", "local model", "ready"))
+    monkeypatch.setattr(setup, "local_state", lambda *a, **kw: {})
+    monkeypatch.setattr(setup.readiness, "pieces", lambda: [])
+    args = entry.parse([])
+    box: dict[str, Any] = {}
+    page = entry._open_setup(args, box)
+    try:
+        url = page.url()
+        assert page.state()["task"]["status"] == "starting"
+        client = Client(args.url)
+        box["client"] = client
+        empty = page.state()["task"]
+        assert empty["status"] == "available" and not empty["tasks"]
+        client.report.tasks.append({"title": "open Notepad and type hello", "state": "done"})
+        client.report.errors.append({"message": "A window could not be read."})
+        state = json.loads(get(url + "api/state")[1])
+        assert state["complete"] is True
+        assert state["task"]["tasks"] == [{"title": "open Notepad and type hello", "state": "done"}]
+        assert state["task"]["errors"] == ["A window could not be read."]
+        assert post(url + "api/quit")[1]["accepted"] is True
+        assert client._quit_requested.is_set()
+        monkeypatch.setattr(client, "report", object())
+        assert page.state()["task"]["status"] == "unread"
+        assert not page.state()["complete"]
+    finally:
+        page.stop()
 
 
 # ------------------------------------------------------------ the entry point
@@ -437,11 +470,10 @@ def test_the_page_says_what_this_run_does_and_what_cannot_run_yet() -> None:
     model is the copy defect this pins: a model that is here and not selected is
     neither "nothing" nor "ready".
     """
-    assert "This run acts on the screen in front of you" in setup.PAGE
-    assert "Nothing can run yet" in setup.PAGE
-    assert "There is a local model on this machine, but Drishti is not set to use it yet" in setup.PAGE
-    assert "Ready. Hold the keys" in setup.PAGE
-    assert "the model above is not selected yet" in setup.PAGE
+    assert "This run can make a plan, but will not click or type in other apps." in setup.PAGE
+    assert "A real desktop task needs a model." in setup.PAGE
+    assert "Found a model on this PC." in setup.PAGE
+    assert "Ready. Type a task below" in setup.PAGE
 
 
 def test_a_local_check_that_could_not_run_says_so_instead_of_no_model() -> None:

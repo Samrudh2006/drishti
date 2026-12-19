@@ -69,7 +69,7 @@ def _click_point(line: str) -> tuple[int, int] | None:
 # A close after the last task finished is an ending, not a death: the brain going
 # away once there is nothing left to do must not read as a failure. The dead-brain
 # check has to stay quiet on every good run, or nobody will trust it on a bad one.
-CLEAN_ENDINGS = ("done", "time", "done (the brain closed the session after the last task finished)")
+CLEAN_ENDINGS = ("done", "time", "quit", "done (the brain closed the session after the last task finished)")
 
 # Every ending the pump can record. A new one has to be added here on purpose:
 # `tests/test_client_exit_code.py` reads this list against the assignments in
@@ -284,6 +284,7 @@ class Client:
         # nothing to act on: it is offered commands it is not allowed to carry out.
         self.target_app = target_app
         self.report = ClientReport(url=url)
+        self._quit_requested = threading.Event()
         self._ws: Any = None
         self._seq = 0
         # What the panel does with the mode the session reports. Set by the entry point,
@@ -502,6 +503,10 @@ class Client:
         timer = self._deadline_timer
         if timer is not None:
             timer.cancel()
+
+    def request_quit(self) -> None:
+        """The setup page asked to quit. Let the pump unwind and stop its own brain."""
+        self._quit_requested.set()
 
     async def close(self) -> None:
         # The watchdog goes first: everything below is cleanup that can fail, and a
@@ -925,6 +930,9 @@ class Client:
     async def _pump(self) -> None:
         deadline = None if self.seconds is None else time.monotonic() + self.seconds
         while True:
+            if self._quit_requested.is_set():
+                self.report.closed = "quit"
+                return
             if deadline is None:
                 left = 1.0
             else:

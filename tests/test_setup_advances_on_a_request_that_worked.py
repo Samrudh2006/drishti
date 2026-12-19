@@ -106,7 +106,7 @@ def test_a_request_that_has_not_finished_does_not_count() -> None:
         )
         step = {s.key: s for s in found}[setup.TASK_STEP]
         assert step.done is False, state
-        assert "no request has finished" in step.evidence
+        assert "no request has finished" in step.evidence.lower()
 
 
 def test_a_planned_task_counts_in_a_dry_run_and_says_planned() -> None:

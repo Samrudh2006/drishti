@@ -85,11 +85,11 @@ def test_a_config_that_does_not_parse_is_left_alone(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8") == broken
 
 
-def test_the_page_offers_the_demo_before_the_key_and_the_download() -> None:
+def test_the_page_keeps_the_demo_secondary_to_a_real_model() -> None:
     page = setup.PAGE
-    demo = page.index("Try it now, with the demo")
-    assert demo < page.index("Download the model"), "the download is offered before the demo"
-    assert demo < page.index("Use this key"), "the key box is offered before the demo"
+    demo = page.index("Enable scripted preview")
+    assert page.index("Download the model") < demo
+    assert page.index("Use this key") < demo
 
 
 def test_the_demo_is_offered_even_when_a_model_is_ready() -> None:
@@ -102,6 +102,6 @@ def test_the_demo_is_offered_even_when_a_model_is_ready() -> None:
     try:
         found = setup.detect(cfg, probe=lambda spec, c: None)
         assert found.kind == "key"
-        assert "Try it now, with the demo" in setup.PAGE
+        assert "Enable scripted preview" in setup.PAGE
     finally:
         os.environ.pop("DRISHTI_DEMO_TEST_KEY", None)

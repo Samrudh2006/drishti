@@ -437,7 +437,7 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
     for vendor, env, label in KEY_VENDORS:
         if cfg.api_key(vendor):
             source = cfg.api_key_source(vendor) or env
-            return Model("key", f"{label} free tier", f"a key is set in {source}", source)
+            return Model("key", f"{label} key set", f"a key is set in {source}", source)
     # Still offer a deliberate config change when the shared chooser did not
     # select a local model, for example when automatic fallback was disabled.
     running, failure = local_server(cfg, read)
@@ -543,14 +543,14 @@ def save_local_model(spec: str, path: Path | None = None) -> Path:
     return target
 
 
-def save_demo(path: Path | None = None) -> Path:
+def save_demo(path: Path | None = None, *, enabled: bool = True) -> Path:
     """Put `demo = true` in the person's config, and nothing else.
 
     The same rules as `save_local_model`: the line goes above the first table header, an
     existing one is replaced rather than duplicated, and the file is read back so a saved
     line nobody can parse is an error instead of a silent no.
     """
-    return _save_line("demo = true", "demo", True, path)
+    return _save_line(f"demo = {str(enabled).lower()}", "demo", enabled, path)
 
 
 # ----------------------------------------------------------------- the phone
@@ -687,21 +687,28 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
             TASK_STEP,
             "One request that worked",
             found,
-            evidence or "no request has finished yet: hold the keys and say something",
+            evidence or {
+                "unread": "Drishti couldn't read the task result. Check the app you asked it to use.",
+                "starting": "The task session is still starting.",
+            }.get(task.get("status"), "No request has finished yet."),
         ),
     ]
 
 
 def task_state(report: Any) -> dict[str, Any]:
     """What the session has actually done, for the page's last card."""
+    if report is None:
+        return {"status": "starting", "tasks": [], "said": [], "errors": []}
+    if not all(isinstance(getattr(report, field, None), list) for field in ("tasks", "said", "errors")):
+        return {"status": "unread", "tasks": [], "said": [], "errors": []}
     tasks = []
-    for task in getattr(report, "tasks", []) or []:
+    for task in report.tasks:
         if not isinstance(task, dict):
             continue
         tasks.append({"title": str(task.get("title", "")), "state": str(task.get("state", ""))})
     said = [str(line) for line in (getattr(report, "said", []) or [])]
-    errors = [str(error.get("message") or error) for error in (getattr(report, "errors", []) or [])]
-    return {"tasks": tasks[-8:], "said": said[-4:], "errors": errors[-2:]}
+    errors = [str(error.get("message") or "") for error in report.errors if isinstance(error, dict)]
+    return {"status": "available", "tasks": tasks[-8:], "said": said[-4:], "errors": [e for e in errors if e][-2:]}
 
 
 def marker() -> Path:
@@ -850,6 +857,7 @@ class SetupServer:
         pieces: Callable[[], list[Any]] | None = None,
         consent: Callable[[], dict[str, Any]] | None = None,
         answer_consent: Callable[[bool], Any] | None = None,
+        quit_client: Callable[[], bool] | None = None,
     ) -> None:
         self.cfg = cfg
         # The practice canvas, when this launch offers one. It is a reading like the
@@ -864,6 +872,7 @@ class SetupServer:
         self.probe = probe
         self.phones = phones
         self._say = say
+        self._quit_client = quit_client
         self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
         # The readiness report, injected so a test does not read the machine it runs on.
         self._pieces = pieces
@@ -922,7 +931,10 @@ class SetupServer:
         return self._local
 
     def state(self) -> dict[str, Any]:
-        task = self._task()
+        try:
+            task = self._task()
+        except Exception:
+            task = {"status": "unread", "tasks": [], "said": [], "errors": []}
         found = steps(self.model(), task, self.mode)
         return {
             "hotkey": list(HOTKEY_KEYS),
@@ -1189,7 +1201,7 @@ class SetupServer:
                     return
                 if rest == "api/use-demo":
                     try:
-                        demo_path = save_demo()
+                        demo_path = save_demo(enabled=body.get("enabled", True) is True)
                     except ValueError as exc:
                         self._json(HTTPStatus.OK, {"saved": False, "error": str(exc), "state": setup.state()})
                         return
@@ -1230,6 +1242,10 @@ class SetupServer:
                         HTTPStatus.OK,
                         {"saved": saved is not None, "path": str(saved or ""), "state": setup.state()},
                     )
+                    return
+                if rest == "api/quit":
+                    accepted = setup._quit_client is not None and setup._quit_client()
+                    self._json(HTTPStatus.OK, {"accepted": accepted})
                     return
                 if rest == "api/phone":
                     if setup.phones is not None:

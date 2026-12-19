@@ -81,18 +81,15 @@ def test_the_detail_cards_start_hidden_and_are_opened_by_a_row() -> None:
     assert "openDetail(row.dataset.detail)" in setup.PAGE
 
 
-def test_the_demo_is_still_the_first_thing_on_the_panel() -> None:
-    demo = setup.PAGE.index("Try it now, with the demo")
-    assert demo < setup.PAGE.index('id="rows"'), "the rows come before the demo again"
+def test_the_first_task_can_be_reached_without_using_voice_or_a_settings_row() -> None:
+    assert '$("card-task").classList.toggle("hidden", !ready)' in setup.PAGE
+    assert 'button[data-detail]' in setup.PAGE  # layout rows must not swallow button clicks
+    assert 'id="quit">Quit Drishti' in setup.PAGE
 
 
-def test_the_two_no_key_needed_cards_say_which_one_is_real() -> None:
-    """They sit next to each other and both say "no key needed", so the copy has to carry
-    the difference: the practice card is the product doing the thing, the demo is a script
-    that says what it would do."""
+def test_practice_is_visible_and_the_scripted_preview_is_labelled() -> None:
     page = setup.PAGE
-    practice = page.index("Start here: three minutes, no key needed")
-    demo = page.index("Try it now, with the demo")
-    assert practice < demo, "the real thing comes first"
-    assert "This is the real thing" in page[practice:demo], "the practice card does not say it is real"
-    assert "scripted, not a real model" in page[demo : demo + 400], "the demo card does not say it is scripted"
+    assert page.index('id="practice"') < page.index('id="rows"')
+    assert "It doesn't use a model or touch other apps." in page
+    assert 'The scripted preview shows a fixed sequence.' in page
+    assert "It doesn't use a real model or click anything." in page
