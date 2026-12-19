@@ -432,3 +432,27 @@ def test_cloudflare_with_a_base64_that_is_not_a_picture_is_refused(tmp_path: Pat
     assert not answer.ok
     assert "not a picture" in answer.said
     assert not (tmp_path / "d.png").exists()
+
+
+def test_cloudflare_sends_a_jpeg_and_the_format_is_named_from_the_bytes(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The real service answered with base64 JPEG at 1024x1024, not PNG.
+
+    So the mock serves a JPEG too: the format has to be read from the bytes that arrived
+    and the saved file has to be a real PNG, because the name says .png.
+    """
+    import base64
+
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    jpeg = a_picture((1024, 1024), "JPEG")
+    answer = picture.generate(
+        "generate an image of a red apple",
+        tmp_path / "red-apple.png",
+        route=CF,
+        transport=cloudflare({"success": True, "result": {"image": base64.b64encode(jpeg).decode()}}),
+    )
+    assert answer.ok, answer.said
+    assert answer.data["width"] == 1024 and answer.data["height"] == 1024
+    assert answer.data["format"] == "PNG"
+    with Image.open(tmp_path / "red-apple.png") as saved:
+        assert saved.format == "PNG"
+        assert saved.size == (1024, 1024)
