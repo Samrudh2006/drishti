@@ -31,6 +31,7 @@ from typing import Any, Iterable
 
 from .lessons import Lessons
 from .skills import Skill, content_words, load_skills, match
+from .workmemory import Memory
 
 # A skill has to actually match before its steps become the plan. `skills.match` scores
 # partial word overlap, which is right for `drishti do` (a person asking for a skill and
@@ -158,20 +159,46 @@ def lesson_lines(app: str | None, lessons: Lessons | None, limit: int = MAX_LESS
         return []
 
 
+def work_lines(app: str | None, work: Memory | None) -> list[str]:
+    """What the person corrected in this app last time, if anything.
+
+    One line, and only when there is a correction to carry: a record of work that went
+    quietly is not a reason to tell the planner anything. The line is the person's own
+    words when they gave them, and the stop itself when they did not.
+    """
+    if work is None or not app:
+        return []
+    try:
+        line = work.correction_line(app)
+    except Exception:  # a broken file is no memory, never a failed task
+        return []
+    return [line] if line.strip() else []
+
+
 def brief(
     *,
     task: str = "",
     app: str | None = None,
     lessons: Lessons | None = None,
     skills: list[Skill] | None = None,
+    work: Memory | None = None,
     skill_limit: int = 1,
     lesson_limit: int = MAX_LESSONS,
 ) -> list[str]:
-    """The lines the planner gets about this task, in order: the skill, then the lessons."""
+    """The lines the planner gets about this task, in order: the skill, the lessons,
+    then what the person corrected last time."""
     lines: list[str] = []
     lines.extend(skill_lines(task, skills)[: max(0, skill_limit)])
     lines.extend(lesson_lines(app, lessons, lesson_limit))
+    lines.extend(work_lines(app, work))
     return [line for line in lines if line.strip()]
+
+
+def open_memory(data_dir: str | Path = "") -> Memory | None:
+    """The work memory for a data folder, or None when there is no folder to keep it in."""
+    if not str(data_dir or "").strip():
+        return None
+    return Memory.in_data_dir(str(data_dir))
 
 
 def open_lessons(data_dir: str | Path = "") -> Lessons | None:
@@ -192,8 +219,10 @@ def open_skills(data_dir: str | Path = "") -> list[Skill]:
 def describe(data_dir: str | Path = "") -> dict[str, Any]:
     """What is on disk, for `drishti skills` and `drishti lessons` to print honestly."""
     store = open_lessons(data_dir)
+    work = open_memory(data_dir)
     return {
         "roots": [str(path) for path in roots(data_dir)],
         "skills": [skill.name for skill in open_skills(data_dir)],
         "lessons": store.summary() if store is not None else [],
+        "work": work.summary() if work is not None else {},
     }

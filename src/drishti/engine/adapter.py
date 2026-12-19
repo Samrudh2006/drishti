@@ -159,6 +159,15 @@ STATUS = {
     "done below the verifier's threshold": "unverified",
 }
 
+# The result status -> what the work memory records. A task that planned and never
+# acted, or one that asked a question, is not work that happened: it is kept as a
+# failure with its sentence, which is what a reader needs to know about it.
+_WORK_STATUS = {
+    "done": "done",
+    "unverified": "unverified",
+    "stopped": "stopped",
+}
+
 # Our verbs -> the vendored verb for the sink. Element actions are not here on
 # purpose: they need the element table, which this bridge does not carry yet.
 # The overlay shapes the client paints. A drawing line changes nothing on the screen, so
@@ -248,6 +257,19 @@ class OurBrain:
     # engine that runs by default never read a note anybody wrote, so a preference
     # stated once about one app was silently ignored.
     app_notes: Any = None
+    # What this machine has done (workmemory.Memory): the record "do that again" reads
+    # and the correction the next task is told about. None means nothing is kept - a
+    # test, a bench, a config with no data folder - and every hook below is then a
+    # no-op rather than a failure.
+    work: Any = None
+    # The run in progress: the words, the app, the window, the steps that went out, and
+    # the loop's own ending. Filled by `_work_begin` and `_work_step`, read once by
+    # `_work_end`, and reset for every run.
+    _work_task: str = ""
+    _work_app: str = ""
+    _work_window: str = ""
+    _work_stopped: str = ""
+    _work_steps: list[dict[str, Any]] = field(default_factory=list)
     # The model whose call failed, when one did: the ending names it.
     _failed_model: str = ""
     _output_budget: TaskOutputBudget = field(init=False)
@@ -256,6 +278,12 @@ class OurBrain:
         if self.cfg is None:
             self.cfg = self.config if self.config is not None else BrainConfig()
         self._output_budget = TaskOutputBudget(int(getattr(self.cfg, "task_output_tokens", TASK_OUTPUT_TOKENS)))
+        if self.work is None and str(getattr(self.cfg, "data_dir", "") or "").strip():
+            # Built here rather than handed in, so the terminal run and the window keep
+            # one memory without either of them having to know about the other.
+            from drishti.workmemory import Memory
+
+            self.work = Memory.in_data_dir(str(self.cfg.data_dir))
 
     # -- the pieces the loop needs -----------------------------------------
 
@@ -893,6 +921,7 @@ class OurBrain:
                 app=app,
                 lessons=getattr(self, "lessons", None),
                 skills=getattr(self, "skills", None),
+                work=getattr(self, "work", None),
             )
         except Exception:
             return []
@@ -1469,7 +1498,87 @@ class OurBrain:
             _trace(f"line raised {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
             raise
         _trace(f"sink returned for {decision.raw!r}: ok={outcome.ok} detail={outcome.detail!r}")
+        self._work_step(decision, outcome)
         return outcome
+
+    # -- what this machine did ---------------------------------------------
+
+    def _work_begin(self, task: str) -> None:
+        """Start the record of one run: its words, its app, the window it started from."""
+        self._work_task = str(task or "")
+        self._work_steps = []
+        self._work_stopped = ""
+        self._work_app = ""
+        self._work_window = ""
+        try:
+            self._work_app = str(self._front_app() or "")
+        except Exception:
+            self._work_app = ""
+        frame = None
+        try:
+            ring = getattr(self, "ring", None)
+            frame = ring.newest() if ring is not None else None
+        except Exception:
+            frame = None
+        meta = getattr(frame, "meta", None)
+        if isinstance(meta, dict):
+            title = meta.get("title") or meta.get("window") or ""
+            self._work_window = str(title or "")
+            if not self._work_app:
+                self._work_app = str(meta.get("app") or "")
+
+    def _work_step(self, decision: Any, outcome: Any) -> None:
+        """Remember one line that reached the screen.
+
+        A line the gate refused never reached the client, so it is not a step this
+        machine took and repeating it would be repeating something that never happened.
+        """
+        if self.work is None:
+            return
+        if not (getattr(outcome, "sent", False) or getattr(outcome, "ok", False)):
+            return
+        control = None
+        try:
+            element = int(getattr(decision, "element", 0) or 0)
+        except (TypeError, ValueError):
+            element = 0
+        if element:
+            control = self._named_control(element)
+        from drishti.workmemory import step_from
+
+        self._work_steps.append(step_from(decision, control))
+
+    def _work_end(self, result: Any) -> None:
+        """Write the record of the run that just ended. Never raises into the run.
+
+        The memory is a record of the work, not a condition of it: a folder that cannot
+        be written loses the record and nothing else.
+        """
+        steps = self._work_steps
+        task = self._work_task
+        self._work_steps = []
+        self._work_task = ""
+        if self.work is None or not task:
+            return
+        from drishti.workmemory import FAILED, STOPPED, note_run
+
+        status = _WORK_STATUS.get(str(getattr(result, "status", "") or ""), FAILED)
+        detail = str(getattr(result, "error", "") or "")
+        if status == STOPPED and not detail:
+            detail = self._work_stopped
+        try:
+            self.work.record(
+                note_run(
+                    asked=task,
+                    app=self._work_app,
+                    window=self._work_window,
+                    result=status,
+                    detail=detail,
+                    steps=steps,
+                )
+            )
+        except Exception:  # a memory that cannot be written is no memory
+            return
 
     def _stale_line(self) -> str:
         """Why this line may not be posted from the frame the model was shown, or "".
@@ -1738,6 +1847,21 @@ class OurBrain:
         return await self.run(task, plan=list(steps))
 
     async def run(self, task: str, plan: Sequence[str] | None = None) -> Result:
+        """Run one task, and keep what it did.
+
+        The record is written however the run ends - finished, stopped, failed - because
+        the runs a person wants to ask about afterwards include the ones that did not
+        work. A memory that could not be written never changes what the run returns.
+        """
+        self._work_begin(task)
+        result: Result | None = None
+        try:
+            result = await self._run(task, plan)
+            return result
+        finally:
+            self._work_end(result)
+
+    async def _run(self, task: str, plan: Sequence[str] | None = None) -> Result:
         """Run one task, and return a result the caller can compare with the default.
 
         `plan` is the approved plan, when there is one: the run then executes its steps
@@ -1852,6 +1976,10 @@ class OurBrain:
         finally:
             _MAIN_LOOP = None
         self.said.extend(run.said)
+        # The loop's own ending, kept for the record: it is where "interrupted (user
+        # input)" lives, and that sentence is the difference between a run the person
+        # stopped and one that failed.
+        self._work_stopped = str(run.stopped or "")
         _trace(
             f"loop ended: stopped={run.stopped!r} detail={run.detail!r} "
             f"steps={[st.line() for st in run.steps]} said={run.said!r}"

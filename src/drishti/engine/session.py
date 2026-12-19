@@ -102,6 +102,20 @@ def asks_for_the_screen(task: str) -> bool:
     return _SCREEN_VERB.match(task or "") is not None
 
 
+def _direct_result(timings: Any, moved: Any, stopped: str) -> Any:
+    """How a batch of instant commands ended, in the shape the work memory records."""
+    from .adapter import Result
+
+    if stopped:
+        return Result("stopped", error=f"interrupted ({stopped})")
+    denied = next((item for item in timings if getattr(item, "verdict", "") == "deny"), None)
+    if denied is not None:
+        return Result("error", error=str(getattr(denied, "detail", "") or "a line was refused"))
+    if moved is False:
+        return Result("unverified", error="the screen did not change")
+    return Result("done")
+
+
 @dataclass
 class SessionOurBrain(OurBrain):
     """Our engine with the session hooks the client needs."""
@@ -716,6 +730,9 @@ class SessionOurBrain(OurBrain):
             _adapter._MAIN_LOOP = previous
 
     def _run_lines(self, decisions: Any) -> None:
+        # What this batch is, for the record: the lines themselves are the request in
+        # this lane, because the person said a command rather than a sentence about a job.
+        self._work_begin(" and ".join(str(getattr(decision, "raw", "") or "") for decision in decisions))
         self.task = "Direct commands"
         self.timings = []
         self.confirmed = []
@@ -789,6 +806,51 @@ class SessionOurBrain(OurBrain):
             _adapter._trace(
                 f"task ended: {self.task!r} lane=direct moved={moved!r} state={getattr(answer, 'state', None)!r}"
             )
+            # The batch is recorded whatever it did, so "do that again" can find an
+            # instant command as well as a planned task, and a refusal is a run that
+            # happened rather than one nobody can look at afterwards.
+            self._work_end(_direct_result(self.timings or [], moved, self._stopped))
+
+    # -- doing it again -----------------------------------------------------
+
+    async def plan_repeat(self, run: Any) -> Any:
+        """Turn a remembered run into the lines this screen allows, or the refusal.
+
+        The record decides which app the work belongs to and which control each step
+        named; this screen decides whether those controls are still there. Every control
+        is resolved through the recovery ladder before a single line is posted, so a
+        record that no longer fits is a sentence rather than a half-run. A step that typed
+        is a gap: the control is found, and only the words are missing.
+        """
+        from drishti import workmemory
+
+        frame = None
+        try:
+            ring = getattr(self, "ring", None)
+            frame = ring.newest() if ring is not None else None
+        except Exception:
+            frame = None
+        table = None
+        if self.elements is not None and frame is not None:
+            try:
+                table = await self.elements.wait_for(frame.seq, frame.width, frame.height)
+            except Exception:
+                table = None
+        return workmemory.plan(run, table, front_app=self._front_app())
+
+    async def run_lines(self, run: Any, lines: Any) -> Any:
+        """Post the lines a repeat resolved to, through the same gate every line takes."""
+        from .adapter import Result
+
+        lines = list(lines)
+        await self._say_line(
+            f'Repeating "{run.asked}" from {run.when()}: {len(lines)} step(s), every one checked on this screen.'
+        )
+        await self.raw(lines)
+        failed = next((item for item in (self.timings or []) if item.verdict == "deny"), None)
+        if failed is not None:
+            return Result("stopped", error=failed.detail or "a step was refused", summary=failed.line)
+        return Result("done", summary=f'repeated "{run.asked}"', commands=len(lines))
 
     # -- the run ------------------------------------------------------------
 

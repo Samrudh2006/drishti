@@ -997,6 +997,9 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         lessons=open_lessons(cfg.data_dir),
         skills=open_skills(cfg.data_dir),
         config=BrainConfig(
+            # The terminal run keeps the same work memory the window does: one folder,
+            # so "do that again" finds what either of them did.
+            data_dir=cfg.data_dir,
             max_turns=cfg.turns_for("drive" if live else "dry-run"),
             max_seconds=cfg.max_seconds,
             max_tokens=cfg.max_tokens,
@@ -2536,6 +2539,50 @@ def _journal_answer(goal: str, journal: Path | None) -> str:
     return found.spoken if found.known else ""
 
 
+def _again_answer(goal: str, data_dir: str) -> dict[str, Any] | None:
+    """The answer when the instruction is "do that again", or None when it is not.
+
+    This command has no screen to drive, so it resolves the run those words mean and
+    says what it would be. It never falls through to a plan: a fresh plan under those
+    words would look like the same work and be something else.
+    """
+    from .intelligence import open_memory
+    from .workmemory import again_text
+
+    if not again_text(goal):
+        return None
+    store = open_memory(data_dir)
+    if store is None:
+        return {
+            "ok": False,
+            "summary": "this build keeps no memory of its work, so there is nothing to repeat",
+            "steps": 0,
+            "reason": "no memory",
+        }
+    run = store.choose()
+    if run is None:
+        return {
+            "ok": False,
+            "summary": "nothing to repeat yet: this machine has no finished run recorded",
+            "steps": 0,
+            "reason": "nothing recorded",
+        }
+    reason = run.why_not_replayable()
+    if reason:
+        return {
+            "ok": False,
+            "summary": f'not repeating "{run.asked}" ({run.when()}): {reason}',
+            "steps": 0,
+            "reason": reason,
+        }
+    return {
+        "ok": False,
+        "summary": _again_sentence(run),
+        "steps": 0,
+        "reason": "an app command, not this one",
+    }
+
+
 def _cmd_do(args: argparse.Namespace) -> int:
     """Several instructions in one breath, run in order, recorded in the task store."""
     from .scheduler import Scheduler
@@ -2554,9 +2601,12 @@ def _cmd_do(args: argparse.Namespace) -> int:
     # be read turns that off rather than failing the instruction: the journal is a
     # convenience here, and the work is not conditional on it.
     try:
-        journal: Path | None = Path(_config_from_args(args).runs_dir) / "journal.jsonl"
+        config = _config_from_args(args)
+        journal: Path | None = Path(config.runs_dir) / "journal.jsonl"
+        data_dir = str(getattr(config, "data_dir", "") or "")
     except Exception:
         journal = None
+        data_dir = ""
 
     def run_one(goal: str) -> dict[str, Any]:
         # A question about what already happened is answered from the action journal
@@ -2566,6 +2616,11 @@ def _cmd_do(args: argparse.Namespace) -> int:
         answered = _journal_answer(goal, journal)
         if answered:
             return {"ok": True, "summary": answered, "steps": 0, "reason": "the action journal"}
+        # "do that again" is a request about the record rather than a new task, and it is
+        # resolved here - before the intent gate, before a skill, before a plan.
+        remembered = _again_answer(goal, data_dir)
+        if remembered is not None:
+            return remembered
         # The intent gate runs before anything is queued or routed.
         from .intent import classify, refusal, should_act
 
@@ -2780,6 +2835,114 @@ def _cmd_lessons(args: argparse.Namespace) -> int:
         print(f"    do this instead: {lesson.fix}")
     print("forget one app with: drishti lessons --forget <app>  (or --forget all)")
     return 0
+
+
+def _cmd_memory(args: argparse.Namespace) -> int:
+    """What this machine has done: the runs it can repeat, and where a control was."""
+    from .intelligence import open_memory
+
+    store = open_memory(getattr(_config_from_args(args), "data_dir", ""))
+    if store is None:
+        print("this build has no data folder, so there is nowhere to keep a record of its work")
+        return 1
+    action = (args.action or "").strip().lower()
+    if action == "forget":
+        if not args.what:
+            print("say what to forget: an id, an app, or 'all'")
+            return 1
+        report = store.forget(args.what)
+        print(report.sentence())
+        return 0 if report.count else 1
+    if action == "correct":
+        if not args.what or not args.said:
+            print('say which run and what to do instead: drishti memory correct <id> "the save button is in the File menu"')
+            return 1
+        run = store.correct(args.what, args.said)
+        if run is None:
+            print(f"no run with id {args.what!r} in {store.path}")
+            return 1
+        print(f'kept it on "{run.asked}": the next task in {run.app or "that app"} is told to do that instead')
+        return 0
+    if action == "show":
+        run = store.get(args.what) if args.what else None
+        if run is None:
+            print(f"no run with id {args.what!r} in {store.path}" if args.what else "say which run: drishti memory show <id>")
+            return 1
+        if args.json:
+            print(json.dumps(run.as_dict(), indent=2, ensure_ascii=False))
+            return 0
+        print(f'"{run.asked}"')
+        print(f"  {run.when()}, {run.app or 'an app it did not name'}" + (f', "{run.window}"' if run.window else ""))
+        print(f"  ended: {run.result}" + (f" ({run.detail})" if run.detail else ""))
+        if run.steps:
+            print("  steps:")
+            for index, step in enumerate(run.steps, 1):
+                print(f"    {index}. {step.describe()}")
+        reason = run.why_not_replayable()
+        if reason:
+            print("  repeatable: no - " + reason)
+        elif run.needs_text:
+            print(f"  repeatable: yes - it will ask for the words typed into {run.needs_text} step(s)")
+        else:
+            print("  repeatable: yes")
+        for correction in run.corrections:
+            print(f"  correction: {correction.describe()}")
+        return 0
+    if action == "find":
+        if not args.what:
+            print('say what to look for: drishti memory find "save the note"')
+            return 1
+        found = store.find(args.what)
+        if not found:
+            print(f"nothing in the record matches {args.what!r} ({store.path})")
+            return 1
+        for run in found:
+            print(f"  {run.id}  {run.when()}  {run.result:<10} {run.app or '?':<14} {run.asked}")
+        return 0
+    runs = store.runs()
+    if args.json:
+        print(json.dumps({"summary": store.summary(), "runs": [run.as_dict() for run in runs]}, indent=2, ensure_ascii=False))
+        return 0
+    if not runs:
+        print(f"nothing remembered yet: no run has finished on this machine ({store.path})")
+        return 0
+    summary = store.summary()
+    print(
+        f"{summary['count']} run(s) kept in {store.path} "
+        f"(the last {summary['max_records']}, {summary['max_age_days']} days, newest {summary['keep_newest']} always)"
+    )
+    for run in runs[: max(1, int(args.limit))]:
+        print(f"  {run.id}  {run.when()}  {run.result:<10} {run.app or '?':<14} {run.asked}")
+    print('"drishti memory show <id>" for one run, "drishti memory forget <id|app|all>" to forget it')
+    return 0
+
+
+def _again_sentence(run: Any) -> str:
+    """One sentence: this is an app command, and here is what it would repeat."""
+    return (
+        f'"do that again" is an app command: it repeats "{run.asked}" from {run.when()} in '
+        f'{run.app or "the app it ran in"}, and only the window can drive a screen. Say it there.'
+    )
+
+
+def _cmd_again(args: argparse.Namespace) -> int:
+    """Refuse, in one sentence, because a terminal has no screen to repeat a run on."""
+    from .intelligence import open_memory
+
+    store = open_memory(getattr(_config_from_args(args), "data_dir", ""))
+    if store is None:
+        print("this build has no data folder, so it keeps no memory of its work")
+        return 1
+    run = store.choose(args.app)
+    if run is None:
+        print("nothing to repeat yet: this machine has no finished run recorded")
+        return 1
+    sentence = _again_sentence(run)
+    if args.json:
+        print(json.dumps({"app_command": True, "sentence": sentence, "run": run.as_dict()}, indent=2, ensure_ascii=False))
+        return 1
+    print(sentence)
+    return 1
 
 
 def _cmd_indicator(args: argparse.Namespace) -> int:
@@ -3776,6 +3939,23 @@ def build_parser() -> argparse.ArgumentParser:
     lessons.add_argument("--json", action="store_true")
     lessons.add_argument("--config", default=None)
     lessons.set_defaults(func=_cmd_lessons)
+
+    memory = sub.add_parser(
+        "memory", help="what this machine has done: the runs it can repeat, and where a control was"
+    )
+    memory.add_argument("action", nargs="?", default="", help="show, find, forget or correct")
+    memory.add_argument("what", nargs="?", default="", help="a run id, a word to find, or an app to forget")
+    memory.add_argument("said", nargs="?", default="", help="what to do instead, for `correct`")
+    memory.add_argument("--limit", type=int, default=20)
+    memory.add_argument("--json", action="store_true")
+    memory.add_argument("--config", default=None)
+    memory.set_defaults(func=_cmd_memory)
+
+    again = sub.add_parser("again", help='what "do that again" would repeat, and why it will not')
+    again.add_argument("--app", default="", help="the app whose last run to repeat (default: the newest run)")
+    again.add_argument("--json", action="store_true")
+    again.add_argument("--config", default=None)
+    again.set_defaults(func=_cmd_again)
 
     skills = sub.add_parser("skills", help="list skills, match one to a request, or import one")
     skills.add_argument("--keep", action="store_true", help="keep the skill the last run offered")

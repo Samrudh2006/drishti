@@ -174,6 +174,10 @@ class BrainConfig:
     # typing would land in the target app instead.
     background: bool = False
     runs_dir: str = ""  # where the served action journal is kept; "" = no journal
+    # Where this machine keeps what it remembers (the work memory, beside the lessons
+    # and the notes). "" is a brain with nowhere to keep one - a test, a bench - and
+    # then nothing is remembered rather than the run failing over a file.
+    data_dir: str = ""
 
 
 # Shortcuts the system handles, not the app in front, per platform. Key names

@@ -539,6 +539,10 @@ class Session:
         # a re-activation.
         self.user_tasks: set[int] = set()  # task ids the user started in the app (origin "user")
         self.routines: dict[str, Any] = {}  # supplied by this client only, never read from another session
+        # A remembered run whose repeat is waiting for the words it typed: the control
+        # is already found, and the next thing the person says fills it. One slot,
+        # because one question is open at a time.
+        self.pending_repeat: tuple[Any, Any] | None = None
         self.displays: dict[Any, Any] = {}  # display id -> session.create display info (origin, size in points)
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
         # What the opener resolved the last "open" to, in the words the pill shows
@@ -1447,6 +1451,10 @@ class Session:
                 # has been told a lie. `log_sessions` keeps its own meaning - one JSONL
                 # timing log per app session - and nothing here widens it.
                 runs_dir=cfg.runs_dir,
+                # Where the work memory lives: the same folder as the lessons and the
+                # notes, so "do that again" and "where was that setting" answer from
+                # the runs this session itself carried out.
+                data_dir=cfg.data_dir,
                 frames_per_turn=cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
                 coordinate_space=cfg.coordinate_space,
@@ -2164,6 +2172,53 @@ class Session:
         self.job = asyncio.create_task(self.plan(b, nxt))
         await self.label("Working")
 
+    def _looks_like_a_command(self, text: str) -> bool:
+        """Whether an answer is really a new instruction, so a question cannot eat it.
+
+        The same rule `learning.answer` keeps for a yes: a line whose first word is a verb
+        the grammar knows is a new task, not the content of an open question.
+        """
+        from drishti.engine.commands import VERBS
+
+        words = str(text or "").strip().split()
+        return bool(words) and words[0].lower() in VERBS
+
+    async def _fill_repeat(self, b: Any, pending: tuple[Any, Any], text: str) -> Any:
+        """Run a repeat whose gap the person has just filled with their own words."""
+        run, plan = pending
+        if len(plan.gaps) != 1:
+            sentence = (
+                "that run typed into more than one place, and one answer cannot fill them all; say the task again"
+            )
+            await self.emit("say", text=sentence)
+            return _PlanWaiting(status="stopped", summary=sentence)
+        return await b.run_lines(run, plan.fill({plan.gaps[0].index: text}))
+
+    def again_run(self, text: str) -> tuple[Any, str]:
+        """The remembered run "do that again" means, or the sentence saying there is none.
+
+        Three answers. (None, ""): the request is not "do that again", and the task goes
+        on as it always did. (run, ""): this is the run to repeat. (None, sentence): it is
+        that request and there is nothing to repeat, or the newest run cannot be - and the
+        sentence says which. The one thing this never does is plan something fresh and let
+        it be presented as the same work.
+        """
+        from drishti import workmemory
+
+        if not workmemory.again_text(text):
+            return None, ""
+        store = intelligence.open_memory(getattr(self.cfg, "data_dir", ""))
+        if store is None:
+            return None, "this build keeps no memory of its work, so there is nothing to repeat"
+        front = self.target_app or str(self.state.get("frontmost_app") or "")
+        run = store.choose(front)
+        if run is None:
+            return None, "nothing to repeat yet: this machine has no finished run recorded"
+        reason = run.why_not_replayable()
+        if reason:
+            return None, f'not repeating "{run.asked}" ({run.when()}): {reason}'
+        return run, ""
+
     async def plan(self, b: Any, t: Any, routine: Any = None) -> Any:
         candidate = None
         model_busy = False
@@ -2261,7 +2316,38 @@ class Session:
                                     b.hints.append(hint)
                                     b.private_hints.append(hint)
                         if result is None:
-                            result = await self._preview_then_run(b, t)
+                            # A repeat that asked for the words it typed takes the next
+                            # thing the person says as those words - unless it is a new
+                            # instruction, which is never eaten by a question.
+                            pending = self.pending_repeat
+                            if pending is not None:
+                                self.pending_repeat = None
+                                if not self._looks_like_a_command(t.title) and hasattr(b, "run_lines"):
+                                    result = await self._fill_repeat(b, pending, t.title)
+                            # "do that again" is answered from the record before a plan
+                            # is formed: the run that worked is repeated, or the sentence
+                            # says why it cannot be. A fresh plan under the same words
+                            # would look like the same work and be something else.
+                            remembered, why = self.again_run(t.title) if result is None else (None, "")
+                            if remembered is not None and hasattr(b, "plan_repeat"):
+                                plan = await b.plan_repeat(remembered)
+                                if not plan.ok:
+                                    await self.emit("say", text=plan.reason)
+                                    result = _PlanWaiting(status="stopped", summary=plan.reason)
+                                elif plan.gaps:
+                                    self.pending_repeat = (remembered, plan)
+                                    asked = " ".join(gap.prompt() for gap in plan.gaps)
+                                    await self.emit("say", text=asked)
+                                    result = _PlanWaiting(status="asked", summary=asked)
+                                else:
+                                    result = await b.run_lines(remembered, plan.lines)
+                            elif remembered is not None:
+                                why = "repeating a remembered run needs the engine this build runs by default"
+                            if result is None and why:
+                                await self.emit("say", text=why)
+                                result = _PlanWaiting(status="stopped", summary=why)
+                            if result is None:
+                                result = await self._preview_then_run(b, t)
                     else:
                         result = await routines.replay(b, routine)
                         if result is None:
