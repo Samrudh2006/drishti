@@ -36,6 +36,20 @@ below `MIN_CONF` is not offered as a target at all.
 **Nothing here invents text.** A frame that reads as nothing yields no rows, and the
 caller is told the read happened and found nothing - never handed an empty table that
 claims the screen is blank.
+
+**A screen in a script the pack cannot read is an honest miss.** Measured on a Telugu
+window read with the English pack: ten words, confidences 0 to 89, median 41, the two
+real button labels at 35 and 47 - and one merged fragment, "& DS", that survived the
+per-word floor and would have been offered as a pressable row. So the pack that cannot
+read the script also cannot be confident about it, and `read_frame` refuses a frame whose
+median confidence is below the floor rather than handing over the fragments. That covers
+zero words and rubbish with one sentence, because from a person's side those are one
+problem: nothing on this screen could be read, and the pack to name is the one that was
+tried.
+
+tesseract's own script detector is not the check. On a sparse UI frame it answers "Too
+few characters. Skipping this page" and no script at all - it is built for document
+pages - so `--psm 0` cannot be asked this question. Do not replace the median with it.
 """
 
 from __future__ import annotations
@@ -75,6 +89,13 @@ MAX_TEXT = 120
 MAX_NAME = 80
 
 TIMEOUT_S = 6.0
+
+# The confidence a whole frame has to reach to be worth anything. A pack reading a script
+# it was not built for is not merely wrong, it is unsure: the Telugu screen measured at a
+# median of 41 against 96 for English. The per-word floor cannot see that, because a
+# handful of fragments clear it on their own - the median is what says the frame, as a
+# whole, was not read.
+MIN_MEDIAN_CONF = MIN_CONF
 
 # The one line a person can run to get the reader. Per platform, because "install
 # tesseract" is not a command on any of the three.
@@ -351,6 +372,30 @@ def words_in(
     return read_tsv(done.stdout.decode("utf-8", "replace"))
 
 
+def unreadable_sentence(lang: str = "") -> str:
+    """What a person hears when the frame could not be read as text at all.
+
+    One sentence for zero words and for rubbish, because those are one problem from the
+    side of the person using it: nothing on this screen was readable, and the language
+    pack is the thing they can change. It names the pack and the line that installs it.
+    """
+    which = lang or language()
+    return (
+        f"I could not read this screen as text: the {which!r} language pack found no words "
+        f"it was sure of, so nothing was offered from the picture. If this screen is in "
+        f"another language, name its pack with DRISHTI_OCR_LANG and install it "
+        f"({install_command()}, plus the language data for {which!r})."
+    )
+
+
+def median_confidence(words: Sequence[Word]) -> float:
+    """The middle confidence of a read: what the pack thought of the frame as a whole."""
+    scores = sorted(word.conf for word in words)
+    if not scores:
+        return 0.0
+    return scores[len(scores) // 2]
+
+
 def needs_upscale(
     runs_read: Sequence[Run],
     words: Sequence[Word] = (),
@@ -444,11 +489,18 @@ def read_frame(
     if needs_upscale(found, raw) and upscale > 1:
         enlarged = _enlarged(image, upscale)
         if enlarged is not None:
-            bigger = runs(words_in(enlarged, lang=lang, psm=psm))
+            bigger_raw = words_in(enlarged, lang=lang, psm=psm)
+            bigger = runs(bigger_raw)
             if _better(bigger, found):
                 # The boxes are in the enlarged frame's pixels; the conversion has to
                 # know that, so they are divided back before anything uses them.
                 found = [_shrunk(run, upscale) for run in bigger]
+                raw = bigger_raw
+    if median_confidence(raw) < MIN_MEDIAN_CONF:
+        # The frame was read and the reader was not sure of it: a script this pack does
+        # not cover, or a picture of text rather than text. Offering the fragments that
+        # cleared the per-word floor is how a junk row becomes a click.
+        raise OcrUnavailable(unreadable_sentence(lang))
     return elements_from(found, frame=frame, display=display, limit=limit)
 
 

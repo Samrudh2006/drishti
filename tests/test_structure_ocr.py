@@ -272,13 +272,91 @@ def test_a_language_pack_that_is_missing_names_the_pack(monkeypatch: pytest.Monk
 
 
 @pytest.mark.skipif(not ocr.available(), reason="tesseract is not installed here")
-def test_a_blank_frame_is_no_rows_rather_than_an_error() -> None:
+def test_a_blank_frame_is_a_sentence_and_no_rows() -> None:
+    """A frame with nothing on it is not a screen with nothing to say: it is unread."""
     from PIL import Image
 
     buffer = io.BytesIO()
     Image.new("RGB", (400, 200), (250, 250, 252)).save(buffer, format="PNG")
 
-    assert ocr.read_frame(buffer.getvalue()) == []
+    with pytest.raises(ocr.OcrUnavailable) as raised:
+        ocr.read_frame(buffer.getvalue())
+
+    assert raised.value.sentence == ocr.unreadable_sentence()
+
+
+def test_a_frame_the_reader_is_unsure_of_is_not_offered_in_fragments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Telugu measurement, without needing the font: ten words, median 41.
+
+    One merged fragment cleared the per-word floor and would have become a pressable row.
+    The median is what says the frame as a whole was not read.
+    """
+    words = [ocr.Word(text=text, left=10 * i, top=10, width=20, height=14, conf=conf, block=1, par=1, line=i)
+             for i, (text, conf) in enumerate([("aa", 35), ("don", 47), ("lola)", 5), ("o", 0), ("BS", 55),
+                                              ("&", 89), ("DS", 67), ("G08", 36), ("BSG", 47), ("Adana", 6)])]
+    monkeypatch.setattr(ocr, "words_in", lambda *a, **k: words)
+
+    with pytest.raises(ocr.OcrUnavailable) as raised:
+        ocr.read_frame(b"pretend")
+
+    assert raised.value.sentence == ocr.unreadable_sentence()
+    assert ocr.median_confidence(words) < ocr.MIN_MEDIAN_CONF
+
+
+def test_a_frame_the_reader_is_sure_of_in_part_keeps_that_part(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A screen with English on it and one line it cannot read keeps the English."""
+    words = [
+        ocr.Word(text="Save", left=10, top=10, width=40, height=14, conf=96, block=1, par=1, line=1),
+        ocr.Word(text="Cancel", left=100, top=10, width=50, height=14, conf=95, block=2, par=1, line=1),
+        ocr.Word(text="Open", left=200, top=10, width=40, height=14, conf=90, block=3, par=1, line=1),
+        ocr.Word(text="aa", left=10, top=60, width=20, height=14, conf=12, block=4, par=1, line=1),
+        ocr.Word(text="don", left=60, top=60, width=30, height=14, conf=20, block=4, par=1, line=2),
+    ]
+    monkeypatch.setattr(ocr, "words_in", lambda *a, **k: words)
+
+    rows = ocr.read_frame(b"pretend")
+
+    assert [row.name for row in rows] == ["Save", "Cancel", "Open"]
+
+
+def test_nothing_read_and_nothing_recognised_are_one_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A person gets one answer, because from their side it is one problem."""
+    monkeypatch.setattr(ocr, "words_in", lambda *a, **k: [])
+    with pytest.raises(ocr.OcrUnavailable) as nothing:
+        ocr.read_frame(b"pretend")
+    monkeypatch.setattr(
+        ocr, "words_in",
+        lambda *a, **k: [ocr.Word(text="aa", left=1, top=1, width=9, height=9, conf=9, block=1, par=1, line=1)],
+    )
+    with pytest.raises(ocr.OcrUnavailable) as rubbish:
+        ocr.read_frame(b"pretend")
+
+    assert nothing.value.sentence == rubbish.value.sentence
+
+
+@pytest.mark.skipif(not ocr.available(), reason="tesseract is not installed here")
+def test_a_telugu_screen_read_with_the_english_pack_is_an_honest_miss() -> None:
+    """The measured case: 10 words, median 41, one junk fragment - and now no rows at all."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font_path = "/usr/share/fonts/truetype/noto/NotoSansTelugu-CondensedThin.ttf"
+    try:
+        font = ImageFont.truetype(font_path, 26)
+    except OSError:
+        pytest.skip("no Telugu font on this machine")
+    image = Image.new("RGB", (900, 320), (250, 250, 252))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([40, 40, 260, 100], outline=(150, 150, 160), width=2)
+    draw.text((60, 55), "\u0c38\u0c47\u0c35\u0c4d \u0c1a\u0c47\u0c2f\u0c3f", font=font, fill=(20, 20, 25))
+    draw.text((40, 160), "\u0c21\u0c4d\u0c30\u0c48\u0c35\u0c4d \u0c32\u0c4b \u0c2b\u0c48\u0c32\u0c4d \u0c09\u0c02\u0c26\u0c3f", font=font, fill=(20, 20, 25))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+
+    with pytest.raises(ocr.OcrUnavailable) as raised:
+        ocr.read_frame(buffer.getvalue())
+
+    assert "language pack" in raised.value.sentence
+    assert "DRISHTI_OCR_LANG" in raised.value.sentence
 
 
 @pytest.mark.skipif(not ocr.available(), reason="tesseract is not installed here")

@@ -22,6 +22,18 @@ itself, and `structure/ocr_read.py` reads a picture only when the tree has nothi
 person can press - or when a name the person used is nowhere in the tree. A row read from
 a picture carries `subrole: "ocr"` on the wire, so the recovery ladder can find it by name
 while a tree's static label stays unpressed, and the table id says which readers answered.
+The Live resolver tries the picture between the tree and the vision model, so a spoken
+name that is drawn rather than published is found for free.
+
+**On a screen in a script the installed pack cannot read, this is an honest miss.** A
+Telugu window read with the English pack measured ten words at a median confidence of 41
+(the real labels at 35 and 47) and one junk fragment that cleared the per-word floor; the
+frame is now refused as a whole when its median confidence is below the floor, and the
+sentence names the pack (`DRISHTI_OCR_LANG`) and the line that installs it. One sentence
+covers a frame with no words and a frame full of rubbish, because from a person's side
+those are one problem. Only English is installed on the machine this was built on.
+tesseract's script detector cannot help here: on a sparse UI frame it answers "Too few
+characters" and no script at all.
 
 Two things make this worth more than the pixel path:
 

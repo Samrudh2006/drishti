@@ -313,6 +313,10 @@ class Client:
         # cannot answer, so the boxes describe the picture the model was shown rather
         # than one captured a moment later.
         self._last_frame_jpeg = b""
+        # The last thing the picture reader said it could not do. A canvas on a machine
+        # with no tesseract would otherwise write the same sentence to the log once a
+        # second; the sentence is worth reading once, and a change in it is worth reading.
+        self._elements_note = ""
         self._elements_at = 0.0
         self._elements_signature = ""
         self._elements_table = ""
@@ -629,13 +633,15 @@ class Client:
         )
         display = SimpleNamespace(width_pt=self.display[0], height_pt=self.display[1])
         read = ocr_read.read_screen(reader, frame, display=display, platform=sys.platform)
-        if read.note:
-            try:
-                from . import applog
+        if read.note != self._elements_note:
+            self._elements_note = read.note
+            if read.note:
+                try:
+                    from . import applog
 
-                applog.write(f"elements: {read.note}")
-            except Exception:
-                pass
+                    applog.write(f"elements: {read.note}")
+                except Exception:
+                    pass
         return read.elements, read.source or "tree"
 
     async def elements(self, width: int, height: int) -> None:
