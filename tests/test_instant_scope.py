@@ -1,4 +1,4 @@
-"""The instant lane answers four languages and no others.
+"""The instant lane answers four languages by grammar, and no others.
 
 The languages are Telugu, Hindi, Tenglish and English - his own words, and the list is
 closed. Spanish phrasings had accumulated in the shortcut table, which means a person
@@ -7,6 +7,11 @@ a person speaking anything else learned nothing about what the product understan
 
 So: the out-of-scope phrasings are gone, and these tests say both halves of that. The
 removed ones no longer match, and the in-scope ones still do.
+
+A language with a list of whole phrases (`drishti.instant_phrases`: Chinese, Urdu, Bangla,
+Brazilian Portuguese) is a different thing and does not reopen this: a phrase in one of
+those lists is a command because a native speaker wrote it down and a test holds it, and
+anything else in that language is still the planner's. Spanish has no such list.
 """
 
 from __future__ import annotations

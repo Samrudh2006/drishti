@@ -26,7 +26,7 @@ call; a phrase that is recognised wrongly types the wrong thing into whatever ha
 focus, which is why every family below is an exact full match and why anything with a
 joining word in it ("and", "then", "to", "with") is left to the planner.
 
-The phrases are the four languages Drishti speaks: English, Telugu script, Hindi script,
+The phrases are the languages Drishti speaks: English, Telugu script, Hindi script,
 and the romanized Telugu-English he actually talks in. Telugu and Hindi both put the verb
 last and carry the command on it - "kindha scroll chey" is "scroll down", "chrome kholo"
 is "open Chrome" - so `_spoken()` rewrites such a sentence into the English phrase the
@@ -36,6 +36,11 @@ grammar with its own numbers. A sentence it cannot rewrite whole goes to the pla
 exactly as an unknown English one does, a refusal ("scroll chey vaddu", "neeche scroll
 mat karo") is never rewritten at all, and a phrase in any other language is not guessed
 at - it falls through to the model, which can read it.
+
+The languages whose word order this rewrite cannot carry - Simplified Chinese, Urdu,
+Bangla, Brazilian Portuguese - get one list of whole phrases each in `instant_phrases`,
+rewritten to the same English phrases. A phrase in one of them is a command; anything
+else in those languages is still the planner's.
 """
 
 from __future__ import annotations
@@ -47,6 +52,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from drishti.engine.keys import parse_combo
+from drishti.instant_phrases import spoken_command
 from drishti.intent import refusal_word
 from drishti.platforms import resolve_platform
 from drishti.engine.commands import MAX_ELEMENT_ID, MAX_TYPE_CHARS, quote
@@ -181,6 +187,12 @@ _BROWSER_NAMES = frozenset(
         "epiphany",
         "gnome web",
         "konqueror",
+        # Firefox-based browsers whose shortcuts are the same chords. The whole name is
+        # the name: "tor" alone is the daemon and "mullvad" alone is the VPN app, and a
+        # shortcut pressed into either of those is a keystroke into something that is not
+        # a page. The clients report these two as their own app names.
+        "tor browser",
+        "mullvad browser",
     }
 )
 # Families with channels and editions: "Google Chrome Canary", "Firefox Developer
@@ -227,6 +239,9 @@ def is_browser(app: str | None) -> bool:
     if not isinstance(app, str):
         return False
     name = re.sub(r"\.exe$", "", app.strip().lower()).strip()
+    # macOS reports a bundle name with its extension when the app is named by path, and
+    # `app_refusal` reads both spellings; this is the same app either way.
+    name = name.removesuffix(".app").strip()
     return name in _BROWSER_NAMES or bool(_BROWSER_FAMILY.match(name))
 
 
@@ -524,6 +539,16 @@ def match(
     phrase = request.replace("’", "'").rstrip(" .!").strip()
     if not phrase:
         return None
+    # The languages whose word order the rewrite below cannot carry (instant_phrases):
+    # whole phrases only, each one rewritten to the English phrase the families answer,
+    # so a distance or a key is still decided in one place. A sentence that is not one of
+    # those phrases falls through untouched, exactly as it did before the tables existed.
+    if (phrased := spoken_command(phrase)) is not None:
+        canonical, language = phrased
+        intent = _phrase_intent(canonical, last_scroll=last_scroll, now=now, platform=platform, app=app)
+        if intent is None:
+            return None  # known, and not something that may run here: the planner
+        return replace(intent, phrase=canonical, language=language)
     # Telugu and Hindi first when the sentence is one of them: both put the verb last, so
     # the English families would read "chrome ni open chey" as an app called "chrome ni
     # open" and "chrome kholo" as nothing at all.

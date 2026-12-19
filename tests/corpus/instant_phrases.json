@@ -1,0 +1,165 @@
+{
+  "note": "The phrases each language table ships, one row per phrase, with the native speaker who wrote it. A phrase without a row here cannot ship: tests/test_instant_phrases.py fails on a table key the corpus does not hold.",
+  "languages": [
+    {
+      "code": "zh",
+      "name": "Simplified Chinese",
+      "source": "upstream#929, charlie-chen-plus",
+      "commands": [
+        {"said": "向下滚动", "canonical": "scroll down", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "往下滚", "canonical": "scroll down", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "下滚", "canonical": "scroll down", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "向上滚动", "canonical": "scroll up", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "往上滚", "canonical": "scroll up", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "上滚", "canonical": "scroll up", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "下一页", "canonical": "scroll down a page", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "向下翻页", "canonical": "scroll down a page", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "往下翻一页", "canonical": "scroll down a page", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "上一页", "canonical": "scroll up a page", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "向上翻页", "canonical": "scroll up a page", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "往上翻一页", "canonical": "scroll up a page", "kind": "scroll", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "查找", "canonical": "find", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "页面内查找", "canonical": "find", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "后退", "canonical": "back", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "返回上一页", "canonical": "back", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "前进", "canonical": "go forward", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "刷新", "canonical": "reload", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "刷新页面", "canonical": "reload", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "重新加载", "canonical": "reload", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "新标签页", "canonical": "new tab", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "打开新标签页", "canonical": "new tab", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "撤销", "canonical": "undo", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "撤回", "canonical": "undo", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "下一个标签页", "canonical": "next tab", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "上一个标签页", "canonical": "previous tab", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "放大", "canonical": "zoom in", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "缩小", "canonical": "zoom out", "kind": "press", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "点击", "canonical": "click", "kind": "click", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "点一下", "canonical": "click", "kind": "click", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "双击", "canonical": "double click", "kind": "click", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "右键", "canonical": "right click", "kind": "click", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "右击", "canonical": "right click", "kind": "click", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "再来一次", "canonical": "again", "kind": "repeat", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "继续", "canonical": "again", "kind": "repeat", "source": "upstream#929, charlie-chen-plus"},
+        {"said": "再滚一点", "canonical": "a little more", "kind": "repeat", "source": "upstream#929, charlie-chen-plus"}
+      ],
+      "variants": [
+        {"said": "请向下滚动", "canonical": "scroll down", "source": "upstream#929: the polite prefix 请 is removed"},
+        {"said": "帮我刷新页面", "canonical": "reload", "source": "upstream#929: the polite prefix 帮我 is removed"},
+        {"said": "向下滚动。", "canonical": "scroll down", "source": "upstream#929: a final 。 is stripped"},
+        {"said": "向上滚动！", "canonical": "scroll up", "source": "upstream#929: a final ！ is stripped"},
+        {"said": "向下 滚动", "canonical": "scroll down", "source": "the same phrase with a space a recogniser added"}
+      ],
+      "tasks": [
+        {"said": "后退然后搜索 Jev", "why": "two jobs: a back and a search", "source": "upstream#929"},
+        {"said": "刷新一下邮件", "why": "one job about mail, not a page", "source": "upstream#929"},
+        {"said": "“刷新”", "why": "quoted text is text to type, never a command", "source": "upstream#929: quoted text never matches"}
+      ]
+    },
+    {
+      "code": "ur",
+      "name": "Urdu",
+      "source": "upstream#952, Atiqumer",
+      "commands": [
+        {"said": "نیچے سکرول کرو", "canonical": "scroll down", "kind": "scroll", "source": "upstream#952, Atiqumer"},
+        {"said": "اوپر سکرول کرو", "canonical": "scroll up", "kind": "scroll", "source": "upstream#952, Atiqumer"},
+        {"said": "نیا ٹیب کھولو", "canonical": "new tab", "kind": "press", "source": "upstream#952, Atiqumer"},
+        {"said": "کلک کرو", "canonical": "click", "kind": "click", "source": "upstream#952, Atiqumer"},
+        {"said": "دوبارہ", "canonical": "again", "kind": "repeat", "source": "upstream#952, Atiqumer"},
+        {"said": "ek page neeche", "canonical": "scroll down a page", "kind": "scroll", "source": "upstream#952, Atiqumer"},
+        {"said": "zoom barhao", "canonical": "zoom in", "kind": "press", "source": "upstream#952, Atiqumer"},
+        {"said": "zoom kam karo", "canonical": "zoom out", "kind": "press", "source": "upstream#952, Atiqumer"},
+        {"said": "is page par dhundo", "canonical": "find", "kind": "press", "source": "upstream#952, Atiqumer"},
+        {"said": "wapas jao", "canonical": "back", "kind": "press", "source": "upstream#952, Atiqumer"},
+        {"said": "page refresh karo", "canonical": "reload", "kind": "press", "source": "upstream#952, Atiqumer"}
+      ],
+      "variants": [
+        {"said": "ذرا نیچے سکرول کرو", "canonical": "scroll down", "source": "upstream#952: the polite prefix ذرا is removed"}
+      ],
+      "tasks": [
+        {"said": "wapas inbox par jao", "why": "a place, not the back shortcut", "source": "upstream#952"},
+        {"said": "neeche scroll karo aur buy par click karo", "why": "two jobs", "source": "upstream#952"}
+      ]
+    },
+    {
+      "code": "bn",
+      "name": "Bangla",
+      "source": "upstream#1063, AbuSufian777",
+      "commands": [
+        {"said": "নিচে স্ক্রল করো", "canonical": "scroll down", "kind": "scroll", "source": "upstream#1063, AbuSufian777"},
+        {"said": "উপরে স্ক্রল করো", "canonical": "scroll up", "kind": "scroll", "source": "upstream#1063, AbuSufian777"},
+        {"said": "niche scroll koro", "canonical": "scroll down", "kind": "scroll", "source": "upstream#1063, AbuSufian777"},
+        {"said": "upore scroll koro", "canonical": "scroll up", "kind": "scroll", "source": "upstream#1063, AbuSufian777"},
+        {"said": "ক্লিক করো", "canonical": "click", "kind": "click", "source": "upstream#1063, AbuSufian777"},
+        {"said": "ডাবল ক্লিক", "canonical": "double click", "kind": "click", "source": "upstream#1063, AbuSufian777"},
+        {"said": "রাইট ক্লিক", "canonical": "right click", "kind": "click", "source": "upstream#1063, AbuSufian777"},
+        {"said": "click koro", "canonical": "click", "kind": "click", "source": "upstream#1063, AbuSufian777"},
+        {"said": "এই পেজে খোঁজো", "canonical": "find", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "ei page e khujo", "canonical": "find", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "পিছনে যাও", "canonical": "back", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "pichone jao", "canonical": "back", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "সামনে যাও", "canonical": "go forward", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "samne jao", "canonical": "go forward", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "রিলোড করো", "canonical": "reload", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "reload koro", "canonical": "reload", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "নতুন ট্যাব খোলো", "canonical": "new tab", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "notun tab kholo", "canonical": "new tab", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "আনডু করো", "canonical": "undo", "kind": "press", "source": "upstream#1063, AbuSufian777"},
+        {"said": "undo koro", "canonical": "undo", "kind": "press", "source": "upstream#1063, AbuSufian777"}
+      ],
+      "variants": [
+        {"said": "অনুগ্রহ করে ক্লিক করো", "canonical": "click", "source": "upstream#1063: the polite prefix অনুগ্রহ করে is removed"}
+      ],
+      "tasks": [
+        {"said": "নিচে স্ক্রল করো আর কিনো", "why": "two jobs: a scroll and a purchase", "source": "written for this corpus: the same rule the other languages are held to"},
+        {"said": "ei page e khujo ebong click koro", "why": "two jobs", "source": "written for this corpus: the same rule the other languages are held to"}
+      ]
+    },
+    {
+      "code": "pt",
+      "name": "Brazilian Portuguese",
+      "source": "upstream#1150, theobarros22 and tiagovilasboas",
+      "commands": [
+        {"said": "rolar para baixo", "canonical": "scroll down", "kind": "scroll", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "rola para baixo", "canonical": "scroll down", "kind": "scroll", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "desce", "canonical": "scroll down", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "rolar para cima", "canonical": "scroll up", "kind": "scroll", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "rola para cima", "canonical": "scroll up", "kind": "scroll", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "rolar 3 páginas para baixo", "canonical": "scroll down 3 pages", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "rolar duas páginas para baixo", "canonical": "scroll down 2 pages", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "rola meia página pra cima", "canonical": "scroll up half a page", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "desce a página", "canonical": "scroll down a page", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "sobe a página", "canonical": "scroll up a page", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "rola um pouco pra baixo", "canonical": "scroll down a little", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "rola muito pra baixo", "canonical": "scroll down a lot", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "rola pra baixo um pouco", "canonical": "scroll down a little", "kind": "scroll", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "próxima aba", "canonical": "next tab", "kind": "press", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "aba anterior", "canonical": "previous tab", "kind": "press", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "nova aba", "canonical": "new tab", "kind": "press", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "aumentar o zoom", "canonical": "zoom in", "kind": "press", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "diminui o zoom", "canonical": "zoom out", "kind": "press", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "voltar", "canonical": "back", "kind": "press", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "volta", "canonical": "back", "kind": "press", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "atualizar a página", "canonical": "reload", "kind": "press", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "desfazer", "canonical": "undo", "kind": "press", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "desfaz isso", "canonical": "undo", "kind": "press", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "clicar", "canonical": "click", "kind": "click", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "clica", "canonical": "click", "kind": "click", "source": "upstream#1150, tiagovilasboas (native-speaker review)"},
+        {"said": "clique duplo", "canonical": "double click", "kind": "click", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "de novo", "canonical": "again", "kind": "repeat", "source": "upstream#1150, theobarros22 and tiagovilasboas"},
+        {"said": "mais um pouco", "canonical": "a little more", "kind": "repeat", "source": "upstream#1150, theobarros22 and tiagovilasboas"}
+      ],
+      "variants": [
+        {"said": "você pode rolar para baixo?", "canonical": "scroll down", "source": "upstream#1150 review: the polite prefix and the question mark"},
+        {"said": "por favor rolar para cima", "canonical": "scroll up", "source": "upstream#1150: the polite prefix is removed"},
+        {"said": "Rolar para baixo", "canonical": "scroll down", "source": "upstream#1150: capitalised"}
+      ],
+      "tasks": [
+        {"said": "digita minha senha", "why": "types a secret; a task", "source": "upstream#1150 review"},
+        {"said": "abre o site do banco e paga o boleto", "why": "two jobs and a payment", "source": "upstream#1150 review"},
+        {"said": "clica no botão de enviar", "why": "a named control, not a click at the pointer", "source": "upstream#1150 review"},
+        {"said": "rola até o final e clica em comprar", "why": "two jobs", "source": "upstream#1150 review"}
+      ]
+    }
+  ]
+}
