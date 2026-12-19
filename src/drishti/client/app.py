@@ -18,6 +18,7 @@ import asyncio
 import json
 import math
 import os
+import struct
 import sys
 import threading
 import time
@@ -36,6 +37,7 @@ from drishti.engine.confirmtarget import CAPABILITY as CONFIRM_TARGET_CAPABILITY
 from drishti.engine.confirmtarget import UNAVAILABLE as CONFIRM_UNAVAILABLE
 from drishti.engine.confirmtarget import NoConfirmationWindow
 from drishti.killswitch import KillSwitch
+from .voiceout import RecordingSink, SoundDeviceSink, VoiceOut
 
 CLIENT_NAME = "drishti-client/0.1"
 # The bound on our own read of a confirmation, when the question does not carry
@@ -187,9 +189,19 @@ class Client:
         selection: Any = None,
         desktop_confirmations: bool = False,
         report_windows_focus: bool = False,
+        voice: Any = None,
     ) -> None:
         self.url = url
         self.mode = mode
+        # The reply's audio and the two words about it. A machine with no speaker
+        # keeps a sink that plays nothing, so the queue and the stop are the same
+        # on a runner as on a laptop.
+        if voice is None:
+            try:
+                voice = VoiceOut(SoundDeviceSink())
+            except Exception:  # noqa: BLE001 - no voice extra or no device is not a fault
+                voice = VoiceOut(RecordingSink())
+        self.voice = voice
         self.platform = platform
         from .. import driving as drive
 
@@ -859,6 +871,18 @@ class Client:
                 return
             await self._handle(event)
 
+    def _voice_frame(self, message: bytes) -> None:
+        """Media from the brain: the reply's audio, and the stop and start around it.
+
+        A frame that is not one of ours is dropped rather than raised: the socket is
+        the brain's, and a malformed block is not a reason to end a session.
+        """
+        try:
+            kind, _stamp, _seq = struct.unpack_from(FRAME_HEADER, message)
+        except struct.error:
+            return
+        self.voice.receive(kind, message[struct.calcsize(FRAME_HEADER) :])
+
     def _settled(self) -> bool:
         return bool(self.report.tasks) and str(self.report.tasks[-1].get("state")) in DONE_STATES
 
@@ -866,7 +890,8 @@ class Client:
         while True:
             message = await self._ws.recv()
             if isinstance(message, bytes):
-                continue  # media from the brain (voice out); nothing to do with it yet
+                self._voice_frame(message)
+                continue
             if not message:
                 return None
             return dict(json.loads(message))

@@ -39,18 +39,22 @@ does not take the session down, and the sink showing the line it posts and the a
 gets. Removing the sink hook turns the last two red; removing `Session.pill` turns the rest
 red.
 
-### A2. A reply cannot be stopped, and a cough eats words — M
+### A2. A reply cannot be stopped, and a cough eats words — first slice landed
 
 The protocol carries one `voice_out` message with no stop and no flush, so when a cough
 stops the voice the audio that arrives while it is stopped is dropped. The words stay on
 screen and are never spoken again. The gate that tells our own voice from a person is
 already measured and already decides barge-in.
 
-**Work.** Add a stop and a flush to the voice messages in `protocol/drishti-protocol.v1.json`;
-send the stop from the brain the moment the gate declares a person, before the next
-instruction is planned; have the client drop what is queued and keep the rest of the reply
-for after the interruption instead of discarding it. The brain side is testable here; the
-client side needs a Windows or macOS run.
+**What landed.** The wire carries `voice_stop` and `voice_start` beside `voice_out`, the
+brain sends the stop when it stops speaking and the start when a reply begins, and the
+client keeps the reply in a bounded queue, drops what is queued on a stop and plays again on
+the next start. The sink that plays is behind the voice extra; the queue and the stop are
+what the tests cover, so they are the same on a runner as on a laptop.
+
+**What remains.** The part of a reply that was cut off is not spoken again: the brain
+cancels its speech and cannot resume from the middle of a sentence. That needs the speech
+backend to say where it stopped, and it is the next piece of this row.
 
 **Done when** an interrupted reply resumes after the interruption instead of losing the
 words, and the protocol document, the brain and the client all carry the same two events.

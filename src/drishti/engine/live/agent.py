@@ -673,6 +673,8 @@ class LiveAgent:
             return
         if not self.turns.turn.speaking():
             self.turns.assistant_starts_speaking(at_ms=self._now_ms(), text=self.agent_text)
+            # A reply begins: the client may speak again, whatever stopped the last one.
+            await self.s.emit_media(5, b"")
         # This is what the room is about to hear, so it is what the gate
         # compares the microphone against. Fed before the emit, because the
         # echo can start arriving before this coroutine resumes.
@@ -686,6 +688,13 @@ class LiveAgent:
     def _stop_speech(self) -> None:
         """Stop the voice in flight: nothing more is forwarded to the client."""
         self._speech_stopped = True
+        # And the client is told, because it holds the audio that has not been heard
+        # yet. Without this the brain went quiet while the client kept playing what
+        # it had already been given, which is a reply that cannot be talked over.
+        try:
+            asyncio.get_running_loop().create_task(self.s.emit_media(4, b""))
+        except RuntimeError:
+            pass  # no loop: nothing is playing either
         cancel = getattr(self.backend, "cancel", None)
         if not callable(cancel):
             return

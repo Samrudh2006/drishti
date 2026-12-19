@@ -2937,6 +2937,16 @@
         "direction": "brain-to-client",
         "name": "voice_out",
         "payload": "PCM16 24 kHz mono"
+      },
+      "4": {
+        "direction": "brain-to-client",
+        "name": "voice_stop",
+        "payload": "none (empty)"
+      },
+      "5": {
+        "direction": "brain-to-client",
+        "name": "voice_start",
+        "payload": "none (empty)"
       }
     }
   },
