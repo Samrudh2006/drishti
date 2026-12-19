@@ -141,8 +141,15 @@ jobs:
       # what the lanes already claim in their reports, so this verifies the claim.
       - name: the Windows crate type-checks for its own target
         run: cargo check --manifest-path clients/Cargo.toml --workspace --target x86_64-pc-windows-msvc --locked
+      # By path, not by -p name: two of these crates carry the upstream name in their
+      # package name, and tests/test_no_upstream_name.py refuses that name anywhere
+      # outside clients/. A manifest path names the same crate without writing it.
       - name: the crates that run on this host
-        run: cargo test --manifest-path clients/Cargo.toml -p freefall-client-core -p drishti-protocol -p freefall-linux --locked
+        run: |
+          for crate in core protocol linux; do
+            cargo test --manifest-path "clients/$crate/Cargo.toml" --locked
+          done
+
 
   windows:
     runs-on: windows-latest
