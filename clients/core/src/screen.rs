@@ -419,7 +419,7 @@ mod tests {
     fn crop_and_downscale_keep_the_pixels_and_the_aspect() {
         let mut img = solid(8, 4, 10, 20, 30);
         // A marker pixel at (2, 1) that must survive the crop.
-        let i = (1 * 8 + 2) * 4;
+        let i = (8 + 2) * 4; // row 1, column 2 of an 8-wide image
         img.data[i..i + 4].copy_from_slice(&[1, 2, 3, 255]);
         let cut = crop(&img, [0.0, 0.0], [2.0, 1.0, 2.0, 1.0]).unwrap();
         assert_eq!((cut.width, cut.height), (2, 1));

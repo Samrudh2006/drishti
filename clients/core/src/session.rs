@@ -657,11 +657,7 @@ impl<T: Transport> Client<T> {
             // command returns is not an answer.
             let mut check = tree::ReadBack::new(text.clone(), READ_BACK_LOOKS);
             let mut verdict = tree::Verdict::Missing;
-            loop {
-                let seen = match self.b.ax.tree(target, m.region, m.frame) {
-                    Ok(seen) => seen,
-                    Err(_) => break,
-                };
+            while let Ok(seen) = self.b.ax.tree(target, m.region, m.frame) {
                 verdict = check.look(&seen);
                 if !matches!(verdict, tree::Verdict::Waiting) {
                     break;

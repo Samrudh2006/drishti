@@ -155,7 +155,7 @@ pub fn table(roots: &[Node], binding: TargetBinding, frame: [u32; 2]) -> Table {
             if n.secure || n.owner != Some(self.binding) {
                 // The whole subtree is dropped without being walked, so the
                 // count and the reason cover every node it holds.
-                let whole = self.subtree(n);
+                let whole = Self::subtree(n);
                 self.read += whole;
                 if n.secure {
                     self.drops.secure += whole;
@@ -189,8 +189,8 @@ pub fn table(roots: &[Node], binding: TargetBinding, frame: [u32; 2]) -> Table {
                 self.visit(c);
             }
         }
-        fn subtree(&self, n: &Node) -> u32 {
-            1 + n.children.iter().map(|c| self.subtree(c)).sum::<u32>()
+        fn subtree(n: &Node) -> u32 {
+            1 + n.children.iter().map(Self::subtree).sum::<u32>()
         }
     }
     let mut w = Walk {
