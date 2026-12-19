@@ -440,7 +440,8 @@ mod tests {
         assert!(crop(&img, [0.0, 0.0], [100.0, 100.0, 4.0, 4.0]).is_err());
         let small = downscale(solid(3840, 2160, 90, 90, 90), MAX_WIDTH);
         assert_eq!((small.width, small.height), (1920, 1080));
-        assert!(small.data.chunks_exact(4).all(|p| p[..3] == [90, 90, 90]));
+        let (pixels, _) = small.data.as_chunks::<4>();
+        assert!(pixels.iter().all(|p| p[..3] == [90, 90, 90]));
         let (stride, rows) = to_bgr24(&solid(3, 2, 1, 2, 3));
         assert_eq!((stride, rows.len()), (9, 18));
         assert_eq!(&rows[..3], &[3, 2, 1]);
