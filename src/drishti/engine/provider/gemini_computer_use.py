@@ -19,6 +19,19 @@ from drishti.engine.commands import MAX_TYPE_CHARS, MAX_WAIT_MS
 from drishti.engine.types import Frame, Message, ToolSpec
 from ._http import sse_json
 from .base import ProviderError, StreamTiming
+from .errors import (
+    AUTH,
+    CONFLICT,
+    CONFIG,
+    ERROR,
+    NOT_FOUND,
+    RATE_LIMITED,
+    REQUEST,
+    SERVER,
+    STALLED,
+    own_failure,
+    status_failure,
+)
 from .gemini import _drop_thinking_for_retry, default_thinking
 
 DEFAULT_MODEL = "gemini-4-neon"
@@ -461,7 +474,10 @@ class GeminiComputerUseProvider:
         max_tokens: int = 800,
     ) -> AsyncIterator[str]:
         if not self._key:
-            raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
+            said = "no Gemini API key (set GEMINI_API_KEY)"
+            raise ProviderError(
+                said, failure=own_failure(CONFIG, said, provider="gemini-computer-use", model=self.model)
+            )
 
         width = images[-1].width if images else self.default_width
         height = images[-1].height if images else self.default_height
@@ -496,11 +512,18 @@ class GeminiComputerUseProvider:
 
             try:
                 async for event in sse_json(
-                    url, headers=headers, payload=payload, timing=self.timing, base_url=self.base_url
+                    url,
+                    headers=headers,
+                    payload=payload,
+                    timing=self.timing,
+                    base_url=self.base_url,
+                    provider="gemini-computer-use",
+                    model=self.model,
                 ):
                     if "error" in event:
                         status = event["error"].get("status") or event["error"].get("code") or "unknown"
-                        raise ProviderError(f"Gemini Computer Use error: {status}")
+                        said = f"Gemini Computer Use error: {status}"
+                        raise ProviderError(said, failure=_error_failure(status, said, self.model))
 
                     usage = event.get("usageMetadata")
                     if isinstance(usage, Mapping):
@@ -558,6 +581,31 @@ class GeminiComputerUseProvider:
                 self.thinking_level = None
             self.timing.mark_done()
             return
+
+
+# The statuses this API answers with, as kinds from the one table. Anything not named
+# here is an error that says nothing about a retry, so the answer is "no" rather than
+# a guess: a status nobody classified is not evidence that asking again helps.
+_GOOGLE_STATUS: dict[str, tuple[str, bool]] = {
+    "RESOURCE_EXHAUSTED": (RATE_LIMITED, True),
+    "UNAVAILABLE": (SERVER, True),
+    "INTERNAL": (SERVER, True),
+    "DEADLINE_EXCEEDED": (STALLED, True),
+    "ABORTED": (CONFLICT, True),
+    "UNAUTHENTICATED": (AUTH, False),
+    "PERMISSION_DENIED": (AUTH, False),
+    "NOT_FOUND": (NOT_FOUND, False),
+    "INVALID_ARGUMENT": (REQUEST, False),
+    "FAILED_PRECONDITION": (REQUEST, False),
+}
+
+
+def _error_failure(status: Any, said: str, model: str) -> Any:
+    """The failure behind an error event: named for this adapter, classified by status."""
+    if isinstance(status, int) and not isinstance(status, bool):
+        return status_failure(status, said, provider="gemini-computer-use", model=model)
+    kind, retryable = _GOOGLE_STATUS.get(str(status).strip().upper(), (ERROR, False))
+    return own_failure(kind, said, provider="gemini-computer-use", model=model, retryable=retryable)
 
 
 def create(model: str, config: Any) -> GeminiComputerUseProvider:
