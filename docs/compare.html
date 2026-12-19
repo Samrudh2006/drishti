@@ -256,7 +256,7 @@
 
       <div class="tablewrap">
         <table class="wide">
-          <caption>Eleven trials, four products, one machine. No ranking: every cell is what was observed from outside the app.</caption>
+          <caption>Eleven trials, three products, one machine. No ranking: every cell is what was observed from outside the app.</caption>
           <colgroup><col class="c-r1"><col class="c-r2"><col class="c-r3"><col class="c-r4"></colgroup>
           <thead>
             <tr>
@@ -363,7 +363,7 @@
       <p class="sub-lede">Four runs would change the answer above. Each is written as the condition it needs, so that a reader can check later whether it happened.</p>
       <ol class="rule" style="margin-top: clamp(16px, 2vw, 22px)">
         <li><b>A natural-language row on a machine that can hold the model.</b> A box where the 1.9 GB model loads with room to spare, the same standard instruction, the same window, and the count read at the callbacks. If that row passes, row 12 becomes a number and finding 6 changes with it.</li>
-        <li><b>The same table on Windows.</b> Every row above ran on Linux. A release here ships on Windows, and the same four products, the same window and the same instruction on that platform is the table that would describe the download.</li>
+        <li><b>The same table on Windows.</b> Every row above ran on Linux. A release here ships on Windows, and the same three products, the same window and the same instruction on that platform is the table that would describe the download.</li>
         <li><b>A Chrome Find row.</b> The exact example Valen passed in row 4, from the same page state, on this build. Row 10 is where that stands today: exit 1 at 6.37 s.</li>
         <li><b>A fallback that reads a control’s box, not its glyphs.</b> The OCR path measured under “where we are behind” finds no icon at all, 0 of 8 in a real capture and 0 of 48 in the Tk index, and abstains on half the controls that are on screen. The same 32 screenshots and 232 queries, scored the same way, is the run that would turn that row into a number worth comparing.</li>
       </ol>
@@ -495,7 +495,7 @@
       <div class="sechead">
         <h2>The whole field, one row per axis.</h2>
         <p class="sechead__lede">Twenty-seven axes that decide whether a person can use a screen-and-voice agent: what the field does, what we do, the evidence for both, the day each was read, and a verdict. <b>Ahead</b> means a test, a run or a measurement here shows it and nobody else publishes one; <b>equal</b> means the same capability on both sides; <b>behind</b> names the gap. The four cards and the eight-row table above take ten of these apart in more detail, and the four cards are the strongest of the six ahead. Where a cell here and a paragraph above disagree, this table is the newer reading and names the commit it was read at.</p>
-        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the upstream project at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. The upstream project is this project's own, recorded in <code>docs/ATTRIBUTION.md</code>, and it is called that here. Rows 1, 3, 19 and 25 were re-read on 20 December 2026 against the v0.1.9 release page, the four-product run above and the GitHub API; every other row keeps its 19 December reading, and the Read column beside each verdict says which is which.</p>
+        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the upstream project at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. Rows 1, 3, 19 and 25 were re-read on 20 December 2026 against the v0.1.9 release page, the three-product run above and the GitHub API; every other row keeps its 19 December reading, and the Read column beside each verdict says which is which.</p>
       </div>
 
       <div class="tablewrap">
@@ -532,7 +532,7 @@
               <th scope="row">3. First run with no key</th>
               <td data-label="What the field does">The upstream project runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model; the run below confirms the dry run (five simulated acknowledgements, zero actions). Valen Open Skydive acts with no key from its own examples (Chrome Find, 1/1, with two approvals from a person), and Opensky acts with no key from its own commands (a new tab, an overlaid label). Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
               <td data-label="What we do"><code>--practice</code> opens a canvas inside our own page: no key, no network, no permission, nothing on the desktop touched. <code>drishti run --provider fake:demo</code> runs the loop with no model at all. No-key acting on a real window is a named command (<code>--click-name Save</code>, 1/0 in 0.201 s); no sentence has been run with no key on this build yet.</td>
-              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the four-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). Upstream README, read 19 December 2026.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the three-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). Upstream README, read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> on the sentence, equal on the mode: two neighbours act on their own examples with no key, and our no-key acting is a command, not an instruction.</td>
               <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
@@ -1071,9 +1071,8 @@
       </div>
 
       <ul class="sources">
-        <li><b>The four-product run</b> above, made on 19 and 20 December 2026 on Ubuntu 24.04 with X11, with Drishti 0.2.0-pre built from source at main <code>0ac4222</code>: each app started on its own isolated desktop session, every release package checked against its published digest before it started, the count read at the test window’s own Save and Cancel callbacks. The clock is wall time from invocation. No microphone test, and no Windows comparison. <span class="src-date">Run 19 to 20 December 2026.</span></li>
-        <li><b>The upstream project, v0.3.0</b>: the Windows <code>.msi</code>, macOS <code>.dmg</code> and Linux <code>.AppImage</code> in its asset list, and the glibc 2.39 the AppImage needs. <a href="https://github.com/walidboulanouar/freefall/releases/tag/v0.3.0" rel="noopener">github.com/walidboulanouar/freefall/releases/tag/v0.3.0</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
-        <li><b>Valen Open Skydive, v0.6.2</b>: its release package and its own Chrome Find example, which the run in row 4 followed. <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.6.2" rel="noopener">github.com/Valen-Team/open-skydive/releases/tag/v0.6.2</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
+        <li><b>The three-product run</b> above, made on 19 and 20 December 2026 on Ubuntu 24.04 with X11, with Drishti 0.2.0-pre built from source at main <code>0ac4222</code>: each app started on its own isolated desktop session, every release package checked against its published digest before it started, the count read at the test window’s own Save and Cancel callbacks. The clock is wall time from invocation. No microphone test, and no Windows comparison. <span class="src-date">Run 19 to 20 December 2026.</span></li>
+                <li><b>Valen Open Skydive, v0.6.2</b>: its release package and its own Chrome Find example, which the run in row 4 followed. <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.6.2" rel="noopener">github.com/Valen-Team/open-skydive/releases/tag/v0.6.2</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
         <li><b>Opensky, v0.9.4</b>: its release package, its own local examples and the setup it offers for a general instruction. <a href="https://github.com/saadkamal/opensky/releases/tag/v0.9.4" rel="noopener">github.com/saadkamal/opensky/releases/tag/v0.9.4</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
         <li><b>The local model in row 12</b>: <code>qwen3-vl:2b</code>, 1.9 GB, <a href="https://ollama.com/library/qwen3-vl:2b" rel="noopener">ollama.com/library/qwen3-vl:2b</a>, and this build’s own path to it in <code>docs/LOCAL-MODELS.md</code>. The server was killed during load on a box with 1,992 MiB of RAM and no swap. <span class="src-date">Run 19 to 20 December 2026.</span></li>
         <li><b>Windows Agent Arena</b>, Bonatti et al., arXiv:2409.08264 (v2, 13 September 2024), and the ICML 2025 proceedings. 150+ tasks; Navi at 19.5%; human at 74.5%. <a href="https://arxiv.org/abs/2409.08264" rel="noopener">arxiv.org/abs/2409.08264</a>. <span class="src-date">Read 17 December 2026.</span></li>
@@ -1101,7 +1100,7 @@
         <li>Where the field has moved past the number that flatters us, both numbers are here, with their dates.</li>
         <li>This page is the only place in the product where a comparison is allowed. If you find one in the README, the hero, the release notes or a docstring, it is a bug: open an issue.</li>
       </ol>
-      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 20 December 2026 for the four-product run and the three axis rows it changed, and 19 December 2026 for the rest. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
+      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 20 December 2026 for the three-product run and the three axis rows it changed, and 19 December 2026 for the rest. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
     </div>
   </section>
 
