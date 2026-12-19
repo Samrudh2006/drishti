@@ -285,8 +285,20 @@ class ProcessReader:
         return tree_from_json(answer)
 
     def dump(self, path: str, root: Any = None) -> dict[str, Any]:
-        """Read a window and write it as JSON, the way `UiaReader.dump` did."""
-        return self._ask("dump", path=str(path), title=str(getattr(root, "title", "") or ""))
+        """Read a window and write it as JSON, the way `UiaReader.dump` did.
+
+        `root` is a window this reader returned, or the text of a title to match. The two
+        callers differ: `reader.dump_now` has a title string and the window object is a
+        round trip away, so a plain `str` here means "the title contains this".
+
+        A `str` used to be read with `getattr(root, "title", "")`, and on a string that
+        attribute is the bound `str.title` method. So the helper was asked for a window
+        whose title contains "<built-in method title of str object at 0x...>", found none,
+        and the error printed that repr instead of saying the argument was wrong. A value
+        that is the right shape and the wrong thing, reported as a value.
+        """
+        title = root if isinstance(root, str) else str(getattr(root, "title", "") or "")
+        return self._ask("dump", path=str(path), title=title)
 
     def field(self) -> dict[str, Any] | None:
         """The focused field's text and caret, or None when nothing here can read one."""

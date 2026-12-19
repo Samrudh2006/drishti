@@ -596,3 +596,31 @@ def test_closing_a_reader_leaves_no_pump_thread_behind(tmp_path: Path) -> None:
             return
         time.sleep(0.02)
     raise AssertionError("a pump thread was still running five seconds after close()")
+
+
+def test_a_dumped_title_is_a_title_and_not_a_bound_method() -> None:
+    """`dump_now` hands this reader a title string, and it used to be read as a window.
+
+    `getattr("Notepad", "title", "")` is the bound `str.title` method, so the helper was
+    asked for a window whose title contains "<built-in method title of str object ...>",
+    found none, and the failure printed that repr. The reader now takes a `str` as the
+    title it is, and this pins the argument that actually reaches the helper.
+    """
+    from drishti.structure.reader_process import ProcessReader
+
+    asked: dict[str, object] = {}
+
+    class Recorder(ProcessReader):
+        def __init__(self) -> None:  # no process, no socket
+            pass
+
+        def _ask(self, action: str, **fields: object) -> dict[str, object]:
+            asked["action"] = action
+            asked.update(fields)
+            return {"elements": [], "seq": 0, "frame": None}
+
+    Recorder().dump("/tmp/does-not-matter.json", "Notepad")
+
+    assert asked["action"] == "dump"
+    assert asked["title"] == "Notepad", "a title string must reach the helper as a title"
+    assert "built-in method" not in str(asked["title"])
