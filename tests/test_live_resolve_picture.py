@@ -49,6 +49,7 @@ def resolver(*, ax: list[dict[str, Any]] | None = None, picture_frame: Any = Non
     return resolve_module.Resolver(ax_query, grounder, lambda: picture_frame, chooser=None)
 
 
+@pytest.mark.skipif(not ocr.available(), reason="tesseract is not installed here")
 def test_a_drawn_name_is_found_in_the_picture(monkeypatch: pytest.MonkeyPatch) -> None:
     """The case the tree cannot answer: a toolbar it publishes, a label it only draws."""
     toolbar = [{"role": "AXButton", "title": "Print", "x": 10, "y": 10, "w": 40, "h": 20}]
