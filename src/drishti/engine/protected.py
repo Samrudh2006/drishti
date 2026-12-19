@@ -25,7 +25,11 @@ _CREDENTIAL = re.compile(
     r"pass\s*(?:word|code)|credential|(?:api|secret|private)[ _-]?key|recovery[ _-]?(?:phrase|code)|"
     r"(?<!\w)(?:pin|otp|cvv|cvc)(?!\w)|two[ _-]?factor|(?:security|verification)[ _-]?code|"
     r"(?:card|debit|credit)[ _-]?(?:number|no\.?|num|details|holder|expiry|exp|cvv|cvc|code|pin)|"
-    r"(?<!\w)ssn(?!\w)|social[ _-]?security|పాస్వర్డ్|पासवर्ड"
+    r"(?<!\w)ssn(?!\w)|social[ _-]?security|పాస్‌వర్డ్|पासवर्ड|"
+    # The credential words in the two languages the product is spoken in, so a
+    # field named in Telugu or Hindi is refused like the English one.
+    r"पिन|ओटीपी|सीवीवी|पासकोड|पिनकोड|పిన్|ఓటీపీ|సీవీవీ|పాస్‌కోడ్|పిన్‌కోడ్|"
+    r"कार्ड[ _-]?(?:नंबर|नम्बर|संख्या)|కార్డ్[ _-]?(?:నంబర్|సంఖ్య)"
 )
 _TEXT_FIELDS = frozenset({"axtextfield", "axtextarea", "axsearchfield", "axcombobox", "edit", "field", "textfield",
                          "text field", "entry", "textbox", "text box", "combobox", "input"})

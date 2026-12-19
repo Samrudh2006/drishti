@@ -40,7 +40,8 @@ BACKS_OUT = re.compile(
     r"^(cancel|no|not now|don['’]?t\b.*|keep\b.*|close|back|dismiss|never mind|"
     r"cancelar|cerrar|no|annuler|fermer|non|abbrechen|schließen|nein|fechar|não|"
     r"отмена|отменить|закрыть|нет|إلغاء|الغاء|إغلاق|اغلاق|لا|रद्द करें|रद्द|बंद करें|नहीं|"
-    r"取消|关闭|關閉|否|キャンセル|閉じる|いいえ|취소|닫기|아니요|아니오)$",
+    r"取消|关闭|關閉|否|キャンセル|閉じる|いいえ|취소|닫기|아니요|아니오|"
+    r"రద్దు|రద్దు చేయి|వద్దు|మూసివేయి|తిరిగి|వెనక్కి|raddu|vaddu|moosivey|venakki)$",
     re.I,
 )
 MILD = re.compile(r"\b(save|download|install|accept|allow|share|invite|reply|forward|close|quit)\b", re.I)
@@ -75,7 +76,15 @@ _RISKY_WORDS = (
     "отправь|отправить|удали|удалить|купи|купить|оплати|оплатить|опубликуй|опубликовать|переведи|перевести|"
     "отправка|удаление|стереть|оплата|пароль|войти|вход|отписаться|заказать|оформить заказ|"
     "отправки|отправляю|отправлять|отправляет|отправьте|удаления|удаляю|удалять|удаляет|удалите|оплаты|"
-    "оплачиваю|оплатите|покупка|покупки|купите|пароли|пароля|паролем|войдите|отпишитесь|отписка"  # ru
+    "оплачиваю|оплатите|покупка|покупки|купите|пароли|пароля|паролем|войдите|отпишитесь|отписка|"  # ru
+    # Tenglish: the Telugu a person types in Latin letters. Whole words only, so
+    # "konchem" (a little) is not "konu" (buy) and "theesukellu" is not "theeseyu".
+    "pampu|pampandi|pampinchu|pampinchandi|pampadam|"
+    "theeseyu|theeseyandi|teeseyu|teeseyandi|theesiveyu|theesiveyandi|"
+    "tholaginchu|tholaginchandi|tolginchu|tholaginchadam|"
+    "konu|konandi|konukkondi|konadam|konugolu|"
+    "chellinchu|chellinchandi|chellimpu|samarpinchu|samarpinchandi|"
+    "raddu|vaddu|moosivey|venakki"  # te-Latn
 )
 RISKY_I18N = re.compile(rf"\b({_RISKY_WORDS})\b", re.I)
 RISKY_I18N_PLAIN = re.compile(
@@ -89,7 +98,11 @@ RISKY_I18N_PLAIN = re.compile(
     "送信|送って|削除|購入|支払|投稿|送金|提出|ログイン|サインイン|パスワード|配信停止|購読解除|登録解除|"
     "注文する|注文を確定|注文確定|消去|"  # ja
     "보내|전송|삭제|구매|결제|게시|송금|제출|로그인|비밀번호|암호(?!화)|구독 취소|구독취소|수신 거부|수신거부|"
-    "주문하|주문 확정|지우기|제거|탈퇴|보냈|보낼|삭제하|구입|송신"  # ko
+    "주문하|주문 확정|지우기|제거|탈퇴|보냈|보낼|삭제하|구입|송신|"  # ko
+    "పంపు|పంపండి|పంపించు|పంపించండి|పంపడం|పంపండి|"
+    "తొలగించు|తొలగించండి|తొలగింపు|తీసేయు|తీసేయండి|తీసివేయు|డిలీట్|"
+    "కొనండి|కొనుగోలు|కొనడం|కొనుక్కోండి|చెల్లించు|చెల్లించండి|చెల్లింపు|"
+    "సమర్పించు|సమర్పించండి|సమర్పణ|సభ్యత్వం రద్దు|లాగిన్|సైన్ ఇన్|పాస్‌వర్డ్|పాస్వర్డ్"  # te
 )
 _IMPERATIVE_WORDS = (
     "abre|abrir|busca|buscar|haz clic|pulsa|escribe|muestra|cierra|encuentra|por favor|"  # es

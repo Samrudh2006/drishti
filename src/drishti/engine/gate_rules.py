@@ -209,12 +209,17 @@ _SENSITIVE_OTHER = (
     "名義|秘密|復元|リカバリ|シード|フレーズ|"
     # ko
     "카드|코드|비밀번호|암호|사용자|아이디|계좌|이메일|메일|전화|휴대|주소|번호|인증|확인|보안|유효|만료|"
-    "소유자|명의|복구|시드|문구|비밀"
+    "소유자|명의|복구|시드|문구|비밀|"
+    # te: the language this product is for, so the list it reads is the one its own
+    # person reads. Words, not fragments: "కార్డ్" (card) and "పిన్" (PIN) are the
+    # names a Telugu app gives those fields.
+    "కార్డ్|కోడ్|పాస్‌వర్డ్|పాస్వర్డ్|పిన్|ఖాతా|ఈమెయిల్|ఫోన్|మొబైల్|చిరునామా|నంబర్|సంఖ్య|"
+    "ధృవీకరణ|నిర్ధారణ|భద్రత|గడువు|ఓటీపీ|పునరుద్ధరణ|బ్యాంక్|చెల్లింపు|రహస్య|వ్యక్తిగత"
 )
 
 
 SENSITIVE_FIELD = re.compile(rf"{_SENSITIVE_LATIN}|{_SENSITIVE_OTHER}|\b(pin|key|keys|id|ids|dob|otp)\b")
 
 
-_KNOWN_SCRIPTS = ("LATIN", "CYRILLIC", "ARABIC", "DEVANAGARI", "CJK", "HIRAGANA", "KATAKANA", "HANGUL")
+_KNOWN_SCRIPTS = ("LATIN", "CYRILLIC", "ARABIC", "DEVANAGARI", "TELUGU", "CJK", "HIRAGANA", "KATAKANA", "HANGUL")
 
