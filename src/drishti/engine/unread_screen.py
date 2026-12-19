@@ -5,17 +5,24 @@ whole point of the read fix. "I could not find Save" is a claim about a screen w
 saw: it tells him the control is missing when the truth is that we do not know what was
 there. So this says what happened, what it means for him, and what he can do next.
 
-Three parts, the same shape as every other failure in the tree: a title, one true
-sentence, a way back.
+The words are the `unreadable_window` row of `drishti.failures`, which is the one table
+every named failure lives in. This module stays as the raise site - the plan path and the
+action path both import `for_unread` from here - so the sentence has one home and two
+callers rather than two homes and a copy in each.
 """
 
 from __future__ import annotations
 
+from drishti.failures import row as failure_row
+from drishti.failures import say as failure_say
+
 __all__ = ["SENTENCE", "TITLE", "WAY_BACK", "for_unread"]
 
-TITLE = "Could not read the screen"
-SENTENCE = "I could not read what was on the screen, so I stopped instead of guessing."
-WAY_BACK = "Ask me again, or bring the window you want to the front first."
+_ROW = failure_row("unreadable_window")
+
+TITLE = _ROW.title
+SENTENCE = _ROW.sentence
+WAY_BACK = _ROW.fix
 
 
 def for_unread(refused_line: str | None = None) -> str:
@@ -28,8 +35,4 @@ def for_unread(refused_line: str | None = None) -> str:
     Degraded and timed out read the same here. He does not care which of our deadlines
     fired; that difference belongs in the log, where it is already written.
     """
-    parts = [TITLE, SENTENCE]
-    if refused_line:
-        parts.append(f"I did not run: {refused_line}")
-    parts.append(WAY_BACK)
-    return "\n".join(parts)
+    return failure_say("unreadable_window", left_alone=refused_line or "")
