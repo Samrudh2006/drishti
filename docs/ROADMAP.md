@@ -85,7 +85,7 @@ never end. Publish it beside the speech table with the machine and the date.
 **The test that fails without it.** The four hard cases must end, none may cut off early,
 and the report must name every case it could not run.
 
-### A4. A confirmation has never been answered by a person — S
+### A4. A confirmation has never been answered by a person — path landed, person still unproven
 
 Every confirmation so far was refused because a runner has nobody to answer it. The
 behaviour is right and the path is unproven.
@@ -94,8 +94,13 @@ behaviour is right and the path is unproven.
 real confirmation path on a real window in the Windows lane, with the answer's own sentence
 recorded. This does not replace a person; it makes the path carry an answer end to end.
 
-**Done when** the lane shows a yes that ran, a no that did not, and silence that refused,
-each with the sentence the person would have seen.
+**What landed.** A stand-in person answers through the client's own `confirm.reply` door,
+and the answer is judged by the gate's own rule: a yes runs, a no does not, silence is a no,
+a yes that arrives after the deadline is not an answer, and the side that asked cannot answer
+itself. Five tests, nothing mocked between the question, the answer and the rule.
+
+**What remains.** A person pressing the button on a real desktop, and the Windows lane
+showing it. The scripted person proves the path, not the hand.
 
 **The test that fails without it.** Three answers, three outcomes, and a fourth case where
 the answer arrives after the deadline and must not run the line.
