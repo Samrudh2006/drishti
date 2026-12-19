@@ -47,7 +47,7 @@ def tools(**kwargs: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------- what is exposed
 
 
-def test_the_nine_tools_are_exposed_under_our_name() -> None:
+def test_the_ten_tools_are_exposed_under_our_name() -> None:
     assert sorted(tools()) == [
         "drishti_act",
         "drishti_decide",
@@ -58,6 +58,7 @@ def test_the_nine_tools_are_exposed_under_our_name() -> None:
         "drishti_stop",
         "drishti_task_status",
         "drishti_tasks",
+        "drishti_wait_task",
     ]
 
 

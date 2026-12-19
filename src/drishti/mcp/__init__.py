@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from drishti.config import load_config
 from drishti.server import socket_path
 from drishti.server.session import Session
+from drishti.waiting import await_task
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
 
@@ -159,6 +160,15 @@ def build(bridge: Any = None, host: str = "127.0.0.1", port: int = 8766, *, http
     async def drishti_task_status(id: int) -> dict[str, Any]:
         """Look up one task by numeric ID, including notes and completion state."""
         value: Any = await bridge.call("task_status", id=id)
+        return cast("dict[str, Any]", value)
+
+    @m.tool()
+    async def drishti_wait_task(id: int, timeout_s: float = 60.0) -> dict[str, Any]:
+        """Wait until one task ends, or until `timeout_s` passes (at most 300), and answer with
+        the same status object drishti_task_status returns. A deadline that passes is not an
+        error: the answer is where the task got to, so a caller never has to guess a poll
+        interval."""
+        value: Any = await await_task(bridge.call, id, timeout_s)
         return cast("dict[str, Any]", value)
 
     @m.tool()
