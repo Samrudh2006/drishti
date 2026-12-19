@@ -27,3 +27,10 @@ drawing can never appear in our own screenshots and confuse the next look.
    drawn for.
 5. Never draw over a password field, and never draw on a window that is not the one
    being explained.
+
+## Does not handle
+
+- A thing that is not on screen: say it is not there, rather than drawing at where it used
+  to be.
+- A window it has no element tree for (a game, a video, a canvas): say there is nothing to
+  point at, instead of circling a guess.

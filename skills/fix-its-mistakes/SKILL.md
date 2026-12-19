@@ -3,7 +3,7 @@ name: fix-its-mistakes
 when: try again, it went wrong, fix that, that is not what I meant, correct it, it typed in the wrong window, undo that, do it properly, tappu, correct chey, sariga chey, malli chey, adi tappu
 needs: screen
 steps:
-  - read the error from the failed step and say which part failed
+  - the error from the failed step is read, and the part that failed is named
   - retry the same line once when the failure is transient, and check the screen after it
   - verify the retry before saying anything
   - if the retry did not work, say which step failed and what the error said
@@ -31,3 +31,11 @@ does not have and ask, instead of retrying something that cannot work.
 6. When nothing works, say it in this shape: which step, what the error actually
 said, and that nothing else was changed. Never silence, and never a success that
 did not happen.
+
+## Does not handle
+
+- An undo of something already done: this build has no undo for a click or a typed field,
+  so say what went wrong and what would need undoing, rather than claiming a correction
+  it cannot make.
+- A refusal from the gate or a permission: that is not a transient failure, so it is said
+  once and not retried.

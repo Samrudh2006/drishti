@@ -1,6 +1,6 @@
 ---
 name: instant-expert
-when: what is this, what does this error mean, what should I do, explain this, I am stuck, stuck, why is this failing, help me with this window, what is on my screen, idi enti, enduku vastundi, ee error enti, help chey, idi enduku
+when: what is this window, explain this, i am stuck, help me with this window, what is on my screen, what does this button do, idi enti, help chey, idi enduku
 needs: screen
 steps:
   - look at the window and read its tree, and the text on it
@@ -29,3 +29,10 @@ this is, what it means, what to do. Read, do not click.
    instruction, and the pill will show it before it happens.
 6. Say it in their language, in the same three parts. Keep it short enough to read
    while annoyed.
+
+## Does not handle
+
+- A window it cannot read (a game, a video, a canvas with no element tree): say the screen
+  carries no readable controls, rather than describing a guess.
+- A question that needs a fact about the app it does not have (a price, a policy, an
+  account detail): say it is not on the screen, instead of answering from a guess.

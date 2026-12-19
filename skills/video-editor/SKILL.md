@@ -3,9 +3,9 @@ name: video-editor
 when: cut this video, trim this video, first 20 seconds cut chey, join these videos, add captions, make it vertical, export this video, video edit
 needs: ffmpeg
 steps:
-  - read the clip so its real length and size are known
+  - probe the clip so its real length and size are known
   - say what the edit will do, and the file it will produce
-  - run the ffmpeg edit
+  - the ffmpeg edit runs
   - check the file that came out matches what was asked
 ---
 # Personal video editor
@@ -29,3 +29,12 @@ the result is checked after.
    dose on a label. Without words, ask for them.
 6. Say what changed, in one line, with the numbers: "cut 3.0s to 2.0s, wrote
    clip-cut.mp4".
+
+## Does not handle
+
+- An edit it has no plan for (a colour grade, a transition, a mask): say which edits it can
+  do, rather than running a filter it guessed at.
+- Captions without a transcript: ask for the words, or for a subtitle file. A guessed line
+  burned into a video cannot be taken back out.
+- A clip that is still being recorded or copied (the length keeps changing): wait for the
+  file to settle, and say so if it never does.
