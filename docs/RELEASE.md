@@ -1,46 +1,96 @@
 # Cutting a release
 
-What 0.1.9 was cut with, written down so the next one does not have to rediscover it. Every
-line here is something that went wrong at least once.
+A release is five steps in a fixed order, and the order is the point: the installer is
+proven on the exact tree before anything is published, so a red build costs a re-dispatch
+rather than a bad asset on a tag nobody can take back.
 
-## The checklist
+Every command below is run from the repository root with `gh` authenticated and the token
+in the environment.
 
-1. **The gated lanes, on the head being released.** `client-exe`, `linux` 3.11, 3.12 and
-   3.13, `macos`, `wheel`. Read the run's jobs, not the run's status: a `ci` run's length is
-   queue plus its slowest job, so a 35-minute run is not evidence that anything timed out.
-2. **The Windows proof: `windows-installer` on the tag.** It builds the installer and then
-   proves it on the runner - silent install, the files are there, the Add/Remove entry
-   exists, the installed exe starts, silent uninstall removes the folder, and a planted
-   user-data file survives. **No Release is published until this job is green.**
-3. **`windows-engine` and `windows-session`, recorded by name.** These two prove the engine
-   actually drives a desktop. They run on `main` and on tags only, so on a release they are
-   looked at deliberately rather than hoped about. If either is red, the release notes say
-   so in plain words, with what the evidence for the same claim is instead - for 0.1.9 that
-   was `client-exe` green on every head, with the run ids named. A lane that turns "always
-   red" into "never looked at" is worse than the red.
-4. **The asset, from the downloaded file.** Download the published asset and take its size
-   and sha256 from that, never from the build log, and check the `.sha256` asset agrees.
-   **Then write that digest into `packaging/installer.sha256`**, which is a claim about one
-   specific published file: the next person to rebuild the installer will find it disagrees,
-   and a tree that records v0.1.4's digest while the README offers 0.1.9's is a claim nobody
-   can check. Update it from the download, in the same pass that updates the README.
-5. **The package manifests.** Scoop's `drishti.json` takes the version, the release URL and
-   the hash. Winget's manifests go into the fork with no pull request unless someone is
-   awake to answer it. Both need a token that can write those two repositories, which the
-   release token cannot - ask for one rather than half-doing it.
-6. **The notes say what the build does not prove.** Every release so far has had something:
-   an unverified provider, an absent measurement, a known abort. Naming it is what makes
-   the rest of the page worth reading.
+## 0. Before anything
 
-## What a release is not
+The gate for a release is the Windows check, not the Linux one:
 
-It is not a green `ci`. `ci` on `main` has been red for long stretches - 0.1.9 shipped from a
-head where five of eight jobs were red - because three of them (`windows`, `windows-312`,
-`windows-313`) have been red for far longer than any single night, and gating a release on a
-lane nobody has made green yet would mean never releasing. The gates are the lanes in item
-1, the Windows proof in item 2, and the two lanes in item 3 recorded honestly.
+- `ci` green on the head, Windows jobs included. The Windows lane is the only place the
+  window enumeration and the element walk run on the platform we ship.
+- `windows-313`'s own comment in `ci.yml` requires **two** green runs before that job
+  gates. If the head has one, run the second before tagging.
+- `windows-installer` green **on that head** (step 2 below). Its two historical successes
+  were on `f132c4a` and on `4777288`, the v0.1.9 head, which is the head we shipped.
 
-The `0x80000003` abort is not a 3.12 bug. On 19 December 2026 the same signature appeared on
-3.11.9 in the `windows` job (run `50437760440`, branch `probe-page-content`, two minutes in),
-so the CPython 3.12 explanation written into `client/setup.py` covers one sighting and not
-the class. `windows-312` still tracks it; it is not a gate.
+## 1. Decide the number
+
+`src/drishti/__init__.py` holds `__version__`, and the installer job fails when the
+installed program's version disagrees with the tag. So the bump is the first edit, on a
+branch, through the normal gate.
+
+Pick the part by what the release changes for a person:
+
+- **patch** - fixes only; nothing new to learn, nothing that changes what an existing
+  instruction does.
+- **minor** - new capability a person can use (a new command, a new lane, a new verb),
+  with the old behaviour intact.
+- **major** - a change that makes an existing habit wrong: a renamed command, a mode that
+  now asks when it did not, a protocol that no longer accepts an old client.
+
+## 2. Prove the installer on the exact tree, before the tag
+
+```
+gh workflow run windows-installer.yml --ref <branch-or-sha>
+gh run watch <run-id>            # or: gh run list --workflow=windows-installer --limit 1
+```
+
+This builds the installer, installs it silently on a Windows runner, checks the
+Add-or-Remove entry and its uninstall command, runs a first task through the installed
+program, uninstalls it, and checks what it left behind. Nothing is published by it.
+
+If it is red: **nothing has been published**, so fix and dispatch again. Do not tag and
+hope - the tag is what makes the asset public, and a tag with no good asset is worse than
+a late release.
+
+## 3. Tag
+
+```
+git tag -a v0.1.10 -m "Drishti 0.1.10"
+git push origin v0.1.10
+```
+
+The tag push triggers `windows-installer` again for the release copy. Wait for it before
+publishing: that run is the one whose artefact is uploaded.
+
+## 4. Publish
+
+The publish step is manual - no workflow creates the release, so these commands are the
+release:
+
+```
+gh release create v0.1.10 \
+  --title "Drishti 0.1.10" \
+  --notes-file docs/release-notes/v0.1.10.md \
+  "Drishti-windows-x64-setup.exe#Drishti 0.1.10 (Windows x64 installer)"
+```
+
+The asset is `Drishti-windows-x64-setup.exe` from the `windows-installer` artefact of the
+tag run. Release notes live in `docs/release-notes/<tag>.md` and are written from the
+commits that landed since the previous tag, in the order a person meets them.
+
+## 5. Verify what a person will actually download
+
+```
+gh release view v0.1.10 --json assets --jq '.assets[] | {name, size, url}'
+sha256sum Drishti-windows-x64-setup.exe
+```
+
+- The published size and sha256 must match the file the job produced. If they do not, the
+  upload is wrong and the release is replaced, not explained.
+- Install it once on a Windows machine and run one task. **An installer nobody installed
+  is a candidate, not a release.** If no Windows machine is to hand, say so in the release
+  notes rather than implying it was installed.
+
+## What has gone wrong before, so it does not again
+
+- v0.1.1 installed a program that said 0.1.0, and the first v0.1.3 build installed one that
+  said 0.1.2, because `__version__` was not bumped before the tag. The installer job now
+  fails on that disagreement; bump first anyway.
+- A release has been published from a tree whose Windows lane was red. The rule that
+  stopped it: **never publish the Release until the Windows check passes.**
