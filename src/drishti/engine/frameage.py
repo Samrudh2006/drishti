@@ -86,6 +86,8 @@ def source_age_s(frame: Any) -> float | None:
     if not isinstance(meta, dict):
         return None
     value = meta.get("source_age_s")
+    if value is None:
+        return None
     try:
         number = float(value)
     except (TypeError, ValueError):
