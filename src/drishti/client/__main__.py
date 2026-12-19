@@ -43,6 +43,21 @@ DEFAULT_SECONDS = 30.0
 STAY_OPEN: float | None = None
 
 
+def _platform() -> str:
+    """The platform this client is running on, named as the protocol names it.
+
+    Every session used to be created as `windows`, which was true while Windows was
+    the only desktop the client shipped on. On Linux that made the brain plan ctrl
+    shortcuts for a desktop it believed was Windows, and it made a client that could
+    drive an X11 desktop say it was somewhere else. The platform is read from the
+    machine the client is actually on; a client with no opinion passes nothing and
+    the brain answers with its own OS, which is the same answer on one machine.
+    """
+    from drishti.platforms import local_platform
+
+    return local_platform()
+
+
 def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """The product's arguments, and nothing an installer would have to explain."""
     parser = argparse.ArgumentParser(prog="drishti-client", description="the Drishti client")
@@ -660,7 +675,7 @@ def self_test(args: argparse.Namespace) -> int:
     client = Client(
         args.url,
         mode=args.mode,
-        platform="windows",
+        platform=_platform(),
         seconds=min(args.seconds if args.seconds is not None else 30.0, 20.0),
         dispatcher=build_dispatcher(args.mode, args.target_app),
     )
@@ -706,6 +721,30 @@ def click_table() -> int:
     return trouble.EXIT_OK
 
 
+def _click_at(x: int, y: int) -> None:
+    """Press one point, with this desktop's own input lane.
+
+    Windows keeps the SendInput call it has always made. Every other desktop goes
+    through the backend the client's own actor drives with - XTest on Linux, a
+    CGEvent on macOS - so this check and the product press the same way. A desktop
+    with no backend raises here and the caller says so, rather than reporting a
+    click that never left the process.
+    """
+    if sys.platform == "win32":
+        from drishti.client import dpi, win_input
+
+        screen = dpi.desktop()
+        win_input.click(x, y, (screen.x, screen.y, screen.width, screen.height))
+        return
+    from drishti.act.backend import live_backend
+    from drishti.act.target import click_rect
+
+    # A one-pixel box whose centre is the point itself: the element's own box has
+    # already been reduced to the coordinates this function was given.
+    if click_rect(live_backend(), (x, y, 1, 1)) is None:
+        raise OSError("this desktop has no live input backend")
+
+
 def click_by_name(args: argparse.Namespace) -> int:
     """Click the control a person named, and print what it hit.
 
@@ -714,7 +753,7 @@ def click_by_name(args: argparse.Namespace) -> int:
     element that was. A name that matches nothing exits 10 with the count and the
     nearest titles, because a click that cannot say what it hit is not evidence.
     """
-    from drishti.client import byname, trouble, win_input
+    from drishti.client import byname, pointer, trouble
 
     name = args.click_name
     try:
@@ -754,25 +793,22 @@ def click_by_name(args: argparse.Namespace) -> int:
     if not element.enabled:
         print(f"check: fail, {element.label()!r} is disabled, so nothing was clicked", flush=True)
         return trouble.EXIT_CLICK_MISSED
-    from drishti.client import dpi
-
     # Where the pointer is before the click, so the trace shows it moved to the
     # coordinates printed above rather than merely reporting them.
     try:
-        before = win_input.pointer()
+        before = pointer.pointer()
     except Exception:
         before = None
     print(f"click-name: pointer before {before}", flush=True)
     try:
-        screen = dpi.desktop()
-        win_input.click(x, y, (screen.x, screen.y, screen.width, screen.height))
+        _click_at(x, y)
     except Exception as exc:
         print(f"click-name: the click could not be sent ({type(exc).__name__}: {exc})", flush=True)
         return trouble.EXIT_OTHER
     # The pointer is read until it arrives, inside a deadline, because the move is
     # applied after the click is sent: reading once reported a click that landed as one
     # that missed. The tolerance and the sentence below are unchanged.
-    at = win_input.pointer_within(x, y)
+    at = pointer.pointer_within(x, y)
     print(f"click-name: pointer at {at} after the click", flush=True)
     if at is None:
         print("check: unverified, the click was sent but the pointer could not be read back", flush=True)
@@ -813,7 +849,7 @@ def check_instruction(args: argparse.Namespace) -> int:
         args.url,
         mode=args.mode,
         dispatcher=build_dispatcher(args.mode, args.target_app),
-        platform="windows",
+        platform=_platform(),
         seconds=args.seconds if args.seconds is not None else 30.0,
         utterance=args.check_instruction,
         exit_when_done=True,
@@ -1167,7 +1203,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         args.url,
         mode=args.mode,
         dispatcher=dispatcher,
-        platform="windows",
+        platform=_platform(),
         seconds=lifetime(args, installed=_is_installed()),
         utterance=args.utterance,
         desktop_confirmations=not getattr(args, "unattended", False),
