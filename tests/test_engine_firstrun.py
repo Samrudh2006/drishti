@@ -39,9 +39,9 @@ def test_windows_with_everything_installed_reports_every_piece_ready(monkeypatch
         "microphone",
         "speech recognition",
         "listening pill",
-        "element tree (UIA)",
+        "element tree",
         "screen capture",
-        "element actions (UIA patterns)",
+        "element actions",
     ]
     assert readiness.ready() is True
     assert firstrun.tasks(pieces) == [], "nothing to do on a machine that has everything"
@@ -52,8 +52,8 @@ def test_windows_without_the_extras_names_the_extra_and_nothing_else_fails(monke
     pieces = by_name(readiness.pieces())
     assert pieces["microphone"].ok is False
     assert "voice" in pieces["microphone"].detail
-    assert pieces["element tree (UIA)"].ok is False
-    assert "uia" in pieces["element tree (UIA)"].detail
+    assert pieces["element tree"].ok is False
+    assert "uia" in pieces["element tree"].detail
     for name in ("keyboard hold", "speech recognition", "listening pill", "screen capture"):
         assert pieces[name].ok is True, f"{name} must not be reported missing on Windows"
 
@@ -63,24 +63,35 @@ def test_windows_without_any_extras_offers_to_install_both(monkeypatch: pytest.M
     tasks = firstrun.tasks()
     commands = {task.name: (task.kind, task.command) for task in tasks}
     assert commands["microphone"][0] == "install" and "voice" in commands["microphone"][1]
-    assert commands["element tree (UIA)"][0] == "install" and "uia" in commands["element tree (UIA)"][1]
+    assert commands["element tree"][0] == "install" and "uia" in commands["element tree"][1]
     assert commands["speech recognition"][0] == "manual", "a recogniser is not something we install for them"
 
 
 def test_a_machine_that_is_not_windows_says_so_rather_than_looking_broken(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_machine(monkeypatch, platform="linux", present=EVERYTHING)
     pieces = by_name(readiness.pieces())
-    for name in ("keyboard hold", "listening pill", "screen capture", "element tree (UIA)"):
+    for name in ("keyboard hold", "listening pill", "screen capture", "element tree"):
         assert pieces[name].ok is False, name
-        assert "Windows" in pieces[name].detail, f"{name} must say it needs Windows, said {pieces[name].detail!r}"
+        # A missing piece names what it needs on the machine it is on. On Linux that is
+        # no longer always Windows: the hotkey and the pill are X11 code the client does
+        # not open the talk loop with yet, the element tree needs AT-SPI, and capture
+        # needs a display. What must not happen is a piece that looks broken and says
+        # nothing a person can act on.
+        detail = pieces[name].detail
+        assert any(
+            word in detail for word in ("Windows", "X11", "AT-SPI", "at-spi", "DISPLAY", "gdbus", "apt")
+        ), f"{name} must name what it needs, said {detail!r}"
 
 
 def test_a_machine_that_is_not_windows_never_offers_a_windows_only_install(monkeypatch: pytest.MonkeyPatch) -> None:
     """UIAutomation is a Windows API; pip cannot make it work elsewhere."""
     fake_machine(monkeypatch, platform="linux", present=set())
     tasks = {task.name: task for task in firstrun.tasks()}
-    assert tasks["element tree (UIA)"].kind == "manual"
-    assert "Windows" in tasks["element tree (UIA)"].command
+    assert tasks["element tree"].kind == "manual"
+    # The manual route on Linux is the accessibility bus, not a pip install of a
+    # Windows-only package - which the loop below also checks for every task.
+    command = tasks["element tree"].command.lower()
+    assert "at-spi" in command or "gdbus" in command, tasks["element tree"].command
     for task in tasks.values():
         assert "uia" not in task.command.lower(), f"{task.name} would try to install a Windows-only package"
 
