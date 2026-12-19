@@ -69,6 +69,10 @@ class Planned(Session):
         self.mode = "act"
         # Skills already shown this session; empty here, so a saved skill would be shown.
         self.skills_previewed: set[str] = set()
+        # The repeat question the session asks when a remembered run has a gap. The
+        # stand-in skips `__init__`, and `plan()` reads this slot before it plans, so it
+        # carries it too - None means no question is open.
+        self.pending_repeat: Any = None
 
     async def publish_tasks(self, *_a: Any, **_k: Any) -> None:
         self.order.append("publish")
