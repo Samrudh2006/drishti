@@ -131,45 +131,50 @@ def list_windows(
     cloaked = cloak if cloak is not None else (lambda hwnd: is_cloaked(hwnd, dwm))
     box = rect_of if rect_of is not None else (lambda hwnd: window_rect(hwnd, dwm))
     foreground = int(api.GetForegroundWindow() or 0)
-    found: list[Window] = []
+    handles: list[int] = []
 
-    def visit(hwnd: int, _extra: Any) -> bool:
-        handle = int(hwnd)
+    def collect(hwnd: int, _extra: Any) -> bool:
+        """Nothing but the handle.
+
+        This runs inside `EnumWindows`, in a native loop that is calling back into Python.
+        Anything that can fault in here unwinds through that loop, and the process dies with
+        no Python traceback: that is how the Windows lane aborted inside `_title`'s
+        `SendMessageTimeoutW`, on a handle that had gone between the enumeration listing it
+        and the read. A window that has gone must cost us a name, not the run - so the
+        callback collects and nothing else, and every question is asked afterwards.
+        """
+        handles.append(int(hwnd))
+        return True
+
+    api.EnumWindows(_EnumProc(collect), 0)
+
+    found: list[Window] = []
+    for handle in handles:
         try:
-            # A window can be destroyed between EnumWindows listing it and anything being
-            # asked about it, and on a runner with windows coming and going that happens
-            # often enough to matter: the Windows lane crashed four times inside
-            # GetWindowTextW on a handle that was already gone. IsWindow immediately before
-            # the read narrows the gap to the microseconds after it; nothing in Python can
-            # close it, because an access violation is not an exception and no `except`
-            # sees it. A window that has gone is not a window to report.
             if not api.IsWindow(ctypes.c_void_p(handle)):
-                return True
+                continue
             if not api.IsWindowVisible(ctypes.c_void_p(handle)):
-                return True
+                continue
             if api.IsIconic(ctypes.c_void_p(handle)):
-                return True
+                continue
             if not api.IsWindow(ctypes.c_void_p(handle)):
-                return True
+                continue
             klass = _class_name(api, handle)
             if klass in SHELL_CLASSES:
-                return True
+                continue
             if cloaked(handle):
-                return True
+                continue
             title = _title(api, handle)
             if not title:
                 # An untitled helper window is furniture, not something to report - unless
                 # it is the window in front, where a blank would be the whole answer.
                 if handle != foreground:
-                    return True
+                    continue
                 title = _label_for(klass)
             found.append(Window(handle, title, box(handle), handle == foreground))
         except Exception:
             # One window that will not answer must not end the list.
-            pass
-        return True
-
-    api.EnumWindows(_EnumProc(visit), 0)
+            continue
     return found
 
 
@@ -186,21 +191,23 @@ _TITLE_WAIT_MS = 100
 def _title(api: Any, hwnd: int) -> str:
     """The window's title, asked for in a way a dead handle cannot fault.
 
-    Two earlier versions of this crashed the Windows lane with an access violation: one
-    that asked for the length and then the text (two touches on a handle that could die
-    between them), and one that made a single GetWindowTextW call behind two IsWindow
-    guards. Neither could work, and the reason is worth more than the fix: GetWindowTextW
-    dereferences the handle inside the call, so no check in front of it closes the gap -
-    the window dies after the check and the call still faults. An access violation is not
-    an exception either, so the `except Exception` below was unreachable in the path that
-    mattered. A guard that cannot run is worse than no guard, because it reads as one.
+    Three versions of this have now crashed the Windows lane. The first asked for the length
+    and then the text - two touches on a handle that could die between them. The second made
+    a single `GetWindowTextW` call behind two `IsWindow` guards. The third, this one until
+    run `50533154200`, argued that `SendMessageTimeoutW` could not fault because an invalid
+    handle is refused by the kernel with 0 - **and it faulted anyway, an access violation in
+    this function, on a handle that had gone.** The reasoning was wrong, and the reason is
+    worth more than the fix: an `IsWindow` guard is a check, not a lock, and a handle can die
+    in the microseconds after it. A guard that cannot run is worse than no guard, because it
+    reads as one.
 
-    SendMessageTimeoutW asks the window's message queue for WM_GETTEXT instead of
-    dereferencing anything. An invalid or dead handle is refused by the kernel with 0, and
-    SMTO_ABORTIFHUNG with a 100 ms bound means a hung app cannot hold the enumeration
-    either. A title read that takes longer than that is a window nobody wants a label
-    from. The empty string it returns is "no title", which the caller turns into a label
-    or a skip rather than a blank.
+    So the enumeration no longer asks anything while it is inside a native callback
+    (`list_windows` collects handles and reads titles afterwards), and the read itself is the
+    least touching form available: `SendMessageTimeoutW` asks the window's message queue for
+    `WM_GETTEXT` rather than dereferencing the handle in this process, and `SMTO_ABORTIFHUNG`
+    with a 100 ms bound means a hung app cannot hold the read either. That is a narrower
+    window, not a closed one - nothing in Python closes it - which is why the call site
+    matters as much as the call.
     """
     buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
     answered = ctypes.c_size_t(0)
