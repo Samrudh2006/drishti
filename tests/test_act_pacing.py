@@ -85,7 +85,18 @@ def test_the_default_pace_costs_the_gap_we_chose_and_not_the_machine() -> None:
         f"the pace added {added * 1000:.0f} ms over the same posts without a gap, "
         f"less than half the {expected * 1000:.0f} ms the gap accounts for"
     )
-    assert added < expected * 4 + 0.05, (
+    # This ceiling is a tripwire for a change an order of magnitude away. It is not a
+    # measure of pacing quality, and the assertion that matters is the lower bound above.
+    #
+    # It was four times the gap plus 50 ms, and the macOS runner measured 518 ms against
+    # a 458 ms ceiling: time.sleep(2 ms) fifty-two times is 104 ms by design, and the
+    # scheduler's granularity makes the sleeps themselves cost more on that machine. A
+    # tight ceiling is a statement about the runner again, which is the fault this test
+    # was rewritten to stop making.
+    #
+    # If this ever fails a third time, delete it rather than raise it again. A bound
+    # raised twice has told us what it can tell us.
+    assert added < expected * 8 + 0.25, (
         f"the pace added {added * 1000:.0f} ms over the same posts without a gap, "
         f"far more than the {expected * 1000:.0f} ms the gap accounts for"
     )
