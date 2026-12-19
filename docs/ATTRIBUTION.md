@@ -21,10 +21,10 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 60 of the 84 files are byte for byte; twenty-four carry our changes, and each is
-  named here with the commit that changed it. Three were changed before today and are
-  unchanged since; the other twenty-one are the protocol phase of 2026-12-19, in which
-  the wire contract became ours. That phase is named by its subject and date rather than
+  MIT). 60 of the 88 files are byte for byte; twenty-eight carry our changes, and each
+  is named here with the commit that changed it. Three were changed before today and
+  are unchanged since; the other twenty-five are the protocol phase of 2026-12-19, in
+  which the wire contract became ours. That phase is named by its subject and date rather than
   by a hash, because a patch cannot know the hash it will land under: its first commit
   is `protocol: the crate is ours, and every payload in the document has a type`.
     clients/Cargo.lock                 the gate crate's four packages removed (8e2210d),
@@ -73,9 +73,18 @@ Kept as reference, not built: the Rust clients in clients/
                                        refusals (the protocol phase)
     clients/protocol/src/handshake.rs  new: what may be said before a session exists
                                        (the protocol phase)
+    clients/protocol/src/bin/schema.rs new: writes the document from the table
+                                       (the protocol phase)
     clients/protocol/src/lib.rs        the protocol file's new name and the selection
                                        event names (caa786a, ca5ca1a); rewritten as the
                                        crate's modules and its one table (the protocol phase)
+    clients/protocol/src/schema.rs     new: the document, built from the table, with the
+                                       envelope's names and branches derived from the
+                                       registry (the protocol phase)
+    clients/protocol/src/spec.rs       new: the document as data - every payload, its
+                                       properties, its events and its examples
+                                       (the protocol phase)
+    clients/protocol/src/spec_types.rs new: the shape of that table (the protocol phase)
     clients/protocol/src/version.rs    new: the version, the endpoint and the
                                        negotiation (the protocol phase)
     clients/protocol/tests/spec.rs     the protocol file's new name (caa786a), the
@@ -85,7 +94,10 @@ Kept as reference, not built: the Rust clients in clients/
   the crate is ours now, one type per payload of protocol/drishti-protocol.v1.json, and
   `clients/protocol/tests/spec.rs` holds the two together - 44 payload definitions, 182
   properties, 50 examples, 40 events, and a field the document does not define refused on
-  every payload. The three client crates stay reference.
+  every payload. The document itself is generated from that table now, so it is no
+  longer upstream's text under our name: `cargo run -p drishti-protocol --bin schema`
+  writes it, and `tests/spec.rs` fails if the file and the table disagree by a byte. The
+  three client crates stay reference.
   Nothing in this product builds, imports or ships the three client crates; they are
   kept to read, and scripts/engine_ratio.py counts clients/ separately from product
   code for that reason. clients/protocol is the exception: it is ours, and it is the

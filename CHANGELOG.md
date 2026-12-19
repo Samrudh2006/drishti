@@ -4,6 +4,21 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **The protocol document is generated now, and it says two events it used to leave
+  out.** `protocol/drishti-protocol.v1.json` was upstream's text under our name: 48
+  payload definitions, every one of them hand-maintained beside a Rust crate that
+  carried a different subset. It is built from `clients/protocol/src/spec.rs` by
+  `cargo run -p drishti-protocol --bin schema`, and `clients/protocol/tests/spec.rs`
+  fails if the file and the table disagree by a byte, if a payload in it has no type,
+  or if a property of one is missing from the other. Generating it fixed a defect the
+  hand-written document had: the envelope's `type` listed 38 event names while `$defs`
+  defined payloads for 40, so `consent.reply` and `consent.request` - two events the
+  brain and the client already send - were not in the enumeration a validator reads.
+  The envelope's 35 hand-grouped branches are one branch per event now, 40 of them,
+  derived from the same registry the crate dispatches on. Nothing the old document said
+  was dropped: every payload, property, example, `x-` block and Swift type name is
+  still there, checked definition by definition before the file replaced it.
+
 - **The wire contract is ours: one type per payload, and the fields that used to go
   missing.** `clients/protocol` was upstream's crate of event-name constants and two
   half-definitions of each payload - the client's side a subset, the brain's side the

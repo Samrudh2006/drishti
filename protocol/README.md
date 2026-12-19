@@ -1,7 +1,8 @@
 # Drishti protocol
 
 `drishti-protocol.v1.json` is the client-brain wire contract as JSON Schema
-(draft 2020-12). One WebSocket per session at `ws://127.0.0.1:8765/v1/session`.
+(draft 2020-12). It is generated from `clients/protocol/src/spec.rs` by
+`cargo run -p drishti-protocol --bin schema`; do not edit it by hand. One WebSocket per session at `ws://127.0.0.1:8765/v1/session`.
 Each text frame is one JSON envelope `{type, id, session, ts, data}` and
 validates against the schema; binary frames carry media with a 13-byte header
 (`x-media`). The version is the path's: two ends settle on the lower minor, and
@@ -36,7 +37,9 @@ on one side and not here fails the tests.
 
 ## Changing the protocol
 
-1. Edit the schema first, with an example for any new payload.
+1. Edit `clients/protocol/src/spec.rs` first - a new payload, its properties, its
+   event, its direction and an example - then run
+   `cargo run -p drishti-protocol --bin schema` to write the document.
 2. Update the brain, the Swift client and `clients/protocol/src/`: `client.rs`
    and `brain.rs` hold one type per payload, the same type on both ends;
    `event.rs` is the registry, `common.rs` the shapes they share. A property
