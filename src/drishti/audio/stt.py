@@ -158,7 +158,7 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
 KEYLESS_VENDORS = {"openai-compatible"}
 
 
-def json_object(resp: httpx.Response, *, who: str) -> dict:
+def json_object(resp: httpx.Response, *, who: str) -> dict[str, Any]:
     """A successful response's body as an object, or a sentence naming what came back.
 
     A 200 is not a promise that the body has the shape the API documents: a proxy's
