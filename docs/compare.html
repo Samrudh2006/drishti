@@ -226,7 +226,7 @@
       <p class="cmp-eyebrow">Comparison</p>
       <h1>What is measured, what is not, and who is ahead.</h1>
       <p class="cmp-lede">This is the only page in Drishti that compares it with anything else. The rule is his: a comparison claim lives here, and nowhere in the README, the hero, the release notes or a docstring. Every number below carries what produced it and the day it was true.</p>
-      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 19 December 2026 against <code>main</code> at ea2bda1: the installer and speech items were re-read against v0.1.9, the platform rows against that day's CI runs, and the competitor cells are left as they were read on 18 December rather than re-dated. Where a number has moved since, the date beside it says how far behind this page is. The twenty-seven-axis table was read on 19 December 2026 against <code>da43353</code> (0.1.9). The run in the first section below was made on 19 and 20 December 2026, on a build made from source at main <code>0ac4222</code> and on three published release packages, and it is the newest reading on this page.</p>
+      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 19 December 2026 against <code>main</code> at ea2bda1: the installer and speech items were re-read against v0.1.9, the platform rows against that day's CI runs, and the competitor cells are left as they were read on 18 December rather than re-dated. Where a number has moved since, the date beside it says how far behind this page is. The twenty-seven-axis table was read on 19 December 2026 against <code>da43353</code> (0.1.9). The run in the first section below was made on 19 and 20 December 2026, on the checksum-verified staged 0.1.10 package and on three published release packages, and it is the newest reading on this page.</p>
 
       <ul class="legend" style="margin-top: clamp(24px, 3vw, 36px)">
         <li><span class="chip chip--m">Measured here</span><span>A command, a test or a run in this repository produced it, and the file that holds it is named.</span></li>
@@ -242,9 +242,9 @@
       <div class="sechead">
         <div>
         <h2>Four installs, one machine, one instruction.</h2>
-        <p class="cmp-stamp" style="margin-top: 14px">Run 19 to 20 December 2026, Ubuntu 24.04, X11. Drishti is 0.2.0-pre, built from source at main <code>0ac4222</code> rather than downloaded, because no release carries this build. The other three are their published release packages, each checked against its published digest before it started. No microphone test was part of this set, and no Windows comparison was measured.</p>
+        <p class="cmp-stamp" style="margin-top: 14px">Run 19 to 20 December 2026, Ubuntu 24.04, X11. Drishti is the staged 0.1.10 package, its digest checked before it started; no source build at <code>0ac4222</code> was measured, and this page does not claim one. The other three are their published release packages, each checked against its published digest before it started. No microphone test was part of this set, and no Windows comparison was measured.</p>
         </div>
-        <p class="sechead__lede">On 19 and 20 December 2026 the three open alternatives and this build were each installed on the same Ubuntu 24.04 machine, given the same typed instruction and the same test window, and watched from outside the app: the window counted the clicks that reached it, and a separate process read the screen. Nothing below comes from an app’s own report. This is the only part of this page produced by running the products rather than reading them, and it is the part that is least kind to us.</p>
+        <p class="sechead__lede">On 19 and 20 December 2026 the three open alternatives and this build were each installed on the same Ubuntu 24.04 machine, given the same typed instruction and the same test window, and watched two ways: the test window counted the clicks that reached its own Save and Cancel callbacks, and a separate process read the screen. Where a cell quotes a count or a clock the app printed itself, the cell says so: the acknowledgement counts and the app clocks are the app’s own account, and the callback counts and the screen reads are independent of every app. This is the only part of this page produced by running the products rather than reading them, and it is the part that is least kind to us.</p>
       </div>
 
       <ul class="legend" style="margin-top: clamp(20px, 2.6vw, 30px)">
@@ -256,7 +256,7 @@
 
       <div class="tablewrap">
         <table class="wide">
-          <caption>Eleven trials, three products, one machine. No ranking: every cell is what was observed from outside the app.</caption>
+          <caption>Eleven trials, four products, one machine. No ranking: each cell says what was seen, and whether it was seen from outside the app or read from the app’s own log.</caption>
           <colgroup><col class="c-r1"><col class="c-r2"><col class="c-r3"><col class="c-r4"></colgroup>
           <thead>
             <tr>
@@ -277,7 +277,7 @@
               <th scope="row">The Mac-only agent 0.3.0<span class="sub">its own examples</span></th>
               <td data-label="Key, account, model">No key; a fake <code>hi</code>, and separately the built-in <code>type hello</code></td>
               <td data-label="Approval observed">A simulation, and a headless drive that declined consent</td>
-              <td data-label="What happened, and the clock">Five simulated acknowledgements in 0.060 s from invocation, with the brain ready; zero real actions. The built-in typing left the real input blank.</td>
+              <td data-label="What happened, and the clock">Five simulated acknowledgements, read from the app’s own log: 0.060 s from invocation, with the brain ready; zero real actions reached the window. The built-in typing left the real input blank.</td>
             </tr>
             <tr>
               <th scope="row">Valen Open Skydive 0.6.2<span class="sub">the standard instruction</span></th>
@@ -310,25 +310,25 @@
               <td data-label="What happened, and the clock"><code>label Hello</code> put Hello on the screen by the first check (about 0.8 s, not precise). <code>open a new tab</code> was confirmed by a second Chrome tab; the exact time was not measured.</td>
             </tr>
             <tr>
-              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">the documented named command</span></th>
+              <th scope="row">Drishti 0.1.10, the staged package<span class="sub">the documented named command</span></th>
               <td data-label="Key, account, model">No key, no model</td>
               <td data-label="Approval observed">No per-action review seen</td>
               <td data-label="What happened, and the clock"><code>--click-name Save</code> reached the real callback, 1/0 S/C, 0.201 s from invocation to callback. This is a typed direct command, not natural language.</td>
             </tr>
             <tr>
-              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">the standard instruction</span></th>
+              <th scope="row">Drishti 0.1.10, the staged package<span class="sub">the standard instruction</span></th>
               <td data-label="Key, account, model">No key; the brain chose its own local model, <code>qwen3-vl:2b</code></td>
               <td data-label="Approval observed">No action review reached</td>
-              <td data-label="What happened, and the clock">0/0 S/C. The instruction reached the planner and died at the model call 3.3 s later; the note under this table says why.</td>
+              <td data-label="What happened, and the clock">0/0 S/C. The instruction reached the planner and stopped there; no completion time was measured. This row does not establish what stopped it: the packaged model needs 2,041 MiB against this box’s 1,992, and the model server was killed while loading in a separate direct probe, not in this run. The note under this table says what that does and does not show.</td>
             </tr>
             <tr>
-              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">the Chrome Find example</span></th>
+              <th scope="row">Drishti 0.1.10, the staged package<span class="sub">the Chrome Find example</span></th>
               <td data-label="Key, account, model">No key; no model configured in that run</td>
               <td data-label="Approval observed">No action reached</td>
               <td data-label="What happened, and the clock">No Find box and no highlight; the page stayed where it was, exit 1 at about 6.37 s process wall. This row is the run before the capture fix (<code>c7dda0c</code>), not a retest of it.</td>
             </tr>
             <tr>
-              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">an explicit dry run</span></th>
+              <th scope="row">Drishti 0.1.10, the staged package<span class="sub">an explicit dry run</span></th>
               <td data-label="Key, account, model">No key; the simulated <code>fake:demo</code></td>
               <td data-label="Approval observed">No action reached</td>
               <td data-label="What happened, and the clock">Exit 0 with 0/0 S/C, and the brain received no frame. This proves the non-acting mode and nothing about acting.</td>
@@ -338,18 +338,18 @@
       </div>
 
       <div class="cmp-notes">
-        <p><b>One column is a Mac-only screen agent we measured</b>, at the version named in its row. It is compared here on published evidence and on the run below, and nothing more is claimed about it.</p>
-        <p><b>Why the Drishti row ends where it does.</b> Two causes, and they are not the same kind. The capture gap was ours: the Linux client a package installs sent no screen to its brain, so a typed instruction could not be planned at all (fixed in <code>c7dda0c</code> and proved against a real window). The model is an environment limit, not a product limit: the packaged local model needs 2,041 MiB and this test box has 1,992 MiB, so the capability is unmeasured on a machine he would actually use, not failed. On this box the same sentence every app got reached Drishti’s planner and died at the model call 3.3 s later, 0 Save, 0 Cancel. There is still no measured no-key natural-language win over Valen or Opensky.</p>
+        <p><b>Two rows are a Mac-only screen agent we measured</b>, at the version named in its row. It is compared here on published evidence and on the run below, and nothing more is claimed about it.</p>
+        <p><b>Why the Drishti row ends where it does.</b> Two causes, and they are not the same kind. The capture gap was ours: the Linux client a package installs sent no screen to its brain, so a typed instruction could not be planned at all (fixed in <code>c7dda0c</code> and proved against a real window). The model is an environment limit, not a product limit: the packaged local model needs 2,041 MiB and this test box has 1,992 MiB, so the capability is unmeasured on a machine he would actually use, not failed. On this box the same sentence every app got reached Drishti’s planner and stopped there: 0 Save, 0 Cancel, and no measured completion time. The staged app made no model request of its own; the model server was killed while loading in a separate direct probe, and that probe is where the 2,041-against-1,992 MiB limit was seen, not this row. There is still no measured no-key natural-language win over Valen or Opensky.</p>
       </div>
 
       <h3 class="sub-h">What the table says, read plainly.</h3>
       <div class="cmp-notes">
-        <p><b>1. The standard instruction failed on all three.</b> Three products, one sentence, one window, and not one button pressed: rows 1, 3, 6 and 9. That is the first thing to say, and it is ours as much as theirs.</p>
-        <p><b>2. The Mac-only agent’s no-key mode is a dry run.</b> Row 2: five acknowledgements in 0.060 s and zero real actions, and the real path asks for an OpenRouter key. Its own typing example left the input blank.</p>
-        <p><b>3. Valen does real work with no key, on its own example.</b> Row 4: Chrome’s Find found and highlighted 1/1 with no key, after two approvals from a person. It also needed its panel moved to a corner and Chrome refocused, it did not find the ordinary 16 px label (row 3), and it worked when that label was 28 px and bold (row 5).</p>
+        <p><b>1. The standard instruction pressed nothing on any of the four.</b> Four products, one sentence, one window, and not one button pressed: rows 1, 3, 6 and 9. Drishti’s row stopped before the instruction could be planned, so it counts as no press rather than as a failure. That is the first thing to say, and it is ours as much as theirs.</p>
+        <p><b>2. The Mac-only agent’s no-key mode is a dry run.</b> Row 2: five acknowledgements in the app’s own log, 0.060 s, and zero real actions; the real path asks for an OpenRouter key. Its own typing example left the input blank.</p>
+        <p><b>3. Valen does real work with no key, on its own example.</b> Row 4: Chrome’s Find found and highlighted 1/1 with no key, after two approvals from a person. In the run that worked we moved its panel to a corner and refocused Chrome; that was not an isolation test, so it does not show which of the two mattered. Row 3’s label was the standard GTK label, not a verified 16 px, and its text reader did not find it. The 28 px bold label in row 5 was a separate positive diagnostic, not a test of size.</p>
         <p><b>4. Opensky does real work with no key, on its own commands.</b> Row 7: a new tab and an overlaid label, no key. A general instruction is a different matter: it opens a setup offering a sign-in, a key, a compatible server or a 1.9 GB local model (row 6).</p>
         <p><b>5. Our one measured pass is a named command.</b> Row 8: <code>--click-name Save</code>, 1/0, 0.201 s, no key and no model. It is a control named on a command line, not a sentence understood.</p>
-        <p><b>6. Our natural-language row is measured up to the model, and it stops there.</b> The row above: the instruction reached the planner and died at the model call 3.3 s later, because the packaged model needs 2,041 MiB and this box has 1,992. The capture gap that hid this was ours and is fixed; the model limit is the machine’s. There is still no measured no-key natural-language win over Valen or Opensky.</p>
+        <p><b>6. Our natural-language row is measured up to the model, and it stops there.</b> The row above: the instruction reached the planner and stopped there, 0 Save and 0 Cancel, with no measured completion time. The packaged model needs 2,041 MiB and this box has 1,992, and the model server was killed while loading in a separate direct probe; this row does not attribute its stop to that. The capture gap that hid this was ours and is fixed; the model limit is the machine’s. There is still no measured no-key natural-language win over Valen or Opensky.</p>
       </div>
 
       <h3 class="sub-h">Where this leaves the two lists on this page.</h3>
@@ -362,8 +362,8 @@
       <h3 class="sub-h">What would move this page.</h3>
       <p class="sub-lede">Four runs would change the answer above. Each is written as the condition it needs, so that a reader can check later whether it happened.</p>
       <ol class="rule" style="margin-top: clamp(16px, 2vw, 22px)">
-        <li><b>A natural-language row on a machine that can hold the model.</b> A box where the 1.9 GB model loads with room to spare, the same standard instruction, the same window, and the count read at the callbacks. If that row passes, row 12 becomes a number and finding 6 changes with it.</li>
-        <li><b>The same table on Windows.</b> Every row above ran on Linux. A release here ships on Windows, and the same three products, the same window and the same instruction on that platform is the table that would describe the download.</li>
+        <li><b>A natural-language row on a machine that can hold the model.</b> A box where the 1.9 GB model loads with room to spare, the same standard instruction, the same window, and the count read at the callbacks. If that row passes, row 9 becomes a number and finding 6 changes with it.</li>
+        <li><b>The same table on Windows.</b> Every row above ran on Linux. A release here ships on Windows, and the same four products, the same window and the same instruction on that platform is the table that would describe the download.</li>
         <li><b>A Chrome Find row.</b> The exact example Valen passed in row 4, from the same page state, on this build. Row 10 is where that stands today: exit 1 at 6.37 s.</li>
         <li><b>A fallback that reads a control’s box, not its glyphs.</b> The OCR path measured under “where we are behind” finds no icon at all, 0 of 8 in a real capture and 0 of 48 in the Tk index, and abstains on half the controls that are on screen. The same 32 screenshots and 232 queries, scored the same way, is the run that would turn that row into a number worth comparing.</li>
       </ol>
@@ -495,7 +495,7 @@
       <div class="sechead">
         <h2>The whole field, one row per axis.</h2>
         <p class="sechead__lede">Twenty-seven axes that decide whether a person can use a screen-and-voice agent: what the field does, what we do, the evidence for both, the day each was read, and a verdict. <b>Ahead</b> means a test, a run or a measurement here shows it and nobody else publishes one; <b>equal</b> means the same capability on both sides; <b>behind</b> names the gap. The four cards and the eight-row table above take ten of these apart in more detail, and the four cards are the strongest of the six ahead. Where a cell here and a paragraph above disagree, this table is the newer reading and names the commit it was read at.</p>
-        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the Mac-only agent at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. Rows 1, 3, 19 and 25 were re-read on 20 December 2026 against the v0.1.9 release page, the three-product run above and the GitHub API; every other row keeps its 19 December reading, and the Read column beside each verdict says which is which.</p>
+        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the Mac-only agent at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. Rows 1, 3, 19 and 25 were re-read on 20 December 2026 against the v0.1.9 release page, the four-product run above and the GitHub API; every other row keeps its 19 December reading, and the Read column beside each verdict says which is which.</p>
       </div>
 
       <div class="tablewrap">
@@ -532,7 +532,7 @@
               <th scope="row">3. First run with no key</th>
               <td data-label="What the field does">The Mac-only agent runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model; the run below confirms the dry run (five simulated acknowledgements, zero actions). Valen Open Skydive acts with no key from its own examples (Chrome Find, 1/1, with two approvals from a person), and Opensky acts with no key from its own commands (a new tab, an overlaid label). Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
               <td data-label="What we do"><code>--practice</code> opens a canvas inside our own page: no key, no network, no permission, nothing on the desktop touched. <code>drishti run --provider fake:demo</code> runs the loop with no model at all. No-key acting on a real window is a named command (<code>--click-name Save</code>, 1/0 in 0.201 s); no sentence has been run with no key on this build yet.</td>
-              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the three-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). The Mac-only agent's README, read 19 December 2026.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the four-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). The Mac-only agent's README, read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> on the sentence, equal on the mode: two neighbours act on their own examples with no key, and our no-key acting is a command, not an instruction.</td>
               <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
@@ -762,13 +762,13 @@
             <tr>
               <th scope="row">Trust: a step counts only when the screen says it happened.</th>
               <td data-label="Our state, and the file or run that proves it">A step is counted only when the gate saw something change. <code>sent</code> and <code>verified</code> are separate fields, so a run cannot report a step it did not see, and text typed into a field is read back out and retried when it differs. 46 tests over the change gate (<code>tests/test_change_*.py</code>, <code>test_done_needs_a_change.py</code>, <code>test_nothing_changed_sentence.py</code>), 33 typing tests, 39 journal tests (<code>tests/test_journal.py</code> 16, <code>test_journal_view.py</code> 19, <code>test_journal_says_planned.py</code> 4), and the journal writes sent and verified as separate lines. Since 0.1.9 the gate also prices every line before it runs: three tiers read from the line itself, per-app permissions, and the approved plan's hash bound to the run, each enforced in the gate and again in the sink (<code>docs/PERMISSIONS.md</code>, <code>src/drishti/engine/tiers.py</code>, <code>appperms.py</code>, <code>planbinding.py</code>).</td>
-              <td data-label="Their best state, and the source">DeskDive has the strongest published safety story in the fourteen: a local <code>Confirm</code> gate that MCP cannot bypass, and a <code>verify = "os"</code> runtime. None of the fourteen publishes a step that only counts after an observed screen change. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="Their best state, and the source">DeskDive has the strongest published safety story in the twelve: a local <code>Confirm</code> gate that MCP cannot bypass, and a <code>verify = "os"</code> runtime. None of the twelve publishes a step that only counts after an observed screen change. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
               <td data-label="What would have to happen for us to lose this axis">Someone ships a change gate with a test suite that runs on more platforms than ours, or ours accepts a change that is not the action's: a blinking caret or a clock would do it, and a test that passes on a click that changed nothing would lose the axis outright.</td>
             </tr>
             <tr>
               <th scope="row">Undo.</th>
               <td data-label="Our state, and the file or run that proves it"><code>drishti undo</code> takes back the last line the agent typed, or the last few, one backspace per character, reading the field before the first press and after each one. It refuses a click, a key press, a drag, a scroll and an open, each with the reason it cannot. Every reversal is written into the same journal, and <code>--dry-run</code> prints what it would take back without touching anything. <code>src/drishti/engine/undo.py</code>, 30 tests in <code>tests/test_undo.py</code>, and the sentence in <code>README.md</code> that says exactly that.</td>
-              <td data-label="Their best state, and the source">Nothing in the fourteen has an undo command. The nearest thing is DeskDive's <code>Confirm</code> lock, and it does not take anything back after the fact. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="Their best state, and the source">Nothing in the twelve has an undo command. The nearest thing is DeskDive's <code>Confirm</code> lock, and it does not take anything back after the fact. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
               <td data-label="What would have to happen for us to lose this axis">Anyone ships an undo that covers clicks or navigation, which ours does not; or ours meets a field that reformats as you type, or an input method, where one backspace per character does not restore what was there. That case is untested.</td>
             </tr>
             <tr>
@@ -780,7 +780,7 @@
             <tr>
               <th scope="row">First run.</th>
               <td data-label="Our state, and the file or run that proves it"><code>python -m drishti.client --practice</code> opens a canvas inside our own window: no key, no network, no permission and no desktop. <code>drishti run --provider fake:demo</code> runs the loop with no model at all. A real task still needs a key, and the time from install to a first real task is not measured.</td>
-              <td data-label="Their best state, and the source">Most of the fourteen need a model key or a ChatGPT or Claude plan before anything happens. localdive is the exception and the best of them here: fully local, installed with <code>brew install eschatialabs/tap/localdive</code> or <code>npx localdive</code>. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="Their best state, and the source">Most of the twelve need a model key or a ChatGPT or Claude plan before anything happens. localdive is the exception and the best of them here: fully local, installed with <code>brew install eschatialabs/tap/localdive</code> or <code>npx localdive</code>. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
               <td data-label="What would have to happen for us to lose this axis">Someone reaches a real task in one command with no key and publishes the time. Ours stops at a key for real work, so a measured first-run number from any of them would take this axis.</td>
             </tr>
             <tr>
@@ -792,19 +792,19 @@
             <tr>
               <th scope="row">Distribution.</th>
               <td data-label="Our state, and the file or run that proves it">An installer that registers for one user under <code>%LOCALAPPDATA%</code>, a rollback command, and a winget manifest in review: <a href="https://github.com/microsoft/winget-pkgs/pull/510045" rel="noopener">microsoft/winget-pkgs#510045</a> is open with <b>Azure-Pipeline-Passed</b> and <b>Validation-Completed</b>, waiting on a moderator. The build is not signed.</td>
-              <td data-label="Their best state, and the source">localdive has a Homebrew tap and an npm package, Valen-Team's open-skydive a Homebrew cask, and one of them ships winget manifests that are ready to validate and not submitted. None of the fourteen ships a winget package today, from what their READMEs say. <span class="src-date">Their READMEs and the winget repository, read 18 December 2026.</span></td>
+              <td data-label="Their best state, and the source">localdive has a Homebrew tap and an npm package, Valen-Team's open-skydive a Homebrew cask, and one of them ships winget manifests that are ready to validate and not submitted. None of the twelve ships a winget package today, from what their READMEs say. <span class="src-date">Their READMEs and the winget repository, read 18 December 2026.</span></td>
               <td data-label="What would have to happen for us to lose this axis">One of them merges into winget or Homebrew first, or ships a signed installer. Either ends the claim on this axis.</td>
             </tr>
             <tr>
               <th scope="row">Cost and licence.</th>
               <td data-label="Our state, and the file or run that proves it">MIT. Free. The instant grammar path needs no key, no network and no account, and a local model can be named with <code>drishti local</code> for the rest - <!-- dea6f74 landed in 0.1.8, and this cell was updated for it on 18 December 2026. -->though not in the installed build before 0.1.8, whose client could not find Ollama, so a pull failed even when Ollama was installed and running. 0.1.8 makes a pull that cannot start say which Ollama it tried (<code>dea6f74</code>). The key route works today and the local one is still behind it.</td>
-              <td data-label="Their best state, and the source">All fourteen are MIT or Apache-2.0. localdive is fully local and free. Several need a paid key or a subscription plan before the first action. <span class="src-date">Their repositories, read 18 December 2026.</span></td>
-              <td data-label="What would have to happen for us to lose this axis">Someone is free, open source, keyless for the common commands and also signed and packaged. Today nobody in the fourteen is all four, and the day one is, this row changes.</td>
+              <td data-label="Their best state, and the source">All twelve are MIT or Apache-2.0. localdive is fully local and free. Several need a paid key or a subscription plan before the first action. <span class="src-date">Their repositories, read 18 December 2026.</span></td>
+              <td data-label="What would have to happen for us to lose this axis">Someone is free, open source, keyless for the common commands and also signed and packaged. Today nobody in the twelve is all four, and the day one is, this row changes.</td>
             </tr>
             <tr>
               <th scope="row">Honesty about what is unproven.</th>
               <td data-label="Our state, and the file or run that proves it">The README's diagram marks every stage by whether a test on every push drives it on a real Windows desktop, and it is drawn by <code>scripts/architecture_svg.py</code>, which checks each module a row names against the tree and drops the row to <i>hollow</i> when the file is gone. The map therefore cannot describe a file nobody has, and the counts live in the diagram rather than on this page, because they move with every commit that moves a row.</td>
-              <td data-label="Their best state, and the source">None of the fourteen publishes a per-stage map of what a test actually drives. Their platform and safety claims are prose, and several are true; none of them is marked. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
+              <td data-label="Their best state, and the source">None of the twelve publishes a per-stage map of what a test actually drives. Their platform and safety claims are prose, and several are true; none of them is marked. <span class="src-date">Their READMEs, read 18 December 2026.</span></td>
               <td data-label="What would have to happen for us to lose this axis">Someone publishes the same map with fewer dashed rows than ours, or ours stops moving while they ship. A map that stops moving is a marketing page with dashes on it.</td>
             </tr>
           </tbody>
@@ -816,7 +816,7 @@
         <li><b>A signed build.</b> None. icode-dive signs its Windows installer in CI when the signing secrets are set; we have no certificate, so SmartScreen warns on ours and Smart App Control can refuse it. Closing it needs a code-signing certificate and a CI step that signs and verifies the installer.</li>
         <li><b>Any row on a shared benchmark.</b> Windows Agent Arena, OSWorld and ScreenSpot-Pro are all "not run". Closing it needs a Windows image and the public harness, which the benchmarks section prices.</li>
         <li><b>Latency.</b> Capture-to-plan on a Windows desktop has never been measured (scorecard row G4). Opensky publishes 266 ms with its method and raw data, so this is the axis where someone else's number is on the table and ours is not.</li>
-        <li><b>Time to a first real task.</b> Not measured, by us or, from what their READMEs say, by any of the fourteen.</li>
+        <li><b>Time to a first real task.</b> Not measured, by us or, from what their READMEs say, by any of the twelve.</li>
         <li><b>The pill and the global hotkey on Linux.</b> The Linux client is in the tree and proven by tests under Xvfb - capture, input, typing, read-back - but its pill and hotkey are unwired code rather than a talk loop, and the client's click-by-name flag is Windows-only, so a Linux session reads the tree and can click a control's box while the packaged client will not press by name there yet. macOS runs the suite on a runner: it passed at <code>87a9ec9</code>, <code>b2fda45</code> and on main at <code>7028e21</code> on 19 December, with four failing heads in between, and a passing suite would not be a supported platform anyway: nobody has driven the product on a Mac.</li>
         <li><b>The recogniser in the published download.</b> Closed in v0.1.4: its brain is Python 3.13 with the speech extra, and the release records the frozen exe hearing a Telugu clip at <code>b73ed6a</code>. v0.1.3 predated the move and sent speech to the hosted recogniser.</li>
         <li><b>Tenglish.</b> No open corpus with transcripts was found, so it is unmeasured rather than bad.</li>
@@ -1071,10 +1071,10 @@
       </div>
 
       <ul class="sources">
-        <li><b>The three-product run</b> above, made on 19 and 20 December 2026 on Ubuntu 24.04 with X11, with Drishti 0.2.0-pre built from source at main <code>0ac4222</code>: each app started on its own isolated desktop session, every release package checked against its published digest before it started, the count read at the test window’s own Save and Cancel callbacks. The clock is wall time from invocation. No microphone test, and no Windows comparison. <span class="src-date">Run 19 to 20 December 2026.</span></li>
+        <li><b>The four-product run</b> above, made on 19 and 20 December 2026 on Ubuntu 24.04 with X11, with Drishti 0.1.10 from the checksum-verified staged package: each app started on its own isolated desktop session, every release package checked against its published digest before it started, the count read at the test window’s own Save and Cancel callbacks. The clock is wall time from invocation. No microphone test, and no Windows comparison. <span class="src-date">Run 19 to 20 December 2026.</span></li>
                 <li><b>Valen Open Skydive, v0.6.2</b>: its release package and its own Chrome Find example, which the run in row 4 followed. <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.6.2" rel="noopener">github.com/Valen-Team/open-skydive/releases/tag/v0.6.2</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
         <li><b>Opensky, v0.9.4</b>: its release package, its own local examples and the setup it offers for a general instruction. <a href="https://github.com/saadkamal/opensky/releases/tag/v0.9.4" rel="noopener">github.com/saadkamal/opensky/releases/tag/v0.9.4</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
-        <li><b>The local model in row 12</b>: <code>qwen3-vl:2b</code>, 1.9 GB, <a href="https://ollama.com/library/qwen3-vl:2b" rel="noopener">ollama.com/library/qwen3-vl:2b</a>, and this build’s own path to it in <code>docs/LOCAL-MODELS.md</code>. The server was killed during load on a box with 1,992 MiB of RAM and no swap. <span class="src-date">Run 19 to 20 December 2026.</span></li>
+        <li><b>The local model in row 9</b>: <code>qwen3-vl:2b</code>, 1.9 GB, <a href="https://ollama.com/library/qwen3-vl:2b" rel="noopener">ollama.com/library/qwen3-vl:2b</a>, and this build’s own path to it in <code>docs/LOCAL-MODELS.md</code>. The server was killed during load on a box with 1,992 MiB of RAM and no swap. <span class="src-date">Run 19 to 20 December 2026.</span></li>
         <li><b>Windows Agent Arena</b>, Bonatti et al., arXiv:2409.08264 (v2, 13 September 2024), and the ICML 2025 proceedings. 150+ tasks; Navi at 19.5%; human at 74.5%. <a href="https://arxiv.org/abs/2409.08264" rel="noopener">arxiv.org/abs/2409.08264</a>. <span class="src-date">Read 17 December 2026.</span></li>
         <li><b>OS-Symphony</b>, arXiv:2601.07779 (January 2026). 63.5% on Windows Agent Arena with GPT-5 at a 50-step budget. <a href="https://arxiv.org/abs/2601.07779" rel="noopener">arxiv.org/abs/2601.07779</a>. <span class="src-date">Read 17 December 2026.</span></li>
         <li><b>OSWorld</b>, official site: 369 tasks, human 72.36%, best model at launch 12.24%. <a href="https://os-world.github.io/" rel="noopener">os-world.github.io</a>. The OSWorld-Verified results table on that site, read 17 December 2026, tops at 86.0% for a verified general model run on 1 August 2026. <span class="src-date">Read 17 December 2026.</span></li>
@@ -1100,7 +1100,7 @@
         <li>Where the field has moved past the number that flatters us, both numbers are here, with their dates.</li>
         <li>This page is the only place in the product where a comparison is allowed. If you find one in the README, the hero, the release notes or a docstring, it is a bug: open an issue.</li>
       </ol>
-      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 20 December 2026 for the three-product run and the three axis rows it changed, and 19 December 2026 for the rest. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
+      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 20 December 2026 for the four-product run and the three axis rows it changed, and 19 December 2026 for the rest. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
     </div>
   </section>
 
