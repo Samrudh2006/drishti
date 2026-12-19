@@ -21,7 +21,7 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 60 of the 88 files are byte for byte; twenty-eight carry our changes, and each
+  MIT). 44 of the 89 files are byte for byte; the other forty-five are named here, and each
   is named here with the commit that changed it. Three were changed before today and
   are unchanged since; the other twenty-five are the protocol phase of 2026-12-19, in
   which the wire contract became ours. That phase is named by its subject and date rather than
@@ -98,6 +98,36 @@ Kept as reference, not built: the Rust clients in clients/
   longer upstream's text under our name: `cargo run -p drishti-protocol --bin schema`
   writes it, and `tests/spec.rs` fails if the file and the table disagree by a byte. The
   three client crates stay reference.
+    clients/core/src/backend.rs         the tree's node in the Accessibility seam
+    clients/core/src/fakes.rs           the fake reader's tree, and a scripted read
+                                        for an app that answers late
+    clients/core/src/screen.rs          ours, new: the image, the crop, the Private
+                                        composite, the dead-frame test and the
+                                        capture ladder
+    clients/core/src/tree.rs            ours, new: the element tree, the value a
+                                        table entry carries, the drops it counts,
+                                        the read-back and the two coordinate spaces
+    clients/core/tests/brain_e2e.rs     the tree's node
+    clients/linux/src/atspi.rs          to_node on the core's nodes
+    clients/linux/src/lib.rs            tree_atspi in place of ax, and the platform
+                                        the protocol returns
+    clients/linux/src/tree_atspi.rs     ax.rs, renamed and rewritten on the core's
+                                        tree
+    clients/linux/tests/xvfb_e2e.rs     tree::table
+    clients/windows/src/background.rs   the module it names
+    clients/windows/src/lib.rs          the modules it declares
+    clients/windows/src/tree_win.rs     ours, new: UIA control types, cached
+                                        properties, the pattern an action takes, and
+                                        the help, ancestor and dialog names
+    clients/windows/src/win/grab.rs     ours, new: Windows.Graphics.Capture into the
+                                        core's image, and a black frame refused
+    clients/windows/src/win/mod.rs      the modules it declares, and no process-wide
+                                        COM apartment
+    clients/windows/src/win/uia_glue.rs ours, new: the COM reader, which holds the
+                                        apartment its elements live in
+    clients/windows/src/win/wic.rs      ours, new: the WIC encoder around
+                                        screen::to_bgr24
+    clients/windows/tests/e2e_windows.rs the tree's node and tree::table
   Nothing in this product builds, imports or ships the three client crates; they are
   kept to read, and scripts/engine_ratio.py counts clients/ separately from product
   code for that reason. clients/protocol is the exception: it is ours, and it is the
