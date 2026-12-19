@@ -25,6 +25,25 @@ NO_BOX = """<!doctype html>
 <html><body><p>please sign in</p></body></html>
 """
 
+# The same two controls, added by the page a moment after it is handed over: what a
+# browser does when it hands back a page before it has finished loading.
+LATE_FIXTURE = """<!doctype html>
+<html><body>
+<script>
+setTimeout(() => {
+  const box = document.createElement("input");
+  box.id = "t-name-box";
+  document.body.appendChild(box);
+  const grid = document.createElement("div");
+  grid.id = "t-grid";
+  grid.contentEditable = "true";
+  grid.tabIndex = 0;
+  document.body.appendChild(grid);
+}, 400);
+</script>
+</body></html>
+"""
+
 
 def _page(tmp_path: Path, html: str) -> Any:
     from drishti.browser import cdp
@@ -32,6 +51,26 @@ def _page(tmp_path: Path, html: str) -> Any:
     path = tmp_path / "sheet.html"
     path.write_text(html, encoding="utf-8")
     return cdp.open_page(f"file://{path}", headless=True)
+
+
+def test_a_page_that_is_not_loaded_yet_is_waited_for(tmp_path: Path) -> None:
+    """The page hands over before it has its controls; that is not "not a sheet"."""
+    from drishti.browser import cdp
+
+    if not cdp.available():
+        pytest.skip("no Chrome on this machine")
+    chrome, page = _page(tmp_path, LATE_FIXTURE)
+    try:
+        answer = web_sheet.append_rows(
+            "file:///ignored", [["one", "two"]], first_cell="A2", page=page
+        )
+        assert answer.ok, answer.said
+    finally:
+        try:
+            page.close()
+            chrome.close()
+        except Exception:
+            pass
 
 
 def test_a_row_lands_in_the_grid_and_is_read_back(tmp_path: Path) -> None:
