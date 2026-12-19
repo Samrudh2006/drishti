@@ -2,11 +2,16 @@
 
 # Drishti
 
-A desktop agent for Windows that you talk to. Hold **Ctrl+Alt+Space**, say what you want, and it works the window in front of you: it reads the screen as a list of named controls, clicks or types the one you named, and takes several instructions in a row. Drishti is the Sanskrit word for sight.
+A desktop agent for Windows that you talk to. Hold **Ctrl+Alt+Space**, say what you want, and it works the window in front of you: it reads the screen as a list of named controls, clicks or types the one you named, and takes several instructions in a row. It hears **Telugu** and **Hindi** on your own machine as well as English - 11.39% and 9.51% word error rate on 30 pinned read sentences each, with the conditions in [the speech tables](#speech) - and Telugu commands are not measured yet. Drishti is the Sanskrit word for sight.
+
+**Why this one, in three lines.** It transcribes Telugu on the machine, which is the axis this project was started for: no project in the comparison publishes a Telugu or Hindi word error rate, and the one that answers Telugu does it from a fixed list of phrases, which is a grammar and not transcription. It acts on a control **by name** rather than at a pixel, so a line that names nothing is refused instead of guessed. And every line is **priced before it runs** - three tiers, a per-app permission, and the plan's hash bound to the run - so an ordinary click is allowed and a click on something named Send asks. The comparison, cell by cell with its sources, is [further down](#how-it-compares).
+
+Windows · no Python unless you run from source · a model key or a local model · unsigned preview, **v0.1.9**
 
 ![ci](https://img.shields.io/github/actions/workflow/status/Samrudh2006/drishti/ci.yml?label=ci)
 ![packaged client](https://img.shields.io/github/actions/workflow/status/Samrudh2006/drishti/client-exe.yml?label=packaged%20client)
 ![python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab)
+![voice](https://img.shields.io/badge/voice-Telugu%20%7C%20Hindi%20%7C%20English-E9A13B)
 ![licence](https://img.shields.io/badge/licence-MIT-3da639)
 
 **Contents** - [What it does](#what-it-does) - [What is new, and what each of it has not proved](#what-is-new-and-what-each-of-it-has-not-proved) - [The mark](#the-mark) - [The seven states](#the-seven-states) - [The pill panel](#the-pill-panel) - [How a line reaches the screen](#how-a-line-reaches-the-screen) - [How it decides what to click](#how-it-decides-what-to-click) - [The site](#the-site) - [How it compares](#how-it-compares) - [Install](#install) - [What it needs from you](#what-it-needs-from-you) - [Where the code stands](#where-the-code-stands) - [What it does not do yet](#what-it-does-not-do-yet) - [Licence](#licence)
@@ -14,8 +19,6 @@ A desktop agent for Windows that you talk to. Hold **Ctrl+Alt+Space**, say what 
 <img src="assets/screenshot-windows-crop.png" alt="The packaged client on a Windows Server 2025 CI runner: Notepad with its status bar reading Ln 1, Col 39, the runner's console with the run log behind it, and the Windows taskbar along the bottom" width="820">
 
 The packaged client on a Windows runner, cropped from below the typed line down. The status bar reads Ln 1, Col 39, so the line is in the field and it is 38 characters long; the console behind it is the runner's own log, and the taskbar carries the `Test Mode` watermark because this is a CI runner and not a laptop.
-
-The line itself is out of the frame on purpose. In that build it came out doubled, `drishti click checkdrishti click check`, which is the typing defect 0.1.8 fixes; the whole capture is `assets/screenshot-windows.png` if you want to see it. The crop is honest about the frame and does not flatter the bug. It is temporary: the client job runs on every release, so the next clean capture replaces this crop with the full frame.
 
 What this run did: `drishti-client.exe` opened a session against Notepad, the brain captured its own desktop, the engine planned three steps and the client carried all three out, the click landed at the point the frame maps to, and the client exited 0. What it is not: a laptop (it is a CI runner desktop, taskbar and `Test Mode` watermark included, and nothing here is cropped out), and a demonstration of the confirmation path, because there is nobody on a runner to answer a confirmation, so that path is not shown.
 
@@ -199,7 +202,9 @@ which stops with one sentence until a release publishes the Linux tarball.
 winget availability depends on that review rather than on anything here. [`docs/INSTALL.md`](docs/INSTALL.md)
 is the whole page: both scripts, what each refuses, winget's status, and the by-hand path.
 
-The first run from a checkout is five steps, in this order:
+### From a checkout, for contributors
+
+The installer above is the way a person installs this. A contributor who wants to run the tree rather than the installer does five steps, in this order:
 
 1. Windows and Python 3.11 or newer. If you do not have it:
 
@@ -339,6 +344,7 @@ The benchmark in `evals/` is 20 fixed desktop tasks against a scripted provider 
 ## What it does not do yet
 
 - It has not been driven by hand on a real Windows machine. That is the next thing, and it is not a formality.
+- The picture at the top is cropped, and the crop is honest about why: in that build the typed line came out doubled, `drishti click checkdrishti click check`, which is the typing defect 0.1.8 fixes. The whole capture is `assets/screenshot-windows.png` if you want to see it. The client job runs on every release, so the next clean capture replaces the crop with the full frame.
 - A confirmation has not been answered by a person in this build. On a runner the line is refused rather than clicked.
 - The pill is painted in `drishti talk`, which needs a Windows desktop and has not run on one. The pill's window itself has run there, in the `pill-clock` job (`docs/WINDOWS.md`); what has not is a session painting it. The `serve` path that `run.bat` starts feeds the panel from the session now (`tests/test_session_pill.py`), and what has still never happened is a session painting one on a real desktop.
 - The installer is not code-signed, so Windows warns on the first run. Otherwise it is ours and it works: `packaging/drishti-installer.iss` builds the setup exe (this release: `Drishti-0.1.9-setup.exe`), and `windows-installer.yml` installed, launched and uninstalled it on a runner at `4777288`.
