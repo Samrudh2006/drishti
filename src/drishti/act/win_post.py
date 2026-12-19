@@ -177,18 +177,22 @@ class WinDesk:
         found: list[int] = []
         callback_type = _WinFunc(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-        def visit(hwnd: int, _param: int) -> bool:
+        handles: list[int] = []
+
+        def collect(hwnd: int, _param: int) -> bool:
+            handles.append(int(hwnd))
+            return True
+
+        self._user32.EnumWindows(callback_type(collect), 0)
+        for hwnd in handles:
             if not self._user32.IsWindowVisible(wintypes.HWND(hwnd)):
-                return True
+                continue
             owner = wintypes.DWORD()
             self._user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(owner))
             if int(owner.value) != pid:
-                return True
+                continue
             if self._user32.GetWindowTextLengthW(wintypes.HWND(hwnd)) > 0:
                 found.append(int(hwnd))
-            return True
-
-        self._user32.EnumWindows(callback_type(visit), 0)
         return found[0] if found else 0
 
     def post(self, handle: int, msg: Msg) -> str:  # pragma: no cover - a Windows call
