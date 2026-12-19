@@ -106,6 +106,17 @@ def _prop(control: Any, live: str, cached: str, default: Any = None, *, use_cach
     return getattr(control, live, default)
 
 
+# True only inside the element helper process, set by `win_helper` when it starts.
+#
+# A UIA call on a window that has gone faults: `ControlFromHandle` raised an access
+# violation on the Windows runner and took the whole run with it at 17%. A native fault is
+# not an exception, so no `except` catches it and no check makes the call safe - the only
+# thing that does is running it where a fault kills a child instead of the session. The
+# helper is that place, and everything outside it asks the helper rather than building a
+# control of its own.
+IN_THE_HELPER = False
+
+
 class UiaReader:
     """One read of the tree, capped in depth and size so it stays fast.
 
@@ -169,7 +180,19 @@ class UiaReader:
         matched: a window on another virtual desktop, or a suspended app, reports
         itself visible, has a full tree, and is drawn nowhere. Reading it costs a
         walk and acting on it lands the click on whatever is really there.
+
+        This runs in the element helper and nowhere else. Outside it the answer is a
+        refusal, because the call below is the one that faulted: `ControlFromHandle` on a
+        window that had gone raised an access violation on the Windows runner and killed
+        the run at 17%. `reader.read_elements` asks the helper for the same read, and a
+        fault there costs a child process.
         """
+        if not IN_THE_HELPER and sys.platform == "win32":
+            raise UiaUnavailable(
+                "the window lookup runs in the element helper process, not here: a UIA call on a "
+                "window that has gone faults instead of raising, and a fault in this process ends "
+                "the session. Ask the helper through drishti.structure.reader.read_elements."
+            )
         auto = self.auto()
         if not title_contains:
             return auto.GetForegroundControl()
@@ -187,9 +210,14 @@ class UiaReader:
 
         # The name comes from the element, not from `list_windows`: reading a window's
         # title in this process means asking a window that may already be gone, and that
-        # call faults rather than raising. UI Automation answers a dead window with an
-        # error, which `except` sees. This is the same fallback the walk already applies
-        # to controls - the provider's name, then the class label - one level up.
+        # call faults rather than raising.
+        #
+        # The `except` below is NOT what makes this safe, and the comment that used to sit
+        # here said it was: it claimed UI Automation answers a dead window with an error
+        # the `except` sees. On a76b895c's run `ControlFromHandle` faulted with an access
+        # violation on a window that had gone, and an access violation is not an exception.
+        # What makes this safe is where it runs: this function is only reachable inside the
+        # helper process, so the same fault kills a child and the caller gets ReaderDied.
         for found in list_windows(titles=False):
             try:
                 element = auto.ControlFromHandle(found.hwnd)
@@ -494,7 +522,17 @@ def _focused_value_here(auto: Any = None) -> str | None:
 
 
 def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int = MAX_DEPTH) -> list[Element]:
-    """Convenience: read one window's tree with a fresh reader."""
+    """Convenience: read one window's tree with a fresh reader.
+
+    Outside the helper this asks the helper instead of building a control here, because
+    the first thing the in-process path does is look a window up by handle and that call
+    faults on a window that has gone. `auto` is answered here: a fake control cannot cross
+    a process boundary, and a test that passes one is testing the walk's own rules.
+    """
+    if auto is None and not IN_THE_HELPER and sys.platform == "win32":
+        from .reader import read_elements as read_via_helper
+
+        return read_via_helper(None, title_contains=title_contains, max_depth=max_depth)
     reader = UiaReader(auto, max_depth=max_depth)
     # The title is honoured whether or not an automation object was handed in. It used to
     # be read only in the branch where `auto` was given, so a caller that named a window

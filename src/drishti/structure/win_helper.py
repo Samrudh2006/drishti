@@ -51,7 +51,12 @@ import sys
 import traceback
 from typing import Any, BinaryIO
 
+from . import uia_win
 from .uia_win import UiaTimeout, UiaUnavailable
+
+# This module is the helper process and nothing else runs it, so every UIA call it makes
+# is the kind that may fault. That is the point: a fault here kills a child.
+uia_win.IN_THE_HELPER = True
 
 __all__ = ["FAULT_ENV", "FLAG", "VERSION", "main", "serve"]
 
