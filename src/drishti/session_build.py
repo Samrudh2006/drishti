@@ -139,6 +139,10 @@ class Pieces:
     on_paint: Callable[[Any], None] | None = None
     on_level: Callable[[float], None] | None = None
     say: Callable[[str], None] | None = None
+    # What answers a question about the screen (`screenanswer`), or None on a machine
+    # with no local vision model. A callable, so the loop that uses it does not have to
+    # know whether an answer is a model call or a sentence saying there is none.
+    answer: Callable[[str], str] | None = None
 
 
 @contextmanager
@@ -162,6 +166,7 @@ def build(pieces: Pieces) -> LiveSession:
         transcriber=pieces.transcriber,
         run_goal=pieces.run_goal,
         on_paint=pieces.on_paint,
+        answer=pieces.answer,
     )
 
 
@@ -189,7 +194,28 @@ def real_pieces(
         run_goal=lambda goal, language="": {"ok": False, "summary": f"no runner wired for {goal}", "steps": 0},
         on_paint=None,
         on_level=None,
+        answer=_screen_answer,
     )
+
+
+def _screen_answer(question: str) -> str:
+    """Answer a question about the screen with the model this machine has, or say why not.
+
+    Built on the first question rather than at start-up: the probe reads a local server
+    over HTTP, and a hold of the talk key should not wait on it. Every answer is one
+    sentence - the model's, or the one that names the missing piece - so the loop has
+    nothing to interpret.
+    """
+    from . import screenanswer
+
+    built: list[Any] = []
+
+    def answer(asked: str) -> str:
+        if not built:
+            built.append(screenanswer.for_this_machine())
+        return screenanswer.answer_now(built[0], asked)
+
+    return answer(question)
 
 
 def _say(line: str) -> None:

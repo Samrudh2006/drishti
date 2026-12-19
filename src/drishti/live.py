@@ -42,6 +42,10 @@ class LiveStats:
     failed: int = 0
     blocked: int = 0
     refused: int = 0
+    # Questions about the screen that were answered instead of refused. Counted apart
+    # from `refused` because they are the opposite outcome: one is work the gate held
+    # back, the other is the half of the product that answers.
+    answered: int = 0
     deferred: int = 0
     rollovers: int = 0
     carried: int = 0
@@ -67,9 +71,14 @@ class LiveSession:
         clock: Callable[[], float] | None = None,
         transcriber_factory: Callable[[], StreamingTranscriber] | None = None,
         policy: RolloverPolicy | None = None,
+        answer: Callable[[str], str] | None = None,
     ) -> None:
         self.transcriber = transcriber
         self.run_goal = run_goal
+        # What answers a question instead of a task, when this machine has a model for
+        # it (`screenanswer`). A callable returning one sentence, or "" for "nothing to
+        # say": the loop never asks it to act and never treats its words as a plan.
+        self.answer = answer
         self.pill = pill or PillModel()
         self.split = split
         self.on_paint = on_paint
@@ -180,6 +189,21 @@ class LiveSession:
         self.last_intent = intent
         self._log_intent(transcript, intent)
         if not should_act(intent):
+            # A question is answered when this machine can answer it, and refused in
+            # words when it cannot. The order matters: the refusal is what a person
+            # already gets, so it is the fallback rather than the first answer.
+            if intent.kind == "question" and self.answer is not None:
+                said = ""
+                try:
+                    said = str(self.answer(transcript) or "")
+                except Exception as exc:  # noqa: BLE001 - a failed answer is a sentence
+                    said = f"I could not answer that ({type(exc).__name__})."
+                if said:
+                    self.stats.answered += 1
+                    self.pill.say(said)
+                    self._note("answered", said[:120])
+                    self.paint()
+                    return []
             self.stats.refused += 1
             self.pill.say(refusal(intent))
             self._note("refused", intent.kind)
