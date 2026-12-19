@@ -232,8 +232,9 @@ mod tests {
 
     fn img_with_alpha(img: &Image) -> Image {
         let mut out = img.clone();
-        for px in out.data.chunks_exact_mut(4) {
-            px[3] = 255;
+        let (px, _) = out.data.as_chunks_mut::<4>();
+        for p in px {
+            p[3] = 255;
         }
         out
     }
