@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import threading
 import urllib.error
 import urllib.request
 
@@ -175,7 +174,6 @@ def phone(monkeypatch, tmp_path):
     monkeypatch.setattr(bridge.Bridge, "call", fake_call)
     httpd, pairing = bridge.start(brain_port=8765, host="127.0.0.1", port=0, code="481920")
     port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
         yield port, pairing, seen
     finally:

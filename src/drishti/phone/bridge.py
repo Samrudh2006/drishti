@@ -542,13 +542,29 @@ def lan_address() -> str:
         return "127.0.0.1"
 
 
+class PhoneServer(ThreadingHTTPServer):
+    """One owner for the listening loop; callers stop it, they do not serve it again."""
+
+    daemon_threads = True
+
+    def __init__(self, address: tuple[str, int], handler: type[BaseHTTPRequestHandler]) -> None:
+        super().__init__(address, handler)
+        self._listener = threading.Thread(target=self.serve_forever, name="drishti-phone", daemon=True)
+        try:
+            self._listener.start()
+        except BaseException:
+            self.server_close()
+            raise
+
+    def shutdown(self) -> None:
+        super().shutdown()
+        self._listener.join()
+
+
 def start(brain_port: int = 8765, host: str = "0.0.0.0", port: int = 8787, code: str | None = None) -> tuple[ThreadingHTTPServer, Pairing]:
     pairing = Pairing(code)
     bridge = Bridge(brain_port, pairing)
-    server = ThreadingHTTPServer((host, port), handler_for(bridge, pairing))
-    server.daemon_threads = True
-    threading.Thread(target=server.serve_forever, name="drishti-phone", daemon=True).start()
-    return server, pairing
+    return PhoneServer((host, port), handler_for(bridge, pairing)), pairing
 
 
 def qr_lines(text: str) -> list[str]:

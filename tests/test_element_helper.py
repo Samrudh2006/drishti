@@ -145,7 +145,10 @@ def test_the_parent_asks_a_process_and_gets_the_same_table(tmp_path: Path) -> No
     assert found[0].actions == frozenset({"click"})
     assert reader.skipped == 2 and reader.errors == 1, "the counters still mean what they meant"
     assert asked == [], "a helper that answers is not a death"
+    pump = reader._pump_thread
+    assert pump is not None and pump.is_alive()
     reader.close()
+    assert not pump.is_alive() and reader._pump_thread is None
 
 
 def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -> None:
@@ -153,8 +156,12 @@ def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -
     deaths: list[dict[str, Any]] = []
     reader = ProcessReader(argv=child(tmp_path, "crash-once"), on_death=deaths.append)
     try:
+        root = reader.window()
+        pump = reader._pump_thread
+        assert pump is not None and pump.is_alive()
         with pytest.raises(ReaderDied) as died:
-            reader.read(reader.window())
+            reader.read(root)
+        assert not pump.is_alive(), "restarting a helper cannot leave its old pump behind"
         assert died.value.exit_code is not None, "a death without its exit code is half a report"
         assert "the element reader process" in str(died.value)
         assert "runs without them" in str(died.value), "the sentence has to say what it means for the step"
@@ -171,8 +178,12 @@ def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -
 def test_a_helper_that_stops_answering_is_killed_and_says_so(tmp_path: Path) -> None:
     reader = ProcessReader(argv=child(tmp_path, "sleep"), timeout_s=0.4)
     try:
+        root = reader.window()
+        pump = reader._pump_thread
+        assert pump is not None and pump.is_alive()
         with pytest.raises(UiaTimeout):
-            reader.read(reader.window())
+            reader.read(root)
+        assert not pump.is_alive() and reader._pump_thread is None
         assert reader.timed_out is True
         assert reader.degraded() is True, "a wedged helper is not asked again at once"
         assert reader._process is None, "the wedged process was killed rather than abandoned"

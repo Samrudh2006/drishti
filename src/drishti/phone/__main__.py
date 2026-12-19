@@ -62,6 +62,11 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(3600)
     except KeyboardInterrupt:
         return 0
+    finally:
+        try:
+            server.shutdown()
+        finally:
+            server.server_close()
 
 
 if __name__ == "__main__":

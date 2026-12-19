@@ -33,6 +33,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, NoReturn, Sequence
@@ -206,6 +207,7 @@ class ProcessReader:
         self.cooldown_s = float(cooldown_s)
         self._lock = threading.RLock()
         self._process: Any = None
+        self._pump_thread: threading.Thread | None = None
         self._answers: queue.Queue[bytes | None] = queue.Queue()
         self._log: Any = None
         self._death_times: list[float] = []
@@ -313,26 +315,19 @@ class ProcessReader:
     def close(self) -> None:
         """Stop the helper. Idempotent, and never raises."""
         with self._lock:
-            process, self._process = self._process, None
-            self._answers = queue.Queue()
+            process = self._process
             if process is not None:
-                try:
+                with suppress(Exception):
                     if process.stdin is not None:
                         process.stdin.write(b'{"op":"stop"}\n')
-                        process.stdin.flush()
                         process.stdin.close()
-                    process.wait(timeout=STOP_GRACE_S)
-                except Exception:
-                    try:
-                        process.kill()
-                    except Exception:
-                        pass
+                self._retire(process, wait_first=True)
+            else:
+                self._join_pump()
             log, self._log = self._log, None
             if log is not None:
-                try:
+                with suppress(Exception):
                     log.close()
-                except Exception:
-                    pass
 
     def _ask(self, op: str, **fields: Any) -> dict[str, Any]:
         with self._lock:
@@ -359,7 +354,7 @@ class ProcessReader:
             try:
                 raw = answers.get(timeout=deadline)
             except queue.Empty:
-                self._kill(process)
+                self._retire(process)
                 self.timed_out = True
                 self._degraded_until = self._clock() + self.cooldown_s
                 raise UiaTimeout(f"the window did not answer within {self.timeout_s:.2f}s") from None
@@ -392,8 +387,9 @@ class ProcessReader:
             code = self._process.poll()
             if code is None:
                 return self._process, self._answers
-            process, self._process = self._process, None
-            self._died(process, op, "died while nothing was being asked of it")
+            self._died(self._process, op, "died while nothing was being asked of it")
+        if self._pump_thread is not None and self._pump_thread.is_alive():
+            raise UiaUnavailable("the previous element reader has not released its pipe")
         argv = self.argv or helper_argv()
         self._process = self._spawn(
             argv,
@@ -404,7 +400,19 @@ class ProcessReader:
         )
         self.starts += 1
         self._answers = queue.Queue()
-        threading.Thread(target=self._pump, args=(self._process, self._answers), name="element-helper", daemon=True).start()
+        pump = threading.Thread(
+            target=self._pump, args=(self._process, self._answers), name="element-helper", daemon=True
+        )
+        try:
+            pump.start()
+        except BaseException:
+            process = self._process
+            self._retire(process)
+            with suppress(Exception):
+                if process.stdout is not None:
+                    process.stdout.close()
+            raise
+        self._pump_thread = pump
         return self._process, self._answers
 
     def _stderr(self) -> Any:
@@ -419,46 +427,48 @@ class ProcessReader:
                 return subprocess.DEVNULL
         return self._log
 
-    def _pump(self, process: Any, answers: queue.Queue[bytes | None]) -> None:
-        """One thread per helper, reading its answers until the pipe ends."""
-        stdout = process.stdout
-        if stdout is None:
+    @staticmethod
+    def _pump(process: Any, answers: queue.Queue[bytes | None]) -> None:
+        """One pipe owner per helper; close the read end before reporting EOF."""
+        try:
+            if process.stdout is not None:
+                with process.stdout as stdout:
+                    while line := stdout.readline():
+                        answers.put(line)
+        except (OSError, ValueError):
+            pass
+        finally:
             answers.put(None)
-            return
-        while True:
-            try:
-                line = stdout.readline()
-            except (OSError, ValueError):
-                answers.put(None)
-                return
-            if not line:
-                answers.put(None)
-                return
-            answers.put(line)
 
-    def _kill(self, process: Any) -> None:
-        """Take the process down and forget it. The wedged call goes with it."""
+    def _join_pump(self) -> None:
+        pump = self._pump_thread
+        if pump is not None:
+            pump.join(timeout=STOP_GRACE_S)
+            if not pump.is_alive():
+                self._pump_thread = None
+
+    def _retire(self, process: Any, *, wait_first: bool = False) -> int | None:
+        """Reap the child, then join the pump after its pipe writer is gone."""
         self._process = None
         self._answers = queue.Queue()
-        try:
-            process.kill()
-        except Exception:
-            pass
-        try:
-            process.wait(timeout=STOP_GRACE_S)
-        except Exception:
-            pass
+        code: int | None = process.poll()
+        if wait_first and code is None:
+            with suppress(Exception):
+                code = process.wait(timeout=STOP_GRACE_S)
+        if code is None:
+            with suppress(Exception):
+                process.kill()
+            with suppress(Exception):
+                code = process.wait(timeout=STOP_GRACE_S)
+        with suppress(Exception):
+            if process.stdin is not None:
+                process.stdin.close()
+        self._join_pump()
+        return code
 
     def _died(self, process: Any, op: str, reason: str) -> NoReturn:
         """Count the death, announce it, and raise with what it means for the step."""
-        code = process.poll()
-        if code is None:
-            try:
-                code = process.wait(timeout=STOP_GRACE_S)
-            except Exception:
-                code = None
-        self._process = None
-        self._answers = queue.Queue()
+        code = self._retire(process, wait_first=True)
         now = self._clock()
         # Deaths inside the window, not deaths in a row: a helper that dies once a day is
         # not a fault loop, and one that dies three times in a minute is - whatever the

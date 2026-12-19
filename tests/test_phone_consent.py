@@ -13,7 +13,6 @@ Three rules, each with a test that fails if it drifts:
 from __future__ import annotations
 
 import json
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,7 +35,6 @@ def server(monkeypatch):
     monkeypatch.setattr(bridge.Bridge, "call", fake_call)
     httpd, pairing = bridge.start(brain_port=8765, host="127.0.0.1", port=0, code="481920")
     port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
         yield port, pairing, calls
     finally:

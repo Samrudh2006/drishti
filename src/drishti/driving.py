@@ -19,8 +19,8 @@ stop key. This only makes sure that a person who is watching knows.
 
 from __future__ import annotations
 
+import asyncio
 import sys
-import threading
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -100,27 +100,33 @@ class DrivingLamp:
         self._hide = hide
         self.hold_s = float(hold_s)
         self._schedule = schedule or self._timer
+        self._pending: asyncio.TimerHandle | None = None
         self._generation = 0
         self.on = False
         self.words = DRIVING_WORDS
         self.shown = 0
         self.hidden = 0
 
-    def _timer(self, seconds: float, done: Callable[[], None]) -> Any:
-        timer = threading.Timer(seconds, done)
-        timer.daemon = True
-        timer.start()
-        return timer
+    def _timer(self, seconds: float, done: Callable[[], None]) -> asyncio.TimerHandle:
+        # The dispatcher already has a loop. Keep the hide on the same loop as show,
+        # and move its deadline instead of starting a thread for every input line.
+        return asyncio.get_running_loop().call_later(seconds, done)
+
+    def _cancel_pending(self) -> None:
+        pending, self._pending = self._pending, None
+        if pending is not None:
+            pending.cancel()
 
     def act(self, words: str = DRIVING_WORDS) -> None:
         """An action is about to happen: show the border, and keep it up for a moment after."""
         self._generation += 1
+        self._cancel_pending()
         self.words = words
         if not self.on:
             self.on = True
             self.shown += 1
         self._show(words)
-        self._schedule(self.hold_s, self._quiet(self._generation))
+        self._pending = self._schedule(self.hold_s, self._quiet(self._generation))
 
     def _quiet(self, generation: int) -> Callable[[], None]:
         def done() -> None:
@@ -131,6 +137,7 @@ class DrivingLamp:
 
     def off(self) -> None:
         """The agent has stopped driving: take the border away now."""
+        self._cancel_pending()
         if self.on:
             self.on = False
             self.hidden += 1

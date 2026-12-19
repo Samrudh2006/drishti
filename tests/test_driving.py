@@ -215,3 +215,27 @@ def test_the_shipped_client_gives_its_border_to_the_dispatcher_it_was_handed(mon
     assert dispatcher.driving is client.lamp, "the dispatcher the client was handed drives the border"
     asyncio.run(dispatcher.run({"cmd_id": "1", "line": "click 10 20", "mode": "drive"}))
     assert border.shown and border.shown[0].startswith(driving.DRIVING_WORDS)
+
+
+def test_real_hold_replaces_its_timer_and_hides_on_the_dispatchers_loop():
+    log: list[str] = []
+
+    async def run() -> None:
+        made = driving.DrivingLamp(log.append, lambda: log.append("hide"), hold_s=0)
+        made.act("first")
+        first = made._pending
+        assert first is not None and not first.cancelled()
+        made.act("second")
+        second = made._pending
+        assert second is not None and first is not second and first.cancelled()
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert not made.on and made._pending is None
+        assert log == ["first", "second", "hide"]
+        made.act("third")
+        last = made._pending
+        made.off()
+        assert last is not None and last.cancelled()
+        assert log[-2:] == ["third", "hide"]
+
+    asyncio.run(run())

@@ -11,7 +11,6 @@ cannot reach it any other way.
 from __future__ import annotations
 
 import json
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,8 +38,6 @@ def server(monkeypatch):
     monkeypatch.setattr(bridge.Bridge, "call", fake_call)
     httpd, pairing = bridge.start(brain_port=8765, host="127.0.0.1", port=0, code="481920")
     port = httpd.server_address[1]
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
     try:
         yield port, pairing, calls
     finally:
@@ -213,3 +210,17 @@ def test_the_code_is_six_digits_and_random():
 def test_the_page_carries_the_parts_its_script_uses():
     for needed in ('id="code"', 'id="say"', 'id="send"', 'id="stop"', "/api/ask", "/api/state"):
         assert needed in PAGE, needed
+
+
+def test_phone_bridge_owns_one_listener_and_joins_it_on_shutdown():
+    import threading
+
+    before = set(threading.enumerate())
+    httpd, _ = bridge.start(brain_port=8765, host="127.0.0.1", port=0)
+    try:
+        listener, = [thread for thread in threading.enumerate() if thread not in before and thread.name == "drishti-phone"]
+        assert request(httpd.server_address[1], "/api/ask", body={})[0] == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    assert not listener.is_alive()
