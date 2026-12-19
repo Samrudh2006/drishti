@@ -52,13 +52,43 @@ def test_paced_typing_keeps_every_character() -> None:
     assert field.text == LINE
 
 
-def test_the_default_pace_is_not_something_a_person_would_notice() -> None:
-    """Measured, not asserted: the whole line goes out in a fraction of a second."""
+def test_the_default_pace_costs_the_gap_we_chose_and_not_the_machine() -> None:
+    """Measured against the machine, not against a stopwatch picked in advance.
+
+    The first shape of this test was an absolute bound - the whole line under 250 ms -
+    and it was wrong: that is a statement about the runner, not about our pace, and
+    the same code on a slower machine fails it while behaving identically. On the
+    macOS runner it took 557 ms, of which the posts themselves were about 450 ms. So
+    the machine's own cost for the same posts is measured first, at gap=0, and the
+    assertion is about what the gap adds on top of it. That fails if the sleeps are
+    removed, and it cannot fail because a runner is slow.
+    """
+    posts = {"count": 0}
+
+    def count(_piece: str) -> None:
+        posts["count"] += 1
+
+    started = time.monotonic()
+    type_paced(LINE, count, gap=0.0)
+    bare = time.monotonic() - started
+
     field = Field()
     started = time.monotonic()
-    type_paced(LINE, field.feed)
+    sent = type_paced(LINE, field.feed)
     took = time.monotonic() - started
-    assert took < 0.25, f"{len(LINE)} characters took {took * 1000:.0f} ms at the default pace"
+
+    assert sent == len(LINE)
+    assert field.dropped == 0
+    expected = (posts["count"] - 1) * GAP_S
+    added = took - bare
+    assert added >= expected * 0.5, (
+        f"the pace added {added * 1000:.0f} ms over the same posts without a gap, "
+        f"less than half the {expected * 1000:.0f} ms the gap accounts for"
+    )
+    assert added < expected * 4 + 0.05, (
+        f"the pace added {added * 1000:.0f} ms over the same posts without a gap, "
+        f"far more than the {expected * 1000:.0f} ms the gap accounts for"
+    )
 
 
 def test_the_person_taking_the_keyboard_back_stops_typing_inside_the_line() -> None:
