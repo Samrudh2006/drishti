@@ -360,6 +360,11 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
             )
             if not ok:
                 problems.append("the button the plan clicked never recorded a press, so the click did not land")
+                # Where the click went, in the window's own coordinates, and which window
+                # took the messages: the two things that tell a wrong point from a wrong
+                # window, and neither is visible from the count alone.
+                print("--- client log (click run) ---", flush=True)
+                print(tail(run_folder / "client.log", 3000), flush=True)
             still = cursor() == before
             print(
                 ("PASS" if still else "FAIL")
@@ -530,6 +535,13 @@ def main(argv: list[str] | None = None) -> int:
         print(("PASS" if said else "FAIL") + ": the client's log says the line was posted, not sent", flush=True)
         if not said:
             problems.append("the client's log does not say the pointer stayed put")
+        # The client's log is where the mode says how the line reached the app, which
+        # window the characters were posted to and what the read-back saw. It lives in
+        # this folder, which the job does not upload, so a failure prints its tail -
+        # the same reason the brain's log is printed when the brain never answers.
+        if not read_back or not said:
+            print("--- client log ---", flush=True)
+            print(tail(log_path, 3000), flush=True)
     finally:
         try:
             brain.terminate()
