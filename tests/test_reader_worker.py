@@ -11,7 +11,32 @@ import threading
 import time
 from typing import Any
 
+import pytest
+
+from drishti.structure import reader_worker
 from drishti.structure.reader_worker import DEGRADED_S, Worker
+
+
+@pytest.fixture(autouse=True)
+def a_worker_is_stopped_when_the_test_ends(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Every worker this test made is stopped at the end of it.
+
+    A worker with nothing left to do is a thread waiting on its queue for ever, and the
+    suite's thread audit counted one per test here. Stopping is the caller's job in the
+    product too - the reader that owns the worker stops it - so the tests do what the
+    product does instead of relying on the process ending.
+    """
+    made: list[Worker] = []
+    original = reader_worker.Worker.__init__
+
+    def init(self: Worker, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        made.append(self)
+
+    monkeypatch.setattr(reader_worker.Worker, "__init__", init)
+    yield
+    for worker in made:
+        worker.stop()
 
 
 class Clock:

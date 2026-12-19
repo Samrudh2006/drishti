@@ -125,6 +125,15 @@ class UiaReader:
         self._deadline: float | None = None
         self._worker = Worker(name="uia-read")
 
+    def close(self) -> None:
+        """Stop the reader's worker thread.
+
+        The reader owns the worker, so it is the reader that ends it: a worker with
+        nothing to do waits on its queue for ever, and a session that is finished with
+        the screen should not leave one behind. Safe to call twice.
+        """
+        self._worker.stop()
+
     # -- the client --------------------------------------------------------
 
     def auto(self) -> Any:

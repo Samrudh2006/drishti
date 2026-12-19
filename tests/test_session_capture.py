@@ -95,4 +95,8 @@ def test_a_task_the_user_starts_starts_capture(
     asyncio.run(go())
     assert planned, "the task reached the plan, so this is the task path and not an instant command"
     assert session.capture is not None, "a task has to be able to see the screen"
+    # The capture thread is this test's own: the session fixture never closes a session,
+    # so a capture started here would outlive the test and the thread audit would count
+    # it. Stopping it is what the session does when it is finished with the screen.
+    session.capture.stop()
     assert fake_capture == ["backend"]

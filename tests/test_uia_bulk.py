@@ -14,7 +14,30 @@ from typing import Any
 
 import pytest
 
+from drishti.structure import uia_win
 from drishti.structure.uia_win import UiaReader, UiaTimeout
+
+
+@pytest.fixture(autouse=True)
+def a_reader_is_closed_when_the_test_ends(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Every reader this test made is closed at the end of it.
+
+    The reader owns a worker thread, and a worker with nothing left to do waits on its
+    queue for ever - the leak `docs/known-faults.md` recorded against this file. Closing
+    is what the product does when it is finished with the screen, so the test does it
+    too, and the suite's thread audit has nothing to report.
+    """
+    made: list[UiaReader] = []
+    original = uia_win.UiaReader.__init__
+
+    def init(self: UiaReader, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        made.append(self)
+
+    monkeypatch.setattr(uia_win.UiaReader, "__init__", init)
+    yield
+    for reader in made:
+        reader.close()
 
 
 class Rect:

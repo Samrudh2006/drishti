@@ -65,8 +65,12 @@ class Worker:
         self._degraded_s = degraded_s
         self._clock = clock
         self._lock = threading.Lock()
-        self._jobs: queue.Queue[tuple[Callable[[], Any], dict[str, Any], threading.Event]] = queue.Queue()
+        self._jobs: queue.Queue[tuple[Callable[[], Any] | None, dict[str, Any], threading.Event]] = queue.Queue()
         self._thread: threading.Thread | None = None
+        # Threads this worker abandoned inside a call that never returned. They are
+        # not joined while wedged, but they are still this worker's, so `stop` is
+        # where they are told to end when their call finally does.
+        self._abandoned: list[threading.Thread] = []
         self._degraded_until = 0.0
         self.timeouts = 0
 
@@ -110,6 +114,7 @@ class Worker:
                 # finish. This is the one abandoned thread per degraded window.
                 if self._thread is thread:
                     self._thread = None
+                    self._abandoned.append(thread)
             return Outcome("timeout")
         error = box.get("error")
         if isinstance(error, BaseException):
@@ -118,9 +123,30 @@ class Worker:
 
     # -- the thread ---------------------------------------------------------
 
+    def stop(self, timeout_s: float = 1.0) -> None:
+        """Ask the worker to end, and wait for it.
+
+        A worker with nothing to do is a thread waiting on its queue for ever, which is
+        a leak to anyone counting threads - the suite's audit named it after every test
+        that built one. A caller that is finished with the reader says so, and the
+        thread ends instead of outliving the thing that made it. A thread wedged inside
+        a call that never returns is not joinable and is left where it is, which is the
+        same rule the deadline keeps.
+        """
+        with self._lock:
+            thread, self._thread = self._thread, None
+            threads = ([thread] if thread is not None else []) + self._abandoned
+            self._abandoned = []
+        for _ in threads:
+            self._jobs.put((None, {}, threading.Event()))
+        for each in threads:
+            each.join(timeout_s)
+
     def _serve(self) -> None:
         while True:
             work, box, answered = self._jobs.get()
+            if work is None:  # stop(): the queue's sentinel, not a job
+                return
             try:
                 box["value"] = work()
             except BaseException as exc:  # reported on the calling thread

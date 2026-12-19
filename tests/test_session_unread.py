@@ -57,6 +57,9 @@ def test_a_degraded_reader_is_not_retried() -> None:
         assert session.elements_unread is True
     finally:
         held.set()
+        # The worker is this test's own: a thread with nothing left to do waits on its
+        # queue for ever, and the suite's thread audit counts it against this test.
+        worker.stop()
 
 
 def test_the_two_deadlines_are_the_ones_we_meant() -> None:
