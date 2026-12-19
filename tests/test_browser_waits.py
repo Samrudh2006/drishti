@@ -43,3 +43,26 @@ def test_a_page_whose_read_raises_is_not_waited_for_forever() -> None:
             raise cdp.CdpError("the page went away")
 
     assert cdp.wait_loaded(Broken(), seconds=0.2) is False
+
+
+def test_a_control_that_is_on_its_way_is_waited_for() -> None:
+    class Appearing:
+        def __init__(self, after: int) -> None:
+            self.after = after
+            self.asked = 0
+
+        def box_of(self, selector: str) -> Any:
+            self.asked += 1
+            return (0, 0, 10, 10) if self.asked > self.after else None
+
+    page = Appearing(after=2)
+    assert cdp.wait_for_box(page, "#go", seconds=2.0) == (0, 0, 10, 10)
+    assert page.asked == 3
+
+
+def test_a_control_that_never_arrives_is_none_after_the_deadline() -> None:
+    class Never:
+        def box_of(self, selector: str) -> Any:
+            return None
+
+    assert cdp.wait_for_box(Never(), "#go", seconds=0.15) is None

@@ -557,6 +557,22 @@ def wait_loaded(page: Any, seconds: float = LOAD_S) -> bool:
         time.sleep(0.05)
 
 
+def wait_for_box(page: Any, selector: str, seconds: float = 5.0) -> Any:
+    """The element's box, once the page has one; None only when it still has none.
+
+    For a control a caller needs by name rather than a whole document: a page can have
+    some of its controls and not others, and asking once answers "not there" for a
+    control that is on its way. The box, not the element, because a caller that needs a
+    box is about to click it.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        box = page.box_of(selector)
+        if box is not None or time.monotonic() >= deadline:
+            return box
+        time.sleep(0.05)
+
+
 def open_page(url: str = "about:blank", *, chrome: Chrome | None = None, headless: bool = True) -> tuple[Chrome, Page]:
     """Launch (or reuse) a browser and open one page in it.
 

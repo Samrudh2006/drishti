@@ -22,9 +22,9 @@ when it fails.
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
+from ..browser.cdp import wait_for_box
 from .base import Answer
 
 NAME = "browser-sheets"
@@ -35,22 +35,6 @@ NAME = "browser-sheets"
 NAME_BOX = "#t-name-box"
 GRID = "#t-grid"
 
-
-# How long a page is given to put its controls on screen. The browser hands over a
-# page that is not always loaded: the linux (3.13) lane of run 50417011084 failed here
-# because the cell box was asked for the instant the page object existed and the
-# answer was "not there", which is not the same fact as "not a sheet".
-READY_S = 5.0
-
-
-def _wait_for_box(page: Any, selector: str, seconds: float = READY_S) -> Any:
-    """The box, once the page has one; None only when the page still has none."""
-    deadline = time.monotonic() + seconds
-    while True:
-        box = page.box_of(selector)
-        if box is not None or time.monotonic() >= deadline:
-            return box
-        time.sleep(0.05)
 
 
 def _press(page: Any, key: str, code: int) -> None:
@@ -102,7 +86,7 @@ def append_rows(
             return Answer.refused(
                 "this provider needs the cell to start at, because a guessed cell lands on somebody's data"
             )
-        if _wait_for_box(page, name_box) is None:
+        if wait_for_box(page, name_box) is None:
             return Answer.refused(
                 "the page has no cell box, so it is not a spreadsheet this can write to (or it is not signed in)"
             )
@@ -113,7 +97,7 @@ def append_rows(
         # grid, and reading a missing grid raised inside the provider, or came back as
         # "the row was typed but the page does not show it" - a wrong cause told
         # confidently about a grid that was never there.
-        if _wait_for_box(page, grid) is None:
+        if wait_for_box(page, grid) is None:
             return Answer.refused(
                 "the page has no grid to put the row in, so it is not a spreadsheet this can write to"
             )
