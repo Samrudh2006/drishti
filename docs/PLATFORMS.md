@@ -34,6 +34,12 @@ sentence instead of doing nothing.
 | Voice in, speech out | yes | yes, portable (sounddevice, the same providers) | untested |
 | Phone tunnel | yes | yes, portable | untested |
 
+Where the Windows column's evidence comes from, because a green job is not the same as a
+proof: the `windows` job installs the `uia` extra and proves this row when green.
+`windows-312` and `windows-313` install `.[dev]` without it, so on those two the walk skips
+and a green there is not evidence about this row. `tests/test_element_helper.py` proves the
+transport half on any machine; what only Windows can prove is the walk itself.
+
 Two boxes, two spaces. Every element the client lists carries its box in the frame
 it was read from - the space the table's own decisions are made in - and separately
 the box in screen points that the app published through AT-SPI's Component
