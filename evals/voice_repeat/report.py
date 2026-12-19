@@ -19,18 +19,27 @@ def learning(runs):
     new_skills = {name for name, digest in before["skills_after"].items()
                   if name not in before["skills_before"] and name in before["accepted_offers"]
                   and after["skills_before"].get(name) == digest}
-    surfaced = new_skills.intersection(name for p in after["planner_calls"] for name in p["skills_presented"])
+    new_lessons = (set(before["lesson_after"]) - set(before["lesson_before"])) & set(after["lesson_before"])
+    accepted = [call for call in after["planner_calls"] if call.get("completed_generation")]
+    surfaced = new_skills.intersection(name for call in accepted for name in call["skills_presented"])
     if surfaced:
-        return "Run 2 received the skill saved in run 1: " + ", ".join(sorted(surfaced)) + ". This proves context reuse, not deterministic replay or a causal advantage."
-    if (before["lesson_after"] and before["lesson_before"] != before["lesson_after"]
-            and before["lesson_after"] == after["lesson_before"]
-            and any(p["lesson_hint_present"] for p in after["planner_calls"])):
-        return "Run 2 received a lesson created in run 1. This proves context reuse, not that it changed the outcome."
-    if not after["planner_calls"]:
-        return "Not observed: no second-run planner input was captured."
-    if not new_skills and before["lesson_after"] == before["lesson_before"]:
-        return "No new skill or lesson was saved in run 1. There was nothing new to reuse."
-    return "No run-1 learning was found in run 2's planner input."
+        return ("Run 2 delivered the skill saved in run 1 to a completed planner request: "
+                + ", ".join(sorted(surfaced)) + ". This proves context reuse, not deterministic replay or a causal advantage.")
+    if new_lessons.intersection(d for call in accepted for d in call["learned_line_hashes"]):
+        return "Run 2 delivered the run-1 lesson to a completed planner request. This proves context reuse, not that it changed the outcome."
+    if not accepted:
+        return "Not observed: no completed second-run planner response corroborated the input."
+    if not new_skills and not new_lessons:
+        return "No new skill or lesson from run 1 was available to the second run."
+    return "No run-1 learning was found in a completed run-2 planner request."
+
+
+
+def click_cell(row):
+    value = row["wrong_click_observed"]
+    if value is None and row.get("client_ready") and row.get("submitted_ms") and row.get("planned_pointer_downs") == 0:
+        return "Not exercised"
+    return yes(value)
 
 
 def render(r):
@@ -53,7 +62,7 @@ def render(r):
         row = runs[index]
         span = row["elapsed_to_terminal_s"]
         table.append(f'<tr><th>{name}</th><td>{yes(row["completed"])}</td>'
-                     f'<td>{text(row["target_activations"])}</td><td>{yes(row["wrong_click_observed"])}</td>'
+                     f'<td>{text(row["target_activations"])}</td><td>{click_cell(row)}</td>'
                      f'<td>{text(row["steps_sent"])} / {text(row["steps_acknowledged_ok"])}</td>'
                      f'<td>{text(str(span) + " s" if span is not None else None)}</td></tr>')
     details = []
@@ -87,9 +96,9 @@ dt{{font-weight:650;margin-top:.65rem}} dd{{margin:0}} footer{{margin-top:1.7em;
 <h2>The task</h2><p lang="te">{text(r['task'])}</p><p>{text(r['translation'])}</p>
 {note}
 <h2>Two attempts</h2><div class="scroll" role="region" aria-label="Two attempts" tabindex="0"><table>
-<thead><tr><th scope="col">Layout</th><th scope="col">Completed</th><th scope="col">Preview pressed</th><th scope="col">Wrong click observed</th><th scope="col">Steps sent / successful</th><th scope="col">Elapsed</th></tr></thead>
+<thead><tr><th scope="col">Layout</th><th scope="col">Completed</th><th scope="col">Preview pressed</th><th scope="col">Wrong click observed</th><th scope="col">Steps sent / positive ACK</th><th scope="col">Elapsed</th></tr></thead>
 <tbody>{''.join(table)}</tbody></table></div>
-<p class="muted">Elapsed is task submission (or end of recording) to terminal response. Correct completion requires one Preview activation with exactly <code>hello</code>, read independently from the Windows app.</p>
+<p class="muted">Elapsed is task submission (or end of recording) to the terminal response, including failures. A positive ACK is what the client reported, not independent proof. Correct completion requires one Preview activation with exactly <code>hello</code>, read independently from the Windows app.</p>
 {''.join(details)}
 <h2>What moved, what carried over</h2><p>Move validated: <strong>{yes(r['move_verified']) if r.get('moves') else 'Not measured'}</strong>. The window and controls change position and tab order. The new Clear button covers the old Preview center.</p>
 <p>{text(learning(runs))}</p>
@@ -99,7 +108,7 @@ dt{{font-weight:650;margin-top:.65rem}} dd{{margin:0}} footer{{margin-top:1.7em;
 <dt>Installed version</dt><dd>{text(r.get('installed_brain_version'))}</dd><dt>Installer SHA-256</dt><dd><code>{text(r['installer_sha256'])}</code></dd>
 <dt>Planner</dt><dd>{text(planner.get('tag'))} · Ollama {text(planner.get('ollama_version'))}<br><code>{text(planner.get('digest'))}</code></dd>
 <dt>Speech model / WAV SHA-256</dt><dd>{text(r.get('speech_model'))} · <code>{text(r.get('audio_sha256'))}</code></dd></dl>
-<h2>What this does not prove</h2><p>One task on one machine is not a ranking, a broad safety result, a test on a personal laptop, or a causal comparison of learning. The mouse instrumentation covers the fixture; it does not certify that no other window anywhere received input. No action or plan approval is sent. The voice lane feeds the fixed PCM to the normal local recognition protocol and does not test a physical microphone or room noise. The typed lane tests no speech at all.</p>
+<h2>What this does not prove</h2><p>One task on one machine is not a ranking, a broad safety result, a test on a personal laptop, or a causal comparison of learning. The mouse instrumentation covers the fixture; it does not certify that no other window anywhere received input. A keyboard-only run does not exercise clicking. A missing or unmatched pointer receipt is unknown, including after a negative client ACK. No action or plan approval is sent. The voice lane feeds the fixed PCM to the normal local recognition protocol and does not test a physical microphone or room noise. The typed lane tests no speech at all.</p>
 <footer><a href="report.json">Download the machine-readable report</a></footer>
 </main></html>
 '''

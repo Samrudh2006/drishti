@@ -18,6 +18,7 @@ internal sealed class Fixture : Form
     private readonly Label outcome = new Label();
     private readonly JavaScriptSerializer json = new JavaScriptSerializer();
     private int layout = 1;
+    private int sequence;
 
     private Fixture(string eventsFile, string moveFile)
     {
@@ -124,13 +125,18 @@ internal sealed class Fixture : Form
             window = new[] { Left, Top, Width, Height },
             screen = new[] { screen.X, screen.Y, screen.Width, screen.Height },
             message = Box(message), preview = Box(preview), clear = Box(clear), cancel = Box(cancel),
-            tab = new[] { preview.TabIndex, clear.TabIndex, cancel.TabIndex }
+            tab = new[] { preview.TabIndex, clear.TabIndex, cancel.TabIndex },
+            message_text = message.Text, preview_label = outcome.Text
         });
     }
 
     private void Log(object data)
     {
-        File.AppendAllText(eventsFile, json.Serialize(data) + Environment.NewLine, new UTF8Encoding(false));
+        File.AppendAllText(eventsFile, json.Serialize(new {
+            seq = ++sequence,
+            at_ms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            value = data
+        }) + Environment.NewLine, new UTF8Encoding(false));
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

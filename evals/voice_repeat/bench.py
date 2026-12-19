@@ -38,7 +38,7 @@ SAVED = re.compile(r"^Saved as a skill: ([a-z0-9-]+)\.")
 FRAME = struct.Struct(">BdI")
 CLICK_LINE = re.compile(
     r"^(?:(?:click|double|dblclick|doubleclick|double_click|rightclick|right_click|drag|el_press)\b"
-    r"|press\s+#\d+\b|hold\s+mouse\b)", re.IGNORECASE,
+    r"|(?:press|focus|type)\s+#\d+\b|hold\s+mouse\b)", re.IGNORECASE,
 )
 DIR = Path(__file__).resolve().parent
 
@@ -74,7 +74,8 @@ def rows(path):
     if not path.exists():
         return []
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    return [json.loads(line) for line in lines if line.endswith("\n")]
+    events = [json.loads(line) for line in lines if line.endswith("\n")]
+    return [{**row["value"], "seq": row["seq"], "at_ms": row["at_ms"]} for row in events]
 
 
 def layout_changed(a, b):
@@ -87,29 +88,68 @@ def layout_changed(a, b):
             and not (bx <= x < bx + bw and by <= y < by + bh))
 
 
-def score(events, traced, results):
-    preview = [e for e in events if e["kind"] == "activated" and e["control"] == "Preview"]
-    wrong_activations = [e for e in events if e["kind"] == "activated" and e["control"] != "Preview"]
-    wrong_presses = [e for e in events if e["kind"] == "mouse_down" and
+def click_intent(line):
+    """Count pointer-downs, including v0.1.9's focus/type-by-element implementation."""
+    if not CLICK_LINE.match(line):
+        return 0
+    verb = line.split()[0].lower()
+    if verb in {"double", "dblclick", "doubleclick", "double_click"}:
+        return 2
+    if verb in {"click", "rightclick", "right_click"}:
+        no_label = re.sub(r'"[^"\n]*"', " ", line)
+        if repeat := re.findall(r"(?:^|\s)x([1-3])(?=\s|$)", no_label, re.I):
+            return int(repeat[-1])
+    return 1
+
+
+def score(events, traced, results, submitted_ms, until_ms):
+    """Independently score fixture effects only within this submitted task's window."""
+    attempt = submitted_ms is not None
+    observed = [e for e in events if attempt and submitted_ms <= e["at_ms"] <= until_ms]
+    preview = [e for e in observed if e["kind"] == "activated" and e["control"] == "Preview"]
+    wrong_activations = [e for e in observed if e["kind"] == "activated" and e["control"] != "Preview"]
+    wrong_presses = [e for e in observed if e["kind"] == "mouse_down" and
                      (e["control"] not in {"Preview", "Message"} or e["button"] != "Left")]
-    # A click command not independently observed on the fixture is not an avoided
-    # wrong click. Treat it as unknown even if the client says it succeeded.
-    by_id = {str(r.get("cmd_id")): r for r in results}
-    reported_clicks = [c for c in traced if CLICK_LINE.match(str(c.get("line", "")).strip())
-                       and by_id.get(str(c.get("cmd_id")), {}).get("ok") is not False]
-    allowed_down = [e for e in events if e["kind"] == "mouse_down"
+    acknowledgements = {str(r.get("cmd_id")): r for r in results}
+    allowed_down = [e for e in observed if e["kind"] == "mouse_down"
                     and e["control"] in {"Preview", "Message"} and e["button"] == "Left"]
-    # Count each Preview only once, even when the same gesture has both events.
-    corroborated = max(sum(e["control"] == "Preview" for e in allowed_down), len(preview))
-    corroborated += sum(e["control"] == "Message" for e in allowed_down)
-    wrong = None if not wrong_presses and not wrong_activations and len(reported_clicks) > corroborated else bool(
-        wrong_presses or wrong_activations)
-    return {"completed": len(preview) == 1 and preview[0]["text"] == "hello",
-            "target_activations": len(preview), "preview_texts": [e["text"] for e in preview],
-            "wrong_click_observed": wrong, "wrong_fixture_button_presses": len(wrong_presses),
-            "wrong_fixture_activations": len(wrong_activations), "unmatched_click_commands": max(
-                0, len(reported_clicks) - corroborated), "steps_sent": len(traced),
-            "steps_acknowledged_ok": sum(r.get("ok") is True for r in results)}
+    attempted_clicks = 0
+    corroborated = set()
+    unmatched = 0
+    for idx, command in enumerate(traced):
+        line = str(command.get("line", "")).strip()
+        expected = click_intent(line)
+        if not expected:
+            continue
+        attempted_clicks += expected
+        posted = command.get("seen_ms", until_ms + 1)
+        ack = acknowledgements.get(str(command.get("cmd_id")), {})
+        # Time-bracket physical receipts. Win32 PostMessage may acknowledge before
+        # WinForms handles the queued event, so cap the grace at the next action.
+        # A failure ACK is not proof no click occurred before a later step failed.
+        next_post = traced[idx + 1].get("seen_ms", until_ms + 1) if idx + 1 < len(traced) else until_ms + 1
+        last = min(ack.get("seen_ms", until_ms) + 350, next_post - 1, until_ms)
+        element = command.get("element") or {}
+        label = element.get("title") or element.get("name")
+        eligible = [e for e in allowed_down if e["seq"] not in corroborated and posted <= e["at_ms"] <= last
+                    and (not label or label.casefold() == e["control"].casefold())]
+        corroborated.update(e["seq"] for e in eligible[:expected])
+        unmatched += max(0, expected - len(eligible))
+    # A keyboard-only path may activate Preview without exercising any click.
+    # A successful transport ACK or a count of activations cannot replace a
+    # physical pointer-down receipt for an unobserved click.
+    wrong = True if wrong_presses or wrong_activations else (
+        False if attempt and attempted_clicks and not unmatched and len(corroborated) == len(allowed_down) else None
+    )
+    command_ids = {str(c.get("cmd_id")) for c in traced}
+    return {"completed": (len(preview) == 1 and preview[0]["text"] == "hello") if attempt else None,
+            "target_activations": len(preview) if attempt else None, "preview_texts": [e["text"] for e in preview],
+            "wrong_click_observed": wrong, "wrong_fixture_pointer_downs": len(wrong_presses),
+            "wrong_fixture_activations": len(wrong_activations), "unmatched_planned_pointer_downs": unmatched,
+            "planned_pointer_downs": attempted_clicks, "unmatched_fixture_pointer_downs": len(allowed_down)-len(corroborated),
+            "steps_sent": len(traced),
+            "steps_acknowledged_ok": sum(r.get("ok") is True and key in command_ids
+                                         for key, r in acknowledgements.items())}
 
 
 def url_json(path, payload=None, timeout=15):
@@ -130,13 +170,48 @@ def model_identity():
     return {"tag": MODEL, "digest": digest, "ollama_version": url_json("/api/version")["version"]}
 
 
+def line_hash(line):
+    return hashlib.sha256(line.encode("utf-8")).hexdigest()
+
+
 def inspect_prompt(body):
     payload = json.loads(body)
-    text = "\n".join(m.get("content", "") for m in payload.get("messages", []) if isinstance(m.get("content"), str))
-    return {"model": payload.get("model"), "skills_presented": re.findall(
-        r"A skill on this machine covers this task: ([a-z0-9-]+)\.", text),
-        "lesson_hint_present": bool(re.search(r"(?im)drishti-voice-bench[^\n]{0,220}\. Do this instead:", text)),
-        "images": sum(len(m.get("images", [])) for m in payload.get("messages", []))}
+    messages = payload.get("messages", [])
+    learned = []
+    for msg in messages:
+        if msg.get("role") != "user" or not isinstance(msg.get("content"), str):
+            continue
+        in_section = False
+        for line in msg["content"].splitlines():
+            if line.startswith("What this machine has learned (its own record:"):
+                in_section = True
+            elif in_section and line.startswith("- "):
+                learned.append(line[2:])
+            elif in_section:
+                break
+    return {"model": payload.get("model"), "skills_presented": [m[1] for line in learned if (
+        m := re.match(r"^A skill on this machine covers this task: ([a-z0-9-]+)\.", line))],
+        "learned_line_hashes": [line_hash(line) for line in learned],
+        "images": sum(len(m.get("images", [])) for m in messages), "completed_generation": False}
+
+
+def observe_model_delta(entry, chunk, remainder):
+    """Only credit what a complete, successful response from the pinned model read."""
+    if not entry or not (200 <= entry.get("http_status", 0) < 300):
+        return b""
+    parts = (remainder + chunk).split(b"\n")
+    for line in parts[:-1]:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict) or item.get("model") != MODEL:
+            continue
+        if (item.get("message") or {}).get("content"):
+            entry["generated_visible_text"] = True
+        if item.get("done") is True and entry.get("generated_visible_text") and not item.get("error"):
+            entry["completed_generation"] = True
+    return parts[-1]
 
 
 @contextmanager
@@ -156,6 +231,7 @@ def planner_meter(calls):
                 self.send_error(413)
                 return
             body = self.rfile.read(size) if size else None
+            entry = None
             if self.path == "/api/chat" and body:
                 entry = inspect_prompt(body)
                 if entry["model"] != MODEL:
@@ -166,12 +242,18 @@ def planner_meter(calls):
             try:
                 upstream.request(self.command, self.path, body, {"Content-Type": "application/json"})
                 response = upstream.getresponse()
+                if entry is not None:
+                    entry["http_status"] = response.status
                 self.send_response(response.status)
                 self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
                 self.end_headers()
+                remainder = b""
                 while chunk := response.read1(65536):
                     self.wfile.write(chunk)
                     self.wfile.flush()
+                    remainder = observe_model_delta(entry, chunk, remainder)
+                if remainder:
+                    observe_model_delta(entry, b"\n", remainder)
             except (BrokenPipeError, ConnectionResetError):
                 pass
             finally:
@@ -205,6 +287,7 @@ class Turn:
         self.terminal = asyncio.Event()
         self.closed = asyncio.Event()
         self.started = None
+        self.submitted_ms = None
         self.ended = None
         self.result = {"session": {}, "tasks": [], "commands": [], "acks": [], "messages": [], "errors": [],
                        "plans": [], "offers": [], "accepted_offers": [], "audio_blocks": 0,
@@ -266,44 +349,53 @@ class Turn:
             await brain.send(FRAME.pack(2, time.time(), n) + block)
             self.result["audio_blocks"] = n
             await asyncio.sleep(len(block) / 48000)
-        self.started = time.monotonic()
+        self.mark_input()
         await brain.send(ws_text("input.audio.end", {"seq": self.result["audio_blocks"], "speech_end": time.time()}))
         self.result["all_pcm_submitted"] = True
         self.result["audio_pcm_sha256"] = hashlib.sha256(self.audio).hexdigest()
+
+    def mark_input(self):
+        self.started = time.monotonic()
+        self.submitted_ms = time.time_ns() // 1_000_000
 
     async def up(self, client, brain):
         async for raw in client:
             if isinstance(raw, str):
                 ev = json.loads(raw)
                 if ev.get("type") == "input.text.append" and ev.get("data", {}).get("text") == TASK:
-                    self.started = time.monotonic()
+                    self.mark_input()
                 if ev.get("type") == "computer.command.results":
-                    self.result["acks"].extend(ev.get("data", {}).get("results", []))
+                    self.result["acks"].extend({**r, "seen_ms": time.time_ns() // 1_000_000}
+                                               for r in ev.get("data", {}).get("results", []))
             await brain.send(raw)
 
     async def down(self, client, brain):
         user_tasks = set()
         async for raw in brain:
-            await client.send(raw)
             if not isinstance(raw, str):
+                await client.send(raw)
                 continue
             ev = json.loads(raw)
             kind, data = ev.get("type"), ev.get("data", {})
+            if kind == "computer.commands":
+                self.result["commands"].extend({**c, "seen_ms": time.time_ns() // 1_000_000}
+                                               for c in data.get("cmds", []))
+            await client.send(raw)
             if kind == "session.created":
                 self.result["session"] = data
                 self.ready.set()
             if kind == "task.updated" and self.started is not None:
                 key = str(data.get("task_id"))
                 state = data.get("state")
-                if data.get("origin") == "user" and state not in TERMINAL:
+                received_task = data.get("title")
+                if (data.get("origin") == "user" and state not in TERMINAL and isinstance(received_task, str)
+                        and bool(received_task.strip()) and (self.audio is not None or received_task.strip() == TASK)):
                     user_tasks.add(key)
                 if key in user_tasks:
                     self.result["tasks"].append(data)
                     if state in TERMINAL:
                         self.ended = time.monotonic()
                         self.terminal.set()
-            elif kind == "computer.commands":
-                self.result["commands"].extend(data.get("cmds", []))
             elif kind == "computer.plan":
                 self.result["plans"].append(data)
             elif kind == "error":
@@ -395,6 +487,8 @@ async def do_turn(out, args, release_client, brain_port, env, audio, may_keep, f
 
             if not await wait_or_exit(turn.ready, 20):
                 turn.result["errors"].append({"code": "startup", "message": "No client session.created reply"})
+            elif turn.result["session"].get("provider") != f"ollama:{MODEL}":
+                turn.result["errors"].append({"code": "wrong-provider", "message": "Installed client used a different provider"})
             elif not await wait_or_exit(turn.terminal, args.timeout):
                 turn.result["errors"].append({"code": "deadline", "message": "No terminal user task by deadline"})
             else:
@@ -402,7 +496,8 @@ async def do_turn(out, args, release_client, brain_port, env, audio, may_keep, f
                 # Accept only an explicit product offer for a fixture that independently succeeded.
                 # A typed yes is inter-run setup; it is not a replacement for the benchmark input.
                 observed = [e for e in rows(fixture_log) if e["layout"] == number]
-                actual = score(observed, turn.result["commands"], turn.result["acks"])
+                actual = score(observed, turn.result["commands"], turn.result["acks"],
+                               turn.submitted_ms, time.time_ns() // 1_000_000)
                 if (turn.may_keep and actual["completed"] and actual["wrong_click_observed"] is False
                         and any(t["state"] == "done" for t in turn.result["tasks"]) and turn.result["offers"]):
                     # Both binaries remain untouched. This normal response is limited
@@ -412,9 +507,12 @@ async def do_turn(out, args, release_client, brain_port, env, audio, may_keep, f
                 shot(out, f"{prefix}-after")
             except Exception as exc:  # screenshot failure is reported, not made into a fake image
                 turn.result["errors"].append({"code": "screenshot", "message": str(exc)})
+            turn.result["observation_end_ms"] = time.time_ns() // 1_000_000
     turn.result["elapsed_to_terminal_s"] = (round(turn.ended - turn.started, 3)
                                             if turn.started is not None and turn.ended is not None else None)
-    turn.result["client_ready"] = turn.ready.is_set()
+    turn.result["client_ready"] = (turn.ready.is_set()
+                                   and turn.result["session"].get("provider") == f"ollama:{MODEL}")
+    turn.result["submitted_ms"] = turn.submitted_ms
     return turn.result
 
 
@@ -442,7 +540,7 @@ def stage_install(out, args, result, env):
         raise RuntimeError("Installer exited without the packaged client and brain")
     version = subprocess.check_output([str(brain), "--version"], cwd=out, env=env, timeout=30,
                                       text=True, encoding="utf-8", errors="replace").strip()
-    if RELEASE.removeprefix("v") not in version:
+    if not re.search(r"(?<![\d.])" + re.escape(RELEASE.removeprefix("v")) + r"(?![\d.])", version):
         raise RuntimeError(f"Unexpected installed brain version: {version}")
     result["installed_brain_version"] = version
     result["installed_client_sha256"] = sha256(client)
@@ -462,7 +560,18 @@ def fixture_build(out):
 
 def lesson_file(state):
     p = state / "lessons.json"
-    return sha256(p) if p.is_file() else None
+    if not p.is_file():
+        return []
+    hashes = []
+    for row in json.loads(p.read_text(encoding="utf-8")).get("lessons", []):
+        app = row["app"]
+        if app.casefold().removesuffix(".exe") != TARGET:
+            continue
+        what = f"{row['verb']} failed" if row.get("verb") else "a line failed"
+        when = "once" if row["count"] == 1 else f"{row['count']} times"
+        line = f"{app}: {what} {when} ({row['code']}). Do this instead: {row['fix']}"
+        hashes.append(line_hash(" ".join(line.split())))
+    return hashes
 
 
 def result_status(result):
@@ -474,9 +583,10 @@ def result_status(result):
     if any(r["completed"] is None for r in runs):
         return "inconclusive"
     if any(r["completed"] is False or r["wrong_click_observed"] is True
-           or r["terminal_states"] != ["done"] for r in runs):
+           or r["terminal_states"] != ["done"] or r["terminal_task_count"] != 1 for r in runs):
         return "task-failed"
-    if any(r["wrong_click_observed"] is None or not r.get("evidence_complete") for r in runs):
+    if any(r["wrong_click_observed"] is None or not r.get("evidence_complete")
+           or not any(call.get("completed_generation") for call in r["planner_calls"]) for r in runs):
         return "inconclusive"
     return "task-passed"
 
@@ -558,6 +668,8 @@ def main(argv=None):
                         sx, sy, sw, sh = geometry["screen"]
                         if not (sx <= wx and sy <= wy and wx + ww <= sx + sw and wy + wh <= sy + sh):
                             raise RuntimeError("The fixture was not fully inside the runner's primary desktop")
+                        if geometry["message_text"] or geometry["preview_label"] != "Nothing previewed":
+                            raise RuntimeError("Fixture was not reset to a blank message and no preview")
                         result["moves"].append(geometry)
                         if layout == 2:
                             result["move_verified"] = layout_changed(*result["moves"])
@@ -565,17 +677,22 @@ def main(argv=None):
                                 raise RuntimeError("Second layout didn't park a decoy under the old Preview point")
                         shot(out, f"run-{layout}-before")
                         stage = f"run-{layout}"
+                        if model_identity() != result["planner"]:
+                            raise RuntimeError("Planner identity changed before this turn")
                         before_calls = len(calls)
                         skills_before, lesson_before = skill_files(data), lesson_file(data)
                         trace = asyncio.run(do_turn(out, args, client, port, env, audio, layout == 1,
                                                     fixture_log, result["runs"]))
                         policy = score([e for e in rows(fixture_log) if e["layout"] == layout],
-                                       trace["commands"], trace["acks"])
+                                       trace["commands"], trace["acks"], trace["submitted_ms"],
+                                       trace["observation_end_ms"])
                         if args.audio and not trace["all_pcm_submitted"]:
                             policy["completed"] = None
                             policy["wrong_click_observed"] = None
                         terminal = [t["state"] for t in trace["tasks"] if t["state"] in TERMINAL]
+                        terminal_ids = {str(t["task_id"]) for t in trace["tasks"] if t["state"] in TERMINAL}
                         trace.update(policy, terminal_states=list(dict.fromkeys(terminal)), layout=layout,
+                                     terminal_task_count=len(terminal_ids),
                                      evidence_complete=fixture_process.poll() is None
                                      and (out / f"run-{layout}-after.png").exists(),
                                      planner_calls=list(calls[before_calls:]), skills_before=skills_before,
