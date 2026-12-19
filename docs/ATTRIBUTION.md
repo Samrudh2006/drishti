@@ -21,7 +21,7 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 74 of the 84 files are byte for byte; ten carry our changes, and each is
+  MIT). 66 of the 76 files are byte for byte; ten carry our changes, and each is
   named here with the commit that changed it:
     clients/Cargo.toml                 rust-version 1.88, which the crate needs
                                        (80e4075)
@@ -46,6 +46,19 @@ Kept as reference, not built: the Rust clients in clients/
   Nothing in this product builds, imports or ships them; they are kept to read,
   and scripts/engine_ratio.py counts them separately from product code for that
   reason.
+
+  Removed from this tree on 2026-12-19: clients/brain/gate (crate freefall-gate,
+  eight files, 1,231 lines). It was upstream's first Rust brain part, a port of
+  the safety gate's deny and key-combination rules with a 2.2 MB fixture of
+  recorded Python verdicts, and nothing here built, imported or shipped it:
+  `cargo tree -i freefall-gate` named only the crate itself, no other crate in
+  clients/ listed it as a dependency, and no workflow ran `cargo test`, so its
+  parity test never ran on a push. Deleted, not rewritten: the gate the product
+  runs is the Python one (src/drishti/engine/safety.py with gate_rules.py), and
+  a Rust mirror of it is only worth having when there is a Rust brain to run it.
+  The deleted crate's src/pyclass.rs had been regenerated in 820c1b6 without
+  being added to the list above, so before this removal the record said ten
+  files carried our changes when eleven did. The count above is now the tree.
 
 Idea only, no code: mouse takeover
   Source:  https://github.com/wr-web/openskydive (commit fc4362a4f1d60e9e933a5f11f6c4d4cb8077796f)

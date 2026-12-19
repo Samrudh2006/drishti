@@ -4,6 +4,20 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **The vendored gate crate is deleted, and the gate the product runs is the Python
+  one.** The vendored crate at clients/brain/gate was upstream's first Rust brain part: a
+  port of the safety gate's deny and key-combination rules, eight files and 1,231 lines,
+  most of it a 2.2 MB fixture of recorded Python verdicts. Nothing here built, imported or shipped it. No
+  crate in `clients/` named it as a dependency, asking the workspace which packages depend
+  on it named only the crate itself, and no workflow ran `cargo test`, so its parity test -
+  the one thing that read it - never ran on a push. It was also already red at `main`:
+  `deny_templates_match_python_on_every_swept_code_point` failed, so the mirror that
+  existed to keep the two gates agreeing had stopped agreeing. It goes with its workspace
+  member entry, its two workspace dependencies (`regex` and `fancy-regex`, whose only user
+  it was) and the three `profile.dev.package` overrides that existed so its parity test
+  could finish. The gate is `src/drishti/engine/safety.py` with `gate_rules.py`, and the
+  tests that cover it pass unchanged (187 in the gate and safety files). `Cargo.lock` loses
+  four packages and gains none.
 - **Two endings that were about the wrong thing.** A run used to end after three refused
   lines anywhere in it, which punished a long task for one stray line; it now ends after
   three turns in a row where every line was refused, and the sentence says exactly that.
@@ -46,9 +60,9 @@ Newest first. Versions follow the tags in this repository.
   reading is an addition: the raw text is still read, so nothing refused before is
   allowed now. The pattern's word end also takes `&`, `|` and `,`, which cmd splits
   words at, so `del&&x` is read as `del`. The twelve cases in
-  `tests/test_windows_shell_deny.py` fail on the tree before this change. The Rust gate
-  mirrors the Python pattern and has the same word end; the launch scan itself is not
-  ported, so `clients/brain/gate` still reads only the pattern.
+  `tests/test_windows_shell_deny.py` fail on the tree before this change. The vendored
+  Rust gate that mirrored the Python pattern took the same word end; the launch scan was
+  never ported to it, and that crate is deleted in the entry at the top of this section.
 
 ## 0.1.9 - 2026-12-19
 
