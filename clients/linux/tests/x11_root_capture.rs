@@ -18,6 +18,31 @@ use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
 const GREEN: u32 = 0x00ff00;
 const RED: u32 = 0xff0000;
 
+/// An 8-bit colour packed into the server's own visual, by its masks.
+///
+/// `background_pixel(0x00ff00)` is green on a depth-24 screen and cyan on a
+/// depth-16 one, where that value is a packed RGB565 pixel. A test that
+/// hard-codes the number therefore only passes at the depth ci happens to use,
+/// and fails on a 16-bit box as if the capture were wrong.
+fn pack(conn: &x11rb::rust_connection::RustConnection, rgb: u32) -> u32 {
+    let root = &conn.setup().roots[0];
+    let visual = root
+        .allowed_depths
+        .iter()
+        .flat_map(|d| d.visuals.iter())
+        .find(|v| v.visual_id == root.root_visual)
+        .expect("the root visual");
+    let field = |v: u32, mask: u32| {
+        if mask == 0 {
+            return 0;
+        }
+        let bits = (mask >> mask.trailing_zeros()).count_ones();
+        let max = (1u32 << bits) - 1;
+        (((v & 0xff) * max + 127) / 255) << mask.trailing_zeros()
+    };
+    field(rgb >> 16, visual.red_mask) | field(rgb >> 8, visual.green_mask) | field(rgb, visual.blue_mask)
+}
+
 fn place(conn: &x11rb::rust_connection::RustConnection, root: u32, x: i16, y: i16, w: u16, h: u16, pixel: u32) -> u32 {
     let win = conn.generate_id().unwrap();
     conn.create_window(
@@ -76,8 +101,8 @@ fn the_frame_holds_the_colours_that_were_put_on_the_screen() {
     let (w, h) = capture.size();
     let root = capture.connection().setup().roots[0].root;
     // Two windows at known places: green at (40, 30), red at (400, 30).
-    let green = place(capture.connection(), root, 40, 30, 320, 200, GREEN);
-    let red = place(capture.connection(), root, 400, 30, 320, 200, RED);
+    let green = place(capture.connection(), root, 40, 30, 320, 200, pack(capture.connection(), GREEN));
+    let red = place(capture.connection(), root, 400, 30, 320, 200, pack(capture.connection(), RED));
     capture.connection().sync().unwrap();
     // Give the server a moment to paint the maps.
     for _ in 0..50 {
@@ -167,7 +192,7 @@ fn private_mode_reads_the_window_itself_and_says_so() {
     let (conn, _) = x11rb::connect(None).unwrap();
     let root = conn.setup().roots[0].root;
     let target = TargetBinding { pid: 1, start_time: 0 };
-    let green = place(&conn, root, 40, 30, 200, 150, GREEN);
+    let green = place(&conn, root, 40, 30, 200, 150, pack(&conn, GREEN));
     conn.sync().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(120));
 
@@ -181,7 +206,7 @@ fn private_mode_reads_the_window_itself_and_says_so() {
 
     // A window covered by another one still returns its own contents: more than
     // the screen shows, which is why the frame is labelled.
-    let cover = place(&conn, root, 0, 0, 400, 300, RED);
+    let cover = place(&conn, root, 0, 0, 400, 300, pack(&conn, RED));
     conn.sync().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(120));
     let covered = capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap();
