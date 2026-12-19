@@ -67,6 +67,26 @@ def fetch() -> None:
     subprocess.run(["git", "fetch", "origin"], capture_output=True, text=True, check=False)  # noqa: S603,S607 - a fixed remote
 
 
+def stale_base() -> str:
+    """Why HEAD is not on top of origin/main, or "" when it is.
+
+    A branch created from a stale local `main` produces a false conflict and, worse, a
+    false report: on 19 December a phase-3 patch was said to conflict with the record when
+    it applied cleanly - the base was three commits behind. `origin/main` must be an
+    ancestor of HEAD, which is true of every honest landing and false the moment the local
+    main has not been fetched and reset.
+    """
+    fetch()
+    head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    up = subprocess.run(["git", "rev-parse", "--short", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
+    on_top = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", "origin/main", "HEAD"], capture_output=True, text=True
+    ).returncode
+    if on_top == 0:
+        return ""
+    return f"HEAD {head} is not on top of origin/main {up}: rebase onto it before landing"
+
+
 def strangers_being_pushed() -> list[str]:
     """The commits in origin/main..HEAD whose author or committer is not him."""
     out = subprocess.run(  # noqa: S603 - a fixed command in this repository
@@ -117,6 +137,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ci on main is red at {head} (run {run_id}); pushing because this is the fix: {args.fixing_red}")
     else:
         print(f"ci on main is {status} at {head}; pushing")
+    behind = stale_base()
+    if behind:
+        print(f"refusing: {behind}", file=sys.stderr)
+        return 4
     strangers = strangers_being_pushed()
     if strangers:
         print(
