@@ -182,6 +182,12 @@ def _how(line: Line, observed: dict[str, Any]) -> None:
     from ..act.background import short_honest
 
     said = short_honest(observed)
+    words = str(observed.get("words") or "")
+    if said and words:
+        # The poster already says how many messages it posted and where; a check that
+        # can read only "no pointer moved" cannot tell a click that posted nothing from
+        # one that posted three messages nobody acted on.
+        said = f"{said}: {words}"
     if said:
         _note(f"{line.text[:80]!r}: {said}")
 

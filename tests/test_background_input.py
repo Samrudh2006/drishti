@@ -554,6 +554,33 @@ def test_the_trace_says_the_pointer_never_moved() -> None:
     assert "no pointer moved" in outcome.detail and NOTEPAD.name in outcome.detail, outcome.detail
 
 
+def test_the_client_log_says_how_many_messages_were_posted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The count the poster computes has to reach the log a run writes.
+
+    `Report.words` says "posted 3 messages to notepad.exe (pid 1) at (17, 13) in its own
+    coordinates" and was dropped on the way to the reply, so a check could see that the
+    pointer had stayed and not that three messages had gone and nobody had acted on them.
+    A log that says only "no pointer moved" cannot tell a click that posted nothing from
+    one that posted and missed.
+    """
+    from drishti.client import applog, dispatch
+
+    written: list[str] = []
+    monkeypatch.setattr(applog, "write", written.append)
+    dispatch._how(
+        dispatch.Line(verb="click", lane="input", args={}, text="click 288 213"),
+        {
+            "via": "pid-events",
+            "window": NOTEPAD.name,
+            "pointer": "untouched",
+            "words": "posted 3 messages to notepad.exe (pid 1) at (17, 13) in its own coordinates",
+        },
+    )
+    assert written, "nothing reached the client's log"
+    assert "no pointer moved" in written[0], written
+    assert "posted 3 messages" in written[0], written
+
+
 def test_the_trace_says_when_the_mouse_was_taken() -> None:
     from drishti.act.executor import ExecResult
     from drishti.engine.commands import parse_line

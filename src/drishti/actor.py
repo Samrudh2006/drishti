@@ -651,6 +651,11 @@ class DesktopActor:
             "window": report.window,
             "pointer": "untouched",
             "did": f"{verb} posted to {report.window}",
+            # How many messages went and where, in the words the poster itself used:
+            # "posted 3 messages to notepad.exe (pid 1) at (17, 13) in its own
+            # coordinates". It was computed and then dropped, so a check could see the
+            # pointer had stayed and not what had been posted.
+            "words": report.words,
             **observation,
         }
 
