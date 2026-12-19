@@ -167,7 +167,7 @@ Kept as reference, not built: the Rust clients in clients/
   properties, 50 examples, 40 events, and a field the document does not define refused on
   every payload. The document itself is generated from that table now, so it is no
   longer upstream's text under our name: `cargo run -p drishti-protocol --bin schema`
-  writes it, and `tests/spec.rs` fails if the file and the table disagree by a byte. The
+  writes it, and `clients/protocol/tests/spec.rs` fails if the file and the table disagree by a byte. The
   three client crates stay reference.
     clients/scripts/fake_brain.py                rewritten to start this tree's brain; it imported freefall.config and
                                                  freefall.server, and neither exists
