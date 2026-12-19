@@ -1973,6 +1973,19 @@ class Session:
             return True, f"queued as #{described.get('task_id')} ({described.get('state')})"
         return True, "submitted"
 
+    async def hold(self, text: str) -> None:
+        """A person's instruction, taken as a queued task and deliberately not started.
+
+        The wire reader calls this when a stop lands while an instruction is still
+        waiting to be read. The person sent that instruction, so it becomes a task
+        rather than disappearing; and it does not start, because the person just
+        stopped: the queue keeps it for whenever they ask for the next thing.
+        """
+        if not text.strip():
+            return
+        self.add_task(text)
+        await self.publish_tasks()
+
     def add_task(self, text: str, activate: bool = False) -> Any:
         """Add a task, saying which session owns it when the store keeps that.
 

@@ -233,6 +233,11 @@ def test_stop_ends_the_running_task_and_keeps_the_queue(tmp_path: Path) -> None:
         assert "type hello" in last and "open Calculator" in last, last
         assert last["type hello"] == "queued", last
         assert last["open Calculator"] == "queued", last
+        # Queued is a state; this is the fact behind it. A task that starts sends a command,
+        # so one command in the whole run means neither waiting instruction was started after
+        # the stop. Without this the fix could turn a lost instruction into an unrequested one
+        # and the states would still read `queued`.
+        assert len(result.commands) == 1, result.states
     finally:
         stop_after(proc, handle)
 

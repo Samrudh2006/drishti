@@ -4,6 +4,13 @@ POSIX uses a unix socket in ~/.drishti (0700). Windows has no asyncio unix
 server, so there the control channel is a loopback TCP port; its port and a
 random per-run token go to ~/.drishti/control-<port>.json, protected by the
 user profile's ACLs, and every request must carry that token.
+
+The guarantee the wire keeps, and the tests in `tests/test_stop_keeps_what_was_sent.py`
+hold: **every instruction a person sends either becomes a task or comes back with a
+sentence saying it was not taken. Nothing is accepted and then disappears.** The one
+place that used to break it is a stop: it drains the queue of ordinary messages that
+have not been read yet, and it used to throw them away. It now admits each one as a
+queued task - queued, not started, because the person just stopped.
 """
 
 import asyncio
@@ -141,10 +148,18 @@ class Hub:
                 heard[0] = time.monotonic()
                 priority, stopping = _wire_priority(msg)
                 if stopping:
-                    # These were accepted by the transport, not admitted as tasks.
-                    # Don't start them just because the pending request was stopped.
+                    # A stop ends the work in flight. It must not end the instructions
+                    # the person already sent: one that the transport accepted either
+                    # becomes a task or comes back with a sentence. Each one waiting is
+                    # admitted here as a queued task - not started, because the person
+                    # stopped - and anything that is not an instruction goes back on the
+                    # queue to be handled after the stop.
+                    held: list[str | bytes] = []
                     while not waiting.empty():
-                        waiting.get_nowait()
+                        held.append(waiting.get_nowait())
+                    for pending in held:
+                        if not await self._admit(s, pending):
+                            waiting.put_nowait(pending)
                 if priority:
                     await self._answer(s, msg)
                 else:
@@ -167,6 +182,28 @@ class Hub:
             reader.cancel()
             worker.cancel()
             await asyncio.gather(reader, worker, return_exceptions=True)
+
+    async def _admit(self, s: Session, msg: str | bytes) -> bool:
+        """Take an instruction the person sent as a queued task, without starting it.
+
+        True when it was taken. A message that is not a plain instruction - a replay, a
+        routine, a setting, a frame - is not this path's to take, and the caller puts it
+        back on the queue to be handled after the stop.
+        """
+        if isinstance(msg, bytes):
+            return False
+        try:
+            event = json.loads(msg)
+            if event.get("type") != "input.text.append":
+                return False
+            data = event["data"]
+            text = data.get("text")
+            if not isinstance(text, str) or data.get("replay") or data.get("routine_only"):
+                return False
+            await s.hold(text)
+            return True
+        except (ValueError, KeyError, TypeError):
+            return False
 
     async def _answer(self, s: Session, msg: str | bytes) -> None:
         try:
