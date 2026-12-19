@@ -460,8 +460,8 @@
       <p class="limits__legend">A filled marker is something this build will not do at all. A hollow one is something it does partly, or has not measured yet.</p>
       <dl class="limits">
         <div>
-          <dt><span class="dot dot--no"></span> Windows only</dt>
-          <dd>The application is a Windows client. The brain runs on Linux, which is how it is tested, but there is no macOS or Linux app.</dd>
+          <dt><span class="dot dot--wait"></span> One platform has a download</dt>
+          <dd>Windows is the platform with an installer. Linux is a client in this tree, proved by tests on a real X server: it reads the accessibility tree, clicks a control's own box, types, and reads the text back, and there is no build to install. macOS has code for the screen and for reading the element under the pointer, and no input path at all; the suite runs on a macOS runner, and nobody has driven the product on a Mac.</dd>
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Telugu speech</dt>
