@@ -606,6 +606,26 @@ class DesktopActor:
         if report.refused:
             raise BackgroundRefused(report.code, report.words)
         if report.fell_back:
+            if verb == "type" and str(args.get("text", "")):
+                # The posted characters may have landed after all: the read that said
+                # otherwise is a read of one control, and a wrong or early one is a
+                # real case (the shipped exe typed the line, read the field, disagreed,
+                # and Drive put a second copy beside the first: read back 2). A retype
+                # that appends cannot tell "nothing landed" from "the read was wrong",
+                # so it replaces instead: select what the field holds, then type over
+                # it. An empty field loses nothing to that, and a field holding our own
+                # line stops holding two.
+                try:
+                    self._chord(["ctrl", "a"])
+                except Exception as exc:
+                    # No silent append: if the field cannot be replaced, the line is a
+                    # refusal with what is known, not a second copy beside the first.
+                    raise BackgroundRefused(
+                        background.POST_REFUSED,
+                        f"{report.window} took the posted text and the field could not be read back, and it "
+                        f"could not be selected to replace either ({exc}), so typing the line again would put "
+                        "a second copy beside whatever is there. Look at the window before relying on it.",
+                    ) from exc
             try:
                 done = self.run({**cmd, "mode": "drive"})
             except TypingMismatch as mismatch:

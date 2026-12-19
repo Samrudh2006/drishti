@@ -101,7 +101,13 @@ def test_a_click_is_a_button_down_and_up_at_the_planned_point() -> None:
     line, desk = poster()
     report = line.click(10, 20)
     assert report.how == background.POSTED, report
-    assert [m.msg for _h, m in desk.posted] == [background.WM_LBUTTONDOWN, background.WM_LBUTTONUP]
+    # A real mouse arrives at a point before it goes down there: the move is part of the
+    # click, and a control that tracks the pointer sets its pressed state from it.
+    assert [m.msg for _h, m in desk.posted] == [
+        background.WM_MOUSEMOVE,
+        background.WM_LBUTTONDOWN,
+        background.WM_LBUTTONUP,
+    ]
     assert all(handle == WINDOW for handle, _m in desk.posted), "a message went to another window"
     # The point travels in screen space; the window is found from it and converts.
     assert desk.posted[0][1].x == 10 and desk.posted[0][1].y == 20
@@ -120,12 +126,12 @@ def test_a_click_says_where_it_is_in_the_posted_windows_own_coordinates() -> Non
     """
     line, desk = poster(FakeDesk(under={(110, 120): WINDOW}))
     line.click(110, 120)
-    down = desk.posted[0][1]
+    down = desk.posted[1][1]
     assert down.lparam == background.point_lparam(10, 20), (
         f"the click carries {down.lparam:#x}, which Windows reads as the window's own point "
         f"{down.lparam & 0xFFFF},{(down.lparam >> 16) & 0xFFFF}, not the client point (10, 20)"
     )
-    assert [handle for handle, _x, _y in desk.converted] == [WINDOW, WINDOW], (
+    assert [handle for handle, _x, _y in desk.converted] == [WINDOW, WINDOW, WINDOW], (
         "the point was not converted for the window the messages were posted to"
     )
     assert (desk.converted[0][1], desk.converted[0][2]) == (110.0, 120.0)
@@ -264,6 +270,9 @@ class FakeDesktop(DesktopActor):
     def _press(self, key: str) -> None:
         self.drive_calls.append(f"press {key}")
 
+    def _chord(self, keys: list[str]) -> None:
+        self.drive_calls.append("chord " + "+".join(keys))
+
     def _scroll(self, dx: int = 0, dy: int = 0) -> None:
         self.drive_calls.append(f"scroll {dx} {dy}")
 
@@ -278,7 +287,11 @@ def test_a_background_click_is_posted_and_the_pointer_never_moves() -> None:
     assert done["pointer"] == "untouched"
     assert done["window"] == NOTEPAD.name
     assert actor.drive_calls == [], f"the drive path ran in background mode: {actor.drive_calls}"
-    assert [m.msg for _h, m in actor.desk.posted] == [background.WM_LBUTTONDOWN, background.WM_LBUTTONUP]
+    assert [m.msg for _h, m in actor.desk.posted] == [
+        background.WM_MOUSEMOVE,
+        background.WM_LBUTTONDOWN,
+        background.WM_LBUTTONUP,
+    ]
 
 
 def test_a_background_typing_line_says_the_pointer_never_moved() -> None:
@@ -300,7 +313,27 @@ def test_a_field_that_ignores_posted_text_falls_back_and_says_the_pointer_moved(
     assert done["pointer"] == "moved", done
     assert done["via"] == "hid-events"
     assert "ignored posted text" in done["because"], done
-    assert actor.drive_calls == ["type"], "the fallback did not type for real"
+    assert actor.drive_calls == ["chord ctrl+a", "type"], (
+        f"the fallback did not replace the field before typing: {actor.drive_calls}"
+    )
+
+
+def test_a_retype_after_posted_text_replaces_the_field_instead_of_appending() -> None:
+    """Two copies of one line is what a retype that appends produces.
+
+    The shipped exe did exactly that on 20 December: the posted characters had landed,
+    the read-back disagreed - a read of one control, and a wrong or early one is a real
+    case - and Drive typed the whole line beside the first copy, which the self-test
+    reported as "read back 2". A retype cannot tell "nothing landed" from "the read was
+    wrong", so it selects what the field holds and types over it: an empty field loses
+    nothing, and a field already holding our own line stops holding two.
+    """
+    actor = FakeDesktop(read_back=["", "hello"])
+    done = actor.run({"line": 'type "hello"', "mode": "background"})
+    assert done["pointer"] == "moved", done
+    assert actor.drive_calls == ["chord ctrl+a", "type"], (
+        f"the fallback appended instead of replacing: {actor.drive_calls}"
+    )
 
 
 def test_a_background_chord_is_a_refusal_and_not_a_drive() -> None:
@@ -529,10 +562,17 @@ class NotepadReadBack(FakeDesktop):
         self.value += text
         return super()._type(text, preserve_focus=preserve_focus)
 
+    def _chord(self, keys: list[str]) -> None:
+        self.drive_calls.append("chord " + "+".join(keys))
+
 
 @pytest.mark.parametrize(
     ("readable", "accept_posted", "drive_calls", "status"),
-    [(True, True, [], "match"), (True, False, ["type"], "match"), (False, True, [], "unreadable")],
+    [
+        (True, True, [], "match"),
+        (True, False, ["chord ctrl+a", "type"], "match"),
+        (False, True, [], "unreadable"),
+    ],
     ids=["matches", "readable-empty-retries", "empty-table-refused-read-does-not-retry"],
 )
 def test_notepad_gets_the_check_line_once(
@@ -550,3 +590,15 @@ def test_notepad_gets_the_check_line_once(
     if not readable:
         assert "could not read" in done["note"]
         assert "text" not in done
+
+
+def test_the_answer_says_where_the_click_went_in_the_windows_own_coordinates() -> None:
+    """A posted click that missed and one that landed read the same without this.
+
+    The client's log is the only place a person can see what was attempted, so the
+    sentence carries the point Windows was given, in the coordinates it was given in.
+    """
+    line, _desk = poster(FakeDesk(under={(110, 120): WINDOW}))
+    report = line.click(110, 120)
+    assert report.how == background.POSTED, report
+    assert "at (10, 20)" in report.words, report.words

@@ -278,8 +278,19 @@ class Report:
         return self.how == REFUSED
 
 
-def posted(window: str, count: int) -> Report:
-    return Report(how=POSTED, window=window, words=f"posted {count} message{'s' if count != 1 else ''} to {window}")
+def posted(window: str, count: int, at: tuple[int, int] | None = None) -> Report:
+    """The answer for a line whose messages Windows took.
+
+    `at` is the point in the posted window's own coordinates. It is in the sentence
+    because a posted click that missed and a posted click that landed read identically
+    without it, and the person reading the log is the one who has to tell them apart.
+    """
+    where = f" at ({at[0]}, {at[1]}) in its own coordinates" if at else ""
+    return Report(
+        how=POSTED,
+        window=window,
+        words=f"posted {count} message{'s' if count != 1 else ''} to {window}{where}",
+    )
 
 
 def fell_back(window: str, because: str) -> Report:
@@ -307,6 +318,9 @@ class Poster:
         self.keys = keys
         self.posted_count = 0
         self.typing_handle = 0
+        # The point the last mouse message carried, in the posted window's coordinates,
+        # so the answer can say where the click went instead of only that it went.
+        self.last_client: tuple[int, int] | None = None
         # The last window anything was posted to, for the report.
         self.window = target.name
 
@@ -355,6 +369,7 @@ class Poster:
         x = float(msg.x or 0.0)
         y = float(msg.y or 0.0)
         client_x, client_y = self.desk.to_client(handle, x, y)
+        self.last_client = (int(client_x), int(client_y))
         return replace(msg, lparam=point_lparam(client_x, client_y))
 
     def _post_all(self, handle: int, messages: Sequence[Msg]) -> str:
@@ -394,7 +409,12 @@ class Poster:
         handle, why = self._window_under(x, y)
         if handle is None:
             return refused(OFF_TARGET_WINDOW, why)
-        messages: list[Msg] = []
+        # A real mouse arrives at a point before it goes down there, and a control that
+        # tracks the pointer (every themed button, Tk's own widgets, WinForms) sets its
+        # pressed state from that arrival. Posting the button down with no move before it
+        # is a sequence no mouse produces, and it is the sequence a click that recorded
+        # zero presses was posted as.
+        messages: list[Msg] = [mouse_msg(WM_MOUSEMOVE, x, y)]
         for _ in range(max(1, count)):
             messages.append(mouse_msg(down, x, y, flag))
             messages.append(mouse_msg(up, x, y, 0))
@@ -402,7 +422,7 @@ class Poster:
         if why:
             return fell_back(self.desk.name(handle), f"{self.desk.name(handle)} refused posted input: {why}")
         self.window = self.desk.name(handle)
-        return posted(self.window, self.posted_count)
+        return posted(self.window, self.posted_count, at=self.last_client)
 
     def scroll(self, x: float, y: float, dx: int, dy: int) -> Report:
         """A wheel message at the point, in the planner's own units.
