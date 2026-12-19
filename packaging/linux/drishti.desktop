@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Drishti
+GenericName=Screen and voice agent
+Comment=Say a sentence, and Drishti reads the screen and does it
+Exec=__EXEC__
+Icon=drishti
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=drishti;agent;voice;automation;screen;
+StartupNotify=false
