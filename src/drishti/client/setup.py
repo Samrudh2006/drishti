@@ -140,6 +140,71 @@ def _model_bytes(spec: str) -> int:
     return int(sizes.get(spec, 0))
 
 
+def speech_status_lines(exe: Path | None) -> list[str]:
+    """Read model availability from the bundled brain, not the thin client.
+
+    The Windows client intentionally excludes the speech runtime and its package
+    metadata. Only the brain's own `speech-model status` can read that install.
+    A checkout runs the same command through its Python interpreter instead.
+    """
+    if exe is not None:
+        argv = [str(exe), "speech-model", "status"]
+    else:
+        import sys
+
+        if getattr(sys, "frozen", False):
+            raise OSError("no packaged brain was found")
+        argv = [sys.executable, "-m", "drishti", "speech-model", "status"]
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=12, check=True,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return result.stdout.splitlines()
+
+
+def speech_state(
+    cfg: config_module.Config,
+    *,
+    read: Callable[[Path | None], list[str]] | None = None,
+    exe: Path | None = None,
+) -> dict[str, str]:
+    """Which speech route is set up, not an audio device or connectivity test."""
+    from .. import offline
+    from ..audio import local_speech, stt
+
+    vendor, _ = config_module.split_spec(cfg.stt)
+    labels = {"openai": "OpenAI", "groq": "Groq", "gemini": "Gemini", "deepseek": "DeepSeek"}
+    if vendor in labels and cfg.api_key(vendor):
+        if offline.on(cfg):
+            return {"kind": "configured", "detail": "Voice is configured for a hosted service. Offline mode is on. You can still type."}
+        return {"kind": "hosted", "detail": f"Hold Ctrl + Alt + Space to speak. {labels[vendor]} is set up for voice."}
+    if vendor == stt.LOCAL_VENDOR:
+        return {"kind": "configured", "detail": "Voice is configured to use your local Whisper server."}
+    if vendor == "fake":
+        return {"kind": "scripted", "detail": "Voice is set to use a script, not the microphone."}
+    try:
+        lines = (read or speech_status_lines)(exe)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"kind": "unread", "detail": "Could not check voice setup. You can still type."}
+    ready = tuple(line.removesuffix(" ready") for line in lines if line.endswith(" ready"))
+    selected, _ = stt.choose_spec(cfg, installed_models=ready)
+    if selected in ready:
+        return {"kind": "local", "detail": f"Hold Ctrl + Alt + Space to speak. Voice uses {selected} on this PC."}
+    if not lines:
+        return {"kind": "unread", "detail": "Could not check voice setup. You can still type."}
+    if "needs-runtime" in lines or "unavailable" in lines:
+        return {"kind": "unavailable", "detail": "This build can't run on-device speech. You can still type."}
+    if vendor not in labels and not local_speech.is_local(cfg.stt) and vendor != "swanada":
+        return {"kind": "configured", "detail": "Voice uses a custom setup. You can still type."}
+    if offline.on(cfg):
+        return {"kind": "needs-model", "detail": "Voice needs a speech model. Offline mode is on, so downloads are off. You can still type."}
+    model = cfg.stt if local_speech.is_local(cfg.stt) or vendor == "swanada" else local_speech.DEFAULT
+    command = "drishti" if exe is None else "& '" + str(exe).replace("'", "''") + "'"
+    return {
+        "kind": "needs-model",
+        "detail": "Voice needs a speech model. You can type now, or install one with this command:",
+        "command": f"{command} speech-model install {model}",
+    }
+
+
 def upgrade() -> dict[str, Any]:
     """The larger model, offered with its price rather than downloaded by itself.
 
@@ -253,7 +318,8 @@ class Puller:
             self.percent = 100
         else:
             self.state = "failed"
-            self.error = f"ollama pull exited {code}"
+            self.error = "The download stopped. Check that Ollama is open and you’re online, then try again."
+            self.lines = (self.lines + [f"ollama pull exited {code}"])[-40:]
 
     def stop(self) -> None:
         process, self._process = self._process, None
@@ -690,7 +756,7 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
             evidence or {
                 "unread": "Drishti couldn't read the task result. Check the app you asked it to use.",
                 "starting": "The task session is still starting.",
-            }.get(task.get("status"), "No request has finished yet."),
+            }.get(str(task.get("status", "")), "No request has finished yet."),
         ),
     ]
 
@@ -858,6 +924,7 @@ class SetupServer:
         consent: Callable[[], dict[str, Any]] | None = None,
         answer_consent: Callable[[bool], Any] | None = None,
         quit_client: Callable[[], bool] | None = None,
+        speech_exe: Path | None = None,
     ) -> None:
         self.cfg = cfg
         # The practice canvas, when this launch offers one. It is a reading like the
@@ -873,6 +940,9 @@ class SetupServer:
         self.phones = phones
         self._say = say
         self._quit_client = quit_client
+        self._speech_exe = speech_exe
+        self._speech: dict[str, str] | None = None
+        self._speech_lock = threading.Lock()
         self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
         # The readiness report, injected so a test does not read the machine it runs on.
         self._pieces = pieces
@@ -930,6 +1000,13 @@ class SetupServer:
             self._local = local_state(self.cfg or config_module.load_config(), probe=self.probe)
         return self._local
 
+    def speech(self, *, again: bool = False) -> dict[str, str]:
+        # Cache through the ordinary state poll; only an explicit Check again refreshes it.
+        with self._speech_lock:
+            if self._speech is None or again:
+                self._speech = speech_state(self.cfg or config_module.load_config(), exe=self._speech_exe)
+            return self._speech
+
     def state(self) -> dict[str, Any]:
         try:
             task = self._task()
@@ -946,6 +1023,7 @@ class SetupServer:
             "complete": all(step.done for step in found),
             "machine": self.machine(),
             "local": self.local(),
+            "speech": self.speech(),
             "pull": self.puller.as_dict(),
             "key_env": KEY_ENV,
             "done": self.done,
@@ -1175,6 +1253,7 @@ class SetupServer:
                     setup.model(again=True)
                     setup.machine(again=True)
                     setup.local(again=True)
+                    setup.speech(again=True)
                     self._json(HTTPStatus.OK, {"state": setup.state()})
                     return
                 if rest == "api/pull":

@@ -133,7 +133,8 @@ def test_a_pull_that_fails_says_so_and_does_not_report_progress_it_did_not_make(
     for _ in range(200):
         if puller.state != "running":
             break
-    assert puller.state == "failed" and "exited 1" in puller.error
+    assert puller.state == "failed" and "try again" in puller.error
+    assert "ollama pull exited 1" in puller.lines
     assert puller.percent == 0
 
 

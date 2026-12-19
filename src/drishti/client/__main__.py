@@ -317,6 +317,7 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         say=lambda text: _say_through(box, text),
         task=lambda: first_page.task_state(getattr(box.get("client"), "report", None)),
         quit_client=lambda: _quit_from_setup(box),
+        speech_exe=brainhost.beside_client(),
         practice=canvas,
         consent=lambda: (
             box["client"].consent_state() if box.get("client") else {"needed": False, "lines": [], "consent_id": ""}

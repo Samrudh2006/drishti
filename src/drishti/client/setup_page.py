@@ -143,7 +143,7 @@ PAGE = """<!doctype html>
 <div class="card hidden" id="card-hotkey">
   <h2>Hold these three keys</h2>
   <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
-  <p class="lead">Hold those three keys, say what you want, then let go.</p>
+  <p class="sub" id="hotkeyvoice"></p>
   <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
      Hold the keys again while it works to stop it.</p>
   <p id="herostatus">checking what this run can do&hellip;</p>
@@ -215,7 +215,11 @@ PAGE = """<!doctype html>
 
 <div class="card hidden" id="card-task">
   <h2>Your first task</h2>
-  <p class="sub">Type a task below, or hold <b>Ctrl + Alt + Space</b> to speak, then let go.</p>
+  <p class="sub" id="voiceroute">Checking voice setup&hellip;</p>
+  <div class="row hidden" id="voiceinstall">
+    <code id="voicecommand"></code>
+    <button class="ghost small" data-copy="voicecommand">Copy command</button>
+  </div>
   <textarea id="ask" aria-label="Task to run" placeholder="Open Notepad and type hello"></textarea>
   <div class="row" style="margin-top:10px">
     <button id="run">Run it</button>
@@ -265,6 +269,7 @@ let detail = null;
 let sending = false;
 let pollGeneration = 0;
 let actionsPending = 0;
+let pollPending = false;
 
 function text(id, value) { const el = $(id); if (el) el.textContent = value; }
 
@@ -448,8 +453,7 @@ function renderLocal(l, pull) {
   } else {
     $("download").disabled = false;
     if (pull && pull.state === "done") $("localnote").textContent = "Downloaded. Press Check again, then Use this model.";
-    else if (pull && pull.state === "failed") $("localnote").textContent = (pull.error && !pull.error.startsWith("ollama pull exited"))
-      ? pull.error : "The download stopped. Check that Ollama is open and you’re online, then try again.";
+    else if (pull && pull.state === "failed") $("localnote").textContent = pull.error || "The download stopped. Check that Ollama is open and you’re online, then try again.";
     else $("localnote").textContent = "";
   }
   // The larger model is offered with its price. A person on a machine with a graphics
@@ -479,7 +483,7 @@ function render(s) {
   } else if (s.mode !== "drive" && s.model.ready) {
     next.textContent = "This run can make a plan, but will not click or type in other apps.";
   } else if (s.model.ready) {
-    next.textContent = "Ready. Type a task below, or hold Ctrl + Alt + Space to speak.";
+    next.textContent = "Model ready. Type a task below.";
   } else if (s.model.offer) {
     next.textContent = "Found a model on this PC. Choose Use this model below.";
   } else {
@@ -494,6 +498,11 @@ function render(s) {
   text("pairvalue", s.phone && s.phone.paired ? ("paired: " + (s.phone.label || "your phone"))
     : (s.phone && s.phone.started ? "waiting for your phone" : "not paired"));
   text("hotkeyvalue", (s.hotkey || []).join(" + "));
+  const speech = s.speech || {};
+  text("voiceroute", speech.detail || "Could not check voice setup. You can still type.");
+  text("hotkeyvoice", speech.detail || "Could not check voice setup. You can still type.");
+  text("voicecommand", speech.command || "");
+  $("voiceinstall").classList.toggle("hidden", !speech.command);
   renderLocal(s.local, s.pull);
   renderPhone(s.phone);
   renderTask(s.task);
@@ -516,7 +525,8 @@ function renderConsent(c) {
 }
 
 async function load() {
-  if (actionsPending) return;
+  if (actionsPending || pollPending) return;
+  pollPending = true;
   const generation = ++pollGeneration;
   try {
     const r = await fetch(BASE + "/api/state", {cache: "no-store"});
@@ -525,6 +535,8 @@ async function load() {
     if (generation === pollGeneration) render(data);
   } catch (e) {
     if (generation === pollGeneration) text("firstnext", "Can't reach Drishti. Close this window and open Drishti from Start.");
+  } finally {
+    pollPending = false;
   }
 }
 

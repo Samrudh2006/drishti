@@ -503,7 +503,7 @@ class FakeSTT:
         return " ".join(words[:n])
 
 
-def choose_spec(config: Config) -> tuple[str, str]:
+def choose_spec(config: Config, *, installed_models: tuple[str, ...] | None = None) -> tuple[str, str]:
     """The recogniser that will answer, and one sentence when it is not the named one.
 
     A keyed recogniser with no key cannot answer, and the headline interaction of
@@ -513,7 +513,7 @@ def choose_spec(config: Config) -> tuple[str, str]:
     missing, a speech model this brain runs itself is used if one is installed
     (`drishti speech-model install ...`), and the sentence says which one and why.
     Nothing is downloaded or started here, and a keyed recogniser that can answer is
-    never replaced.
+    never replaced. A thin client passes the brain’s installed-model reading.
     """
     spec = str(getattr(config, "stt", "") or "").strip()
     if not spec:
@@ -524,12 +524,13 @@ def choose_spec(config: Config) -> tuple[str, str]:
     if vendor not in config.key_envs or config.api_key(vendor):
         return spec, ""
     speech = _local_speech()
-    if speech.runtime_available():
-        for name in speech.MODELS:
-            if speech.installed(name):
-                return name, (
-                    f"No key for speech to text {spec}, so the speech model on this machine answers: {name}."
-                )
+    if installed_models is None:
+        installed_models = tuple(name for name in speech.MODELS if speech.installed(name)) if speech.runtime_available() else ()
+    for name in speech.MODELS:
+        if name in installed_models:
+            return name, (
+                f"No key for speech to text {spec}, so the speech model on this machine answers: {name}."
+            )
     return spec, (
         f"No key for speech to text {spec}. Two ways need no key: install a speech model on this machine "
         "(`drishti speech-model install parakeet:v3`), or run a whisper server on this machine and use "

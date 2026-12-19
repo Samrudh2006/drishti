@@ -473,7 +473,41 @@ def test_the_page_says_what_this_run_does_and_what_cannot_run_yet() -> None:
     assert "This run can make a plan, but will not click or type in other apps." in setup.PAGE
     assert "A real desktop task needs a model." in setup.PAGE
     assert "Found a model on this PC." in setup.PAGE
-    assert "Ready. Type a task below" in setup.PAGE
+    assert "Model ready. Type a task below." in setup.PAGE
+    assert "Checking voice setup" in setup.PAGE
+
+
+def test_speech_routes_use_the_brains_report_and_the_configured_stt_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = config_module.Config()
+    cfg.key_envs = {"openai": ["DRISHTI_TEST_SPEECH_KEY"]}
+    exe = Path("C:/Programs/Drishti/drishti/drishti.exe")
+    checked: list[Path | None] = []
+
+    def not_installed(path: Path | None) -> list[str]:
+        checked.append(path)
+        return ["parakeet:v3 missing", "whisper:small missing"]
+
+    missing = setup.speech_state(cfg, read=not_installed, exe=exe)
+    assert checked == [exe]
+    assert missing["kind"] == "needs-model"
+    assert "You can type now" in missing["detail"]
+    assert missing["command"].endswith("speech-model install parakeet:v3")
+    local = setup.speech_state(cfg, read=lambda _: ["whisper:small ready", "parakeet:v3 ready"])
+    assert local["kind"] == "local"
+    assert "parakeet:v3 on this PC" in local["detail"]
+    assert "command" not in local
+    monkeypatch.setenv("DRISHTI_TEST_SPEECH_KEY", "test-only-not-a-real-key")
+    hosted = setup.speech_state(cfg, read=not_installed)
+    assert hosted["kind"] == "hosted"
+    assert "OpenAI is set up for voice" in hosted["detail"]
+    assert checked == [exe]  # the hosted route did not need a local check
+    assert "test-only" not in str(hosted)
+
+
+def test_an_unread_speech_route_never_claims_voice_is_off_or_ready() -> None:
+    cfg = config_module.Config()
+    assert setup.speech_state(cfg, read=lambda _: [])["kind"] == "unread"
+    assert setup.speech_state(cfg, read=lambda _: ["needs-runtime", "parakeet:v3 missing"])["kind"] == "unavailable"
 
 
 def test_a_local_check_that_could_not_run_says_so_instead_of_no_model() -> None:
