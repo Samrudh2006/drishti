@@ -27,7 +27,10 @@ pub const MAX_WIDTH: u32 = 1920;
 impl Image {
     pub fn black(width: u32, height: u32) -> Image {
         let mut data = vec![0u8; width as usize * height as usize * 4];
-        for px in data.chunks_exact_mut(4) {
+        // Every pixel is four bytes, so the slice hands back whole pixels and
+        // there is no remainder to drop: `as_chunks` says that in the type.
+        let (pixels, _) = data.as_chunks_mut::<4>();
+        for px in pixels {
             px[3] = 255;
         }
         Image { width, height, data }
@@ -128,7 +131,11 @@ pub fn composite(region: [f64; 4], layers: &[Layer]) -> Image {
                 let d = (oy as usize * w as usize + ox as usize) * 4;
                 let src = &l.image.data[s..s + bytes];
                 let dst = &mut out.data[d..d + bytes];
-                for (to, from) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                // Both spans start and end on a pixel boundary, so this is whole
+                // pixels on each side and the lengths are equal by construction.
+                let (to, _) = dst.as_chunks_mut::<4>();
+                let (from, _) = src.as_chunks::<4>();
+                for (to, from) in to.iter_mut().zip(from) {
                     to[..3].copy_from_slice(&from[..3]); // keep the frame opaque
                 }
             }
@@ -179,7 +186,8 @@ pub fn downscale(src: Image, max_width: u32) -> Image {
 pub fn to_bgr24(img: &Image) -> (usize, Vec<u8>) {
     let stride = img.width as usize * 3;
     let mut rows = Vec::with_capacity(stride * img.height as usize);
-    for px in img.data.chunks_exact(4) {
+    let (pixels, _) = img.data.as_chunks::<4>();
+    for px in pixels {
         rows.extend_from_slice(&[px[2], px[1], px[0]]);
     }
     (stride, rows)
