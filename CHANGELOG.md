@@ -4,6 +4,32 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **The wire contract is ours: one type per payload, and the fields that used to go
+  missing.** `clients/protocol` was upstream's crate of event-name constants and two
+  half-definitions of each payload - the client's side a subset, the brain's side the
+  rest - and its own spec test failed on main: the document had gained `started` on a
+  command result and `is_password`, `native_focus` and `native_focus_id` on a client's
+  focused field, and the client's types refused them. It is `drishti-protocol` now, one
+  type per payload of `protocol/drishti-protocol.v1.json` used by both ends, and it
+  carries the parts of a contract that were missing from it: the event registry (40
+  names in one table, which the dispatchers and the document are both checked against);
+  the media header and the frame limits (a text frame over 1 MiB or a media frame over
+  8 MiB is refused before it is parsed, where the header used to live in a client's core
+  with string errors and no limit); the endpoint and the version (a `v2` brain is refused
+  by name instead of half-parsed, and two ends settle on the lower minor); the handshake
+  (nothing but `session.create` and `session.created` before a session exists, and one
+  session per socket); and a closed set of 16 refusal codes a peer can branch on, with
+  the document's ten client error codes as a type. `clients/protocol/tests/spec.rs` holds
+  the document and the crate together: 44 payload definitions, 182 properties, 50
+  examples round-tripped, 40 events, and a property the document does not define refused
+  on every payload. Upstream's crate carried 31 of those 182 properties nowhere - 21
+  missing from a type that existed, and 10 in four payloads it had no type for at all.
+  The client core follows: it now carries `started`, `unavailable`, `ax_focus`,
+  `windows`, `help`, `ancestor`, `dialog` and the rest, and says in the element table
+  which of them its readers cannot fill rather than dropping them in silence. 60 of the
+  84 files under `clients/` are still byte for byte upstream's, and none of the crate's
+  own files names the upstream project any more.
+
 - **The vendored gate crate is deleted, and the gate the product runs is the Python
   one.** The vendored crate at clients/brain/gate was upstream's first Rust brain part: a
   port of the safety gate's deny and key-combination rules, eight files and 1,231 lines,
