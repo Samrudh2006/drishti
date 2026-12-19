@@ -29,6 +29,7 @@
 
 pub mod atspi;
 pub mod display;
+pub mod grab_x11;
 pub mod input;
 pub mod keysyms;
 pub mod monitor;

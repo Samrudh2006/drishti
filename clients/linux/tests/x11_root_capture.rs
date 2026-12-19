@@ -1,0 +1,155 @@
+//! The X11 rung on a real X server: a frame of the right size and the right
+//! contents, and a black one refused.
+//!
+//! Runs under Xvfb (`scripts/e2e.sh` starts it) and skips with a reason when
+//! there is no DISPLAY, because there is nothing to capture without one.
+//! The colours asserted here are colours this test put on the screen through
+//! the same connection, not values read back from the capture under test.
+#![cfg(target_os = "linux")]
+
+use std::io::Write;
+
+use freefall_client_core::screen::{self, Image, Rung};
+use freefall_linux::grab_x11::{RootCapture, ladder};
+use x11rb::connection::Connection;
+use x11rb::wrapper::ConnectionExt as _;
+use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
+
+const GREEN: u32 = 0x00ff00;
+const RED: u32 = 0xff0000;
+
+fn place(conn: &x11rb::rust_connection::RustConnection, root: u32, x: i16, y: i16, w: u16, h: u16, pixel: u32) -> u32 {
+    let win = conn.generate_id().unwrap();
+    conn.create_window(
+        conn.setup().roots[0].root_depth,
+        win,
+        root,
+        x,
+        y,
+        w,
+        h,
+        0,
+        WindowClass::INPUT_OUTPUT,
+        0,
+        &CreateWindowAux::new().background_pixel(pixel),
+    )
+    .unwrap();
+    conn.map_window(win).unwrap();
+    win
+}
+
+fn pixel_at(img: &Image, x: u32, y: u32) -> [u8; 3] {
+    let i = (y as usize * img.width as usize + x as usize) * 4;
+    [img.data[i], img.data[i + 1], img.data[i + 2]]
+}
+
+/// A rung that answers with a picture of one colour, so a real black frame from
+/// the server can be shown to demote to something.
+struct Flat(Image);
+impl Rung for Flat {
+    fn name(&self) -> &'static str {
+        "scripted"
+    }
+    fn available(&self) -> bool {
+        true
+    }
+    fn grab(&mut self) -> Result<Image, String> {
+        Ok(self.0.clone())
+    }
+}
+
+fn white(w: u32, h: u32) -> Image {
+    let mut img = Image::black(w, h);
+    for px in img.data.chunks_exact_mut(4) {
+        px[..3].copy_from_slice(&[255, 255, 255]);
+    }
+    img
+}
+
+#[test]
+fn the_frame_holds_the_colours_that_were_put_on_the_screen() {
+    if std::env::var("DISPLAY").is_err() {
+        eprintln!("skipped: no DISPLAY, so there is no X server to capture");
+        return;
+    }
+    let capture = RootCapture::connect().expect("an X server on DISPLAY");
+    let (w, h) = capture.size();
+    let root = capture.connection().setup().roots[0].root;
+    // Two windows at known places: green at (40, 30), red at (400, 30).
+    let green = place(capture.connection(), root, 40, 30, 320, 200, GREEN);
+    let red = place(capture.connection(), root, 400, 30, 320, 200, RED);
+    capture.connection().sync().unwrap();
+    // Give the server a moment to paint the maps.
+    for _ in 0..50 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let img = capture.capture([0.0, 0.0, w as f64, h as f64]).unwrap();
+        if pixel_at(&img, 200, 130) == [0, 255, 0] && pixel_at(&img, 560, 130) == [0, 0, 255] {
+            break;
+        }
+    }
+    let img = capture.capture([0.0, 0.0, w as f64, h as f64]).unwrap();
+    assert_eq!((img.width, img.height), (w as u32, h as u32));
+    assert_eq!(pixel_at(&img, 200, 130), [0, 255, 0], "green window at (40,30) 320x200");
+    assert_eq!(pixel_at(&img, 560, 130), [0, 0, 255], "red window at (400,30) 320x200");
+    assert_eq!(pixel_at(&img, 900, 700), [0, 0, 0], "root background elsewhere");
+
+    // The frame the rung really produced, for a person to look at.
+    let (stride, rows) = screen::to_bgr24(&img);
+    let mut out = Vec::new();
+    let enc = jpeg_encoder::Encoder::new(&mut out, 80);
+    enc.encode(&rows, img.width as u16, img.height as u16, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
+    let path = std::env::var("DRISHTI_FRAME_OUT").unwrap_or_else(|_| "/tmp/xvfb-frame.jpg".into());
+    let mut f = std::fs::File::create(&path).unwrap();
+    f.write_all(&out).unwrap();
+    eprintln!("frame written to {path} ({stride} bytes a row, {} bytes)", out.len());
+
+    for win in [green, red] {
+        capture.connection().destroy_window(win).unwrap();
+    }
+    capture.connection().sync().unwrap();
+}
+
+#[test]
+fn a_real_black_frame_is_refused_and_demotes_the_ladder() {
+    if std::env::var("DISPLAY").is_err() {
+        eprintln!("skipped: no DISPLAY, so there is no X server to capture");
+        return;
+    }
+    let capture = RootCapture::connect().expect("an X server on DISPLAY");
+    let (w, h) = capture.size();
+    let root = capture.connection().setup().roots[0].root;
+    // Cover the whole screen in black: the rung now returns a real frame, of the
+    // right size, with no content. Every counter downstream would call it a
+    // success.
+    let cover = place(capture.connection(), root, 0, 0, w, h, 0x000000);
+    capture.connection().sync().unwrap();
+    for _ in 0..50 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let img = capture.capture([0.0, 0.0, w as f64, h as f64]).unwrap();
+        if screen::dead(&img).is_some() {
+            break;
+        }
+    }
+    let mut l = screen::Ladder::new(vec![
+        Box::new(capture) as Box<dyn Rung>,
+        Box::new(Flat(white(w as u32, h as u32))) as Box<dyn Rung>,
+    ]);
+    let img = l.grab().expect("the second rung answers");
+    assert_eq!(img.width, w as u32);
+    let stats = l.stats();
+    assert_eq!(stats.rungs[0].attempts, 1, "the real rung was asked once");
+    assert_eq!(stats.rungs[0].dead, 1, "and its frame was called dead");
+    assert_eq!(stats.demotions, 1, "the ladder moved down");
+    assert_eq!(l.current(), "scripted");
+    assert_eq!(stats.rungs[1].attempts, 1);
+
+    // With one rung, the same frame is an error that names the measurement.
+    let capture = RootCapture::connect().expect("an X server on DISPLAY");
+    let mut alone = ladder(capture);
+    let err = alone.grab().unwrap_err();
+    assert!(err.contains("x11-root: dead frame"), "{err}");
+    assert!(err.contains("mean luma"), "the error carries the numbers: {err}");
+
+    let _ = cover;
+}

@@ -255,6 +255,19 @@ pub trait Rung {
     fn grab(&mut self) -> Result<Image, String>;
 }
 
+/// A rung behind a box, so a ladder can hold rungs of different types.
+impl Rung for Box<dyn Rung> {
+    fn name(&self) -> &'static str {
+        (**self).name()
+    }
+    fn available(&self) -> bool {
+        (**self).available()
+    }
+    fn grab(&mut self) -> Result<Image, String> {
+        (**self).grab()
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RungStats {
     pub attempts: u32,
