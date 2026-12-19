@@ -13,6 +13,7 @@ vtable index crashes the user's machine, and this is not the place to be clever.
 from __future__ import annotations
 
 import json
+import sys
 import time
 from typing import Any, Iterable
 
@@ -368,6 +369,11 @@ def _rect_of(control: Any, *, use_cache: bool = False) -> Rect | None:
 def focused_value(auto: Any = None) -> str | None:
     """What the focused control holds, or None when nothing could read it.
 
+    Asked of the helper process when no automation object was handed in: reading another
+    program's focused control is the same cross-process call the element walk was moved
+    out of this process for (`structure/reader_process.py` says why). A caller that passes
+    its own client - every test - is answered here, where the fake control is.
+
     The probe a locally typed line needs. `DesktopActor.read_text` is not it: that
     sends WM_GETTEXT to a classic edit control inside a window this process opened,
     so it answers for the easy cases and silently returns nothing for a browser, an
@@ -377,6 +383,19 @@ def focused_value(auto: Any = None) -> str | None:
     focused control, a control with no value pattern, a value pattern that refuses.
     None means not observed, and the caller must not read it as an empty field. A
     control that does not tell us what it holds is not a failure; it is silence.
+    """
+    if auto is None and sys.platform == "win32":
+        from .reader import focused_value_now
+
+        return focused_value_now()
+    return _focused_value_here(auto)
+
+
+def _focused_value_here(auto: Any = None) -> str | None:
+    """`focused_value` in this process, for the helper that runs it and for a fake client.
+
+    Kept apart from the public name so the helper can call the real read without asking
+    itself over the pipe it is answering on.
     """
     try:
         if auto is None:
