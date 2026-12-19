@@ -20,6 +20,10 @@ line here is something that went wrong at least once.
    red" into "never looked at" is worse than the red.
 4. **The asset, from the downloaded file.** Download the published asset and take its size
    and sha256 from that, never from the build log, and check the `.sha256` asset agrees.
+   **Then write that digest into `packaging/installer.sha256`**, which is a claim about one
+   specific published file: the next person to rebuild the installer will find it disagrees,
+   and a tree that records v0.1.4's digest while the README offers 0.1.9's is a claim nobody
+   can check. Update it from the download, in the same pass that updates the README.
 5. **The package manifests.** Scoop's `drishti.json` takes the version, the release URL and
    the hash. Winget's manifests go into the fork with no pull request unless someone is
    awake to answer it. Both need a token that can write those two repositories, which the
@@ -35,3 +39,8 @@ head where five of eight jobs were red - because three of them (`windows`, `wind
 `windows-313`) have been red for far longer than any single night, and gating a release on a
 lane nobody has made green yet would mean never releasing. The gates are the lanes in item
 1, the Windows proof in item 2, and the two lanes in item 3 recorded honestly.
+
+The `0x80000003` abort is not a 3.12 bug. On 19 December 2026 the same signature appeared on
+3.11.9 in the `windows` job (run `50437760440`, branch `probe-page-content`, two minutes in),
+so the CPython 3.12 explanation written into `client/setup.py` covers one sighting and not
+the class. `windows-312` still tracks it; it is not a gate.

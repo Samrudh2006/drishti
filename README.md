@@ -295,7 +295,7 @@ On the clips with almost no English the script-normalised figure is 32.10%. The 
 |---|---|---|
 | pass | 30 | community health, licence and notice, contribution rules, CI gates, coverage floor, mypy, ruff, safety-gate tests, secrets scan, fail-closed capture, dependency audit, test count, platform coverage, docs accuracy, contrast, import time, doctor startup, memory at rest, the four installer and release rows |
 | part | 7 | OpenSSF Scorecard 5/10, 41.8 workflow minutes per push, one disclosure test file, pill states in prose not data, capture-to-plan latency, three named bench clocks, and the keyboard-reach check |
-| fail | 3 | branch protection is off (needs repository admin), `ci` on main is red and has been for five heads (the three Windows jobs fail while the five gated lanes pass), and `ruff format` would reformat 263 files |
+| fail | 3 | branch protection is off (needs repository admin), `ci` on main is red and has been for five heads (the three Windows jobs fail while the five gated lanes pass), and `ruff format` would reformat 263 files under `src` and `tests`, on ruff 0.17.7 |
 | not measured | 5 | suite runtime, flaky tests, mutation tests, keyboard reach, focus order |
 
 The six that are not measured are the ones that need a Windows desktop in the loop, which is the same gap the next section is about. A number invented for them would be worse than the gap.
