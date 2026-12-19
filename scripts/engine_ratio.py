@@ -5,9 +5,11 @@ Three separate numbers, never one that mixes them:
 * ours - the product's own Python, under `src/drishti`.
 * vendored product code - upstream code the product still imports, under
   `src/vendored`. This is the number that has to reach zero, and it is zero now.
-* reference - the upstream Rust clients under `clients/`. They are not built, not
-  imported and not shipped; they are kept as reference, so counting them as product
-  code would say the product is less ours than it is.
+* reference - the client crates under `clients/` that are still upstream's. They are
+  not built, not imported and not shipped; they are kept as reference, so counting
+  them as product code would say the product is less ours than it is.
+  `clients/protocol` is not one of them: the wire contract is ours, so its Rust counts
+  under `ours`, where the rest of our code counts.
 
     python scripts/engine_ratio.py                # print the table
     python scripts/engine_ratio.py --json         # machine readable
@@ -31,9 +33,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OURS = (("drishti (python)", "src/drishti", ".py"),)
+OURS = (
+    ("drishti (python)", "src/drishti", ".py"),
+    # The Rust side of the wire contract: ours since the protocol phase, so it counts
+    # here rather than as reference, which is the line for code we only read.
+    ("drishti (rust, the protocol crate)", "clients/protocol", ".rs"),
+)
 VENDORED = (("upstream brain (python)", "src/vendored", ".py"),)
 REFERENCE = (("upstream clients (rust)", "clients", ".rs"),)
+# Counted under `ours` above; without this it would be counted twice.
+REFERENCE_EXCLUDE = ("clients/protocol",)
 SKIP = {"__pycache__", ".venv", ".git", "target", "node_modules"}
 
 
@@ -95,13 +104,15 @@ def counted_lines(path: Path) -> int:
     return total
 
 
-def count(root: Path, label: str, relative: str, suffix: str) -> Part:
+def count(root: Path, label: str, relative: str, suffix: str, exclude: tuple[str, ...] = ()) -> Part:
     base = root / relative
     part = Part(label=label)
     if not base.exists():
         return part
     for path in sorted(base.rglob(f"*{suffix}")):
         if any(part_name in SKIP for part_name in path.parts):
+            continue
+        if any(path.relative_to(root).as_posix().startswith(prefix) for prefix in exclude):
             continue
         part.files += 1
         part.lines += counted_lines(path)
@@ -113,7 +124,9 @@ def measure(root: Path | None = None) -> Ratio:
     return Ratio(
         ours=[count(base, label, relative, suffix) for label, relative, suffix in OURS],
         vendored=[count(base, label, relative, suffix) for label, relative, suffix in VENDORED],
-        reference=[count(base, label, relative, suffix) for label, relative, suffix in REFERENCE],
+        reference=[
+            count(base, label, relative, suffix, REFERENCE_EXCLUDE) for label, relative, suffix in REFERENCE
+        ],
     )
 
 
@@ -151,9 +164,10 @@ def markdown(ratio: Ratio, *, root: Path | None = None) -> str:
             "",
             "Three numbers, kept apart on purpose. `ours` is the product's own code.",
             "`vendored, imported by the product` is upstream code the product still imports: that",
-            "is the number that has to reach zero, and it has. `reference` is the upstream Rust",
-            "clients, which are not built, not imported and not shipped - they are kept to read,",
-            "so counting them as product code would say the product is less ours than it is.",
+            "is the number that has to reach zero, and it has. `reference` is the client crates",
+            "that are still upstream's: not built, not imported and not shipped, kept to read, so",
+            "counting them as product code would say the product is less ours than it is. The",
+            "protocol crate is not one of them - the wire contract is ours, so it counts as ours.",
             "",
         ]
     )

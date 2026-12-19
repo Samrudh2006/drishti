@@ -29,7 +29,9 @@ product imports; 13,428 lines of Rust under `clients/` that nothing builds.** Th
 numbers, kept apart: the middle one is the scoreboard and it is at zero. The Rust
 clients are kept to read, so counting them as product code would say the product is
 less ours than it is. Re-run `python scripts/engine_ratio.py` in your tree; the
-numbers move with it.
+numbers move with it. Since the protocol phase `clients/protocol` is ours: at that
+phase the script prints 2,538 lines of Rust in 11 files under ours, and 11,491 lines
+in 50 files under reference.
 
 | Piece | Status | Parity |
 |---|---|---|

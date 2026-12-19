@@ -8,9 +8,12 @@ slightly higher than the ratio's total.
 
 Ours at `3ca80b4` (2026-12-18): 53,635 lines in `src/drishti` across 237 files.
 Vendored code the product imports: none - `src/vendored` was replaced module by
-module and is gone. The 13,428 lines of Rust in `clients/` are kept as reference:
-not built, not imported, not shipped. Re-run `python scripts/engine_ratio.py` for
-the tree you are in; the counts move with it.
+module and is gone. The 13,428 lines of Rust in `clients/` were all reference at
+that commit: not built, not imported, not shipped. Since the protocol phase the
+wire-contract crate `clients/protocol` is ours, and the script counts its Rust under
+ours - 2,538 lines in 11 files, with 11,491 lines in 50 files still reference.
+Re-run `python scripts/engine_ratio.py` for the tree you are in; the counts move
+with it.
 
 The table below is the map of what the vendored Python brain contained and where
 each part went. It is a record of the replacement, not a list of what is left. The
@@ -113,6 +116,9 @@ obligation and stays.
 - Vendored Python the product imports: 0 lines, 0 files. Every module was replaced
   with ours, with the tests as the specification, and the vendored file went in the
   same commit that made ours live.
-- Reference: 13,428 lines of Rust in `clients/`, kept to read. Nothing builds it.
+- Reference: 13,428 lines of Rust in `clients/`, kept to read. Nothing builds it. At
+  the protocol phase that line reads 11,491 lines in 50 files, because the
+  wire-contract crate `clients/protocol` (2,538 lines in 11 files) is ours and counts
+  under ours.
 - Ours: 53,635 lines. The three numbers are separate on purpose, and `python
   scripts/engine_ratio.py` prints them for the tree you are in.

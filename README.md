@@ -226,9 +226,9 @@ Every number below was measured by this repository, and every row names the file
 |---|---|---|
 | Our Python, under `src/drishti` | 71,896 lines in 286 files | `python scripts/engine_ratio.py` at `e48ae84`, 19 December 2026; blank lines and whole-line comments excluded |
 | Code the product imports from upstream | 0 lines | the same run: `src/vendored` no longer exists, its last module left in `ea8d4b5` |
-| Rust under `clients/`, kept for reference | 13,428 lines in 59 files | the same run; ten of those files carry our changes, listed in `docs/ATTRIBUTION.md` |
+| Rust under `clients/`: the protocol crate is ours, the rest is reference | 2,538 lines in 11 files ours; 11,491 lines in 50 files reference | `python scripts/engine_ratio.py` at the protocol phase, blank lines and whole-line comments excluded; the files we have changed are listed in `docs/ATTRIBUTION.md` |
 
-Three numbers and no percentage: one figure would fold code we import and code we only read into the same word. At `e48ae84`: 71,896 lines of ours in 286 files, 0 lines imported from upstream, and 13,428 lines of Rust in 59 files under `clients/`, kept for reference and not part of the product. At the `v0.1.0` tag the first row read 37,206 and 13,273.
+Three numbers and no percentage: one figure would fold code we import and code we only read into the same word. At `e48ae84`: 71,896 lines of ours in 286 files, 0 lines imported from upstream, and 13,428 lines of Rust in 59 files under `clients/`, kept for reference and not part of the product. At the `v0.1.0` tag the first row read 37,206 and 13,273. The 13,428 figure is the run at `e48ae84`, when every file under `clients/` was still upstream's; since the protocol phase `clients/protocol` is ours and the script counts its Rust under ours.
 
 ### The gates
 
