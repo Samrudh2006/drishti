@@ -136,6 +136,12 @@ where = ["src"]
 # an untyped installed dependency (brain/__init__.py was reported that way).
 drishti = ["py.typed", "update_keys.json", "tested_models.json"]
 vendored = ["tested_models.json", "update_keys.json"]
+# The OCR language packs the reader reads a screen with (structure/ocr.py): English,
+# Hindi and Telugu Fast, 7,808,481 bytes, Apache-2.0. They are in the wheel rather than
+# fetched because this product's promise is that it works with no network, and a
+# first-run download is a product that does not read a Telugu screen on a train. The
+# licence and the provenance travel beside them, which is what Apache-2.0 asks for.
+"drishti.structure" = ["tessdata/*.traineddata", "tessdata/LICENSE", "tessdata/README.md"]
 
 [tool.pytest.ini_options]
 markers = [

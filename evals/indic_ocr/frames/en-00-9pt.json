@@ -1,0 +1,69 @@
+{
+ "case": {
+  "name": "en-00-9pt",
+  "font_pt": 9,
+  "title": "File manager",
+  "heading": "File manager",
+  "note": "3 items selected",
+  "rows": [
+   [
+    "Save",
+    "Cancel",
+    "Open file"
+   ],
+   [
+    "Print",
+    "Settings",
+    "Help"
+   ]
+  ]
+ },
+ "size": [
+  1024,
+  640
+ ],
+ "controls": [
+  {
+   "label": "Save",
+   "x": 28,
+   "y": 68,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Cancel",
+   "x": 194,
+   "y": 68,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Open file",
+   "x": 360,
+   "y": 68,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Print",
+   "x": 28,
+   "y": 126,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Settings",
+   "x": 194,
+   "y": 126,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Help",
+   "x": 360,
+   "y": 126,
+   "w": 150,
+   "h": 40
+  }
+ ]
+}

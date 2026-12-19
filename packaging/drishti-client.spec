@@ -27,6 +27,13 @@ a = Analysis(
         (str(ROOT / "src" / "drishti" / "pill" / "assets" / "sky.jpg"), "drishti/pill/assets"),
         (str(ROOT / "LICENSE"), "drishti"),
         (str(ROOT / "NOTICE"), "drishti"),
+        # The OCR language packs: this client reads the picture itself when the window
+        # publishes no tree, so the packs have to be inside this exe's folder too. Three
+        # build paths carry this same dependency and each one is checked on its own
+        # (tests/test_ocr_packs_shipped.py), because the one that is easiest to test is
+        # the one that gets fixed.
+        (str(ROOT / "src" / "drishti" / "structure" / "tessdata" / "*.traineddata"), "drishti/structure/tessdata"),
+        (str(ROOT / "src" / "drishti" / "structure" / "tessdata" / "LICENSE"), "drishti/structure/tessdata"),
     ],
     hiddenimports=[
         "websockets",

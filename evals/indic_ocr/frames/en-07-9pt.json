@@ -1,0 +1,69 @@
+{
+ "case": {
+  "name": "en-07-9pt",
+  "font_pt": 9,
+  "title": "Printing",
+  "heading": "Printing",
+  "note": "Last saved 12:04",
+  "rows": [
+   [
+    "Edit",
+    "View",
+    "New file"
+   ],
+   [
+    "List",
+    "Folder",
+    "Download"
+   ]
+  ]
+ },
+ "size": [
+  1024,
+  640
+ ],
+ "controls": [
+  {
+   "label": "Edit",
+   "x": 28,
+   "y": 68,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "View",
+   "x": 194,
+   "y": 68,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "New file",
+   "x": 360,
+   "y": 68,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "List",
+   "x": 28,
+   "y": 126,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Folder",
+   "x": 194,
+   "y": 126,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Download",
+   "x": 360,
+   "y": 126,
+   "w": 150,
+   "h": 40
+  }
+ ]
+}

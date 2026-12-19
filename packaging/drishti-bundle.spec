@@ -32,6 +32,12 @@ a = Analysis(
         # read it from (update.py opens it next to itself), and a missing file
         # answers no_key forever without failing loudly.
         (str(ROOT / "src" / "drishti" / "update_keys.json"), "drishti"),
+        # The OCR language packs (structure/ocr.py): English, Hindi and Telugu, 7.8 MB
+        # with their licence. The one-file build carries them for the same reason it
+        # carries the skills: without them a Telugu screen reads as an unreadable frame,
+        # and this is the download a person double-clicks with no network to fall back on.
+        (str(ROOT / "src" / "drishti" / "structure" / "tessdata" / "*.traineddata"), "drishti/structure/tessdata"),
+        (str(ROOT / "src" / "drishti" / "structure" / "tessdata" / "LICENSE"), "drishti/structure/tessdata"),
         # The skills the build ships with, beside the package where
         # `intelligence.roots()` looks for them. Without this the one-file build carries
         # a brain with no skills at all, and the nine folders in the repo are read only

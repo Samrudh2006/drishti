@@ -50,6 +50,27 @@ tried.
 tesseract's own script detector is not the check. On a sparse UI frame it answers "Too
 few characters. Skipping this page" and no script at all - it is built for document
 pages - so `--psm 0` cannot be asked this question. Do not replace the median with it.
+
+**The packs travel with the build, and the language asked for decides which one reads.**
+The product is Telugu first and shipped with the English pack only, so on a Telugu
+window it read fragments at a median of 41 and declined: 0 of 27 Telugu control names
+found in the 30-screen measurement of 19 Dec, against 5 of 27 once the Telugu pack was on
+the machine - and 0 of 54 to 51 of 54 on this repository's own corpus at a 15 pt label
+(evals/indic_ocr/RESULTS.md, which also carries the 11 pt and 9 pt rows: the same reader
+finds 29 and 23 of 54 as the label shrinks, so the number is a function of the drawing). So the
+Hindi and Telugu Fast packs are in `tessdata/` beside this module, with the English one,
+and every build path carries them (the three PyInstaller specs and the wheel). A private
+tessdata directory has to hold every pack a call names - `-l tel+eng` cannot span two
+directories - which is why English is in there too rather than left to the system
+install; the system's own copy is untouched.
+
+The pack is chosen from the language the person asked in (`language`), never from a
+constant: a Telugu request reads with `tel+eng`, because a Telugu person's screen holds
+Telugu labels and Latin ones side by side. A request typed in Latin letters - Tenglish
+is - says nothing by its script, so the language the session is set up for decides, and
+that is Telugu on this product. When the requested packs cannot read a frame, English
+tries once on its own before the frame is called unreadable: the Telugu recogniser's
+fragments must not be able to make an English screen unreadable.
 """
 
 from __future__ import annotations
@@ -59,6 +80,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from .elements import Element, Rect
@@ -97,6 +119,34 @@ TIMEOUT_S = 6.0
 # whole, was not read.
 MIN_MEDIAN_CONF = MIN_CONF
 
+# The language packs this build carries, in `tessdata/` beside this module, by the
+# language a person asked in. Fast, Apache-2.0, 7,808,481 bytes for the three of them:
+# Hindi 1,122,751, Telugu 2,769,654, English 4,113,088 (tessdata_fast at 4.1.1's commit,
+# see tessdata/README.md for the hashes). A Telugu or Hindi request reads with the Latin
+# pack as well, because the same screen holds both: `tel+eng` is one recogniser per pack
+# and tesseract keeps the better reading per word.
+PACKS = {"te": "tel+eng", "hi": "hin+eng"}
+ENGLISH = "eng"
+
+# The names a person or a config file may use for the two scripts we carry: ISO 639-1,
+# ISO 639-2 as tesseract spells it, and the English name of the language. A config that
+# says `tel` is asking for Telugu, and answering "English" would be the kind of quiet
+# wrong answer this module exists to stop.
+ALIASES = {"te": "te", "tel": "te", "telugu": "te", "hi": "hi", "hin": "hi", "hindi": "hi"}
+
+# How much of a request's letters has to be in a script before the request is in that
+# language. A Telugu word inside an English sentence is a loanword, not a request: "click
+# the పొత్తం button please now" is 22% Telugu letters and is read as English.
+SCRIPT_SHARE = 0.4
+
+# The scripts a pack of ours covers, by the language code the product speaks. The same
+# two ranges as `voice/chain.py`, which uses them to check a transcript; repeated here
+# so the reader does not import the speech stack to ask what script a name is in.
+SCRIPT_RANGES = {"te": (0x0C00, 0x0C7F), "hi": (0x0900, 0x097F)}
+
+# What the packs are called to a person, rather than in tesseract's own spelling.
+PACK_NAMES = {"tel": "Telugu", "hin": "Hindi", "eng": "English"}
+
 # The one line a person can run to get the reader. Per platform, because "install
 # tesseract" is not a command on any of the three.
 INSTALL = {
@@ -106,6 +156,7 @@ INSTALL = {
 }
 
 _BINARY: str | None | bool = False  # False: not asked yet. None: asked, absent.
+_CONFIGURED: str | bool = False  # False: not asked yet. The spoken language, else "".
 
 
 class OcrUnavailable(RuntimeError):
@@ -154,13 +205,106 @@ def forget_binary() -> None:
     _BINARY = False
 
 
-def language() -> str:
-    """The language pack to read with: `DRISHTI_OCR_LANG`, else English.
+def packs_dir() -> Path | None:
+    """The tessdata directory this build carries, or None when it carries none.
 
-    English is the default because it is the pack every install ships. A Telugu or
-    Hindi pack is a one-line install and the sentence says which line.
+    None is a checkout that was copied without the packs, and the reader then asks the
+    system's own tessdata directory, which is what every build did before they travelled
+    with the product. A frozen build answers `sys._MEIPASS` here, which is why the lookup
+    is by this module's own file rather than by the process's working directory.
     """
-    return str(os.environ.get("DRISHTI_OCR_LANG", "") or "").strip() or "eng"
+    folder = Path(__file__).resolve().parent / "tessdata"
+    return folder if folder.is_dir() else None
+
+
+def carried() -> tuple[str, ...]:
+    """The packs actually on disk beside this module, by their tesseract names."""
+    folder = packs_dir()
+    if folder is None:
+        return ()
+    return tuple(sorted(path.stem for path in folder.glob("*.traineddata")))
+
+
+def pack_names(which: str) -> str:
+    """A pack string as a person says it: `tel+eng` is "Telugu and English"."""
+    names = [PACK_NAMES.get(part.strip(), part.strip()) for part in which.split("+") if part.strip()]
+    if len(names) < 2:
+        return names[0] if names else which
+    return " and ".join((", ".join(names[:-1]), names[-1]))
+
+
+def language_of(text: str) -> str:
+    """The language a request was written in, when its letters say so, else "".
+
+    Telugu and Devanagari are the two scripts the product carries a pack for. A request
+    typed in Latin letters answers "": Tenglish is Latin, so nothing in its letters says
+    Telugu, and `language` falls back to the language the session is set up for. The bar
+    is a fifth of the letters, so one Telugu word inside an English sentence is not a
+    Telugu request.
+    """
+    counts = dict.fromkeys(SCRIPT_RANGES, 0)
+    letters = 0
+    for char in text or "":
+        if char.isalpha():
+            letters += 1
+        for code, (low, high) in SCRIPT_RANGES.items():
+            if low <= ord(char) <= high:
+                counts[code] += 1
+    if not letters:
+        return ""
+    best = max(counts, key=lambda code: counts[code])
+    return best if counts[best] >= max(1, letters * SCRIPT_SHARE) else ""
+
+
+def configured_language() -> str:
+    """The spoken language this copy is set up for: the environment, then the config file.
+
+    A client and a brain are two processes, and these two sources are the ones both can
+    read: `DRISHTI_SPEECH_LANGUAGE`, or the `stt_language` field of the config file (or
+    `DRISHTI_STT_LANGUAGE`, which `config.load_config` reads as an override). What does
+    not cross the boundary is a `--stt-language` on the brain's own command line: the
+    client is a different process and never sees that flag, so a person who set the
+    language that way gets the configured default in the client's own reader. The brain's
+    reader has the flag and uses it.
+
+    Read once per process, because the reader is on the path of a frame and a file read
+    per frame is a cost nobody asked for.
+    """
+    global _CONFIGURED
+    if _CONFIGURED is False:
+        found = str(os.environ.get("DRISHTI_SPEECH_LANGUAGE", "") or "").strip()
+        if not found:
+            try:
+                from ..config import load_config
+
+                found = str(getattr(load_config(), "stt_language", "") or "").strip()
+            except Exception:
+                found = ""
+        _CONFIGURED = found
+    return _CONFIGURED if isinstance(_CONFIGURED, str) else ""
+
+
+def forget_language() -> None:
+    """Ask the config again next time, for a test or a person who just changed it."""
+    global _CONFIGURED
+    _CONFIGURED = False
+
+
+def language(requested: str = "") -> str:
+    """The pack string to read with: the override, else the language asked for.
+
+    `DRISHTI_OCR_LANG` still wins, so a person can name any pack they have. Otherwise a
+    Telugu or Hindi request reads with that pack plus English, and anything else - a
+    language this build has no pack for, or no request at all - reads with English, which
+    is what the product did before the packs travelled with it.
+    """
+    explicit = str(os.environ.get("DRISHTI_OCR_LANG", "") or "").strip()
+    if explicit:
+        return explicit
+    code = str(requested or "").strip().lower().replace("_", "-").split("-")[0]
+    if not code:
+        code = configured_language().lower().replace("_", "-").split("-")[0]
+    return PACKS.get(ALIASES.get(code, code), ENGLISH)
 
 
 @dataclass(frozen=True)
@@ -263,8 +407,15 @@ def read_tsv(text: str) -> list[Word]:
     return words
 
 
+# A zero-width joiner is not decoration in Telugu and Devanagari: it is part of the word
+# the reader wrote, and tesseract emits it inside words it read correctly. `isprintable`
+# is false for every format character, so the plain check threw those words away - a
+# whole row lost to a character a person cannot see.
+JOINERS = frozenset({"\u200c", "\u200d"})
+
+
 def _printable(text: str) -> bool:
-    return bool(text) and all(char.isprintable() for char in text)
+    return bool(text) and all(char.isprintable() or char in JOINERS for char in text)
 
 
 def _lines(words: Iterable[Word], *, min_conf: float = MIN_CONF, min_height: int = MIN_HEIGHT) -> list[list[Word]]:
@@ -336,6 +487,17 @@ def words_in(
     The image goes in on stdin, so no frame is ever written to a file and no temp file
     outlives the call. A language pack that is not installed is reported as what it is
     - the pack, and the line that installs it - rather than as a frame with no text.
+
+    The packs beside this module are used when every pack the call names is in there, so
+    a frozen build reads with the packs it carries rather than with whatever the machine
+    happens to have installed. A pack this build does not carry (`DRISHTI_OCR_LANG=fra`)
+    falls back to the system's own directory, which is where a person's extra packs live.
+
+    The table is asked for with `-c tessedit_create_tsv=1` rather than with the `tsv`
+    config name: a tessdata directory carries no `configs/` folder, and tesseract's answer
+    to a config it cannot find is exit 0 with the plain text on stdout, which parses as a
+    frame with no words in it. A build that shipped the packs and not the config would
+    have read every screen as blank.
     """
     exe = binary()
     if exe is None:
@@ -344,9 +506,14 @@ def words_in(
             f"{install_command()}"
         )
     which = lang or language()
+    command = [exe, "stdin", "-", "--psm", str(int(psm)), "-l", which, "-c", "tessedit_create_tsv=1"]
+    folder = packs_dir()
+    named = [part.strip() for part in which.split("+") if part.strip()]
+    if folder is not None and all((folder / f"{part}.traineddata").is_file() for part in named):
+        command.extend(["--tessdata-dir", str(folder)])
     try:
         done = subprocess.run(
-            [exe, "stdin", "-", "--psm", str(int(psm)), "-l", which, "tsv"],
+            command,
             input=image,
             capture_output=True,
             timeout=max(0.5, float(timeout_s)),
@@ -365,27 +532,83 @@ def words_in(
         said = (done.stderr or b"").decode("utf-8", "replace").strip()
         if "failed loading language" in said.lower():
             raise OcrUnavailable(
-                f"tesseract is installed but the {which!r} language pack is not; install it with: "
-                f"{install_command()} (the language data package for {which!r})"
+                f"tesseract is installed but the {_missing_pack(said, named)!r} language pack is not; "
+                f"install it with: {install_command()} (the language data package for "
+                f"{_missing_pack(said, named)!r})"
             )
         raise OcrUnavailable(f"tesseract could not read this frame (exit {done.returncode}): {said[:200]}")
-    return read_tsv(done.stdout.decode("utf-8", "replace"))
+    said = done.stdout.decode("utf-8", "replace")
+    if said.strip() and not said.lstrip().startswith("level"):
+        # The reader answered with something that is not a table. Returning no words here
+        # would be a claim that the frame is blank, and it is not: the read did not happen
+        # the way it was asked to.
+        raise OcrUnavailable(
+            f"tesseract answered this frame without a word table, so the frame was not read: {said.strip()[:200]}"
+        )
+    return read_tsv(said)
 
 
-def unreadable_sentence(lang: str = "") -> str:
+def _missing_pack(said: str, named: Sequence[str]) -> str:
+    """Which of the packs named in the call tesseract could not load.
+
+    Its message is `Failed loading language 'tel'`, and naming `tel+eng` back at a person
+    who has the English pack is the kind of sentence that sends them to install what they
+    already have.
+    """
+    for part in named:
+        if f"'{part}'" in said or f" {part}.traineddata" in said or f"./{part}.traineddata" in said:
+            return part
+    return named[0] if named else "language"
+
+
+def unreadable_sentence(lang: str = "", script: str = "") -> str:
     """What a person hears when the frame could not be read as text at all.
 
     One sentence for zero words and for rubbish, because those are one problem from the
     side of the person using it: nothing on this screen was readable, and the language
     pack is the thing they can change. It names the pack and the line that installs it.
+
+    `script` is the language whose letters the reader did see, when it saw any: "the words
+    it did find look like Telugu" is the difference between a screen this build cannot
+    read and a screen nobody can.
     """
     which = lang or language()
+    seen = f" The words it did find look like {pack_names(PACKS.get(script, script))}." if script else ""
     return (
         f"I could not read this screen as text: the {which!r} language pack found no words "
-        f"it was sure of, so nothing was offered from the picture. If this screen is in "
+        f"it was sure of, so nothing was offered from the picture.{seen} If this screen is in "
         f"another language, name its pack with DRISHTI_OCR_LANG and install it "
         f"({install_command()}, plus the language data for {which!r})."
     )
+
+
+def _code_for(which: str) -> str:
+    """The language code a pack string was chosen for, or "" when it is not one of ours."""
+    for code, packs in PACKS.items():
+        if packs == which:
+            return code
+    return ""
+
+
+def _has_script(words: Sequence[Word], code: str) -> bool:
+    """Whether any letter the reader returned is in that language's own script."""
+    bounds = SCRIPT_RANGES.get(code)
+    if bounds is None:
+        return False
+    low, high = bounds
+    return any(low <= ord(char) <= high for word in words for char in word.text)
+
+
+def _script_seen(words: Sequence[Word]) -> str:
+    """The language whose script most of the letters the reader found are in, or ""."""
+    counts = dict.fromkeys(SCRIPT_RANGES, 0)
+    for word in words:
+        for char in word.text:
+            for code, (low, high) in SCRIPT_RANGES.items():
+                if low <= ord(char) <= high:
+                    counts[code] += 1
+    best = max(counts, key=lambda code: counts[code])
+    return best if counts[best] else ""
 
 
 def median_confidence(words: Sequence[Word]) -> float:
@@ -474,6 +697,7 @@ def read_frame(
     frame: Any = None,
     display: Any = None,
     lang: str = "",
+    requested: str = "",
     psm: int = DEFAULT_PSM,
     limit: int = MAX_RUNS,
     upscale: int = 2,
@@ -483,25 +707,67 @@ def read_frame(
     The second pass is conditional and costs one more run of the same binary: the
     measurements in this module's docstring are what decide it, so a frame at a sane
     size is never read twice.
+
+    `requested` is the language the person asked in (an ISO 639-1 code, or ""). It is
+    what picks the pack; `lang` stays the explicit pack string for a caller that already
+    knows it, and `DRISHTI_OCR_LANG` still overrides both.
+
+    When the packs that were asked for cannot read the frame, English gets one pass on its
+    own before the frame is called unreadable. That is not a second guess at the screen:
+    it is the case where the Telugu recogniser's fragments pulled the median under the
+    floor on a screen that is in English, and the person asked in Telugu because that is
+    the language they speak.
     """
-    raw = words_in(image, lang=lang, psm=psm)
+    which = lang or language(requested)
+    raw, found = _read_once(image, which, psm=psm, upscale=upscale)
+    code = _code_for(which)
+    if code and not _has_script(raw, code):
+        # The frame was read, but not one letter of it is in the script that was asked
+        # for: it is a Latin screen, and the pack built for Latin reads it better than the
+        # Telugu recogniser does. Measured at a 9 pt label size: English 51 of 54 names
+        # read with English alone, 49 with Telugu alongside. So English gets the frame, and
+        # only when it is not worse - a mixed screen never reaches this branch.
+        try:
+            english_raw, english_found = _read_once(image, ENGLISH, psm=psm, upscale=upscale)
+        except OcrUnavailable:
+            english_raw, english_found = [], []
+        if english_raw and median_confidence(english_raw) >= MIN_MEDIAN_CONF:
+            # English wins the frame rather than merely tying it: the pack that was asked
+            # for found nothing in its own script, so every word it offered here is a Latin
+            # word read by a recogniser that was not built for it.
+            raw, found = english_raw, english_found
+            which = ENGLISH
+    if median_confidence(raw) < MIN_MEDIAN_CONF and which != ENGLISH:
+        try:
+            fallback_raw, fallback_found = _read_once(image, ENGLISH, psm=psm, upscale=upscale)
+        except OcrUnavailable:
+            fallback_raw, fallback_found = [], []
+        if fallback_raw and median_confidence(fallback_raw) >= MIN_MEDIAN_CONF:
+            raw, found = fallback_raw, fallback_found
+            which = ENGLISH
+    if median_confidence(raw) < MIN_MEDIAN_CONF:
+        # The frame was read and the reader was not sure of it: a script this pack does
+        # not cover, or a picture of text rather than text. Offering the fragments that
+        # cleared the per-word floor is how a junk row becomes a click.
+        raise OcrUnavailable(unreadable_sentence(which, script=_script_seen(raw)))
+    return elements_from(found, frame=frame, display=display, limit=limit)
+
+
+def _read_once(image: bytes, which: str, *, psm: int, upscale: int) -> tuple[list[Word], list[Run]]:
+    """One pack's reading of one frame, enlarged once when the first pass says it must be."""
+    raw = words_in(image, lang=which, psm=psm)
     found = runs(raw)
     if needs_upscale(found, raw) and upscale > 1:
         enlarged = _enlarged(image, upscale)
         if enlarged is not None:
-            bigger_raw = words_in(enlarged, lang=lang, psm=psm)
+            bigger_raw = words_in(enlarged, lang=which, psm=psm)
             bigger = runs(bigger_raw)
             if _better(bigger, found):
                 # The boxes are in the enlarged frame's pixels; the conversion has to
                 # know that, so they are divided back before anything uses them.
                 found = [_shrunk(run, upscale) for run in bigger]
                 raw = bigger_raw
-    if median_confidence(raw) < MIN_MEDIAN_CONF:
-        # The frame was read and the reader was not sure of it: a script this pack does
-        # not cover, or a picture of text rather than text. Offering the fragments that
-        # cleared the per-word floor is how a junk row becomes a click.
-        raise OcrUnavailable(unreadable_sentence(lang))
-    return elements_from(found, frame=frame, display=display, limit=limit)
+    return raw, found
 
 
 def _enlarged(image: bytes, factor: int) -> bytes | None:

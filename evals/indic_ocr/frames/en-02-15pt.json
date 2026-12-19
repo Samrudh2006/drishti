@@ -1,0 +1,69 @@
+{
+ "case": {
+  "name": "en-02-15pt",
+  "font_pt": 15,
+  "title": "Document editor",
+  "heading": "Document editor",
+  "note": "Connected",
+  "rows": [
+   [
+    "Delete",
+    "Close",
+    "OK"
+   ],
+   [
+    "Apply",
+    "Export",
+    "Import"
+   ]
+  ]
+ },
+ "size": [
+  1024,
+  640
+ ],
+ "controls": [
+  {
+   "label": "Delete",
+   "x": 28,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Close",
+   "x": 194,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "OK",
+   "x": 360,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Apply",
+   "x": 28,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Export",
+   "x": 194,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Import",
+   "x": 360,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  }
+ ]
+}

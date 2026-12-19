@@ -1,0 +1,69 @@
+{
+ "case": {
+  "name": "en-08-15pt",
+  "font_pt": 15,
+  "title": "Help centre",
+  "heading": "Help centre",
+  "note": "1 warning",
+  "rows": [
+   [
+    "Save",
+    "Cancel",
+    "Open file"
+   ],
+   [
+    "Print",
+    "Settings",
+    "Help"
+   ]
+  ]
+ },
+ "size": [
+  1024,
+  640
+ ],
+ "controls": [
+  {
+   "label": "Save",
+   "x": 28,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Cancel",
+   "x": 194,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Open file",
+   "x": 360,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Print",
+   "x": 28,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Settings",
+   "x": 194,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Help",
+   "x": 360,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  }
+ ]
+}

@@ -41,6 +41,12 @@ a = Analysis(
         ("../src/drishti/pill/assets/*.png", "drishti/pill/assets"),
         ("../src/drishti/pill/assets/sky.jpg", "drishti/pill/assets"),
         ("../src/drishti/update_keys.json", "drishti"),
+        # The OCR language packs (structure/ocr.py): English, Hindi and Telugu. A frozen
+        # brain reads a frame with the packs beside it, so a build without this line is a
+        # build that answers "the language pack is not installed" for the product's own
+        # primary language - the same shape of defect as the skills folder below.
+        ("../src/drishti/structure/tessdata/*.traineddata", "drishti/structure/tessdata"),
+        ("../src/drishti/structure/tessdata/LICENSE", "drishti/structure/tessdata"),
         # The skills the build ships with. Without this line a frozen brain has no
         # `skills/` beside it, `load_skills` finds nothing, and "built-in skills" is a
         # claim the installed product cannot keep: the nine folders in the repo were

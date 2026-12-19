@@ -3717,7 +3717,20 @@ class Session:
         if not image:
             return [], ""
         try:
-            return list(ocr.read_frame(image, frame=frame, display=display)), ""
+            # The spoken language this session was started with is the language the screen
+            # is read in: a person who set up Telugu is looking at Telugu labels, and the
+            # English pack alone read them at 0 of 27 measured names.
+            return (
+                list(
+                    ocr.read_frame(
+                        image,
+                        frame=frame,
+                        display=display,
+                        requested=str(getattr(self.cfg, "stt_language", "") or ""),
+                    )
+                ),
+                "",
+            )
         except ocr.OcrUnavailable as exc:
             return [], exc.sentence
         except Exception as exc:  # a picture that could not be read is not a blank screen

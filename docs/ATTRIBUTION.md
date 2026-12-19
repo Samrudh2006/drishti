@@ -616,3 +616,17 @@ Speech model, fetched not bundled: swanada
   language, 185,992,342 bytes each, downloaded on first use and hash-checked
   before they are renamed into place. No weights are in this repository or in
   the installer.
+
+OCR language data: tesseract's Fast packs
+  Source:  https://github.com/tesseract-ocr/tessdata_fast (main)
+  Files:   eng.traineddata, hin.traineddata, tel.traineddata, and its LICENSE
+  Licence: Apache-2.0, reproduced in full at src/drishti/structure/tessdata/LICENSE
+           and named in NOTICE. Apache-2.0 does not require a notice file and
+           upstream publishes none, so none is carried.
+  What we use: the three files byte for byte, unmodified, inside the package
+  (src/drishti/structure/tessdata), shipped by all three PyInstaller specs and by
+  the wheel. Sizes and SHA-256 per file are in that folder's README.md and pinned
+  in scripts/fetch_tessdata.py; `python scripts/fetch_tessdata.py --check`
+  re-verifies them. We did not retrain, edit or repackage a pack: the accuracy
+  numbers in src/drishti/structure/ocr.py and evals/indic_ocr/RESULTS.md belong to
+  these exact files.

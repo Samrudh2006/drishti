@@ -1,0 +1,69 @@
+{
+ "case": {
+  "name": "en-06-11pt",
+  "font_pt": 11,
+  "title": "Network",
+  "heading": "Network",
+  "note": "Offline",
+  "rows": [
+   [
+    "Delete",
+    "Close",
+    "OK"
+   ],
+   [
+    "Apply",
+    "Export",
+    "Import"
+   ]
+  ]
+ },
+ "size": [
+  1024,
+  640
+ ],
+ "controls": [
+  {
+   "label": "Delete",
+   "x": 28,
+   "y": 70,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Close",
+   "x": 194,
+   "y": 70,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "OK",
+   "x": 360,
+   "y": 70,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Apply",
+   "x": 28,
+   "y": 128,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Export",
+   "x": 194,
+   "y": 128,
+   "w": 150,
+   "h": 40
+  },
+  {
+   "label": "Import",
+   "x": 360,
+   "y": 128,
+   "w": 150,
+   "h": 40
+  }
+ ]
+}

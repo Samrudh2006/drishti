@@ -155,6 +155,10 @@ class Read:
     tree: int = 0
     words: int = 0
     note: str = ""
+    # The packs the picture was read with, when a picture was read: `tel+eng` on a Telugu
+    # screen. Kept because "it read the wrong thing" and "it read with the wrong pack"
+    # look the same in a table and are not the same bug.
+    pack: str = ""
 
     @property
     def read_any(self) -> bool:
@@ -164,6 +168,8 @@ class Read:
         """The log line for this read: how many rows each reader gave."""
         if self.source.endswith("+ocr") or self.source == "ocr":
             said = f"read by {self.source}: {self.tree} from the tree, {self.words} from the picture"
+            if self.pack:
+                said += f" ({ocr.pack_names(self.pack)})"
         else:
             said = f"read by {self.source or 'nothing'}: {self.tree} from the tree"
         return said + (f" ({self.note})" if self.note else "")
@@ -177,6 +183,7 @@ def read_screen(
     platform: str | None = None,
     asked: str = "",
     lang: str = "",
+    requested: str = "",
     force: bool = False,
     limit: int = ocr.MAX_RUNS,
 ) -> Read:
@@ -191,8 +198,13 @@ def read_screen(
     `frame` is the picture the model was shown (`engine.types.Frame`), and its own
     `jpeg` bytes are what the OCR reader reads - so the boxes describe the same picture
     the model is looking at, which is what makes the two agree.
+
+    `requested` is the language the person asked in, when the caller knows it. `asked` -
+    the name they used - is the better answer when its letters say so, so it wins: a name
+    written in Telugu is a screen with Telugu on it, whatever the session is set to.
     """
     tag = tree_tag(platform)
+    language = ocr.language_of(asked) or requested
     tree: list[Element] = list(reader.read()) if reader is not None else []
     if not force and not needs_ocr(tree, asked=asked):
         return Read(tree, tag if reader is not None else "", len(tree), 0)
@@ -202,11 +214,11 @@ def read_screen(
         # the absence of a picture is not a claim that the screen is blank.
         return Read(tree, tag if reader is not None else "", len(tree), 0)
     try:
-        rows = ocr.read_frame(image, frame=frame, display=display, lang=lang, limit=limit)
+        rows = ocr.read_frame(image, frame=frame, display=display, lang=lang, requested=language, limit=limit)
     except ocr.OcrUnavailable as exc:
         return Read(tree, tag if reader is not None else "", len(tree), 0, note=exc.sentence)
     if not rows:
         return Read(tree, tag if reader is not None else "", len(tree), 0)
     merged = merge(tree, rows, limit=limit)
     source = f"{tag}+ocr" if reader is not None and tree else "ocr"
-    return Read(merged, source, len(tree), len(merged) - len(tree))
+    return Read(merged, source, len(tree), len(merged) - len(tree), pack=ocr.language(language) if not lang else lang)

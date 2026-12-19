@@ -625,7 +625,7 @@ class Client:
         """
         from types import SimpleNamespace
 
-        from drishti.structure import ocr_read
+        from drishti.structure import ocr, ocr_read
 
         frame = SimpleNamespace(
             jpeg=self._last_frame_jpeg,
@@ -634,7 +634,19 @@ class Client:
             meta={"display": 1},
         )
         display = SimpleNamespace(width_pt=self.display[0], height_pt=self.display[1])
-        read = ocr_read.read_screen(reader, frame, display=display, platform=sys.platform)
+        # This client is a second process and the brain's spoken language is not on the
+        # wire, so the config file and the environment are where it reads the language to
+        # read the screen in. Without them this path stays English, which is how a
+        # Telugu-first product ended up unable to read a Telugu control name in a picture.
+        # A `--stt-language` on the brain's command line is the one source that does not
+        # reach this process; the brain's own reader has it.
+        read = ocr_read.read_screen(
+            reader,
+            frame,
+            display=display,
+            platform=sys.platform,
+            requested=ocr.configured_language(),
+        )
         if read.note != self._elements_note:
             self._elements_note = read.note
             if read.note:

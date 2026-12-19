@@ -1,0 +1,69 @@
+{
+ "case": {
+  "name": "en-05-15pt",
+  "font_pt": 15,
+  "title": "List settings",
+  "heading": "List settings",
+  "note": "4 results",
+  "rows": [
+   [
+    "Back",
+    "Forward",
+    "Cut"
+   ],
+   [
+    "Copy",
+    "Paste",
+    "Search"
+   ]
+  ]
+ },
+ "size": [
+  1024,
+  640
+ ],
+ "controls": [
+  {
+   "label": "Back",
+   "x": 28,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Forward",
+   "x": 194,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Cut",
+   "x": 360,
+   "y": 76,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Copy",
+   "x": 28,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Paste",
+   "x": 194,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  },
+  {
+   "label": "Search",
+   "x": 360,
+   "y": 142,
+   "w": 150,
+   "h": 48
+  }
+ ]
+}

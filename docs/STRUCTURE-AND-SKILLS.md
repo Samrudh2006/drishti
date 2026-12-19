@@ -13,7 +13,7 @@ A target is a name, not a point. One interface, five resolvers, tried in order:
 | 1 | App HTTP surface (opt-in adapter) | the exact object, no screen at all | the target app has no API |
 | 2 | DOM over CDP, for Chromium browsers and Electron apps | selector, box, and a click that never touches the pointer | not a browser window |
 | 3 | UIA or AT-SPI, for native windows | name, role, patterns, box | canvas apps that publish no tree |
-| 3b | The frame read as text (tesseract, offline) | a label and a box, for windows that publish nothing | text under about 8 px, or no tesseract installed |
+| 3b | The frame read as text (tesseract, offline) | a label and a box, for windows that publish nothing | text under about 6 px of glyph height, or no tesseract installed |
 | 4 | Pixel point from the vision model | something, at least | always, eventually |
 
 3b is a reader, not a second table: `structure/ocr.py` turns a frame into the same
@@ -25,15 +25,27 @@ while a tree's static label stays unpressed, and the table id says which readers
 The Live resolver tries the picture between the tree and the vision model, so a spoken
 name that is drawn rather than published is found for free.
 
-**On a screen in a script the installed pack cannot read, this is an honest miss.** A
-Telugu window read with the English pack measured ten words at a median confidence of 41
-(the real labels at 35 and 47) and one junk fragment that cleared the per-word floor; the
-frame is now refused as a whole when its median confidence is below the floor, and the
-sentence names the pack (`DRISHTI_OCR_LANG`) and the line that installs it. One sentence
-covers a frame with no words and a frame full of rubbish, because from a person's side
-those are one problem. Only English is installed on the machine this was built on.
-tesseract's script detector cannot help here: on a sparse UI frame it answers "Too few
-characters" and no script at all.
+**The language packs travel with the build, and the language asked for picks one.**
+`src/drishti/structure/tessdata/` carries English, Hindi and Telugu (tessdata_fast,
+Apache-2.0, 7.8 MB with the licence), in the wheel and in all three PyInstaller specs, so
+an installed copy reads a Telugu or Devanagari control with no network and nothing to
+install. A Telugu request reads with `tel+eng` - one recogniser per pack, the better
+reading per word - because a Telugu desktop holds Telugu labels and Latin ones on the same
+screen. A request typed in Latin letters (Tenglish is) says nothing by its script, so the
+language the copy is set up for decides. Measured on this repository's own corpus
+(`evals/indic_ocr/RESULTS.md`): 0 of 54 Telugu names found before the packs, 51 of 54
+after at a 15 pt label, and English unchanged at every label size.
+
+**On a screen no pack can read, this is an honest miss.** A Telugu window read with the
+English pack measured ten words at a median confidence of 41 (the real labels at 35 and
+47) and one junk fragment that cleared the per-word floor; the frame is refused as a whole
+when its median confidence is below the floor, and the sentence names the pack
+(`DRISHTI_OCR_LANG`), the line that installs it, and the script the reader did see. One
+sentence covers a frame with no words and a frame full of rubbish, because from a person's
+side those are one problem. When the requested packs find no letters in their own script,
+the frame is a Latin screen and the English pack reads it, so a copy set up for Telugu
+loses nothing on an English window. tesseract's script detector cannot help here: on a
+sparse UI frame it answers "Too few characters" and no script at all.
 
 Two things make this worth more than the pixel path:
 

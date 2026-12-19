@@ -346,13 +346,18 @@ class Resolver:
         except TimeoutError:
             pass  # The table can be truncated or the client may not push one.
 
-    def _picture_rows(self, frame: Frame | None) -> list[dict[str, Any]]:
+    def _picture_rows(self, frame: Frame | None, target: str = "") -> list[dict[str, Any]]:
         """The frame's text, in the shape the matcher already reads, or nothing.
 
         The tree answered no, so the question is whether the thing is drawn rather than
         published - a canvas, a game, a remote desktop, a PDF an app renders itself. The
         reader is offline and needs no key, which is why it is tried before the grounder:
         a model call that costs money should be the last resort, not the second one.
+
+        `target` is the name the person used, and it is what picks the language pack: a
+        name written in Telugu reads the frame with Telugu and English, because that is
+        the screen the name came off. A name in Latin letters says nothing about the
+        screen (Tenglish is Latin), so the language this copy is set up for decides.
 
         A machine with no tesseract answers nothing at all rather than raising: a name
         that cannot be found this way is still a name the grounder can look for.
@@ -365,7 +370,12 @@ class Resolver:
         from drishti.structure import ocr
 
         try:
-            elements = ocr.read_frame(image, frame=frame, display=getattr(frame, "display", None))
+            elements = ocr.read_frame(
+                image,
+                frame=frame,
+                display=getattr(frame, "display", None),
+                requested=ocr.language_of(target),
+            )
         except ocr.OcrUnavailable:
             return []
         except Exception:
@@ -419,7 +429,7 @@ class Resolver:
                 self.stats["ax_choice"] += 1
                 return self._found(c, "ax+choice", t0, 0.8)
         frame = self.frame()
-        picture = self._picture_rows(frame)
+        picture = self._picture_rows(frame, target)
         if picture:
             # A word in a picture has no role - that is why it is in a picture - so a
             # description that names a kind of control ("the Export button") is matched
