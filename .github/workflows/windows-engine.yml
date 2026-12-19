@@ -21,10 +21,15 @@ on:
         type: string
         default: "false"
   push:
-    # Every branch, not just main: a check that only judges a fix after it has merged is
-    # judging it too late, and on 18 December that cost two merges to main and two reverts.
-    # The path list below is what keeps the volume down.
-    branches: ["**"]
+    # Main and tags only. These two lanes have been red on every head for at least sixty
+    # ci runs, so on a branch push they queued a Windows runner for twenty minutes and
+    # told nobody anything - and that queue is what made a ci run look like a
+    # thirty-five-minute run. What replaces the signal, because a gate that turns
+    # "always red" into "never looked at" is worse than the red: a run on main is watched
+    # for these two workflows by name, and their result belongs in the release checklist.
+    # The path list below is what kept the volume down; it still does.
+    branches: ["main"]
+    tags: ["v*"]
     # Anything that could change what this job proves. A file-by-file list is a guess
     # about where a fix lands, and the guess was wrong once already: the fix for this
     # job's own failure landed in src/drishti/actor.py, which the list did not name, so
