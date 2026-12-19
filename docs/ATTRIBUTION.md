@@ -21,10 +21,14 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 66 of the 76 files are byte for byte; ten carry our changes, and each is
+  MIT). 65 of the 76 files are byte for byte; eleven carry our changes, and each is
   named here with the commit that changed it:
+    clients/Cargo.lock                 the vendored gate crate's four packages
+                                       removed, and nothing else (8e2210d)
     clients/Cargo.toml                 rust-version 1.88, which the crate needs
-                                       (80e4075)
+                                       (80e4075), and the gate crate's workspace
+                                       entry and its two regex dependencies gone
+                                       (8e2210d)
     clients/MONOREPO.md                the protocol file's new name (caa786a)
     clients/README.md                  the Linux e2e script's path (60547cc)
     clients/core/src/lines.rs          the protocol file's new name, in a comment
@@ -57,8 +61,10 @@ Kept as reference, not built: the Rust clients in clients/
   runs is the Python one (src/drishti/engine/safety.py with gate_rules.py), and
   a Rust mirror of it is only worth having when there is a Rust brain to run it.
   The deleted crate's src/pyclass.rs had been regenerated in 820c1b6 without
-  being added to the list above, so before this removal the record said ten
-  files carried our changes when eleven did. The count above is now the tree.
+  being added to the list above, so before this removal the record counted ten
+  changed files when eleven did. Deleting that file made the count honest again,
+  and removing its packages from Cargo.lock made the lock ours, so the list is
+  eleven again - the ten that were already there, and the lock.
 
 Idea only, no code: mouse takeover
   Source:  https://github.com/wr-web/openskydive (commit fc4362a4f1d60e9e933a5f11f6c4d4cb8077796f)

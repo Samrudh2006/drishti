@@ -293,7 +293,7 @@ def _upstream_checkout() -> Path | None:
 def test_the_upstream_comparison_in_the_record_is_still_true() -> None:
     """docs/ATTRIBUTION.md: how much of clients/ is still the pinned upstream's.
 
-    The record says 74 of the 84 files are byte for byte and names the ten that
+    The record says 65 of the 76 files are byte for byte and names the eleven that
     are not. Both halves are checked here against a checkout of the pinned commit,
     so the next change to a Rust client fails this test instead of quietly making
     the record false - which is how "byte for byte in all 84 files" survived six
@@ -336,7 +336,7 @@ def test_the_upstream_comparison_in_the_record_is_still_true() -> None:
         re.findall(r"^\s{4,}(clients/[A-Za-z0-9_./-]+)\s", _text(ATTRIBUTION), re.MULTILINE)
     )
     assert named == set(differing), (
-        "the ten files docs/ATTRIBUTION.md names are not the ten that differ. "
+        "the files docs/ATTRIBUTION.md names are not the files that differ. "
         f"Named but identical: {sorted(named - set(differing))}. "
         f"Differing but not named: {sorted(set(differing) - named)}"
     )
