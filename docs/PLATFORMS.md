@@ -1,7 +1,10 @@
 # What works on which platform
 
-Drishti ships on Windows today. Linux is in this tree and is proven by tests that
-run on a real X server. macOS has code that a Mac has run: the `macos` job in `ci`
+Drishti ships on Windows and on Linux. Windows ships as an installer; Linux ships as
+a tarball whose own `install.sh` puts it in your home directory, and `docs/LINUX.md`
+is the install page. The Linux column is proved on a real X server with a real
+accessibility bus, and the artifact is installed into a throwaway home and driven
+there before a release is published. macOS has code that a Mac has run: the `macos` job in `ci`
 executes the parts of it that need no grant, and it passed at `7028e21`. What no
 runner has done is drive a real Mac's accessibility tree or post input to it,
 because both need grants a person gives in System Settings and a runner has
@@ -22,7 +25,7 @@ sentence instead of doing nothing.
 | Type ASCII text | yes | yes, XTest | **no backend** |
 | Type text that is not on the layout (Telugu, emoji) | yes, Unicode key events | yes, by pasting it: a non-ASCII keysym types nothing on this server, so the text goes on the clipboard, the paste key is sent, and the clipboard is handed back afterwards | **no** |
 | Read elements (accessibility tree) | yes, UI Automation | yes: the AT-SPI tree becomes the same numbered vocabulary - role, name, box and actions - proved on a real GTK window with a button named Save and its box. Actions are inferred from the role rather than asked for: `Action.GetActions` once per node killed the test application. The session reads it in a run as well as in a test: the reader was gated to Windows until 19 December, so `structure/atspi_linux.py` had never been called by a session | code (AX), never run |
-| Press a named element | yes | yes, by the same path as Windows: the session reads the AT-SPI table, the line names a control, and the client presses that control's centre through the input lane it already has. Proven by tests; not yet run by hand on a Linux desktop, which is why the row says how it is proven rather than that it works | code (AX), never run |
+| Press a named element | yes | yes, by the same path as Windows: the session reads the AT-SPI table, the line names a control, and the client presses that control's centre through the input lane it already has. `drishti-client --click-name Save` does it from the installed tarball, on a real GTK window and on gedit, where the application's own callback and the saved file are the evidence | code (AX), never run |
 | Read a text field back after typing | yes, UI Automation | yes, AT-SPI through `gdbus`; text typed into a real GTK entry is read back in a test | code (AX), never run |
 | Floating indicator (the pill) | yes | yes, a depth-32 override-redirect X window the pill's own BGRA buffer is blitted into; proved by reading the pixel back out of the window. Not yet wired to the client's talk loop | no |
 | Global hotkey | yes, low-level keyboard hook | yes, a passive grab on Ctrl+Alt+Space (XGrabKey); the grab delivers the chord to us and to nobody else, so those keys do not reach the focused window while it is held. Not yet wired into the client's talk loop | no |
@@ -85,7 +88,7 @@ input is refused in words there. XWayland reports one monitor for the whole
 output, so the display list is coarse under Wayland and the capture is the
 compositor's, not a monitor's.
 
-The Windows column is what ships. The Linux column is what the tests in
+The Windows and Linux columns are what ship. The Linux column is what the tests in
 `tests/test_act_linux.py`, `tests/test_actor_linux.py`, `tests/test_capture_linux.py`
 and `tests/test_atspi_linux.py` prove under Xvfb with a session bus, plus
 `drishti make` from the installed wheel. Read-back needs `gdbus` and an
@@ -93,5 +96,17 @@ accessibility bus; without either it returns nothing and the acknowledgement say
 so instead of claiming the text landed. A password field is never read. Pasting
 text the layout cannot press takes the CLIPBOARD selection for the length of one
 paste and gives it back to whoever held it before, so the person's clipboard
-survives it. The macOS column is code that has never been executed by a
-runner, and it is written that way on purpose.
+survives it.
+
+Linux ships as a tarball with its own installer: `packaging/linux/install.sh` puts a
+private environment in `~/.local/share/drishti`, launchers in `~/.local/bin`, and a
+desktop entry and icon in `~/.local/share`, with no root and nothing outside XDG
+paths. `scripts/ci/linux_package.py` builds it and
+`scripts/ci/linux_artifact_check.py` installs it into a throwaway home and drives a
+real application with it; the `linux-artifact` job in `.github/workflows/ci.yml` runs
+both on every push. `docs/LINUX.md` is the install page and names what is not there
+yet: the voice loop is not wired into the client on Linux, and input is refused on
+Wayland.
+
+The macOS column is code that has never been executed by a runner, and it is
+written that way on purpose.

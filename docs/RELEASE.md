@@ -32,6 +32,37 @@ Pick the part by what the release changes for a person:
   with the old behaviour intact.
 - **major** - a change that makes an existing habit wrong: a renamed command, a mode that
   now asks when it did not, a protocol that no longer accepts an old client.
+## The Linux artifact
+
+Linux ships from the same tag as a tarball, and it is built rather than assembled by
+hand:
+
+1. `python scripts/ci/linux_package.py` writes
+   `dist/drishti-<version>-linux-x86_64.tar.gz` - the wheel, `install.sh`,
+   `uninstall.sh`, the desktop entry, the icon, `README-linux.md` and `SHA256SUMS`.
+2. `dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" python
+   scripts/ci/linux_artifact_check.py dist/drishti-*-linux-x86_64.tar.gz` installs it
+   into a throwaway home and drives a real application with it. It prints PASS, FAIL
+   or COULD NOT PROVE per claim, and the `linux-artifact` job runs the same two
+   commands on every push, so a red one here is a regression rather than a surprise.
+3. Attach **two** assets to the release: `drishti-<version>-linux-x86_64.tar.gz`
+   and `drishti-<version>-linux-x86_64.tar.gz.sha256`, same name plus `.sha256`.
+   Both are written by the packaging script, so the digest always describes the
+   file beside it. The one-line installer downloads the asset and its `.sha256`,
+   hashes both and refuses before unpacking when they disagree - a release with
+   the tarball and no digest is a dead front door that reads as our bug. The
+   `SHA256SUMS` inside the tarball is for the person who already has it and is
+   **not** a substitute for the published digest. Take the size and sha256 from
+   the **downloaded** file, the same rule as the Windows asset in step 4 above.
+4. v0.1.9 carries two assets, the Windows setup exe and its `.sha256`, and no Linux
+   tarball. The first release that carries one is the first release on which the
+   Linux install line works; the notes for it should say so, because until then the
+   line is correct and refuses.
+5. The release notes say what the Linux build does not do yet: the voice loop is not
+   wired into the client, input is refused on Wayland, and per-monitor scale is not
+   expressible on X11. `docs/LINUX.md` carries the same list for the person reading
+   the install page.
+
 
 ## 2. Prove the installer on the exact tree, before the tag
 

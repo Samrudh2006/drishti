@@ -172,7 +172,7 @@ Fifteen other open desktop agents were read for this, project by project, each c
 |---|---|---|---|
 | **Trust** | A step counts only when the gate saw the screen change; typing is checked against the field; a readable mismatch can trigger a retry, an unreadable field never does | DeskDive has a local Confirm gate that MCP cannot bypass; another asks before what cannot be undone | None of them publishes a step count verified this way - and neither do we for a model-driven run, only for a scripted one |
 | **Undo** | `drishti undo` takes back the last line typed, one backspace per character, reading the field before the first press and after each one | Nothing in the fifteen has an undo command | Ours refuses clicks, key presses, drags, scrolls and opens, and says why. It can only take back typing |
-| **Platform** | Windows is what ships: capture, input, the pill, the hotkey, the installer. Linux is proven by tests on a real X server | DeskDive, localdive, open-skydive and opensky claim all three systems; the project this one came from ships macOS on Apple silicon | We ship Windows only. macOS runs the suite on a runner and has code for the screen but no input path, and nobody has used either the macOS or the Linux path by hand |
+| **Platform** | Windows and Linux ship: capture, input, the accessibility tree and click-by-name, proved on a real X server - the installed tarball clicks Save in gedit and the file on disk changes. Windows adds the installer, the pill and the hotkey | DeskDive, localdive, open-skydive and opensky claim all three systems; the project this one came from ships macOS on Apple silicon | The voice loop is not wired into the client on Linux yet, and per-monitor scale is not expressible on X11 at all. macOS runs the suite on a runner and has code for the screen but no input path |
 | **First run** | `--practice` opens a canvas inside our own window: no key, no network, no permission, and nothing on your desktop is touched | Most of the fifteen need a model key or a paid plan before anything happens; localdive is fully local | A real task still needs a key. Practice is the one-command path, and it is not a task |
 | **Measured** | Latency, speech and a 45-row scorecard, each row carrying its run id | - | Our own benchmark score stays in a private run, and there is no accuracy figure for the planner at all |
 
@@ -221,6 +221,26 @@ The installer above is the way a person installs this. A contributor who wants t
 5. To let it click instead of only pointing, start the client with `--mode background` rather than the default dry run.
 
 Steps 1 to 4 are what makes a run happen; step 5 changes what the run does. The page's install section lists the same steps, with one more for asking for a document instead of a click.
+
+On Linux there is nothing to build. Download `drishti-<version>-linux-x86_64.tar.gz`
+and its `.sha256` from the releases page and run its installer - note that no release
+carries a Linux tarball yet, so the first one that does is the first where this works:
+
+```
+tar xzf drishti-<version>-linux-x86_64.tar.gz
+cd drishti-<version>-linux-x86_64
+./install.sh
+```
+
+It needs Python 3.11 or newer and says the exact command for your distribution if
+there is none. It installs into your home directory only - a private environment in
+`~/.local/share/drishti`, `drishti` and `drishti-client` in `~/.local/bin`, and a
+desktop entry and icon in `~/.local/share` - and then runs `drishti first-run`, which
+lists every piece this machine has and names the command for anything missing.
+`drishti-client --click-name Save` reads the focused window, finds the control called
+Save, clicks its centre and prints what it hit; it needs no model. `docs/LINUX.md`
+has the whole page, including what is not there yet: the voice loop is not wired into
+the client on Linux, and input is refused on Wayland.
 
 The client is ours. It is built by `.github/workflows/client-exe.yml` and published on this repository's releases page.
 
