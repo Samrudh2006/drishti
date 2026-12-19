@@ -140,6 +140,9 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # A local model is a provider too, so a cloned repo may not point the
         # screen at one it started.
         "local_llm",
+        # Whether a local model may answer when the named one has no key: it
+        # decides where the screen goes.
+        "local_when_no_key",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
         "live_provider",
@@ -366,6 +369,12 @@ class Config:
     # too slow to be useful, and the turn goes to the hosted provider with one
     # sentence saying so.
     local_first_token_s: float = 4.0
+    # A machine with a vision model already running on it and no key for the named
+    # provider used to fail every task on "no OpenRouter API key" with the model
+    # sitting right there. True: when the named provider has no key and a local
+    # server has a model, that model answers, and one sentence says why. It never
+    # replaces a provider that can answer, and it never pulls or starts anything.
+    local_when_no_key: bool = True
     # OpenAI-compatible servers (openai-compatible, lmstudio, vllm, and
     # ollama with thinking kept on): sent as `reasoning_effort` when set, e.g.
     # "none" to turn thinking off on a server that thinks by default. "" =

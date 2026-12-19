@@ -870,8 +870,18 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     # Python traceback: `drishti run --provider bogus:x` printed ValueError and
     # twenty frames of the interpreter. It is a mistyped argument, so it gets the
     # same treatment as any other: one sentence naming what is wrong and exit 2.
+    # The terminal run is a session like the app's, so it gets the same provider:
+    # the local model when one is named, when the machine is offline, or when the
+    # named provider has no key and a vision model is already running here. It used
+    # to build the hosted provider directly, so `drishti run` with a local model in
+    # config and no key failed on the key while the app's session worked.
+    from drishti.engine.local_llm import pair
+
+    async def tell(sentence: str) -> None:
+        out(sentence)
+
     try:
-        provider = get_provider(cfg.provider, cfg)
+        provider = pair(cfg, get_provider(cfg.provider, cfg), tell=tell)
     except ValueError as exc:
         out(f"provider: {exc}")
         tele.close()
