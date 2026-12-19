@@ -357,9 +357,16 @@ def _rect_of(control: Any, *, use_cache: bool = False) -> Rect | None:
 
 
 def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int = MAX_DEPTH) -> list[Element]:
-    """Convenience: read one window's tree with a fresh reader."""
+    """Convenience: read one window's tree with a fresh reader.
+
+    A title is a request for a window, not a request for the client: the window is looked
+    up whenever a title is given. It used to be looked up only when a client was passed,
+    and every caller that asked for a title without one - which is what the platform
+    dispatch does - silently got the foreground window instead. The probe read the
+    runner's own agent window at 0s and called it Chrome's because of this.
+    """
     reader = UiaReader(auto, max_depth=max_depth)
-    return reader.read(reader.window(title_contains) if auto is not None else None)
+    return reader.read(reader.window(title_contains) if title_contains else None)
 
 
 def merge_children(elements: Iterable[Element]) -> list[Element]:

@@ -242,21 +242,45 @@ def _chrome_exe() -> str:
     pytest.skip("no Chrome here, so there is no page for the reader to see")
 
 
-def _read_until_the_window_is_up(title: str, seconds: float = 30.0) -> list[Element]:
-    """The element table once the browser's window exists.
+def _say(phase: str, wait: float, elements: list[Element]) -> bool:
+    """Print what one read returned, to the log rather than to a summary nobody may see."""
+    found = any(PAGE_WORD in element.name or PAGE_WORD in element.value for element in elements)
+    deepest = max((element.depth for element in elements), default=-1)
+    print(
+        f"page probe [{phase}] after {wait:.0f}s: {len(elements)} elements, deepest depth {deepest}, "
+        f"page word {'FOUND' if found else 'absent'}: "
+        + " | ".join(f"{element.depth}:{element.role} {element.label()!r}" for element in elements[:60]),
+        file=sys.__stdout__,
+        flush=True,
+    )
+    return found
 
-    A window that has not been created yet is not an empty page, so the two are kept
-    apart: UiaUnavailable means the window is not there yet and the poll continues,
-    while a table of any length is the reader's real answer.
+
+def _launch(page: Path, *, force_accessibility: bool, profile: Path) -> subprocess.Popen[bytes]:
+    """A Chrome of our own, with its own profile so a second launch is a second browser.
+
+    Without --user-data-dir a launch joins whatever Chrome is already running and the
+    flags are ignored, which would make the forced-accessibility phase a lie.
     """
-    deadline = time.monotonic() + seconds
-    while True:
-        try:
-            return read_the_screen(title_contains=title)
-        except UiaUnavailable as exc:
-            if "no window title contains" not in str(exc) or time.monotonic() > deadline:
-                raise
-            time.sleep(0.5)
+    args = [
+        _chrome_exe(),
+        "--new-window",
+        "--no-first-run",
+        "--no-default-browser-check",
+        f"--user-data-dir={profile}",
+        page.as_uri(),
+    ]
+    if force_accessibility:
+        args.insert(1, "--force-renderer-accessibility")
+    return subprocess.Popen(args)  # noqa: S603 - the browser is named by this test, not by input
+
+
+def _reads(title: str, waits: tuple[float, ...], *, max_depth: int | None = None) -> list[tuple[float, list[Element]]]:
+    seen: list[tuple[float, list[Element]]] = []
+    for wait in waits:
+        time.sleep(wait)
+        seen.append((wait, read_the_screen(title_contains=title, max_depth=max_depth)))
+    return seen
 
 
 @pytest.mark.skipif(
@@ -266,17 +290,19 @@ def _read_until_the_window_is_up(title: str, seconds: float = 30.0) -> list[Elem
 def test_a_page_s_own_word_reaches_the_element_table(tmp_path: Path) -> None:
     """Does the Windows reader see the page, or only the browser's own chrome?
 
-    One question, nothing else in the way: a Chrome window showing a page whose body
-    contains a known word - is that word anywhere in the element table? The Windows
-    session lane failed because a search for 'Play' matched nothing in 74 elements and
-    the nearest names it could see were the window, a pane and 'Minimize'. A tree made
-    of browser chrome is a tree no task on Windows can find anything in, and that would
-    make the Windows cluster one defect rather than a dozen.
+    The answer, from run 50437760440: only the chrome. Three reads returned 35, 71 and 72
+    elements - Minimize, Maximize, Close, Back, Forward, Reload, the address bar, and at
+    three seconds a `document` node named after the page's title with nothing under it.
+    The page's own heading and its button were in none of them, so a search for a page
+    element on Windows cannot succeed: that is the `ours` job's "no element matched
+    'Play'" and it is the whole cluster.
 
-    A browser builds its page's accessibility tree on demand and not instantly, so the
-    word is looked for on the first read, again a second later, and again three seconds
-    after that. If a later read has it, the answer is "late, not absent", which is a
-    different fix from "absent".
+    So this asks which of three explanations it is, in one run:
+      * time - Chrome builds a page's UIA tree on demand; a ten-second read may have it;
+      * depth - the walk stops at MAX_DEPTH (8) and Chrome buries the page under panes;
+      * the engine - Chrome exposes the page only with --force-renderer-accessibility.
+    Each read prints its count, its deepest depth and its first sixty elements to the job
+    log, so the answer is in the log even if the suite hangs afterwards.
     """
     page = tmp_path / "page.html"
     page.write_text(
@@ -284,35 +310,59 @@ def test_a_page_s_own_word_reaches_the_element_table(tmp_path: Path) -> None:
         f"<body><h1>{PAGE_WORD}</h1><button>probe button</button></body></html>",
         encoding="utf-8",
     )
-    browser = subprocess.Popen(  # noqa: S603 - the browser is named by this test, not by input
-        [_chrome_exe(), "--new-window", "--no-first-run", "--no-default-browser-check", page.as_uri()],
-    )
+    found: list[str] = []
+
+    plain = _launch(page, force_accessibility=False, profile=tmp_path / "profile-plain")
     try:
-        reads: list[tuple[float, list[Element]]] = []
-        for wait in (0.0, 1.0, 3.0):
-            time.sleep(wait)
-            elements = _read_until_the_window_is_up(PAGE_TITLE)
-            reads.append((wait, elements))
-            # sys.__stdout__ and not print(): pytest captures print() and shows it only in
-            # the summary at the end of the run, and the run this probe rides in timed out
-            # after thirty minutes at 49% of the suite, so its summary never came and the
-            # table it had already read was lost with it. Uncaptured output reaches the job
-            # log as it happens, so a hang somewhere else cannot take the answer with it.
-            print(
-                f"page probe: the read after {wait:.0f}s returned {len(elements)} elements: "
-                + ", ".join(f"{element.role} {element.label()!r}" for element in elements[:40]),
-                file=sys.__stdout__,
-                flush=True,
-            )
-            if any(PAGE_WORD in element.name or PAGE_WORD in element.value for element in elements):
-                return
+        for wait, elements in _reads(PAGE_TITLE, (2.0, 8.0)):
+            if _say("plain", wait, elements):
+                found.append(f"plain after {wait:.0f}s")
+        deep = _reads(PAGE_TITLE, (0.0,), max_depth=16)[0][1]
+        if _say("plain, depth 16", 10.0, deep):
+            found.append("plain at depth 16")
     finally:
-        browser.terminate()
-        browser.wait(timeout=30)
-    waited, last = reads[-1]
-    table = ", ".join(f"{element.role} {element.label()!r}" for element in last[:40])
-    raise AssertionError(
-        f"the page's own word {PAGE_WORD!r} is in none of the {len(last)} elements the Windows "
-        f"reader returned, on the first read or after {waited + 4:.0f}s. The table it did return: "
-        f"{table}"
+        plain.terminate()
+        plain.wait(timeout=30)
+
+    forced = _launch(page, force_accessibility=True, profile=tmp_path / "profile-forced")
+    try:
+        for wait, elements in _reads(PAGE_TITLE, (3.0, 6.0)):
+            if _say("forced accessibility", wait, elements):
+                found.append(f"forced accessibility after {wait:.0f}s")
+    finally:
+        forced.terminate()
+        forced.wait(timeout=30)
+
+    assert found, (
+        "the page's own word never reached the element table: not after ten seconds, not at "
+        "depth 16, and not with Chrome's accessibility engine forced on. The reader is not "
+        "seeing the page at all"
     )
+
+
+def test_a_titled_read_resolves_the_window_without_a_client() -> None:
+    """A title is a request for a window, not for a client.
+
+    Every caller that asks for a window by title and does not hold a uiautomation module
+    object - the platform dispatch among them - used to get the foreground window, so the
+    title was quietly ignored and the caller read whatever happened to be in front. The
+    probe caught it: its first read, before Chrome had opened, returned the runner's agent
+    window and not a refusal.
+    """
+
+    class Auto:
+        def GetForegroundControl(self) -> Any:
+            return FakeControl("WindowControl", "Something Else", children=(FakeControl("ButtonControl", "Else"),))
+
+        def GetRootControl(self) -> Any:
+            return FakeControl(
+                "WindowControl",
+                "root",
+                children=(
+                    FakeControl("WindowControl", "Drishti page probe - Google Chrome", children=(FakeControl("DocumentControl", "page"),)),
+                ),
+            )
+
+    names = [element.name for element in read_elements(Auto(), title_contains="drishti page probe")]
+    assert "Drishti page probe - Google Chrome" in names, names
+    assert "Something Else" not in names, names
