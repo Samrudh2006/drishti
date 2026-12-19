@@ -96,6 +96,8 @@ class ClientReport:
     confirms: list[dict[str, Any]] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
     frames: int = 0
+    # Why the live screen stopped, when it did. Empty means it never stopped.
+    capture_error: str = ""
     # Blocks of speech the client sent for this run. A run that heard nothing says 0, and
     # a run where the microphone never opened says 0 too - which is why the report also
     # carries whether the device opened at all.
@@ -182,6 +184,8 @@ class Client:
         exit_when_done: bool = False,
         display: tuple[int, int] = (1920, 1080),
         frames: str | Path | None = None,
+        capture: Callable[[], tuple[bytes, int, int]] | None = None,
+        capture_display: int = 0,
         on_event: Callable[[dict[str, Any]], None] | None = None,
         drive_consent: bool | None = None,
         target_app: str = "",
@@ -273,6 +277,10 @@ class Client:
         # brain will not plan without a frame, and a box with no desktop still has
         # to be able to prove the session end to end.
         self.frames = Path(frames) if frames else None
+        # The live screen: a grabber this client calls once a second, and which display
+        # it reads (0 is the one under the pointer, the same as everywhere else).
+        self._capture = capture
+        self.capture_display = capture_display
         self.on_event = on_event
         # The brain refuses a drive session that does not carry consent, and it is
         # right to: only the app can grant it. Launching this client in drive mode
@@ -895,6 +903,9 @@ class Client:
             if self.frames is not None:
                 frames = asyncio.create_task(self._send_frames())
                 await asyncio.sleep(0.2)  # the first frame before the words
+            elif self._screen_grabber() is not None:
+                frames = asyncio.create_task(self._capture_frames())
+                await asyncio.sleep(0.2)  # the first frame before the words
             if self.utterance:
                 await self.say(self.utterance)
             try:
@@ -952,6 +963,17 @@ class Client:
 
     FRONT_INTERVAL = 1.0
 
+    # How often the live screen goes to the brain, in seconds. One second is the
+    # cadence the supplied-picture resend and the front watcher already use, and a
+    # grab at 1024x768 is about 15 ms, so the session pays for one frame a second and
+    # nothing else. The picture is capped and encoded with the same two numbers the
+    # rest of the product captures with (`Config.max_edge` and `Config.jpeg_quality`),
+    # written here rather than imported so a client does not build a config to take a
+    # screenshot.
+    CAPTURE_INTERVAL = 1.0
+    CAPTURE_MAX_EDGE = 1280
+    CAPTURE_JPEG_QUALITY = 70
+
     async def _watch_front(self) -> None:
         """Keep telling the brain what is in front, while it changes.
 
@@ -986,6 +1008,74 @@ class Client:
         while True:
             await self.frame(jpeg, width=width, height=height, captured=captured)
             await asyncio.sleep(1.0)
+
+    def _screen_grabber(self) -> Callable[[], tuple[bytes, int, int]] | None:
+        """The screen this machine will hand over, or None when there is none to take.
+
+        The client is where a desktop's screen is read. The Windows client grabs it in
+        Rust (`clients/windows/src/win/grab.rs`) and the Rust Linux client does the same
+        in `clients/linux/src/grab_x11.rs`, but the Python client a Linux package
+        installs had no grabber at all: its only frame sender resends a picture passed
+        in with `--frames`, so a person who typed an instruction into the installed app
+        got "Drishti is not getting the screen" and nothing else. This is that grabber,
+        built from the capture ladder the rest of the tree already uses.
+
+        None is an answer, not a failure: a box with no desktop (a CI runner, a
+        headless check) has nothing to take, and the brain's own sentence for that is
+        the one a person should read.
+        """
+        if self._capture is not None:
+            return self._capture
+        if sys.platform == "win32":
+            # The packaged Windows client captures in Rust. A second grabber in Python
+            # would be a second answer to "what is on screen", which is the shape this
+            # tree keeps removing.
+            return None
+        try:
+            from drishti.capture.backends import make_backend
+            from drishti.capture.displays import pick_display
+            from drishti.capture.gate import encode_jpeg
+        except Exception as exc:  # a build without Pillow or mss has no capture
+            print(f"[drishti] no screen capture on this build: {exc}", flush=True)
+            return None
+        try:
+            display = pick_display(self.capture_display)
+            backend = make_backend("auto")
+        except Exception as exc:  # Wayland without a portal, no DISPLAY, no X server
+            print(f"[drishti] no screen capture on this machine: {exc}", flush=True)
+            return None
+
+        def grab() -> tuple[bytes, int, int]:
+            image = backend.grab(display, self.CAPTURE_MAX_EDGE)
+            return encode_jpeg(image, self.CAPTURE_JPEG_QUALITY), image.width, image.height
+
+        return grab
+
+    async def _capture_frames(self) -> None:
+        """Send the live screen, once a second, for as long as the session is open.
+
+        The grab runs in a thread because it is a blocking call into X (or the portal),
+        and a client that stalled its own loop for a screenshot would stop answering
+        the brain it is feeding. One failure ends the loop with a sentence instead of a
+        retry: a grabber that cannot work does not start working, and a loop that keeps
+        failing buries the reason under its own noise.
+        """
+        grab = self._screen_grabber()
+        if grab is None:
+            return
+        while True:
+            try:
+                jpeg, width, height = await asyncio.to_thread(grab)
+            except Exception as exc:
+                self.report.capture_error = f"{type(exc).__name__}: {exc}"
+                print(f"[drishti] screen capture stopped: {type(exc).__name__}: {exc}", flush=True)
+                return
+            await self.frame(jpeg, width=width, height=height, captured=time.time())
+            # The size is printed because "the screen is being sent" is a claim a person
+            # can only check by watching the picture change: a still resent at 1 Hz and a
+            # live grab read the same in a log that counts frames.
+            print(f"[drishti] frame {self._seq} {width}x{height} {len(jpeg)} bytes", flush=True)
+            await asyncio.sleep(self.CAPTURE_INTERVAL)
 
     async def _pump(self) -> None:
         deadline = None if self.seconds is None else time.monotonic() + self.seconds

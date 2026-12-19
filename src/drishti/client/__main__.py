@@ -278,7 +278,9 @@ def _answer_consent(box: dict[str, Any], approved: bool, consent_id: str) -> dic
     if client is None or loop is None:
         return {"answered": False, "error": "the session is not open yet"}
     try:
-        answer: object = asyncio.run_coroutine_threadsafe(client.answer_consent(approved, consent_id=consent_id), loop).result(timeout=10.0)
+        answer: object = asyncio.run_coroutine_threadsafe(
+            client.answer_consent(approved, consent_id=consent_id), loop
+        ).result(timeout=10.0)
     except Exception as exc:
         return {"answered": False, "error": f"the session did not take it ({type(exc).__name__}: {exc})"}
     if isinstance(answer, dict):
@@ -856,6 +858,10 @@ def check_instruction(args: argparse.Namespace) -> int:
         platform=_platform(),
         seconds=args.seconds if args.seconds is not None else 30.0,
         utterance=args.check_instruction,
+        # A check runs on the same client as a person does, so it takes the same
+        # picture argument. It used to be dropped here, which made `--frames` work for
+        # a normal run and silently do nothing for a check.
+        frames=args.frames or None,
         exit_when_done=True,
         target_app=args.target_app,
     )
@@ -1087,7 +1093,9 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
 
             if instance.request_setup():
                 return 0
-            trouble.say("Drishti is already running, but couldn't reopen Setup. Quit Drishti and open it from Start again.")
+            trouble.say(
+                "Drishti is already running, but couldn't reopen Setup. Quit Drishti and open it from Start again."
+            )
             return 1
         # A second client would make a second pill, a second chord and a second session
         # against one brain - and its dismissal would stop a brain the first is using.
@@ -1225,7 +1233,9 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
             stop_setup_watcher = instance.watch_setup_requests(open_setup)
         icon.route(open_setup=open_setup)
         if args.setup and not open_setup():
-            trouble.say("Drishti couldn't open Setup. Check that Windows has a default browser, then open Drishti again.")
+            trouble.say(
+                "Drishti couldn't open Setup. Check that Windows has a default browser, then open Drishti again."
+            )
 
     hosted: brainhost.HostedBrain | None = None
     if not args.no_spawn:
