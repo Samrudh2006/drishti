@@ -15,6 +15,11 @@ Three jobs, and none of them installs anything:
   instead of failing quietly or stalling. When there is no usable provider behind
   it - no key for the hosted vendor, and nothing local to fall back to - the local
   model is used as it is, with no budget at all.
+- `choose()` also names a model the person did not: the one this machine can run
+  when the named provider has no key (`local_when_no_key`) and when the machine is
+  offline with `local_llm` empty. Both are the cases where the alternative is no
+  answer at all, both say which model and why in one sentence, and `local_llm`
+  overrides either. A provider that can answer is never replaced.
 
 No model is downloaded here, and none is bundled in the exe: a local model is
 something the person installs and starts, and this module only reads what is

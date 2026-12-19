@@ -124,8 +124,14 @@ the numbers will and will not support.
 
 - It never downloads a model, pulls a tag or starts a server.
 - It never bundles a model in the exe.
-- It never chooses a local model for you: `local_llm` and `local_tier` are yours,
-  and empty means off.
+- It never chooses a local model *instead of one that can answer*: a provider with a
+  key is left alone, and `local_llm` always wins. It does choose the model this
+  machine can run in the two cases where the alternative is no answer at all - the
+  named provider has no key and a vision model is already running here
+  (`local_when_no_key`, on by default), and `offline = true` with `local_llm` empty -
+  and it says so in one sentence each time. The sentence names the model, and
+  `local_llm` makes that choice the person's; there is no other way for a stranger
+  with no key and a pulled model to get an answer at all.
 - It adds no dependency. Both servers are reached with the HTTP client the tree
   already ships.
 

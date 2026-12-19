@@ -140,3 +140,34 @@ def test_the_provider_line_names_the_model_that_answers(
 
 def test_the_default_is_on_and_the_config_can_turn_it_off() -> None:
     assert Config().local_when_no_key is True
+
+
+def test_drishti_run_uses_the_local_model_named_in_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The terminal path is the one a stranger takes first.
+
+    `drishti run` built the hosted provider directly and never called `pair()`, so a
+    local model named in config was ignored from the terminal even when it was
+    running: the headline lane was a no-op for anyone following the README. A hosted
+    key is set here on purpose, so what this test holds is the config being honoured,
+    not the no-key fallback that would save it.
+    """
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    with FakeOllama(models=("qwen3-vl:2b",), replies=(SCRIPT,)) as server:
+        cfg = config_for(
+            server,
+            local_llm="ollama:qwen3-vl:2b",
+            data_dir=str(tmp_path / "data"),
+            runs_dir=str(tmp_path / "runs"),
+            risk_check="off",
+        )
+        (tmp_path / "data").mkdir()
+        (tmp_path / "runs").mkdir()
+        code = run_session(cfg, monkeypatch, ["run", "--text", "click the button", "--no-tap"])
+        out = capsys.readouterr().out
+        assert server.models_asked() == ["qwen3-vl:2b"], "the terminal run did not use the configured local model"
+        assert server.images_sent() >= 1
+    assert "provider=ollama:qwen3-vl:2b" in out
+    assert "result: done after 1 turn(s)" in out
+    assert code == 0
