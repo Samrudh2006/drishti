@@ -110,6 +110,13 @@ def words(text: str) -> list[str]:
     out = []
     word = ""
     for char in unicodedata.normalize("NFC", text.casefold()):
+        if unicodedata.category(char) == "Cf":
+            # A zero-width joiner or non-joiner is part of what an application renders and
+            # never part of what a person says. The reader keeps it, so a label carries it
+            # and a query does not; ignoring it here compares the two on their normalised
+            # forms without losing the word the screen actually shows. Before this, a joiner
+            # inside a Telugu word ended the token and split one word into two.
+            continue
         if char.isalnum() or (word and unicodedata.category(char).startswith("M")):
             word += char
         elif word:
