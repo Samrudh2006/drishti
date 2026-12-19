@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
@@ -137,6 +138,12 @@ class WgcRung:
         self._proven = False
         self._probed = False
         self._note = ""
+        # This rung receives frames the system pushes. When the stream stops - a
+        # secure desktop, the display sleeping, a driver reset - there is no new frame
+        # to hand back, so the time of the last one is what dates anything read from
+        # it. The capturer refuses to call a matching look a verification once this
+        # falls outside its freshness window.
+        self.delivered_monotonic: float | None = None
 
     def available(self) -> bool:
         """True only once this window has actually produced a frame here.
@@ -177,6 +184,7 @@ class WgcRung:
         frame = session.next_frame(self._timeout_s)
         if frame is None:
             raise CaptureUnavailable(f"no frame in {self._timeout_s:.2f}s")
+        self.delivered_monotonic = time.monotonic()
         image = fit_to_item(bgra_to_image(frame), self._item_size(hwnd))
         self._proven = True
         return image

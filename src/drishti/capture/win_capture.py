@@ -22,6 +22,7 @@ import ctypes
 import importlib
 import importlib.util
 import sys
+import time
 from typing import Any, Callable
 
 from PIL import Image
@@ -271,6 +272,10 @@ class DxgiRung:
     def __init__(self) -> None:
         self._camera: Any = None
         self._binding: str | None = None
+        # Frames here arrive from Desktop Duplication rather than from a read of the
+        # screen, so the last one can be handed out again after the stream stops. The
+        # time of the last real frame is what dates anything read from it.
+        self.delivered_monotonic: float | None = None
 
     def _find(self) -> str | None:
         for module in self._BINDINGS:
@@ -299,6 +304,7 @@ class DxgiRung:
         frame = self._camera.grab()
         if frame is None:
             raise CaptureUnavailable("Desktop Duplication had no new frame")
+        self.delivered_monotonic = time.monotonic()
         return Image.fromarray(frame)
 
 

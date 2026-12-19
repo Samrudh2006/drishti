@@ -21,6 +21,15 @@ from .ring import FrameRing
 # is the claim attached to the frame the model will read coordinates from.
 SURE_BELOW = 0.5
 
+# How long a frame source may go without handing out a frame of its own before a
+# matching look stops counting as a verification. A source that reads the screen when
+# asked is always inside this window, because its pixels are the screen at the moment
+# of the read. A source that receives frames the system pushes is not: when it stops,
+# the last frame it handed out is all it has, and a picture that never changes then
+# looks exactly like a still screen. The window is the same two seconds the staleness
+# bound uses, because it answers the same question.
+SOURCE_STALE_S = 2.0
+
 
 class Capturer:
     """Grabs the chosen display at up to `fps`, keeps changed (or heartbeat)
@@ -63,6 +72,9 @@ class Capturer:
         # that the change gate keeps is looked at again on every grab, and this is
         # when that last look happened: the age of the screen, not of the picture.
         self._looked_at: float | None = None
+        # How long ago the frame source last delivered a frame of its own, or None
+        # when it reads the screen on demand and every grab is by definition current.
+        self._source_age_s: float | None = None
         self._thread: threading.Thread | None = None
         self.stats: dict[str, float] = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
         self.last_error: str | None = None
@@ -77,6 +89,12 @@ class Capturer:
             # reach a frame, a diff or the model.
             img = prepare(img, None, self.mask())
         t1 = time.monotonic()
+        # A backend that streams frames says when it last delivered one; a backend
+        # that reads the screen when asked has nothing to say and is current by
+        # construction. The difference is what decides, below, whether a look that
+        # matched the last picture is a look at the screen or at a stream that stopped.
+        delivered = getattr(self.backend, "delivered_monotonic", None)
+        self._source_age_s = None if delivered is None else max(0.0, time.monotonic() - float(delivered))
         self.stats["grabs"] += 1
         self.stats["grab_ms"] = round((t1 - t0) * 1000, 1)
         keep, changed, score = self.gate.check(img, t)
@@ -96,8 +114,14 @@ class Capturer:
                 # record can see which of the two happened.
                 newest.meta["looked_t"] = t
                 newest.meta["looked_score"] = round(score, 2)
-                if score < self.gate.threshold * SURE_BELOW:
+                if score < self.gate.threshold * SURE_BELOW and self.source_fresh():
                     newest.meta["verified_t"] = t
+                elif score < self.gate.threshold * SURE_BELOW:
+                    # The pixels matched, and that is all we know: the source has not
+                    # delivered a frame since `source_age_s`, so this may be a still
+                    # screen or the last frame before it stopped. Recorded rather than
+                    # verified, and the verdict reads it back.
+                    newest.meta["source_age_s"] = round(float(self._source_age_s or 0.0), 2)
             return None
         jpeg = encode_jpeg(img, self.jpeg_quality)
         self.stats["encode_ms"] = round((time.monotonic() - t1) * 1000, 1)
@@ -153,6 +177,21 @@ class Capturer:
             self._thread.start()
         return self
 
+    def source_fresh(self) -> bool:
+        """Whether the frame source has delivered inside the freshness window.
+
+        A source that reads on demand is always fresh. A stream that has not delivered
+        for longer than the window cannot date a matching look, so the look is not a
+        verification: the pixels may be the screen, or they may be the last frame
+        before it stopped.
+        """
+        return self._source_age_s is None or self._source_age_s <= SOURCE_STALE_S
+
+    @property
+    def source_age_s(self) -> float | None:
+        """Seconds since the frame source last delivered, or None when it reads on demand."""
+        return self._source_age_s
+
     def verify_now(self, timeout_s: float = 1.0) -> float | None:
         """Look at the screen now, and answer when that look happened.
 
@@ -165,7 +204,8 @@ class Capturer:
         Returns the session time of the look, or None when no look happened inside
         the timeout. None is not "the screen has not moved": a capture thread that
         has stopped is exactly the case this must not hide, so the caller treats it
-        as no evidence.
+        as no evidence. A look at a stream that has stopped delivering answers None
+        for the same reason - the look happened, but it dated nothing.
         """
         if self._thread is None or self._stop.is_set():
             return None
@@ -175,7 +215,7 @@ class Capturer:
         while time.monotonic() < deadline:
             looked = self._looked_at
             if looked is not None and looked >= asked:
-                return looked
+                return looked if self.source_fresh() else None
             time.sleep(0.005)
         return None
 

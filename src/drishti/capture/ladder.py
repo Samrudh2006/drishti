@@ -141,6 +141,12 @@ class CaptureLadder:
         self._served: str | None = None
         self.switches = 0
         self.grabs = 0
+        # When the rung that served last actually received a frame of its own, for
+        # the rungs that receive frames rather than read the screen. The capturer
+        # asks for this: a ladder sitting on a duplication rung that stopped
+        # delivering must not have its matching looks called verifications. None
+        # means the serving rung reads on demand, so its frames are current.
+        self.delivered_monotonic: float | None = None
 
     @property
     def current(self) -> str:
@@ -194,6 +200,7 @@ class CaptureLadder:
                 # move, not how often it looked.
                 self.switches += 1
             self._served = rung.name
+            self.delivered_monotonic = getattr(rung, "delivered_monotonic", None)
             self._index = i
             self._since_success += 1
             self.grabs += 1

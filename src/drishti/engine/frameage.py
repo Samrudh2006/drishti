@@ -74,6 +74,25 @@ def verified_s(frame: Any) -> float | None:
     return number if number > 0.0 else None
 
 
+def source_age_s(frame: Any) -> float | None:
+    """How long the frame source had gone without a frame when this frame was looked at.
+
+    Only a source that receives frames rather than reading the screen can have this,
+    and it is recorded only when a look matched the last picture while the source had
+    not delivered for longer than the freshness window. None means the source read the
+    screen when asked, so its pixels are the screen at that moment by construction.
+    """
+    meta = getattr(frame, "meta", None)
+    if not isinstance(meta, dict):
+        return None
+    value = meta.get("source_age_s")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0.0 else None
+
+
 def age_ms(frame: Any, now_s: float, *, verified: float | None = None) -> float | None:
     """How long ago the pixels were taken, in milliseconds, or None when unknown.
 
@@ -119,6 +138,17 @@ def staleness(
             True,
             f"the frame this line was read from is {age / 1000:.1f} s old, so the target may have moved",
         )
+    # A frame whose source had stopped delivering is not a still screen we checked:
+    # the pixels matched, and that is all that was known. The capture records it rather
+    # than stamping a verification, and this is where that becomes a verdict.
+    source_age = source_age_s(frame)
+    if verified is None and source_age is not None and source_age * 1000.0 > limit_ms:
+        return Staleness(
+            age,
+            True,
+            f"the frame source had not delivered a frame for {source_age:.1f} s, "
+            "so the picture may be the last one before it stopped rather than the screen now",
+        )
     return Staleness(age, False, "")
 
 
@@ -132,6 +162,13 @@ def can_verify(frame: Any, action_s: float | None) -> tuple[bool, str]:
     taken = captured_s(frame)
     if taken is None:
         return False, "the frame carries no capture time, so it cannot be the evidence for an action"
+    source_age = source_age_s(frame)
+    if verified_s(frame) is None and source_age is not None and source_age * 1000.0 > STALE_AFTER_MS:
+        return (
+            False,
+            f"the frame source had not delivered a frame for {source_age:.1f} s, "
+            "so these pixels cannot be dated and cannot be the evidence for an action",
+        )
     if action_s is None:
         return True, ""
     if taken < float(action_s):
