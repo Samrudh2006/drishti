@@ -117,6 +117,17 @@ short on purpose: a rule nobody can remember is a rule nobody applies.
   every row from an error cannot see a stream that ends cleanly carrying
   nothing, which is how a truncated reply reached a caller as silence.
 
+**Landing, continued: "does not apply" has three causes.**
+- A patch that will not apply is not evidence that the work is unlanded. It is
+  equally what an already-landed patch does, and what a landed-and-rewritten one
+  does - on 19 December a lane was reported as never having landed, on the
+  strength of `git apply --check`, when all eight of its commits were in `main`
+  and the tree had simply moved under the patch. The same mistake was made the
+  other way round with `git cherry`, which reported five commits missing when
+  four of them were in `main` under rewritten hashes. Only a subject or patch-id
+  check against `main` separates the three, and it has to be run for patch files
+  as well as for branches.
+
 **Names.**
 - A rename that is not exercised by the thing that launches it has not
   happened. Two launchers ran a module name that no longer existed and nobody
