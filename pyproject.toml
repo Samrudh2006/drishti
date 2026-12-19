@@ -120,14 +120,7 @@ local-stt = [
 ]
 # coverage: the CI gate's coverage floor (make ci-python); no dependencies of its own.
 dev = ["pytest==9.2.0", "iniconfig==2.3.1", "packaging==26.4", "pluggy==1.7.0", "pygments==2.21.0",
-       "coverage==7.18.0", "pytest-cov==7.1.0", "ruff==0.17.7", "mypy==2.4.1", "pyinstaller==6.22.3",
-       # The Windows reader itself, on Windows only. The lanes that run pytest on
-       # windows-latest installed ".[dev]" and so had no uiautomation at all, which means
-       # the product's own element reader could not run in the place Windows behaviour is
-       # tested: windows-engine's brain log says "the reader could not run
-       # (UiaUnavailable: uiautomation is not available here)". A Windows lane without it
-       # is a lane where every element question answers "not available" and nothing says so.
-       "uiautomation==2.0.29; sys_platform == 'win32'"]
+       "coverage==7.18.0", "pytest-cov==7.1.0", "ruff==0.17.7", "mypy==2.4.1", "pyinstaller==6.22.3"]
 
 [project.scripts]
 drishti = "drishti.cli:main"
