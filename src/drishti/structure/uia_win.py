@@ -13,11 +13,11 @@ vtable index crashes the user's machine, and this is not the place to be clever.
 from __future__ import annotations
 
 import json
-import threading
 import time
 from typing import Any, Iterable
 
 from .elements import Element, Rect, ROLE_ACTIONS, dump
+from .reader_worker import Worker
 
 MAX_DEPTH = 8
 MAX_ELEMENTS = 400
@@ -122,6 +122,7 @@ class UiaReader:
         self.cached_read = False
         self.timed_out = False
         self._deadline: float | None = None
+        self._worker = Worker(name="uia-read")
 
     # -- the client --------------------------------------------------------
 
@@ -175,29 +176,27 @@ class UiaReader:
         return found
 
     def _read_with_deadline(self, root: Any) -> list[Element]:
-        """Run the walk on its own thread so a window that stops answering cannot
-        hold the caller. The thread is a daemon: a provider stuck in a call cannot
-        be cancelled from outside, so it is left to die with the process rather
-        than pretending it was stopped."""
-        box: dict[str, Any] = {}
+        """Run the walk off this thread, and stop waiting on it at the deadline.
 
-        def work() -> None:
-            try:
-                box["elements"] = self._read(root)
-            except BaseException as exc:  # reported on the calling thread
-                box["error"] = exc
+        The whole read is inside the deadline, not only the walk: `_read` asks for the
+        window itself when no root was given, and asking for the foreground window is
+        the call that hangs - `GetForegroundControl` inside a provider that never
+        answers. A deadline around the walk alone would wait for ever on the step
+        before it.
 
-        thread = threading.Thread(target=work, name="uia-read", daemon=True)
-        thread.start()
-        thread.join(self.timeout_s)
-        if thread.is_alive():
+        One worker per reader, reused. A daemon thread per read was the old shape: one
+        abandoned thread is the price of a provider that hangs once, but a provider that
+        hangs every time paid it on every read until the process died. The worker
+        answers "degraded" inside its own window, and that is a timeout too, from the
+        caller's side.
+        """
+        outcome = self._worker.submit(lambda: self._read(root), float(self.timeout_s or 0.0))
+        if outcome.state in ("timeout", "degraded"):
             self.timed_out = True
-            raise UiaTimeout(f"the window did not answer within {self.timeout_s:.2f}s")
-        if "error" in box:
-            error = box["error"]
-            if isinstance(error, BaseException):
-                raise error
-        elements = box.get("elements")
+            raise UiaTimeout(f"the window did not answer within {float(self.timeout_s or 0.0):.2f}s")
+        if outcome.state == "error" and isinstance(outcome.error, BaseException):
+            raise outcome.error
+        elements = outcome.value
         return list(elements) if isinstance(elements, list) else []
 
     def _start(self, root: Any) -> Any:
