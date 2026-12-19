@@ -67,36 +67,6 @@ class Capturer:
         self.stats: dict[str, float] = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
         self.last_error: str | None = None
 
-    def _scale(self, img: Image.Image) -> float | None:
-        """Screen pixels per frame pixel, measured from what was grabbed.
-
-        The cap is on the longest edge, so one number covers both axes. It is
-        measured here - the picture that came back and the display it came from -
-        because this is the only place both numbers exist. A reader with no
-        display record falls back to this key; without it a 960x540 capture of a
-        1920x1080 desktop reads as 1:1, every element near the right or bottom
-        edge is dropped as outside the frame, and a pointer gets frame numbers as
-        though they were screen numbers. Found on a Windows runner on 19 December.
-
-        None when the display's own size is unknown, or when the two axes
-        disagree: that is not a uniform downscale and there is no single factor
-        to write. A missing key is honest; a guessed one is the fault.
-        """
-        display = self.display
-        w = getattr(display, "width_pt", 0) or 0
-        h = getattr(display, "height_pt", 0) or 0
-        if not w or not h or not img.width or not img.height:
-            return None
-        # A picture with a different shape is not this display downscaled - it is a
-        # crop, and the factor would be a lie about what the numbers mean.
-        if abs((img.width / img.height) - (w / h)) > 0.01 * (w / h):
-            return None
-        sx = float(w) / float(img.width)
-        sy = float(h) / float(img.height)
-        if abs(sx - sy) > 0.01 * max(sx, sy):
-            return None
-        return round(sx, 6)
-
     def capture_once(self) -> Frame | None:
         t = self.clock.now()
         t0 = time.monotonic()
@@ -132,16 +102,6 @@ class Capturer:
         jpeg = encode_jpeg(img, self.jpeg_quality)
         self.stats["encode_ms"] = round((time.monotonic() - t1) * 1000, 1)
         self.stats["kept"] += 1
-        meta: dict[str, Any] = {
-            "grab_ms": self.stats["grab_ms"],
-            "encode_ms": self.stats["encode_ms"],
-            "backend": self.backend.name,
-        }
-        scale = self._scale(img)
-        if scale is not None:
-            # What this capture downscaled by, for a reader whose display record
-            # has not arrived: screen pixels per frame pixel.
-            meta["scale"] = scale
         frame = Frame(
             jpeg=jpeg,
             width=img.width,
@@ -150,7 +110,7 @@ class Capturer:
             display=self.display,
             changed=changed,
             diff=round(score, 2),
-            meta=meta,
+            meta={"grab_ms": self.stats["grab_ms"], "encode_ms": self.stats["encode_ms"], "backend": self.backend.name},
         )
         self.ring.push(frame)
         if self.on_frame:
