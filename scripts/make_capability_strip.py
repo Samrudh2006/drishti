@@ -42,7 +42,7 @@ CELLS = [
 
 def icon(name: str) -> str:
     """The site's own icon, recoloured to marigold for the ink ground."""
-    svg = (ICONS / f"{name}.svg").read_text()
+    svg = (ICONS / f"{name}.svg").read_text(encoding="utf-8")
     body = re.sub(r"^.*?<style>.*?</style>", "", svg, flags=re.S)
     body = re.sub(r"^.*?<svg[^>]*>", "", body, flags=re.S).replace("</svg>", "")
     return (

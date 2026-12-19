@@ -305,7 +305,7 @@ def load_keys(path: Path | None = None) -> list[bytes]:
     """
     path = path or KEYS_FILE
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
     except (OSError, ValueError):

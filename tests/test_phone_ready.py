@@ -123,8 +123,8 @@ def test_the_supervisor_records_the_exit_code_and_passes_it_on(tmp_path):
         ["--code-file", str(code_file), "--log", str(log), "--", sys.executable, "-c", "import sys; print('bound 8765'); sys.exit(3)"]
     )
     assert code == 3
-    assert code_file.read_text().strip() == "3"
-    assert "bound 8765" in log.read_text()
+    assert code_file.read_text(encoding="utf-8").strip() == "3"
+    assert "bound 8765" in log.read_text(encoding="utf-8")
 
 
 def test_a_supervisor_that_never_started_writes_the_code_it_could(tmp_path):
@@ -132,7 +132,7 @@ def test_a_supervisor_that_never_started_writes_the_code_it_could(tmp_path):
     code_file = tmp_path / "brain.exit"
     code = record_exit.main(["--code-file", str(code_file), "--", str(tmp_path / "no-such-binary")])
     assert code == 127
-    assert code_file.read_text().strip() == "127"
+    assert code_file.read_text(encoding="utf-8").strip() == "127"
 
 
 def test_a_timeout_reports_the_console_and_the_screenshot(tmp_path):

@@ -44,7 +44,7 @@ for flag, value in zip(sys.argv[4::2], sys.argv[5::2]):
     elif flag == "--text":
         TEXT = value
 
-_log = open(LOG_PATH, "a", buffering=1)  # noqa: SIM115 - one log for the process's life
+_log = open(LOG_PATH, "a", buffering=1, encoding="utf-8")  # noqa: SIM115 - one log for the process's life
 _started = time.monotonic()
 
 

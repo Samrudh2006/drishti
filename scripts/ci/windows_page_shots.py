@@ -355,9 +355,8 @@ def element_tree_console(out: Path) -> dict[str, Any]:
         timeout=120,
         check=False,
     )
-    text.write_text(
-        (run.stdout or "") + (run.stderr or "") + "\n" + (shown.stdout or "") + (shown.stderr or ""), encoding="utf-8"
-    )
+    output = (run.stdout or "") + (run.stderr or "") + "\n" + (shown.stdout or "") + (shown.stderr or "")
+    text.write_text(output, encoding="utf-8")
     ok = (
         run.returncode == 0
         and shown.returncode == 0
@@ -374,7 +373,7 @@ def element_tree_console(out: Path) -> dict[str, Any]:
         "exit": run.returncode,
     }
     if not ok:
-        shot.update({"saved": False, "bytes": 0, "why": f"the element dump failed: {text.read_text()[:300]}"})
+        shot.update({"saved": False, "bytes": 0, "why": f"the element dump failed: {output[:300]}"})
         return shot
     # A console of its own, made by CreateProcess rather than by `start`: start
     # re-parses the quoting, and the path it was handed came out as

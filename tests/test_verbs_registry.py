@@ -26,7 +26,7 @@ TESTS = Path(__file__).parent
 def _test_names() -> set[str]:
     names: set[str] = set()
     for path in TESTS.glob("test_*.py"):
-        names.update(re.findall(r"^def (test_\w+)\(", path.read_text(), re.MULTILINE))
+        names.update(re.findall(r"^def (test_\w+)\(", path.read_text(encoding="utf-8"), re.MULTILINE))
     return names
 
 

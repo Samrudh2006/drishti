@@ -61,7 +61,7 @@ def test_a_hard_link_cannot_be_edited_through_the_file_tool(private_home: Path, 
     os.link(private_home / "drishti.toml", alias)
     with pytest.raises(codetool.EditRefused, match="configuration"):
         codetool.apply(codetool.EditRequest(path=alias, old="0.6", new="0.0"))
-    assert "0.6" in (private_home / "drishti.toml").read_text()
+    assert "0.6" in (private_home / "drishti.toml").read_text(encoding="utf-8")
 
 
 def test_a_hard_link_cannot_be_written_as_an_artifact(
@@ -74,7 +74,7 @@ def test_a_hard_link_cannot_be_written_as_an_artifact(
     )
     with pytest.raises(ValueError, match="configuration"):
         deliver.build("write a note", out_dir=tmp_path, kind="txt")
-    assert "0.6" in (private_home / "drishti.toml").read_text()
+    assert "0.6" in (private_home / "drishti.toml").read_text(encoding="utf-8")
 
 
 def test_a_file_under_a_linked_directory_is_refused(private_home: Path, tmp_path: Path) -> None:

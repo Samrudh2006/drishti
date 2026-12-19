@@ -135,4 +135,4 @@ def test_a_run_round_trips_through_the_file(tmp_path) -> None:  # type: ignore[n
     again = load(path)
     assert again[0].run_id == "r1"
     assert again[0].clocks() == run("r1").clocks()
-    assert json.loads(path.read_text())["runs"][0]["marks"]["posted"] == 0.7
+    assert json.loads(path.read_text(encoding="utf-8"))["runs"][0]["marks"]["posted"] == 0.7

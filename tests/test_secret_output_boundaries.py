@@ -32,7 +32,7 @@ def test_fake_key_never_reaches_jsonl(monkeypatch: pytest.MonkeyPatch, tmp_path:
     telemetry.event("decision", detail=[{"body": f"echoed {KEY}", "password": opaque}])
     telemetry.close()
     assert telemetry.path is not None
-    raw = telemetry.path.read_text()
+    raw = telemetry.path.read_text(encoding="utf-8")
     assert KEY not in raw and opaque not in raw
     assert "echoed [redacted]" in raw
 
@@ -45,6 +45,6 @@ def test_fake_key_never_reaches_persisted_journal(monkeypatch: pytest.MonkeyPatc
     task = journal.add(f"Task carrying {KEY}", activate=True)
     journal.note(f"note carrying {KEY}", task.id)
     journal.log("audit", f"outcome carrying {KEY}", task.id)
-    raw = path.read_text()
+    raw = path.read_text(encoding="utf-8")
     assert KEY not in raw
     assert TaskStore(path).history[-1] == ("audit", "outcome carrying [redacted]", task.id)

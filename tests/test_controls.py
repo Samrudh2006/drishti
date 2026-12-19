@@ -73,7 +73,7 @@ def test_revoke_all_raises_the_generation_and_leaves_the_pause_alone(tmp_path):
 def test_the_file_is_written_atomically(tmp_path):
     path = tmp_path / "controls.json"
     ControlFile(path).pause()
-    assert json.loads(path.read_text())["paused"] is True
+    assert json.loads(path.read_text(encoding="utf-8"))["paused"] is True
     assert list(tmp_path.glob("*.tmp")) == [], "a half-written control file must not be left behind"
 
 

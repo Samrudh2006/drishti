@@ -30,7 +30,7 @@ OTHER_URN = f"urn:{OTHER}:protocol"
 
 
 def schema() -> dict[str, Any]:
-    return json.loads(SCHEMA.read_text())
+    return json.loads(SCHEMA.read_text(encoding="utf-8"))
 
 
 def test_the_urn_is_ours() -> None:
@@ -42,7 +42,7 @@ def test_the_title_is_ours() -> None:
 
 
 def test_no_other_projects_name_is_in_the_wire_format() -> None:
-    text = SCHEMA.read_text()
+    text = SCHEMA.read_text(encoding="utf-8")
     for word in (OTHER, OTHER.capitalize(), "skydive", "Skydive", "opensky", "Opensky"):
         assert word not in text, word
 
@@ -76,6 +76,6 @@ def test_nothing_in_the_product_reads_the_urn() -> None:
     """So an older client that still sends the previous name is not refused: it never
     sent the urn at all, and nothing here looks at it."""
     for path in SOURCE.rglob("*.py"):
-        text = path.read_text(errors="ignore")
+        text = path.read_text(encoding="utf-8", errors="ignore")
         assert "urn:drishti:protocol" not in text, path
         assert OTHER_URN not in text, path

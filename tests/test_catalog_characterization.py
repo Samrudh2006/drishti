@@ -234,7 +234,7 @@ def test_the_cache_lives_under_the_profile_folder(cfg: Cfg, tmp_path: Path) -> N
 def test_a_written_cache_reads_back_without_the_tested_flag(cfg: Cfg, tmp_path: Path) -> None:
     path = catalog.cache_path(cfg, "openrouter")
     catalog._write_cache(path, 1000.0, [catalog.Model("a", "A", True, True, 4096, tested=True)])
-    assert json.loads(path.read_text()) == {
+    assert json.loads(path.read_text(encoding="utf-8")) == {
         "fetched_at": 1000.0,
         "models": [{"id": "a", "name": "A", "vision": True, "tools": True, "context": 4096}],
     }

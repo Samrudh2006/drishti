@@ -82,4 +82,4 @@ def test_protected_config_alias_cannot_reach_the_file_writer(tmp_path) -> None:
         pytest.skip("this environment cannot create symlinks")
     with pytest.raises(codetool.EditRefused, match="configuration"):
         codetool.apply(codetool.EditRequest(path=name, old="original", new="changed"))
-    assert config.read_text() == "original"
+    assert config.read_text(encoding="utf-8") == "original"

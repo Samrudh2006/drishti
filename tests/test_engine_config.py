@@ -688,8 +688,8 @@ def test_a_fresh_catalog_is_fetched_cached_and_then_read_from_the_cache(tmp_path
     first = mod.load("openrouter", cfg, transport=network([QWEN]), now=lambda: 1000.0)
     assert (first.vendor, first.source, len(first.models)) == ("openrouter", "network", 1)
     assert first.models[0].tested is False
-    assert json.loads(cache.read_text())["fetched_at"] == 1000.0
-    assert "tested" not in json.loads(cache.read_text())["models"][0]
+    assert json.loads(cache.read_text(encoding="utf-8"))["fetched_at"] == 1000.0
+    assert "tested" not in json.loads(cache.read_text(encoding="utf-8"))["models"][0]
 
     second = mod.load("openrouter", cfg, transport=network([QWEN]), now=lambda: 1000.0 + 60)
     assert second.source == "cache"

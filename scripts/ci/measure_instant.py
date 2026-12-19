@@ -67,7 +67,7 @@ def machine() -> dict[str, Any]:
     """The machine, in the words a reader needs to judge the numbers."""
     cpu = ""
     try:
-        for line in Path("/proc/cpuinfo").read_text().splitlines():
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines():
             if line.lower().startswith("model name"):
                 cpu = line.split(":", 1)[1].strip()
                 break
@@ -75,7 +75,7 @@ def machine() -> dict[str, Any]:
         cpu = platform.processor()
     memory = 0
     try:
-        for line in Path("/proc/meminfo").read_text().splitlines():
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8", errors="replace").splitlines():
             if line.startswith("MemTotal"):
                 memory = round(int(line.split()[1]) / 1024)
                 break

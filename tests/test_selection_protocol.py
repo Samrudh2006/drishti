@@ -24,7 +24,7 @@ SCHEMA = Path(__file__).resolve().parent.parent / "protocol" / "drishti-protocol
 
 
 def schema() -> dict[str, Any]:
-    return json.loads(SCHEMA.read_text())
+    return json.loads(SCHEMA.read_text(encoding="utf-8"))
 
 
 def definition(name: str) -> dict[str, Any]:

@@ -89,7 +89,7 @@ class Probe:
         if not self.log.exists():
             return []
         out = []
-        for line in self.log.read_text().splitlines():
+        for line in self.log.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
                 continue
@@ -522,7 +522,7 @@ def test_write_then_read_round_trips_a_file(tmp_path: Path) -> None:
         started = time.monotonic()
         done = actor.run({"line": f'read "{target}"'})
         record("read", (time.monotonic() - started) * 1000)
-        assert target.read_text() == "one line"
+        assert target.read_text(encoding="utf-8") == "one line"
         assert done.get("text") == "one line", done
     finally:
         actor.close()

@@ -68,6 +68,23 @@ print(json.dumps({"encoding": locale.getencoding(), "read": got is not None}))
 '''
 
 
+_UPDATE_KEYS = '''
+import base64, json, locale, sys
+from pathlib import Path
+from drishti import update
+
+folder = Path(sys.argv[1])
+name = json.loads((folder / "name.json").read_text(encoding="utf-8"))["name"]
+path = folder / "update-keys.json"
+raw = bytes(32)
+path.write_text(
+    json.dumps({"schema": 1, "keys": [{"id": name, "ed25519": base64.b64encode(raw).decode("ascii")}]}, ensure_ascii=False),
+    encoding="utf-8",
+)
+print(json.dumps({"encoding": locale.getencoding(), "read": update.load_keys(path) == [raw]}))
+'''
+
+
 def _child(code: str, folder: Path) -> dict:
     env = dict(os.environ)
     # The default encoding of `open`, forced to something that is not UTF-8: the C
@@ -98,3 +115,8 @@ def test_the_app_cache_gives_back_a_name_the_locale_cannot_decode(tmp_path: Path
 def test_the_model_cache_is_read_even_when_it_is_not_the_locale_encoding(tmp_path: Path) -> None:
     answer = _child(_MODEL_CACHE, tmp_path)
     assert answer["read"] is True, "a UTF-8 cache was ignored, so it would be refetched every run"
+
+
+def test_the_update_keys_file_does_not_use_the_locale(tmp_path: Path) -> None:
+    answer = _child(_UPDATE_KEYS, tmp_path)
+    assert answer["read"] is True, "the update key file could not be loaded under a non-UTF-8 locale"
