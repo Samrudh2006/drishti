@@ -99,6 +99,11 @@ PAGE = """<!doctype html>
   #said .st { margin-left:auto; color:var(--dim); font-size:12.5px; white-space:nowrap; }
   #said .st.done { color:var(--accent); }
   #note { color:var(--warn); font-size:13.5px; margin-top:10px; white-space:pre-wrap; }
+  /* The disclosure is read line by line, so it keeps its own line breaks and wraps
+     where the window ends rather than scrolling sideways. */
+  #consentlines { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12.5px;
+    line-height:1.5; color:var(--dim); margin:8px 0 12px; padding:10px 12px;
+    border-radius:10px; background:rgba(127,127,127,.08); }
   #note.bad { color:var(--bad); }
   #saved { color:var(--accent); font-size:13.5px; margin-top:10px; }
   footer { margin-top:22px; color:var(--dim); font-size:12.5px; display:flex; gap:14px; align-items:center; }
@@ -111,6 +116,21 @@ PAGE = """<!doctype html>
   <div id="chip">first run</div>
   <button class="ghost small close" id="panelclose" title="Close (Esc)" aria-label="Close">&#215;</button>
 </header>
+
+<!-- First when it is needed: the brain makes no picture of the screen until this is
+     answered, so the question sits above everything else and does not go away by
+     closing the page. -->
+<div class="card hidden" id="card-consent">
+  <h2>Before it looks at your screen</h2>
+  <p class="sub">Drishti takes a picture of this screen when a task starts. This is what
+     that picture and your microphone would go to, in its own words.</p>
+  <pre id="consentlines"></pre>
+  <div class="row">
+    <button class="small" id="consentyes">Yes, look</button>
+    <button class="ghost small" id="consentno">Not now</button>
+    <span class="muted" style="align-self:center" id="consentnote"></span>
+  </div>
+</div>
 
 <div class="card" id="practicecard">
   <h2>Start here: three minutes, no key needed</h2>
@@ -439,6 +459,7 @@ function render(s) {
   if (s.mode === "drive") {
     status.textContent += " This run acts on the screen in front of you while you watch.";
   }
+  renderConsent(s.consent);
   renderPractice(pr);
   renderModel(s.model);
   text("modelvalue", s.model && s.model.ready ? (s.model.label || "ready") : "not set");
@@ -455,6 +476,14 @@ function render(s) {
   else { done.textContent = s.complete ? "Done" : "Close for now"; done.disabled = false; }
   $("chip").className = s.complete ? "on" : (s.model.ready ? "on" : "");
   text("chip", s.complete ? "working" : (s.model.ready ? "ready" : "first run"));
+}
+
+function renderConsent(c) {
+  // The brain asked and is waiting: the card stays until the person answers, because
+  // closing the page is not an answer and nothing has been looked at yet.
+  const needed = !!(c && c.needed);
+  $("card-consent").classList.toggle("hidden", !needed);
+  if (needed) $("consentlines").textContent = (c.lines || []).join("\\n");
 }
 
 async function load() {
@@ -474,6 +503,22 @@ async function post(path, body) {
   if (data.state) render(data.state);
   return data;
 }
+
+$("consentyes").onclick = async () => {
+  $("consentyes").disabled = true;
+  const data = await post("/api/consent", {approved: true});
+  $("consentyes").disabled = false;
+  $("consentnote").textContent = data.answered
+    ? "Thank you. Say what you want and it looks at the screen once the task starts."
+    : "That question is not open any more.";
+};
+
+$("consentno").onclick = async () => {
+  const data = await post("/api/consent", {approved: false});
+  $("consentnote").textContent = data.answered
+    ? "Nothing was looked at. It asks again the next time it needs to."
+    : "That question is not open any more.";
+};
 
 $("practice").onclick = () => { location.href = BASE + "/practice"; };
 

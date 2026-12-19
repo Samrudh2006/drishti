@@ -4,6 +4,23 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **The first picture of the screen waits for a yes.** A capture is the one thing in a
+  run a person cannot take back, and it used to happen on the first task with nobody
+  asked: the page said "it looks at the screen" and that was the whole of it. The
+  session now asks before the first frame, and the question is the disclosure itself -
+  `disclosure.text`, line by line, naming every service that would receive the screen
+  or the microphone - rather than a shorter sentence about it. The yes is kept per set
+  of recipients in `consent.json` under the data folder, so naming a provider or moving
+  the planner to another address asks again while running the same setup twice does
+  not. A question that is never answered, a client with no panel to show it, and a no
+  are all the same answer: the run does not look, and says so. A scripted planner is
+  not asked (it never reads the screen, which is what the fixtures and CI run),
+  `DRISHTI_CONSENT=yes` or `no` answers for a bench, and the panel carries the question
+  on a card above everything else, because closing the page is not an answer. The
+  installed client builds the page on every run now, not only the first, so the
+  question always has a surface. Two protocol events carry it: `consent.request` and
+  `consent.reply`. Nineteen tests in `tests/test_consent.py`; the card was rendered in
+  Chrome at 980 by 1400 and read before this was written.
 - **A Windows shell command is refused however it was launched.** The deny check read a
   command only where it looked like one: the start of the text, after a separator, or
   right after `cmd`, `powershell` or `pwsh`. `%COMSPEC% /c del x`, `$env:ComSpec /c rd

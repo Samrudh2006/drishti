@@ -183,6 +183,7 @@ class Client:
         drive_consent: bool | None = None,
         target_app: str = "",
         on_confirm: Callable[[dict[str, Any]], Any] | None = None,
+        on_consent: Callable[[dict[str, Any]], Any] | None = None,
         selection: Any = None,
         desktop_confirmations: bool = False,
         report_windows_focus: bool = False,
@@ -227,6 +228,11 @@ class Client:
         # Only a desktop entry point provides a person to ask. Clients that run
         # unattended still refuse instead of becoming an approval mechanism.
         self.on_confirm = on_confirm
+        # Where the "may I look at your screen" question is shown. None means this
+        # client has no surface for it, and the brain is told so rather than answered
+        # for: a client that cannot show the list cannot agree to it.
+        self.on_consent = on_consent
+        self.pending_consent: dict[str, Any] | None = None
         # What the prompt said about the input behind its answer, carried to the brain
         # with the reply. None when the answer came from a surface that cannot attest it.
         self.last_evidence: dict[str, Any] | None = None
@@ -335,9 +341,7 @@ class Client:
         # is said only when the dispatcher would carry that line out: a lane this client
         # refuses is a task that fails on our own gap where a coordinate click would have
         # worked.
-        if getattr(self.dispatcher, "actor", None) is not None and getattr(
-            self.dispatcher, "supports_elements", False
-        ):
+        if getattr(self.dispatcher, "actor", None) is not None and getattr(self.dispatcher, "supports_elements", False):
             offered.append("elements")
         return offered
 
@@ -483,6 +487,29 @@ class Client:
     async def send(self, kind: str, data: dict[str, Any]) -> None:
         await self._ws.send(json.dumps({"type": kind, "data": data}))
 
+    def consent_state(self) -> dict[str, Any]:
+        """What the panel shows about the yes the first frame is waiting for."""
+        asked = self.pending_consent
+        if not asked:
+            return {"needed": False, "lines": [], "consent_id": ""}
+        return {
+            "needed": True,
+            "lines": [str(line) for line in asked.get("lines") or []],
+            "consent_id": str(asked.get("consent_id") or ""),
+        }
+
+    async def answer_consent(self, approved: bool) -> dict[str, Any]:
+        """Send the person's answer to the question the brain asked.
+
+        The question is cleared first, so a second press on the panel cannot answer a
+        question that is already answered.
+        """
+        asked, self.pending_consent = self.pending_consent, None
+        if not asked:
+            return {"answered": False}
+        await self.send("consent.reply", {"consent_id": asked.get("consent_id"), "approved": bool(approved)})
+        return {"answered": True, "approved": bool(approved)}
+
     async def say(self, text: str) -> None:
         await self.send("input.text.append", {"text": text})
 
@@ -563,15 +590,20 @@ class Client:
                     if target.text_field:
                         binding = target.binding(None)
                         previous = (self._focus_report or {}).get("native_focus_id")
-                        focus["native_focus_id"] = previous if binding == self._focus_binding and previous else uuid.uuid4().hex
+                        focus["native_focus_id"] = (
+                            previous if binding == self._focus_binding and previous else uuid.uuid4().hex
+                        )
                     if self._focus_after_cmd:
                         focus["after_cmd"] = self._focus_after_cmd
             if not force and name == self._reported_app and focus == self._focus_report:
                 return
-            await self.send("client.state", {
-                "frontmost_app": name or None,
-                **({"ax_focus": focus} if focus is not None else {}),
-            })
+            await self.send(
+                "client.state",
+                {
+                    "frontmost_app": name or None,
+                    **({"ax_focus": focus} if focus is not None else {}),
+                },
+            )
             self._reported_app, self._focus_report, self._focus_binding = name, focus, binding
 
     def arm_deadline(self) -> threading.Timer | None:
@@ -871,11 +903,15 @@ class Client:
                 # The evidence travels with the answer. Without it the brain has only
                 # the word "yes", and a yes nothing attests is what row 30 of the audit
                 # is about: a prompt that was shown, not a person who answered.
-                await self.send("confirm.reply", {
-                    "confirm_id": event["confirm_id"], "approved": approved,
-                    "evidence": self.last_evidence,
-                    **({"unavailable": True} if unavailable else {}),
-                })
+                await self.send(
+                    "confirm.reply",
+                    {
+                        "confirm_id": event["confirm_id"],
+                        "approved": approved,
+                        "evidence": self.last_evidence,
+                        **({"unavailable": True} if unavailable else {}),
+                    },
+                )
         finally:
             # One task owns one ID. A prior task cannot clear the next prompt.
             if self._ask_task is asyncio.current_task():
@@ -944,6 +980,23 @@ class Client:
         elif kind == "computer.commands":
             for cmd in data.get("cmds", []) or []:
                 await self._carry(cmd)
+        elif kind == "consent.request":
+            asked = dict(data)
+            key = asked.get("consent_id")
+            if not isinstance(key, str) or not key:
+                return
+            if self.on_consent is None:
+                # Headless, or a surface that cannot show the list: the person was never
+                # asked, and an answer this client invents would be a yes nobody gave.
+                await self.send("consent.reply", {"consent_id": key, "approved": False, "unavailable": True})
+                return
+            self.pending_consent = asked
+            # The reply is the person's, from the panel: nothing is answered here. A
+            # surface that could not be shown says so at once rather than leaving the
+            # brain waiting ten minutes for an answer nobody can give.
+            if self.on_consent(asked) is False:
+                self.pending_consent = None
+                await self.send("consent.reply", {"consent_id": key, "approved": False, "unavailable": True})
         elif kind == "confirm.request":
             asked = dict(data)
             self.report.confirms.append(asked)

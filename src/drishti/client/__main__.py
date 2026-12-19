@@ -240,6 +240,40 @@ def _say_through(box: dict[str, Any], text: str) -> tuple[bool, str]:
     return (True, "")
 
 
+def _answer_consent(box: dict[str, Any], approved: bool) -> dict[str, Any]:
+    """Carry the page's answer to the screen question over to the session.
+
+    The same crossing as `_say_through`, and the same rule: a page whose session is
+    not open yet says so rather than looking as if the answer went somewhere.
+    """
+    client = box.get("client")
+    loop = box.get("loop")
+    if client is None or loop is None:
+        return {"answered": False, "error": "the session is not open yet"}
+    try:
+        return asyncio.run_coroutine_threadsafe(client.answer_consent(approved), loop).result(timeout=10.0)
+    except Exception as exc:
+        return {"answered": False, "error": f"the session did not take it ({type(exc).__name__}: {exc})"}
+
+
+def _show_consent(setup_page: Any) -> bool:
+    """Open the panel on the screen question. Nothing is answered here.
+
+    The question is the disclosure, line by line, and a page is the only surface this
+    product has that can show a list. A run with no panel says so out loud; the brain
+    has already been told this client cannot show it, and does not look.
+    """
+    if setup_page is None:
+        print("[drishti] the brain asked to look at the screen and this run has no panel to ask in", flush=True)
+        return False
+    try:
+        _open_setup_surface(setup_page)
+    except Exception as exc:  # a panel that cannot open must not take the session with it
+        print(f"[drishti] could not open the panel for the screen question ({type(exc).__name__})", flush=True)
+        return False
+    return True
+
+
 async def _run_with_setup(client: Any, box: dict[str, Any]) -> "ClientReport":
     """Hand the page the loop the session runs on, then run the session."""
     if box:
@@ -269,6 +303,10 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         say=lambda text: _say_through(box, text),
         task=lambda: first_page.task_state(box.get("client")),
         practice=canvas,
+        consent=lambda: (
+            box["client"].consent_state() if box.get("client") else {"needed": False, "lines": [], "consent_id": ""}
+        ),
+        answer_consent=lambda approved: _answer_consent(box, approved),
     )
     url = page.start()
     # The address is printed whether or not a window opens: it is what the client-exe check
@@ -908,8 +946,9 @@ def _log_exit(report: Any) -> None:
     if code == 0:
         applog.write(f"exit {code}: {ended}")
         return
-    applog.write(f"exit {code}: ended {ended!r}; {len(commands)} command(s), {len(refused)} refused, "
-                 f"{len(errors)} error(s)")
+    applog.write(
+        f"exit {code}: ended {ended!r}; {len(commands)} command(s), {len(refused)} refused, {len(errors)} error(s)"
+    )
     for command in refused[:5]:
         applog.write(f"  refused {str(command.get('line'))[:120]!r}: {str(command.get('error'))[:200]}")
     for error in errors[:5]:
@@ -1035,7 +1074,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Only into a log file: a console run prints the sentences a person reads, and a
         # check that holds the entry point to one sentence must not be handed a second.
         print("[drishti] the Ctrl Alt Space chord is not installed on this machine", flush=True)
-    if not args.no_setup and (args.setup or (_is_installed() and not setupmod.seen())):
+    # The page is built on every installed run, and shown only when asked for: it is the
+    # panel's content, the icon opens it, and the screen question needs somewhere to be
+    # read. Building it is a loopback server; nothing opens by itself, which is what the
+    # `--setup` route below is for.
+    if not args.no_setup and (args.setup or _is_installed()):
         setup_page = _open_setup(args, setup_box)
         if setup_page is not None:
             _register_stopper(setup_page.stop)
@@ -1079,6 +1122,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report_windows_focus=True,
         frames=args.frames or None,
         target_app=args.target_app,
+        on_consent=lambda asked: _show_consent(setup_page),  # False: no surface, so say so
     )
     setup_box["client"] = client
     # The panel's mode tab and the session are now one path: the press asks the session,

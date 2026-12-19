@@ -24,7 +24,7 @@ from typing import Any
 from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
-from drishti.server.dispatch import DryRunOnly, MissingKey
+from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey
 from drishti.server.session import Session
 
 
@@ -87,6 +87,8 @@ class Hub:
                 )
                 try:
                     await answer
+                except ConsentNeeded as exc:
+                    await s.emit("error", code="consent_needed", message=str(exc))
                 except DryRunOnly as exc:
                     await s.emit("error", code="dry_run_only", message=str(exc))
                 except MissingKey as exc:

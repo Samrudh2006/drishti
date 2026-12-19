@@ -263,6 +263,7 @@ def _broadcast_environment() -> None:
     except Exception:
         pass
 
+
 Probe = Callable[[str, Any], Any]
 StartBridge = Callable[..., Any]
 OpenBrowser = Callable[[str], bool]
@@ -777,6 +778,8 @@ class SetupServer:
         mode: str = "background",
         practice: Any = None,
         pieces: Callable[[], list[Any]] | None = None,
+        consent: Callable[[], dict[str, Any]] | None = None,
+        answer_consent: Callable[[bool], Any] | None = None,
     ) -> None:
         self.cfg = cfg
         # The practice canvas, when this launch offers one. It is a reading like the
@@ -794,6 +797,11 @@ class SetupServer:
         self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
         # The readiness report, injected so a test does not read the machine it runs on.
         self._pieces = pieces
+        # The brain's question about looking at the screen, read for the page and
+        # answered from it. Both are the client's, so the page never talks to a brain
+        # and the answer travels the one path a client already uses.
+        self._consent = consent or (lambda: {"needed": False, "lines": [], "consent_id": ""})
+        self._answer_consent = answer_consent
         self._found: list[Any] | None = None
         self.token = token or secrets.token_urlsafe(16)
         self.host = host
@@ -860,7 +868,21 @@ class SetupServer:
             # The puller's own state, not the command it runs: the page shows a bar from
             # `pull.percent`, and a command string would be a step backwards to a terminal.
             "practice": self.practice_summary(),
+            # Read on every poll, so the card appears when the brain asks and goes
+            # when the answer is given, without the page reloading itself.
+            "consent": self.consent_state(),
         }
+
+    def consent_state(self) -> dict[str, Any]:
+        """The brain's question about looking at the screen, as the page reads it."""
+        return self._consent()
+
+    def answer_consent(self, approved: bool) -> dict[str, Any]:
+        """Carry the page's answer to the session. Nothing open answers nothing."""
+        if self._answer_consent is None:
+            return {"answered": False}
+        answered = self._answer_consent(approved)
+        return dict(answered or {"answered": False})
 
     def practice_summary(self) -> dict[str, Any]:
         """Whether the practice is on offer, and what it measured when it finished.
@@ -1086,6 +1108,12 @@ class SetupServer:
                         },
                     )
                     return
+                if rest == "api/consent":
+                    # The one answer to "may I look at your screen". A press that arrives
+                    # with no question open answers nothing, and says so.
+                    answered = setup.answer_consent(body.get("approved") is True)
+                    self._json(HTTPStatus.OK, {**answered, "state": setup.state()})
+                    return
                 if rest == "api/use-demo":
                     try:
                         demo_path = save_demo()
@@ -1103,7 +1131,11 @@ class SetupServer:
                     except Exception as exc:  # no registry, no permission: a sentence
                         self._json(
                             HTTPStatus.OK,
-                            {"saved": False, "error": f"the key was not saved ({type(exc).__name__}: {exc})", "state": setup.state()},
+                            {
+                                "saved": False,
+                                "error": f"the key was not saved ({type(exc).__name__}: {exc})",
+                                "state": setup.state(),
+                            },
                         )
                         return
                     # The client that is running was started before this key existed, so
@@ -1157,8 +1189,8 @@ class SetupServer:
                         mark_seen()
                     setup.closed = True
                     setup.done = complete
-                    blocked = "" if complete else next(
-                        (str(step["title"]) for step in now["steps"] if not step["done"]), ""
+                    blocked = (
+                        "" if complete else next((str(step["title"]) for step in now["steps"] if not step["done"]), "")
                     )
                     self._json(
                         HTTPStatus.OK,

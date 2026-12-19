@@ -38,10 +38,11 @@ from drishti.engine.commands import MAX_TYPE_CHARS, quote
 from drishti.decide import Question, get_decider
 from drishti.engine.provider import get_provider
 from drishti.redact import error_text, redact
+from drishti.engine import consent
 from drishti.engine.routines import Recording
 from drishti.elements import STALE_AFTER_S, ActionList, ElementStore
 from drishti.engine.types import Frame
-from drishti.server.dispatch import DryRunOnly, MissingKey, scripted
+from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey, scripted
 from drishti.server import routines
 
 HEADER = struct.Struct(">BdI")
@@ -452,9 +453,7 @@ class Session:
         # The per-app permission levels: what Drishti may do in one app and not in the
         # next. None when the config names no data folder, and then every app is at the
         # default level.
-        self.app_permissions = (
-            AppPermissions.in_data_dir(cfg.data_dir) if getattr(cfg, "data_dir", "") else None
-        )
+        self.app_permissions = AppPermissions.in_data_dir(cfg.data_dir) if getattr(cfg, "data_dir", "") else None
         self.last_error: str | None = None
         self.capabilities: set[Any] = set()
         # (t, verb, line) per acknowledged mutating command, newest ACTION_TIMES_KEPT
@@ -1260,9 +1259,16 @@ class Session:
         # Only the explicitly selected fixed planner has this exemption. A
         # direct/tool command, a provider override, or a remote client cannot use it.
         gate.scripted_no_confirm = bool(
-            self.scripted_no_confirm and planning and model is None and provider is None
-            and self.same_machine and not self.local and self.mode == "background" and self.target_app
-            and scripted(cfg.provider) and not cfg.local_llm.strip()
+            self.scripted_no_confirm
+            and planning
+            and model is None
+            and provider is None
+            and self.same_machine
+            and not self.local
+            and self.mode == "background"
+            and self.target_app
+            and scripted(cfg.provider)
+            and not cfg.local_llm.strip()
         )
         b = brain_cls(
             provider=chosen,
@@ -1583,6 +1589,10 @@ class Session:
         except Exception:
             self.mode = previous
             raise
+        # The first picture of the screen waits for a yes, and the question is asked
+        # before the task exists: a refused question then leaves nothing queued, and the
+        # sentence the person gets is the whole of what happened.
+        await self.require_consent()
         t = self.tasks.activate(key) if key else self._enqueue(text, goals=goals or None)
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
@@ -2189,16 +2199,21 @@ class Session:
             return None
         if closing.is_no(text):
             self.pending_close = None
-            return self._note_only(text, f"Left {plan.target.name if plan.target else 'it'} open.",
-                                   "close_cancelled")
+            return self._note_only(text, f"Left {plan.target.name if plan.target else 'it'} open.", "close_cancelled")
         if closing.is_yes(text):
             self.pending_close = None
-            return self.start_close(text, closing.CloseCommand(
-                target=(plan.target.name if plan.target else ""),
-                force=plan.force,
-                language=plan.language,
-                phrase=text,
-            ), None, user=True, planned=plan)
+            return self.start_close(
+                text,
+                closing.CloseCommand(
+                    target=(plan.target.name if plan.target else ""),
+                    force=plan.force,
+                    language=plan.language,
+                    phrase=text,
+                ),
+                None,
+                user=True,
+                planned=plan,
+            )
         return None
 
     def _note_only(self, text: str, said: str, code: str) -> Any:
@@ -2214,8 +2229,7 @@ class Session:
         await self.emit("task.note", task=t.id, text=said, code=code)
         await self.label("Listening")
 
-    def start_close(self, text: str, command: Any, mode: Any = None, user: Any = False,
-                    planned: Any = None) -> Any:
+    def start_close(self, text: str, command: Any, mode: Any = None, user: Any = False, planned: Any = None) -> Any:
         """Run a close as a task of its own: no model, no frame, and it asks first."""
         why = self.controls.refuse("run_task")
         if why:
@@ -2461,11 +2475,7 @@ class Session:
                     frame.height,
                     self.pointer_px(frame),
                     table,
-                    opener=(
-                        self.open_target
-                        if getattr(intent, "kind", "") == "open" and self.opens_resolve
-                        else None
-                    ),
+                    opener=(self.open_target if getattr(intent, "kind", "") == "open" and self.opens_resolve else None),
                 )
                 b = self.brain(decider=decider, model=NoModel())
                 await self.publish_tasks()
@@ -2689,9 +2699,7 @@ class Session:
             # Every other caller passes nothing and keeps the energy rule.
             from drishti.voice.echo import PersonVoice, Reference, SelfVoiceGate
 
-            voice = PersonVoice(
-                SelfVoiceGate(Reference(), comparison="mel", consecutive_other_ms=480)
-            )
+            voice = PersonVoice(SelfVoiceGate(Reference(), comparison="mel", consecutive_other_ms=480))
             agent = LiveAgent(self, backend, resolver, decider, speak=speak, voice=voice)
             await agent.start()
         except Exception as exc:
@@ -2987,8 +2995,7 @@ class Session:
         if cache.last_was_reuse:
             age = cache.age()
             log(
-                f"elements: reused the list read {0.0 if age is None else age:.2f}s ago "
-                f"(the bound is {MAX_AGE_S:.0f}s)"
+                f"elements: reused the list read {0.0 if age is None else age:.2f}s ago (the bound is {MAX_AGE_S:.0f}s)"
             )
         return list(found)
 
@@ -3087,6 +3094,53 @@ class Session:
             return
         log(f"elements: the store now holds {self.elements.count}")
 
+    def consent_given(self) -> bool:
+        """Whether this session may look at the screen without asking again.
+
+        A scripted planner replays a fixed script and never reads the screen, which is
+        what the fixture runs and the CI harnesses use; there is nothing for them to
+        consent to. Everything else reads the answer kept for this set of recipients.
+        """
+        if consent.forced() == "no":
+            return False
+        if consent.forced() == "yes":
+            return True
+        if scripted(str(getattr(self.cfg, "provider", "") or "")):
+            return True
+        return consent.accepted(self.cfg)
+
+    async def require_consent(self) -> None:
+        """Ask once, before the first frame, and refuse to look without a yes.
+
+        The question is the disclosure itself, asked where the capture starts: the
+        session holds the capture, so the session holds the yes. No client to show it,
+        an answer that never came, and a no are all the same answer - the run does not
+        look, and says so.
+        """
+        if self.consent_given():
+            return
+        if self.ws is None:
+            raise ConsentNeeded(
+                "I have not looked at the screen: there is no window to ask you in, and "
+                "looking without your yes is not something I do."
+            )
+        key = consent.key(self.cfg)
+        asked = await self.request(
+            "consent:" + key,
+            "consent.request",
+            consent.ANSWER_S,
+            consent_id="consent:" + key,
+            key=key,
+            lines=list(consent.lines(self.cfg)),
+        )
+        if not isinstance(asked, dict) or asked.get("approved") is not True:
+            raise ConsentNeeded()
+        try:
+            consent.record(self.cfg)
+        except OSError:
+            # Kept for the run, asked again next time: worse than once, better than never.
+            pass
+
     def start_capture(self, op: str) -> None:
         """Start this session's capture loop, if this op needs the brain to capture.
 
@@ -3105,6 +3159,10 @@ class Session:
             return
         if not self.should_capture(op):
             return
+        if not self.consent_given():
+            # A call can reach capture without going through `start` (Live, an MCP
+            # client, the CLI), so the refusal lives here too rather than only there.
+            raise ConsentNeeded()
         from drishti.capture.backends import make_backend
         from drishti.capture.capturer import Capturer
         from drishti.capture.displays import pick_display
@@ -3238,6 +3296,20 @@ class Session:
                     self.resolve(key, {"approved": approved, "answered_at": self.clock.now()})
                     return dict(answered=True, approved=approved)
                 return dict(answered=False, approved=False)
+            case "consent.reply":
+                # The answer to "may I look at your screen", from the panel that showed
+                # the list. Nothing is recorded here: the session records a yes only
+                # after the question it asked comes back approved, so an unsolicited
+                # reply cannot stand in for one.
+                key = args.get("consent_id")
+                if not isinstance(key, str) or not key:
+                    raise ValueError("consent.reply needs a consent_id")
+                waiting = self.pending_detail.get(key, {}).get("kind") == "consent.request"
+                if not waiting:
+                    return dict(answered=False, approved=False)
+                approved = args.get("approved") is True
+                self.resolve(key, {"approved": approved, "answered_at": self.clock.now()})
+                return dict(answered=True, approved=approved)
             case "tasks":
                 return [self.describe(t) for t in self.tasks.list()]
             case "task_status":

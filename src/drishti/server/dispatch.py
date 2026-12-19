@@ -156,6 +156,23 @@ class WireGate(SafetyGate):
         return await super().finalize(cmd, v)
 
 
+class ConsentNeeded(ValueError):
+    """The run has not been allowed to look at the screen yet.
+
+    Raised where a task or a call would start the capture, before a frame is made.
+    The person's answer is the only thing that clears it, so a client that cannot
+    show the question gets the sentence instead of a session that never looks.
+    """
+
+    MESSAGE = (
+        "I have not looked at the screen yet: the first picture waits for your yes. "
+        "Open Drishti's panel to see what it would send and where, then answer there."
+    )
+
+    def __init__(self, message: str = MESSAGE) -> None:
+        super().__init__(message)
+
+
 class DryRunOnly(ValueError):
     """A scripted (fake:) planner asked to act outside dry-run."""
 

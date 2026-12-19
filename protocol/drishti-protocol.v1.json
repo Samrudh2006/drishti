@@ -286,6 +286,16 @@
       "properties": {"task_id": {"type": ["integer", "string"]}},
       "examples": [{"task_id": 1}]
     },
+    "ConsentReply": {
+      "x-events": ["consent.reply"], "x-direction": "client-to-brain", "x-swift": "ConsentReply",
+      "type": "object", "required": ["consent_id", "approved"], "additionalProperties": false,
+      "properties": {
+        "consent_id": {"type": "string"},
+        "approved": {"type": "boolean"},
+        "unavailable": {"type": "boolean", "description": "This client could not show the lines, so the person was never asked."}
+      },
+      "examples": [{"consent_id": "consent:6f2a1c9b0d4e8a31", "approved": true}]
+    },
     "ConfirmReply": {
       "x-events": ["confirm.reply"], "x-direction": "client-to-brain", "x-swift": "ConfirmReply",
       "type": "object", "required": ["confirm_id", "approved"], "additionalProperties": false,
@@ -452,6 +462,19 @@
       "examples": [{"cmd_id": "0001", "risk": 0.1, "outcome": "allow", "reason": "low risk"},
                    {"cmd_id": "0002", "target": {"x": 734, "y": 144, "display": 1}, "frame_seq": 18},
                    {"cmd_id": "0002", "withdrawn": true}]
+    },
+    "ConsentRequest": {
+      "x-events": ["consent.request"], "x-direction": "brain-to-client", "x-swift": "ConsentRequest",
+      "description": "May this session look at the screen. Asked once per set of recipients, before the first frame; the brain keeps the answer. A client that cannot show the lines answers unavailable, and a question that is not answered is not a yes.",
+      "type": "object", "required": ["consent_id", "key", "lines"], "additionalProperties": false,
+      "properties": {
+        "consent_id": {"type": "string"},
+        "key": {"type": "string", "description": "The recipient set this question is about, as the brain names it. A different set asks again."},
+        "lines": {"type": "array", "items": {"type": "string"}, "description": "The disclosure itself, line by line: what leaves this machine and where it goes."}
+      },
+      "examples": [{"consent_id": "consent:6f2a1c9b0d4e8a31", "key": "6f2a1c9b0d4e8a31",
+                    "lines": ["What leaves this machine while Drishti works:",
+                              "  planner -> api.example.test: the screen it is shown, and the words you said"]}]
     },
     "ConfirmRequest": {
       "x-events": ["confirm.request"], "x-direction": "brain-to-client", "x-swift": "ConfirmRequest",
