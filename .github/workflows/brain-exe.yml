@@ -37,7 +37,7 @@ permissions:
 # finished, 63 of 143 run-minutes.
 concurrency:
   group: brain-exe-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build-and-serve:
