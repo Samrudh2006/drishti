@@ -372,6 +372,33 @@ def resolve_executable(exe: str) -> str:
     return exe
 
 
+# The DLLs this module calls, loaded once at import rather than on first use.
+#
+# A `ctypes.WinDLL` is a lazy load, and one inside `DesktopActor.__init__` ran on whatever
+# thread constructed the actor. On the Windows runner that was the client's carry-out
+# thread, inside a garbage collection, and the load raised the breakpoint exception
+# 0x80000003 inside `ctypes/__init__.py`: a call that can fault, in a constructor, at a
+# moment nobody chose. Import happens once, on a known thread, before anything is running,
+# so the constructor and the hot paths only ever call a handle that already exists. Same
+# shape as the apartment warm-up: do the dangerous thing early, on a thread you chose.
+if sys.platform == "win32":  # pragma: no cover - only Windows has these DLLs
+    _USER32: Any = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    _KERNEL32: Any = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    try:
+        _SHCORE: Any = ctypes.WinDLL("shcore")  # type: ignore[attr-defined]
+    except OSError:
+        _SHCORE = None
+    try:
+        _DWMAPI: Any = ctypes.WinDLL("dwmapi")  # type: ignore[attr-defined]
+    except OSError:
+        _DWMAPI = None
+else:
+    _USER32 = None
+    _KERNEL32 = None
+    _SHCORE = None
+    _DWMAPI = None
+
+
 class DesktopActor:
     """Carries out `open`, `type`, `press`, `move` and `click` on a real desktop."""
 
@@ -700,17 +727,19 @@ class DesktopActor:
         except Exception:
             pass
         try:
-            ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)  # type: ignore[attr-defined]
+            if _SHCORE is not None:
+                _SHCORE.SetProcessDpiAwareness(2)
         except Exception:
             pass
 
     def _user32(self) -> Any:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 
-        return ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+        # Loaded at import, never here: see the module-level block above.
+        return _USER32
 
     def _kernel32(self) -> Any:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 
-        return ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        return _KERNEL32
 
     def _open(self, target: str) -> None:
         """Start an app by name, or focus the window it already has.
@@ -1625,7 +1654,9 @@ class DesktopActor:
             return None
         rect = wintypes.RECT()
         try:
-            dwm = ctypes.WinDLL("dwmapi")  # type: ignore[attr-defined]
+            dwm = _DWMAPI
+            if dwm is None:
+                return None
             DWMWA_EXTENDED_FRAME_BOUNDS = 9
             if (
                 dwm.DwmGetWindowAttribute(
