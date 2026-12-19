@@ -8,6 +8,7 @@ Monitoring permission; without it the tap cannot be created and we warn instead.
 
 from __future__ import annotations
 
+import queue
 import sys
 import threading
 import time
@@ -89,6 +90,22 @@ class UserInputMonitor:
         for t in kinds:
             mask |= Q.CGEventMaskBit(t)
         holder: dict[str, Any] = {}
+        # What the tap collects, and a thread that turns it into events. The tap is called
+        # on the run loop with the event only valid for the length of the call, and macOS
+        # disables a tap whose callback takes too long - which would take the person's stop
+        # away without saying so. So the callback copies the two fields out of the event,
+        # queues them and returns; nothing it does can block the tap.
+        pending: queue.SimpleQueue[tuple[str, int | None, bool]] = queue.SimpleQueue()
+
+        def consume() -> None:
+            while True:
+                kind, keycode, tagged = pending.get()
+                try:
+                    self.handle(kind, keycode, tagged)
+                except Exception:
+                    continue
+
+        threading.Thread(target=consume, name="drishti-input-drain", daemon=True).start()
 
         def callback(proxy: Any, etype: Any, event: Any, refcon: Any) -> Any:
             if etype in (Q.kCGEventTapDisabledByTimeout, Q.kCGEventTapDisabledByUserInput):
@@ -101,10 +118,7 @@ class UserInputMonitor:
                 keycode = (
                     Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode) if kind == "key_down" else None
                 )
-                try:
-                    self.handle(kind, keycode, tagged)
-                except Exception:
-                    pass
+                pending.put((kind, keycode, tagged))
             return event
 
         tap = Q.CGEventTapCreate(

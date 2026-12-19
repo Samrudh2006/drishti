@@ -67,6 +67,10 @@ REQUIRED = frozenset(
         "len",
         # A lookup in a module-level table, which is a dict read and nothing else.
         "get",
+        # The Mac tap: reading the event native code handed us, which is valid only inside
+        # the call, and re-enabling a tap macOS disabled - a deaf tap is no stop at all.
+        "CGEventGetIntegerValueField",
+        "CGEventTapEnable",
         # Pure parsers: checked by the same rule, without the collect requirement.
         "key_event",
         "mouse_event",
@@ -238,7 +242,6 @@ CALLBACKS: tuple[dict[str, str], ...] = (
 # test below fails if a line is left behind for a site that has been fixed: the list is
 # the work, not a permission.
 KNOWN_OPEN: tuple[tuple[str, str, str], ...] = (
-    ("src/drishti/act/interrupt.py", "callback", "_run_quartz"),
     ("src/drishti/closing.py", "visit", "windows"),
 )
 
@@ -377,9 +380,11 @@ def _modules() -> list[_Module]:
 def _offences(function: ast.FunctionDef) -> list[str]:
     """Everything in this callback's body that is not collecting or a required call."""
     problems: list[str] = []
-    for node in ast.walk(function):
-        if node is function:
-            continue
+    # The body only: a decorator is how the callback is made, not work it does.
+    body: list[ast.AST] = []
+    for statement in function.body:
+        body.extend(ast.walk(statement))
+    for node in body:
         if isinstance(node, FORBIDDEN):
             problems.append(f"line {node.lineno}: {type(node).__name__} does work a callback must not do")
         elif isinstance(node, ast.Call):
