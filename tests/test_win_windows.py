@@ -258,3 +258,48 @@ def test_the_window_in_front_is_named_rather_than_blank() -> None:
     api.GetForegroundWindow = lambda: 1  # type: ignore[method-assign]
     listed = win_windows.list_windows(user32=api, dwm=None, cloak=lambda h: False, rect_of=lambda h: (0, 0, 1, 1))
     assert [w.title for w in listed] == ["a window (Notepad)"], [w.title for w in listed]
+
+
+def test_every_win32_call_in_this_file_has_a_pinned_signature() -> None:
+    """A ctypes call without argtypes is a call whose ABI is a guess.
+
+    The title call faulted with an illegal instruction where the call before it had
+    faulted with an access violation, which is what a malformed call looks like. The
+    functions that have not crashed yet are the same bug with better luck, so this reads
+    the source and fails when a new `api.Something(...)` appears without a signature.
+    """
+    import inspect
+    import re
+
+    from drishti.structure import win_windows
+
+    source = inspect.getsource(win_windows)
+    called = set(re.findall(r"\bapi\.([A-Z][A-Za-z0-9_]*)\(", source))
+    missing = called - set(win_windows._SIGNATURES)
+    assert not missing, f"no pinned signature for {sorted(missing)}"
+
+
+def test_a_signature_is_pinned_once_and_a_fake_backend_is_left_alone() -> None:
+    """The real DLL gets its prototypes; a fake is already Python objects all the way down."""
+    from drishti.structure import win_windows
+
+    class Function:
+        argtypes: list[Any] | None = None
+        restype: Any = None
+
+    class Library:
+        def __init__(self) -> None:
+            self.SendMessageTimeoutW = Function()
+            self.IsWindow = Function()
+
+    library = Library()
+    win_windows._pin(library)
+    assert library.SendMessageTimeoutW.argtypes is not None
+    assert library.SendMessageTimeoutW.restype is not None
+    assert library.IsWindow.argtypes is not None
+
+    class Fake:
+        def IsWindow(self, hwnd: Any) -> bool:
+            return True
+
+    win_windows._pin(Fake())  # no signatures to set, and not an error

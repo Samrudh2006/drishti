@@ -66,7 +66,9 @@ def _load(name: str) -> Any:
     loader = getattr(ctypes, "WinDLL", None)
     if loader is None:
         raise OSError(f"{name} needs a Windows ctypes build")
-    return loader(name, use_last_error=True)
+    api = loader(name, use_last_error=True)
+    _pin(api)
+    return api
 
 
 def is_cloaked(hwnd: int, dwm: Any = None) -> bool:
@@ -125,6 +127,7 @@ def list_windows(
     if not _on_windows() and user32 is None:
         return []
     api = user32 if user32 is not None else _load("user32")
+    _pin(api)
     cloaked = cloak if cloak is not None else (lambda hwnd: is_cloaked(hwnd, dwm))
     box = rect_of if rect_of is not None else (lambda hwnd: window_rect(hwnd, dwm))
     foreground = int(api.GetForegroundWindow() or 0)
@@ -201,6 +204,7 @@ def _title(api: Any, hwnd: int) -> str:
     """
     buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
     answered = ctypes.c_size_t(0)
+    _pin(api)
     try:
         ok = api.SendMessageTimeoutW(
             ctypes.c_void_p(hwnd),
@@ -219,6 +223,68 @@ def _title(api: Any, hwnd: int) -> str:
         # has no title; it is not a reason to end the list.
         return ""
     return str(buffer.value or "")
+
+
+# Every Win32 call this file makes, with its real signature. A ctypes call without a
+# pinned prototype is a call whose ABI is a guess: ctypes passes a Python int as a C
+# `int`, so a WPARAM or a timeout goes in 32 bits wide, and it leaves the return type to
+# the platform. On 039d20a's successor the title call, written without these, faulted
+# with 0xc000001d (illegal instruction) where the call before it had faulted with
+# 0xc0000005 (access violation) - a different fault at the same call, which is what a
+# malformed call looks like rather than a dying window.
+#
+# The ones that have not crashed yet are the same bug with better luck, so they are all
+# here rather than only the one that did. Pinned once per loaded library, keyed by the
+# object, so an injected backend is pinned too and a second call site cannot forget.
+_HWND = ctypes.c_void_p
+_BOOL = ctypes.c_int
+_SIGNATURES: dict[str, tuple[list[Any], Any]] = {
+    "GetForegroundWindow": ([], _HWND),
+    "IsWindow": ([_HWND], _BOOL),
+    "IsWindowVisible": ([_HWND], _BOOL),
+    "IsIconic": ([_HWND], _BOOL),
+    "GetClassNameW": ([_HWND, ctypes.c_void_p, ctypes.c_int], ctypes.c_int),
+    "EnumWindows": ([ctypes.c_void_p, ctypes.c_void_p], _BOOL),
+    "SendMessageTimeoutW": (
+        [
+            _HWND,  # HWND
+            ctypes.c_uint,  # UINT message
+            ctypes.c_size_t,  # WPARAM
+            ctypes.c_void_p,  # LPARAM, the buffer
+            ctypes.c_uint,  # UINT flags
+            ctypes.c_uint,  # UINT timeout
+            ctypes.POINTER(ctypes.c_size_t),  # PDWORD_PTR, the answer
+        ],
+        ctypes.c_ssize_t,  # LRESULT
+    ),
+    "DwmGetWindowAttribute": (
+        [_HWND, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint],
+        ctypes.c_long,  # HRESULT
+    ),
+}
+
+_PINNED: set[int] = set()
+
+
+def _pin(api: Any) -> None:
+    """Give every call in this file its real signature, once per library object.
+
+    A backend that is not a DLL (the fakes in the tests) has no signatures to set; that is
+    not an error, it is a backend whose arguments are already Python objects.
+    """
+    if id(api) in _PINNED:
+        return
+    _PINNED.add(id(api))
+    for name, (arguments, result) in _SIGNATURES.items():
+        try:
+            function = getattr(api, name)
+        except (AttributeError, TypeError):
+            continue
+        try:
+            function.argtypes = arguments
+            function.restype = result
+        except (AttributeError, TypeError):
+            continue
 
 
 def _label_for(klass: str) -> str:
