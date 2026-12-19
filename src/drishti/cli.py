@@ -3693,8 +3693,29 @@ def safe_console() -> None:
                 pass
 
 
+def _arm_fault_dump() -> None:
+    """Print every thread's stack if the process is still alive after 30s.
+
+    For the failures where the brain has accepted frames and produced no task:
+    the process is alive, the event loop is not answering, and nothing in the
+    log says what it is doing. A blocked loop cannot log, so the answer has to
+    come from outside it - `faulthandler` writes to stderr from a thread of its
+    own, which the runner already collects.
+
+    Off unless `DRISHTI_FAULT_DUMP` is set, so a normal run is untouched.
+    """
+    if not os.environ.get("DRISHTI_FAULT_DUMP"):
+        return
+    import faulthandler
+
+    # Repeats, because the interesting moment is whenever the loop stops
+    # answering, not a fixed instant after start.
+    faulthandler.dump_traceback_later(float(os.environ.get("DRISHTI_FAULT_DUMP_SECONDS", "30")), repeat=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     safe_console()
+    _arm_fault_dump()
     args = build_parser().parse_args(argv)
     try:
         return int(args.func(args) or 0)
