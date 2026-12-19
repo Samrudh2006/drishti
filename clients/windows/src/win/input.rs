@@ -9,6 +9,7 @@
 use std::time::Duration;
 
 use freefall_client_core::backend::Input;
+use freefall_client_core::effect::Observed;
 use freefall_client_core::plan::{Held, PlannedEvent};
 use freefall_client_core::privacy::TargetBinding;
 use freefall_client_core::protocol::Mode;
@@ -258,6 +259,48 @@ impl WinInput {
 impl Input for WinInput {
     fn name(&self) -> &'static str {
         "win32"
+    }
+
+    /// The focused window and its caret, read from the target's UI thread: the
+    /// cheapest thing that changes when a click lands or a key is typed. The
+    /// focused field's text needs UI Automation and is left to the element
+    /// path; a value read here would mean reading a field this backend has not
+    /// checked for a password, which is the one read that is never made.
+    fn observe(&mut self, target: Option<TargetBinding>) -> Option<Observed> {
+        let hwnd = match target {
+            Some(t) => focus_window(t).ok()?,
+            // No target: the person's own focus is what a drive-mode line acts
+            // on, and reading it is the same call.
+            None => unsafe { GetForegroundWindow() },
+        };
+        if hwnd.0.is_null() {
+            return None;
+        }
+        // SAFETY: plain queries on a window handle; the result is checked.
+        unsafe {
+            let thread = GetWindowThreadProcessId(hwnd, None);
+            let mut gui = GUITHREADINFO {
+                cbSize: size_of::<GUITHREADINFO>() as u32,
+                ..Default::default()
+            };
+            if GetGUIThreadInfo(thread, &mut gui).is_err() {
+                return None;
+            }
+            let caret = (!gui.hwndCaret.0.is_null()).then(|| {
+                let r = gui.rcCaret;
+                [
+                    r.left as i64,
+                    r.top as i64,
+                    (r.right - r.left) as i64,
+                    (r.bottom - r.top) as i64,
+                ]
+            });
+            Some(Observed {
+                focus: Some(gui.hwndFocus.0 as u64),
+                caret,
+                value: None,
+            })
+        }
     }
 
     fn post(

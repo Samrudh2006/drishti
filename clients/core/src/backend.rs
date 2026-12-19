@@ -1,6 +1,7 @@
 //! The OS seams. Each client implements these for its platform; `fakes`
 //! implements them for tests on any OS.
 
+use crate::effect::Observed;
 use crate::plan::PlannedEvent;
 use crate::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::tree::Node;
@@ -57,6 +58,13 @@ pub trait Input {
         mode: Mode,
         target: Option<TargetBinding>,
     ) -> Result<&'static str, String>;
+    /// A cheap reading of the target, for the before/after comparison that
+    /// decides whether a line's effect was seen (`effect::compare`). `None`
+    /// means this backend cannot see the target, which is counted as
+    /// unobservable and never as an effect.
+    fn observe(&mut self, _target: Option<TargetBinding>) -> Option<Observed> {
+        None
+    }
     /// Keys and buttons the agent holds down now (`plan::Held::names`). A
     /// backend that posts system input tracks them, leaves them out of its
     /// "user holds a modifier" check, and lets go of them in `release_all`.

@@ -865,3 +865,66 @@ fn typing_is_checked_by_looking_until_the_app_shows_what_it_got() {
     assert_eq!(r[0]["observed"]["landed"], json!(false));
     assert_eq!(r[0]["observed"]["looks"], json!(3));
 }
+
+/// A posted line says whether its effect was seen, and the session counts it.
+///
+/// "SendInput returned" is not an effect. The fake's desktop shows how many
+/// events have been posted, so a click that posts something changes the reading
+/// and one that posts nothing does not - which is the difference the result has
+/// to carry.
+#[test]
+fn a_posted_line_says_whether_its_effect_was_seen() {
+    let (mut c, mut brain, h) = session(Mode::Background, true);
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect("media.frame.meta");
+    brain.expect("ax.elements");
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "p", "line": "click 10 10", "frame_seq": 1, "mode": "background"}]),
+    );
+    assert_eq!(r[0]["ok"], json!(true));
+    assert_eq!(r[0]["observed"]["effect"], json!("changed"));
+    assert_eq!(r[0]["observed"]["effect_why"], json!("focus"));
+    assert!(!h.posted.borrow().is_empty(), "the fake posts something");
+    let tally = c.tally();
+    assert_eq!((tally.attempted, tally.posted, tally.changed), (1, 1, 1));
+    assert_eq!((tally.unchanged, tally.unobservable, tally.refused), (0, 0, 0));
+    assert!(tally.line().starts_with("actions: 1 attempted, 1 posted, 0 refused;"));
+}
+
+/// Dry-run and guide post nothing and do not even count an attempt.
+///
+/// The fake panics if a backend is reached in either mode, so this test fails
+/// loudly rather than quietly: the tally is the second half of the same claim.
+#[test]
+fn dry_run_and_guide_attempt_nothing_at_all() {
+    for mode in [Mode::DryRun, Mode::Guide] {
+        let (mut c, mut brain, h) = session(mode, true);
+        assert!(c.capture_once().unwrap());
+        brain.expect("media");
+        brain.expect("media.frame.meta");
+        brain.expect("ax.elements");
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([{"cmd_id": "p", "line": "click 10 10", "frame_seq": 1, "mode": mode.as_str()}]),
+        );
+        // Dry-run plans the line; guide refuses it at the safety gate. Neither
+        // reaches a backend, which is the claim.
+        match mode {
+            Mode::DryRun => {
+                assert_eq!(r[0]["ok"], json!(true));
+                assert_eq!(r[0]["observed"]["via"], json!("dry-run"));
+            }
+            _ => {
+                assert_eq!(r[0]["ok"], json!(false));
+                assert_eq!(r[0]["error"], json!("bad_command: guide mode never acts"));
+            }
+        }
+        assert!(h.posted.borrow().is_empty(), "{mode:?} posted something");
+        let tally = c.tally();
+        assert_eq!((tally.attempted, tally.posted, tally.refused), (0, 0, 0), "{mode:?}");
+    }
+}

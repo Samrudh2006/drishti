@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::backend::{AxAction, Backends};
+use crate::effect;
 use crate::lines::{self, Line};
 use crate::media::{self, MediaKind};
 use crate::plan::{self, Mapping};
@@ -62,6 +63,8 @@ pub struct Client<T: Transport> {
     b: Backends,
     started: Instant,
     ids: u64,
+    /// What this session attempted to post, and how much of it it saw.
+    tally: effect::Tally,
     pub session: Option<String>,
     seq: u32,
     frames: VecDeque<(u32, Mapping)>,
@@ -96,6 +99,7 @@ impl<T: Transport> Client<T> {
             t,
             b,
             started: Instant::now(),
+            tally: effect::Tally::default(),
             ids: 0,
             session: None,
             seq: 0,
@@ -115,6 +119,13 @@ impl<T: Transport> Client<T> {
             labels: Vec::new(),
             results: Vec::new(),
         }
+    }
+
+    /// What this session attempted to post, and how much of it it saw. One line
+    /// of it goes in the client's own report, so a run says how much of what it
+    /// did was observed rather than assumed.
+    pub fn tally(&self) -> &effect::Tally {
+        &self.tally
     }
 
     pub fn now(&self) -> f64 {
@@ -517,9 +528,26 @@ impl<T: Transport> Client<T> {
             let planned: Vec<String> = events.iter().map(ToString::to_string).collect();
             return Ok(json!({ "via": "dry-run", "planned": planned }));
         }
+        // The reading before the post, so the result can say what changed
+        // rather than only that a call returned.
+        let before = self.b.input.observe(target);
+        self.tally.attempted += 1;
         match self.b.input.post(&events, self.cfg.mode, target) {
-            Ok(via) => Ok(json!({ "via": via })),
+            Ok(via) => {
+                self.tally.posted += 1;
+                let effect = match (before, self.b.input.observe(target)) {
+                    (Some(before), Some(after)) => effect::compare(&before, &after),
+                    _ => effect::Effect::Unobservable("this backend cannot read the target"),
+                };
+                self.tally.record(&effect);
+                Ok(json!({
+                    "via": via,
+                    "effect": effect.as_str(),
+                    "effect_why": effect.why()
+                }))
+            }
             Err(e) => {
+                self.tally.refused += 1;
                 // Part of the events may have gone out: let go of anything
                 // the agent still holds before reporting the failure.
                 let released = self.release_input();

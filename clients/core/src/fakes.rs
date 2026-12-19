@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::backend::{Accessibility, AxAction, Backends, Capture, Frame, Input};
+use crate::effect::Observed;
 use crate::plan::{Held, PlannedEvent};
 use crate::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::tree::Node;
@@ -121,6 +122,17 @@ pub struct FakeInput {
 impl Input for FakeInput {
     fn name(&self) -> &'static str {
         "fake"
+    }
+
+    /// What a fake desktop shows: how many events have been posted. A test that
+    /// posts something therefore sees the effect, and a test that posts nothing
+    /// sees none.
+    fn observe(&mut self, _target: Option<TargetBinding>) -> Option<Observed> {
+        Some(Observed {
+            focus: Some(self.posted.borrow().len() as u64),
+            caret: None,
+            value: None,
+        })
     }
     fn post(
         &mut self,
