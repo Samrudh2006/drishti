@@ -1569,6 +1569,40 @@ def cmd_recall(args: argparse.Namespace) -> int:
     return 0 if found.known and not found.missing else 1
 
 
+# ------------------------------------------------------------------------ look
+def cmd_look(args: argparse.Namespace) -> int:
+    """Answer a question about what is on this screen, with a model on this machine.
+
+    This is the answering half of the product, reachable the way the acting half is: a
+    person asks, and it answers. The picture is taken, read once by the local vision
+    model and dropped - nothing is written to disk, nothing is sent anywhere else, and
+    no input is posted, so an answer cannot change anything.
+
+    Exit 1 when the question was not answered (no local model, a password field that may
+    have focus, no screen, no reply), so a script can tell an answer from the sentence
+    that says why there is none.
+    """
+    from drishti import screenanswer
+
+    built = screenanswer.for_this_machine(_config_from_args(args))
+    found = asyncio.run(built.answer(args.question))
+    if args.json:
+        print(json.dumps(
+            {
+                "state": found.state,
+                "answered": found.answered,
+                "answer": found.text,
+                "model": found.model,
+                "frame_sent": found.frame_sent,
+            },
+            ensure_ascii=False,
+            indent=1,
+        ))
+    else:
+        print(found.text)
+    return 0 if found.answered else 1
+
+
 # ----------------------------------------------------------------------- bench
 def cmd_bench(args: argparse.Namespace) -> int:
     if args.target == "live" and sys.platform == "win32":
@@ -3492,6 +3526,17 @@ def build_parser() -> argparse.ArgumentParser:
     rc.add_argument("--config", help="TOML config path")
     rc.add_argument("--runs-dir", help="where the journal is, when no path is given")
     rc.set_defaults(func=cmd_recall)
+
+    lk = sub.add_parser("look", help="answer a question about what is on the screen, with a model on this machine")
+    lk.add_argument(
+        "question",
+        nargs="?",
+        default="what is on my screen?",
+        help='what to ask about the screen: drishti look "what is this error"',
+    )
+    lk.add_argument("--json", action="store_true", help="one JSON object, for a caller that wants the fields")
+    lk.add_argument("--config", help="TOML config path")
+    lk.set_defaults(func=cmd_look)
 
     b = sub.add_parser("bench", help="measure capture and provider latency, or Live mode vs the planner (bench live)")
     common(b)

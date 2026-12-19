@@ -33,6 +33,7 @@ winget install -e --id Ollama.Ollama
 Then run `install.bat`, then `run.bat`, which starts in dry run. To let it act instead of only pointing, start the client in a mode that acts: that command belongs to the vendored client and is in `WINDOWS.md`, and it changes when the client is ours.
 
 `drishti doctor` reports what is missing and the fix for each gap. Esc twice stops everything.
+`drishti look "what is this error"` answers a question about the screen with the local vision model; the picture stays on the machine (`docs/SCREEN-ANSWER.md`). The three safety rails are stated in `docs/SAFETY.md`: nothing that spends, sends or deletes runs without a yes, a password field is never typed into, and the stop works mid-task.
 
 ## Facts
 
