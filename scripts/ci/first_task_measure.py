@@ -9,8 +9,8 @@ read as his machine would be worse than no number.
 
 It opens the installed setup panel, uses the same endpoints as its controls, and
 starts with a fresh Drishti profile and no API keys. Ollama is already running and
-the model is already downloaded. The check finds it, chooses Use this model, quits,
-and starts the installed client again. It sends one real task through the setup
+the model is already downloaded. When setup detects it automatically the harness
+uses it directly. Otherwise it chooses Use this model, quits and starts the client again. It sends one real task through the setup
 page and answers only the screen-consent prompt in this isolated test session. A
 plan is not an action, so a run only counts when the task says done and Windows
 UI Automation independently reads the requested text in a new Notepad window.
@@ -350,37 +350,41 @@ def measure(
 
             stage = "find and select the downloaded model"
             model_started = time.monotonic()
-            model = state_of(post(url, "api/check", {})).get("model") or {}
-            offer = str(model.get("offer") or "")
-            if model.get("ready") or not offer.startswith("ollama:") or (expected and offer != f"ollama:{expected}"):
-                return fail(f"fresh setup did not offer the expected Ollama model (offer: {offer or 'none'})")
-            record["model"] = offer
-            choice = post(url, "api/use-local", {"spec": offer})
-            if not choice.get("saved"):
-                return fail(f"setup could not save the model: {choice.get('error') or 'no reason returned'}")
-            for _ in range(20):
-                if post(url, "api/quit", {}).get("accepted"):
-                    break
-                time.sleep(0.5)
-            else:
-                return fail("setup did not accept Quit Drishti")
-            client.wait(timeout=30)
-            if client.returncode != 0:
-                return fail(f"the installed client exited {client.returncode} instead of quitting cleanly")
-            client = None
-            stage = "reopen Drishti with the saved model"
-            log = out / "client-after-model.log"
-            log.unlink(missing_ok=True)
-            client, url = start_page(exe, log, env, page_timeout)
-            state = state_of(get(url))
+            state = state_of(post(url, "api/check", {}))
             model = state.get("model") or {}
+            auto = bool(model.get("ready"))
+            chosen = str(model.get("source" if auto else "offer") or "")
+            if not chosen.startswith("ollama:") or (expected and chosen != f"ollama:{expected}"):
+                return fail(f"fresh setup did not find the expected Ollama model (found: {chosen or 'none'})")
+            record["model"] = chosen
+            record["model_setup"] = "auto_detected" if auto else "selected_and_restarted"
+            if not auto:
+                choice = post(url, "api/use-local", {"spec": chosen})
+                if not choice.get("saved"):
+                    return fail(f"setup could not save the model: {choice.get('error') or 'no reason returned'}")
+                for _ in range(20):
+                    if post(url, "api/quit", {}).get("accepted"):
+                        break
+                    time.sleep(0.5)
+                else:
+                    return fail("setup did not accept Quit Drishti")
+                client.wait(timeout=30)
+                if client.returncode != 0:
+                    return fail(f"the installed client exited {client.returncode} instead of quitting cleanly")
+                client = None
+                stage = "reopen Drishti with the saved model"
+                log = out / "client-after-model.log"
+                log.unlink(missing_ok=True)
+                client, url = start_page(exe, log, env, page_timeout)
+                state = state_of(get(url))
+                model = state.get("model") or {}
             if (
                 not model.get("ready")
                 or model.get("kind") != "local"
-                or model.get("source") != offer
+                or model.get("source") != chosen
                 or state.get("mode") != "drive"
             ):
-                return fail("the reopened app was not in Drive with the saved local model")
+                return fail("the installed app was not in Drive with the expected local model")
             record["phases"]["model_setup_s"] = round(time.monotonic() - model_started, 1)
             shot("2-model.png")
 

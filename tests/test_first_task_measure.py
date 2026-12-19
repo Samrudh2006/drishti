@@ -153,7 +153,7 @@ def fresh_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
         return Client(), log.stem
 
     def get(url: str) -> dict[str, Any]:
-        assert url == "client-after-model"
+        assert url == ("client" if script.get("auto") else "client-after-model")
         if "api/say" not in script["calls"]:
             return {"model": {"ready": True, "kind": "local", "source": offer}, "mode": "drive"}
         if "api/consent" not in script["calls"]:
@@ -163,12 +163,15 @@ def fresh_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
     def post(url: str, endpoint: str, body: dict[str, Any]) -> dict[str, Any]:
         script["calls"].append(endpoint)
         if endpoint == "api/check":
+            if script.get("auto"):
+                return {"state": {"model": {"ready": True, "kind": "local", "source": offer}, "mode": "drive"}}
             return {"state": {"model": {"ready": False, "offer": offer}}}
         if endpoint == "api/use-local":
             assert body == {"spec": offer}
             return {"saved": True}
         if endpoint == "api/say":
-            assert url == "client-after-model" and body == {"text": instruction}
+            assert url == ("client" if script.get("auto") else "client-after-model")
+            assert body == {"text": instruction}
         if endpoint == "api/consent":
             assert body == {"approved": True}
             return {"answered": True}
@@ -221,6 +224,18 @@ def test_model_is_saved_then_reopened_before_the_task_and_read_back(
     assert record["complete"] is True and record["notepad_verified"] is True
     assert record["phases"]["install_to_first_task_s"] == round(41.0 + record["phases"]["launch_to_first_task_s"], 1)
     assert json.loads(json.dumps(record))["where"] == "windows-latest runner"
+
+
+def test_an_already_ready_model_neither_writes_config_nor_restarts(
+    tmp_path: Path,
+    fresh_runner: tuple[Path, dict[str, Any]],
+) -> None:
+    exe, script = fresh_runner
+    script["auto"] = True
+    record = measure_mod.measure(tmp_path, measure_mod.INSTRUCTION, exe=exe, install_s=41.0)
+    assert record["complete"] and record["notepad_verified"]
+    assert record["model_setup"] == "auto_detected"
+    assert script["calls"] == ["client.log", "api/check", "api/say", "api/consent", "read-notepad"]
 
 
 @pytest.mark.parametrize("reported,verify", [("done", False), ("planned", True), ("failed", True)])

@@ -14,7 +14,7 @@ it keeps so the number means something.
 | --- | --- | --- |
 | the install | the silent install of the built installer, timed by the step that runs it and handed over as `DRISHTI_INSTALL_SECONDS` | `install_s` |
 | the launch | the installed client started with `--setup` in a clean profile without keys, until its setup page answers HTTP | `phases.launch_to_page_s` |
-| the model | find the preinstalled tag, choose Use this model, quit and reopen with the saved local model | `phases.model_setup_s` |
+| the model | find the preinstalled tag and use it if ready; if setup instead offers to save it, choose it, quit and reopen | `phases.model_setup_s` |
 | the first task | one instruction through the page's own box (`api/say`), timed until the matching task is `done` and a separate Windows UI Automation read finds `hello` in a new Notepad process | `phases.first_task_s` |
 | **install to first task** | `install_s` + `launch_to_first_task_s` | `phases.install_to_first_task_s` |
 | the memory | the client's working set after the page, after connecting to the page, and with the task done; the brain's with the task done | `ram_mb.after_page`, `ram_mb.after_first_task`, `ram_mb.brain` |
@@ -72,7 +72,7 @@ builds the brain a second time. After the commit that adds the cache is on `main
 Actions -> windows-installer -> Run workflow (any branch)
 ```
 
-A run with no cache downloads the weights before the measurement; a cache hit reuses them. The numbers are in the run's `first-task-numbers` artifact as `first-task/numbers.json`,
+A run with no cache downloads the weights before the measurement; a cache hit reuses them. An auto-detected model does not need a configuration write or a restart. The numbers are in the run's `first-task-numbers` artifact as `first-task/numbers.json`,
 in the job log as the script's own summary, and as three screenshots - the page, the
 model, and the task finished.
 
