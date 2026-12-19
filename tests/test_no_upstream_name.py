@@ -37,6 +37,7 @@ ALLOWED = {
         "the provenance test checks our claims against a checkout of the pinned upstream commit",
     ("scripts/ci/doc_refs_check.py", f'"src/{UPSTREAM}/act/windows.py":'): "recognizes an upstream source path cited in Rust attribution",
     ("patches/windows-changed-rect/HOW-TO-APPLY.md", f"`cargo test -p {UPSTREAM}-client-core`"): "runbook names the unchanged upstream crate",
+    ("patches/windows-changed-rect/changed_rect.rs", f"cargo test -p {UPSTREAM}-client-core"): "the same runbook line, in the patch it accompanies",
     ("src/drishti/engine/select.py", f'# "{UPSTREAM}" and "vendored" still name the old loop,'): "documents a legacy config alias",
     ("src/drishti/engine/select.py", f'if text in ("{UPSTREAM}", "vendored"):'): "reads the same legacy config alias",
     ("tests/test_engine_context.py", f'assert "{UPSTREAM.title()}" not in mod.system_prompt()'): "checks the main prompt's current name",
@@ -65,6 +66,11 @@ CHECKED_SUFFIXES = (
     ".yaml",
     ".spec",
     ".json",
+    # Rust is shipped code even though the vendored trees are exempt: a string, a thread
+    # name or a comment in a .rs file is something a person can meet in a debugger, a
+    # crash report or a process listing. clients/ stays exempt for the crate names, which
+    # are the vendored project's own and not ours to rename; this covers ours.
+    ".rs",
     ".html",
     ".css",
     ".js",
