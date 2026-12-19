@@ -230,7 +230,16 @@ def test_stop_ends_the_running_task_and_keeps_the_queue(tmp_path: Path) -> None:
         for task in result.tasks:
             last[str(task.get("title"))] = str(task.get("state"))
         assert last.get("open Notepad") == "stopped", last
-        assert "type hello" in last and "open Calculator" in last, last
+        # The rule, not the mechanism: every instruction the person sent either became a
+        # task or came back with a sentence naming it. Counting commands missed this case -
+        # an instruction that never became a task sends no command, so the count stayed at
+        # one while the instruction was gone.
+        sent = ("open Notepad", "type hello", "open Calculator")
+        missing = [text for text in sent if text not in last]
+        assert not missing, (
+            f"{missing} was sent and left no task and no sentence. "
+            f"Every instruction either becomes a task or comes back named. Tasks: {last}"
+        )
         assert last["type hello"] == "queued", last
         assert last["open Calculator"] == "queued", last
         # Queued is a state; this is the fact behind it. A task that starts sends a command,
