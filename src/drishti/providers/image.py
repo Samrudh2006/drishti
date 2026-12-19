@@ -330,7 +330,11 @@ def _cloudflare(
             "and the image service needs one"
         )
     host = urlsplit(route).hostname or CLOUDFLARE_HOST
-    body = {"prompt": prompt, "width": size[0], "height": size[1]}
+    # The model's own parameter list is `prompt` and `steps` and nothing else: it draws
+    # at its own size and hands back `image` in base64, so a width or a height sent here
+    # would be an invented field. What arrives is measured, and the sentence says the
+    # size that actually came back.
+    body = {"prompt": prompt, "steps": 4}
     try:
         with httpx.Client(
             timeout=httpx.Timeout(timeout_s),

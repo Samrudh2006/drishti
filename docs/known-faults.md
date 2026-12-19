@@ -48,3 +48,22 @@ therefore be green while the record it checks is false; it caught exactly that t
 19 December, once for a Rust file inside the vendored gate crate that gate-removal has since
         deleted, and once for a cited commit hash
 that did not exist in this history.
+
+## A test that ends with a live thread has not finished
+
+`tests/test_uia_bulk.py::test_a_window_that_stops_answering_is_given_up_on` leaves one
+`uia-read` thread running after the test returns, and the suite's own hook says so on
+every full run:
+
+```
+These tests ended with a timer or a thread still running:
+  tests/test_uia_bulk.py::test_a_window_that_stops_answering_is_given_up_on: 1 thread(s)
+  still running (uia-read); 2 live when this test ended
+```
+
+It is not a failure - the run still exits 0 - and it is not this patch's: it predates the
+picture lane and reproduces on main. It is written down because a thread that outlives its
+test is a test that has not finished, and that is the shape that becomes a flake under a
+loaded CI runner rather than a red on a laptop. The fix is the test's: give the reader
+thread a bounded join in the fixture that starts it, and assert it is gone when the test
+ends.
