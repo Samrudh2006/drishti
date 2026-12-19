@@ -75,6 +75,26 @@ def _picture_roles(items: Sequence[Element]) -> frozenset[str]:
     Only a row that came from a picture contributes one, so this cannot turn a
     labelled button into a two-control question on a screen that has a tree.
     """
+    # A control with no box is not on screen: a hidden copy of a toolbar's buttons
+    # carries the same name as the visible one, and on a real application (gedit's
+    # Save, for one) the tree holds both. Pressing the hidden copy is a click at a
+    # place nothing is drawn, so the on-screen controls are asked first and the
+    # off-screen ones only when nothing on screen answers - and then the caller
+    # refuses to press one, because it has no box to press.
+    on_screen = [
+        element
+        for element in items
+        if element.rect is not None and element.rect.width > 0 and element.rect.height > 0
+    ]
+    if len(on_screen) < len(items):
+        visible = ladder.resolve(_rows(on_screen), name, roles=CLICKABLE)
+        if visible.state == ladder.FOUND and visible.row is not None and 1 <= visible.row.number <= len(on_screen):
+            element = on_screen[visible.row.number - 1]
+            found.state, found.rung, found.question = visible.state, visible.rung, visible.question
+            found.index = items.index(element) + 1
+            found.element = element
+            found.matches = 1
+            return found
     return frozenset(
         str(element.role or "").strip().lower()
         for element in items
