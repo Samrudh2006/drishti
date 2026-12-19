@@ -208,6 +208,12 @@ class Dispatcher:
 
     async def run(self, cmd: dict[str, Any]) -> Outcome:
         """Carry out one command from `computer.commands`."""
+        # A long line is typed in pieces, and each piece asks whether the person has
+        # taken the keyboard back. The answer is the same one the kill switch gives,
+        # read fresh on every command because the app assigns it after this object
+        # exists.
+        if self.actor is not None and hasattr(self.actor, "interrupted"):
+            self.actor.interrupted = self.stopped
         line_text = str(cmd.get("line", ""))
         mode = str(cmd.get("mode") or self.mode)
         try:

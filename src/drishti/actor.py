@@ -24,9 +24,10 @@ import subprocess
 import sys
 import time
 from ctypes import wintypes
-from typing import Any
+from typing import Any, Callable
 
 from drishti import opening, readback
+from drishti.act.pacing import type_paced
 from drishti._win32 import OUR_TAG
 
 __all__ = ["DesktopActor", "INPUT", "Unsupported", "WaitTimedOut"]
@@ -351,6 +352,9 @@ class DesktopActor:
         # press, move, move, release, and the middle of it is not a line.
         self.held_button: str = ""
         self.held_keys: list[str] = []
+        # The person taking the keyboard back, as the client knows it. Typing asks
+        # this between pieces, so a long line can be stopped in the middle.
+        self.interrupted: Callable[[], bool] = lambda: False
         self._make_dpi_aware()
 
     # -- the verbs ----------------------------------------------------------
@@ -540,27 +544,37 @@ class DesktopActor:
 
     def _type(self, text: str, *, preserve_focus: bool = False) -> int:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 
-        """Type text as unicode key events, then check Windows took every one."""
+        """Type text as unicode key events, a few characters at a time.
+
+        One SendInput carrying the whole line is more than a busy target's queue
+        holds, and what it drops is characters: SendInput answers with the count it
+        accepted, not with what the control kept, so a line that lost its middle
+        looked typed. The pieces also give the person somewhere to interrupt that is
+        not "before it starts". Returns how many characters went out.
+        """
         if self.window and not preserve_focus:
             self._focus(self.window)
             self._click_inside(self.window)
-        records = []
-        for char in text:
-            records.append(key_record(scan=ord(char), flags=KEYEVENTF_UNICODE))
-            records.append(key_record(scan=ord(char), flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
-        array = (INPUT * len(records))(*records)
-        sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
-        if sent != len(records):
-            error = ctypes.get_last_error() if hasattr(ctypes, "get_last_error") else "unknown"
-            raise WindowsRefused(f"Windows took {sent} of {len(records)} key events (error {error})")
+
+        def send(piece: str) -> None:
+            records = []
+            for char in piece:
+                records.append(key_record(scan=ord(char), flags=KEYEVENTF_UNICODE))
+                records.append(key_record(scan=ord(char), flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
+            array = (INPUT * len(records))(*records)
+            sent = self._user32().SendInput(len(records), array, ctypes.sizeof(INPUT))
+            if sent != len(records):
+                error = ctypes.get_last_error() if hasattr(ctypes, "get_last_error") else "unknown"
+                raise WindowsRefused(f"Windows took {sent} of {len(records)} key events (error {error})")
+
+        typed = type_paced(text, send, interrupted=self.interrupted)
         # Windows applies the keys on the edit control's own thread, after SendInput
         # returns. The ordinary path reads the field back in `run()`, which already
         # polls. A confirmed write does not read the field back at all, so it waits
-        # here. Both were a flat 0.3 s until this change; both now stop as soon as
-        # the field holds the line, and 0.3 s stays the longest either will wait.
-        if preserve_focus:
-            self._wait_until_shown(text)
-        return len(text)
+        # here, for what was actually sent: an interrupted line never shows the rest.
+        if preserve_focus and typed:
+            self._wait_until_shown(text[:typed])
+        return typed
 
     def _press(self, key: str) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 

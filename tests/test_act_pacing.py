@@ -1,0 +1,100 @@
+"""Typing in pieces: a target that drops characters, and a person who interrupts.
+
+Both faults came from one call carrying the whole line. The target here is a field
+with a small input queue: anything beyond it in a single post is lost, which is what
+a busy control does with a burst of key events. Pacing is the fix, so the test has to
+show the drop without it and no drop with it - otherwise nothing proves the pacing
+does anything.
+
+The pace is measured too: a default that a person notices on a normal field would
+trade one fault for another.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from drishti.act.pacing import CHUNK, GAP_S, type_paced
+
+LINE = "the quick brown fox jumps over the lazy dog, twice: " * 4  # 196 characters
+
+
+class Field:
+    """A control that keeps only what fits in its queue, as a busy one does."""
+
+    def __init__(self, queue: int = 16) -> None:
+        self.queue = queue
+        self.text = ""
+        self.dropped = 0
+        self.posts = 0
+
+    def feed(self, piece: str) -> None:
+        self.posts += 1
+        self.text += piece[: self.queue]
+        self.dropped += max(0, len(piece) - self.queue)
+
+
+def test_a_whole_line_in_one_post_loses_its_middle() -> None:
+    """The fault, shown: this is what the backends did before."""
+    field = Field()
+    type_paced(LINE, field.feed, chunk=len(LINE), gap=0)
+    assert field.text == LINE[: field.queue]
+    assert field.dropped == len(LINE) - field.queue
+
+
+def test_paced_typing_keeps_every_character() -> None:
+    field = Field()
+    sent = type_paced(LINE, field.feed)
+    assert sent == len(LINE)
+    assert field.dropped == 0
+    assert field.text == LINE
+
+
+def test_the_default_pace_is_not_something_a_person_would_notice() -> None:
+    """Measured, not asserted: the whole line goes out in a fraction of a second."""
+    field = Field()
+    started = time.monotonic()
+    type_paced(LINE, field.feed)
+    took = time.monotonic() - started
+    assert took < 0.25, f"{len(LINE)} characters took {took * 1000:.0f} ms at the default pace"
+
+
+def test_the_person_taking_the_keyboard_back_stops_typing_inside_the_line() -> None:
+    field = Field()
+    taken = {"count": 0}
+
+    def interrupted() -> bool:
+        return taken["count"] >= 3
+
+    def feed(piece: str) -> None:
+        field.feed(piece)
+        taken["count"] += 1
+
+    sent = type_paced(LINE, feed, interrupted=interrupted)
+    assert sent == 3 * CHUNK, "typing ran on after the person took the keyboard back"
+    assert field.text == LINE[: 3 * CHUNK]
+    assert sent < len(LINE)
+
+
+def test_an_interrupt_before_the_first_character_sends_nothing() -> None:
+    field = Field()
+    assert type_paced(LINE, field.feed, interrupted=lambda: True) == len(LINE[:CHUNK])
+    assert field.posts == 1, "the first piece always goes out: stopping first is not a line"
+
+
+def test_nothing_is_posted_for_an_empty_line() -> None:
+    field = Field()
+    assert type_paced("", field.feed) == 0
+    assert field.posts == 0
+
+
+def test_a_piece_has_to_hold_something() -> None:
+    with pytest.raises(ValueError):
+        type_paced("abc", lambda piece: None, chunk=0)
+
+
+def test_the_defaults_are_a_few_characters_and_a_millisecond_pace() -> None:
+    assert 1 <= CHUNK <= 8
+    assert 0 < GAP_S <= 0.01

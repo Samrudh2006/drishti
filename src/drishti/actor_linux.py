@@ -28,12 +28,13 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import Any
+from typing import Any, Callable
 
 from drishti._x11 import X11, X11Error, open_display
 
 from .act.events import OSEvent
 from .act.linux import LinuxBackend
+from .act.pacing import type_paced
 from .actor import (
     KEY_SETTLE_S,
     MODIFIERS,
@@ -76,6 +77,9 @@ class LinuxActor(DesktopActor):
         self._x: X11 = open_display()
         self._input: LinuxBackend | None = None
         self._started = time.monotonic()
+        # The person taking the keyboard back, as the client knows it: typing asks
+        # between pieces, so a long line can be stopped in the middle.
+        self.interrupted: Callable[[], bool] = lambda: False
 
     # -- plumbing -----------------------------------------------------------
 
@@ -141,13 +145,20 @@ class LinuxActor(DesktopActor):
         if self.window and not preserve_focus:
             self._focus(self.window)
         if any(ord(ch) > 0x7E for ch in text):
+            # A paste is one event and cannot be paced or interrupted: the toolkit
+            # either takes the selection or it does not. Typed text can.
             from .act.clipboard_linux import type_text
 
             type_text(self._x, self.input, text)
+            typed = len(text)
         else:
-            self.input.post(OSEvent(kind="unicode", text=text))
+            typed = type_paced(
+                text,
+                lambda piece: self.input.post(OSEvent(kind="unicode", text=piece)),
+                interrupted=self.interrupted,
+            )
         time.sleep(0.2)  # the toolkit applies the keys before the next frame
-        return len(text)
+        return typed
 
     def _linux_key(self, key: str) -> str:
         name = canonical_key(key)
