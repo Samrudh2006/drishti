@@ -43,6 +43,9 @@ class FakeControl:
     ) -> None:
         self.ControlTypeName = control_type
         self.Name = name
+        # The real client exposes the property both ways; the window match reads the
+        # `Current*` form, which is what `ControlFromHandle` hands back on Windows.
+        self.CurrentName = name
         self.AutomationId = automation_id
         self.BoundingRectangle = FakeRect(*rect) if rect else None
         self.IsEnabled = enabled
@@ -176,7 +179,11 @@ def test_a_dump_is_json_another_box_can_render(tmp_path: Path) -> None:
 
 
 class FakeWindow:
-    """One entry of the user32 window list: a handle and a title."""
+    """One entry of the user32 window list: a handle and the label the enumeration gives it.
+
+    The name a window is picked by comes from the element now, not from this list, so the
+    title here is only the label - the match runs against `CurrentName` below.
+    """
 
     def __init__(self, hwnd: int, title: str) -> None:
         self.hwnd = hwnd
@@ -218,11 +225,13 @@ def test_the_window_can_be_picked_by_title(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(
         win_windows,
         "list_windows",
-        lambda: [FakeWindow(11, "Calculator"), FakeWindow(22, "Notepad")],
+        lambda **_: [FakeWindow(11, "Calculator"), FakeWindow(22, "Notepad")],
     )
     reader = UiaReader(auto)
     assert reader.window("notepad").Name == "Notepad"
-    assert auto.asked == [22], "the handle that was asked for was not the matched window's"
+    # Every listed window is asked for its name now, so the matched one is the last asked;
+    # the alternative is reading titles in this process, which faults on a dead handle.
+    assert auto.asked[-1] == 22, "the handle that was asked for was not the matched window's"
     assert reader.window().Name == "Calculator"
     with pytest.raises(UiaUnavailable, match="no window title contains"):
         reader.window("Excel")
@@ -287,10 +296,12 @@ def test_a_named_window_is_read_when_no_automation_object_was_passed(monkeypatch
     monkeypatch.setattr(
         win_windows,
         "list_windows",
-        lambda: [FakeWindow(11, "the window in front"), FakeWindow(33, "drishti-element-probe")],
+        lambda **_: [FakeWindow(11, "the window in front"), FakeWindow(33, "drishti-element-probe")],
     )
 
     names = [element.name for element in read_elements(title_contains="probe")]
     assert "Save" in names, names
     assert "Cancel" not in names, f"read the window in front instead of the named one: {names}"
-    assert auto.asked == [33], f"the handle came from somewhere other than the window list: {auto.asked}"
+    # The name now comes from the element, so the list is asked handle by handle until one
+    # matches; the one that was read is the last one asked.
+    assert auto.asked[-1] == 33, f"the handle came from somewhere other than the window list: {auto.asked}"

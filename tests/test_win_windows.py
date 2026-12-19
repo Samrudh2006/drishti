@@ -177,6 +177,7 @@ def test_the_reader_skips_a_cloaked_window_by_title(monkeypatch: pytest.MonkeyPa
     class Control:
         def __init__(self, name: str, hwnd: int) -> None:
             self.Name = name
+            self.CurrentName = name
             self.NativeWindowHandle = hwnd
 
     class Auto:
@@ -192,7 +193,7 @@ def test_the_reader_skips_a_cloaked_window_by_title(monkeypatch: pytest.MonkeyPa
     # The cloaked one is not in the list, so it cannot be the window that is read.
     from drishti.structure import win_windows
 
-    monkeypatch.setattr(win_windows, "list_windows", lambda: [SimpleNamespace(hwnd=11, title="Notes - open")])
+    monkeypatch.setattr(win_windows, "list_windows", lambda **_: [SimpleNamespace(hwnd=11, title="Notes - open")])
     auto = Auto()
     reader = uia_win.UiaReader(auto)
     assert reader.window("notes").NativeWindowHandle == 11

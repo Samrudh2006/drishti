@@ -122,8 +122,17 @@ def list_windows(
     dwm: Any = None,
     cloak: Callable[[int], bool] | None = None,
     rect_of: Callable[[int], tuple[int, int, int, int]] | None = None,
+    titles: bool = True,
 ) -> list[Window]:
-    """Every window a person could be looking at, in the order Windows lists them."""
+    """Every window a person could be looking at, in the order Windows lists them.
+
+    `titles=False` is for a caller that does not need the title and can get a better one
+    elsewhere. Reading a title means asking a window that may already be gone:
+    `SendMessageTimeoutW` on a dead handle faults in this process, which is an access
+    violation and not an exception, so no guard in front of it can help - the Windows lane
+    aborted inside `_title` twice for exactly that. A caller that matches windows by the
+    name UI Automation publishes (`uia_win.window`) has no reason to take that risk.
+    """
     if not _on_windows() and user32 is None:
         return []
     api = user32 if user32 is not None else _load("user32")
@@ -164,11 +173,11 @@ def list_windows(
                 continue
             if cloaked(handle):
                 continue
-            title = _title(api, handle)
+            title = _title(api, handle) if titles else ""
             if not title:
                 # An untitled helper window is furniture, not something to report - unless
                 # it is the window in front, where a blank would be the whole answer.
-                if handle != foreground:
+                if handle != foreground and titles:
                     continue
                 title = _label_for(klass)
             found.append(Window(handle, title, box(handle), handle == foreground))

@@ -185,13 +185,20 @@ class UiaReader:
         # tree walk to find a window we already know.
         from .win_windows import list_windows
 
-        for found in list_windows():
-            if title_contains.lower() not in found.title.lower():
-                continue
+        # The name comes from the element, not from `list_windows`: reading a window's
+        # title in this process means asking a window that may already be gone, and that
+        # call faults rather than raising. UI Automation answers a dead window with an
+        # error, which `except` sees. This is the same fallback the walk already applies
+        # to controls - the provider's name, then the class label - one level up.
+        for found in list_windows(titles=False):
             try:
-                return auto.ControlFromHandle(found.hwnd)
+                element = auto.ControlFromHandle(found.hwnd)
+                name = str(getattr(element, "CurrentName", "") or "")
             except Exception:
                 continue
+            if title_contains.lower() not in name.lower():
+                continue
+            return element
         raise UiaUnavailable(f"no window title contains {title_contains!r}")
 
     # -- the walk ----------------------------------------------------------
