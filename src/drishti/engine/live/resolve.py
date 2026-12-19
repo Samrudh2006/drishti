@@ -2,7 +2,10 @@
 
 Order, cheapest first:
 1. the accessibility tree from the client (zero model cost, a few ms);
-2. a grounding model on the newest frame (configurable: Gemini computer use,
+2. the frame read as text (tesseract, offline, no key, no network) - the reader for a
+   window that publishes no tree, and the case where a person says "click Export" and
+   Export is right there, drawn;
+3. a grounding model on the newest frame (configurable: Gemini computer use,
    any vision model through a provider spec, or a local MLX/LM Studio server
    through `openai-compatible:` / `lmstudio:`).
 
@@ -249,9 +252,15 @@ AxQuery = Callable[[], Awaitable[list[dict[str, Any]] | None]]
 AX_POLL_S = 0.25
 
 
+def _without_roles(target: str) -> str:
+    """A description with the words that name a kind of control taken out."""
+    return " ".join(t for t in words(target) if t not in ROLE_WORDS and t not in STOP)
+
+
 class Resolver:
-    """Tiers: AX fuzzy match (free, ms) -> a choice question over the numbered
-    AX table (Decisions API, text only) -> pixel grounder on the frame."""
+    """Tiers: AX fuzzy match (free, ms) -> the frame read as text (free, offline) -> a
+    choice question over the numbered AX table (Decisions API, text only) -> pixel
+    grounder on the frame."""
 
     def __init__(
         self,
@@ -269,7 +278,7 @@ class Resolver:
         self.frame = frame
         self.chooser = chooser  # a Decider; None disables the choice tier
         self.max_choices = max_choices
-        self.stats = {"ax": 0, "ax_choice": 0, "grounder": 0, "miss": 0}
+        self.stats = {"ax": 0, "ax_choice": 0, "picture": 0, "grounder": 0, "miss": 0}
 
     def _found(self, c: dict[str, Any], via: str, t0: float, score: float) -> Found:
         return Found(
@@ -327,6 +336,51 @@ class Resolver:
         except TimeoutError:
             pass  # The table can be truncated or the client may not push one.
 
+    def _picture_rows(self, frame: Frame | None) -> list[dict[str, Any]]:
+        """The frame's text, in the shape the matcher already reads, or nothing.
+
+        The tree answered no, so the question is whether the thing is drawn rather than
+        published - a canvas, a game, a remote desktop, a PDF an app renders itself. The
+        reader is offline and needs no key, which is why it is tried before the grounder:
+        a model call that costs money should be the last resort, not the second one.
+
+        A machine with no tesseract answers nothing at all rather than raising: a name
+        that cannot be found this way is still a name the grounder can look for.
+        """
+        if frame is None:
+            return []
+        image = getattr(frame, "jpeg", b"") or b""
+        if not image:
+            return []
+        from drishti.structure import ocr
+
+        try:
+            elements = ocr.read_frame(image, frame=frame, display=getattr(frame, "display", None))
+        except ocr.OcrUnavailable:
+            return []
+        except Exception:
+            return []
+        rows: list[dict[str, Any]] = []
+        for element in elements:
+            rect = element.rect
+            if rect is None or rect.width <= 0 or rect.height <= 0:
+                continue
+            # `AXStaticText` because that is what the matcher and the choice question
+            # already understand a word on screen to be. The provenance is in `via`,
+            # which says `picture` for a row that came from a picture and never pretends
+            # the app named it.
+            rows.append(
+                {
+                    "role": "AXStaticText",
+                    "title": element.name,
+                    "x": rect.x,
+                    "y": rect.y,
+                    "w": rect.width,
+                    "h": rect.height,
+                }
+            )
+        return rows
+
     async def find(self, target: str, *, wait_s: float = 1.5) -> Found | None:
         """AX first (retrying briefly: the element may be about to appear),
         then the grounder."""
@@ -355,6 +409,17 @@ class Resolver:
                 self.stats["ax_choice"] += 1
                 return self._found(c, "ax+choice", t0, 0.8)
         frame = self.frame()
+        picture = self._picture_rows(frame)
+        if picture:
+            # A word in a picture has no role - that is why it is in a picture - so a
+            # description that names a kind of control ("the Export button") is matched
+            # on the words that name the thing. The role word is not evidence the
+            # picture can offer or refuse, and the gate prices the action by name.
+            m = match_ax(target, picture) or match_ax(_without_roles(target), picture)
+            if m:
+                c, s = m
+                self.stats["picture"] += 1
+                return self._found(c, "picture", t0, s)
         if self.grounder is not None and frame is not None:
             try:
                 pt = await asyncio.wait_for(self.grounder.locate(target, frame), 15)
