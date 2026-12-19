@@ -45,7 +45,7 @@ def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int 
     )
 
 
-def make_reader(platform: str | None = None) -> Any:
+def make_reader(platform: str | None = None, *, timeout_s: float | None = None) -> Any:
     """A reader object for this desktop: what a session holds and asks again.
 
     `read_elements` answers once. A session needs the same reader across a run, because
@@ -55,7 +55,7 @@ def make_reader(platform: str | None = None) -> Any:
     if which == "win32":
         from .uia_win import UiaReader
 
-        return UiaReader()
+        return UiaReader(timeout_s=timeout_s)
     if which.startswith("linux"):
         from .atspi_linux import AtspiReader
 

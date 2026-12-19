@@ -47,6 +47,13 @@ from drishti.engine.types import Frame
 from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey, scripted
 from drishti.server import routines
 
+# How long the session will wait for a window to answer, in seconds. Two numbers,
+# because the two callers want different things: a plan can go on without a table, so
+# it may wait a little; a line that names a control must not be acted on unchecked, so
+# the read it is checked against has to answer quickly or the line is refused.
+PLAN_READ_S = 2.0
+ACTION_READ_S = 1.0
+
 HEADER = struct.Struct(">BdI")
 ACTION_TIMES_KEPT = 200
 MODES = {"dry-run", "background", "drive", "guide"}
@@ -3076,7 +3083,7 @@ class Session:
 
         reader = getattr(self, "_element_reader", None)
         if reader is None:
-            reader = make_reader()
+            reader = make_reader(timeout_s=float(getattr(self, "_read_deadline", PLAN_READ_S)))
             self._element_reader = reader
         cache = getattr(self, "_element_cache", None)
         if cache is None:
@@ -3123,7 +3130,12 @@ class Session:
             return ActionList()
         if store.fresh_for_frame(width, height, now=now) is not None:
             return ActionList(current)
-        self.refresh_elements(force=True)
+        before = float(getattr(self, "_read_deadline", PLAN_READ_S))
+        self._read_deadline = ACTION_READ_S
+        try:
+            self.refresh_elements(force=True)
+        finally:
+            self._read_deadline = before
         after = store.for_frame(width, height)
         if after is None or after is current:
             return ActionList(
@@ -3156,11 +3168,32 @@ class Session:
         if frame is None:
             log("elements: not read (no frame yet)")
             return
+        self.elements_unread = False
         try:
             from drishti.client import ax as ax_module
             from drishti.client.ax import actionable, table_payload
 
-            found = self._elements_read(force=force)
+            from drishti.structure.uia_win import UiaTimeout
+
+            try:
+                found = self._elements_read(force=force)
+            except UiaTimeout:
+                # A window that did not answer is not a window with nothing in it. One
+                # retry, because a provider that hangs once is common and nothing is
+                # being acted on yet; none while the reader is degraded, because that is
+                # the case where every retry costs the same wait again.
+                reader = getattr(self, "_element_reader", None)
+                worker = getattr(reader, "_worker", None)
+                if worker is not None and worker.degraded():
+                    raise
+                found = self._elements_read(force=force)
+        except UiaTimeout:
+            self.elements_unread = True
+            log(
+                f"elements: the screen could not be read within {float(getattr(self, '_read_deadline', PLAN_READ_S)):.2f}s"
+                " - planning without a table"
+            )
+            return
         except Exception as exc:
             log(f"elements: the reader could not run ({type(exc).__name__}: {exc})")
             return
