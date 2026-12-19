@@ -73,8 +73,8 @@ number.
 | # | Metric | Score | Evidence |
 |---|---|---|---|
 | F1 | Contrast against WCAG AA, measured | **pass** | `tests/test_pill_contrast.py` at 4777288 is 4 tests, green, and they assert AA for text (4.5) and graphics (3.0) with each colour composited over a black, a white and a mid-grey desktop. Measured from the theme this pass, worst case across the three desktops: caption over its scrim 8.15:1, the task's name 12.41:1, the quiet rows 7.62:1, a step nobody has reached 5.62:1, the running step's time 6.38:1 (graphic, floor 3.0), the eye's best edge 3.53:1 (graphic), and the two ambers 2.46 and 1.81 apart from the iris, which is what tells a listening ring from a waiting one. The panel body this row used to measure no longer exists; the card and the caption carry their own ground |
-| F2 | Keyboard reach | **unmeasured** | still needs something this box does not have, and the practice test does not close it: `tests/test_practice_browser.py` drives real keys through Chromium but activates the controls with clicks, so it proves the chord and the typing path, not that every control is reachable without a pointer. What would measure it: a Chromium test that activates every control on the first-run and practice pages with Tab and Enter and no pointer event, failing on the first control it cannot reach. That patch was written in the measurement lane and is not on main |
-| F3 | Focus order | **unmeasured** | same shape: no test reads the tab order of any page. What would measure it: a test that walks the focusable elements of the first-run and practice pages and asserts the order matches the reading order, failing when a control drops out of the sequence |
+| F2 | Keyboard reach | **fail**, measured | `tests/test_keyboard_reach.py` walks both pages with real Tab key events through Chromium and operates each control with the key its own kind takes: Enter for a button or a link, Space for a checkbox, characters for a text field. No pointer event is dispatched, and the page is asserted to have seen none. The first-run page passes, 7 of 7 controls reached and operated. The practice page does not, 5 of 6: `practice-done`, the checkbox the practice asks a person to tick, cannot be toggled from the keyboard, because `src/drishti/client/practice_page.py` cancels every Space keydown at window level so the chord does not scroll the page, and Space is how a checkbox is toggled. The check is proved able to fail twice in its own file: a control given `tabindex="-1"` is reported as "Tab never reached practice-done", and a button replaced by an inert div is reported as "practice-finish (Enter): Enter fired no keyboard click". The walk itself is `tests/keyboard_probe.py`. Read at d5eef51 on 2026-12-19 |
+| F3 | Focus order | **pass**, measured | `tests/test_focus_order.py` compares the order Tab moves in against the order the page reads in, computed from each control's own box - top to bottom, and left to right within a row - rather than written down by hand. Both pages agree: 7 controls on the first-run page and 6 on the practice page, in the same order both ways, with every control visited once. Proved able to fail: a control moved with `position: fixed` keeps its place in the document and goes to the top of the screen, and the check answers "position 1: the page reads done, Tab went to panelclose", naming the first place the two orders disagree. Read at d5eef51 on 2026-12-19 |
 | F4 | Pill states enumerated | **part** | `docs/PILL.md` at 4777288 is 209 lines with a nine-row `State`/`Header`/`Voice row`/`Why` table, and the code's list is still seven phases (`PHASES` in `src/drishti/pill/mark.py`). No test reads that table: `grep -rl PILL.md tests/` finds nothing, so Muted and Heard are still prose rather than data a test walks |
 | F5 | Error sentences a person can act on | **part** | three files now assert an actionable sentence, where this row used to have nothing: `tests/test_client_brain_trouble.py` (11 tests) holds each of the three ways a brain fails to a sentence that names the address, says what happened and says what to try, with its own exit status; `tests/test_refusal_sentences.py` holds a refusal to `you did not confirm it, so nothing was done`; `tests/test_nothing_changed_sentence.py` holds the sentence the model is told to name what did not change and forbid the same input again. That is a slice of the error surface with tests, not the whole surface, so it is part rather than pass |
 
@@ -100,10 +100,10 @@ number.
 
 ## Where they stand
 
-- **pass (30):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, G1, G2, G3, H1, H2, H3, H4, H5
+- **pass (31):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, F3, G1, G2, G3, H1, H2, H3, H4, H5
 - **part (7):** A6, B6, C4, F4, F5, G4, G5
-- **fail (3):** A5, B5, B7
-- **unmeasured (5):** D2, D3, D4, F2, F3
+- **fail (4):** A5, B5, B7, F2
+- **unmeasured (3):** D2, D3, D4
 
 Forty-five rows: the forty the plan asked for in eight groups of five, plus five
 the measurement produced on its own (A6 OpenSSF Scorecard, B6 workflow minutes
@@ -120,6 +120,15 @@ scanned for secrets (was 932), 263 files ruff format would rewrite (was 172),
 OpenSSF 5.3 (was 5), and the release facts moved from a tag that published a zip
 to the tag that publishes the installer alone.
 
+What moved in the pass read at d5eef51: F2 and F3 came out of unmeasured, and they
+came out in opposite directions, which is the point of measuring them. **F3 passes**:
+both pages move focus in the order they read in. **F2 fails**, and it fails on one
+control: the practice page's checkbox cannot be toggled from the keyboard, because
+the page cancels every Space keydown at window level so the chord does not scroll,
+and Space is how a checkbox is toggled. That is a one-line change in
+`src/drishti/client/practice_page.py` and it is not made here: a measurement that
+arrives with the thing it measures already fixed tells nobody anything.
+
 ## What would have to change for the rest to be best
 
 - **B5, the CI light**, is the one that got worse. `ci` on main failed at 7bd4092,
@@ -133,6 +142,9 @@ to the tag that publishes the installer alone.
   collide with everyone; it has grown by 91 files since it was last measured.
 - **D2 to D4** need a runner that will run the suite twice inside one window and
   publish the two lines. `nightly-suite.yml` is the place.
-- **F2, F3 and F5** are the accessibility rows. F2 and F3 need a Chromium test
-  that never touches the pointer, which this box can run; F5 needs the same
-  treatment for the rest of the error surface that three files now give a slice of.
+- **F2** is one line: stop the practice page cancelling Space when the focused
+  element is a form control. `tests/test_keyboard_reach.py` will go green on its own
+  when that happens, and its characterization test will fail on purpose to say the
+  row has moved.
+- **F5** needs the same treatment for the rest of the error surface that three
+  files now give a slice of.

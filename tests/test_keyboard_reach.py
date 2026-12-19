@@ -1,0 +1,221 @@
+"""Every control on the two pages a first run meets, reached with the keyboard alone.
+
+This is the measurement behind the scorecard's keyboard-reach row, and it is the
+only place in the tree that answers the question at all: a page can look right,
+type right and still be unusable to somebody who cannot use a pointer.
+
+What is measured: every visible, enabled control on the first-run page and on the
+practice page is reached by pressing Tab, and is operated with the key its own kind
+is operated with - Enter for a button or a link, Space for a checkbox, characters
+for a text field. No pointer event is dispatched, and the page is asserted to have
+seen none.
+
+Why the check can fail, and is proved to here: `keyboard_probe.controls` lists a
+control even when it has been taken out of the tab order, so `tabindex="-1"` on a
+button makes it *unreachable* rather than invisible to the measurement. The last
+test in this file breaks the page that way on purpose and asserts the check says so.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Iterator
+
+import pytest
+
+from drishti.browser.cdp import Chrome, Page, available
+from drishti.client import practice, setup
+from tests import keyboard_probe as keyboard
+from tests.browser_probe import probe, reason_to_skip
+
+pytestmark = pytest.mark.skipif(not available(), reason="no Chromium on this machine")
+
+BROWSER_SAYS = probe(Chrome.launch) if available() else "no Chromium on this machine"
+
+# A phone, because that is the screen these pages are designed for: 420 by 900 CSS
+# pixels at twice the density, the same window the practice browser test uses.
+PHONE = {"width": 420, "height": 900, "deviceScaleFactor": 2, "mobile": True}
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Chrome]:
+    reason = reason_to_skip(BROWSER_SAYS)
+    if reason is not None:
+        pytest.skip(reason)
+    chrome = Chrome.launch()
+    try:
+        yield chrome
+    finally:
+        chrome.close()
+
+
+@pytest.fixture()
+def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[setup.SetupServer, str]]:
+    """One server carrying both pages, and no model key in the environment."""
+    folder = tmp_path / "state"
+    folder.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DRISHTI_STATE_DIR", str(folder))
+    for vendor in ("OPENROUTER_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(vendor, raising=False)
+    page = setup.SetupServer(practice=practice.Practice(), token="keyboard-token", mode="practice")
+    url = page.start()
+    try:
+        yield page, url
+    finally:
+        page.stop()
+
+
+def open_page(browser: Chrome, url: str) -> Page:
+    tab = Page(browser.page_ws_url("about:blank"))
+    tab.send("Emulation.setDeviceMetricsOverride", PHONE)
+    tab.navigate(url)
+    return tab
+
+
+def test_every_control_on_the_first_run_page_is_reachable_with_the_keyboard(
+    browser: Chrome, served: tuple[setup.SetupServer, str]
+) -> None:
+    _, url = served
+    tab = open_page(browser, url)
+    try:
+        result = keyboard.reach(tab)
+        assert len(result["controls"]) >= 7, (
+            f"the first-run page drew {len(result['controls'])} controls, fewer than it had"
+        )
+        print(
+            f"\nfirst run: {len(result['controls'])} controls, {len(result['visited'])} reached, pointers {result['pointers']}"
+        )
+        assert result["unreachable"] == [], keyboard.describe(result, "the first-run page")
+        assert result["unoperated"] == [], keyboard.describe(result, "the first-run page")
+        assert result["pointers"] == 0, keyboard.describe(result, "the first-run page")
+        assert result["visited"] == result["controls"], keyboard.describe(result, "the first-run page")
+    finally:
+        tab.close()
+
+
+def test_the_practice_page_reaches_every_control_and_one_of_them_is_dead_to_the_keyboard(
+    browser: Chrome, served: tuple[setup.SetupServer, str]
+) -> None:
+    """The measured state of the practice page, pinned exactly.
+
+    This is a characterization, and the practice page does not pass it as a product
+    should: every control is reached, and the checkbox cannot be operated once it is.
+    The page cancels every Space keydown at window level, to keep the chord from
+    scrolling the page, and a checkbox is toggled with Space - so the one control a
+    person has to tick in the practice cannot be ticked without a pointer.
+
+    It is written as the exact state rather than as a bare assert so that either
+    change is loud: fix the page and this fails with the defect gone, break another
+    control and it fails with that control named.
+    """
+    _, url = served
+    tab = open_page(browser, url + "practice")
+    try:
+        result = keyboard.reach(tab)
+        print(
+            f"\npractice: {len(result['controls'])} controls, {len(result['visited'])} reached, "
+            f"dead: {[bad['label'] for bad in result['unoperated']]}, pointers {result['pointers']}"
+        )
+        assert len(result["controls"]) >= 6, (
+            f"the practice page drew {len(result['controls'])} controls, fewer than it had"
+        )
+        assert result["unreachable"] == [], keyboard.describe(result, "the practice page")
+        assert result["pointers"] == 0, keyboard.describe(result, "the practice page")
+        assert [bad["label"] for bad in result["unoperated"]] == ["practice-done"], (
+            "the practice page's keyboard state changed: " + keyboard.describe(result, "the practice page")
+        )
+    finally:
+        tab.close()
+
+
+@pytest.mark.xfail(
+    strict=False,
+    reason="the practice page cancels every Space keydown at window level, so its checkbox cannot be "
+    "toggled from the keyboard; see docs/SCORECARD.md F2. When this passes, the row moves and the "
+    "characterization above has to be updated with it",
+)
+def test_the_practice_checkbox_can_be_toggled_from_the_keyboard(
+    browser: Chrome, served: tuple[setup.SetupServer, str]
+) -> None:
+    """What the row asks for, stated as the thing that would make it true."""
+    _, url = served
+    tab = open_page(browser, url + "practice")
+    try:
+        result = keyboard.reach(tab)
+        assert result["unoperated"] == [], keyboard.describe(result, "the practice page")
+    finally:
+        tab.close()
+
+
+def test_the_check_fails_when_a_control_is_taken_out_of_the_tab_order(
+    browser: Chrome, served: tuple[setup.SetupServer, str]
+) -> None:
+    """The proof this measurement can fail: one control loses its place, and it is named.
+
+    `tabindex="-1"` is what a page does when it takes a control out of the keyboard's
+    way. Nothing about the control changes on screen, which is exactly why a check
+    that only looked at what is drawn would still pass.
+    """
+    _, url = served
+    tab = open_page(browser, url + "practice")
+    try:
+        before = keyboard.reach(tab)
+        assert before["unreachable"] == [], keyboard.describe(before, "the practice page")
+
+        tab.evaluate("document.getElementById('practice-done').tabIndex = -1")
+
+        after = keyboard.reach(tab)
+        assert "practice-done" in after["unreachable"], keyboard.describe(after, "the broken practice page")
+        assert "practice-done" in keyboard.describe(after, "the broken practice page")
+    finally:
+        tab.close()
+
+
+def test_the_check_fails_when_a_control_cannot_be_operated(
+    browser: Chrome, served: tuple[setup.SetupServer, str]
+) -> None:
+    """The second way it can fail: the control is reached, and the key does nothing.
+
+    A button with `pointer-events` still takes Enter, so the break here is a real
+    one: the click listener that a button needs is removed by making the element a
+    plain block that swallows the activation, which is the shape of a div that looks
+    like a button and is not one.
+    """
+    _, url = served
+    tab = open_page(browser, url + "practice")
+    try:
+        # A control that is focusable and inert: reachable by Tab, and Enter does
+        # nothing because the element is no longer a button.
+        tab.evaluate(
+            """(() => {
+              const old = document.getElementById('practice-finish');
+              const fake = document.createElement('div');
+              fake.id = 'practice-finish';
+              fake.setAttribute('tabindex', '0');
+              fake.textContent = old.textContent;
+              old.replaceWith(fake);
+              return true;
+            })()"""
+        )
+        after = keyboard.reach(tab)
+        labels = [bad["label"] for bad in after["unoperated"]]
+        assert "practice-finish" in labels, keyboard.describe(after, "the broken practice page")
+    finally:
+        tab.close()
+
+
+def test_no_pointer_event_is_ever_dispatched(browser: Chrome, served: tuple[setup.SetupServer, str]) -> None:
+    """The measurement is only about the keyboard, so the recorder must stay at zero.
+
+    A walk that quietly fell back to a click would pass every other assertion in this
+    file and measure the wrong thing, so the count is its own test rather than a line
+    inside one.
+    """
+    _, url = served
+    tab = open_page(browser, url)
+    try:
+        result = keyboard.reach(tab)
+        assert result["pointers"] == 0, f"{result['pointers']} pointer events reached the page"
+        assert result["visited"], "the walk never moved focus, so nothing was measured"
+    finally:
+        tab.close()
