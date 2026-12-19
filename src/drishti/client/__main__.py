@@ -974,8 +974,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     but this is the product answering for itself: `test_main_gives_the_lock_back_when_it_returns`
     starts a second process against the same folder and would fail if this were removed.
     """
+    # The element helper, before the lock and before anything else: a frozen client has
+    # no `python -m` to run it with, so the child is this same executable with a private
+    # flag. It takes no lock, owns no window and speaks only on the pipes it was given.
+    from drishti.structure.win_helper import FLAG as _ELEMENT_HELPER_FLAG
+    from drishti.structure.win_helper import main as _element_helper
+
+    given = list(sys.argv[1:] if argv is None else argv)
+    if _ELEMENT_HELPER_FLAG in given:
+        return _element_helper()
     try:
-        return _main_locked(argv)
+        return _main_locked(given)
     finally:
         from drishti.client import instance
 

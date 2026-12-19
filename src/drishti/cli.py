@@ -2819,12 +2819,19 @@ def _cmd_elements(args: argparse.Namespace) -> int:
     from .structure.elements import ActionError, Snapshot, parse_action, summarise, tree_from_json
 
     if args.dump:
-        from .structure.uia_win import UiaReader, UiaUnavailable
+        from .structure.reader import dump_now
+        from .structure.reader_process import ReaderDied
+        from .structure.uia_win import UiaUnavailable
 
         try:
-            summary = UiaReader().dump(args.dump, UiaReader().window(args.title) if args.title else None)
+            summary = dump_now(args.dump, args.title or "")
         except UiaUnavailable as exc:
             print(f"UI Automation is not available here: {exc}")
+            return 1
+        except ReaderDied as died:
+            # The walk runs in its own process, so a fault in it is an exit code here
+            # rather than the end of this command. Said plainly, and said with the code.
+            print(f"the element reader died: {died}")
             return 1
         print(
             f"wrote {summary['elements']} elements to {summary['path']} "
@@ -3899,9 +3906,18 @@ def _arm_fault_dump() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The element helper, before anything else: a frozen build has no `python -m` to run
+    # it with, so the child is this same executable with a private flag - the shape
+    # `packaging/bundle_entry.py` already uses for the brain it carries.
+    from .structure.win_helper import FLAG as _ELEMENT_HELPER_FLAG
+    from .structure.win_helper import main as _element_helper
+
+    given = list(sys.argv[1:] if argv is None else argv)
+    if _ELEMENT_HELPER_FLAG in given:
+        return _element_helper()
     safe_console()
     _arm_fault_dump()
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_args(given)
     try:
         return int(args.func(args) or 0)
     except ConfigError as exc:

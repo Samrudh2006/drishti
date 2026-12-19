@@ -78,6 +78,14 @@ def _run_app(argv: list[str]) -> int:
 
 def main() -> int:
     argv = sys.argv[1:]
+    # The element helper, the same way: one private flag, no help text, because it is not
+    # a mode a person chooses. It reads another program's window, so it lives in a process
+    # whose death is an exit code rather than the end of the app.
+    from drishti.structure.win_helper import FLAG as ELEMENT_HELPER_FLAG
+    from drishti.structure.win_helper import main as element_helper_main
+
+    if ELEMENT_HELPER_FLAG in argv:
+        return element_helper_main()
     if SERVE_FLAG in argv:
         port = 8765
         if SERVE_FLAG_PORT in argv:
