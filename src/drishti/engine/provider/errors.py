@@ -19,7 +19,10 @@ person reads says whether a retry can help.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import asyncio
+import socket
+import ssl
+from dataclasses import dataclass, replace
 
 import httpx
 
@@ -29,6 +32,7 @@ __all__ = [
     "retryable_status",
     "status_failure",
     "transport_failure",
+    "socket_failure",
     "own_failure",
     "failure_behind",
     "ending",
@@ -157,9 +161,7 @@ def _kind_for_status(status: int) -> str:
     return REQUEST
 
 
-def status_failure(
-    status: int, detail: str, *, host: str = "", provider: str = "", model: str = ""
-) -> Failure:
+def status_failure(status: int, detail: str, *, host: str = "", provider: str = "", model: str = "") -> Failure:
     """A failure the server answered with a status. `detail` is the sentence."""
     return Failure(
         provider=provider,
@@ -172,9 +174,7 @@ def status_failure(
     )
 
 
-def transport_failure(
-    exc: BaseException, *, host: str = "", provider: str = "", model: str = ""
-) -> Failure:
+def transport_failure(exc: BaseException, *, host: str = "", provider: str = "", model: str = "") -> Failure:
     """A failure from the wire, classified, with a sentence for a person.
 
     The exception's own words are kept when they say something (a refused
@@ -185,15 +185,97 @@ def transport_failure(
     if isinstance(exc, httpx.ConnectError):
         return Failure(provider, model, UNREACHABLE, False, _wire_detail(f"could not reach {where}", exc), made=False)
     if isinstance(exc, httpx.ConnectTimeout):
-        return Failure(provider, model, UNREACHABLE, True, _wire_detail(f"could not reach {where} in time", exc), made=False)
+        return Failure(
+            provider, model, UNREACHABLE, True, _wire_detail(f"could not reach {where} in time", exc), made=False
+        )
     if isinstance(exc, (httpx.UnsupportedProtocol, httpx.InvalidURL, httpx.LocalProtocolError)):
-        return Failure(provider, model, CONFIG, False, _wire_detail(f"{where} is not an address Drishti can call", exc), made=False)
+        return Failure(
+            provider, model, CONFIG, False, _wire_detail(f"{where} is not an address Drishti can call", exc), made=False
+        )
     if isinstance(exc, httpx.TimeoutException):
         return Failure(provider, model, TIMEOUT, True, _wire_detail(f"{where} stopped answering", exc))
     if isinstance(exc, httpx.RemoteProtocolError):
         return Failure(provider, model, BROKEN, True, _wire_detail(f"{where} cut the reply short", exc))
     if isinstance(exc, httpx.HTTPError):
         return Failure(provider, model, BROKEN, True, _wire_detail(f"the connection to {where} failed", exc))
+    return Failure(provider, model, BROKEN, True, _wire_detail(f"the connection to {where} failed", exc))
+
+
+# Errnos that mean the request never left this machine's stack: a closed port, a
+# host that does not route, an address that is not there. Each is permanent until
+# the address or the machine is fixed, which is the same answer a refused httpx
+# connection gets.
+_UNREACHABLE_ERRNOS = frozenset(
+    e
+    for e in (
+        getattr(socket, "ECONNREFUSED", None),
+        getattr(socket, "EHOSTUNREACH", None),
+        getattr(socket, "ENETUNREACH", None),
+        getattr(socket, "EADDRNOTAVAIL", None),
+    )
+    if isinstance(e, int)
+)
+
+
+def _handshake_status(exc: BaseException) -> int | None:
+    """The HTTP status a WebSocket handshake was refused with, when it carried one."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    return status if isinstance(status, int) and not isinstance(status, bool) else None
+
+
+def _is_websocket(exc: BaseException, name: str) -> bool:
+    """Whether this is one of websockets' own exceptions, without importing it here."""
+    if not (type(exc).__module__ or "").startswith("websockets"):
+        return False
+    return any(cls.__name__ == name for cls in type(exc).__mro__)
+
+
+def socket_failure(
+    exc: BaseException,
+    *,
+    where: str = "the model server",
+    provider: str = "",
+    model: str = "",
+    connecting: bool = False,
+) -> Failure:
+    """A failure from a socket that is not httpx: a WebSocket, a TLS handshake, a read.
+
+    `connecting=True` means the call never reached the model, which is the fact that
+    separates "never got there" from "stopped answering". The kinds are the table's
+    own, so a live adapter answers the retry question the same way the HTTP ones do:
+    a closed port will not open by asking again, a connection that timed out might,
+    and a socket that stopped answering is worth one more try.
+    """
+    if isinstance(exc, (ConnectionRefusedError, socket.gaierror)) or (
+        isinstance(exc, OSError) and exc.errno in _UNREACHABLE_ERRNOS
+    ):
+        return Failure(provider, model, UNREACHABLE, False, _wire_detail(f"could not reach {where}", exc), made=False)
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+        if connecting:
+            return Failure(
+                provider, model, UNREACHABLE, True, _wire_detail(f"could not reach {where} in time", exc), made=False
+            )
+        return Failure(provider, model, TIMEOUT, True, _wire_detail(f"{where} stopped answering", exc))
+    if isinstance(exc, ssl.SSLError):
+        return Failure(
+            provider, model, CONFIG, False, _wire_detail(f"the TLS handshake with {where} failed", exc), made=False
+        )
+    status = _handshake_status(exc)
+    if status is not None:
+        # A refused handshake is a status, so it is classified like any other: a key
+        # or a model name that is wrong will not fix itself, a busy server might.
+        failure = status_failure(
+            status, _wire_detail(f"{where} refused the handshake", exc), host=where, provider=provider, model=model
+        )
+        return replace(failure, made=False)
+    if any(_is_websocket(exc, name) for name in ("InvalidHandshake", "InvalidURI", "InvalidProxy")):
+        return Failure(
+            provider, model, CONFIG, False, _wire_detail(f"{where} is not a socket Drishti can open", exc), made=False
+        )
+    if _is_websocket(exc, "ConnectionClosed"):
+        head = f"the handshake with {where} was closed" if connecting else f"{where} cut the reply short"
+        return Failure(provider, model, BROKEN, True, _wire_detail(head, exc), made=not connecting)
     return Failure(provider, model, BROKEN, True, _wire_detail(f"the connection to {where} failed", exc))
 
 
@@ -230,9 +312,7 @@ def own_failure(
     return Failure(provider, model, kind, retryable, detail, status=status, made=made)
 
 
-def failure_behind(
-    exc: BaseException, *, provider: str = "", model: str = ""
-) -> Failure | None:
+def failure_behind(exc: BaseException, *, provider: str = "", model: str = "") -> Failure | None:
     """The failure behind an exception, wrapping a raw transport error.
 
     None means the exception is not the provider's: a bug in our own code is
@@ -246,7 +326,9 @@ def failure_behind(
     if type(exc).__name__ == "ProviderError" and provider:
         # An adapter's own refusal that did not carry a failure: name it, and do
         # not claim a retry helps, because nothing said it does.
-        return own_failure(ERROR, str(exc).strip() or "the model call failed", provider=provider, model=model, retryable=False)
+        return own_failure(
+            ERROR, str(exc).strip() or "the model call failed", provider=provider, model=model, retryable=False
+        )
     return None
 
 

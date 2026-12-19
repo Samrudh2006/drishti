@@ -22,14 +22,14 @@ from urllib.parse import urlparse
 
 import certifi
 from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI
 
 from drishti.config import ws_proxy
 from drishti.redact import redact
 from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
-from .errors import BROKEN, CONFIG, NO_REPLY, REQUEST, SERVER, TIMEOUT, own_failure
+from .errors import BROKEN, CONFIG, NO_REPLY, REQUEST, SERVER, TIMEOUT, own_failure, socket_failure
 
 DEFAULT_MODEL = "gemini-4-live"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -254,13 +254,19 @@ class GeminiLiveSession:
         self._closed = False
         url = build_ws_url(self.base_url)
         ssl_ctx = ssl.create_default_context(cafile=certifi.where()) if url.startswith("wss://") else None
-        self._ws_cm = connect(
-            url,
-            ssl=ssl_ctx,
-            additional_headers={"x-goog-api-key": self._key},
-            proxy=cast(Any, ws_proxy(url)),
-        )
-        self._ws = await self._ws_cm.__aenter__()
+        try:
+            self._ws_cm = connect(
+                url,
+                ssl=ssl_ctx,
+                additional_headers={"x-goog-api-key": self._key},
+                proxy=cast(Any, ws_proxy(url)),
+            )
+            self._ws = await self._ws_cm.__aenter__()
+        except (OSError, TimeoutError, asyncio.TimeoutError, ConnectionClosed, InvalidHandshake, InvalidURI) as exc:
+            # The handshake is the one part of a live call that can fail before the
+            # model is reached at all, and it used to leave as a bare OSError: no
+            # adapter named, nothing said about a retry.
+            raise self._socket_failed(exc, connecting=True) from exc
         if timing is not None:
             timing.mark_headers()
 
@@ -274,6 +280,12 @@ class GeminiLiveSession:
         )
         await self._send_json(setup_msg)
         await self._await_setup_complete()
+
+    def _socket_failed(self, exc: BaseException, *, connecting: bool) -> ProviderError:
+        """A socket failure of this adapter, named for it, with the retry answer."""
+        host = urlparse(self.base_url).netloc or "the Gemini Live server"
+        failure = socket_failure(exc, where=host, provider="gemini-live", model=self.model, connecting=connecting)
+        return ProviderError(failure.detail, failure=failure)
 
     def _ws_closed_error(self, exc: ConnectionClosed) -> ProviderError:
         close = exc.rcvd or exc.sent
@@ -291,6 +303,10 @@ class GeminiLiveSession:
                 raw = await asyncio.wait_for(self._ws.recv(), timeout=remaining)
             except ConnectionClosed as exc:
                 raise self._ws_closed_error(exc) from exc
+            except asyncio.TimeoutError as exc:
+                # The socket opened and the server never finished the setup: a stall,
+                # and one that has to say whose stall it was.
+                raise self._socket_failed(exc, connecting=False) from exc
             msg = _decode_ws_message(raw)
             self._handle_control_fields(msg)
             if "error" in msg:
