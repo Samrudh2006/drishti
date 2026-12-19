@@ -158,6 +158,15 @@ def _perm_checks_windows() -> list[tuple[str, str, str]]:
 
 def _perm_checks_macos() -> list[tuple[str, str, str]]:
     rows = []
+    # Ask before reporting. A row that says MISSING here then means "still refused"
+    # rather than "nobody ever asked", which is what it meant before: macOS keeps
+    # the answer, so asking on every doctor run prompts once and reads after that.
+    try:
+        from .act import perm
+
+        perm.ask()
+    except Exception:
+        pass
     try:
         import Quartz as Q
 

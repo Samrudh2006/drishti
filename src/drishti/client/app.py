@@ -380,6 +380,24 @@ class Client:
                     await asyncio.sleep(self.CONNECT_BACKOFF[attempt])
         raise trouble.missing(address, self.CONNECT_ATTEMPTS, last) from last
 
+    def _ask_permissions(self) -> None:
+        """On macOS, ask for the panes the doctor reports, on the way in.
+
+        The app used to open with every permission missing and say so only in
+        `doctor`, which meant a person had to find System Settings themselves while
+        the app sat there unable to see or type. The system prompts once per pane
+        and remembers the answer, so this is not a nag, and it is not a blocker: a
+        declined prompt leaves the app running with that row still MISSING.
+        """
+        if sys.platform != "darwin":
+            return
+        try:
+            from drishti.act import perm
+
+            perm.ask()
+        except Exception:
+            pass
+
     async def open(self, timeout: float = 10.0) -> dict[str, Any]:
         import websockets
 
@@ -678,6 +696,7 @@ class Client:
 
     async def run(self) -> ClientReport:
         """Open, say the thing if there is one, and answer until the time is up."""
+        self._ask_permissions()
         timer = self.arm_deadline()
         # The microphone's thread needs the loop this client runs on, and it has to be
         # the loop that owns the socket: one loop, one sender.
