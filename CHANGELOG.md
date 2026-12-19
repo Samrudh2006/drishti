@@ -4,6 +4,41 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **An element line says what changed, and is counted.** The accessibility seam reported
+  how an element was acted on (`ax-press`, `ax-focus`, `ax-insert`) and nothing about
+  whether it changed: a press that did nothing and one that opened a dialog read the same.
+  Every element line now takes a reading of that element before and after - its value
+  where the client can read one - carries the same three answers a coordinate line
+  carries, and is counted in the same tally, once. The read cannot land on a password
+  field: the element comes from the table this client built, which never lists one, and
+  the Windows act path already refuses that read. The Windows `observe` itself is not in
+  this commit because that file belongs to the capture and element-tree lane, so the
+  Windows backend reports element lines as unobservable until it lands.
+- **A run says how much of what it did it saw, and drive mode names its window.** The
+  session's tally is printed when a run ends - attempted, posted, refused, and of the
+  posted, how many with the effect observed, how many with nothing changed, how many
+  unobservable - and "attempted" now means a line that wanted to post, so a refusal at
+  the safety gate or for a missing frame mapping counts as refused instead of vanishing.
+  Drive mode, which acts where the pointer is, resolves the window under the point before
+  it posts, names it in the result ("notepad.exe (pid 4242)") and refuses only when no
+  window is there at all; background mode names the window it posted to. Type-checked for
+  Windows, tested on Linux, run on neither.
+- **An action's result says what changed, not that a call returned.** The input path
+  reported how a line was posted - `pid-events`, `hid-events` - and nothing about
+  whether the click landed or the field took the text. Every posting line now takes a
+  reading of the target before it posts and after (the focused window, the caret, and
+  the focused field's text where a backend can read it without touching a password
+  field), and the result carries one of three answers: what changed, named in a fixed
+  order; nothing changed, which the brain decides about; or this backend cannot see the
+  target, which is never counted as an effect. A per-session tally keeps attempted,
+  posted, refused, observed, unchanged and unobservable apart, so a run can say how much
+  of what it did it actually saw. Dry-run and guide attempt nothing at all, which is now
+  two tests rather than a comment: the tally stays at zero and the fake desktop panics if
+  a backend is reached. The Windows backend reads the focused window and caret from the
+  target's UI thread; it does not read a field's text, because that read needs UI
+  Automation and a password check the input path has not made. Type-checked for
+  Windows and tested on Linux; nothing in it has run on a real Windows desktop.
+
 - **The protocol document is written in our words.** 47 descriptions - the document's
   own and every payload and property that had one - were upstream's prose. They are
   rewritten against what the code does, and three of them were false: `started` on a
