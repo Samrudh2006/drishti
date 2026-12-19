@@ -670,9 +670,7 @@ class OurBrain:
         """
         left = list(steps)
 
-        def decide(
-            frame: OurFrame, task: str, said: Sequence[str], turn: Any = None
-        ) -> Iterator[Decision | Refusal]:
+        def decide(frame: OurFrame, task: str, said: Sequence[str], turn: Any = None) -> Iterator[Decision | Refusal]:
             self._shown = frame
             self._shown_at = self.clock.now() if self.clock is not None else None
             if not left:
@@ -735,7 +733,10 @@ class OurBrain:
 
     def _planner_call(self, messages: Sequence[Message]) -> Any:
         return self._output_budget.stream(
-            self.provider, list(messages), images=self.ring.latest(1), max_tokens=int(getattr(self.cfg, "max_tokens", 600)),
+            self.provider,
+            list(messages),
+            images=self.ring.latest(1),
+            max_tokens=int(getattr(self.cfg, "max_tokens", 600)),
         )
 
     def _lines_as_they_arrive(self, messages: Sequence[Message]) -> Iterator[str]:
@@ -768,9 +769,7 @@ class OurBrain:
             except OutputBudgetExhausted as exc:
                 raise ModelFailed(str(exc), model="") from exc
             except ModelTimeout as exc:
-                _trace(
-                    f"model call {attempt}/{attempts} gave no answer: {exc.which} after {exc.waited:.1f}s"
-                )
+                _trace(f"model call {attempt}/{attempts} gave no answer: {exc.which} after {exc.waited:.1f}s")
                 if produced or attempt == attempts:
                     raise
             except Exception as exc:
@@ -809,7 +808,20 @@ class OurBrain:
             else:
                 payload = {
                     name: getattr(item, name)
-                    for name in ("id", "eid", "role", "title", "label", "placeholder", "help", "value", "x", "y", "w", "h")
+                    for name in (
+                        "id",
+                        "eid",
+                        "role",
+                        "title",
+                        "label",
+                        "placeholder",
+                        "help",
+                        "value",
+                        "x",
+                        "y",
+                        "w",
+                        "h",
+                    )
                     if getattr(item, name, None) is not None
                 }
                 # A reader's own element carries its box as one object.
@@ -1451,9 +1463,7 @@ class OurBrain:
         if getattr(result, "planned", False):
             # A dry run answers every line with "would run ...": nothing was posted, so
             # there is nothing to verify and nothing sent.
-            return Outcome(
-                True, verified=False, sent=False, detail=f"planned, not sent ({detail})", observed=seen
-            )
+            return Outcome(True, verified=False, sent=False, detail=f"planned, not sent ({detail})", observed=seen)
         # The client accepted the line. That is the acknowledgement, and it is all this
         # lane has: it says the input was posted, not that the screen changed. Marking
         # it verified is how an ack came to count as a result - the trace then said "ok"
@@ -1521,6 +1531,14 @@ class OurBrain:
             # still while its controls are still arriving, and the model must not be
             # shown half a table as a settled screen. No table, no second reader.
             tree=self._tree_signature if live else None,
+            # The app the client reports in front. Only a session can answer it; a bench
+            # or a test builds this brain without one, and the wait for an opened app is
+            # then simply not available rather than guessed at from the frame.
+            frontmost=getattr(self, "frontmost_app", None),
+            # The brain keeps its stderr as brain.log, which is where a wait that expired
+            # has to be readable afterwards. Redacted like every other line this file
+            # prints: a window title can carry a name.
+            log=lambda message: print(redact(message), file=sys.stderr, flush=True),
             # The table tier needs a table: with none, the frame check is the
             # evidence and the verdict is not installed at all, rather than installed
             # and always answering None, which would make every table-less client
@@ -1542,6 +1560,7 @@ class OurBrain:
         # The frame this task is decided on is also the frame its change is measured
         # from: one read, handed to both.
         self._trace_start(task, lane="planner", start=frame)
+
         def screen_run() -> Any:
             # Keep authority on the thread that executes actions. Cancelling
             # the awaiter does not change a model action into a direct one.
@@ -1616,8 +1635,10 @@ class OurBrain:
         # honest default is that the check is on; turning it off is choosing the
         # weaker evidence, knowingly.
         #
-        if not live and run.stopped == "done with nothing sent" and not any(
-            getattr(step, "counts", False) for step in run.steps
+        if (
+            not live
+            and run.stopped == "done with nothing sent"
+            and not any(getattr(step, "counts", False) for step in run.steps)
         ):
             # A dry run's done is a plan, not a verification: every line it wrote was
             # planned and none was sent, so nothing could have been observed either.
@@ -1718,6 +1739,8 @@ def _bounded(stream: Any, *, first_s: float, total_s: float) -> Any:
             raise item
         saw_first = True
         yield item
+
+
 def _client_ts(raw: Any) -> Any:
     """The client's own capture time for a frame, when it sent one.
 

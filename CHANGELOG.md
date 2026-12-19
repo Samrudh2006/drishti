@@ -4,6 +4,15 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Two endings that were about the wrong thing.** A run used to end after three refused
+  lines anywhere in it, which punished a long task for one stray line; it now ends after
+  three turns in a row where every line was refused, and the sentence says exactly that.
+  And a task that opens an app now waits for that app: after an `open` line, the next turn
+  is decided on a frame taken after the app the line named is the one in front, inside the
+  same window (`app_response_timeout_s`, 1.5 s) the settle wait already used, with a line
+  in the brain log when the window runs out. Nothing about input changed: the client still
+  types into whatever has focus, and a link or a document is not waited for because neither
+  names the app that will come up.
 - **The first picture of the screen waits for a yes.** A capture is the one thing in a
   run a person cannot take back, and it used to happen on the first task with nobody
   asked: the page said "it looks at the screen" and that was the whole of it. The

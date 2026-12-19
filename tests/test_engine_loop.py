@@ -116,12 +116,46 @@ def test_the_budget_stops_a_run_that_never_finishes() -> None:
     assert len(run.steps) == 3
 
 
-def test_too_many_refusals_stops_the_run() -> None:
-    refusals = [parse("click #99", elements={12}) for _ in range(5)]
-    engine, executed = loop([refusals], max_refusals=2)
-    run = engine.run("click the ghost")
-    assert run.stopped == "too many refusals"
+def test_three_turns_where_every_line_was_refused_stops_the_run() -> None:
+    """The count is of turns that ran nothing, not of refusals anywhere in the run.
+
+    A refusal is one line the gate or the table would not carry out. A long run can have
+    one and still be worth finishing; three turns in a row where the model wrote nothing
+    that ran is a run going nowhere, and it says so in those words.
+    """
+    turn = [parse("click #99", elements={12}), parse("click #98", elements={12})]
+    engine, executed = loop([list(turn) for _ in range(4)], max_refusals=3)
+    run = engine.run("click the ghosts")
+    assert run.stopped == "3 turns in a row where every line was refused"
+    assert "every one of them was refused" in run.detail
     assert executed == []
+
+
+def test_refusals_spread_over_turns_do_not_end_a_run() -> None:
+    """Three refused lines in three different turns, each with a line that ran."""
+    script = [
+        [parse("click #99", elements={12}), decision("click #12")],
+        [parse("click #99", elements={12}), decision("click #13")],
+        [parse("click #99", elements={12}), decision("click #14")],
+        [decision('done "ok"')],
+    ]
+    engine, executed = loop(script, max_refusals=3)
+    run = engine.run("do it")
+    assert run.finished, run.stopped
+    assert executed == ["click #12", "click #13", "click #14"]
+
+
+def test_a_turn_that_runs_nothing_after_one_that_did_starts_the_count_again() -> None:
+    script = [
+        [decision("click #12")],
+        [parse("click #99", elements={12})],
+        [decision("click #12")],
+        [parse("click #99", elements={12})],
+        [decision('done "ok"')],
+    ]
+    engine, executed = loop(script, max_refusals=2)
+    run = engine.run("do it")
+    assert run.finished, run.stopped
 
 
 def test_a_single_refusal_is_recorded_and_the_turn_goes_on() -> None:
@@ -215,9 +249,7 @@ def test_a_done_is_accepted_when_the_text_matches() -> None:
     # The send is in the transcript because this test is about the text check, and a task
     # that ends on a bare type is now asked about sending first (see the nudge tests
     # below). Without it, the done that is accepted is the one after the nudge.
-    engine, _ = loop(
-        [[decision('type "first draft"'), decision("click #4"), decision('done "typed the draft"')]]
-    )
+    engine, _ = loop([[decision('type "first draft"'), decision("click #4"), decision('done "typed the draft"')]])
     run = engine.run('type "first draft"')
     assert run.finished
     assert run.done_summary == "typed the draft"
@@ -261,9 +293,7 @@ def test_a_done_after_typing_that_nobody_sent_is_asked_about_once() -> None:
 
 def test_a_done_after_a_real_send_costs_no_extra_turn() -> None:
     """The nudge must not fire when something did send the text."""
-    engine, executed = loop(
-        [[decision('type "quarterly numbers"'), decision("click #4"), decision('done "searched"')]]
-    )
+    engine, executed = loop([[decision('type "quarterly numbers"'), decision("click #4"), decision('done "searched"')]])
     run = engine.run("search for the quarterly numbers")
     assert run.finished
     assert run.typed_unsent == 0
@@ -419,7 +449,7 @@ def loop_where(script, *, fail: dict[str, tuple[str, bool, int]], **kwargs):  # 
 
 def test_a_repeat_of_a_step_that_worked_does_not_end_the_task() -> None:
     """The rename landed, the model said the same three lines again, the repeat refused."""
-    lines = ['press F2', 'type "final.txt"', "press return"]
+    lines = ["press F2", 'type "final.txt"', "press return"]
     engine, _ = loop_where(
         [list(map(decision, lines)), list(map(decision, lines)), [decision('done "renamed it"')]],
         fail={"press return": ("invalid fixture rename destination", False, 1)},
@@ -458,7 +488,7 @@ def test_a_model_that_keeps_repeating_is_stopped_not_looped() -> None:
     The screen did not change after the second turn's actions (one frame object is
     handed back every time), so a third copy of them cannot be progress.
     """
-    lines = ['press F2', 'type "final.txt"', "press return"]
+    lines = ["press F2", 'type "final.txt"', "press return"]
     engine, executed = loop_where(
         [list(map(decision, lines))] * 4,
         fail={"press return": ("invalid fixture rename destination", False, 1)},
@@ -607,7 +637,11 @@ def test_a_done_in_the_third_identical_turn_does_not_report_it_finished() -> Non
     a passing verifier must not turn that into a finished task.
     """
     engine, executed = guard_loop(
-        [[decision("click 10 20")], [decision("click 10 20")], [decision("click 10 20"), decision('done "clicked it"')]],
+        [
+            [decision("click 10 20")],
+            [decision("click 10 20")],
+            [decision("click 10 20"), decision('done "clicked it"')],
+        ],
         frames=[changed()],
         verify=lambda summary: 1.0,
         changed=lambda: True,
@@ -704,3 +738,56 @@ def test_a_done_after_a_screen_that_did_not_move_is_refused_with_the_check_off()
     assert run.told_nothing_changed, "the model was never told the screen had not changed"
     assert not run.finished, "a done after an unchanged screen was accepted"
     assert run.stopped == "done with an unchanged screen", run.stopped
+
+
+# -- waiting for the app an open line started -------------------------------
+def loop_with_frontmost(frontmost, *, still_wait=0.2, script=None):  # type: ignore[no-untyped-def]
+    """A loop that can read the app in front, and records what it logged."""
+    logged: list[str] = []
+    seen: list[Frame] = []
+    turns = list(script or [[decision("open notepad")], [decision('done "typed the list"')]])
+
+    def decide(frame: Frame, task: str, said, turn: Any = None) -> list:  # type: ignore[no-untyped-def]
+        seen.append(frame)
+        return turns.pop(0) if turns else [decision('done "finished"')]
+
+    def execute(item) -> Outcome:  # type: ignore[no-untyped-def]
+        return Outcome(True, sent=True)
+
+    engine = EngineLoop(
+        capture=Frames([changed()] * 40),
+        decide=decide,
+        execute=execute,
+        max_steps=6,
+        still_wait=still_wait,
+        frontmost=frontmost,
+        log=logged.append,
+    )
+    return engine, logged, seen
+
+
+def test_an_open_line_waits_for_the_app_it_started() -> None:
+    """A window that has not appeared leaves the screen still, so the settle wait alone
+    hands the next turn the screen from before the app came up."""
+    front = iter(["", "", "Untitled - Notepad", "Untitled - Notepad"])
+    engine, logged, seen = loop_with_frontmost(lambda: next(front, "Untitled - Notepad"))
+    run = engine.run("open notepad and type the list")
+    assert run.finished, run.stopped
+    assert logged == [], "the app came up inside the window and the wait still complained"
+    assert len(seen) >= 2, "the loop never asked a second turn"
+
+
+def test_an_app_that_never_comes_up_is_logged_and_the_run_goes_on() -> None:
+    engine, logged, seen = loop_with_frontmost(lambda: "Chrome")
+    run = engine.run("open notepad and type the list")
+    assert run.finished, run.stopped
+    assert logged and "app wait expired" in logged[0] and "notepad" in logged[0]
+
+
+def test_a_link_is_not_waited_for() -> None:
+    """A link opens whatever is registered for it, so nothing names the app in front."""
+    script = [[decision("open https://example.test")], [decision('done "opened it"')]]
+    engine, logged, seen = loop_with_frontmost(lambda: "Chrome", script=script)
+    run = engine.run("open the site")
+    assert run.finished, run.stopped
+    assert logged == []

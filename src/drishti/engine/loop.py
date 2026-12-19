@@ -248,6 +248,7 @@ def _replan_sentence(line: str, detail: str) -> str:
     named = _named([line]) if line else "that line"
     return f"{named} did not work ({detail}). Look at the screen again and choose another route."
 
+
 # The verbs that say where the pointer is when they run, and the ones that act
 # wherever the pointer was left. A repeat is keyed on the line *and* the place it
 # lands: the same `press return` after a click somewhere else is a different
@@ -320,6 +321,36 @@ def output_note(verb: str, observed: Any) -> str:
             return ""
         return f"clipboard: {observed.get('bytes', len(text))} bytes: {text[:MAX_FILE_CHARS]}"
     return ""
+
+
+def _names_an_app(text: str) -> bool:
+    """Whether an `open` line names an application, rather than a link or a document.
+
+    A link opens whatever is registered for it and a document opens in whatever owns its
+    type; neither says which app will come to the front, so neither is waited for.
+    """
+    value = (text or "").strip().strip('"')
+    if not value or "://" in value or value.lower().startswith("www."):
+        return False
+    tail = value.replace("\\", "/").rsplit("/", 1)[-1]
+    return "." not in tail or tail.lower().endswith(".exe")
+
+
+def _same_app(named: str, front: str) -> bool:
+    """Whether the window in front is the app an `open` line named.
+
+    A line names an app by its path, its executable or its name; a window names it the way
+    the app titles itself. One containing the other holds for all three, and it is not a
+    guess about a title that does not match at all: that app expires the wait and is
+    logged.
+    """
+    if not front or len(front.strip()) < 2:
+        return False
+    want = named.strip().strip('"').replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if want.endswith(".exe"):
+        want = want[:-4]
+    have = front.strip().lower()
+    return bool(want) and (want in have or have in want)
 
 
 def _named(keys: Iterable[str]) -> str:
@@ -494,6 +525,8 @@ class EngineLoop:
         min_area: float = 0.004,
         max_steps: int = MAX_STEPS,
         max_refusals: int = MAX_REFUSALS,
+        frontmost: Callable[[], str | None] | None = None,
+        log: Callable[[str], None] | None = None,
         max_unverified_dones: int = 2,
         changed: Callable[[], bool | None] | None = None,
         verify: Callable[[str], float | None] | None = None,
@@ -530,6 +563,14 @@ class EngineLoop:
         self.min_area = min_area
         self.max_steps = max(1, max_steps)
         self.max_refusals = max(1, max_refusals)
+        # The app the client reports in front, when the caller can read it. The settle
+        # wait is about pixels; this is what lets a run that just opened an app wait for
+        # that app rather than for the screen it left behind.
+        self.frontmost = frontmost
+        # One line on the stderr the brain keeps as a log, for a wait that expired: a run
+        # that went on without what it was waiting for has to say so where a person can
+        # read it afterwards.
+        self.log = log
         # A model that says done twice without doing the work is not going to do it
         # on the third try, and a loop that keeps asking is a hang with extra steps.
         self.max_unverified_dones = max(1, max_unverified_dones)
@@ -573,6 +614,9 @@ class EngineLoop:
         # The settle that produced the frame the model is about to see, when the loop
         # had to wait for one. Kept so the difference can be handed back as feedback.
         self.last_settle: Settled | None = None
+        # The app an `open` line named in the turn that just ran, until the next turn has
+        # waited for it. None means the last turn opened nothing.
+        self._opened: str | None = None
         self._interrupted: str = ""
 
     def _settled_same(self, a: Frame, b: Frame) -> bool:
@@ -660,6 +704,45 @@ class EngineLoop:
                 # hand over, and the caller's ending says so.
                 return None
 
+    def _wait_for_app(self, named: str, frame: Frame) -> Frame | None:
+        """Wait for the app an `open` line started to be the app in front.
+
+        The settle wait is about pixels, and a window that has not appeared yet leaves the
+        screen still: a settled frame can be the frame from before the app came up. This
+        waits for the name the line gave to be the app the client reports in front, then
+        for the screen to settle, inside the same window the caller allowed. It never
+        waits for input to be addressed to that app: the client types into whatever has
+        focus, and that is a different question this does not answer.
+
+        None means nothing was waited for or the window ran out; the caller goes on with
+        the frame it had, and the log says the wait expired.
+        """
+        if self.frontmost is None or self.still_wait <= 0 or not _names_an_app(named):
+            return None
+        end = time.monotonic() + self.still_wait
+        front = ""
+        while True:
+            front = self.frontmost() or ""
+            if _same_app(named, front):
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                settled = settle(
+                    self.capture.newest,
+                    also=self._read_tree,
+                    same=self._settled_same,
+                    floor_ms=min(FLOOR_MS, max(1, int(left * 250))),
+                    cap_ms=min(int(left * 1000), SETTLE_CAP_MS),
+                    interval_ms=INTERVAL_MS,
+                )
+                return settled.value if settled.value is not None else self.capture.newest()
+            if time.monotonic() >= end:
+                break
+            time.sleep(INTERVAL_MS / 1000)
+        if self.log is not None:
+            self.log(f"app wait expired: opened {named!r}, the app in front was {front!r} after {self.still_wait:.1f}s")
+        return None
+
     def interrupt(self, reason: str = "user input") -> None:
         """Stop after the current step. A stop is a stop, not a crash."""
         self._interrupted = reason or "user input"
@@ -669,7 +752,10 @@ class EngineLoop:
         if self.briefing:
             run.said.append(self.briefing)
         base: Frame | None = None
-        refusals = 0
+        # Turns in a row where every line was refused. A run that is going nowhere fails
+        # this quickly, and a long run with a refusal in it now and then does not end
+        # over one line: the count is of turns that had no line at all that ran.
+        refused_turns = 0
         steps = 0
         # The repeat guard's memory: the actions of the last turn that acted, how
         # many turns in a row have repeated them, and where the pointer was left by
@@ -706,6 +792,13 @@ class EngineLoop:
             if frame is None:
                 run.stopped = "no frame"
                 return run
+            if self._opened is not None:
+                # The last turn opened an app. The screen settling is not the same fact as
+                # the app being there: a window that has not appeared yet leaves the pixels
+                # still, and the next turn would be decided on the screen from before it
+                # came up.
+                frame = self._wait_for_app(self._opened, frame) or frame
+                self._opened = None
             if not needs_decision(frame, base, min_area=self.min_area):
                 # Nothing that matters moved. Look again before concluding: wait,
                 # bounded, for the ring to hand over a frame that did change. A
@@ -782,16 +875,19 @@ class EngineLoop:
             # `taken` is what "nothing to do" is counted on, because a generator that
             # yielded nothing is not an empty list and does not look like one.
             taken = 0
+            # What this turn was: how many lines it asked for, and how many of those were
+            # refused before they ran. A turn with no line that ran is a turn the model
+            # spent writing lines nothing would carry out.
+            turn_lines = 0
+            turn_refused = 0
             try:
                 for decision in decisions:
                     taken += 1
                     if isinstance(decision, Refusal):
-                        refusals += 1
+                        turn_lines += 1
+                        turn_refused += 1
                         steps += 1
                         run.steps.append(Step(steps, decision.summary(), False, False, decision.reason))
-                        if refusals >= self.max_refusals:
-                            run.stopped = "too many refusals"
-                            return run
                         continue
                     if decision.verb != "done":
                         # Every action this turn, keyed on the line and on where it will
@@ -962,6 +1058,13 @@ class EngineLoop:
                         run.said.append(decision.text)
                         continue
                     outcome = self.execute(decision)
+                    turn_lines += 1
+                    if outcome.refused or outcome.safety:
+                        turn_refused += 1
+                    if decision.verb == "open" and outcome.ok and outcome.sent:
+                        # Kept for the next turn's first frame: that is where the wait for
+                        # this app belongs, because the next turn is decided there.
+                        self._opened = decision.text or ""
                     run.confirmed.append(decision.raw or decision.summary())
                     last_line = decision.raw or decision.summary()
                     last_sent = bool(outcome.sent)
@@ -1122,6 +1225,18 @@ class EngineLoop:
                 closer = getattr(decisions, "close", None)
                 if callable(closer):
                     closer()
+            if turn_lines and turn_refused >= turn_lines:
+                refused_turns += 1
+                if refused_turns >= self.max_refusals:
+                    run.stopped = f"{refused_turns} turns in a row where every line was refused"
+                    run.detail = (
+                        "the model asked for lines and every one of them was refused before it ran, "
+                        f"{refused_turns} turns in a row"
+                        + (f"; the last was: {run.refusals[-1]}" if run.refusals else "")
+                    )
+                    return run
+            else:
+                refused_turns = 0
             if not taken:
                 run.stopped = "nothing to do"
                 return run
