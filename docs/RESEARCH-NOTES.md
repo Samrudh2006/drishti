@@ -72,7 +72,7 @@ Read from their own repositories on 18 December 2026, not from a summary of them
 question for each was one thing it does better than this tree does, concretely enough
 to implement or to refuse.
 
-### freefall - MIT - a described target is resolved by name, and a model is the fallback
+### The upstream project (MIT, named in docs/ATTRIBUTION.md) - a described target is resolved by name, and a model is the fallback
 
 Its README lists `find` among the tools: "resolves a described target from the target
 app's accessibility tree first and falls back to a grounding model". Our `point "..."`

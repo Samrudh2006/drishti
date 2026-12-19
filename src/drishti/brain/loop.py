@@ -1097,7 +1097,7 @@ class Brain:
         """One described target: by name first, by the pointer lane second.
 
         A control the element table names is pressed by id, with no model call and
-        no pixel to guess (freefall's `find`). An instruction that names nothing we
+        no pixel to guess (the upstream `find`). An instruction that names nothing we
         can read goes to the pointer lane, and every click it returns is checked
         against the instruction before it is pressed, so a point on a different
         named control is refused and said out loud rather than pressed (opensky's
