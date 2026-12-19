@@ -121,6 +121,69 @@ controls (95.42% of the reader's lines). A Windows box reads a real window with
 `drishti elements --dump tree.json --title Notepad`, and any other box renders
 that dump with `drishti elements --from-json tree.json`.
 
+## The walk runs in its own process
+
+`src/drishti/structure/win_helper.py` is the element walk, and everything else that
+touches another program's window, run as a child process:
+
+| Request | What runs in the helper |
+|---|---|
+| `read` | the UI Automation walk of one window (`UiaReader`) |
+| `windows` | the window list, titles included (`win_windows.list_windows`) |
+| `dump` | the walk written to a file, for `drishti elements --dump` |
+| `field` | the focused field's text and caret, for undo |
+| `focused` | the focused control's handle, for a second line of typing |
+| `focused_value` | what the focused control holds, for the read-back after typing |
+| `ping` | that it is up, and the DPI awareness it set before reading |
+
+The reason is not style. The Windows lane died three times inside one Win32 call -
+the title read in the window list - with three different native codes: `0xc0000005`
+access violation, `0xc000001d` illegal instruction, `0xc0000096` privileged
+instruction. A native fault is not an exception; no `except` in the process can see it,
+and the process is gone before a sentence can be said. The ctypes signatures are pinned
+now (`win_windows._SIGNATURES`, with a test that fails on an unpinned call), and that was
+a real bug. But a fault of that kind must not be able to end the product even when the
+next one arrives, so the call leaves the process that must survive it.
+
+`src/drishti/structure/reader_process.py` is the parent half, and four rules keep it
+honest:
+
+- **Started when it is asked something.** A session that never reads a screen never pays
+  for a process. One long-lived helper per reader, one request in flight, one JSON object
+  per line - not a process per read, which would pay interpreter and COM startup on every
+  turn and every 1 Hz frame.
+- **A dead helper is never an empty screen.** `read` raises `ReaderDied`, carrying the
+  exit code (raw, in hex, and the fault's name), the restart count and one sentence saying
+  what it means for the step. `[]` is a claim that the screen has no controls; a death
+  makes no claim about the screen at all. The session turns it into the sentence it
+  already has for a screen nobody read (`engine/unread_screen.py`), so the plan path says
+  it before planning and the action path refuses the line by name.
+- **Restarted, and not for ever.** Deaths are counted inside a one-minute window: three
+  in that window and no new process is started until the window passes, and every read in
+  it raises with the length of the window in the sentence. A helper that dies once a day
+  is not a fault loop; one that dies three times in a minute is.
+- **A read that does not answer is killed, not abandoned.** The helper is a process, so
+  the wedged call inside it goes with it, and the next read gets a fresh one rather than
+  queueing behind a call that may never return.
+
+What a person can read afterwards: the helper's own stderr - including faulthandler's
+"Windows fatal exception" dump - goes to `element-helper.log` (in `runs_dir` for a
+session, in Drishti's own folder for the reads that belong to no session), and a session
+writes one line into the action journal with the verb `inspect`, which `engine.undo`
+already passes over. `drishti journal` shows it; `drishti undo` is not stopped by it.
+
+DPI is the one silent wrongness in moving this out of process: a helper that is not
+per-monitor aware gets virtualised rectangles from Windows, and every click would land
+off by the scale factor at anything but 100 percent, with nothing in the table looking
+wrong. The helper sets it before its first read, `ping` reports what is in force, and
+`tests/test_element_helper_windows.py` asserts it on a runner.
+
+What is still read in this process: `drishti elements --from-json` (a file, not a
+window). Everything else - the watch, the handoff, undo's field read, the read-back
+after typing, the session's table and the client's push - asks the helper, and
+`tests/test_element_helper.py` fails if a module imports the window-reading calls by
+name again.
+
 ## The browser click path, and what it costs
 
 Measured on X11 with two windows and `xdotool getwindowfocus`, one primitive at a
