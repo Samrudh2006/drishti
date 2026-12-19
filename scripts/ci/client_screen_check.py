@@ -559,20 +559,35 @@ def main(argv: list[str] | None = None) -> int:
         if not read_back:
             problems.append("Notepad's edit did not confirm exactly one copy of the typed line")
 
-        # The client's own log, which is where the mode says how the line reached the app.
-        log_path = folder / "client.log"
+        # How the line reached the app is the sink's sentence, and the sink's sentence is
+        # in the brain's log. This used to look for "no pointer moved" in the CLIENT's log,
+        # which the client never writes: the phrase belongs to the sink, so the check went
+        # red on a run that worked. Assert the property instead of one spelling of one
+        # word: the sink said the line landed in the field, and it named where it posted.
+        log_path = folder / "brain.log"
         log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
-        said = "no pointer moved" in log_text
-        print(("PASS" if said else "FAIL") + ": the client's log says the line was posted, not sent", flush=True)
+        answer = re.search(r"sink returned for 'type[^']*': ok=(\w+) detail='([^']*)'", log_text)
+        said = bool(
+            answer
+            and answer.group(1) == "True"
+            and "field shows it" in answer.group(2)
+            and re.search(r"posted to \S+", answer.group(2))
+        )
+        where = answer.group(2) if answer else "no answer for the type line"
+        print(
+            ("PASS" if said else "FAIL")
+            + f": the sink reported the line landing in the field, and named where it posted ({where})",
+            flush=True,
+        )
         if not said:
-            problems.append("the client's log does not say the pointer stayed put")
+            problems.append("the sink did not report the line landing in the field, or did not name where it posted")
         # The client's log is where the mode says how the line reached the app, which
         # window the characters were posted to and what the read-back saw. It lives in
         # this folder, which the job does not upload, so a failure prints its tail -
         # the same reason the brain's log is printed when the brain never answers.
         if not read_back or not said:
             print("--- client log ---", flush=True)
-            print(tail(log_path, 3000), flush=True)
+            print(tail(folder / "client.log", 3000), flush=True)
     finally:
         try:
             brain.terminate()
