@@ -209,7 +209,7 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,uia]"
       - name: pytest on 3.12.7 (tracks the abort, does not gate)
         timeout-minutes: 30
         run: pytest -q -rs
@@ -304,7 +304,7 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,uia]"
       - name: pytest on 3.13 (tracks the shipped interpreter, does not gate)
         timeout-minutes: 30
         run: pytest -q -rs
