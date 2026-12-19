@@ -12,6 +12,8 @@ so the arithmetic that a person can see on screen lives in one place.
 
 from __future__ import annotations
 
+import sys
+
 import math
 from pathlib import Path
 from typing import Any, Callable
@@ -330,6 +332,11 @@ class ClientSink(Executor):
         if bridge.is_stale(cmd, frame, s.ring.newest(), s.clock.now()):
             return ExecResult(cmd, error="stale_target")
         if cmd.verb == "inspect":
+            # The rect the ink is planned at, in the numbers the client reads.
+            # A run that puts ink in the wrong place is a space question - page
+            # space or frame space - and these four numbers are what tells them
+            # apart. stderr, so it never lands in the answer.
+            print(f"ink: emitted rect {cmd.args!r} ttl 1200ms", file=sys.stderr, flush=True)
             await s.emit("ink.draw", shape="rect", params=cmd.args, color="#4285ff", ttl_ms=1200)
 
         if self.marker is not None and cmd.verb in POINTER:

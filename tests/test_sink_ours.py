@@ -135,6 +135,23 @@ def test_task_republishes_the_list() -> None:
     assert session.published == 1
 
 
+def test_the_ink_line_says_the_rect_it_emitted(capsys: pytest.CaptureFixture[str]) -> None:
+    """The line a wrong-place run needs: the rect that was planned, on stderr.
+
+    Ink appeared in the wrong place on one head and not on the ones either side
+    of it, and the four numbers that tell page space from frame space were in no
+    log at all. This is that line, fired through the real sink rather than
+    assumed: a log line nobody has seen fire is a line in the wrong branch of an
+    if.
+    """
+    ours = ClientSink(FakeSession())
+    run(ours, cmd("inspect", "inspect 12 34 56 78", x=12, y=34, w=56, h=78), frame())
+    err = capsys.readouterr().err
+    assert "ink: emitted rect" in err, err
+    for n in ("12", "34", "56", "78"):
+        assert n in err, err
+
+
 def test_inspect_draws_ink_and_still_posts() -> None:
     _, session = compare(lambda: cmd("inspect", "inspect 0 0 10 10", x=0, y=0, w=10, h=10), frame())
     assert session.emitted[0][0] == "ink.draw"

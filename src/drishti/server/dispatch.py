@@ -1,6 +1,7 @@
 """Per-run bridge from the streaming planner to an acknowledging client."""
 
 import base64
+import sys
 import math
 from contextlib import suppress
 from io import BytesIO
@@ -252,6 +253,11 @@ class WireSink(Executor):
         if stale(cmd, frame, s.ring.newest(), s.clock.now()):
             return ExecResult(cmd, error="stale_target")
         if cmd.verb == "inspect":
+            # The rect the ink is planned at, in the numbers the client reads.
+            # A run that puts ink in the wrong place is a space question - page
+            # space or frame space - and these four numbers are what tells them
+            # apart. stderr, so it never lands in the answer.
+            print(f"ink: emitted rect {cmd.args!r} ttl 1200ms", file=sys.stderr, flush=True)
             await s.emit("ink.draw", shape="rect", params=cmd.args, color="#4285ff", ttl_ms=1200)
         item = dict(
             cmd_id=s.cmd_id,
