@@ -74,6 +74,55 @@ ROLES: dict[str, tuple[str, str]] = {
 # protected field has a role, and they never become a line of their own.
 ADDRESS_FIELDS = ("provider", "decider", "live_provider", "grounder", "stt", "status_tts", "dexter_url")
 
+# Which surface is responsible for each protected field. A role says what a field is
+# for; this says which test file owns it, so a field that loses its role fails in the
+# file about that surface rather than in one file that reads as a wall of assertions.
+# Every protected field is in exactly one group - `tests/test_disclosure.py` holds that
+# - and the two groups that are not a receiving surface say so in their own names: the
+# settings that stay on this machine, and the address and key shared by every hosted
+# service above.
+SURFACES: dict[str, tuple[str, ...]] = {
+    "capture": ("display",),
+    "planner": ("provider", "local_llm", "app_notes", "lessons", "skills", "reasoning_effort"),
+    "safety check": (
+        "decider",
+        "risk_check",
+        "risk_threshold",
+        "risk_timeout_s",
+        "risk_fast_path",
+        "confirmations",
+        "dry_run",
+    ),
+    "duplex model": ("live_provider",),
+    "speech": ("stt", "status_tts"),
+    "pointer": ("grounder", "pointer", "dexter_url", "dexter_allow_cleartext", "pointer_guard_box"),
+    "phone tunnel": ("tunnel_brain_port", "tunnel_consent_port", "tunnel_origin_port"),
+    "this machine": ("codex_bin", "data_dir", "runs_dir", "log_sessions"),
+    "every hosted service": ("base_urls", "keys", "key_envs"),
+}
+
+
+def surface_of(field: str) -> str:
+    """The surface a protected field belongs to, or "" for one nobody has claimed."""
+    for name, fields in SURFACES.items():
+        if field in fields:
+            return name
+    return ""
+
+
+def unassigned() -> list[str]:
+    """Protected fields no surface claims, or fields claimed more than once.
+
+    A field nobody owns is the same drift as a field with no role, one step earlier:
+    the per-surface files can only check the fields they know about, so this is what
+    catches the next protected field before anyone has decided whose it is.
+    """
+    from drishti.config import CWD_CONFIG_UNTRUSTED
+
+    claimed = [field for fields in SURFACES.values() for field in fields]
+    twice = sorted({field for field in claimed if claimed.count(field) > 1})
+    return sorted(set(CWD_CONFIG_UNTRUSTED) - set(claimed)) + [f"{field}: claimed twice" for field in twice]
+
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "0.0.0.0")
 
 
@@ -152,6 +201,11 @@ def text(config: Any) -> str:
     lines.append("The screen is sent as pictures; a frame is masked to the app you are sharing, and")
     lines.append("no frame is sent while a password field in that app may have focus.")
     return "\n".join(lines)
+
+
+def unclaimed(surface: str) -> list[str]:
+    """Fields one surface owns that have no role: what that surface's own file catches."""
+    return [field for field in SURFACES.get(surface, ()) if field not in ROLES]
 
 
 def uncovered(config: Any = None) -> Iterable[str]:
