@@ -55,7 +55,7 @@ def test_session_start_uses_the_selected_planner(
         probes.append(spec)
         return local_llm.LocalState("ready", ("qwen3-vl:8b",)) if has_local else local_llm.LocalState("not running", ())
 
-    async def consent() -> None:
+    async def consent(*_: Any) -> None:
         pass
 
     async def plan(brain: Any, *_: Any) -> None:
@@ -217,7 +217,9 @@ def test_a_client_can_answer_the_screen_consent_question_over_the_wire(
                                 if action == "approve" and done and answered:
                                     return events
                                 if action in ("typed-stop", "spoken-stop") and event["type"] == "say":
-                                    assert event["data"]["text"] == "Stopped before the task started."
+                                    # The refusal names the instruction it abandoned: the
+                                    # generic line could not say which ask the stop took.
+                                    assert event["data"]["text"].startswith("I did not start")
                                     await client.send("consent.reply", {"approved": True, "consent_id": question})
                                     return events
                     except TimeoutError:

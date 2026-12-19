@@ -1682,6 +1682,15 @@ class Session:
             if not accept.done:
                 await self.not_taken(accept.text)
             raise
+        except OSError as exc:
+            # The task store could not write the row (a full disk, a lock held by
+            # another process). The wire answers an OSError with "Invalid event or busy
+            # session", which is a confident wrong reason for a file that would not
+            # take the write: the instruction never became a task, and it says so.
+            if accept.done:
+                raise
+            await self.not_taken(accept.text, f"the task could not be saved ({exc.strerror or exc})")
+            return None
 
     async def _start(
         self,
@@ -1836,7 +1845,7 @@ class Session:
                     b.provider.speech_end = speech_end
             # Consent is answered before the task exists or capture starts. Stop
             # cancels this await and must not leave a prospective mode in place.
-            await self.require_consent()
+            await self.require_consent(text)
         except (Exception, asyncio.CancelledError):
             self.mode = previous
             raise
@@ -2272,6 +2281,7 @@ class Session:
             # person was told nothing at all, so the task simply vanished as finished.
             self.stopped.add(candidate.id)
             self.tasks.stop(candidate.id)
+            await self.not_taken(candidate.title, f"the model would not start ({exc})")
             await self.publish_tasks()
             await self._run_next_queued()
             return
@@ -3853,8 +3863,12 @@ class Session:
             return True
         return consent.accepted(self.cfg)
 
-    async def require_consent(self) -> None:
+    async def require_consent(self, asking: str = "") -> None:
         """Ask once, before the first frame, and refuse to look without a yes.
+
+        `asking` is the instruction the question is being asked for, and it is named in
+        the refusal: a sentence that says a task was not started, without saying which
+        one, cannot be told apart from the next ask the person made.
 
         The question is the disclosure itself, asked where the capture starts: the
         session holds the capture, so the session holds the yes. No client to show it,
@@ -3883,9 +3897,17 @@ class Session:
             with suppress(ConnectionClosed):
                 await self.emit("consent.closed", consent_id=question)
         if asked is None:
-            raise ConsentNeeded("The screen consent question timed out. I did not start the task. Ask again when ready.")
+            raise ConsentNeeded(
+                f'I did not start "{asking}": the screen question timed out. Ask again when ready.'
+                if asking
+                else "The screen consent question timed out. I did not start the task. Ask again when ready."
+            )
         if not isinstance(asked, dict) or asked.get("approved") is not True:
-            raise ConsentNeeded("Screen access was not approved. I did not start the task.")
+            raise ConsentNeeded(
+                f'I did not start "{asking}": screen access was not approved.'
+                if asking
+                else "Screen access was not approved. I did not start the task."
+            )
         try:
             consent.record(self.cfg)
         except OSError:

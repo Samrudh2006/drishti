@@ -296,6 +296,70 @@ def test_a_stop_inside_the_commit_does_not_deny_a_task_that_exists(tmp_path: Pat
     asyncio.run(main())
 
 
+# ------------------------------------------- the other ends that were in wrong words
+def test_a_consent_refusal_names_the_instruction_it_was_asking_for(tmp_path: Path) -> None:
+    """The timeout is the same naming gap as a cancellation, on a different end.
+
+    `request` returns None when the question times out, so this is the shipped path and
+    not a stand-in. The sentence a person gets has to name the ask it abandoned.
+    """
+
+    async def main() -> None:
+        session = Session(Config(provider=HELD, decider="fake", data_dir=str(tmp_path)), ws=Recorder())  # type: ignore[arg-type]
+        await session.create(CREATE)
+
+        async def timed_out(*_: Any, **__: Any) -> Any:
+            return None  # exactly what request() gives back on TimeoutError
+
+        session.request = timed_out  # type: ignore[method-assign]
+        with pytest.raises(Exception) as caught:
+            await session.start("write me a note", user=True)
+        assert "write me a note" in str(caught.value), str(caught.value)
+        assert not session.tasks.all_tasks(), "a refused consent must leave no task"
+
+    asyncio.run(main())
+
+
+def test_a_queued_ask_whose_model_will_not_start_says_so(tmp_path: Path) -> None:
+    """It used to end as a note on a stopped row: visible, and nothing said to the person."""
+
+    async def main() -> None:
+        recorder = Recorder()
+        session = Session(Config(provider=SCRIPTED, decider="fake", data_dir=str(tmp_path)), ws=recorder)  # type: ignore[arg-type]
+        await session.create(CREATE)
+        session.tasks.add("the running one", activate=True)
+        session.tasks.add("the queued one")
+
+        def no_brain(*_: Any, **__: Any) -> Any:
+            raise RuntimeError("no model on this machine")
+
+        session.brain = no_brain  # type: ignore[method-assign]
+        await session._run_next_queued()  # noqa: SLF001 - the queue drain is the subject
+        sentences = [str(m["data"].get("text", "")) for m in recorder.sent if m.get("type") == "say"]
+        assert any("the queued one" in line for line in sentences), sentences
+
+    asyncio.run(main())
+
+
+def test_a_task_file_that_will_not_take_the_write_is_a_reason_not_an_invalid_event(tmp_path: Path) -> None:
+    """"Invalid event or busy session" is a confident wrong reason for a full disk."""
+
+    async def main() -> None:
+        recorder = Recorder()
+        session = Session(Config(provider=SCRIPTED, decider="fake", data_dir=str(tmp_path)), ws=recorder)  # type: ignore[arg-type]
+        await session.create(CREATE)
+
+        def full(*_: Any, **__: Any) -> None:
+            raise OSError(28, "No space left on device")
+
+        session.tasks.save = full  # type: ignore[method-assign]
+        assert await session.start("write me a note", user=True) is None
+        sentences = [str(m["data"].get("text", "")) for m in recorder.sent if m.get("type") == "say"]
+        assert any("write me a note" in line and "could not be saved" in line for line in sentences), sentences
+
+    asyncio.run(main())
+
+
 # ------------------------------------------------------------- the number, not a run
 @pytest.mark.parametrize("count", [20])
 def test_no_interrupted_instruction_is_lost_in_a_burst(tmp_path: Path, count: int) -> None:
