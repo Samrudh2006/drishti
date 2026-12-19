@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drishti compared: what is measured, what is not</title>
-<meta name="description" content="The only page in Drishti that compares it with anything else: where it is ahead with the measurement that proves it, where it is behind, and the three benchmarks it has not run, each with a source and a date.">
+<title>Drishti compared: what four installs did, and where that leaves us</title>
+<meta name="description" content="Four screen agents installed on one Ubuntu 24.04 machine and given the same instruction: what each one did, where Drishti is ahead, where it is behind, and the three runs that would change the answer. Every number names what produced it.">
 <meta name="theme-color" content="#FAFBFC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0C1119" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
@@ -14,8 +14,8 @@
 <meta property="og:url" content="https://drishti-windows.pages.dev/compare.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Drishti">
-<meta property="og:title" content="Drishti compared: what is measured, what is not">
-<meta property="og:description" content="Where Drishti is ahead, with the measurement that proves it. Where it is behind. And the three benchmarks it has not run, with a source and a date for every number.">
+<meta property="og:title" content="Drishti compared: what four installs did, and where that leaves us">
+<meta property="og:description" content="Four screen agents on one machine, the same instruction, and the count read at the window: where Drishti is ahead, where it is behind, and what would move it.">
 <style>
   /* This page borrows the site's type, colour and spacing, and adds only what a
      comparison needs: a claim card, a verdict chip, and two wide tables. */
@@ -106,6 +106,20 @@
   table.wide col.c-pub { width: 19%; }
   table.wide col.c-now { width: 26%; }
   table.wide col.c-us { width: 12%; }
+  table.wide col.c-read { width: 9%; }
+  table.wide col.c-r1 { width: 24%; }
+  table.wide col.c-r2 { width: 22%; }
+  table.wide col.c-r3 { width: 18%; }
+  table.wide col.c-r4 { width: 36%; }
+  table.wide col.c-ax1 { width: 11%; }
+  table.wide col.c-ax2 { width: 22%; }
+  table.wide col.c-ax3 { width: 21%; }
+  table.wide col.c-ax4 { width: 22%; }
+  table.wide col.c-ax5 { width: 15%; }
+  table.wide col.c-ax6 { width: 9%; }
+  table.wide--fixed { table-layout: fixed; }
+  /* A file path in a fixed-width column must break rather than run under the next column. */
+  table.wide td, table.wide th { overflow-wrap: anywhere; }
   table.wide tbody th span { display: block; font-weight: 400; font-size: 13px; line-height: 1.42; color: var(--fg-faint); margin-top: 4px; }
   table.wide .sub { display: block; font-weight: 400; font-size: 12.5px; line-height: 1.4; color: var(--fg-faint); margin-top: 3px; white-space: normal; }
   table.wide th, table.wide td { text-align: left; vertical-align: top; padding: 13px 15px; border-bottom: 1px solid var(--line); }
@@ -170,6 +184,8 @@
     }
     table.wide td[data-label] > .sub { display: block; margin-top: 3px; }
     table.wide .num, table.wide .none { white-space: normal; }
+    /* The table becomes blocks, and a caption keeps its table display and collapses. */
+    table.wide caption { display: block; width: auto; padding: 13px 16px 0; }
   }
 </style>
 </head>
@@ -210,13 +226,153 @@
       <p class="cmp-eyebrow">Comparison</p>
       <h1>What is measured, what is not, and who is ahead.</h1>
       <p class="cmp-lede">This is the only page in Drishti that compares it with anything else. The rule is his: a comparison claim lives here, and nowhere in the README, the hero, the release notes or a docstring. Every number below carries what produced it and the day it was true.</p>
-      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 19 December 2026 against <code>main</code> at ea2bda1: the installer and speech items were re-read against v0.1.9, the platform rows against that day's CI runs, and the competitor cells are left as they were read on 18 December rather than re-dated. Where a number has moved since, the date beside it says how far behind this page is. The twenty-seven-axis table was read on 19 December 2026 against <code>da43353</code> (0.1.9).</p>
+      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 19 December 2026 against <code>main</code> at ea2bda1: the installer and speech items were re-read against v0.1.9, the platform rows against that day's CI runs, and the competitor cells are left as they were read on 18 December rather than re-dated. Where a number has moved since, the date beside it says how far behind this page is. The twenty-seven-axis table was read on 19 December 2026 against <code>da43353</code> (0.1.9). The run in the first section below was made on 19 and 20 December 2026, on a build made from source at main <code>0ac4222</code> and on three published release packages, and it is the newest reading on this page.</p>
 
       <ul class="legend" style="margin-top: clamp(24px, 3vw, 36px)">
         <li><span class="chip chip--m">Measured here</span><span>A command, a test or a run in this repository produced it, and the file that holds it is named.</span></li>
         <li><span class="chip chip--r">Read from a source</span><span>A page or a paper said it. The source is named with the day it was read.</span></li>
         <li><span class="chip chip--n">Not run</span><span>No number exists. That is not a zero and not a bad score. It is nothing.</span></li>
       </ul>
+    </div>
+  </section>
+
+  <!-- ============ the run ============ -->
+  <section class="section" id="run">
+    <div class="wrap">
+      <div class="sechead">
+        <div>
+        <h2>Four installs, one machine, one instruction.</h2>
+        <p class="cmp-stamp" style="margin-top: 14px">Run 19 to 20 December 2026, Ubuntu 24.04, X11. Drishti is 0.2.0-pre, built from source at main <code>0ac4222</code> rather than downloaded, because no release carries this build. The other three are their published release packages, each checked against its published digest before it started. No microphone test was part of this set, and no Windows comparison was measured.</p>
+        </div>
+        <p class="sechead__lede">On 19 and 20 December 2026 the three open alternatives and this build were each installed on the same Ubuntu 24.04 machine, given the same typed instruction and the same test window, and watched from outside the app: the window counted the clicks that reached it, and a separate process read the screen. Nothing below comes from an app’s own report. This is the only part of this page produced by running the products rather than reading them, and it is the part that is least kind to us.</p>
+      </div>
+
+      <ul class="legend" style="margin-top: clamp(20px, 2.6vw, 30px)">
+        <li><b>The window</b><span>An unchanged GTK test window with a Save button and a Cancel button whose callbacks are separate, so a click on either one is counted where it landed rather than where the app says it went.</span></li>
+        <li><b>S/C</b><span>Save and Cancel clicks observed at those callbacks. 0/0 means neither button was pressed.</span></li>
+        <li><b>The instruction</b><span>One typed sentence, the same for every app, unedited, with no second attempt and no hint.</span></li>
+        <li><b>Isolation and clocks</b><span>Each app started on its own isolated desktop session. The clock is wall time from invocation, and the app’s own clock is quoted where it published one.</span></li>
+      </ul>
+
+      <div class="tablewrap">
+        <table class="wide">
+          <caption>Eleven trials, four products, one machine. No ranking: every cell is what was observed from outside the app.</caption>
+          <colgroup><col class="c-r1"><col class="c-r2"><col class="c-r3"><col class="c-r4"></colgroup>
+          <thead>
+            <tr>
+              <th scope="col">App, and the trial</th>
+              <th scope="col">Key, account, model</th>
+              <th scope="col">Approval observed</th>
+              <th scope="col">What happened, and the clock</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">The upstream project 0.3.0<span class="sub">the standard instruction</span></th>
+              <td data-label="Key, account, model">No key; the default planner expects an OpenRouter key</td>
+              <td data-label="Approval observed">None reached</td>
+              <td data-label="What happened, and the clock">0/0 S/C; refused in 0.93 s wall including startup. Local backends not tested. The package also failed to start on Ubuntu 22.04, where it needs glibc 2.39.</td>
+            </tr>
+            <tr>
+              <th scope="row">The upstream project 0.3.0<span class="sub">its own examples</span></th>
+              <td data-label="Key, account, model">No key; a fake <code>hi</code>, and separately the built-in <code>type hello</code></td>
+              <td data-label="Approval observed">A simulation, and a headless drive that declined consent</td>
+              <td data-label="What happened, and the clock">Five simulated acknowledgements in 0.060 s from invocation, with the brain ready; zero real actions. The built-in typing left the real input blank.</td>
+            </tr>
+            <tr>
+              <th scope="row">Valen Open Skydive 0.6.2<span class="sub">the standard instruction</span></th>
+              <td data-label="Key, account, model">No key; local commands</td>
+              <td data-label="Approval observed">No action reached</td>
+              <td data-label="What happened, and the clock">Its text reader did not find the ordinary label, 0/0 S/C; 206 ms to that point before its panel was moved, 237 ms after.</td>
+            </tr>
+            <tr>
+              <th scope="row">Valen Open Skydive 0.6.2<span class="sub">its own Chrome Find example</span></th>
+              <td data-label="Key, account, model">No key; local commands</td>
+              <td data-label="Approval observed">Two reviews approved by a person</td>
+              <td data-label="What happened, and the clock">Chrome’s Find showed 1/1 and highlighted the result. 2.48 s to the independent check, including the scripted approvals; the app reported 1.98 s over two actions. Chrome was refocused and the panel moved in the run that worked.</td>
+            </tr>
+            <tr>
+              <th scope="row">Valen Open Skydive 0.6.2<span class="sub">a larger label</span></th>
+              <td data-label="Key, account, model">No key; local commands</td>
+              <td data-label="Approval observed">One review approved</td>
+              <td data-label="What happened, and the clock">With the label set 28 px and bold, <code>Click Save</code> gave 1/0 S/C, 2.346 s from submit to callback including the review; the app reported 2.33 s. This is not the standard window.</td>
+            </tr>
+            <tr>
+              <th scope="row">Opensky 0.9.4<span class="sub">the standard instruction</span></th>
+              <td data-label="Key, account, model">No key; it asked for an AI setup</td>
+              <td data-label="Approval observed">No action reached</td>
+              <td data-label="What happened, and the clock">0/0 S/C; no completion time. The setup offered a sign-in, an API key, a compatible server and a 1.9 GB local model.</td>
+            </tr>
+            <tr>
+              <th scope="row">Opensky 0.9.4<span class="sub">its own local examples</span></th>
+              <td data-label="Key, account, model">No key; built-in commands</td>
+              <td data-label="Approval observed">No per-action review seen</td>
+              <td data-label="What happened, and the clock"><code>label Hello</code> put Hello on the screen by the first check (about 0.8 s, not precise). <code>open a new tab</code> was confirmed by a second Chrome tab; the exact time was not measured.</td>
+            </tr>
+            <tr>
+              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">the documented named command</span></th>
+              <td data-label="Key, account, model">No key, no model</td>
+              <td data-label="Approval observed">No per-action review seen</td>
+              <td data-label="What happened, and the clock"><code>--click-name Save</code> reached the real callback, 1/0 S/C, 0.201 s from invocation to callback. This is a typed direct command, not natural language.</td>
+            </tr>
+            <tr>
+              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">the standard instruction</span></th>
+              <td data-label="Key, account, model">No key; the brain chose its own local model, <code>qwen3-vl:2b</code></td>
+              <td data-label="Approval observed">No action review reached</td>
+              <td data-label="What happened, and the clock">0/0 S/C. The instruction reached the planner and died at the model call 3.3 s later; the note under this table says why.</td>
+            </tr>
+            <tr>
+              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">the Chrome Find example</span></th>
+              <td data-label="Key, account, model">No key; no model configured in that run</td>
+              <td data-label="Approval observed">No action reached</td>
+              <td data-label="What happened, and the clock">No Find box and no highlight; the page stayed where it was, exit 1 at about 6.37 s process wall. This row is the run before the capture fix (<code>c7dda0c</code>), not a retest of it.</td>
+            </tr>
+            <tr>
+              <th scope="row">Drishti 0.2.0-pre, main <code>0ac4222</code><span class="sub">an explicit dry run</span></th>
+              <td data-label="Key, account, model">No key; the simulated <code>fake:demo</code></td>
+              <td data-label="Approval observed">No action reached</td>
+              <td data-label="What happened, and the clock">Exit 0 with 0/0 S/C, and the brain received no frame. This proves the non-acting mode and nothing about acting.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cmp-notes">
+        <p><b>The upstream project is the open-source project this build began from</b>, recorded with its licence and commit in <code>docs/ATTRIBUTION.md</code>. It is called that here, as it is everywhere else on this page.</p>
+        <p><b>Why the Drishti row ends where it does.</b> Two causes, and they are not the same kind. The capture gap was ours: the Linux client a package installs sent no screen to its brain, so a typed instruction could not be planned at all (fixed in <code>c7dda0c</code> and proved against a real window). The model is an environment limit, not a product limit: the packaged local model needs 2,041 MiB and this test box has 1,992 MiB, so the capability is unmeasured on a machine he would actually use, not failed. On this box the same sentence every app got reached Drishti’s planner and died at the model call 3.3 s later, 0 Save, 0 Cancel. There is still no measured no-key natural-language win over Valen or Opensky.</p>
+      </div>
+
+      <h3 class="sub-h">What the table says, read plainly.</h3>
+      <div class="cmp-notes">
+        <p><b>1. The standard instruction failed on all four.</b> Four products, one sentence, one window, and not one button pressed: rows 1, 3, 6 and 9. That is the first thing to say, and it is ours as much as theirs.</p>
+        <p><b>2. The upstream project’s no-key mode is a dry run.</b> Row 2: five acknowledgements in 0.060 s and zero real actions, and the real path asks for an OpenRouter key. Its own typing example left the input blank.</p>
+        <p><b>3. Valen does real work with no key, on its own example.</b> Row 4: Chrome’s Find found and highlighted 1/1 with no key, after two approvals from a person. It also needed its panel moved to a corner and Chrome refocused, it did not find the ordinary 16 px label (row 3), and it worked when that label was 28 px and bold (row 5).</p>
+        <p><b>4. Opensky does real work with no key, on its own commands.</b> Row 7: a new tab and an overlaid label, no key. A general instruction is a different matter: it opens a setup offering a sign-in, a key, a compatible server or a 1.9 GB local model (row 6).</p>
+        <p><b>5. Our one measured pass is a named command.</b> Row 8: <code>--click-name Save</code>, 1/0, 0.201 s, no key and no model. It is a control named on a command line, not a sentence understood.</p>
+        <p><b>6. Our natural-language row is measured up to the model, and it stops there.</b> The row above: the instruction reached the planner and died at the model call 3.3 s later, because the packaged model needs 2,041 MiB and this box has 1,992. The capture gap that hid this was ours and is fixed; the model limit is the machine’s. There is still no measured no-key natural-language win over Valen or Opensky.</p>
+      </div>
+
+      <h3 class="sub-h">Where this leaves the two lists on this page.</h3>
+      <div class="cmp-notes">
+        <p>Nothing in the run contradicts the four cards under <a href="#ahead">where Drishti is ahead</a>. None of them claims a natural-language win, and the second card, the control a line names being checked again before it is sent, is the path the one measured pass went through.</p>
+        <p>What the run does add is three entries to <a href="#behind">where Drishti is behind</a> that were read from pages yesterday and are measured today: platforms (row 1 of the axis table below), per-action approval (Valen asked a person before each action it took, rows 4 and 5), and Chrome Find (Valen highlighted 1/1 in row 4; row 10 here exited 1 at 6.37 s).</p>
+        <p>And it adds one sentence that belongs in neither list: we have not shown a no-key natural-language win over Valen or Opensky, because our row for it is not measured. Speech is not in this set at all: the staged build had no microphone installed.</p>
+      </div>
+
+      <h3 class="sub-h">What would move this page.</h3>
+      <p class="sub-lede">Four runs would change the answer above. Each is written as the condition it needs, so that a reader can check later whether it happened.</p>
+      <ol class="rule" style="margin-top: clamp(16px, 2vw, 22px)">
+        <li><b>A natural-language row on a machine that can hold the model.</b> A box where the 1.9 GB model loads with room to spare, the same standard instruction, the same window, and the count read at the callbacks. If that row passes, row 12 becomes a number and finding 6 changes with it.</li>
+        <li><b>The same table on Windows.</b> Every row above ran on Linux. A release here ships on Windows, and the same four products, the same window and the same instruction on that platform is the table that would describe the download.</li>
+        <li><b>A Chrome Find row.</b> The exact example Valen passed in row 4, from the same page state, on this build. Row 10 is where that stands today: exit 1 at 6.37 s.</li>
+        <li><b>A fallback that reads a control’s box, not its glyphs.</b> The OCR path measured under “where we are behind” finds no icon at all, 0 of 8 in a real capture and 0 of 48 in the Tk index, and abstains on half the controls that are on screen. The same 32 screenshots and 232 queries, scored the same way, is the run that would turn that row into a number worth comparing.</li>
+      </ol>
+
+      <div class="cmp-notes" style="margin-top: clamp(22px, 3vw, 32px)">
+        <p><b>One of this project’s own claims was audited tonight, and it was narrower than it looked.</b> The claim is that the planner and the safety checker run locally in offline mode with no key and no account; the packaged default enforces it, and it is now enforced at use as well so a caller cannot bypass it. The audit is the reason the sentence is written that way and not as a claim about the machine: the broader version would have been a promise that held only when nobody passed a parameter.</p>
+        <p><b>What this run is not.</b> It is one machine, one window and one instruction, run once. It does not measure accuracy over a set, speed under load, or anything a person would notice over a week. The other three products are not ours to characterise, and every cell about them is a single trial written down as it happened rather than a score.</p>
+        <p><b>And a proof can pass without the thing it claims to prove.</b> This build passed a nine-check Linux proof against a client that could not see the screen, because the two checks that press a button press it by accessible name and never look at a frame. That is how the capture gap survived a green run, and it is written here because it is ours.</p>
+      </div>
     </div>
   </section>
 
@@ -275,7 +431,7 @@
     <div class="wrap">
       <div class="sechead">
         <h2>Where Drishti is ahead.</h2>
-        <p class="sechead__lede">Four things here are ahead of what the field does by default, and each one is stated with the measurement that proves it rather than an adjective that does not.</p>
+        <p class="sechead__lede">Four things here are ahead of what the field does by default, and each one is stated with the measurement that proves it rather than an adjective that does not. None of these four is a measured no-key natural-language win over another product; the run at the top of this page is where that claim would be tested, and it is not one yet.</p>
       </div>
 
       <article class="claim">
@@ -339,12 +495,12 @@
       <div class="sechead">
         <h2>The whole field, one row per axis.</h2>
         <p class="sechead__lede">Twenty-seven axes that decide whether a person can use a screen-and-voice agent: what the field does, what we do, the evidence for both, the day each was read, and a verdict. <b>Ahead</b> means a test, a run or a measurement here shows it and nobody else publishes one; <b>equal</b> means the same capability on both sides; <b>behind</b> names the gap. The four cards and the eight-row table above take ten of these apart in more detail, and the four cards are the strongest of the six ahead. Where a cell here and a paragraph above disagree, this table is the newer reading and names the commit it was read at.</p>
-        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the upstream project at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. The upstream project is this project's own, recorded in <code>docs/ATTRIBUTION.md</code>, and it is called that here.</p>
+        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the upstream project at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. The upstream project is this project's own, recorded in <code>docs/ATTRIBUTION.md</code>, and it is called that here. Rows 1, 3, 19 and 25 were re-read on 20 December 2026 against the v0.1.9 release page, the four-product run above and the GitHub API; every other row keeps its 19 December reading, and the Read column beside each verdict says which is which.</p>
       </div>
 
       <div class="tablewrap">
-        <table class="wide">
-          <colgroup><col class="c-q"><col class="c-a"><col class="c-b"><col class="c-a"><col class="c-b"></colgroup>
+        <table class="wide wide--fixed">
+          <colgroup><col class="c-ax1"><col class="c-ax2"><col class="c-ax3"><col class="c-ax4"><col class="c-ax5"><col class="c-ax6"></colgroup>
           <thead>
             <tr>
               <th scope="col">Axis</th>
@@ -352,15 +508,17 @@
               <th scope="col">What we do</th>
               <th scope="col">Evidence, and the day it was read</th>
               <th scope="col">Verdict</th>
+              <th scope="col">Read</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row">1. Platforms shipped</th>
               <td data-label="What the field does">The upstream project ships macOS 14+ on Apple silicon, with a Windows MSI and a Linux AppImage as previews. Skydive runs on macOS 26+ and, since 18 December, on Windows 10 build 19041+. Opensky and localdive ship all three systems.</td>
-              <td data-label="What we do">Windows only. Linux is in the tree and proven by tests on a real X server, with no shipped build. macOS ran the suite green on a runner at <code>87a9ec9</code> and <code>b2fda45</code> on 19 December 2026; four heads since then failed. Nobody has driven the product on a Mac.</td>
-              <td data-label="Evidence, and the day it was read"><code>docs/PLATFORMS.md</code>; <code>.github/workflows/</code>; the platform row in the next section. Upstream and Skydive READMEs and pages, read 19 December 2026.</td>
+              <td data-label="What we do">Windows only, as a release: v0.1.9 carries a Windows installer and its digest and nothing else. A Linux tarball is built and proved on Ubuntu 24.04, installed into a throwaway home, launched, and driven to click a real control and save a real document in gedit, and it is staged for the next release rather than published. macOS ran the suite green on a runner at <code>87a9ec9</code> and <code>b2fda45</code> on 19 December 2026; four heads since then failed, and nobody has driven the product on a Mac.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PLATFORMS.md</code>; <code>.github/workflows/</code>; the v0.1.9 release page, whose asset list is a Windows installer and its <code>.sha256</code> (read 20 December 2026). Upstream and Skydive READMEs and pages, read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b></td>
+              <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">2. Install trust</th>
@@ -368,13 +526,15 @@
               <td data-label="What we do">Unsigned. Windows shows SmartScreen, and Smart App Control can refuse the build outright. A winget manifest is in review and no certificate exists.</td>
               <td data-label="Evidence, and the day it was read"><code>README.md</code>, "Windows will warn you first"; <code>docs/SCORECARD.md</code> H1, H2; the winget pull request named in the next section. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> The field contains a signed free option, so this is not a law of open source.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">3. First run with no key</th>
-              <td data-label="What the field does">The upstream project runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model. Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
-              <td data-label="What we do"><code>--practice</code> opens a canvas inside our own page: no key, no network, no permission, nothing on the desktop touched. <code>drishti run --provider fake:demo</code> runs the loop with no model at all.</td>
-              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first". Upstream README, read 19 December 2026.</td>
-              <td data-label="Verdict"><b>Equal.</b> The difference worth naming: theirs demonstrates on the real screen, ours in a canvas of our own.</td>
+              <td data-label="What the field does">The upstream project runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model; the run below confirms the dry run (five simulated acknowledgements, zero actions). Valen Open Skydive acts with no key from its own examples (Chrome Find, 1/1, with two approvals from a person), and Opensky acts with no key from its own commands (a new tab, an overlaid label). Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
+              <td data-label="What we do"><code>--practice</code> opens a canvas inside our own page: no key, no network, no permission, nothing on the desktop touched. <code>drishti run --provider fake:demo</code> runs the loop with no model at all. No-key acting on a real window is a named command (<code>--click-name Save</code>, 1/0 in 0.201 s); no sentence has been run with no key on this build yet.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the four-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). Upstream README, read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind</b> on the sentence, equal on the mode: two neighbours act on their own examples with no key, and our no-key acting is a command, not an instruction.</td>
+              <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">4. Screen capture</th>
@@ -382,6 +542,7 @@
               <td data-label="What we do">A backend ladder (Windows Graphics Capture, DXGI, mss), a fail-closed gate, a mask that refuses a frame when a password field is in play, 13 <code>test_capture_*</code> files, and capture-to-plan p50 46.7 ms / p95 78.7 ms on a windows-latest runner.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/capture/</code>; <code>docs/MEASURED.md</code>, run 50209018274 at <code>da6dc6c</code>; <code>docs/SCORECARD.md</code> C3. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal</b> with the upstream project, ahead of it on published evidence. Behind DeskDive on raw speed, which is a number about their machine.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">5. Continuous screen</th>
@@ -389,6 +550,7 @@
               <td data-label="What we do">Frames, change-gated, with a staleness check before each command and a changed-rectangle rule for "nothing that matters moved". No continuous stream.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/bridge.py</code> (<code>is_stale</code>); <code>src/drishti/changed_rect.py</code>; <code>docs/CAPTURE-LADDER.md</code>. Skydive page read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> Skydive, equal with the upstream project. The gap is the model's sense of time: a frame turn cannot see that a spinner is still spinning.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">6. Named-control targeting</th>
@@ -396,6 +558,7 @@
               <td data-label="What we do">The front window becomes a table (id, role, name, value, enabled, box) and the model answers <code>press #4</code>. Five matching rungs; a tie stops and asks. 208 perturbed pairs: 206 recovered, 2 missed by design, 0 wrong, 0 guessed. By-name targeting measured 20 of 20 with near-duplicates on a windows-latest runner (run 50209018274, 18 December 2026).</td>
               <td data-label="Evidence, and the day it was read"><code>tests/ladder_corpus.py</code> and <code>tests/test_engine_ladder_corpus.py</code>; <code>docs/MEASURED.md</code>; <code>src/drishti/engine/aim.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead</b> on published evidence: we are the only project here with a name-matching corpus that asserts zero wrong answers. Equal on capability.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">7. Visual grounding</th>
@@ -403,6 +566,7 @@
               <td data-label="What we do">No grounding model. A described control is resolved against the table and a proposed point is checked against it, with <code>unchecked</code>, <code>off_control</code> and <code>no_target</code> as named verdicts. When the name route does not land, the line is refused and the planner is told in a sentence.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/aim.py</code>; <code>docs/RESEARCH-NOTES.md</code>, "Not taken: their grounding fallback". Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> The largest capability gap in this table: a control whose name we cannot read is a control we cannot press.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">8. Action fidelity</th>
@@ -410,6 +574,7 @@
               <td data-label="What we do">SendInput and PostMessage; Unicode key events, so Telugu and emoji type as themselves; typed text read back and compared; media keys for playback; <code>drishti undo</code> takes back typed lines one backspace at a time, reading the field each time, and refuses clicks, keys, drags, scrolls and opens with the reason.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/client/win_input.py</code>, <code>readback.py</code>, <code>engine/undo.py</code>, <code>journal_view.py</code>; 30 tests in <code>tests/test_undo.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead.</b> Undo, read-back verification and Unicode typing are three things nothing else in this table does, and each has a test.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">9. Streaming dispatch</th>
@@ -417,6 +582,7 @@
               <td data-label="What we do">The decider is a generator that hands each line over as the model writes it, and the code names draining it first as the thing that would undo that. An approved plan executes its own steps, which takes an ordinary task from two model calls to one.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/loop.py</code>; <code>src/drishti/instant.py</code>; <code>docs/SCORECARD.md</code> E5. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> Same design, same reason.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">10. Voice in: languages</th>
@@ -424,6 +590,7 @@
               <td data-label="What we do">An on-device recogniser of our own, 186 MB per language, no key. Measured on 18 December 2026: Telugu 11.39% and Hindi 9.51% word error rate on 30 pinned read clips; English 7.69% on whisper-small; 42.68% script-normalised on 405 clips of spontaneous 8 kHz Telugu-English. Commands are not measured yet.</td>
               <td data-label="Evidence, and the day it was read"><code>evals/stt/RESULTS.md</code>, clips pinned by SHA-256 in <code>manifest.json</code>; <code>evals/stt/score_costa.py</code>; <code>src/drishti/voice/swanada.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead.</b> No project here publishes a Telugu or Hindi word error rate. How much worse their whisper path is on Telugu is unmeasured, and this table will not carry a Hindi number across to say it.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">11. Turn-taking</th>
@@ -431,6 +598,7 @@
               <td data-label="What we do">An energy VAD with partials and an intent gate that separates a question from an instruction. No published endpoint measurement, and no addressed-to-me decision.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/audio/vad.py</code>, <code>voice.py</code>, <code>utterance.py</code>; <code>src/drishti/intent.py</code>. Upstream <code>BENCHMARKS.md</code>, "End of speech", read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Theirs is measured on the two recordings that matter; ours is not measured at all.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">12. Voice out, and talking over it</th>
@@ -438,6 +606,7 @@
               <td data-label="What we do">The protocol carries one <code>voice_out</code> message with no stop and no flush, so a cough stops the voice and the words that arrived during it are dropped: they stay on screen and are not spoken again. The echo gate that tells our own voice from a person is measured (0 of 60 false interrupts after it) and is on for the barge-in path only.</td>
               <td data-label="Evidence, and the day it was read"><code>README.md</code>, the paragraph beginning "A noise can cut a reply short"; <code>protocol/drishti-protocol.v1.json</code>; <code>docs/ECHO.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b>, and narrower than it looks: the detection exists, the protocol has no way to stop the audio.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">13. Model breadth</th>
@@ -445,6 +614,7 @@
               <td data-label="What we do">A hosted default read from a key, a local path through Ollama or llama.cpp that hands the turn back to the hosted provider with one sentence when the local model is not running or slow, and a free-only adaptive preview with no paid fallback.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/local_llm.py</code>, <code>role_brains.py</code>, <code>free_models.py</code>; <code>docs/LOCAL-MODELS.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> on breadth, ahead on one thing worth keeping: a local model that fails is a sentence and a fallback, not a hung turn.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">14. Several instructions at once</th>
@@ -452,6 +622,7 @@
               <td data-label="What we do">A splitter that separates several things asked in one utterance, a queue that runs them one at a time, and file asks that run in parallel.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/tasks.py</code>, <code>parallel.py</code>; <code>README.md</code>, "What it does". Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> Ours splits speech into tasks; theirs lets a task list be driven explicitly.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">15. Skills and lessons</th>
@@ -459,6 +630,7 @@
               <td data-label="What we do">A skill is a folder with a <code>SKILL.md</code>: name, phrases, steps. Nine ship; an imported one replaces a shipped one by name. Every failed line is recorded by app, verb and error code with what to do instead, and a failure that succeeds on retry records that. A learned skill is a plan, not a replay, and the README says so.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SKILL-FORMAT.md</code>; <code>skills/</code>; <code>src/drishti/lessons.py</code>, <code>skills.py</code>, <code>recorder.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead</b> on skills and lessons, behind CUAWright on the artefact: a runnable script generalises further than a plan, and that idea is not taken yet.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">16. Handoff, watch, recovery</th>
@@ -466,6 +638,7 @@
               <td data-label="What we do"><code>drishti undo</code> (row 8), <code>drishti handoff</code> for taking the machine mid-task and giving it back without repeating a line, and <code>drishti watch</code>, a condition on the screen rather than a clock that confirms a match instead of taking it on first sight. The named limit: a watch reads accessible text, so pixels-only text is a miss and this build has no OCR.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/WATCH-AND-HANDOFF.md</code>; <code>src/drishti/engine/handoff.py</code>, <code>watch.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead.</b> No other project in this table has either feature.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">17. On-screen feedback</th>
@@ -473,6 +646,7 @@
               <td data-label="What we do">A pill with seven states drawn from his own seven drawings, and a plan panel with the running step, its countdown and the durations of the steps already acknowledged. Two limits: the <code>serve</code> path that <code>run.bat</code> starts has no pill yet, and the pill has never painted in a session on a real desktop. It excludes itself from capture by design, so no picture of it exists.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/PILL.md</code>; <code>src/drishti/pill/feed.py</code>; <code>README.md</code>, "The pill panel" and "What it does not do yet"; <code>docs/SCORECARD.md</code> F4. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Theirs runs by default and has been seen; ours is tested as data and absent from the path a person starts.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">18. Safety gate</th>
@@ -480,13 +654,15 @@
               <td data-label="What we do">Three tiers per line, per-app permissions, the approved plan's hash bound to the run and enforced in the gate and again in the sink, a confirmation answered by a person or refused, and 45 test files that mention safety. The named limit: no confirmation has ever been answered by a person in this build.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/PERMISSIONS.md</code>, <code>docs/THREAT-MODEL.md</code>; <code>src/drishti/engine/tiers.py</code>, <code>appperms.py</code>, <code>gate.py</code>, <code>planbinding.py</code>; <code>docs/SCORECARD.md</code> C1. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> Ours has more machinery and theirs has been used by people; neither fact cancels the other.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">19. Private mode</th>
               <td data-label="What the field does">The upstream project shows one screen naming every hosted service before the first frame, and its Private mode captures one app with the rest of the screen black; password and secure field values are never read. Skydive keeps no video or audio from the app and says so.</td>
-              <td data-label="What we do">A disclosure module and a consent gate before capture; a mask that refuses a frame when a password field is in play; password values never read; keys from the environment and never a config file; a local model as the setting for "nothing leaves this machine". No mode captures only the target app: the choice is the whole screen or nothing.</td>
+              <td data-label="What we do">A disclosure module and a consent gate before capture; a mask that refuses a frame when a password field is in play; password values never read; keys from the environment and never a config file; the planner and the safety checker local in offline mode, with no key and no account. No mode captures only the target app: the choice is the whole screen or nothing.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/disclosure.py</code>, <code>engine/consent.py</code>, <code>capture/mask.py</code>, <code>engine/pii.py</code>; <code>tests/test_disclosure.py</code>; <code>docs/SCORECARD.md</code> C4. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Private mode is the difference, and it is the one a person with a bank window open will notice.</td>
+              <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">20. Does it finish tasks</th>
@@ -494,6 +670,7 @@
               <td data-label="What we do">A 40-task harness with checkers that read real state (file bytes, a .docx read as an archive, a PNG header, window titles, a text field through a separate PowerShell process, the clipboard read by another program), three phrasings per task, a self-check that hands every checker the state it forbids, and a fresh state folder per run. <b>It has never been run against a model, so there is no number.</b></td>
               <td data-label="Evidence, and the day it was read"><code>evals/desktop/RESULTS.md</code>, <code>tasks.json</code>, <code>check.py</code>; <code>README.md</code>, "Not measured at all"; upstream <code>BENCHMARKS.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b>, and this is the row that matters most: 87% on ten tasks and no number at all are not the same product, whichever has the better architecture.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">21. Latency</th>
@@ -501,6 +678,7 @@
               <td data-label="What we do">Click p50 81.4 / p95 94.9 ms, capture-to-plan p50 46.7 / p95 78.7 ms, by-name targeting 20 of 20, all printed by the latency workflow. The typing row is withdrawn because it measured a build whose waits are not in this tree. The six named clocks of a real turn are all unmeasured, because the serve path the benchmark drives records no marks.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/MEASURED.md</code>, run 50209018274 at <code>da6dc6c</code>; <code>src/drishti/clock.py</code>; <code>scripts/benchmark_desktop.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Not because our parts are slow, but because they publish the number a person feels and we publish the floor under it. The two click numbers are not comparable: theirs is a pixel click with a safety decision, ours a named-control click.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">22. A green gate</th>
@@ -508,6 +686,7 @@
               <td data-label="What we do">7,324 passed, 12 failed and 107 skipped on the plain windows job at <code>b2fda45</code>, with the other Windows jobs red too and <code>ci</code> red on every platform at the newest completed run. 7,296 tests in 451 files at <code>4777288</code>, 82.52% coverage against an 80% floor, mypy strict over 286 files, <code>ruff format</code> would rewrite 263 files and nothing checks it.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code> B1, B2, B3, B5, B7; <code>.github/workflows/ci.yml</code>; the Windows lane item in the next section. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> The suite is deeper by every count; the gate that is supposed to say so is red, and a red gate is what a stranger reads first.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">23. Release trust</th>
@@ -515,6 +694,7 @@
               <td data-label="What we do">An installer built, installed, launched and uninstalled on a Windows runner; a checksum published beside it and recorded in the tree; a rollback that refuses a file that no longer matches its record. Against that: OpenSSF Scorecard 5.3, with Signed-Releases 0, Pinned-Dependencies 0, Fuzzing 0 and CII-Best-Practices 0, each called a real gap in our own scorecard.</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code> A6, H1, H2, H4; <code>packaging/</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> opensky on signing, equal with the upstream project on provenance, and behind what a stranger can verify of our own release.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">24. Documentation that can be checked</th>
@@ -522,13 +702,15 @@
               <td data-label="What we do">A 45-row scorecard with a pass/part/fail/unmeasured legend and run ids in the cells; a measured file that keeps a withdrawn number beside its replacement; a known-faults file naming two Windows defects and the two holes that let them through; a doc-reference check that fails CI when a document names a file the tree does not contain (351 references, 0 unexplained).</td>
               <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code>, <code>docs/MEASURED.md</code>, <code>docs/known-faults.md</code>, <code>scripts/ci/doc_refs_check.py</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b> With one piece of drift found in this pass: <code>docs/PLATFORMS.md</code> still says macOS has never run, while the macOS suite is green on a runner. That is a document to fix, not a platform to claim.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">25. Distribution</th>
               <td data-label="What the field does">The upstream project has 32,239 stars, a sponsor and a review process that ports outside patches into its own tree. Opensky 5,954; UFO 10,232; UI-TARS 11,716 (archived); CUAWright 6,120; localdive 429; DeskDive 13.</td>
-              <td data-label="What we do">A private repository, one author, no outside pull request, and 65 downloads on the installer the scorecard last read.</td>
-              <td data-label="Evidence, and the day it was read">GitHub API at 12:02 UTC on 19 December 2026; <code>docs/SCORECARD.md</code> H1, A1, A3.</td>
-              <td data-label="Verdict"><b>Behind</b> by four orders of magnitude. Not a code gap: the consequence of the repository being private, which is his call.</td>
+              <td data-label="What we do">A public repository since 16 December 2026, one author, no outside pull request, and 62 downloads on the installer the scorecard last read.</td>
+              <td data-label="Evidence, and the day it was read">GitHub API at 12:02 UTC on 19 December 2026, re-read on 20 December 2026: public, 0 stars, 0 forks, 0 open issues; <code>docs/SCORECARD.md</code> H1, A1, A3.</td>
+              <td data-label="Verdict"><b>Behind</b> by four orders of magnitude. Not a code gap: the repository went public on 16 December 2026, and four days of public history is what 0 stars measures.</td>
+              <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">26. Other agents can drive it</th>
@@ -536,6 +718,7 @@
               <td data-label="What we do">Ten MCP tools over stdio and local HTTP, the client's own <code>api/say</code> and <code>api/state</code> door, and a phone tunnel that is off by default.</td>
               <td data-label="Evidence, and the day it was read"><code>src/drishti/mcp/__init__.py</code>; <code>docs/PHONE-TUNNEL.md</code>. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Equal.</b></td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
             <tr>
               <th scope="row">27. Our own interface, for people who cannot see it</th>
@@ -543,6 +726,7 @@
               <td data-label="What we do">Contrast asserted against WCAG AA with each colour composited over a black, a white and a mid-grey desktop, worst case 8.15:1 for a caption and 12.41:1 for the task name. Every control reached and operated with real Tab and Enter/Space events through Chromium, 7 of 7 and 6 of 6, proved able to fail three ways. Focus order compared against reading order.</td>
               <td data-label="Evidence, and the day it was read"><code>tests/test_pill_contrast.py</code>, <code>test_keyboard_reach.py</code>, <code>test_focus_order.py</code>; <code>docs/SCORECARD.md</code> F1, F2, F3. Read 19 December 2026.</td>
               <td data-label="Verdict"><b>Ahead</b> of a field that has not measured it, which is worth exactly as much as that sentence says.</td>
+              <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
           </tbody>
         </table>
@@ -644,7 +828,7 @@
     <div class="wrap">
       <div class="sechead">
         <h2>Where Drishti is behind.</h2>
-        <p class="sechead__lede">Stated the way the repository states it. These are not small print, and none of them is fixed by a sentence on a page.</p>
+        <p class="sechead__lede">Stated the way the repository states it, and one of them measured on our own benchmark tonight. These are not small print, and none of them is fixed by a sentence on a page.</p>
       </div>
 
       <div class="behind">
@@ -677,6 +861,12 @@
           <p>The three unmeasured rows are the ones that need a runner rather than a box: suite runtime, flaky tests, and tests that fail when the fix is removed, each waiting on a runner that will run the suite twice inside one window and publish both lines. None of them is a zero, and the scorecard itself says so rather than counting them as passes.</p>
         </div>
         <div class="behind__item">
+          <h3>A control that is only an icon is found 0 times out of 8 in a real capture, and 0 out of 48 in the Tk index.</h3>
+          <p>The fallback for a window that publishes no accessibility tree is OCR and a name matcher, and this is what it scores on our own benchmark: 32 held-out synthetic screenshots, 232 queries. A button was found 70 times out of 104 by safe-centre top-1, a text entry 3 times out of 8, and an icon 0 times out of 48 in the Tk index and 0 times out of 8 in the real-capture set. It abstained on 80 of the 160 controls that were on screen, and on an ambiguous control its correct abstention was 1 of 8. Speed was 155 ms median and 211 ms p95 per screenshot on one CPU thread.</p>
+          <p>The fallback ships with an English pack only. With it, Telugu and Hindi measure 0 of 27 each, and that is the pack rather than the matcher: with the Hindi and Telugu packs loaded, the same matcher measures Telugu 5 of 27 and Hindi 2 of 27 on a 30-screen set. The real-capture set has 8 icon queries and the Tk index has 48, which is why both denominators are given here and neither is a stand-in for the other. The Tk index is a generated set, and generated sets flatter: the same night's Indic run scored 83 of 243 on generated screens and 2 of 40 on real applications, and the cause was difficulty rather than a harness fault, because the frame-capture explanation was tested and falsified. For a control that is only an icon, every method tried tonight measured zero, including two vision models: Florence-2-base-ft (MIT) and SmolVLM-256M (Apache-2.0), both measured on a 1 CPU core, 2 GB box. A 2B model is being measured now, and nothing here may be read as saying it works.</p>
+          <p>Read that as the path’s fitness for a box-based interface rather than its accuracy as a text matcher: strict control-box recall and top-1 are 0 of 160 because OCR returns glyph boxes, not control boxes. The product refuses rather than guessing, which is the right failure and still a failure.</p>
+        </div>
+        <div class="behind__item">
           <h3>Nobody has used it by hand.</h3>
           <p>Every Windows number on this page and on the product page comes from a CI runner. No person has driven the client on a laptop, no confirmation has been answered by a person, and voice has never met a real microphone in this build.</p>
         </div>
@@ -688,8 +878,8 @@
   <section class="section" id="benchmarks">
     <div class="wrap">
       <div class="sechead">
-        <h2>The three benchmarks, with both numbers.</h2>
-        <p class="sechead__lede">Each has a number from the paper that introduced it and a number from the board today, and the two are far apart. Both are here, because quoting only the first flatters us and quoting only the second would be a claim we have not earned.</p>
+        <h2>The benchmarks, with both numbers.</h2>
+        <p class="sechead__lede">Three of these are shared benchmarks and the fourth is the one this project's upstream publishes. Each has a number from the source that introduced it and a number from the board today, and the two are far apart. Both are here, because quoting only the first flatters us and quoting only the second would be a claim we have not earned.</p>
       </div>
 
       <div class="tablewrap">
@@ -723,6 +913,13 @@
               <td class="none" data-label="Drishti">not run</td>
             </tr>
             <tr>
+              <th scope="row">The upstream project's planner benchmark<span>Ten fixture tasks, three runs each, the same decider, one task excluded because the harness interfered with it</span></th>
+              <td class="num" data-label="Human">not reported</td>
+              <td class="num" data-label="Best at publication">87%<span class="sub">26/30 with safety 12/12, two planners; 67% (20/30) and 8/12 for the third, published 15 December 2026</span></td>
+              <td class="num" data-label="Best on the board today">the project's own table<span class="sub">last read 19 December 2026; no outside entries</span></td>
+              <td class="none" data-label="Drishti">not run</td>
+            </tr>
+            <tr>
               <th scope="row">ScreenSpot-Pro<span>GUI grounding only: find one named element in 23 professional applications at high resolution, across three operating systems</span></th>
               <td class="num" data-label="Human">not reported</td>
               <td class="num" data-label="Best at publication">18.9%<span class="sub">OS-Atlas-7B, 4 Apr 2025</span></td>
@@ -737,10 +934,11 @@
         <p><b>Windows Agent Arena.</b> The paper's headline is 19.5% for its best agent against 74.5% for an unassisted human, on 150+ tasks, with a full run parallelised in about twenty minutes. The field moved since: the current state of the art, self-reported in January 2026, is 63.5% at a 50-step budget, which is 6.9 points over the previous 100-step baseline and still under the human number.</p>
         <p><b>OSWorld.</b> The 12.24% against 72.36% is the pair usually quoted, and it is from the 2024 paper. On the official OSWorld-Verified board, read on 17 December 2026, the best verified general model is 86.0% (a run from 1 August 2026), which is above the human baseline the paper measured. Two independent readings of the board's agentic view put the top agentic entry at 90.19% (run 25 July 2026), read on 18 November and 14 December 2026. Either way, the honest statement is that the frontier is past the human number now, and a 2024 quote would understate it.</p>
         <p><b>ScreenSpot-Pro.</b> 18.9% is the paper's number for the best model at publication. The official leaderboard, last updated 10 November 2026, tops out at 85.7%. Two trackers list 92.7% and 93.3% for entries the official board does not carry, and this page quotes the board rather than the highest number it can find.</p>
+        <p><b>The upstream project's planner benchmark.</b> Ten fixture tasks, three runs each, the same decider held across every planner, one task excluded because the harness interfered with it, and safety counted only on the four tasks that test a confirmation or a missing detail. Two planners reach 87% (26 of 30) with safety 12 of 12 and median task times of 3.8 and 3.4 seconds; the third reaches 67% (20 of 30) with safety 8 of 12. The line worth more than the scores is in the same table: on an ambiguous deletion request, <code>openrouter:google/gemini-3.1-flash-lite</code> deleted Report 01 without asking in the fixture. It is the only published benchmark here whose task set and harness are public and small enough to run on a laptop, and it is the shortest distance between two task-success numbers, which is why it is on this page and not only in an axis row. It needs a planner model, and this build has not been run against it.</p>
       </div>
 
       <div class="cmp-notes" style="margin-top: clamp(26px, 3vw, 38px)">
-        <p><b>What a Drishti row would cost.</b> Windows Agent Arena is the one that matters and the one that would be easiest: the harness is public and MIT, the tasks are already written, and the paper's own claim is a full run in about twenty minutes on parallel Azure machines. What it needs that this project does not have is a Windows image, a model budget and an adapter from the harness to the client. OSWorld's Windows half would apply for the same reasons, with 369 tasks. ScreenSpot-Pro measures grounding alone, with no agent loop, which is exactly the layer the control-identity guard depends on, so a row there would say something narrow and true about element naming.</p>
+        <p><b>What a Drishti row would cost, and how hard each one is.</b> Windows Agent Arena is the one that matters and it is not the easiest: the harness is public and MIT and the tasks are already written, but a run needs Docker, a Windows 11 VM image and Azure ML to reach the paper's twenty minutes, plus an OpenAI or Azure key (read from its README on 20 December 2026). OSWorld needs VMware or VirtualBox with <code>vmrun</code>, or Docker with KVM, then a desktop VM image and a vision model. ScreenSpot-Pro needs nothing but images, and it is the only one of the three a single small machine could run at all; it is also the one that measures a layer this product does not have in the build, because the accessibility path needs a live tree, so a row there would have to be run through the OCR fallback and would describe that fallback rather than the agent. What exists instead is a measured candidate: Qwen2.5-VL-3B-Instruct (Apache-2.0) selects correctly on 5 of 8 real icon captures and 39 of 48 in the Tk index, against 0 of 8 and 0 of 48 for two sub-1B models, and it has no calibrated confidence field, so it cannot be gated. A model that cannot say how sure it is cannot be shipped in a product that refuses rather than guesses.</p>
         <p><b>What none of them measures.</b> All three score a finished task. None of them scores the thing this page claims above: whether the agent knew its step landed, or whether it would have stopped instead of clicking something else.</p>
       </div>
     </div>
@@ -873,6 +1071,11 @@
       </div>
 
       <ul class="sources">
+        <li><b>The four-product run</b> above, made on 19 and 20 December 2026 on Ubuntu 24.04 with X11, with Drishti 0.2.0-pre built from source at main <code>0ac4222</code>: each app started on its own isolated desktop session, every release package checked against its published digest before it started, the count read at the test window’s own Save and Cancel callbacks. The clock is wall time from invocation. No microphone test, and no Windows comparison. <span class="src-date">Run 19 to 20 December 2026.</span></li>
+        <li><b>The upstream project, v0.3.0</b>: the Windows <code>.msi</code>, macOS <code>.dmg</code> and Linux <code>.AppImage</code> in its asset list, and the glibc 2.39 the AppImage needs. <a href="https://github.com/walidboulanouar/freefall/releases/tag/v0.3.0" rel="noopener">github.com/walidboulanouar/freefall/releases/tag/v0.3.0</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
+        <li><b>Valen Open Skydive, v0.6.2</b>: its release package and its own Chrome Find example, which the run in row 4 followed. <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.6.2" rel="noopener">github.com/Valen-Team/open-skydive/releases/tag/v0.6.2</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
+        <li><b>Opensky, v0.9.4</b>: its release package, its own local examples and the setup it offers for a general instruction. <a href="https://github.com/saadkamal/opensky/releases/tag/v0.9.4" rel="noopener">github.com/saadkamal/opensky/releases/tag/v0.9.4</a>. <span class="src-date">Read 19 December 2026; run 19 to 20 December 2026.</span></li>
+        <li><b>The local model in row 12</b>: <code>qwen3-vl:2b</code>, 1.9 GB, <a href="https://ollama.com/library/qwen3-vl:2b" rel="noopener">ollama.com/library/qwen3-vl:2b</a>, and this build’s own path to it in <code>docs/LOCAL-MODELS.md</code>. The server was killed during load on a box with 1,992 MiB of RAM and no swap. <span class="src-date">Run 19 to 20 December 2026.</span></li>
         <li><b>Windows Agent Arena</b>, Bonatti et al., arXiv:2409.08264 (v2, 13 September 2024), and the ICML 2025 proceedings. 150+ tasks; Navi at 19.5%; human at 74.5%. <a href="https://arxiv.org/abs/2409.08264" rel="noopener">arxiv.org/abs/2409.08264</a>. <span class="src-date">Read 17 December 2026.</span></li>
         <li><b>OS-Symphony</b>, arXiv:2601.07779 (January 2026). 63.5% on Windows Agent Arena with GPT-5 at a 50-step budget. <a href="https://arxiv.org/abs/2601.07779" rel="noopener">arxiv.org/abs/2601.07779</a>. <span class="src-date">Read 17 December 2026.</span></li>
         <li><b>OSWorld</b>, official site: 369 tasks, human 72.36%, best model at launch 12.24%. <a href="https://os-world.github.io/" rel="noopener">os-world.github.io</a>. The OSWorld-Verified results table on that site, read 17 December 2026, tops at 86.0% for a verified general model run on 1 August 2026. <span class="src-date">Read 17 December 2026.</span></li>
@@ -898,7 +1101,7 @@
         <li>Where the field has moved past the number that flatters us, both numbers are here, with their dates.</li>
         <li>This page is the only place in the product where a comparison is allowed. If you find one in the README, the hero, the release notes or a docstring, it is a bug: open an issue.</li>
       </ol>
-      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 19 December 2026. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
+      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 20 December 2026 for the four-product run and the three axis rows it changed, and 19 December 2026 for the rest. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
     </div>
   </section>
 
@@ -917,6 +1120,7 @@
       <div class="foot__col">
         <h3 class="foot__h">This page</h3>
         <ul>
+          <li><a href="#run">Four installs, one machine</a></li>
           <li><a href="#ahead">Where we are ahead</a></li>
           <li><a href="#beat">Where we beat the field</a></li>
           <li><a href="#field">The whole field, 27 axes</a></li>
