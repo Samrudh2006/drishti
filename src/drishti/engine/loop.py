@@ -27,6 +27,7 @@ from .decide import Decision, Refusal
 from .gate import ChangeCheck, Frame, needs_decision
 from .repair import Repairs
 from .settle import FLOOR_MS, INTERVAL_MS, SETTLE_CAP_MS, Settled, settle, settled_after
+from . import naming
 
 MAX_STEPS = 40
 MAX_REFUSALS = 3
@@ -215,6 +216,11 @@ class Run:
     # after its input. A run that ends having told it zero times ended without the
     # one piece of feedback that could have changed its route.
     told_nothing_changed: int = 0
+    # How many lines aimed at a control by its name, and how many at a pixel. Counted
+    # as they are handed to the executor, refusals included, so a run carries the two
+    # numbers its journal is written from instead of leaving a reader to parse lines.
+    named_lines: int = 0
+    pixel_lines: int = 0
     # Lines the gate or the frame check refused before they reached the client, with
     # the reason. A refusal that is not on the run is a refusal nobody can see: the
     # history would show a task that failed for no stated cause.
@@ -235,6 +241,11 @@ class Run:
         if self.repairs:
             head += f", after {self.repairs} repair{'s' if self.repairs != 1 else ''}"
         lines = [head, *[step.line() for step in self.steps]]
+        if self.named_lines or self.pixel_lines:
+            # How the run aimed, in the same two words the journal uses. A run that
+            # printed only its steps left a reader to count `#N` against coordinates.
+            # Before the summary, because the summary is the last thing read.
+            lines.append(f"aim: {self.named_lines} by name, {self.pixel_lines} by pixel")
         if self.done_summary:
             lines.append(f"done: {self.done_summary}")
         return "\n".join(lines)
@@ -1061,6 +1072,15 @@ class EngineLoop:
                     if decision.verb in ("say", "note"):
                         run.said.append(decision.text)
                         continue
+                    # How this line aims, counted before it runs: a line the gate or
+                    # the naming rule refuses is still a line the model wrote, and a
+                    # count that dropped refusals would report the engine as more
+                    # named than it is.
+                    aimed = naming.of(decision)
+                    if aimed == naming.BY_NAME:
+                        run.named_lines += 1
+                    elif aimed == naming.BY_PIXEL:
+                        run.pixel_lines += 1
                     outcome = self.execute(decision)
                     turn_lines += 1
                     if outcome.refused or outcome.safety:
@@ -1101,6 +1121,7 @@ class EngineLoop:
                                 verified=outcome.verified,
                                 detail=outcome.detail,
                                 action={**(outcome.undo or {}), "verb": decision.verb},
+                                by=aimed,
                             )
                         )
                     if outcome.safety or outcome.refused:

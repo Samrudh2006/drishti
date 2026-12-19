@@ -32,6 +32,7 @@ from datetime import datetime
 from pathlib import Path
 
 from drishti.engine.journal import GENESIS, digest
+from drishti.engine.naming import tally as naming_tally
 
 NO_FRAME_EVIDENCE = "no frame evidence on this line"
 FOLLOWS = "follows the line before it"
@@ -67,6 +68,10 @@ class Step:
     prev: str
     verdict: str
     raw: str = ""
+    # How the line aimed, when it aimed at the screen at all: `name` for a control
+    # number, `pixel` for a coordinate, "" for a line that aimed at neither and for
+    # every record written before the field existed. `engine.naming` counts these.
+    by: str = ""
 
     @property
     def when(self) -> str:
@@ -273,7 +278,25 @@ def _step(number: int, raw: str, prev: str, linked: bool) -> Step:
         prev=recorded_prev,
         verdict=verdict,
         raw=raw,
+        by=str(body.get("by") or ""),
     )
+
+
+def _records_of(replay: Replay) -> list[dict[str, object]]:
+    """The replay's own records, parsed, for a counter that reads fields rather than text.
+
+    A line whose record cannot be read is left out: it is already reported as a line the
+    file cannot read, and a count that guessed at it would be the reader's opinion.
+    """
+    out: list[dict[str, object]] = []
+    for step in replay.steps:
+        try:
+            entry = json.loads(step.raw)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            out.append(entry)
+    return out
 
 
 def _moment_of(body: dict[str, object]) -> float:
@@ -301,7 +324,11 @@ def moment(text: str) -> float:
 
 
 def _flags(step: Step) -> str:
-    return f"{'sent' if step.sent else 'not sent'}, {'verified' if step.verified else 'not verified'}"
+    out = f"{'sent' if step.sent else 'not sent'}, {'verified' if step.verified else 'not verified'}"
+    if step.by:
+        # The one thing a reader cannot get from the line text without parsing it.
+        out += f", by {step.by}"
+    return out
 
 
 def render_text(replay: Replay) -> str:
@@ -315,6 +342,10 @@ def render_text(replay: Replay) -> str:
         f"{replay.path}",
         f"{count}, {replay.span}",
         f"chain {replay.chain}",
+        # How the recorded lines aimed, counted from the records themselves rather than
+        # from the line text: the product's claim is that it presses controls by name,
+        # and this is the number that claim is worth.
+        f"aim: {naming_tally(_records_of(replay)).sentence()}",
         f"file sha256 {replay.digest} ({replay.size} bytes)",
         "",
     ]
@@ -601,6 +632,7 @@ def as_dict(replay: Replay) -> dict[str, object]:
         "broken_at": replay.broken_at,
         "sha256": replay.digest,
         "bytes": replay.size,
+        "naming": naming_tally(_records_of(replay)).as_dict(),
         "lines": [
             {
                 "number": step.number,
@@ -613,6 +645,7 @@ def as_dict(replay: Replay) -> dict[str, object]:
                 "detail": step.detail,
                 "hash": step.digest,
                 "verdict": step.verdict,
+                "by": step.by,
             }
             for step in replay.steps
         ],

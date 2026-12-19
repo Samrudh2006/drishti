@@ -61,6 +61,10 @@ ALLOWED_IMPORTS = {
     "datetime",
     "pathlib",
     "drishti.engine.journal",
+    # The named-against-pixel count, read from the records' own `by` field. It is here
+    # because it is the same kind of module as the journal: no socket, no subprocess, no
+    # model, no input, stdlib only - `test_naming_by_line.py` holds it to that.
+    "drishti.engine.naming",
 }
 
 

@@ -69,6 +69,19 @@ def _takes_text(role: str) -> bool:
     return "type" in ROLE_ACTIONS.get((role or "").strip(), frozenset())
 
 
+def _clickable(role: str) -> bool:
+    """Whether this kind of control can be pressed, by our own role table.
+
+    The same rule as `_takes_text`, read from the same table: a role the vocabulary
+    says can be clicked is a role `click #N` can carry out. A pane, a document, a cell
+    and a terminal are not here, which is what keeps a pixel click on one of them a
+    legitimate line rather than something to refuse.
+    """
+    from drishti.structure.elements import ROLE_ACTIONS
+
+    return "click" in ROLE_ACTIONS.get((role or "").strip(), frozenset())
+
+
 # How long to watch the pressed control, and how often. A control that acts answers
 # within a frame or two; one that does nothing looks the same for ever, and the wait
 # must not hold the turn while it does.
@@ -921,6 +934,14 @@ class OurBrain:
         # What the session gathered (client state, memory, history), in the order it
         # added them: the same hints the vendored loop puts after the feedback.
         hints: list[str] = [str(h) for h in (getattr(self, "hints", None) or [])]
+        # Why there is no element table, when the reason is more than "nothing arrived":
+        # the store carries a sentence for the cases where an empty table would read as
+        # "this screen has no controls on it" - a brain on another machine, a desktop
+        # with no reader. Said here rather than left to the empty list, because a model
+        # that is not told why will plan as if the screen had been read.
+        no_table = str(getattr(self.elements, "note", "") or "")
+        if no_table:
+            hints.append(no_table)
         # The app in front: the frame's own name for it when the capture layer gives
         # one, else the app the client last reported in its state.
         app = str(frame.meta.get("app") or "") or self._front_app()
@@ -1026,6 +1047,45 @@ class OurBrain:
         from drishti.engine.commands import element_describe
 
         return element_describe(under[1])
+
+    def _nameable_under(self, decision: Decision) -> tuple[int, dict[str, Any]] | None:
+        """The control at this pixel that the table could also press by name, or None.
+
+        This is the other half of `_landed`: the same lookup, asked before the line
+        goes out instead of after. A pixel click that lands on a button the table
+        already numbers is a click the engine did not have to guess, and the product's
+        claim is that it does not guess those. So the line is refused, with the number
+        in the sentence, and the model's next attempt names the control.
+
+        Four things have to hold, and each of them is a way this stays honest:
+
+        * the line is a press at a pixel - `move`, `drag`, `scroll` and the drawing
+          verbs have no name form at all, so there is nothing to ask them to use;
+        * the client says it carries element lines (`elements_actionable`), because
+          refusing a pixel click with no working alternative leaves the model with no
+          route at all;
+        * the table the turn was shown has an id the client can resolve `#N` in, since
+          a number without its table is a line the client cannot carry out;
+        * the control under the point is one the role table says can be clicked, and it
+          has a name. A pane, a document, a cell and a terminal are none of those, which
+          is what keeps a canvas click a legitimate line.
+        """
+        if decision.verb not in PRESS_VERBS or decision.on_element:
+            return None
+        if not bool(getattr(self.cfg, "elements_actionable", True)):
+            return None
+        if not self._table_id():
+            return None
+        rows = self._rows()
+        if not rows:
+            return None
+        under = aim.named_under(rows, int(decision.x), int(decision.y))
+        if under is None:
+            return None
+        index, element = under
+        if not _clickable(str(element.get("role") or "")):
+            return None
+        return index, element
 
     def _table_id(self) -> str | None:
         """The client's own id for the table this turn was shown.
@@ -1472,6 +1532,30 @@ class OurBrain:
             return self._execute_ink(decision)
         if decision.on_element:
             return self._execute_on_element(decision)
+        named = self._nameable_under(decision)
+        if named is not None:
+            # A pixel click on a control the table already numbers. Refused, not
+            # corrected: what runs stays exactly the line the model wrote, the number is
+            # in the sentence, and the safety tier of the pixel line is not quietly
+            # lowered to a named control's. The next turn names it.
+            index, element = named
+            from drishti.engine.commands import element_describe
+
+            what = element_describe(element)
+            return Outcome(
+                False,
+                refused=True,
+                replan=True,
+                detail=(
+                    f"the point ({decision.x}, {decision.y}) is on {what}, which is #{index} in the table, "
+                    "so the pixel click was not sent"
+                ),
+                note=(
+                    f"({decision.x}, {decision.y}) is on {what}, which is #{index} in the table this turn "
+                    f"was shown. Write `{decision.verb} #{index}` so the line names the control instead of "
+                    "aiming at a pixel."
+                ),
+            )
         verb = VERB_FOR_SINK.get(decision.verb)
         if verb is None:
             return Outcome(False, detail=f"this engine cannot send {decision.verb!r} to the client yet")

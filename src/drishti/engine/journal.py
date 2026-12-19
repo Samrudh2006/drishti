@@ -134,6 +134,12 @@ class Record:
     characters it typed, and what the field held on either side of them when the client
     read it back. It is optional, because a journal written before this existed is still
     a journal, and a record without it is a record undo will not guess about.
+
+    `by` is how the line aimed, when it aimed at the screen at all: `name` for a control
+    number, `pixel` for a coordinate. It is written by the loop from the decision itself
+    (`engine.naming`), so the count of named against pixel lines is read out of this
+    file instead of parsed out of the line text afterwards. A record from before this
+    field existed has no `by`, which is why `naming.tally` counts those apart.
     """
 
     at: float
@@ -145,6 +151,7 @@ class Record:
     detail: str = ""
     action: dict[str, Any] | None = None
     planned: bool = False
+    by: str = ""
 
     def body(self) -> dict[str, Any]:
         out = {
@@ -161,6 +168,8 @@ class Record:
         # written down.
         if self.planned:
             out["planned"] = True
+        if self.by:
+            out["by"] = self.by
         if self.action:
             out["action"] = _redacted(self.action)
         return out
@@ -226,6 +235,7 @@ class Journal:
         detail: str = "",
         action: dict[str, Any] | None = None,
         planned: bool = False,
+        by: str = "",
     ) -> dict[str, Any]:
         """Append one action and return the record as it was written.
 
@@ -236,7 +246,7 @@ class Journal:
         a run the person cannot read afterwards, and a line recorded as sent would be a
         script presented as the real thing.
         """
-        entry = Record(self.clock(), line, before, after, sent, verified, detail, action, planned).body()
+        entry = Record(self.clock(), line, before, after, sent, verified, detail, action, planned, by).body()
         ensure_private(self.path.parent)
         with _append_lock(self.path):
             prev = self._last_hash()
@@ -263,6 +273,7 @@ class Journal:
             detail=str(fields.get("detail") or ""),
             action=dict(action) if isinstance(action, dict) else None,
             planned=bool(fields.get("planned")),
+            by=str(fields.get("by") or ""),
         )
 
     def verify(self) -> int | None:
