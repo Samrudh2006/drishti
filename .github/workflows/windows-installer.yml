@@ -70,6 +70,24 @@ jobs:
           python -m PyInstaller --noconfirm --clean packaging/drishti.spec
           python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
 
+      - name: the packaged brain can read a window's elements
+        # The release notes make a claim about a shipped product, so the build proves it on
+        # the exe a person installs and not on the build graph. `live --check` prints every
+        # piece the live loop needs; the two that name the element tree are the question
+        # here. Nothing in this job asked before 0.1.9, and the answer would have been no:
+        # the frozen bundle carried uiautomation the module but not the two DLLs beside it,
+        # and the only sign was a PyInstaller warning in the build log.
+        shell: pwsh
+        run: |
+          $check = & ".\dist\drishti\drishti.exe" live --check
+          $check | Write-Host
+          $tree = @($check | Where-Object { $_ -match "element tree \(UIA\)" })
+          if ($tree.Count -eq 0) { throw "the packaged brain did not report the element tree at all" }
+          if ($tree[0] -notmatch "^ok") { throw "the packaged brain cannot read a window's elements: $($tree[0])" }
+          $actions = @($check | Where-Object { $_ -match "element actions \(UIA patterns\)" })
+          if ($actions.Count -eq 0) { throw "the packaged brain did not report element actions at all" }
+          if ($actions[0] -notmatch "^ok") { throw "the packaged brain cannot act on elements: $($actions[0])" }
+
       - name: the packaged brain carries the on-device recogniser and can fetch its model
         # The exe, not python: a brain built without the extra starts fine and then
         # cannot hear Telugu, which is the defect this step exists to catch. It
