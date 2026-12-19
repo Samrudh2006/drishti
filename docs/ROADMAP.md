@@ -154,15 +154,17 @@ Signing needs a certificate, which is money, and it is his to spend. The work is
 describe: a CI step that signs and verifies the installer, and a release note that says which
 certificate signed it. Until then the README keeps saying it is unsigned.
 
-### B5. One document has drifted — S
+### B5. One document had drifted — closed, with one question left open
 
-`docs/PLATFORMS.md` still says macOS has never run, while the macOS suite is green on a
-runner. A document that is wrong about a platform is worse than a short one.
+`docs/PLATFORMS.md` used to say macOS had never run while the macOS suite was green on a
+runner. The table now names the run and the red, and `python3
+scripts/ci/doc_refs_check.py` passes (512 references in 113 documents, 0 unexplained, on
+20 December 2026).
 
-**Work.** Re-read the platform table against the workflows and the newest runs, and make the
-file say what is true now, including what a green suite does not prove.
-
-**Done when** `python3 scripts/ci/doc_refs_check.py` passes and the table names a run.
+**What is not settled.** Two documents disagree about the macOS job: `docs/PLATFORMS.md`
+says it has been red since `c94b2f5`, and the v0.1.9 release notes say `macos` was green
+on `7bd4092`. Both cannot be right. The next reader settles it against the runs and makes
+the loser say the winner's date.
 
 ### B6. Three scorecard rows cannot be measured on one box — M
 
@@ -247,11 +249,13 @@ already hold. A word box is clickable down to about 8 px of glyph height, measur
 that the frame is enlarged and read once more. What remains is the watch itself, and the
 language packs beyond English.
 
-### C6. Nobody knows it exists — his call
+### C6. Nobody knows it exists — public now, and the front door is the work
 
-The repository is private, the count of people who have used it is zero, and that is a
-decision rather than a defect. When he wants it public, the work is a first-run page, a
-release note and an issue tracker that answers; none of it belongs in this file until then.
+The repository is public and the count of people who have used it is still zero. That is
+no longer a decision to make; it is a set of doors to open. The front door is written:
+`CONTRIBUTING.md`, `ROADMAP.md`, `docs/GOOD-FIRST-ISSUES.md` and the templates in
+`.github/ISSUE_TEMPLATE/`. What is still missing is a person outside this project who has
+used it and said so, and that is not something a file can do.
 
 ## The first three, and why
 
