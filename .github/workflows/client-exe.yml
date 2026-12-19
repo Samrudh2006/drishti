@@ -45,7 +45,7 @@ permissions:
 # finished, 147 of 302 run-minutes.
 concurrency:
   group: client-exe-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build-and-self-test:
