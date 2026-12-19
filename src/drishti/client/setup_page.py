@@ -135,9 +135,10 @@ PAGE = """<!doctype html>
 
 <div class="card" id="firstaction">
   <h2>Get to your first task</h2>
+  <p class="lead">Say what you want done. It looks at the screen, then does it.</p>
   <p class="sub" id="firstnext" role="status">Checking which models are ready&hellip;</p>
-  <button class="ghost small hidden" id="practice">Start practice</button>
-  <span class="muted" id="practicenote"></span>
+  <button class="small hidden" id="practice">Try it now</button>
+  <p class="muted" style="margin:10px 0 0" id="practicenote"></p>
 </div>
 
 <div class="card hidden" id="card-hotkey">
@@ -287,13 +288,13 @@ function renderPractice(p) {
   // because the page offers one. A practice that was abandoned leaves no number here.
   $("practice").classList.toggle("hidden", !p.available);
   if (!p.available) return;
-  $("practice").textContent = p.done ? "Practice again" : "Start practice";
+  $("practice").textContent = p.done ? "Try it again" : "Try it now";
   if (p.done && p.seconds_install_to_first_task !== null && p.seconds_install_to_first_task !== undefined) {
     text("practicenote", "Practice ran for " + p.seconds_install_to_first_task + " s (includes time since install).");
   } else if (p.done) {
     text("practicenote", "Practice complete. It did not run a desktop task.");
   } else {
-    text("practicenote", "Practice stays inside this window. No key or model needed.");
+    text("practicenote", "Three keys, one sentence, and it presses what you named. Nothing to install: it stays inside this window.");
   }
 }
 
@@ -523,7 +524,7 @@ function render(s) {
   } else if (s.model.offer) {
     next.textContent = "Found a model on this PC. Choose Use this model below.";
   } else {
-    next.textContent = "A real desktop task needs a model. Set one up below.";
+    next.textContent = "Practice needs no model and installs nothing. A task on your desktop needs one, below.";
   }
   status.textContent = next.textContent;
   renderConsent(s.consent);

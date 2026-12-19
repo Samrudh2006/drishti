@@ -497,7 +497,7 @@ def test_the_page_says_what_this_run_does_and_what_cannot_run_yet() -> None:
     neither "nothing" nor "ready".
     """
     assert "This run can make a plan, but will not click or type in other apps." in setup.PAGE
-    assert "A real desktop task needs a model." in setup.PAGE
+    assert "A task on your desktop needs one, below." in setup.PAGE
     assert "Found a model on this PC." in setup.PAGE
     assert "Model ready. Type a task below." in setup.PAGE
     assert "Checking voice setup" in setup.PAGE

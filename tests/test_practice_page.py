@@ -280,7 +280,7 @@ def test_the_first_run_page_offers_the_practice(state_dir: Path, monkeypatch: py
         # And the page it serves carries the card and the way in.
         with urllib.request.urlopen(page.url(), timeout=5) as answer:
             body = answer.read().decode("utf-8")
-        assert "Start practice" in body
+        assert "Try it now" in body
         with urllib.request.urlopen(page.url() + "practice", timeout=5) as answer:
             assert answer.status == 200
     finally:
