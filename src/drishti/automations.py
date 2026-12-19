@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from drishti.private_dir import ensure_private
 
 # How many automations one person can keep. Enough for a day's routines, small enough
 # that the tick is cheap and a typo cannot fill the file.
@@ -226,7 +227,7 @@ class AutomationStore:
             self.load_error = f"the automations file could not be used ({exc}); it was kept as {kept.name}"
 
     def save(self) -> None:
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ensure_private(self.path.parent)
         payload = {"automations": [item.payload() for item in self.items]}
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")

@@ -33,15 +33,13 @@ def socket_path(port: Any) -> Any:
     if sys.platform == "win32":
         directory.mkdir(parents=True, exist_ok=True)
         return directory / f"control-{port}.json"
-    directory.mkdir(mode=0o700, exist_ok=True)
-    info = directory.stat()
-    if info.st_uid == os.getuid() and info.st_mode & 0o077 and not info.st_mode & 0o022:
-        # Made earlier under the default umask: others could read it but never
-        # write to it, so nothing can have been planted and tightening is safe.
-        directory.chmod(0o700)
-        info = directory.stat()
-    if info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise PermissionError("~/.drishti must be private (0700)")
+    # The same rule every store under this folder uses, in one place: tighten when the
+    # folder is ours and only readable by others, refuse when it is not ours or writable
+    # by others. The socket used to be the only caller that checked at all, which is how
+    # a notes store could sit in a folder the socket would have refused.
+    from drishti.private_dir import ensure_private
+
+    ensure_private(directory)
     return directory / f"control-{port}.sock"
 
 

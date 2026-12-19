@@ -17,6 +17,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
+from drishti.private_dir import ensure_private
 
 fcntl: Any
 msvcrt: Any
@@ -211,7 +212,7 @@ class AppNotes:
         flock on macOS and Linux and msvcrt.locking on Windows. Writes go through a
         unique temp file and an atomic replace, so a reader never sees half a file."""
         # Private like the rest of the data folder (tasks, control endpoint).
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ensure_private(self.path.parent)
         fd = os.open(self.path.with_name(self.path.name + ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
         try:
             if fcntl is not None:

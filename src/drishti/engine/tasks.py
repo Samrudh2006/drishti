@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, List
 
 from drishti.redact import redact, redact_record
+from drishti.private_dir import ensure_private
 
 QUEUED = "queued"
 ACTIVE = "active"
@@ -156,7 +157,7 @@ class TaskStore:
         self.load_error = ""
         if self.path != ":memory:":
             # Private like the brain's control socket, which shares this folder.
-            Path(self.path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            ensure_private(Path(self.path).parent)
             self._load()
 
     # -- open, closed, saved ------------------------------------------------

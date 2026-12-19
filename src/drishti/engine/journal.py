@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from drishti.redact import redact
+from drishti.private_dir import ensure_private
 
 fcntl: Any
 msvcrt: Any
@@ -236,7 +237,7 @@ class Journal:
         script presented as the real thing.
         """
         entry = Record(self.clock(), line, before, after, sent, verified, detail, action, planned).body()
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ensure_private(self.path.parent)
         with _append_lock(self.path):
             prev = self._last_hash()
             entry["prev"] = prev

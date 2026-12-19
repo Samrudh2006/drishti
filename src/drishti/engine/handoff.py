@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from drishti.redact import redact
+from drishti.private_dir import ensure_private
 
 __all__ = [
     "Checkpoint",
@@ -518,7 +519,7 @@ class Store:
 
     def save(self, checkpoint: Checkpoint) -> None:
         """Write the checkpoint. A folder that cannot be written is not fatal."""
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ensure_private(self.path.parent)
         body = json.dumps(checkpoint.payload(), sort_keys=True, ensure_ascii=False, allow_nan=False)
         handle, temporary = tempfile.mkstemp(dir=str(self.path.parent), prefix=".handoff-", suffix=".json")
         try:

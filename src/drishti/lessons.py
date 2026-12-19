@@ -38,6 +38,7 @@ from typing import Any, Callable, Iterable
 
 from .app_notes import AppNotesError, _check_app, _while_shared, app_key
 from .engine.repair import code_of
+from drishti.private_dir import ensure_private
 
 FILE_NAME = "lessons.json"
 MAX_APPS = 20
@@ -206,7 +207,7 @@ class Lessons:
             except FileNotFoundError:
                 pass
             return
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ensure_private(self.path.parent)
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:  # mkstemp makes it 0600
