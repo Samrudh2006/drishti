@@ -63,30 +63,29 @@ def test_with_keys_set_the_verdict_says_what_is_only_assumed() -> None:
         assert "assumed until a Windows machine runs this" in verdict, verdict
 
 
-def test_ci_mode_does_not_fail_on_a_key_nobody_set_here(monkeypatch: Any) -> None:
-    """`--ci` forgives a missing key and nothing else.
+def test_ci_mode_reports_and_never_fails(monkeypatch: Any) -> None:
+    """`--ci` prints the list and exits 0; the default still fails on anything missing.
 
-    Asserted on the rule with made-up checks rather than on whatever this machine
-    happens to have, because on a Windows runner with no client binary installed
-    a run is legitimately red for a reason that has nothing to do with keys - and
-    that is not the thing this test is about.
+    No runner is ready for a hand-run: it has no keys, no microphone, no recogniser and
+    no client binary on PATH, because the job that builds one is a different job. A
+    check that exits 1 there is red on every run forever, and a permanently red job
+    teaches everyone to read past red.
     """
     module = load()
     missing_key = [module.Check("model key", module.MISSING, "OPENROUTER_API_KEY is not set")]
     missing_piece = [module.Check("client binary", module.MISSING, "drishti-client is not on PATH")]
     assert module.exit_code(missing_key, ci=True) == 0
     assert module.exit_code(missing_key, ci=False) == 1
-    assert module.exit_code(missing_piece, ci=True) == 1
+    assert module.exit_code(missing_piece, ci=True) == 0
     assert module.exit_code(missing_piece, ci=False) == 1
     assert module.exit_code([], ci=False) == 0
 
-    # And the same rule as the machine really stands: in CI, a run is red only
-    # for something that is not a key.
+    # And the same rule as the machine really stands.
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     checks, _ = module.run()
-    not_keys = [c for c in checks if c.state == module.MISSING and "key" not in c.name]
-    assert module.main(["--ci"]) == (1 if not_keys else 0)
+    assert any(check.state == module.MISSING for check in checks), "this machine is ready, so the rest proves nothing"
+    assert module.main(["--ci"]) == 0
     assert module.main([]) == 1
 
 

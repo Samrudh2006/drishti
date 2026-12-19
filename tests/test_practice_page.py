@@ -315,15 +315,22 @@ def base_from(process: subprocess.Popen[str]) -> str:
     lives beside it, so the base is the same address with `practice` off the end.
     """
     assert process.stdout is not None
+    seen: list[str] = []
     for _ in range(50):
         line = process.stdout.readline()
         if not line:
             break
+        seen.append(line.rstrip())
         if line.startswith("practice: "):
             page = line[len("practice: ") :].strip()
             assert page.endswith("/practice"), page
             return page[: -len("practice")]
-    raise AssertionError("the command never printed its practice address")
+    # What the child actually said, because it said it and then this threw it away: a
+    # red that reads "never printed its practice address" when the child had printed a
+    # traceback is the same defect as a diagnostic that cannot say what it saw.
+    raise AssertionError(
+        "the command never printed its practice address; it said:\n" + ("\n".join(seen) if seen else "(nothing at all)")
+    )
 
 
 def test_the_practice_flag_opens_a_page_and_exits_zero_when_it_is_finished(state_dir: Path) -> None:

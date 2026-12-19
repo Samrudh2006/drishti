@@ -159,26 +159,35 @@ def run(env: dict[str, str] | None = None) -> tuple[list[Check], str]:
 def exit_code(checks: Sequence[Check], *, ci: bool) -> int:
     """1 when something is missing that this machine cannot hand-run without.
 
-    CI is not the machine the hand-run happens on: a key nobody set on a runner is
-    not a failure of the product, so `--ci` forgives a missing key. It forgives
-    nothing else - a runner with no client binary installed is a runner that
-    cannot hand-run, and saying so is the point of the check.
+    CI is not the machine the hand-run happens on, and no runner is ever ready for a
+    hand-run: it has no keys, no microphone, no recogniser and no client binary on
+    PATH, because the job that builds one is a different job. So `--ci` reports and
+    does not fail. The list is the point of the check; the exit code is not.
+
+    It used to forgive a missing key and nothing else, which made the six jobs that
+    run this in windows-engine red on every single run since they were added, for a
+    reason no change to the product could ever fix. A job that can never be green
+    teaches everyone to read past red, and reading past red is what hid forty-four
+    Windows failures the same day this was changed.
     """
-    fatal = [check for check in checks if check.state == MISSING and not (ci and "key" in check.name)]
-    return 1 if fatal else 0
+    if ci:
+        return 0
+    return 1 if any(check.state == MISSING for check in checks) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Print the checks. `--ci` makes a missing key informational, not fatal.
+    """Print the checks. `--ci` reports and never fails; the default fails.
 
-    CI is not the machine the hand-run happens on, so a key nobody set there is
-    not a failure of the product. On the hand-run machine it is, which is why the
-    default is to fail on it.
+    No runner is ready for a hand-run - no keys, no microphone, no recogniser, no
+    client binary - so a runner's exit code carries no information. On the machine a
+    person runs this on, everything missing is fatal, which is the default.
     """
     import argparse
 
     parser = argparse.ArgumentParser(description="is this machine ready for the hand-run?")
-    parser.add_argument("--ci", action="store_true", help="missing keys are reported but do not fail the run")
+    parser.add_argument(
+        "--ci", action="store_true", help="report every check and exit 0: a runner is never ready for a hand-run"
+    )
     args = parser.parse_args(argv)
     checks, verdict = run()
     for check in checks:
