@@ -6,7 +6,7 @@ A desktop agent for Windows that you talk to. Hold **Ctrl+Alt+Space**, say what 
 
 ![ci](https://img.shields.io/github/actions/workflow/status/Samrudh2006/drishti/ci.yml?label=ci)
 ![packaged client](https://img.shields.io/github/actions/workflow/status/Samrudh2006/drishti/client-exe.yml?label=packaged%20client)
-![python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776ab)
+![python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab)
 ![licence](https://img.shields.io/badge/licence-MIT-3da639)
 
 **Contents** - [What it does](#what-it-does) - [What is new, and what each of it has not proved](#what-is-new-and-what-each-of-it-has-not-proved) - [The mark](#the-mark) - [The seven states](#the-seven-states) - [The pill panel](#the-pill-panel) - [How a line reaches the screen](#how-a-line-reaches-the-screen) - [How it decides what to click](#how-it-decides-what-to-click) - [The site](#the-site) - [How it compares](#how-it-compares) - [Install](#install) - [What it needs from you](#what-it-needs-from-you) - [Where the code stands](#where-the-code-stands) - [What it does not do yet](#what-it-does-not-do-yet) - [Licence](#licence)
@@ -88,7 +88,7 @@ The changes between the last download and this one are listed in [the release no
 
 Also landed, in one line each: several file asks in one utterance, run in parallel; clock automations that survive a closed app; a confirmation that tells a question it showed from an answer it was given; an approved plan that executes its own steps, which takes an ordinary task from two model calls to one; `run`, `read` and `write` as verbs with the output reaching the loop; and clipboard read and write.
 
-**Two limits that belong with those.** The 40-task harness has **no baseline**: it has not yet run against a model, so there is no score to quote. And `windows-engine` and `windows-session` are red on every recent head; what they are meant to prove is that the engine drives a real desktop, and the evidence for that claim is `client-exe` green on every head instead. The jobs are broken, not the claim - but a reader who sees a red badge is owed the sentence.
+**Two limits that belong with those.** The 40-task harness has **no baseline**: it has not yet run against a model, so there is no score to quote. And `windows-engine` and `windows-session` are red on every recent head; what they are meant to prove is that the engine drives a real desktop, and `client-exe` is red on the last four heads as well (it last passed at `3e83e42`), so at the head there is no green job behind that claim. What would put it back is one green run of either job: `windows-engine` and `client-exe` each drive a real Windows desktop, and either one green is the evidence. The jobs are broken, not the claim - but a reader who sees a red badge is owed the sentence, and a reader who checks the badge should not find the file pointing at a green one that is not there.
 
 ## The mark
 
@@ -96,7 +96,7 @@ The mark is his eye. Seven drawings, one per state, drawn by him and used exactl
 
 <img src="assets/brand/drishti-tile.png" alt="His tile: the eye on its white ground, the image the pill's header shows" width="96">
 
-That is the tile the pill's header shows, at 36 px. A step row shows the drawing for that row's state, sized on the drawing rather than on the square file it sits in: the file is 506 px square with the eye in a 460 px band, so a 26 px square box drew the eye 24 by 13, and the row's box is the eye's own 44 by 26, which draws it 44 by 24.
+That is the tile the pill's header shows, at 36 px. A step row shows the drawing for that row's state, sized on the drawing rather than on the square file it sits in: the file is a 128 px square with the eye in a 122 by 66 band, so a square box drew it at less than the box's own size, and the row's box is the eye's own 44 by 24.
 
 ## The seven states
 
@@ -116,7 +116,7 @@ One drawing per state, seven in all, one file each. The strip is his seven files
 
 Every one of them is a still picture. The pill places the drawing and does not animate it: what moves in the panel is the clock in the Now card and the waveform beside the microphone, which are the pill's own drawing code and are not part of the icon set.
 
-The pill's own colours, from `src/drishti/pill/palette.py`, are for the panel around the drawings: cream `#FBF1DE` for text, ink `#151B2B` for the ground, marigold `#E9A13B` for the live waveform and the running step's countdown, kumkum `#C2402E` for a stopped run. His drawings carry their own colours, and nothing in the code touches them.
+The pill's own colours, from `src/drishti/pill/palette.py`, are for the panel around the drawings: cream `#FBF1DE` for text, ink `#1D1B19` for the ground, marigold `#E9A13B` for the live waveform and the running step's countdown, kumkum `#C2402E` for a stopped run. His drawings carry their own colours, and nothing in the code touches them.
 
 ## The pill panel
 
@@ -169,7 +169,7 @@ Fifteen other open desktop agents were read for this, project by project, each c
 |---|---|---|---|
 | **Trust** | A step counts only when the gate saw the screen change; text typed into a field is read back out and retyped when it differs | DeskDive has a local Confirm gate that MCP cannot bypass; another asks before what cannot be undone | None of them publishes a step count verified this way - and neither do we for a model-driven run, only for a scripted one |
 | **Undo** | `drishti undo` takes back the last line typed, one backspace per character, reading the field before the first press and after each one | Nothing in the fifteen has an undo command | Ours refuses clicks, key presses, drags, scrolls and opens, and says why. It can only take back typing |
-| **Platform** | Windows is what ships: capture, input, the pill, the hotkey, the installer. Linux is proven by tests on a real X server | DeskDive, localdive, open-skydive and opensky claim all three systems; the project this one came from ships macOS on Apple silicon | We ship Windows only. macOS runs the suite and fails seven tests there, and nobody has used the Linux path by hand |
+| **Platform** | Windows is what ships: capture, input, the pill, the hotkey, the installer. Linux is proven by tests on a real X server | DeskDive, localdive, open-skydive and opensky claim all three systems; the project this one came from ships macOS on Apple silicon | We ship Windows only. macOS runs the suite on a runner and has code for the screen but no input path, and nobody has used either the macOS or the Linux path by hand |
 | **First run** | `--practice` opens a canvas inside our own window: no key, no network, no permission, and nothing on your desktop is touched | Most of the fifteen need a model key or a paid plan before anything happens; localdive is fully local | A real task still needs a key. Practice is the one-command path, and it is not a task |
 | **Measured** | Latency, speech and a 45-row scorecard, each row carrying its run id | - | Our own benchmark score stays in a private run, and there is no accuracy figure for the planner at all |
 
@@ -248,18 +248,18 @@ Every number below was measured by this repository, and every row names the file
 
 | What | Number | Where it comes from |
 |---|---|---|
-| Our Python, under `src/drishti` | 71,896 lines in 286 files | `python scripts/engine_ratio.py` at `e48ae84`, 19 December 2026; blank lines and whole-line comments excluded |
+| Our Python, under `src/drishti` | 77,536 lines in 310 files | `python scripts/engine_ratio.py` at `7028e21`, 19 December 2026; blank lines and whole-line comments excluded |
 | Code the product imports from upstream | 0 lines | the same run: `src/vendored` no longer exists, its last module left in `ea8d4b5` |
-| Rust under `clients/`: the protocol crate is ours, the rest is reference | 2,538 lines in 11 files ours; 11,491 lines in 50 files reference | `python scripts/engine_ratio.py` at the protocol phase, blank lines and whole-line comments excluded; the files we have changed are listed in `docs/ATTRIBUTION.md` |
+| Rust under `clients/`: the protocol crate is ours, the rest is reference | 4,489 lines in 16 files ours; 14,425 lines in 56 files reference | `python scripts/engine_ratio.py` at the protocol phase, blank lines and whole-line comments excluded; the files we have changed are listed in `docs/ATTRIBUTION.md` |
 
-Three numbers and no percentage: one figure would fold code we import and code we only read into the same word. At `e48ae84`: 71,896 lines of ours in 286 files, 0 lines imported from upstream, and 13,428 lines of Rust in 59 files under `clients/`, kept for reference and not part of the product. At the `v0.1.0` tag the first row read 37,206 and 13,273. The 13,428 figure is the run at `e48ae84`, when every file under `clients/` was still upstream's; since the protocol phase `clients/protocol` is ours and the script counts its Rust under ours.
+Three numbers and no percentage: one figure would fold code we import and code we only read into the same word. At `7028e21`: 77,536 lines of ours in 310 files, 0 lines imported from upstream, 4,489 lines of Rust that is ours in `clients/protocol`, and 14,425 lines of Rust in 56 files kept for reference and not part of the product. At the `v0.1.0` tag the first row read 37,206 and 13,273; at `e48ae84` it read 71,896 in 286 files with 13,428 lines of Rust in 59 files, when every file under `clients/` was still upstream's. Since the protocol phase `clients/protocol` is ours and the script counts its Rust under ours.
 
 ### The gates
 
 | Gate | State | Where it comes from |
 |---|---|---|
-| `mypy --strict src/drishti` | 0 errors in 222 files | `docs/SCORECARD.md` B3, at `96b00bb` |
-| `pytest`, Linux 3.11, Linux 3.12 and Windows | 5,635 tests collected in 323 files | `docs/SCORECARD.md` D1, `pytest --collect-only -q` at `4f4b30d` |
+| `mypy --strict src/drishti` | 0 errors in 289 files | `docs/SCORECARD.md` B3, at `ea2bda1` |
+| `pytest`, Linux 3.11, Linux 3.12 and Windows | 7,296 tests collected in 476 files | `docs/SCORECARD.md` D1, `pytest --collect-only -q` at `4777288` |
 | Coverage floor | 80% enforced, 82.52% measured | `.github/workflows/ci.yml`; `docs/SCORECARD.md` B2, `ci` run 50117975875 at `5a217dd` |
 | The badges above | live | they show the run at the commit you are reading, which is why this file does not print a pass count it would have to keep true |
 
@@ -313,16 +313,7 @@ On the clips with almost no English the script-normalised figure is 32.10%. The 
 
 ### The scorecard
 
-`docs/SCORECARD.md` measures 45 things against the live repository, each with the command or run behind it, and each row is a pass, a part, a fail or **unmeasured**. Re-scored at `4777288` on 19 December 2026.
-
-| Result | Rows | What they are |
-|---|---|---|
-| pass | 30 | community health, licence and notice, contribution rules, CI gates, coverage floor, mypy, ruff, safety-gate tests, secrets scan, fail-closed capture, dependency audit, test count, platform coverage, docs accuracy, contrast, import time, doctor startup, memory at rest, the four installer and release rows |
-| part | 7 | OpenSSF Scorecard 5/10, 41.8 workflow minutes per push, one disclosure test file, pill states in prose not data, capture-to-plan latency, three named bench clocks, and the keyboard-reach check |
-| fail | 3 | branch protection is off (needs repository admin), `ci` on main is red and has been for five heads (the three Windows jobs fail while the five gated lanes pass), and `ruff format` would reformat 263 files under `src` and `tests`, on ruff 0.17.7 |
-| not measured | 5 | suite runtime, flaky tests, mutation tests, keyboard reach, focus order |
-
-The six that are not measured are the ones that need a Windows desktop in the loop, which is the same gap the next section is about. A number invented for them would be worse than the gap.
+`docs/SCORECARD.md` measures 45 things against the live repository, each with the command or run behind it, and each row is a pass, a part, a fail or **unmeasured**. Counted from that file row by row on 19 December 2026: 45 rows, 36 pass, 4 part, 2 fail and 3 unmeasured. The two failures are `ci` on main, which is red on Windows while the three Linux jobs and `macos` pass, and `ruff format`, where 267 files under `src` and `tests` would be reformatted at `7028e21` on ruff 0.17.7 and nothing in CI checks it. The four parts are the OpenSSF score at 5.5, 16 to 35 minutes of workflow per push, the error sentences a person can act on, and capture-to-plan latency. The three that are not measured are a suite runtime, a flake count and a mutation run, each of which needs a full run of the suite or a tool this pass did not have, and a number invented for them would be worse than the gap.
 
 The benchmark in `evals/` is 20 fixed desktop tasks against a scripted provider and a bounded desktop substitute, offline, with no model. It scores the harness and the routing, not a model and not a desktop, so its score stays in the private run and is not printed here.
 
@@ -350,7 +341,7 @@ The benchmark in `evals/` is 20 fixed desktop tasks against a scripted provider 
 - It has not been driven by hand on a real Windows machine. That is the next thing, and it is not a formality.
 - A confirmation has not been answered by a person in this build. On a runner the line is refused rather than clicked.
 - The pill is painted in `drishti talk`, which needs a Windows desktop and has not run on one. The pill's window itself has run there, in the `pill-clock` job (`docs/WINDOWS.md`); what has not is a session painting it. The `serve` path that `run.bat` starts feeds the panel from the session now (`tests/test_session_pill.py`), and what has still never happened is a session painting one on a real desktop.
-- The installer is not code-signed, so Windows warns on the first run. Otherwise it is ours and it works: `packaging/drishti-installer.iss` builds the setup exe (this release: `Drishti-0.1.9-setup.exe`), and `windows-installer.yml` installed, launched and uninstalled it on a runner at `e27b1e4`.
+- The installer is not code-signed, so Windows warns on the first run. Otherwise it is ours and it works: `packaging/drishti-installer.iss` builds the setup exe (this release: `Drishti-0.1.9-setup.exe`), and `windows-installer.yml` installed, launched and uninstalled it on a runner at `4777288`.
 - Voice has not met a microphone in this build.
 - Telugu first is the aim, and it now has a recogniser of its own: the on-device Swanada tier in `src/drishti/voice/` (MIT, 186 MB of weights per language, fetched on first use, no key) takes Telugu and Hindi by default, and English stays on whisper. The three languages measured on the same 30 pinned FLEURS clips each read 11.39% (Telugu), 9.51% (Hindi) and 7.69% (English) word error rate, and on 8 kHz spontaneous conversation Telugu reads 42.68% script-normalised: the tables, the conditions and the harness are in [the speech section](#speech) above and in `evals/stt/`. Commands are not measured yet. This file used to say that no open Tenglish corpus existed; it does (CoSTA, IIT Bombay, COLING 2025), and it is worse than the FLEURS number, so both are written down rather than only the better one. The hosted model is still what the downloaded exe answers with by default, even though its brain can run the on-device recogniser: speech is local in 0.1.9, the planning model is not.
 - The on-device recogniser is in the published installer, and has been since v0.1.4: that build's brain was Python 3.13 with the `local-stt` extra, and its release records the frozen exe hearing a Telugu clip at `b73ed6a`. v0.1.9's brain is Python 3.13 with `local-stt` and `voice`; v0.1.3's brain was Python 3.11 and sent speech to the hosted model. In a source install the `local-stt` extra builds it and `drishti speech-model` works:
