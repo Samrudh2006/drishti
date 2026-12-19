@@ -1,0 +1,268 @@
+"""Background mode on a real Windows desktop: the promise, checked by the machine.
+
+Everything in `tests/test_background_input.py` runs against a fake desk, because the
+messages, the window checks and the three answers are arithmetic and can be proved
+anywhere. This file is the other half, and it is the half that has never run: a real
+Tk window, a real click posted to it while another window holds the foreground, and
+the two facts the mode exists for - the button acted, and the foreground window did
+not change.
+
+What each test proves, and why it is written this way:
+
+* The target window is genuinely in the background before anything is posted, and the
+  foreground window is read from Windows before and after. A test that posted to a
+  window already in front would pass without the mode doing anything.
+* The effect is read from the app itself, through a file the fixture writes, not from
+  the acknowledgement. A posted message is not an effect; the button's own count is.
+* A skip is a named sentence, never a pass: `-rs` prints it, and a runner that cannot
+  give a test a desktop says so instead of quietly going green.
+
+The fixture is two Tk processes because a foreground window has to be somebody else's:
+`drishti-background-probe` is the app being acted on, and `drishti-foreground-probe`
+is the window the person is using while it happens.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.windows
+
+TARGET_TITLE = "drishti-background-probe"
+OTHER_TITLE = "drishti-foreground-probe"
+
+# The app being acted on. It writes its button's screen rectangle once, appends a line
+# every time the button is pressed, and keeps writing what the entry holds, so the test
+# reads the app's own state rather than the acknowledgement it is checking.
+TARGET_APP = '''
+import sys
+import tkinter as tk
+
+state = sys.argv[1]
+
+root = tk.Tk()
+root.title("drishti-background-probe")
+root.geometry("320x180+150+150")
+
+pressed = []
+entry = tk.Entry(root)
+entry.pack()
+entry.focus_force()
+
+def on_press():
+    pressed.append("clicked")
+    with open(state + ".clicks", "a", encoding="utf-8") as handle:
+        handle.write("clicked\\n")
+
+button = tk.Button(root, text="Save", command=on_press)
+button.pack()
+
+def record():
+    # The button's own idea of where it is on the screen, so the test posts to the
+    # control rather than to a coordinate it guessed.
+    with open(state + ".rect", "w", encoding="utf-8") as handle:
+        handle.write(
+            f"{button.winfo_rootx()} {button.winfo_rooty()} "
+            f"{button.winfo_width()} {button.winfo_height()}"
+        )
+    with open(state + ".text", "w", encoding="utf-8") as handle:
+        handle.write(entry.get())
+    root.after(100, record)
+
+root.after(200, record)
+root.after(60000, root.destroy)
+root.mainloop()
+'''
+
+OTHER_APP = '''
+import tkinter as tk
+
+root = tk.Tk()
+root.title("drishti-foreground-probe")
+root.geometry("240x120+800+150")
+root.focus_force()
+root.after(60000, root.destroy)
+root.mainloop()
+'''
+
+
+def _user32() -> object:
+    return ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+
+
+def _window_titled(title: str) -> int:
+    """The first visible top-level window with this title, or 0."""
+    user32 = _user32()
+    found: list[int] = []
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]
+
+    def visit(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        if buffer.value == title:
+            found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(callback_type(visit), 0)
+    return found[0] if found else 0
+
+
+def _wait_for_window(title: str, seconds: float = 15.0) -> int:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        handle = _window_titled(title)
+        if handle:
+            return handle
+        time.sleep(0.2)
+    return 0
+
+
+def _wait_for_text(path: Path, wanted: str, seconds: float = 5.0) -> str:
+    deadline = time.monotonic() + seconds
+    text = ""
+    while time.monotonic() < deadline:
+        if path.exists():
+            text = path.read_text(encoding="utf-8")
+            if wanted in text:
+                return text
+        time.sleep(0.1)
+    return text
+
+
+def _start(script: str, tmp_path: Path, *args: str) -> subprocess.Popen[bytes]:
+    path = tmp_path / f"probe_{len(list(tmp_path.iterdir()))}.py"
+    path.write_text(script, encoding="utf-8")
+    return subprocess.Popen([sys.executable, str(path), *args])  # noqa: S603 - fixed argv, no shell
+
+
+@pytest.fixture
+def probes(tmp_path: Path):
+    """The app being acted on, and the window the person is using instead."""
+    if sys.platform != "win32":
+        pytest.skip("Background input is a Windows path; there is nothing to post to here.")
+    state = tmp_path / "probe"
+    target = _start(TARGET_APP, tmp_path, str(state))
+    other = _start(OTHER_APP, tmp_path)
+    try:
+        target_window = _wait_for_window(TARGET_TITLE)
+        other_window = _wait_for_window(OTHER_TITLE)
+        if not target_window or not other_window:
+            pytest.skip(
+                "the runner gave no desktop to open a window on, so background posting "
+                "cannot be checked here (no window titled "
+                f"{TARGET_TITLE!r} or {OTHER_TITLE!r} appeared)"
+            )
+        user32 = _user32()
+        user32.SetForegroundWindow(other_window)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and int(user32.GetForegroundWindow() or 0) != other_window:
+            time.sleep(0.1)
+        if int(user32.GetForegroundWindow() or 0) != other_window:
+            pytest.skip(
+                "the runner would not let another window take the foreground, so a click "
+                "with the target in the background cannot be checked here"
+            )
+        yield state, target_window, other_window
+    finally:
+        for process in (target, other):
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:  # pragma: no cover - a hung fixture
+                process.kill()
+
+
+def _target_of(handle: int):
+    """The binding the product builds: pid, creation time and the name a person reads."""
+    from drishti.act.background import Target
+    from drishti.act.win_post import WinDesk
+
+    desk = WinDesk()
+    owner = desk.owner(handle)
+    assert owner is not None, "the fixture window's process cannot be read"
+    return desk, Target(pid=owner[0], started=owner[1], name=desk.name(handle))
+
+
+def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_moved(probes) -> None:
+    """The claim the mode makes, on a real desktop, in the one shape that cannot lie.
+
+    Item 6 of docs/OWN-WINDOWS-CLIENT.md, written as a test: invoke a control in an
+    app that is not in front, and hold the product to its own three answers.
+
+    * `posted` - the button must have acted, and the foreground window must be the one
+      the person was using before. Nothing else is acceptable.
+    * `input` - the app would not take the messages, so the line ran with the real
+      pointer; the button must still have acted, and the report must say the pointer
+      moved. Tk's own controls decide which of the two happens, and this test does not
+      pretend to know: it refuses only the answer that is a lie - a `posted` that did
+      nothing, or a focus that moved while the report said it did not.
+    """
+    from drishti.act.background import INPUT, POSTED, Poster
+    from drishti.act.win_post import WinKeys
+
+    state, target_window, other_window = probes
+    rect = _wait_for_text(state.with_suffix(".rect"), "", seconds=10.0)
+    left, top, width, height = (int(value) for value in rect.split())
+    desk, target = _target_of(target_window)
+    user32 = _user32()
+    assert int(user32.GetForegroundWindow() or 0) == other_window, "the target was already in front"
+
+    report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
+    assert report.how in (POSTED, INPUT), report
+
+    clicks = _wait_for_text(state.with_suffix(".clicks"), "clicked")
+    assert "clicked" in clicks, f"the button never acted (report: {report})"
+    if report.how == POSTED:
+        assert int(user32.GetForegroundWindow() or 0) == other_window, (
+            "the report says no focus was taken, and the foreground window changed"
+        )
+    else:
+        assert "refused posted input" in report.words or report.code, report
+
+
+def test_text_arrives_in_the_focused_field_with_the_app_behind(probes) -> None:
+    """Text the mode posts is text the app holds, with the app still in the background."""
+    from drishti.act.background import INPUT, POSTED, Poster
+    from drishti.act.win_post import WinKeys
+
+    state, target_window, other_window = probes
+    desk, target = _target_of(target_window)
+    user32 = _user32()
+    assert int(user32.GetForegroundWindow() or 0) == other_window, "the target was already in front"
+
+    report = Poster(desk, target, WinKeys()).type("drishti")
+    assert report.how in (POSTED, INPUT), report
+    text = _wait_for_text(state.with_suffix(".text"), "drishti")
+    assert "drishti" in text, f"the entry never held the text (report: {report})"
+    if report.how == POSTED:
+        assert int(user32.GetForegroundWindow() or 0) == other_window, (
+            "the report says no focus was taken, and the foreground window changed"
+        )
+
+
+def test_the_answer_names_the_window_it_posted_to(probes) -> None:
+    """A report a person can act on names the app, not "the target"."""
+    from drishti.act.background import Poster
+    from drishti.act.win_post import WinKeys
+
+    state, target_window, _other = probes
+    rect = _wait_for_text(state.with_suffix(".rect"), "", seconds=10.0)
+    left, top, width, height = (int(value) for value in rect.split())
+    desk, target = _target_of(target_window)
+    report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
+    assert report.window, report
+    assert "python" in report.window.lower() or "pid" in report.window.lower(), report.window
+    assert json.dumps(report.window)  # a name that survives being written into a log
