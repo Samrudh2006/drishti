@@ -118,6 +118,50 @@ def pytest_configure(config: pytest.Config) -> None:
     os.environ.setdefault("DRISHTI_DATA_DIR", os.path.join(home, "data"))
 
 
+def _threads_in_an_event_loop(skip: set[threading.Thread]) -> list[threading.Thread]:
+    """Threads still alive in this process whose stack is inside `asyncio`.
+
+    Two proactor event loops alive in one process, one closing while the other polls, is
+    what killed the Windows lane at 42%: `asyncio.windows_events._poll` faulted with an
+    access violation in `test_failed_run_is_not_done.py` while a loop was being shut down
+    on a thread an earlier test had started. A native fault cannot be caught, so the only
+    fix is to stop the two overlapping.
+    """
+    current = threading.current_thread()
+    frames = sys._current_frames()
+    found: list[threading.Thread] = []
+    for thread in threading.enumerate():
+        if thread in skip or thread is current:
+            continue
+        frame = frames.get(thread.ident or -1)
+        while frame is not None:
+            if "asyncio" in frame.f_code.co_filename:
+                found.append(thread)
+                break
+            frame = frame.f_back
+    return found
+
+
+@pytest.fixture(autouse=True)
+def one_event_loop_at_a_time() -> Any:
+    """No test may leave a thread running an event loop behind it.
+
+    The join is the assertion: a loop that is still alive when the next test creates its
+    own is the race, and a green run must not be able to hide it.
+    """
+    before = set(threading.enumerate())
+    yield
+    left = _threads_in_an_event_loop(before)
+    for thread in left:
+        thread.join(timeout=10.0)
+    still = [thread for thread in left if thread.is_alive()]
+    assert not still, (
+        "a thread was still running an event loop when this test ended, so the next test's loop "
+        "would have overlapped it - which is how the Windows lane died in ProactorEventLoop._poll: "
+        + ", ".join(f"{thread.name} (daemon={thread.daemon})" for thread in still)
+    )
+
+
 @pytest.fixture(autouse=True)
 def a_data_folder_of_its_own(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
