@@ -42,3 +42,16 @@ def test_the_normalisation_is_only_format_characters() -> None:
     """A space still separates, a combining mark still joins its letter."""
     assert resolve.words(f"{TELUGU} ఇంటి") == [TELUGU, "ఇంటి"]
     assert resolve.words("నమస్కారం") == [TELUGU]
+
+
+def test_one_word_in_is_one_word_out_and_that_is_the_bug() -> None:
+    """The assertion that fails on the old behaviour, kept so the bug is visible.
+
+    `words()` ended a token on any character that was neither alphanumeric nor a combining
+    mark, and U+200C is category Cf - neither. So a Telugu word with a joiner inside it came
+    back as **two** fragments, and a query for the word matched neither of them. This test
+    asserts the count, not the contents, because the count is what was wrong.
+    """
+    inside = f"{TELUGU[:4]}{ZWNJ}{TELUGU[4:]}"
+    assert len(resolve.words(inside)) == 1, "a joiner inside a word split it into fragments"
+    assert len(resolve.words(TELUGU)) == 1
