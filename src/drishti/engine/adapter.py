@@ -1664,10 +1664,17 @@ class OurBrain:
             return self._execute_on_element(decision)
         named = self._nameable_under(decision)
         if named is not None:
-            # A pixel click on a control the table already numbers. Refused, not
-            # corrected: what runs stays exactly the line the model wrote, the number is
-            # in the sentence, and the safety tier of the pixel line is not quietly
-            # lowered to a named control's. The next turn names it.
+            # THE RULE FOR COORDINATES, in one place so nobody "fixes" the refusal below:
+            # a coordinate click is sent only where the table cannot name what is there.
+            # A canvas, a video, a game, a drawn region - those have no accessible name,
+            # and a pixel is the honest route to them. A control the table numbers is
+            # always pressed by name, and a coordinate aimed at one is refused, not
+            # quietly rewritten into a named press: what runs stays exactly the line the
+            # model wrote, the number is in the sentence, and the safety tier of the
+            # pixel line is not lowered to a named control's. The next turn names it.
+            # This is a product rule and not an obstacle: pressing by name is the more
+            # checkable path, so a harness that trips this refusal is a harness that
+            # asked for the weaker route.
             index, element = named
             from drishti.engine.commands import element_describe
 
