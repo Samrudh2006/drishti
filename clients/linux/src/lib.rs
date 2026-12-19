@@ -278,7 +278,7 @@ mod linux {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use freefall_client_core::protocol::platform_of;
+    use freefall_client_core::protocol::{Platform, platform_of};
 
     #[test]
     fn disclosure_platform_and_the_stop_monitor_rule() {
@@ -286,7 +286,7 @@ mod tests {
         assert!(disclosure(&full).contains("full screen") && disclosure(&full).contains("Esc twice"));
         let private = runner::parse_args(&["--private".to_string(), "gedit".to_string()]).unwrap();
         assert!(disclosure(&private).contains("only the windows of gedit"));
-        assert_eq!(platform_of(CLIENT_NAME), Some("linux"));
+        assert_eq!(platform_of(CLIENT_NAME), Some(Platform::Linux));
         assert!(require_monitor(Mode::DryRun, None).is_ok());
         assert!(require_monitor(Mode::Guide, None).is_ok());
         assert!(
