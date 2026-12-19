@@ -46,9 +46,10 @@ def socket_path(port: Any) -> Any:
 
 
 class Hub:
-    def __init__(self, cfg: Any, *, scripted_no_confirm: bool = False) -> None:
+    def __init__(self, cfg: Any, *, scripted_no_confirm: bool = False, on_paint: Any = None) -> None:
         self.cfg = cfg
         self.scripted_no_confirm = scripted_no_confirm
+        self.on_paint = on_paint
         self.sessions: set[Any] = set()
 
     async def websocket(self, ws: Any) -> Any:
@@ -56,6 +57,7 @@ class Hub:
             await ws.close(1008, "expected /v1/session")
             return
         s = Session(self.cfg, ws, scripted_no_confirm=self.scripted_no_confirm)
+        s.on_paint = self.on_paint
         s.revoke_hook = self.revoke_all
         try:
             raw = await asyncio.wait_for(ws.recv(), 10)
@@ -376,6 +378,7 @@ async def serve(
     *,
     scripted_no_confirm: bool = False,
     on_listening: Callable[[], None] | None = None,
+    on_paint: Callable[[Any], None] | None = None,
 ) -> Any:
     """Serve until stopped. `on_listening` runs once the port is bound.
 
@@ -384,7 +387,7 @@ async def serve(
     yet, and a client that read it and connected at once was refused (macos lane of
     run 50407607478).
     """
-    hub = Hub(cfg, scripted_no_confirm=scripted_no_confirm)
+    hub = Hub(cfg, scripted_no_confirm=scripted_no_confirm, on_paint=on_paint)
     path = socket_path(port)
     chains = getattr(cfg, "adaptive_chains", None)
     warmup = None

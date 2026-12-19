@@ -42,6 +42,7 @@ from drishti.redact import error_text, redact
 from drishti.engine import consent
 from drishti.engine.routines import Recording
 from drishti.elements import STALE_AFTER_S, ActionList, ElementStore
+from drishti.pill.feed import PillFeed
 from drishti.engine.types import Frame
 from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey, scripted
 from drishti.server import routines
@@ -535,6 +536,29 @@ class Session:
         # build with timing off pays a comparison and nothing else (drishti/spoken.py).
         self.spoken: Any = None
         self.spoken_log = spoken.Log.from_env() if spoken.enabled() else None
+        # What the panel shows while a task runs, and where it is drawn. The feed turns a
+        # plan, a posted line and its acknowledgement into the state a person watches;
+        # `on_paint` is the window. A session with no window keeps the same state, so a
+        # test reads the model the screen would have shown.
+        self.pill = PillFeed()
+        self.on_paint: Any = None
+
+    def paint(self) -> Any:
+        """Show the panel's current state, when this session has somewhere to show it.
+
+        A panel is a view of the work and not a condition of it: no window, or a paint
+        that fails, must never end a task. The failure is logged and the state is kept,
+        because the next paint tries again.
+        """
+        model = self.pill.model
+        hook = self.on_paint
+        if hook is None:
+            return model
+        try:
+            hook(model)
+        except Exception as exc:  # noqa: BLE001 - a view must never end the work
+            log(f"the panel could not be painted: {type(exc).__name__}: {exc}")
+        return model
 
     async def emit(self, kind: Any, **data: Any) -> Any:
         if kind == "confirm.request" and self.spoken is not None:
@@ -1846,6 +1870,8 @@ class Session:
 
         binding = planbinding.shown(t.id, steps)
         await self.emit("computer.plan", task=t.id, steps=steps, hash=binding.digest)
+        self.pill.plan_shown(steps)
+        self.paint()
         self.pending_plan = (t.id, steps)
         try:
             approved = await self._await_go()
@@ -1988,6 +2014,7 @@ class Session:
         # is refused here, in words, instead of being sent.
         # How this run ended, for the status written once the try is over.
         ended = ""
+        pill_reason = ""
         gated = pii.inspect(t.title)
         if gated.withheld:
             self.tasks.note(gated.sentence, t.id)
@@ -1998,6 +2025,9 @@ class Session:
                 return None
             t.title = gated.text
         try:
+            self.pill.started(t.title)
+            self.pill.titled(t.title)
+            self.paint()
             await self.publish_tasks()
             await self.label("Thinking")
             async with asyncio.timeout(self.cfg.max_seconds):
@@ -2098,6 +2128,7 @@ class Session:
                 message = failure_message(result)
                 self.tasks.note(failure_note(result, message), t.id)
                 log(f"task {t.id} unverified: {message}")
+                pill_reason = message
                 await self.emit("error", code=result.status, message=message)
                 ended = "unverified"
             else:
@@ -2108,6 +2139,7 @@ class Session:
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
                 ended = "stopped"
+                pill_reason = message
                 log(f"task {t.id} {result.status}: {message}")
                 if model_busy:
                     await self.say_model_busy(message)
@@ -2117,6 +2149,7 @@ class Session:
             message = "Task exceeded its time limit"
             self.stopped.add(t.id)
             ended = "stopped"
+            pill_reason = message
             self.tasks.note(message, t.id)
             log(f"task {t.id} timeout: {message}")
             await self.emit("error", code="timeout", message=message)
@@ -2126,6 +2159,13 @@ class Session:
         # Every other ending keeps the store status it has always had. An unverified
         # run keeps its own word: writing done over it is the false success this lane
         # exists to avoid, one layer below the wire label.
+        if ended == "unverified":
+            self.pill.unverified(pill_reason)
+        elif ended == "stopped":
+            self.pill.failed(pill_reason or "the task stopped before it finished")
+        else:
+            self.pill.finished(ok=True)
+        self.paint()
         if ended == "unverified":
             self.tasks.unverified(t.id)
         elif ended == "stopped":

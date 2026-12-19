@@ -1993,11 +1993,33 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
             flush=True,
         )
 
+    # The plan panel. The serve path had none, so the one thing a person watches while it
+    # works was missing from the run most people start (`run.bat`). A machine that cannot
+    # show a window still serves: the painter is only attached when one opened.
+    on_paint = None
+    try:
+        from drishti.indicator import PillPainter
+
+        painter = PillPainter()
+        if painter.available() and painter.open():
+            on_paint = painter.paint
+    except Exception as exc:  # noqa: BLE001 - a panel is never a condition of serving
+        print(f"the panel is not available: {type(exc).__name__}: {exc}", file=sys.stderr)
+
     try:
         if scripted_no_confirm:
-            asyncio.run(serve(args.host, args.port, cfg, scripted_no_confirm=True, on_listening=say_listening))
+            asyncio.run(
+                serve(
+                    args.host,
+                    args.port,
+                    cfg,
+                    scripted_no_confirm=True,
+                    on_listening=say_listening,
+                    on_paint=on_paint,
+                )
+            )
         else:
-            asyncio.run(serve(args.host, args.port, cfg, on_listening=say_listening))
+            asyncio.run(serve(args.host, args.port, cfg, on_listening=say_listening, on_paint=on_paint))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):

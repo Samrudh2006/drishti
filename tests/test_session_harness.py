@@ -613,7 +613,7 @@ def test_serve_says_where_it_is_listening_and_returns(
 
     served: list[tuple[str, int, Any]] = []
 
-    async def fake_serve(host: str, port: int, cfg: Any, *, on_listening: Any = None) -> None:
+    async def fake_serve(host: str, port: int, cfg: Any, *, on_listening: Any = None, **_: Any) -> None:
         served.append((host, port, cfg))
         # The real one prints from here, once the port is bound.
         if on_listening is not None:
@@ -635,7 +635,7 @@ def test_a_port_already_in_use_says_how_to_check(
     import drishti.audio.local_speech as local_speech
     import drishti.server as server
 
-    async def busy(host: str, port: int, cfg: Any, *, on_listening: Any = None) -> None:
+    async def busy(host: str, port: int, cfg: Any, *, on_listening: Any = None, **_: Any) -> None:
         # A port that cannot be bound never says it is listening.
         raise OSError(errno.EADDRINUSE, "address in use")
 
@@ -671,7 +671,7 @@ def test_serve_with_exit_with_app_starts_the_watcher(
     import drishti.audio.local_speech as local_speech
     import drishti.server as server
 
-    async def fake_serve(host: str, port: int, cfg: Any, *, on_listening: Any = None) -> None:
+    async def fake_serve(host: str, port: int, cfg: Any, *, on_listening: Any = None, **_: Any) -> None:
         return None
 
     started: list[bool] = []
@@ -689,7 +689,7 @@ def test_the_hidden_serve_takes_a_free_port_and_says_how_to_start_the_client(
     import drishti.audio.local_speech as local_speech
     import drishti.server as server
 
-    async def fake_serve(host: str, port: int, cfg: Any, *, on_listening: Any = None) -> None:
+    async def fake_serve(host: str, port: int, cfg: Any, *, on_listening: Any = None, **_: Any) -> None:
         # The real one prints from here, once the port is bound.
         if on_listening is not None:
             on_listening()

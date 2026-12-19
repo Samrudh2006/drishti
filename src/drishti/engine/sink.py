@@ -430,6 +430,15 @@ class ClientSink(Executor):
             return ExecResult(cmd, error=STOPPED_BEFORE_SEND)
         if s.mode != "dry-run" and not self.rate.take(cmd, s.clock.now()):
             return ExecResult(cmd, error=ACTION_LIMIT_ERROR)
+        # The panel shows the line that is about to go out as the step running now, and
+        # the client's answer as what became of it. Read through `getattr` because the
+        # sink also runs against sessions that have no panel.
+        pill = getattr(s, "pill", None)
+        painter = getattr(s, "paint", None)
+        if pill is not None:
+            pill.command(cmd.raw)
+            if callable(painter):
+                painter()
         s.sent_cmd_id = s.cmd_id
         if getattr(s, "spoken", None) is not None:
             # The line is about to go out. `dispatch` (the gate, the rate limit, the
@@ -443,7 +452,12 @@ class ClientSink(Executor):
                 # began to carry the line out. The turn is complete at the first one.
                 s.spoken.mark("executed", float(started))
                 s._spoken_finish()
-        if not reply or reply.get("ok") is not True:
+        ok = bool(reply) and reply.get("ok") is True
+        if pill is not None:
+            pill.result(ok)
+            if callable(painter):
+                painter()
+        if not ok:
             return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
 
         posted = getattr(s, "posted_lines", None)
