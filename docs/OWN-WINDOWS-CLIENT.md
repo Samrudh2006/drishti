@@ -30,7 +30,7 @@ About 1,600 lines in this repository under `src/drishti/client/`, no separate cr
 3. **Capture** (windows-latest runner). Draw a fixture window with known colours, capture it, assert the pixel at a known point. Free GitHub Actions runner, no laptop.
 4. **UIA tree** (windows-latest runner). Same fixture: a button, a text field, a password field. Assert all three are found, the password value is never read, and boxes are physical pixels at 150% scaling.
 5. **Drive input** (windows-latest runner). Type into the fixture field, read it back through UIA.
-6. **Background input** (windows-latest runner, best effort). Invoke the fixture button with the window unfocused; assert the click landed and the foreground window never changed. Most likely to need the real machine; will be labelled so.
+6. **Background input** (windows-latest runner, best effort). Invoke the fixture button with the window unfocused; assert the click landed and the foreground window never changed. Most likely to need the real machine; will be labelled so. Written as `tests/test_background_windows.py`: two Tk processes, the target behind the window a person is using, and the product held to its own three answers - a `posted` click that did nothing, or a focus that moved while the report said it did not, fails it.
 7. **Swap** (his machine). `drishti run --client ours` beside the upstream client, same brain, same three tasks; compare steps and failures. Only then does ours become the default.
 
 ## What stays unprovable from here

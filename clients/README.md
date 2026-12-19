@@ -28,7 +28,7 @@ at a Python with the brain installed; `make test-clients` sets it.
 Try a client against a local brain, with the fakes:
 
 ```
-cargo run --manifest-path clients/Cargo.toml -p freefall-linux -- --fake --text "show me a dry run"
+cargo run --manifest-path clients/Cargo.toml -p drishti-linux -- --fake --text "show me a dry run"
 ```
 
 Modes: dry-run (the default), background, guide (explain, point and draw;
@@ -38,7 +38,7 @@ consent flow, so the headless binaries refuse it).
 ## Linux client
 
 ```
-freefall-linux [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME|pid:N]
+drishti-linux [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME|pid:N]
 ```
 
 | Part | X11 | Wayland |

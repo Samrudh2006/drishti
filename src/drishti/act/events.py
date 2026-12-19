@@ -72,6 +72,11 @@ class HeldState:
 
 # Pixels per scroll "line" in the screenshot space the model sees.
 SCROLL_PX_PER_LINE = 40
+# How a drag is walked out: the ends are the line's, the points between are ours. Eight
+# steps per segment is what a two-point drag has always posted, and a stroke keeps the
+# same spacing so its speed does not depend on how many corners it has.
+DRAG_STEPS = 8
+DRAG_STEP_MS = 12
 TYPE_CHUNK = 20  # CGEventKeyboardSetUnicodeString handles up to 20 UTF-16 units
 
 
@@ -131,13 +136,26 @@ def _plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list
         return evs
 
     if v == "drag":
-        x1, y1 = _point(mapping, a["x1"], a["y1"])
-        x2, y2 = _point(mapping, a["x2"], a["y2"])
+        # A drag is a path. The planner always writes the two ends, and a stroke adds the
+        # points between them; the ends are read out of the path rather than beside it,
+        # because reading x1..y2 alone drew the first segment of a stroke and dropped the
+        # rest without a word - a corner nobody could see was missing.
+        path = a.get("points") or [[a["x1"], a["y1"]], [a["x2"], a["y2"]]]
+        points = [_point(mapping, px, py) for px, py in path]
+        x1, y1 = points[0]
+        x2, y2 = points[-1]
         evs = [OSEvent("mouse_move", x1, y1, flags=f), OSEvent("mouse_down", x1, y1, flags=f), OSEvent("sleep", ms=50)]
-        steps = 8
-        for i in range(1, steps + 1):
-            evs.append(OSEvent("mouse_drag", x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, flags=f))
-            evs.append(OSEvent("sleep", ms=12))
+        for start, end in zip(points, points[1:]):
+            for i in range(1, DRAG_STEPS + 1):
+                evs.append(
+                    OSEvent(
+                        "mouse_drag",
+                        start[0] + (end[0] - start[0]) * i / DRAG_STEPS,
+                        start[1] + (end[1] - start[1]) * i / DRAG_STEPS,
+                        flags=f,
+                    )
+                )
+                evs.append(OSEvent("sleep", ms=DRAG_STEP_MS))
         evs.append(OSEvent("mouse_up", x2, y2, flags=f))
         return evs
 

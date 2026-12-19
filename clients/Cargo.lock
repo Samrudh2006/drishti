@@ -370,11 +370,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "drishti-linux"
+version = "0.2.0"
+dependencies = [
+ "freefall-client-core",
+ "jpeg-encoder",
+ "pipewire",
+ "serde",
+ "serde_json",
+ "x11rb",
+ "zbus",
+]
+
+[[package]]
 name = "drishti-protocol"
 version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "drishti-windows"
+version = "0.2.0"
+dependencies = [
+ "freefall-client-core",
+ "windows",
 ]
 
 [[package]]
@@ -466,27 +487,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tungstenite",
-]
-
-[[package]]
-name = "freefall-linux"
-version = "0.2.0"
-dependencies = [
- "freefall-client-core",
- "jpeg-encoder",
- "pipewire",
- "serde",
- "serde_json",
- "x11rb",
- "zbus",
-]
-
-[[package]]
-name = "freefall-windows"
-version = "0.2.0"
-dependencies = [
- "freefall-client-core",
- "windows",
 ]
 
 [[package]]

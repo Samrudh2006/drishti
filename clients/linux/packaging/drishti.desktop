@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Freefall
+Name=Drishti
 Comment=Open-source computer-use agent: full screen by default, Private mode for one app
-Exec=freefall
-Icon=freefall
+Exec=drishti-linux
+Icon=drishti
 Terminal=true
 Categories=Utility;

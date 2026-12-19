@@ -70,6 +70,10 @@ pub struct Accessible {
     pub enabled: bool,
     /// Component.GetExtents mapped to frame pixels by the backend.
     pub rect: [i64; 4],
+    /// The same box in screen points, as the app published it: what a pointer
+    /// could be sent to. None when the app has no Component interface and so
+    /// published no extents at all.
+    pub screen: Option<[i64; 4]>,
     pub children: Vec<Accessible>,
 }
 
@@ -96,9 +100,10 @@ pub fn to_node(a: &Accessible, app: TargetBinding) -> Node {
         secure,
         owner: Some(app),
         rect: a.rect,
-        // The AT-SPI walk maps extents into the frame before this; the screen
-        // box is filled by the walk that still has the extents.
-        screen: None,
+        // The frame box and the screen box are the same element in two spaces:
+        // the walk maps the extents into the frame for `rect` and keeps the
+        // extents themselves here.
+        screen: a.screen,
         children: if secure {
             Vec::new()
         } else {
@@ -253,6 +258,10 @@ impl Walk<'_> {
             .extents
             .map(|e| to_frame(e, self.region, self.frame))
             .unwrap_or([0, 0, 0, 0]);
+        // The extents were read to build the frame box; the screen box is the
+        // same numbers before the mapping, and it is the only record of where
+        // the element is on the screen rather than in the frame.
+        let screen = info.extents.map(|e| [e[0] as i64, e[1] as i64, e[2] as i64, e[3] as i64]);
         let role_name = if secure {
             "password text".to_string()
         } else {
@@ -273,6 +282,7 @@ impl Walk<'_> {
             text,
             enabled,
             rect,
+            screen,
             children: Vec::new(),
         };
         if secure {
@@ -607,6 +617,41 @@ pub mod tests {
         fn start_time(&self, pid: u32) -> Option<u64> {
             self.0.get(&pid).copied()
         }
+    }
+
+    #[test]
+    fn the_screen_box_is_kept_and_is_not_the_frame_box() {
+        let mut bus = FakeBus::fixture();
+        let target = TargetBinding { pid: 10, start_time: 7 };
+        let probe = Alive(HashMap::from([(10, 7), (20, 9)]));
+        // The frame shows global [100, 100, 400, 300] at 800x600: twice the
+        // size, and offset by the region's origin. So a screen box and a frame
+        // box for the same element cannot coincide, and a walk that confused
+        // them would be visible here rather than only on a downscaled capture.
+        let (roots, _) = read_tree(&mut bus, target, &probe, [100.0, 100.0, 400.0, 300.0], [800, 600]).unwrap();
+        fn find_node<'a>(nodes: &'a [Node], title: &str) -> Option<&'a Node> {
+            for n in nodes {
+                if n.title.as_deref() == Some(title) {
+                    return Some(n);
+                }
+                if let Some(found) = find_node(&n.children, title) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        let go = find_node(&roots, "Go").expect("the Go button is in the tree");
+        assert_eq!(go.rect, [20, 140, 160, 60], "the frame box, in frame pixels");
+        assert_eq!(
+            go.screen,
+            Some([110, 170, 80, 30]),
+            "the same element in screen points: the extents the app published"
+        );
+        // And the table says so: a listed element with a screen box is not
+        // counted as one the client could not place.
+        let table = tree::table(&roots, target, [800, 600]);
+        assert_eq!(table.drops.no_screen, 0, "{}", table.summary());
+        assert_eq!(table.elements.len(), 3);
     }
 
     #[test]

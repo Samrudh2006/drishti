@@ -537,6 +537,101 @@ def instruction_for(
     return text
 
 
+def headline(summary: dict[str, Any]) -> str:
+    """The line a person quotes: how much of it worked, and the commonest reason it did not.
+
+    One sentence, because a harness that reports a verdict and nothing else leaves the
+    reader to work out what to do next. Counted from the rows rather than from the task
+    list, so a run that was cut short says what it actually ran.
+    """
+    ran = [row for row in summary["rows"] if not row.get("skipped")]
+    passed = [row for row in ran if row.get("passed")]
+    instructions = len(ran)
+    if not instructions:
+        return "no task ran, so this run says nothing about the product"
+    commonest = ""
+    counts: dict[str, int] = {}
+    for row in ran:
+        if row.get("passed"):
+            continue
+        reason = _reason(row)
+        counts[reason] = counts.get(reason, 0) + 1
+    if counts:
+        reason, count = max(counts.items(), key=lambda item: (item[1], item[0]))
+        commonest = f"; the commonest failure is {reason!r} ({count} of {len(ran) - len(passed)})"
+    return f"{len(passed)} of {instructions} instructions completed{commonest}"
+
+
+def _reason(row: dict[str, Any]) -> str:
+    """A failure in the fewest words that still say what to fix.
+
+    The check's own sentence, cut at the first clause: the detail carries what was read,
+    which belongs in the improvement list rather than in a count.
+    """
+    detail = str(row.get("detail") or "").strip()
+    if not detail:
+        return "failed with no sentence"
+    head = detail.split(". ")[0].strip()
+    return head[:90]
+
+
+def improvements(summary: dict[str, Any]) -> list[dict[str, Any]]:
+    """The failures as a ranked work list, most tasks unblocked first.
+
+    Grouped by task family and ranked by how many tasks in the family fail, because the
+    most valuable fix is the one that unblocks the most tasks - not the one that is most
+    interesting. Each entry carries the task, the check that failed, what the check read,
+    and what would have to change, so a red run is a list of work rather than a verdict.
+    """
+    families: dict[str, dict[str, Any]] = {}
+    for row in summary["rows"]:
+        if row.get("passed") or row.get("skipped"):
+            continue
+        family = str(row.get("group") or "ungrouped")
+        entry = families.setdefault(
+            family, {"family": family, "tasks": [], "reasons": {}, "example": row}
+        )
+        entry["tasks"].append(str(row.get("task") or "?"))
+        reason = _reason(row)
+        entry["reasons"][reason] = entry["reasons"].get(reason, 0) + 1
+    ranked = sorted(
+        families.values(),
+        key=lambda entry: (len(entry["tasks"]), entry["family"]),
+        reverse=True,
+    )
+    out: list[dict[str, Any]] = []
+    for entry in ranked:
+        reason, count = max(entry["reasons"].items(), key=lambda item: (item[1], item[0]))
+        row = entry["example"]
+        out.append(
+            {
+                "family": entry["family"],
+                "tasks": sorted(entry["tasks"]),
+                "count": len(entry["tasks"]),
+                "check": str(row.get("detail") or "")[:300],
+                "reason": reason,
+                "reason_count": count,
+                "what_would_change": _what_would_change(row),
+            }
+        )
+    return out
+
+
+def _what_would_change(row: dict[str, Any]) -> str:
+    """The next step, from what the row already carries: the errors, else the check."""
+    errors = [str(item.get("message") or item) for item in (row.get("errors") or []) if item]
+    if errors:
+        return f"the run's own error says: {errors[0][:200]}"
+    specs = row.get("check") or []
+    if specs:
+        first = specs[0]
+        return (
+            f"the check {first.get('kind', '?')} on {first.get('path', first.get('what', '?'))} "
+            "did not hold on what the run left behind"
+        )
+    return "the task did not finish, so the step to change is the one before the check"
+
+
 def report_markdown(summary: dict[str, Any]) -> str:
     """The results table as markdown, so a results file can be generated rather than typed."""
     lines = [
@@ -565,7 +660,25 @@ def report_markdown(summary: dict[str, Any]) -> str:
     lines.append("| --- | --- | --- |")
     for group, counts in summary["by_group"].items():
         lines.append(f"| {group} | {counts['passed']} | {counts['runs']} |")
-    failures = [row for row in summary["rows"] if not row["passed"]]
+    lines.insert(0, headline(summary))
+    lines.insert(1, "")
+    work = improvements(summary)
+    if work:
+        lines.append("")
+        lines.append("## What to fix first")
+        lines.append("")
+        for entry in work:
+            lines.append(
+                f"1. **{entry['family']}** - {entry['count']} task(s) fail, {entry['reason_count']} of them on "
+                f"{entry['reason']!r}: {', '.join(entry['tasks'][:6])}"
+                + (" ..." if len(entry["tasks"]) > 6 else "")
+            )
+            lines.append(f"   - what the check read: {entry['check']}")
+            lines.append(f"   - what would have to change: {entry['what_would_change']}")
+    # A row that was skipped has no verdict at all - it never ran - so it belongs in
+    # neither the failures table nor the count. Before this it was read as a failure and
+    # then crashed the report on a missing sentence, which is the worst of both.
+    failures = [row for row in summary["rows"] if not row.get("skipped") and not row.get("passed", True)]
     if failures:
         lines.append("")
         lines.append("| task | style | the sentence it failed on |")

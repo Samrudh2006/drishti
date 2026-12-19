@@ -115,6 +115,7 @@ class LinuxBackend:
     def __init__(self, display: Any = None) -> None:
         self._x: X11 = display if display is not None else open_display()
         self._spare: int | None = None
+        self._shift: int | None = None
         self._spare_saved: tuple[int, int, list[int]] | None = None
         self.posted = 0
 
@@ -129,6 +130,12 @@ class LinuxBackend:
         if not code:
             raise ValueError(f"{key!r} is not on this keyboard layout")
         return code
+
+    def _shift_keycode(self) -> int:
+        """The left shift keycode, remembered: every shifted character needs it."""
+        if self._shift is None:
+            self._shift = self._keycode("shift")
+        return self._shift
 
     def _spare_keycode(self) -> int:
         """A keycode with nothing bound to it, remembered for the session.
@@ -151,10 +158,19 @@ class LinuxBackend:
         sym = _keysym_for_char(ch)
         code = self._x.keycode(sym)
         if code:
-            # In the layout already: press it. Shift is not applied, because the
-            # parser sends characters as text, not as a shifted key name.
+            # In the layout already: press it, with shift when the character is the
+            # shifted one on its key. A capital letter is the same keycode as its
+            # lower-case twin, so pressing it bare types "x" for "X" - the window
+            # shows something, which is why only a read-back catches it.
+            keysyms, width = self._x.keymap(code, 1)
+            shifted = bool(keysyms) and keysyms[0] != sym and width > 1 and len(keysyms) > 1 and keysyms[1] == sym
+            shift = self._shift_keycode() if shifted else 0
+            if shift:
+                self._x.key(shift, True)
             self._x.key(code, True)
             self._x.key(code, False)
+            if shift:
+                self._x.key(shift, False)
             return
         spare = self._spare_keycode()
         keysyms, width = self._x.keymap(spare, 1)

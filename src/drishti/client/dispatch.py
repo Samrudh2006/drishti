@@ -167,6 +167,21 @@ SLOW_LINE_S = 2.0
 SLOW_EVERY_S = 5.0
 
 
+def _how(line: Line, observed: dict[str, Any]) -> None:
+    """One line in the client's log saying how this line reached the app.
+
+    Background mode's promise - the pointer stays yours - is a fact the client knows
+    and the brain only hears about. Writing it here is what makes "say so in the log"
+    true on the machine that did it: a person reading the log after a run can see, per
+    line, whether the mouse was taken, and so can a check on a runner.
+    """
+    from ..act.background import short_honest
+
+    said = short_honest(observed)
+    if said:
+        _note(f"{line.text[:80]!r}: {said}")
+
+
 def _note(text: str) -> None:
     """Write one line to the client's log, and never raise: a log must not stop a line."""
     try:
@@ -335,6 +350,7 @@ class Dispatcher:
             return _actor_refusal(exc, line)
         observed = dict(done)
         observed.setdefault("did", line.text)
+        _how(line, observed)
         return Outcome(True, observed)
 
     async def _file(self, cmd: dict[str, Any], line: Line) -> Outcome:
@@ -356,6 +372,7 @@ class Dispatcher:
             return _actor_refusal(exc, line)
         observed = dict(done)
         observed.setdefault("did", line.text)
+        _how(line, observed)
         return Outcome(True, observed)
 
     async def _element(self, cmd: dict[str, Any], line: Line) -> Outcome:
@@ -465,4 +482,5 @@ class Dispatcher:
             watcher.cancel()
         observed = dict(done)
         observed.setdefault("did", line.text)
+        _how(line, observed)
         return Outcome(True, observed)

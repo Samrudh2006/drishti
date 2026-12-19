@@ -4,11 +4,25 @@ Three things are checked, and none of them is a unit test:
 
 1. The exe opens Notepad, types a known string, and the string is in the live UI
    tree afterwards - read back through the element reader, not from our own log.
-2. A click the brain writes in FRAME coordinates lands on the SCREEN point that
-   frame corresponds to. The expected point is computed from the desktop size
-   this run actually has, so a runner at a different resolution still checks the
-   right arithmetic.
-3. The element reader returns a NON-EMPTY table. That number is the only thing
+2. A click the brain writes in FRAME coordinates is POSTED to the app the session
+   names, and the pointer does not move while it happens. Background mode's whole
+   claim is that the person keeps their pointer, so the assertion is the opposite of
+   the one this check used to make: the pointer must still be exactly where it was
+   before the run, the client's own log must say the line was posted rather than
+   sent, and the typed line must be in Notepad's own edit control afterwards, read
+   back from the live window. That last one is the one that carries the weight: a
+   client that posted nothing at all also leaves the pointer where it was, and the
+   log note is the client describing its own answer, so neither of them can tell
+   "posted the click" from "posted nothing". The window can. The frame-to-screen
+   arithmetic is still printed, and it is proven by the unit suite
+   (`tests/test_coordinates_windows.py`, `tests/test_aim*.py`) and by
+   `tests/test_background_windows.py`, which posts a click into a window that is not
+   in front and reads the app's own count back.
+3. A click the plan writes in FRAME coordinates lands on the control the frame showed.
+   The first run cannot prove that on its own - the typed line and the click are
+   separate lines - so a second run clicks a button that keeps its own count, and the
+   count is what is believed.
+4. The element reader returns a NON-EMPTY table. That number is the only thing
    that can prove the model is offered names at all: a table that reads empty
    means the prompt has no elements in it, whatever the code says.
 
@@ -77,6 +91,78 @@ def expected_screen(frame: tuple[int, int], screen: tuple[int, int]) -> tuple[in
     return min(max(x, 0), screen[0] - 1), min(max(y, 0), screen[1] - 1)
 
 
+def window_rect(title: str) -> tuple[int, int, int, int] | None:
+    """The first visible window whose title contains `title`, and its screen rectangle.
+
+    Used to say whether the frame point the plan clicks is inside the app the session
+    is limited to. A point outside it is not a failure of the product - background mode
+    refuses a point that is not over the target - so this only reports where the app was.
+    """
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def visit(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        if title.lower() in buffer.value.lower():
+            found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(callback_type(visit), 0)
+    if not found:
+        return None
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+    rect = RECT()
+    user32.GetWindowRect(found[0], ctypes.byref(rect))
+    return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+
+
+def window_text(title: str) -> str | None:
+    """What the edit control of the first window titled `title` holds, read from Windows.
+
+    The same three classes the actor reads back through (`Edit`, `RichEditD2DPT`,
+    `RichEdit20W`), because Notepad on Windows 11 is the third of them and the older
+    class name finds nothing there. None means the window or its edit could not be
+    read at all, which is not the same answer as an empty control.
+    """
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def visit(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        if title.lower() in buffer.value.lower():
+            found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(callback_type(visit), 0)
+    if not found:
+        return None
+    WM_GETTEXT = 0x000D
+    for klass in ("Edit", "RichEditD2DPT", "RichEdit20W"):
+        control = user32.FindWindowExW(found[0], None, klass, None)
+        if control:
+            text = ctypes.create_unicode_buffer(4096)
+            user32.SendMessageW(control, WM_GETTEXT, 4096, text)
+            return str(text.value)
+    return None
+
+
 def grab(path: Path) -> Path | None:
     """The desktop as it is, or None when there is nothing to capture.
 
@@ -95,7 +181,15 @@ def grab(path: Path) -> Path | None:
     return path
 
 
-def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0, shot_after: float = 8.0) -> tuple[int | None, Path | None]:
+def run_exe(
+    exe: str,
+    address: str,
+    folder: Path,
+    seconds: float = 120.0,
+    shot_after: float = 8.0,
+    target: str = "Notepad",
+    utterance: str = "open Notepad, type the check line, then click the middle of the screen",
+) -> tuple[int | None, Path | None]:
     """Run the packaged client to its own end; return its exit code or None.
 
     Its stdout and stderr go to files rather than pipes, because the window it
@@ -109,8 +203,8 @@ def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0, shot_a
             # model input only in background mode for one named app, and this check
             # drives a scripted brain. Drive refused every line, so the client exited
             # 0 having done nothing, which is why the element count was 0.
-            [str(ROOT / exe), "--url", address, "--mode", "background", "--target-app", "Notepad",
-             "--utterance", "open Notepad, type the check line, then click the middle of the screen",
+            [str(ROOT / exe), "--url", address, "--mode", "background", "--target-app", target,
+             "--utterance", utterance,
              "--seconds", "25", "--unattended", "--log", str(folder / "client.log")],
             cwd=str(ROOT), stdout=out_f, stderr=err_f,
             env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
@@ -128,6 +222,166 @@ def run_exe(exe: str, address: str, folder: Path, seconds: float = 120.0, shot_a
             client.kill()
             client.wait(timeout=20)
             return None, shot
+
+
+# A window whose button keeps its own count, for the one claim the Notepad run cannot
+# make: that the click itself landed. The typed line and the click are two lines, so a
+# run that posted the text and dropped the click reads the same as one that did both -
+# unless the thing clicked records what happened to it, and the check reads that.
+CLICK_APP = r'''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$state = $args[0]
+$script:count = 0
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "drishti-click-probe"
+$form.Width = 340
+$form.Height = 180
+$form.StartPosition = "Manual"
+$form.Left = 120
+$form.Top = 120
+$form.TopMost = $true
+
+$button = New-Object System.Windows.Forms.Button
+$button.Text = "Press me"
+$button.Width = 240
+$button.Height = 64
+$button.Left = 40
+$button.Top = 30
+$button.Add_Click({
+    $script:count += 1
+    $button.Text = "pressed $script:count"
+    Set-Content -Path "$state.count" -Value $script:count
+})
+$form.Controls.Add($button)
+
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 100
+$timer.Add_Tick({
+    $corner = $button.PointToScreen([System.Drawing.Point]::new(0, 0))
+    Set-Content -Path "$state.rect" -Value "$($corner.X) $($corner.Y) $($button.Width) $($button.Height)"
+})
+$timer.Start()
+
+[System.Windows.Forms.Application]::Run($form)
+'''
+
+
+def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], frame: tuple[int, int]) -> list[str]:
+    """Click a button that counts its own presses, and believe only the count.
+
+    The first run proves that input reached the app; it cannot prove that the click
+    landed, because the typed line and the click are separate lines and the window
+    holds no record of the click. This run gives the click something to change: a
+    WinForms button that increments a counter and writes it to a file. The check
+    computes the button's screen rectangle from the window itself, converts it into
+    frame coordinates the way the capture does, and the plan clicks exactly that
+    point. Afterwards the counter is read from the file - the app's own record, not
+    the client's answer about itself.
+
+    What this does not prove: that a client which dropped the click says so in its
+    answer. The count says the click did not land; it cannot say which sentence of the
+    answer was wrong. It does prove the end-to-end claim the product makes - a click
+    planned in frame coordinates reaches the control the frame showed, with the pointer
+    still wherever the person left it.
+    """
+    problems: list[str] = []
+    probe = folder / "click-probe.ps1"
+    probe.write_text(CLICK_APP, encoding="utf-8")
+    state = folder / "click-probe"
+    for stale in (state.with_suffix(".rect"), state.with_suffix(".count")):
+        stale.unlink(missing_ok=True)
+    # Windows PowerShell and WinForms, not Tk: a WinForms button is a real child window
+    # with the standard window procedure, which is the kind of control this mode is for,
+    # and powershell.exe is an image name no other window on the runner shares - python.exe
+    # would match the brain as well as the probe, and the session is limited by image name.
+    app = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
+         "-File", str(probe), str(state)]
+    )
+    brain = None
+    try:
+        deadline = time.monotonic() + 20.0
+        rect: tuple[int, int, int, int] | None = None
+        while time.monotonic() < deadline and rect is None:
+            time.sleep(0.2)
+            if state.with_suffix(".rect").exists():
+                values = state.with_suffix(".rect").read_text(encoding="utf-8").split()
+                if len(values) == 4:
+                    rect = (int(values[0]), int(values[1]), int(values[2]), int(values[3]))
+        if rect is None:
+            print("FAIL: the click probe never wrote its button's rectangle", flush=True)
+            return ["the click probe never opened a window, so the click was not checked"]
+        left, top, width, height = rect
+        cx, cy = left + width // 2, top + height // 2
+        # Screen pixels back into the frame the plan is written in: the inverse of the
+        # conversion the first run checks, and the reason the point is exact.
+        fx = round(cx * frame[0] / screen[0])
+        fy = round(cy * frame[1] / screen[1])
+        plan = folder / "plan-click.txt"
+        plan.write_text(f'click {fx} {fy}\ndone "clicked the counter"\n', encoding="utf-8")
+        print(f"click probe button at screen ({cx},{cy}) is frame ({fx},{fy})", flush=True)
+
+        brain, handle = wes.start_brain(port, folder / "brain-click.log", plan, provider=wes.PROVIDER)
+        try:
+            host = wes.wait_for_port(port, brain)
+            if host is None:
+                print(tail(folder / "brain-click.log", 2000), flush=True)
+                return ["the brain for the click run never answered"]
+            address = f"ws://{host}:{port}/v1/session"
+            before = cursor()
+            run_folder = folder / "click-run"
+            run_folder.mkdir(exist_ok=True)
+            code, _shot = run_exe(
+                exe,
+                address,
+                run_folder,
+                target="powershell",
+                utterance="click the button that counts its presses",
+            )
+            print(f"click run: client exited with {code}", flush=True)
+            deadline = time.monotonic() + 5.0
+            pressed = 0
+            while time.monotonic() < deadline and pressed < 1:
+                if state.with_suffix(".count").exists():
+                    try:
+                        pressed = int(state.with_suffix(".count").read_text(encoding="utf-8").strip() or "0")
+                    except ValueError:
+                        pressed = 0
+                if pressed < 1:
+                    time.sleep(0.1)
+            ok = pressed >= 1
+            print(
+                ("PASS" if ok else "FAIL")
+                + f": the clicked button counted its own press ({pressed} press(es) recorded by the window)",
+                flush=True,
+            )
+            if not ok:
+                problems.append("the button the plan clicked never recorded a press, so the click did not land")
+            still = cursor() == before
+            print(
+                ("PASS" if still else "FAIL")
+                + f": the pointer never moved in the click run (was {before}, is {cursor()})",
+                flush=True,
+            )
+            if not still:
+                problems.append(f"the pointer moved from {before} to {cursor()} while clicking the probe")
+        finally:
+            brain.terminate()
+            try:
+                brain.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                brain.kill()
+            handle.close()
+    finally:
+        app.terminate()
+        try:
+            app.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            app.kill()
+    return problems
 
 
 def element_dump(folder: Path) -> tuple[str, int]:
@@ -227,11 +481,52 @@ def main(argv: list[str] | None = None) -> int:
         if shot is None:
             print("no screenshot: the client drew no window we could capture", flush=True)
 
+        # The mode's promise, measured: the pointer is where it was before the run.
         landed = cursor()
-        ok = landed == want
-        print(("PASS" if ok else "FAIL") + f": the click landed at {landed}, expected {want} (pointer was {before} before)", flush=True)
-        if not ok:
-            problems.append(f"the click landed at {landed} instead of {want}")
+        still = landed == before
+        print(
+            ("PASS" if still else "FAIL")
+            + f": the pointer never moved (was {before} before the run, is {landed} after; "
+            f"the frame point maps to {want})",
+            flush=True,
+        )
+        if not still:
+            problems.append(f"the pointer moved from {before} to {landed} in background mode")
+
+        rect = window_rect("Notepad")
+        inside = rect is not None and rect[0] <= want[0] <= rect[2] and rect[1] <= want[1] <= rect[3]
+        print(
+            f"the frame point {want} is {'inside' if inside else 'outside'} the Notepad window "
+            f"{rect if rect is not None else '(no window found)'}",
+            flush=True,
+        )
+
+        # The window itself, read back: the one answer a client that posted nothing
+        # cannot give. This is the assertion the other two rest on.
+        # Polled for a few seconds: Notepad applies the characters on its own thread,
+        # and a read that lands a moment early would fail a run that worked.
+        shown = window_text("Notepad")
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and not (shown is not None and TYPED in shown):
+            time.sleep(0.1)
+            shown = window_text("Notepad")
+        read_back = shown is not None and TYPED in shown
+        print(
+            ("PASS" if read_back else "FAIL")
+            + f": Notepad's edit holds the typed line read back from the window "
+            f"({len(shown) if shown is not None else 'unreadable'} characters)",
+            flush=True,
+        )
+        if not read_back:
+            problems.append("Notepad's edit does not hold the typed line when read from the window itself")
+
+        # The client's own log, which is where the mode says how the line reached the app.
+        log_path = folder / "client.log"
+        log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        said = "no pointer moved" in log_text
+        print(("PASS" if said else "FAIL") + ": the client's log says the line was posted, not sent", flush=True)
+        if not said:
+            problems.append("the client's log does not say the pointer stayed put")
     finally:
         try:
             brain.terminate()
@@ -240,8 +535,17 @@ def main(argv: list[str] | None = None) -> int:
             brain.kill()
         handle.close()
 
+    # The click, on a control that records its own effect. Its own run, because the
+    # session is limited to one app and the app has to be the one with the counter.
+    try:
+        problems.extend(click_effect(folder, args.exe, args.port + 1, screen, frame))
+    except Exception as exc:  # a probe that cannot start is a failure, not a skip
+        print(f"FAIL: the click probe could not run ({type(exc).__name__}: {exc})", flush=True)
+        problems.append(f"the click probe could not run: {type(exc).__name__}: {exc}")
+
     if problems:
-        for path in (folder / "client.log", folder / "client.out", folder / "client.err", folder / "brain.log"):
+        for path in (folder / "client.log", folder / "client.out", folder / "client.err", folder / "brain.log",
+                     folder / "click-run" / "client.log", folder / "brain-click.log"):
             print(f"--- {path.name} (tail) ---", flush=True)
             print(tail(path), flush=True)
         return 1

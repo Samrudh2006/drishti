@@ -304,6 +304,21 @@ class LinuxActor(DesktopActor):
         except X11Error:
             return ""
 
+    def _visible_titles(self) -> list[tuple[int, str]]:
+        """Every window on screen that has a title: what `wait window` looks through.
+
+        The base class walks Windows' own window list; here the list is the X
+        server's, which is the only one this actor can see. Without this override
+        `wait window` waited its whole budget and then failed with "there is no
+        user32 here", which is true and useless: the windows were right there.
+        """
+        found: list[tuple[int, str]] = []
+        for window in self._windows():
+            title = self._title(window)
+            if title:
+                found.append((window, title))
+        return found
+
     def _matches(self, window: int, needle: str) -> bool:
         needle = needle.lower()
         name, klass = self._x.wm_class(window)
