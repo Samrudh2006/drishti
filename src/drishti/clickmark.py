@@ -109,6 +109,7 @@ class MarkWindow:
         self._dlls = dlls or pill_win._dll
         self._hwnd: int | None = None
         self._class = "DrishtiClickMark"
+        self._def_proc: Any = None
 
     def open(self, width: int = 64, height: int = 64) -> bool:  # pragma: no cover - Win32
         import ctypes
@@ -132,6 +133,9 @@ class MarkWindow:
                 | pill_win.WS_EX_TOPMOST
                 | pill_win.WS_EX_NOACTIVATE
             )
+            # Resolved here, once, so the window procedure below does no lookup: it runs
+            # inside DispatchMessageW, on the message pump.
+            self._def_proc = user32.DefWindowProcW
             hwnd = int(
                 user32.CreateWindowExW(
                     style, self._class, "Drishti", pill_win.WS_POPUP, 0, 0, width, height, None, None, hinstance, None
@@ -147,7 +151,13 @@ class MarkWindow:
             return False
 
     def _proc(self, hwnd: Any, msg: Any, wparam: Any, lparam: Any) -> int:  # pragma: no cover - Win32
-        return int(self._dlls("user32").DefWindowProcW(hwnd, msg, wparam, lparam))
+        """The window procedure: every message goes straight back, and nothing else.
+
+        The mark handles no message of its own - it is a picture - so this is the whole of
+        it. DefWindowProcW is held on the object from `open`, because a window procedure
+        runs inside the message pump and looks nothing up there.
+        """
+        return int(self._def_proc(hwnd, msg, wparam, lparam) or 0)
 
     def show(self, image: Any, x: int, y: int) -> None:  # pragma: no cover - Win32
         """Paint the mark with its top-left at (x, y), in virtual-screen pixels."""

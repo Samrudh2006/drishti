@@ -186,7 +186,7 @@ CALLBACKS: tuple[dict[str, str], ...] = (
     {
         "file": "src/drishti/structure/win_windows.py",
         "in": "list_windows",
-        "name": "visit",
+        "name": "collect",
         "native": "EnumWindows",
         "shape": "collect",
     },
@@ -239,8 +239,6 @@ CALLBACKS: tuple[dict[str, str], ...] = (
 # the work, not a permission.
 KNOWN_OPEN: tuple[tuple[str, str, str], ...] = (
     ("src/drishti/act/interrupt.py", "callback", "_run_quartz"),
-    ("src/drishti/clickmark.py", "_proc", "MarkWindow"),
-    ("src/drishti/structure/win_windows.py", "visit", "list_windows"),
     ("src/drishti/actor.py", "visit", "_visible_titles"),
     ("src/drishti/actor.py", "visit", "_window_of"),
     ("src/drishti/actor.py", "visit", "windows_of"),
@@ -415,6 +413,15 @@ def _passes_through(function: ast.FunctionDef) -> bool:
     if len(body) != 1 or not isinstance(body[0], ast.Return):
         return False
     value = body[0].value
+    # `return int(DefWindowProcW(...) or 0)` is the same pass-through, with the handle as
+    # a number and a None answered as zero.
+    for _ in range(4):
+        if isinstance(value, ast.BoolOp) and value.values:
+            value = value.values[0]
+        elif isinstance(value, ast.Call) and _call_name(value) in {"int", "bool"} and value.args:
+            value = value.args[0]
+        else:
+            break
     if not isinstance(value, ast.Call) or _call_name(value) not in REQUIRED:
         return False
     return not [node for node in ast.walk(function) if isinstance(node, (ast.If, ast.Try, ast.For))]
