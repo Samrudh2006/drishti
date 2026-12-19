@@ -19,7 +19,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use freefall_client_core::backend::{Accessibility, AxAction, Capture, Frame};
-use freefall_client_core::privacy::{self, AxNode, CapturePlan, CaptureScope, TargetBinding, WindowInfo};
+use freefall_client_core::privacy::{self, CapturePlan, CaptureScope, TargetBinding, WindowInfo};
+use freefall_client_core::tree::{self, Node};
 use freefall_client_core::protocol::{AxElement, BrainEvent, DisplayInfo, Mode};
 use freefall_client_core::safety::{Decision, InputArbiter};
 use freefall_client_core::transport::WsTransport;
@@ -127,12 +128,12 @@ fn fixture() -> Fixture {
 /// Records every tree the real backend returns.
 struct RecordingAx {
     inner: Box<dyn Accessibility>,
-    trees: Rc<RefCell<Vec<Vec<AxNode>>>>,
+    trees: Rc<RefCell<Vec<Vec<Node>>>>,
     reads: Rc<RefCell<Vec<TargetBinding>>>,
 }
 
 impl Accessibility for RecordingAx {
-    fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<AxNode>, String> {
+    fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<Node>, String> {
         self.reads.borrow_mut().push(target);
         let t = self.inner.tree(target, region, frame)?;
         self.trees.borrow_mut().push(t.clone());
@@ -170,7 +171,7 @@ impl Capture for RecordingCapture {
     }
 }
 
-fn values(nodes: &[AxNode], out: &mut Vec<String>) {
+fn values(nodes: &[Node], out: &mut Vec<String>) {
     for n in nodes {
         out.extend(n.value.clone());
         out.extend(n.title.clone());
@@ -232,7 +233,7 @@ fn private_background_session_types_and_presses_through_ui_automation() {
     let (owner, w, h) = *frames.borrow().last().unwrap();
     assert_eq!(owner, Some(target), "Private-mode frames come from the target only");
     let tree = trees.borrow().last().unwrap().clone();
-    let (table, _) = privacy::element_table(&tree, target, [w, h]);
+    let table = tree::table(&tree, target, [w, h]).elements;
     let field = table
         .iter()
         .find(|e| e.role == "field")

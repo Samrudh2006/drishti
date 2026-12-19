@@ -5,7 +5,7 @@
 //! under the point for mouse messages, the target's focused window for keys).
 //!
 //! Element lines (press #N, type #N, focus #N) do not come here: they go
-//! through UI Automation patterns ([`crate::uia`]), which is the preferred
+//! through UI Automation patterns ([`crate::tree_win`]), which is the preferred
 //! path. Posted messages do not change the keyboard state, so shortcuts with
 //! modifiers (ctrl+s) are refused here: they need drive mode.
 

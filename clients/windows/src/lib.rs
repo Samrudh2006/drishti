@@ -4,11 +4,13 @@
 //! `freefall-client-core`. This crate adds the Windows backends:
 //!
 //! - capture: Windows.Graphics.Capture. Full screen (the default): one
-//!   monitor item. Private mode (opt-in): one item per top-level window of
-//!   the bound process (pid plus creation time), composited on black; no
-//!   window, no frame ([`frame`], [`winlist`], `win::capture`).
+//!   monitor item, cropped, and refused when the frame comes back black
+//!   (`freefall_client_core::screen`, [`winlist`], `win::grab`).
+//!   Private mode (opt-in): one item per top-level window of the bound process
+//!   (pid plus creation time), composited on black; no window, no frame.
 //! - accessibility: UI Automation, one cache request on the target's own
-//!   windows; password fields are never read ([`uia`], `win::ax`).
+//!   windows; password fields are never read ([`tree_win`], `win::uia_glue`,
+//!   which holds the COM apartment its elements live in).
 //! - input: UIA patterns (Invoke, Toggle, Select, Value, SetFocus) for
 //!   element lines and posted window messages for raw lines in background
 //!   mode, never moving the pointer ([`background`]); SendInput tagged with
@@ -21,10 +23,9 @@
 //! (checked from a Mac with `make check-windows`).
 
 pub mod background;
-pub mod frame;
 pub mod hooks;
 pub mod keys;
-pub mod uia;
+pub mod tree_win;
 pub mod winlist;
 
 #[cfg(windows)]
