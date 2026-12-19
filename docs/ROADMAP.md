@@ -161,10 +161,12 @@ runner. The table now names the run and the red, and `python3
 scripts/ci/doc_refs_check.py` passes (512 references in 113 documents, 0 unexplained, on
 20 December 2026).
 
-**What is not settled.** Two documents disagree about the macOS job: `docs/PLATFORMS.md`
-says it has been red since `c94b2f5`, and the v0.1.9 release notes say `macos` was green
-on `7bd4092`. Both cannot be right. The next reader settles it against the runs and makes
-the loser say the winner's date.
+**Settled against the runs, 20 December 2026.** Neither document was wrong. `7bd4092`'s `ci`
+run `50425626203` has `macos` **success** and `windows`, `windows-312` and `windows-313`
+**failure**, so the v0.1.9 release body's sentence - the five gated lanes were green on that
+head - is true of the macOS lane. `docs/PLATFORMS.md` describes later heads and is right about
+them: the most recent completed macOS job, `2808048b`'s run `50535573771`, **failed**. One
+sentence is about a lane on one head, the other about later heads, and both stand.
 
 ### B6. Three scorecard rows cannot be measured on one box — M
 
