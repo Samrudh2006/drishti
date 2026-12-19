@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Sequence, cast
 
+from . import routines as routine_store
 from . import selection as selection_client
 from . import trouble
 from .deadline import Deadline, arm as arm_deadline_after
@@ -309,6 +310,11 @@ class Client:
         # nothing to act on: it is offered commands it is not allowed to carry out.
         self.target_app = target_app
         self.report = ClientReport(url=url)
+        # The routines this client has registered with the brain, as the brain reads
+        # them. Empty until the session says it accepts a catalogue; what is kept on
+        # disk is `client/routines.py`'s business, and a row the brain would refuse
+        # never reaches this list.
+        self.routines: list[dict[str, Any]] = []
         self._quit_requested = threading.Event()
         self._ws: Any = None
         self._seq = 0
@@ -402,6 +408,13 @@ class Client:
         # worked.
         if getattr(self.dispatcher, "actor", None) is not None and getattr(self.dispatcher, "supports_elements", False):
             offered.append("elements")
+        # `routines` is a claim about this client's own file, not about the machine:
+        # the brain only accepts a catalogue from a client that keeps one, and the
+        # state folder is a file this client can always write. Without this the
+        # session's catalogue is empty however many routines the person has kept, and
+        # every "run <name>" answers "unknown routine" - the lane is open at both ends
+        # and nothing crosses it.
+        offered.append("routines")
         return offered
 
     # ------------------------------------------------------------------ running
@@ -517,6 +530,8 @@ class Client:
         if event.get("type") != "session.created":
             raise RuntimeError(f"the brain answered {event.get('type')!r} instead of a session")
         self.report.session = event.get("data") or {}
+        if self.report.session.get("routines") is True:
+            await self.register_routines()
         return self.report.session
 
     def disarm_deadline(self) -> None:
@@ -604,6 +619,50 @@ class Client:
         actually in, which is what the panel then paints.
         """
         await self.send("client.set_mode", {"mode": mode})
+
+    # ------------------------------------------------------------------ routines
+    async def register_routines(self) -> list[dict[str, Any]]:
+        """Send the catalogue this machine keeps, so "run <name>" can mean something.
+
+        The brain replaces the session's catalogue with this list and replays nothing
+        else, so a client that never sends this leaves the lane open at both ends and
+        empty in the middle. Rows the brain would refuse are left out and named here:
+        a refused `routines.set` is an error, and an error closes the session, so one
+        bad row in a hand-edited file must not be able to take the connection with it.
+        """
+        rows, complaints = routine_store.read_rows()
+        for complaint in complaints:
+            print(complaint, flush=True)
+        self.routines = rows
+        await self.send("routines.set", {"routines": rows})
+        return rows
+
+    async def keep_routine(self, plan: Any) -> str:
+        """Keep a routine the brain offered. The name it took, or "" when nothing was kept.
+
+        Saving is announced rather than asked: the plan holds no field value, no typed
+        word and no coordinate, it cannot act until the person says "run <name>", and
+        the line that says so also says where the file is. A person who does not want
+        it deletes one entry; a person who is asked twice for every task ends up
+        answering questions instead of working.
+        """
+        rows, name, fresh = routine_store.remember(plan)
+        if not name:
+            # A plan this client will not keep is said out loud: it is the brain and the
+            # client disagreeing about the shape of a routine, and a silence there is a
+            # lane that looks idle instead of broken.
+            print("the brain offered a routine this client will not keep: it is not one it can register", flush=True)
+            return ""
+        self.routines = rows
+        file = routine_store.write_rows(rows)
+        if self.report.session.get("routines") is True:
+            await self.send("routines.set", {"routines": rows})
+        if fresh:
+            print(
+                f'Saved as a routine: say "run {name}" and it repeats without the model. Kept in {file}',
+                flush=True,
+            )
+        return name
 
     async def frame(self, jpeg: bytes, *, width: int, height: int, captured: float | None = None) -> None:
         """Hand over one captured frame, in the protocol's own framing.
@@ -1387,6 +1446,14 @@ class Client:
                     "title": data.get("title", ""),
                 }
             )
+            routine = data.get("routine")
+            if isinstance(routine, dict):
+                # The brain offers a plan only for a successful, user-started task, and
+                # only one it can replay without a field value or a coordinate in it.
+                # Keeping it is what fills the catalogue the next session registers;
+                # dropping it here is how the lane stayed dead with the brain sending
+                # it and nothing on this side listening.
+                await self.keep_routine(routine)
             if data.get("state") == "planned":
                 # A first run through run.bat is a dry run, and a dry run ends
                 # planned: it delivered a plan and was never allowed to act. Said

@@ -206,24 +206,27 @@ def test_a_windows_dry_run_client_offers_no_replace_and_no_border(monkeypatch) -
         monkeypatch.setattr(selection_module.WindowsSelection, "can_read", lambda self: installed)
 
     # Without the accessibility extra there is nothing this client can read, and with no
-    # actor it has nothing to write with either: it advertises nothing at all.
+    # actor it has nothing to write with either: of the desktop abilities it advertises
+    # none. `routines` is not a desktop ability - it is the local file this client keeps,
+    # which a dry-run client on a box with no actor has as much as any other - so it is
+    # the one entry here that does not follow the rule above.
     reader(False)
     idle = Client("ws://127.0.0.1:9/v1/session", dispatcher=object())  # type: ignore[arg-type]
     assert opened == [], "a client with no actor opened the driving border"
     assert idle.lamp is None
-    assert idle.capabilities() == [], idle.capabilities()
+    assert idle.capabilities() == ["routines"], idle.capabilities()
 
     # A reader but still no actor: reading is honest, writing is not.
     reader(True)
     reading = Client("ws://127.0.0.1:9/v1/session", dispatcher=object())  # type: ignore[arg-type]
-    assert reading.capabilities() == [selectionwire.CAPABILITY_READ], reading.capabilities()
+    assert reading.capabilities() == [selectionwire.CAPABILITY_READ, "routines"], reading.capabilities()
 
     # The extra is installed: a read without an actor is still only a read.
     busy = SimpleNamespace(actor=object(), driving=None)
     reader(False)
     blind = Client("ws://127.0.0.1:9/v1/session", dispatcher=busy)  # type: ignore[arg-type]
     assert opened == ["border"], "an actor's border is still opened"
-    assert blind.capabilities() == [], blind.capabilities()
+    assert blind.capabilities() == ["routines"], blind.capabilities()
 
     # An actor and a reader: both halves, and the border is what it writes behind.
     reader(True)
@@ -231,6 +234,7 @@ def test_a_windows_dry_run_client_offers_no_replace_and_no_border(monkeypatch) -
     assert driving_client.capabilities() == [
         selectionwire.CAPABILITY_READ,
         selectionwire.CAPABILITY_REPLACE,
+        "routines",
     ], driving_client.capabilities()
 
 
