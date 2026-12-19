@@ -35,6 +35,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import tomllib
 from dataclasses import dataclass
@@ -64,24 +65,16 @@ KEY_VENDORS: tuple[tuple[str, str, str], ...] = (
     ("gemini", "GEMINI_API_KEY", "Gemini"),
 )
 
-# The local model the page offers to pull. `local_model()` replaces it with the one
-# this machine can actually run, from `local_llm.suggest`; this stays as the fallback
-# for a build where that measurement cannot run at all. Both names come from
-# `engine/model_defaults`, which is also where `brain_budget.VISION` comes from: they
-# disagreed once, and the page offered an 8B model while the brain looked for a 2B one.
+# Fresh installs offer the same 2B default as the engine. Explicit model or tier
+# settings still win; the larger model is an optional upgrade, not the first pull.
 LOCAL_MODEL = model_defaults.DEFAULT_SPEC
 LOCAL_PULL = f"ollama pull {model_defaults.DEFAULT_MODEL}"
 
 
 def local_model(cfg: config_module.Config) -> tuple[str, str]:
-    """The local model this machine can run, and the sentence saying why that one.
-
-    The page used to name one model for everybody: the 8B vision model. On a laptop
-    with no discrete GPU that is a multi-gigabyte download that then runs at a crawl,
-    and the repo already knew better - `local_llm.suggest` measures the GPU and picks a
-    tier, and on no usable GPU memory its answer is the 4B CPU tier. A first run that
-    pulls the model it can run is the difference between five minutes and an afternoon.
-    """
+    """Offer the first-run default unless the person picked a model or tier."""
+    if not (cfg.local_llm or cfg.local_tier):
+        return LOCAL_MODEL, "the default for a fresh install"
     try:
         from ..engine import local_llm
 
@@ -89,6 +82,18 @@ def local_model(cfg: config_module.Config) -> tuple[str, str]:
         return found.spec, f"{found.tier.label}: {found.tier.because}"
     except Exception:
         return LOCAL_MODEL, "the smallest model this build knows about"
+
+
+def ollama_executable(name: str = "ollama") -> str | None:
+    """Ollama's usual Windows location also works with Drishti's old PATH."""
+    if name != "ollama" or sys.platform != "win32":
+        return shutil.which(name)
+    base = os.environ.get("LOCALAPPDATA")
+    if base:
+        installed = Path(base) / "Programs" / "Ollama" / "ollama.exe"
+        if installed.is_file():
+            return str(installed)
+    return shutil.which(name)
 
 
 def local_state(cfg: config_module.Config, probe: Probe | None = None) -> dict[str, Any]:
@@ -114,8 +119,9 @@ def local_state(cfg: config_module.Config, probe: Probe | None = None) -> dict[s
     server = str(getattr(found, "server", "") or "")
     models = [str(name) for name in (getattr(found, "models", ()) or ())]
     return {
-        "installed": server not in ("", "not installed"),
-        "running": server not in ("", "not installed", "not running"),
+        "installed": server in ("ready", "not running"),
+        "running": server == "ready",
+        "error": server if server.startswith("misconfigured") else "",
         "models": models,
         "spec": spec,
         "why": why,
@@ -150,8 +156,6 @@ def speech_status_lines(exe: Path | None) -> list[str]:
     if exe is not None:
         argv = [str(exe), "speech-model", "status"]
     else:
-        import sys
-
         if getattr(sys, "frozen", False):
             raise OSError("no packaged brain was found")
         argv = [sys.executable, "-m", "drishti", "speech-model", "status"]
@@ -251,7 +255,8 @@ class Puller:
     @staticmethod
     def _popen(argv: list[str]) -> Any:
         return subprocess.Popen(  # noqa: S603 - the argv is built here, not by a caller
-            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
 
     def begin(self, model: str) -> bool:
@@ -270,18 +275,19 @@ class Puller:
         self.percent = 0
         self.error = ""
         self.lines = []
+        executable = None
         try:
-            self._process = self._spawn(["ollama", "pull", name])
-        except Exception as exc:  # no ollama on PATH, or it refused to start
+            executable = ollama_executable()
+            self._process = self._spawn([executable or "ollama", "pull", name])
+        except (OSError, ValueError, subprocess.SubprocessError):  # missing or could not run
             self.state = "failed"
             # Name what was tried and what was found. "WinError 2" on its own is the same wall
             # as a truncated log: it says a file is missing without saying which one, and the
             # two answers - ollama is not on this PATH, or it is somewhere the installer does
             # not create - look identical from outside. resolved is the absolute path this
             # process would have run, or None when PATH has no ollama at all.
-            found = shutil.which("ollama")
-            if found:
-                where = f"ollama is at {found} and would not start ({type(exc).__name__})"
+            if executable:
+                where = f"Ollama could not start from {executable}. Open or repair Ollama, then try again."
             else:
                 # The v0.1.9 release run failed here with nothing but a Windows error code:
                 # the server was running, the app looked the command up by name, and the
@@ -430,24 +436,22 @@ class Model:
 def _probe_local(spec: str, cfg: Any) -> Any:
     from ..engine import local_llm
 
-    return local_llm.probe(spec, cfg)
+    return local_llm.probe(spec, cfg, which=ollama_executable)
 
 
 def local_server(
     cfg: config_module.Config, probe: Probe | None = None
-) -> tuple[tuple[str, tuple[str, ...]] | None, str]:
-    """((vendor, models) or None, and why the check failed when it did).
+) -> tuple[tuple[str, tuple[str, ...]] | None, str, bool]:
+    """A selectable model, any failed checks, and whether Ollama answered.
 
-    A read, the same one `drishti doctor` makes: nothing is started and nothing is
-    pulled. A server that answers with no models is not a model, so it is skipped.
-
-    A check that could not run is not the same as a check that found nothing, and
-    the second half of the answer says which: a first run that quietly reported
-    "no model" because an import was missing would send a person to install Ollama
-    for a bug in this file.
+    Existing Ollama tags are read without starting a server or downloading weights.
+    An automatically offered model must be one the engine knows can see the screen.
     """
+    from ..engine.provider.base import model_sees
+
     ask = probe or _probe_local
     failures: list[str] = []
+    ollama_answered = False
     for vendor in ("ollama", "llamacpp"):
         try:
             found = ask(f"{vendor}:local", cfg)
@@ -455,9 +459,15 @@ def local_server(
             failures.append(f"{vendor}: {type(exc).__name__}: {exc}")
             continue
         models = tuple(str(model) for model in (getattr(found, "models", ()) or ()))
+        if vendor == "ollama":
+            ollama_answered = getattr(found, "server", "") == "ready"
+            models = tuple(
+                sorted((model for model in models if model_sees(model)),
+                       key=lambda model: model != model_defaults.DEFAULT_MODEL)
+            )
         if models:
-            return (vendor, models), ""
-    return None, "; ".join(failures)
+            return (vendor, models), "", ollama_answered
+    return None, "; ".join(failures), ollama_answered
 
 
 def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = None) -> Model:
@@ -506,7 +516,7 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
             return Model("key", f"{label} key set", f"a key is set in {source}", source)
     # Still offer a deliberate config change when the shared chooser did not
     # select a local model, for example when automatic fallback was disabled.
-    running, failure = local_server(cfg, read)
+    running, failure, ollama_answered = local_server(cfg, read)
     if running is not None:
         vendor, models = running
         return Model(
@@ -516,7 +526,10 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
             "",
             f"{vendor}:{models[0]}",
         )
-    detail = "no key in the environment, and no local server answered"
+    detail = (
+        "Ollama is open, but it has no vision model that Drishti recognizes. Download the model below."
+        if ollama_answered else "no key in the environment, and no local server answered"
+    )
     if failure:
         detail += f" (the local check could not run: {failure})"
     return Model("none", "no model yet", detail)

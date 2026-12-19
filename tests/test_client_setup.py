@@ -100,6 +100,27 @@ def test_a_running_local_model_is_automatic_unless_fallback_is_disabled() -> Non
     assert "reopen" in found.detail
 
 
+def test_detecting_ollama_does_not_choose_its_first_text_only_model() -> None:
+    def probe(spec: str, cfg: Any) -> Found:
+        models = ("gemma3:1b", "qwen3:4b", "qwen3-vl:8b", "qwen3-vl:2b")
+        return Found("ready", models) if spec.startswith("ollama:") else Found("not installed")
+
+    # The first-run series made the local model auto-select, so the model it chose
+    # lands in `source` when it is being used and in `offer` when it is not. What this
+    # test is about is which model was chosen, not which field carries it.
+    found = setup.detect(config_module.Config(), probe=probe)
+    assert (found.source or found.offer) == setup.LOCAL_MODEL
+
+
+def test_ollama_answering_without_vision_models_does_not_read_as_absent() -> None:
+    def probe(spec: str, cfg: Any) -> Found:
+        return Found("ready", ("qwen3:4b",)) if spec.startswith("ollama:") else Found("not installed")
+
+    result = setup.detect(config_module.Config(), probe=probe)
+    assert not result.ready and not result.offer
+    assert "Ollama is open" in result.detail and "Download the model" in result.detail
+
+
 def test_a_configured_local_model_that_answers_is_ready() -> None:
     cfg = config_module.Config()
     cfg.local_llm = "ollama:qwen3-vl:8b"
@@ -777,6 +798,7 @@ def test_a_pull_that_cannot_start_says_which_ollama_it_tried(
         raise FileNotFoundError(2, "The system cannot find the file specified")
 
     monkeypatch.setattr(setup_module.shutil, "which", lambda name: None)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
     puller = setup_module.Puller(spawn=refuse)
     assert puller.begin("ollama:qwen3-vl:8b") is False
     assert "not on this program's PATH" in puller.error
@@ -786,3 +808,28 @@ def test_a_pull_that_cannot_start_says_which_ollama_it_tried(
     named = setup_module.Puller(spawn=refuse)
     assert named.begin("ollama:qwen3-vl:8b") is False
     assert r"C:\somewhere\ollama.exe" in named.error
+
+
+def test_the_normal_windows_ollama_install_works_before_path_has_refreshed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    expected = tmp_path / "Programs" / "Ollama" / "ollama.exe"
+    expected.parent.mkdir(parents=True)
+    expected.touch()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(setup.shutil, "which", lambda name: None)
+    monkeypatch.setattr(setup.sys, "platform", "win32")
+    called: list[list[str]] = []
+
+    def spawn(argv: list[str]) -> Any:
+        from types import SimpleNamespace
+
+        called.append(argv)
+        return SimpleNamespace(stdout=[], wait=lambda: 0)
+
+    pull = setup.Puller(spawn=spawn)
+    assert pull.begin(setup.LOCAL_MODEL)
+    assert called == [[str(expected), "pull", setup.LOCAL_MODEL.removeprefix("ollama:")]]
+    assert pull._thread is not None
+    pull._thread.join(2)
+    assert pull.state == "done"

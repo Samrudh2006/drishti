@@ -51,8 +51,7 @@ def state_dir(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 def test_the_offered_model_is_the_one_this_machine_can_run() -> None:
     """No GPU: the 4B CPU tier, not the 8B vision model the page used to name."""
     spec, why = setup.local_model(config_module.Config())
-    assert spec.startswith("ollama:")
-    assert spec != "ollama:qwen3-vl:8b", "the page still offers one model for every machine"
+    assert spec == setup.LOCAL_MODEL == "ollama:qwen3-vl:2b"
     assert ":" in spec and why, why
 
 
@@ -107,7 +106,8 @@ def puller_with(lines: list[str], code: int = 0) -> tuple[setup.Puller, list[lis
     return setup.Puller(spawn=spawn), started
 
 
-def test_the_download_is_the_model_this_machine_can_run() -> None:
+def test_the_download_is_the_model_this_machine_can_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(setup, "ollama_executable", lambda: None)
     puller, started = puller_with(["pulling manifest"])
     assert puller.begin("ollama:qwen3:4b") is True
     assert started == [["ollama", "pull", "qwen3:4b"]], started
@@ -145,7 +145,9 @@ def test_a_second_press_does_not_start_a_second_download() -> None:
     assert started == [], "a second press started a second ollama pull"
 
 
-def test_a_download_that_cannot_start_is_a_sentence_not_a_crash() -> None:
+def test_a_download_that_cannot_start_is_a_sentence_not_a_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(setup, "ollama_executable", lambda: None)
+
     def spawn(argv: list[str]) -> Any:
         raise FileNotFoundError("ollama is not on PATH")
 
