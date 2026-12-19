@@ -75,6 +75,23 @@ def _picture_roles(items: Sequence[Element]) -> frozenset[str]:
     Only a row that came from a picture contributes one, so this cannot turn a
     labelled button into a two-control question on a screen that has a tree.
     """
+    return frozenset(
+        str(element.role or "").strip().lower()
+        for element in items
+        if str(getattr(element, "eid", "") or "").startswith("ocr:")
+    )
+
+
+def find(elements: Sequence[Element] | Iterable[Element], name: str) -> Found:
+    """The element `name` means, or a question when the name is not one control.
+
+    The ladder decides: an exact name, then a case and whitespace variant, then a name
+    that carries or is carried by the one asked for, then a label beside an unnamed
+    control. A rung that finds more than one control stops and is reported here as
+    `matches` with no element - the caller asks, it does not pick.
+    """
+    items = [element for element in elements]
+    found = Found(name=name, total=len(items))
     # A control with no box is not on screen: a hidden copy of a toolbar's buttons
     # carries the same name as the visible one, and on a real application (gedit's
     # Save, for one) the tree holds both. Pressing the hidden copy is a click at a
@@ -95,23 +112,6 @@ def _picture_roles(items: Sequence[Element]) -> frozenset[str]:
             found.element = element
             found.matches = 1
             return found
-    return frozenset(
-        str(element.role or "").strip().lower()
-        for element in items
-        if str(getattr(element, "eid", "") or "").startswith("ocr:")
-    )
-
-
-def find(elements: Sequence[Element] | Iterable[Element], name: str) -> Found:
-    """The element `name` means, or a question when the name is not one control.
-
-    The ladder decides: an exact name, then a case and whitespace variant, then a name
-    that carries or is carried by the one asked for, then a label beside an unnamed
-    control. A rung that finds more than one control stops and is reported here as
-    `matches` with no element - the caller asks, it does not pick.
-    """
-    items = [element for element in elements]
-    found = Found(name=name, total=len(items))
     answer = ladder.resolve(_rows(items), name, roles=CLICKABLE | _picture_roles(items))
     found.state, found.rung, found.question = answer.state, answer.rung, answer.question
     # How many elements carry the name on screen, whatever their role: the trace prints
