@@ -179,6 +179,26 @@ Two of these are the ones to read twice: the platform row and the last one. A pr
 
 `drishti-client.exe` is the client: it is the window, and it needs a brain to talk to. With nothing listening on loopback it now starts the brain that shipped in the same folder, waits for it to listen, and stops it on exit; `--no-spawn` turns that off, and a brain that is already running is used and never touched. That path is tested against a stand-in brain on Linux and has not yet run from a packaged Windows build. With no brain beside it, the client still exits 4 with `the brain did not answer ...`, so a lone exe says why instead of opening a window onto nothing.
 
+### From a terminal, in one line
+
+```
+irm https://raw.githubusercontent.com/Samrudh2006/drishti/main/scripts/install/install.ps1 | iex
+```
+
+It reads the newest release's asset list, downloads the installer and the `.sha256`
+published beside it, and runs it only if the two digests agree - it stops and says so
+when they do not, when the release publishes no digest, when there is no network, and
+when it is not being run on Windows. It needs no administrator and no winget. Read it
+first: `scripts/install/install.ps1` is the file that line fetches, at the same branch.
+Linux has the same thing,
+`curl -fsSL https://raw.githubusercontent.com/Samrudh2006/drishti/main/scripts/install/install.sh | sh`,
+which stops with one sentence until a release publishes the Linux tarball.
+
+`winget install --id Samrudh2006.Drishti` does not work yet: the manifest is in review at
+[microsoft/winget-pkgs#510045](https://github.com/microsoft/winget-pkgs/pull/510045), and
+winget availability depends on that review rather than on anything here. [`docs/INSTALL.md`](docs/INSTALL.md)
+is the whole page: both scripts, what each refuses, winget's status, and the by-hand path.
+
 The first run from a checkout is five steps, in this order:
 
 1. Windows and Python 3.11 or newer. If you do not have it:

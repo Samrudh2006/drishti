@@ -12,6 +12,18 @@ in `docs/ATTRIBUTION.md`.
 
 ## Install, once
 
+The shortest path is one line in PowerShell. It reads the newest release, downloads the
+installer with the `.sha256` published beside it, refuses the download unless the two
+digests agree, and runs it silently for this account:
+
+```powershell
+irm https://raw.githubusercontent.com/Samrudh2006/drishti/main/scripts/install/install.ps1 | iex
+```
+
+`docs/INSTALL.md` is that page: what the script does, the sentence it says when the digest
+does not match, and where winget stands. What follows is the source install, which is the
+path to take if you are changing the code.
+
 1. `winget install -e --id Python.Python.3.12`
 2. `winget install -e --id Ollama.Ollama`, then start Ollama once.
 3. Double-click **install.bat**.
