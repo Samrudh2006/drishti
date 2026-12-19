@@ -185,3 +185,44 @@ def test_a_key_name_the_layout_lacks_is_refused_not_ignored() -> None:
             backend.post(OSEvent(kind="key_down", key="nosuchkey"))
     finally:
         backend.close()
+
+
+def test_every_function_key_the_grammar_accepts_has_its_x11_keysym_name() -> None:
+    """X11 spells them in capitals, and XStringToKeysym is case-sensitive.
+
+    A literal copy of the canonical names resolves to no keysym at all, so every
+    function key would be refused on Linux with "X11 has no keysym for 'f5'".
+    """
+    from drishti.act import linux
+    from drishti.engine.keys import FUNCTION_KEYS
+
+    assert linux.KEYSYMS["f5"] == "F5"
+    assert linux.KEYSYMS["f13"] == "F13"
+    assert linux.KEYSYMS["f24"] == "F24"
+    assert FUNCTION_KEYS <= set(linux.KEYSYMS)
+
+
+def test_pressing_f5_resolves_to_the_f5_keysym() -> None:
+    """The keysym itself, not merely that nothing raised: F5 is XK_F5, 0xFFC2."""
+    from drishti.act import linux
+    from drishti._x11 import open_display
+
+    if not linux.available():
+        pytest.skip("no X display with the XTest extension on this host")
+    x = open_display()
+    try:
+        assert x.keysym(linux.KEYSYMS["f5"]) == 0xFFC2
+        code = x.keycode(0xFFC2)
+        assert code, "F5 is not on this keyboard layout"
+        keysyms, _ = x.keymap(code, 1)
+        assert keysyms[0] == 0xFFC2, "the keycode presses something other than F5"
+    finally:
+        x.close()
+
+
+def test_the_backend_takes_f5_all_the_way_to_a_keycode() -> None:
+    backend = _backend()
+    try:
+        assert backend._keycode("f5") == backend._x.keycode(0xFFC2)
+    finally:
+        backend.close()

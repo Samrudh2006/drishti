@@ -59,6 +59,11 @@ def test_the_anchors_of_the_key_table_do_not_move(name: str, code: int) -> None:
         ("win", "cmd"),
         ("⌘", "cmd"),
         ("⇧", "shift"),
+        # The function keys are names, not codes: the table stops at F12 because
+        # macOS does, and the grammar accepts the whole range on every platform.
+        ("f5", "f5"),
+        ("F13", "f13"),
+        ("f24", "f24"),
     ],
 )
 def test_a_key_is_named_the_way_the_grammar_names_it(written: str, canonical: str) -> None:
@@ -95,6 +100,7 @@ def test_on_windows_the_delete_key_is_forward_delete() -> None:
         ("cmd++", ["cmd", "+"]),
         ("return", ["return"]),
         ("cmd+Space", ["cmd", "space"]),
+        ("ctrl+f13", ["control", "f13"]),
     ],
 )
 def test_a_combination_is_split_into_its_keys(written: str, combo: list[str]) -> None:

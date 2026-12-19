@@ -71,6 +71,11 @@ KEYSYMS = {
     "capslock": "Caps_Lock",
 }
 
+# The function keys are generated because X11 spells them in capitals ("F1") and
+# XStringToKeysym is case-sensitive: the canonical lowercase name is not a keysym
+# name at all, so a literal copy of the canonical names would resolve to nothing.
+KEYSYMS.update({f"f{n}": f"F{n}" for n in range(1, 25)})
+
 # Keys a person can hold while another key is pressed. `fn` is not one of them:
 # X11 has no fn key, so a plan that asks for it is refused rather than silently
 # pressing nothing.

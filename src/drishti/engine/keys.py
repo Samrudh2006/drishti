@@ -5,8 +5,11 @@ is the one place that decides what a written key means: the canonical name, the
 modifier bits, and the combination split. The command grammar asks it, and so does
 every backend that posts a key.
 
-The code table is the platform's virtual key codes, not a design choice, so it is
-data rather than logic and is kept in one place with the anchors pinned by tests.
+The code table is one platform's virtual key codes, not a design choice, so it is
+data rather than logic and is kept in one place with the anchors pinned by tests. It
+is macOS's table, which is why it stops at F12; the names above it are canonical and
+each backend maps them to its own codes.
+
 The platform branch is deliberate: on Windows the key labelled Delete is forward
 delete and Backspace is the one that rubs out, while macOS names them the other way
 round, and a plan written on one must mean the same thing on the other.
@@ -106,6 +109,16 @@ KEY_CODES: dict[str, int] = {
     'rightcontrol': 62,
 }
 
+# The function keys are canonical names, not codes: the table above stops at F12
+# because macOS does, and Windows has codes all the way to F24. A name that runs f1 to
+# f24 is the only thing the platforms share, so that is what the grammar accepts and
+# each backend maps a name to its own code, refusing the ones it does not have.
+FUNCTION_KEYS: frozenset[str] = frozenset(f"f{n}" for n in range(1, 25))
+
+# Every key name a plan may use, on any platform. The code table is not this set: a
+# name can be canonical and have no code on the platform reading it.
+KEY_NAMES: frozenset[str] = frozenset(KEY_CODES) | FUNCTION_KEYS
+
 # Every other way a model or a person writes a key, mapped to the canonical name.
 ALIASES: dict[str, str] = {
     'command': 'cmd',
@@ -203,7 +216,7 @@ def normalize_key(name: str) -> str | None:
     if platform_now() == "windows" and key == "delete":
         return "forwarddelete"
     key = ALIASES.get(key, key)
-    return key if key in KEY_CODES else None
+    return key if key in KEY_NAMES else None
 
 
 def parse_combo(combo: str) -> list[str] | None:

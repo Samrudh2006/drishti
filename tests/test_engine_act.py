@@ -209,6 +209,23 @@ def test_the_modifier_flags_are_raised_as_each_one_goes_down_and_lowered_on_the_
     assert up.flags == 0, "nothing is held once shift is back up"
 
 
+def test_a_function_key_presses_the_macos_code_for_it() -> None:
+    events = sub("events")
+    evs = events.plan_events(cmd("press", keys=["f12"]), mapping(), events.HeldState())
+    assert [(e.kind, e.key, e.keycode) for e in evs] == [("key_down", "f12", 111), ("key_up", "f12", 111)]
+
+
+def test_a_function_key_macos_has_no_code_for_is_refused_with_the_reason() -> None:
+    """F13 to F24 are canonical names and macOS cannot press them.
+
+    A refusal that says which key and why is better than a key that silently does
+    nothing, which is what a code table with a hole in it would post.
+    """
+    events = sub("events")
+    with pytest.raises(ValueError, match=r"unavailable key on macOS: 'f13'"):
+        events.plan_events(cmd("press", keys=["f13"]), mapping(), events.HeldState())
+
+
 def test_holding_a_key_twice_holds_it_once() -> None:
     events = sub("events")
     held = events.HeldState()
@@ -477,6 +494,20 @@ def test_the_only_key_with_no_windows_code_is_the_one_windows_does_not_have() ->
     """`fn` exists in the shared grammar for the Mac keyboard and nowhere on Windows."""
     windows = sub("windows")
     assert sorted(set(KEY_CODES) - set(windows.VK_NAMES)) == ["fn"]
+
+
+def test_windows_presses_every_function_key_the_grammar_accepts() -> None:
+    windows = sub("windows")
+    assert windows.VK_NAMES["f5"] == 0x74
+    assert windows.VK_NAMES["f13"] == 0x7C
+    assert windows.VK_NAMES["f24"] == 0x87
+
+
+def test_the_only_name_windows_has_no_code_for_is_the_one_windows_does_not_have() -> None:
+    from drishti.engine.keys import KEY_NAMES
+
+    windows = sub("windows")
+    assert sorted(set(KEY_NAMES) - set(windows.VK_NAMES)) == ["fn"]
 
 
 def test_a_bad_button_is_refused_before_the_pointer_moves() -> None:

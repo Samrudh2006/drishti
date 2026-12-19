@@ -75,6 +75,20 @@ SCROLL_PX_PER_LINE = 40
 TYPE_CHUNK = 20  # CGEventKeyboardSetUnicodeString handles up to 20 UTF-16 units
 
 
+def _keycode(key: str) -> int:
+    """The macOS virtual-key code for a canonical key name.
+
+    F13 to F24 are canonical names on every platform, because Windows has codes for
+    them and the grammar must accept a plan that names one. macOS does not: there is
+    no standard code above F12, so a press here is refused with the reason instead of
+    posting a key that does nothing and leaving the person to wonder why.
+    """
+    code = KEY_CODES.get(key)
+    if code is None:
+        raise ValueError(f"unavailable key on macOS: {key!r} (no standard code above F12)")
+    return code
+
+
 def _point(mapping: Mapping | None, x: float, y: float) -> tuple[float, float]:
     """The global point for a screenshot pixel; a line with no mapping is refused."""
     if mapping is None:
@@ -155,13 +169,13 @@ def _plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list
         acc = f
         for m in mods:
             acc |= flags_for([m])
-            evs.append(OSEvent("key_down", keycode=KEY_CODES[m], key=m, flags=acc))
+            evs.append(OSEvent("key_down", keycode=_keycode(m), key=m, flags=acc))
         for k in mains:
-            evs.append(OSEvent("key_down", keycode=KEY_CODES[k], key=k, flags=flags))
-            evs.append(OSEvent("key_up", keycode=KEY_CODES[k], key=k, flags=flags))
+            evs.append(OSEvent("key_down", keycode=_keycode(k), key=k, flags=flags))
+            evs.append(OSEvent("key_up", keycode=_keycode(k), key=k, flags=flags))
         for m in reversed(mods):
             acc &= ~flags_for([m]) | f
-            evs.append(OSEvent("key_up", keycode=KEY_CODES[m], key=m, flags=acc))
+            evs.append(OSEvent("key_up", keycode=_keycode(m), key=m, flags=acc))
         return evs
 
     if v == "hold" and a["key"] == "mouse":
@@ -181,7 +195,7 @@ def _plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list
         if k in held.keys:
             return []
         held.keys.append(k)
-        return [OSEvent("key_down", keycode=KEY_CODES[k], key=k, flags=held.flags)]
+        return [OSEvent("key_down", keycode=_keycode(k), key=k, flags=held.flags)]
 
     if v == "release":
         k = a["key"]
@@ -190,7 +204,7 @@ def _plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list
         if k not in held.keys:
             return []
         held.keys.remove(k)
-        return [OSEvent("key_up", keycode=KEY_CODES[k], key=k, flags=held.flags)]
+        return [OSEvent("key_up", keycode=_keycode(k), key=k, flags=held.flags)]
 
     if v == "wait":
         return [OSEvent("sleep", ms=a["ms"])]
@@ -205,5 +219,5 @@ def release_all(held: HeldState) -> list[OSEvent]:
         held.button = None
     while held.keys:
         k = held.keys.pop()
-        evs.append(OSEvent("key_up", keycode=KEY_CODES[k], key=k, flags=held.flags))
+        evs.append(OSEvent("key_up", keycode=_keycode(k), key=k, flags=held.flags))
     return evs

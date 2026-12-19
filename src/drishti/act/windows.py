@@ -171,6 +171,10 @@ VK_NAMES.update(
     }
 )
 
+# F13 to F24 continue where the literal above stops: VK_F13 is 0x7C and VK_F24 0x87.
+# They are canonical names everywhere, so Windows has to be able to press them.
+VK_NAMES.update({f"f{n}": 0x70 + n - 1 for n in range(13, 25)})
+
 EXTENDED_VKS = frozenset(
     {0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x90, 0x2C, 0x91, 0x5B, 0x5C, 0xA3, 0xA5}
 )
