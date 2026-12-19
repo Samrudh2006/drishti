@@ -30,7 +30,15 @@ def token_file(tmp_path: Path) -> Path:
 
 
 def _ci(monkeypatch: pytest.MonkeyPatch, status: str, conclusion: str) -> None:
+    """Stand in for ci and for the two questions that read this repository's own state.
+
+    `stale_base` and `strangers_being_pushed` shell out to git, so without these a test
+    about the guard would fail whenever the working tree is not a branch on top of
+    origin/main - which is every time the gate is run on a branch being landed.
+    """
     monkeypatch.setattr(land_main, "ci_on_main", lambda repo, token: (status, "abc1234", 7, conclusion))
+    monkeypatch.setattr(land_main, "stale_base", lambda: "")
+    monkeypatch.setattr(land_main, "strangers_being_pushed", lambda: [])
 
 
 @pytest.mark.parametrize("status", ["in_progress", "queued", "pending", "requested", "waiting"])
