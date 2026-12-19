@@ -400,16 +400,19 @@ function renderLocal(l, pull) {
   if (!l) return;
   const name = (l.spec || "").split(":").slice(-1)[0];
   const what = $("localwhat");
+  const size = l.gb ? (l.gb + " GB") : "";
   if (l.installed) {
     $("getollama").classList.add("hidden");
     $("download").classList.remove("hidden");
-    $("download").textContent = l.has ? "Use this model" : ("Download " + name);
-    what.textContent = l.why ? (name + " is what this machine can run: " + l.why) : (name + " is the model this machine can run.");
+    $("download").textContent = l.has ? "Use this model" : ("Download " + name + (size ? " (" + size + ")" : ""));
+    what.textContent = (l.why ? (name + " is what this machine can run: " + l.why) : (name + " is the model this machine can run."))
+      + (l.has || !size ? "" : (" It downloads " + size + " once, and nothing downloads it until you press."));
   } else {
     // No Ollama on this machine: one link, and no terminal.
     $("download").classList.add("hidden");
     $("getollama").classList.remove("hidden");
-    what.textContent = name + " needs the free Ollama app: install it, come back to this tab, and press Check again.";
+    what.textContent = name + " needs the free Ollama app" + (size ? (" (then " + size + " to download)") : "")
+      + ": install it, come back to this tab, and press Check again.";
   }
   const running = pull && pull.state === "running";
   $("progress").classList.toggle("hidden", !running);

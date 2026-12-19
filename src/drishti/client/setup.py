@@ -120,8 +120,24 @@ def local_state(cfg: config_module.Config, probe: Probe | None = None) -> dict[s
         "spec": spec,
         "why": why,
         "has": any(name == spec.split(":", 1)[-1] or name.startswith(spec.split(":", 1)[-1] + ":") for name in models),
+        # What the download costs, before the press. The page said "about a minute"
+        # for a 1.9 GB model and named the 8B's size only: a number a person can weigh
+        # belongs on the page before the download, not after it.
+        "bytes": _model_bytes(spec),
+        "gb": round(_model_bytes(spec) / 1e9, 1) if _model_bytes(spec) else 0.0,
         "upgrade": upgrade(),
     }
+
+
+def _model_bytes(spec: str) -> int:
+    """The download size for a model this build knows, or 0 when it does not.
+
+    Both numbers are summed from each tag's own manifest layers in
+    `engine/model_defaults`; a model the page was not told the size of reports 0 and
+    the page says nothing rather than inventing a number.
+    """
+    sizes = {model_defaults.DEFAULT_SPEC: model_defaults.DEFAULT_BYTES, model_defaults.UPGRADE_SPEC: model_defaults.UPGRADE_BYTES}
+    return int(sizes.get(spec, 0))
 
 
 def upgrade() -> dict[str, Any]:

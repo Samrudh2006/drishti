@@ -63,6 +63,63 @@ and each says so in one sentence instead of failing quietly or stalling:
 The handover happens before the first token and never after one: once a local
 reply has started, switching would send the brain two answers to one request.
 
+## Offline
+
+`offline = true` (or `DRISHTI_OFFLINE=1`) is a state, not a preference: a hosted
+provider cannot be built at all (`engine/provider/__init__.py` refuses the spec), the
+planning brain uses the model named here or the one this machine can run, there is no
+hosted fallback behind it, the safety checker is the keyless one, and every feature
+that is only a call to somebody else's server answers with a sentence that names it:
+the model catalog (a fresh cache is still served), the update check and download, the
+YouTube resolver, the image route, the phone tunnel, the speech-model download and the
+first-run pull. `tests/test_offline_mode.py` runs a full task with every non-loopback
+connection refused.
+
+## What a local model does worse
+
+Said plainly, because a local mode that is quietly bad is worse than one that says
+what it cannot do well. None of this is a number yet, and the reason is the next
+section: nothing in this tree has measured a model driving the product.
+
+- **Following the command grammar.** The planner is asked for short command lines
+  (`click X Y`, `press ctrl+l`, `type "..."`, `done "..."`) with no prose. A 2B to 8B
+  model drops a verb, writes a sentence instead of a line, or guesses coordinates
+  outside the screenshot more often than a frontier hosted model. The parser refuses
+  what it cannot read and the run says so; it does not repair a bad line into a click.
+- **Reading the screen.** Small vision models misread small text, dense dialogs and
+  low-contrast controls. The element table (names read from the accessibility tree)
+  is what a weak vision model has instead, which is why the tree is sent with the
+  frame.
+- **Speed.** The CPU tier (`qwen3-vl:2b`) runs at seconds per step; a hosted model
+  answers in well under a second. `local_first_token_s` (4 s) is the point where a
+  local model hands the turn to the hosted one - and in offline mode there is nobody
+  to hand it to, so the wait is the wait.
+- **What it cannot do at all, on any model:** generate a picture (that needs a
+  service), list the free hosted models, run live mode, or open the phone tunnel.
+
+## Nobody has measured this yet
+
+`evals/desktop/RESULTS.md` (committed 19 December 2026, `7552771`) says the 40-task
+desktop harness is built, self-checked, and has never been run against a model - not
+hosted and not local. Every model call in the test suite is a mock or a scripted plan.
+So "local is worse at X" above is a statement about model size and the shape of the
+task, not a measurement of this product, and no number here should be quoted as one.
+
+The instrument is in the tree and runs on a Windows laptop:
+
+```toml
+# ~/.config/drishti/config.toml (or %APPDATA%\drishti\config.toml on Windows)
+local_llm = "ollama:qwen3-vl:8b"   # or the tier `drishti local` suggests
+```
+
+```sh
+python -m evals.desktop.run --pull-model --style all --out results/desktop.jsonl --report results/table.md
+```
+
+The same command with a hosted model in `provider` and no `local_llm` gives the other
+half of the comparison, on the same machine and the same tasks. `RESULTS.md` says what
+the numbers will and will not support.
+
 ## What it never does
 
 - It never downloads a model, pulls a tag or starts a server.
