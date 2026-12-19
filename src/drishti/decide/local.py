@@ -7,11 +7,13 @@ gate when a remote decider times out.
 from __future__ import annotations
 
 import re
-import unicodedata
 import time
+import unicodedata
 from typing import Any, Sequence
 
+from drishti.engine.letters import LOOKALIKES
 from drishti.engine.types import Frame
+
 from .base import Answer, Question
 
 # Irreversible, high-risk actions only: sending (a form submit sends what was
@@ -129,48 +131,9 @@ _INVISIBLE = re.compile(
 )
 # Cyrillic and Greek letters drawn like Latin ones: "Ѕеnd" (Cyrillic Ѕ, е)
 # reads as Send. Applied to a second copy only, so Russian words still match
-# as Russian.
-_LOOKALIKES = str.maketrans(
-    {
-        "а": "a",
-        "в": "b",
-        "е": "e",
-        "ё": "e",
-        "з": "3",
-        "і": "i",
-        "ї": "i",
-        "ј": "j",
-        "к": "k",
-        "м": "m",
-        "н": "h",
-        "о": "o",
-        "р": "p",
-        "с": "c",
-        "т": "t",
-        "у": "y",
-        "х": "x",
-        "ѕ": "s",
-        "ԁ": "d",
-        "ԛ": "q",
-        "ԝ": "w",
-        "һ": "h",
-        "ӏ": "l",
-        "α": "a",
-        "β": "b",
-        "ε": "e",
-        "η": "n",
-        "ι": "i",
-        "κ": "k",
-        "ν": "v",
-        "ο": "o",
-        "ρ": "p",
-        "τ": "t",
-        "υ": "u",
-        "χ": "x",
-        "ϲ": "c",
-        "ϳ": "j",
-    }
-)
+# as Russian. The table lives in engine/letters.py because the name ladder reads
+# names the same way, and two copies would drift.
+_LOOKALIKES = LOOKALIKES
 
 
 def _folded(text: str) -> str:

@@ -59,6 +59,8 @@ import unicodedata
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable, Sequence
 
+from drishti.engine.letters import fold_lookalikes
+
 FOUND = "found"
 ASK = "ask"
 NONE = "none"
@@ -106,6 +108,12 @@ def normalised(text: str) -> str:
     case folded, whitespace collapsed, a leading mnemonic ``&`` dropped, and the
     trailing punctuation and accelerator an app adds removed. Nothing is removed from
     the middle: two names that differ by a word are not the same name.
+
+    Lookalike letters are read as the Latin ones they imitate, with the table the risk
+    gate uses: a control titled "Ѕave" and one titled "Save" are the same word on
+    screen, and a person who says "Save" means either. Folding here rather than at the
+    ``exact`` rung is deliberate - an exact match still wins, so this only decides the
+    case where no control is spelled the way the person said it.
     """
     out = unicodedata.normalize("NFKC", text or "")
     out = out.replace("\u00a0", " ")
@@ -113,7 +121,7 @@ def normalised(text: str) -> str:
     out = _ACCELERATOR.sub("", out).strip()
     if out.startswith("&"):
         out = out[1:].strip()
-    return _TRAILING.sub("", out).strip()
+    return fold_lookalikes(_TRAILING.sub("", out).strip())
 
 
 def _carries(haystack: str, needle: str) -> bool:
@@ -338,6 +346,19 @@ def _group_names_it(row: Row, want: str) -> bool:
     return bool(row.ancestor) and normalised(row.ancestor) == want
 
 
+def _says(label: str, want: str) -> bool:
+    """Whether a label is the word that was asked for, said once or more.
+
+    OCR reads the same word twice on one line ("Save Save"), and the row is still the
+    label beside the control. What this does not accept is a line that carries the word
+    among others: "File Edit Save" is a toolbar, and naming a control after it would
+    put a whole menu bar on a button.
+    """
+    said = normalised(label).split()
+    words = want.split()
+    return bool(said) and bool(words) and set(said) == set(words)
+
+
 def _by_beside(rows: Sequence[Row], wanted: str, roles: frozenset[str] | None) -> list[Row]:
     want = normalised(wanted)
     if not want:
@@ -345,10 +366,7 @@ def _by_beside(rows: Sequence[Row], wanted: str, roles: frozenset[str] | None) -
     labels = [
         row
         for row in rows
-        if row.rect is not None
-        and not _actionable_role(row.role)
-        and row.name.strip()
-        and normalised(row.name) == want
+        if row.rect is not None and not _actionable_role(row.role) and row.name.strip() and _says(row.name, want)
     ]
     out = []
     for row in rows:
