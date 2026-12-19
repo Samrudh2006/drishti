@@ -12,7 +12,9 @@ so the arithmetic that a person can see on screen lives in one place.
 
 from __future__ import annotations
 
+import asyncio
 import sys
+import time
 
 import math
 from pathlib import Path
@@ -21,6 +23,7 @@ from typing import Any, Callable
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
 from drishti.brain.loop import STOPPED_BEFORE_SEND
+from drishti.engine.loop import TYPING_VERBS
 from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import API_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
 
@@ -32,6 +35,38 @@ __all__ = ["CLIPBOARD_NOTICE", "ClientSink", "reaches_client"]
 
 CLIPBOARD_NOTICE = "I copied a picture to your clipboard. It replaced what you had copied before."
 ACK_TIMEOUT_S = 30
+
+
+# How long to wait for a field to catch up with the keystrokes just posted, and how
+# often to look. A field updates after the input is posted, not during: one read
+# straight after SendInput returns the old contents and would call a correct line a
+# failure. Long enough for a busy app, short enough not to stall a turn.
+TYPED_BACK_WAIT_S = 0.6
+TYPED_BACK_INTERVAL_S = 0.05
+
+
+async def _read_typed_back(expected: str) -> str | None:
+    """What the focused field holds after a local typing line, or None when unread.
+
+    The last value that could be read is returned, not the first: a wrong value is an
+    answer the caller must be able to judge, and only "nothing could be read at all"
+    is None. The wait ends early once the field holds the text.
+    """
+    from drishti.engine.textcheck import normalise
+    from drishti.structure.uia_win import focused_value
+
+    want = normalise(expected)
+    end = time.monotonic() + TYPED_BACK_WAIT_S
+    seen: str | None = None
+    while True:
+        held = focused_value()
+        if held is not None:
+            seen = held
+            if want and want in normalise(held):
+                return held
+        if time.monotonic() >= end:
+            return seen
+        await asyncio.sleep(TYPED_BACK_INTERVAL_S)
 
 
 def reaches_client(session: Any) -> bool | None:
@@ -319,6 +354,13 @@ class ClientSink(Executor):
             if s.mode == "dry-run":
                 # A dry run never posts input, here or at the client.
                 local.planned = True
+            if cmd.verb in TYPING_VERBS and local.error is None and not local.planned:
+                # Local input is posted by this process, so nothing else will ever say
+                # what the field holds. Read it here, the same way a client does, and
+                # the adapter's typing rule judges the line by it: shows the text,
+                # verified; read and does not show it, a failure; nothing read, sent
+                # and unverified. This is the probe, not a wider definition of done.
+                local.shown = await _read_typed_back(str(cmd.args.get("text") or ""))
             if cmd.verb == "scroll" and local.error is None:
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
             if local.error is None:

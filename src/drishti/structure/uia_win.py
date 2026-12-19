@@ -356,6 +356,31 @@ def _rect_of(control: Any, *, use_cache: bool = False) -> Rect | None:
     return Rect(left, top, max(0, right - left), max(0, bottom - top))
 
 
+def focused_value(auto: Any = None) -> str | None:
+    """What the focused control holds, or None when nothing could read it.
+
+    The probe a locally typed line needs. `DesktopActor.read_text` is not it: that
+    sends WM_GETTEXT to a classic edit control inside a window this process opened,
+    so it answers for the easy cases and silently returns nothing for a browser, an
+    Electron app or a modern control - which are the cases where a read-back matters.
+
+    None is the answer for every "cannot tell": no UI Automation on this machine, no
+    focused control, a control with no value pattern, a value pattern that refuses.
+    None means not observed, and the caller must not read it as an empty field. A
+    control that does not tell us what it holds is not a failure; it is silence.
+    """
+    try:
+        if auto is None:
+            auto = UiaReader().auto()
+        control = auto.GetFocusedControl()
+        if control is None:
+            return None
+        pattern = control.GetValuePattern()
+        return str(pattern.Value or "")
+    except Exception:
+        return None
+
+
 def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int = MAX_DEPTH) -> list[Element]:
     """Convenience: read one window's tree with a fresh reader."""
     reader = UiaReader(auto, max_depth=max_depth)
