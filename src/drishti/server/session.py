@@ -3328,7 +3328,7 @@ class Session:
         be lost in. None when this session keeps nothing, and the helper then writes to
         the null device rather than to a path nobody chose.
         """
-        folder = str(getattr(self.cfg, "runs_dir", "") or "").strip()
+        folder = str(getattr(getattr(self, "cfg", None), "runs_dir", "") or "").strip()
         if not folder:
             return None
         return Path(folder) / "element-helper.log"
@@ -3345,7 +3345,7 @@ class Session:
         log(f"elements: {death.get('sentence')}")
         from drishti.engine.reader_death import record
 
-        record(str(getattr(self.cfg, "runs_dir", "") or ""), death)
+        record(str(getattr(getattr(self, "cfg", None), "runs_dir", "") or ""), death)
 
     def refresh_elements(self, *, force: bool = False) -> None:
         """Read the window in front and keep its element table for the next turn.
