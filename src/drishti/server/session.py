@@ -1565,7 +1565,7 @@ class Session:
                 answer = self.close_answer(text)
                 if answer is not None:
                     return answer
-            command = self.close_command(text)
+            command = await self.close_command(text)
             if command is not None:
                 return self.start_close(text, command, mode, user=user)
             command = self.media_command(text)
@@ -2169,8 +2169,17 @@ class Session:
         await self.emit("error", code="task", message=message)
 
     # ---------------------------------------------------------- closing things
-    def close_command(self, text: str) -> Any:
-        """The close `text` asks for, or None. Imported here so a session without it runs."""
+    async def close_command(self, text: str) -> Any:
+        """The close `text` asks for, or None. Imported here so a session without it runs.
+
+        Asynchronous because the name is resolved against the installed apps, and that
+        index is a filesystem walk (src/drishti/launcher.py). Building it here, on the
+        loop, is what an instant "open" used to do: a walk that outlasts the client's
+        keepalive leaves the session alive and not answering, and the socket closes
+        with 1011 with nothing in the transcript to say why. This is the same door the
+        open lane uses, and the walk happens only when the text really is a close:
+        everything else is refused by the parse above, with no scan.
+        """
         try:
             from drishti import closing
         except Exception:  # pragma: no cover - always importable in practice
@@ -2188,7 +2197,7 @@ class Session:
         try:
             from drishti import opening
 
-            resolved = opening.resolve(command.target, apps=self.app_index())
+            resolved = opening.resolve(command.target, apps=await self.app_index_built())
         except Exception:
             return None
         if not resolved.ok or resolved.target is None:
