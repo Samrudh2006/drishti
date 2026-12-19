@@ -24,6 +24,8 @@ from __future__ import annotations
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, AsyncIterator, cast
 
 import httpx
@@ -46,18 +48,38 @@ FIRST_WAIT = 1.0
 MAX_WAIT = 30.0
 
 
+def retry_after_date(raw: str) -> float | None:
+    """The seconds until the date a server named, or None when it is not a date.
+
+    Retry-After has two forms (RFC 9110): a number of seconds, and an HTTP-date. The
+    date is the form a rate limiter that answers in wall-clock time uses, and a server
+    that says "not before 14:32:05" means it: waiting our own backoff instead asks
+    again before it is willing to answer, which is how a short throttle becomes a long
+    one. A date already past means now.
+    """
+    try:
+        when = parsedate_to_datetime(raw.strip())
+    except (TypeError, ValueError, IndexError):
+        return None
+    if when is None:  # the stdlib returns None rather than raising on some inputs
+        return None
+    if when.tzinfo is None:  # an HTTP-date is always GMT; a bare one is read as such
+        when = when.replace(tzinfo=timezone.utc)
+    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
+
 def wait_seconds(resp: httpx.Response | None, attempt: int) -> float:
     """How long to wait before the next try: the server's own answer, or backoff.
 
-    Retry-After wins when it is a number of seconds. The date form is not honoured:
-    waiting out an arbitrary wall-clock time is worse than a capped backoff.
+    Retry-After wins in either form it comes in, seconds or an HTTP-date, capped at
+    MAX_WAIT so a server cannot hold the run for an hour.
     """
     raw = resp.headers.get("retry-after") if resp is not None else None
     if raw:
         try:
             seconds: float | None = float(raw.strip())
         except ValueError:
-            seconds = None
+            seconds = retry_after_date(raw)
         if seconds is not None and seconds >= 0:
             return float(min(seconds, MAX_WAIT))
     # float() around the whole expression, not an annotated local: the mypy pinned
