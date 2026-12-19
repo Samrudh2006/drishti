@@ -320,14 +320,14 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
         # conversion the first run checks, and the reason the point is exact.
         fx = round(cx * frame[0] / screen[0])
         fy = round(cy * frame[1] / screen[1])
-        # The line names the control the table already names, because that is the path
-        # this check exists to measure and the only one the sink will send. A coordinate
-        # line is refused here, and rightly: the sink looks the point up in the table,
-        # sees it lands on button "Press me" #1, and will not send a pixel click at a
-        # control it can name. The geometry above is still printed, because a wrong point
-        # and a wrong window are different faults and only the numbers tell them apart.
+        # The probe clicks a coordinate on purpose: this is the geometry case, and the
+        # by-name press is measured by `scripts/ci/client_click_by_name_check.py`, which
+        # the same workflow runs three ways. A coordinate aimed at a control the table
+        # names is refused by the sink, so this probe will refuse too until it has a
+        # target the table cannot name - a drawn region rather than a button. That is the
+        # next change here, not a reason to weaken the sink.
         plan = folder / "plan-click.txt"
-        plan.write_text('click #1\ndone "clicked the counter"\n', encoding="utf-8")
+        plan.write_text(f'click {fx} {fy}\ndone "clicked the counter"\n', encoding="utf-8")
         print(f"click probe button at screen ({cx},{cy}) is frame ({fx},{fy})", flush=True)
 
         brain, handle = wes.start_brain(port, folder / "brain-click.log", plan, provider=wes.PROVIDER)
@@ -365,7 +365,7 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
                 flush=True,
             )
             if not ok:
-                problems.append("the named control never recorded a press, so the press by name did not land")
+                problems.append("the button the plan clicked never recorded a press, so the click did not land")
                 # Where the click went, in the window's own coordinates, and which window
                 # took the messages: the two things that tell a wrong point from a wrong
                 # window, and neither is visible from the count alone.
