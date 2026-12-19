@@ -384,7 +384,14 @@ def focused_value(auto: Any = None) -> str | None:
 def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int = MAX_DEPTH) -> list[Element]:
     """Convenience: read one window's tree with a fresh reader."""
     reader = UiaReader(auto, max_depth=max_depth)
-    return reader.read(reader.window(title_contains) if auto is not None else None)
+    # The title is honoured whether or not an automation object was handed in. It used to
+    # be read only in the branch where `auto` was given, so a caller that named a window
+    # and let the reader find UI Automation itself was silently handed the window in front
+    # instead - which is what tests/test_elements_windows.py has been getting on the
+    # Windows runner: the hosted agent's own window, read by a test that asked for its own.
+    # `window("")` is the foreground window, so this changes nothing for the callers that
+    # name no window.
+    return reader.read(reader.window(title_contains))
 
 
 def merge_children(elements: Iterable[Element]) -> list[Element]:

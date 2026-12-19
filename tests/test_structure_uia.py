@@ -218,3 +218,35 @@ def test_merge_children_flattens_deep_indentation() -> None:
     deep = FakeControl("PaneControl", "P0", children=(FakeControl("PaneControl", "P1", children=(FakeControl("ButtonControl", "Deep"),)),))
     merged = merge_children(UiaReader().read(deep))
     assert max(e.depth for e in merged) == 2
+
+
+class FakeAutomation:
+    """The two calls the reader makes to UI Automation, and nothing else."""
+
+    def __init__(self, root: Any, foreground: Any) -> None:
+        self._root = root
+        self._foreground = foreground
+
+    def GetRootControl(self) -> Any:
+        return self._root
+
+    def GetForegroundControl(self) -> Any:
+        return self._foreground
+
+
+def test_a_named_window_is_read_when_no_automation_object_was_passed(monkeypatch: Any) -> None:
+    """`read_elements(title_contains=...)` means that window, whoever supplies UI Automation.
+
+    This was a real red on the Windows lane: tests/test_elements_windows.py asks for its own
+    probe window, passes no automation object, and was handed the window in front instead -
+    the runner's hosted agent - so it asserted about a window it had not made. The title was
+    only honoured in the branch where an `auto` was passed in.
+    """
+    wanted = FakeControl("WindowControl", "drishti-element-probe", children=(FakeControl("ButtonControl", "Save"),))
+    other = FakeControl("WindowControl", "the window in front", children=(FakeControl("ButtonControl", "Cancel"),))
+    root = FakeControl("PaneControl", "root", children=(other, wanted))
+    monkeypatch.setattr(UiaReader, "auto", lambda self: FakeAutomation(root, other))
+
+    names = [element.name for element in read_elements(title_contains="probe")]
+    assert "Save" in names, names
+    assert "Cancel" not in names, f"read the window in front instead of the named one: {names}"
