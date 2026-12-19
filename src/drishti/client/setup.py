@@ -214,10 +214,18 @@ class Puller:
             # two answers - ollama is not on this PATH, or it is somewhere the installer does
             # not create - look identical from outside. resolved is the absolute path this
             # process would have run, or None when PATH has no ollama at all.
-            self.error = (
-                f"the download could not start ({type(exc).__name__}: {exc}); "
-                f"tried {shutil.which('ollama') or 'no ollama on PATH'}"
-            )
+            found = shutil.which("ollama")
+            if found:
+                where = f"ollama is at {found} and would not start ({type(exc).__name__})"
+            else:
+                # The v0.1.9 release run failed here with nothing but a Windows error code:
+                # the server was running, the app looked the command up by name, and the
+                # message said "WinError 2" to a person who needed to be told to restart.
+                where = (
+                    "ollama is not on this program's PATH - if you have just installed it, "
+                    "start Drishti again, because a program only sees the PATH it started with"
+                )
+            self.error = f"the download could not start: {where}"
             return False
         self._thread = threading.Thread(target=self._watch, name="drishti-pull", daemon=True)
         self._thread.start()

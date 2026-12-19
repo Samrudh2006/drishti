@@ -150,7 +150,7 @@ def test_a_download_that_cannot_start_is_a_sentence_not_a_crash() -> None:
 
     puller = setup.Puller(spawn=spawn)
     assert puller.begin("ollama:qwen3:4b") is False
-    assert puller.state == "failed" and "ollama is not on PATH" in puller.error
+    assert puller.state == "failed" and "not on this program's PATH" in puller.error
 
 
 # ----------------------------------------------------------------------- the key

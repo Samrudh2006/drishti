@@ -703,7 +703,8 @@ def test_a_pull_that_cannot_start_says_which_ollama_it_tried(
     monkeypatch.setattr(setup_module.shutil, "which", lambda name: None)
     puller = setup_module.Puller(spawn=refuse)
     assert puller.begin("ollama:qwen3-vl:8b") is False
-    assert "no ollama on PATH" in puller.error
+    assert "not on this program's PATH" in puller.error
+    assert "start Drishti again" in puller.error, "the sentence has to say what to do about it"
 
     monkeypatch.setattr(setup_module.shutil, "which", lambda name: r"C:\somewhere\ollama.exe")
     named = setup_module.Puller(spawn=refuse)
