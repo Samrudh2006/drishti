@@ -23,7 +23,50 @@ pytestmark = pytest.mark.windows
 
 TITLE = "drishti-element-helper-probe"
 
-APP = '''
+# The probe is a window whose controls Windows *names*. The first version of this file
+# used tkinter, and that made the test unable to prove what it claims: Tk 8.6 implements
+# no MSAA and no UI Automation provider at all (no WM_GETOBJECT, no IAccessible in
+# win/tkWinX.c or win/tkWinWindow.c), so every Tk widget is in the tree with a correct box
+# and an empty Name, AutomationId and HelpText. A Tk window can never answer "Save" for
+# any client, and a test that asked it to was measuring the toolkit, not the walk.
+#
+# This one is WinForms through PowerShell: the shipped Windows runtime, a real window in
+# another process, and controls whose Text Windows publishes as the accessibility name.
+APP = r'''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'drishti-element-helper-probe'
+$form.Width = 320
+$form.Height = 180
+$form.StartPosition = 'Manual'
+$form.Left = 240
+$form.Top = 160
+
+$button = New-Object System.Windows.Forms.Button
+$button.Text = 'Save'
+$button.Location = New-Object System.Drawing.Point(20, 20)
+$button.Width = 120
+$form.Controls.Add($button)
+
+$field = New-Object System.Windows.Forms.TextBox
+$field.Location = New-Object System.Drawing.Point(20, 70)
+$field.Width = 200
+$form.Controls.Add($field)
+
+[void]$form.Show()
+$form.Activate()
+while ($true) {
+    [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 100
+}
+'''
+
+# The same window as before this file was corrected, kept because it is now the case that
+# matters most: a toolkit that publishes boxes and no words. It is the regression guard
+# for the reader not inventing a name it was never given.
+TK_APP = '''
 import tkinter as tk
 from tkinter import ttk
 
@@ -37,12 +80,59 @@ root.mainloop()
 '''
 
 
+def _skip_no_desktop(what: str) -> None:
+    pytest.skip(
+        f"this machine has no Windows desktop, so what could not be proved here is {what}. "
+        "The transport half - a helper that dies with a real native fault, the parent surviving it, "
+        "the exit code, the restart and the next read - is proved on this machine by "
+        "tests/test_element_helper.py"
+    )
+
+
 @pytest.fixture
 def probe_window(tmp_path):
+    """A real window in another process, whose controls Windows publishes names for."""
     import subprocess
 
-    script = tmp_path / "helper_probe_window.py"
+    if sys.platform != "win32":
+        _skip_no_desktop("that a real window's controls come back named through the helper")
+    script = tmp_path / "helper_probe_window.ps1"
     script.write_text(APP, encoding="utf-8")
+    process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
+    )
+    try:
+        # Wait for the window rather than sleeping a guessed time: PowerShell has to load
+        # two assemblies and WinForms has to create the handle before UIA can see it.
+        from drishti.structure.reader import read_elements
+        from drishti.structure.uia_win import UiaUnavailable
+
+        deadline = time.monotonic() + 30.0
+        while time.monotonic() < deadline:
+            try:
+                if read_elements(title_contains=TITLE):
+                    break
+            except UiaUnavailable:
+                pass
+            time.sleep(0.5)
+        yield
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:  # pragma: no cover - a hung fixture
+            process.kill()
+
+
+@pytest.fixture
+def tk_probe_window(tmp_path):
+    """The toolkit that publishes boxes and no words: the case the reader must not invent for."""
+    import subprocess
+
+    if sys.platform != "win32":
+        _skip_no_desktop("that a window whose toolkit publishes no names comes back as boxes with none")
+    script = tmp_path / "helper_probe_window.py"
+    script.write_text(TK_APP, encoding="utf-8")
     process = subprocess.Popen([sys.executable, str(script)])  # noqa: S603 - fixed argv, no shell
     try:
         time.sleep(3.0)
@@ -50,6 +140,31 @@ def probe_window(tmp_path):
     finally:
         process.terminate()
         process.wait(timeout=10)
+
+
+def test_a_toolkit_that_publishes_no_names_is_a_table_of_boxes_and_the_reader_counts_them(
+    tk_probe_window,
+) -> None:
+    """Tk 8.6 names nothing, and the reader says how many controls it could not name.
+
+    This is not a claim that the walk works on Tk - it cannot, for any client, because Tk
+    8.6 has no accessibility provider to walk. It is the guard on the other half: the
+    reader reports the boxes it found and counts the ones with no words, instead of
+    inventing a name or letting the caller conclude the control is not on the screen.
+    A future Tk that names its widgets (TIP 733 puts MSAA in Tk 9.1) passes this too, and
+    the printed table says which toolkit the runner actually had.
+    """
+    from drishti.structure.uia_win import UiaReader
+
+    reader = UiaReader()
+    found = reader.read(reader.window(TITLE))
+    names = [element.name for element in found]
+    print(f"\nTk's table: {len(found)} elements, names {names[:12]}, unnamed {reader.unnamed}")
+    assert found, "the Tk probe window produced no elements at all"
+    assert names[0] == TITLE, f"the window itself is not named: {names[:5]}"
+    assert reader.unnamed == sum(1 for element in found if not element.name), (
+        "the reader's count of nameless controls does not match the table it returned"
+    )
 
 
 def test_the_real_walk_comes_back_through_the_helper(probe_window) -> None:

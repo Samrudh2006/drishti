@@ -40,6 +40,18 @@ proof: the `windows` job installs the `uia` extra and proves this row when green
 and a green there is not evidence about this row. `tests/test_element_helper.py` proves the
 transport half on any machine; what only Windows can prove is the walk itself.
 
+Reading elements is one row to read twice: what comes back is what the window's toolkit
+publishes. A window whose controls Windows names (Win32, WinForms, WPF, Qt, Chromium)
+comes back with those names; a toolkit that publishes none comes back as boxes with no
+words. Tk 8.6 is that second case - it implements no MSAA and no UI Automation provider at
+all, so every widget is in the tree with a correct box and an empty Name, AutomationId and
+HelpText - and "click Save" cannot resolve in such a window for any client, ours or
+anybody else's. The reader counts the controls it could not name, and a line that names
+one says the window publishes no names instead of saying the control is not on the screen.
+`tests/test_element_helper_windows.py` proves both halves on the runner: a WinForms window
+whose button Windows names comes back named through the helper, and the Tk window comes
+back as boxes with a matching count.
+
 Two boxes, two spaces. Every element the client lists carries its box in the frame
 it was read from - the space the table's own decisions are made in - and separately
 the box in screen points that the app published through AT-SPI's Component
