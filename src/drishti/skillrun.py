@@ -151,7 +151,12 @@ def browser_steps(page: Any, recording: Recording) -> tuple[Resolve, Execute]:
     def resolve(selector: Selector, value: str) -> bool:
         if not selector.dom:
             return False
-        return page.box_of(selector.dom) is not None
+        # Asked until a deadline, not once: a replay opens the page and then looks for a
+        # control the page may still be building, and answering "not there" at that
+        # moment stops a routine on a page that is only slow.
+        from drishti.browser.cdp import wait_for_box
+
+        return wait_for_box(page, selector.dom) is not None
 
     def execute(step: Step, value: str) -> None:
         if step.kind == "open":
