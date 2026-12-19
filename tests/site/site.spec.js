@@ -23,6 +23,44 @@ async function visit(page, file) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+// A screenshot is only worth comparing if the page has stopped moving. The
+// reveal observer and the How-it-works section that locks its own height both
+// settle after load, and a shot taken before that caught a different page from
+// the one the baseline holds - which is a flake in the check, not a regression
+// in the site. So wait for the work to finish rather than sleeping long enough
+// to cover it: every image decoded, fonts loaded, no finite animation still
+// running, and a layout that has held the same size for two frames.
+async function settle(page) {
+  await page.evaluate(async () => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
+    if (document.readyState !== 'complete') {
+      await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+    }
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images, img => img.decode().catch(() => {})));
+
+    // Infinite animations are cancelled by toHaveScreenshot, so they cannot
+    // make the shot unstable; a finite one still running can.
+    const moving = () => document.getAnimations().filter(animation => {
+      if (animation.playState !== 'running') return false;
+      const timing = animation.effect?.getComputedTiming?.();
+      return !timing || timing.endTime !== Infinity;
+    });
+
+    for (let i = 0; i < 180 && moving().length; i++) await frame();
+
+    const size = () => `${document.documentElement.scrollHeight}x${document.documentElement.scrollWidth}`;
+    let last = size();
+    let steady = 0;
+    for (let i = 0; i < 180 && steady < 2; i++) {
+      await frame();
+      const now = size();
+      if (now === last) steady += 1;
+      else { steady = 0; last = now; }
+    }
+  });
+}
+
 for (const file of files) {
   test.describe(file, () => {
     test('loads with HTTP 200 and every asset resolves at its stamped URL', async ({ page, request }) => {
@@ -222,6 +260,7 @@ for (const file of files) {
     test('matches the committed full-page screenshot', async ({ page }) => {
       await visit(page, file);
       await expect(page.locator('[data-reveal]:not(.is-in)')).toHaveCount(0);
+      await settle(page);
       await expect(page).toHaveScreenshot(file.replace(/\.html$/, '.png'), {
         timeout: 35_000, fullPage: true, animations: 'disabled', caret: 'hide', threshold: 0.15,
       });
