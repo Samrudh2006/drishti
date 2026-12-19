@@ -69,58 +69,7 @@ impl Portal {
     where
         B: serde::Serialize + zbus::zvariant::DynamicType,
     {
-        let unique = self
-            .conn
-            .unique_name()
-            .ok_or("no unique name on the session bus")?
-            .to_string();
-        let path = portal::request_path(&unique, token);
-        let proxy = zbus::blocking::proxy::Builder::<zbus::blocking::Proxy>::new(&self.conn)
-            .destination(DESTINATION)
-            .map_err(e)?
-            .path(path)
-            .map_err(e)?
-            .interface("org.freedesktop.portal.Request")
-            .map_err(e)?
-            .cache_properties(CacheProperties::No)
-            .build()
-            .map_err(e)?;
-        // Subscribe before the call so the Response can not be missed; wait
-        // for it on a helper thread so a portal that never answers times out.
-        let mut responses = proxy.receive_signal("Response").map_err(e)?;
-        let (answer, answered) = std::sync::mpsc::channel();
-        std::thread::Builder::new()
-            .name("drishti-portal-response".into())
-            .spawn(move || {
-                let _ = answer.send(responses.next());
-            })
-            .map_err(|err| format!("portal thread: {err}"))?;
-        self.conn
-            .call_method(Some(DESTINATION), OBJECT, Some(iface), method, body)
-            .map_err(e)?;
-        let msg = match answered.recv_timeout(RESPONSE_TIMEOUT) {
-            Ok(Some(msg)) => msg,
-            Ok(None) => return Err("the portal went away".into()),
-            Err(_) => {
-                return Err(format!(
-                    "the portal did not answer {method} within {} s",
-                    RESPONSE_TIMEOUT.as_secs()
-                ));
-            }
-        };
-        let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(e)?;
-        portal::response(code)?;
-        Ok(results)
-    }
-
-    fn session_handle(results: &HashMap<String, OwnedValue>) -> Result<OwnedObjectPath, String> {
-        let v = results.get("session_handle").ok_or("no session handle")?;
-        let s: String = match &**v {
-            Value::Str(s) => s.to_string(),
-            Value::ObjectPath(p) => p.to_string(),
-            _ => return Err("bad session handle".into()),
-        };
-        OwnedObjectPath::try_from(s).map_err(e)
+        request(&self.conn, iface, method, token, body)
     }
 
     fn create_session(&mut self, iface: &str) -> Result<OwnedObjectPath, String> {
@@ -130,66 +79,266 @@ impl Portal {
         o.insert("handle_token", Value::from(token.as_str()));
         o.insert("session_handle_token", Value::from(session_token.as_str()));
         let r = self.request(iface, "CreateSession", &token, &(o,))?;
-        Self::session_handle(&r)
+        session_handle(&r)
     }
 
     /// Start a screencast (and, for drive mode, remote input in the same
     /// session). Shows the compositor's picker.
-    pub fn start(mut self, private: bool, remote: bool) -> Result<PortalSession, String> {
-        const SC: &str = "org.freedesktop.portal.ScreenCast";
-        const RD: &str = "org.freedesktop.portal.RemoteDesktop";
-        let session = self.create_session(if remote { RD } else { SC })?;
-        let handle = ObjectPath::from(&session);
-        if remote {
-            let token = self.token();
-            let mut o = Options::new();
-            o.insert("handle_token", Value::from(token.as_str()));
-            o.insert("types", Value::from(portal::DEVICE_KEYBOARD | portal::DEVICE_POINTER));
-            self.request(RD, "SelectDevices", &token, &(&handle, o))?;
+    pub fn start(self, private: bool, remote: bool) -> Result<PortalSession, String> {
+        let mut bus = LiveBus {
+            conn: self.conn,
+            tokens: self.tokens,
+        };
+        let (handle, stream, fd) = handshake(&mut bus, private, remote)?;
+        Ok(PortalSession {
+            conn: bus.conn,
+            handle,
+            stream,
+            fd: Some(fd),
+        })
+    }
+}
+
+/// Call a portal method that answers through a Request object, and wait for its
+/// Response (the user may be looking at a dialog). The subscription is made
+/// before the call so a Response can not be missed, and it is waited for on a
+/// helper thread so a portal that never answers times out instead of hanging.
+fn request<B>(
+    conn: &Connection,
+    iface: &str,
+    method: &str,
+    token: &str,
+    body: &B,
+) -> Result<HashMap<String, OwnedValue>, String>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    let unique = conn
+        .unique_name()
+        .ok_or("no unique name on the session bus")?
+        .to_string();
+    let path = portal::request_path(&unique, token);
+    let proxy = zbus::blocking::proxy::Builder::<zbus::blocking::Proxy>::new(conn)
+        .destination(DESTINATION)
+        .map_err(e)?
+        .path(path)
+        .map_err(e)?
+        .interface("org.freedesktop.portal.Request")
+        .map_err(e)?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .map_err(e)?;
+    let mut responses = proxy.receive_signal("Response").map_err(e)?;
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("drishti-portal-response".into())
+        .spawn(move || {
+            let _ = answer.send(responses.next());
+        })
+        .map_err(|err| format!("portal thread: {err}"))?;
+    conn.call_method(Some(DESTINATION), OBJECT, Some(iface), method, body)
+        .map_err(e)?;
+    let msg = match answered.recv_timeout(RESPONSE_TIMEOUT) {
+        Ok(Some(msg)) => msg,
+        Ok(None) => return Err("the portal went away".into()),
+        Err(_) => {
+            return Err(format!(
+                "the portal did not answer {method} within {} s",
+                RESPONSE_TIMEOUT.as_secs()
+            ));
         }
-        let token = self.token();
-        let mut o = Options::new();
-        o.insert("handle_token", Value::from(token.as_str()));
-        o.insert("types", Value::from(portal::source_type(private)));
-        o.insert("multiple", Value::from(false));
-        o.insert("cursor_mode", Value::from(portal::CURSOR_EMBEDDED));
-        if self.request(SC, "SelectSources", &token, &(&handle, o)).is_err() {
-            // Some backends do not offer an embedded cursor: ask without it.
-            let token = self.token();
-            let mut o = Options::new();
-            o.insert("handle_token", Value::from(token.as_str()));
-            o.insert("types", Value::from(portal::source_type(private)));
-            o.insert("multiple", Value::from(false));
-            self.request(SC, "SelectSources", &token, &(&handle, o))?;
+    };
+    let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(e)?;
+    portal::response(code)?;
+    Ok(results)
+}
+
+fn session_handle(results: &HashMap<String, OwnedValue>) -> Result<OwnedObjectPath, String> {
+    let v = results.get("session_handle").ok_or("no session handle")?;
+    let s: String = match &**v {
+        Value::Str(s) => s.to_string(),
+        Value::ObjectPath(p) => p.to_string(),
+        _ => return Err("bad session handle".into()),
+    };
+    OwnedObjectPath::try_from(s).map_err(e)
+}
+
+/// One step of the handshake, named so a test can read the order back instead of
+/// inferring it from a transcript.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    CreateSession {
+        iface: &'static str,
+        token: String,
+        session_token: String,
+    },
+    SelectDevices {
+        iface: &'static str,
+        handle: String,
+        token: String,
+        types: u32,
+    },
+    SelectSources {
+        iface: &'static str,
+        handle: String,
+        token: String,
+        types: u32,
+        cursor: bool,
+    },
+    Start {
+        iface: &'static str,
+        handle: String,
+        token: String,
+    },
+}
+
+/// The bus the handshake runs on. `LiveBus` is the session bus; the tests supply
+/// a fake, because no runner has a compositor to answer a picker.
+pub trait Bus {
+    fn token(&mut self) -> String;
+    fn call(&mut self, step: &Step) -> Result<HashMap<String, OwnedValue>, String>;
+    fn open_remote(&mut self, handle: &ObjectPath) -> Result<OwnedFd, String>;
+}
+
+const SC: &str = "org.freedesktop.portal.ScreenCast";
+const RD: &str = "org.freedesktop.portal.RemoteDesktop";
+
+/// The ScreenCast (and, for drive mode, RemoteDesktop) handshake, in the order
+/// the portal requires: a session, the devices when drive mode needs them, the
+/// sources, then Start - and the PipeWire remote only once Start has answered.
+/// Every step after CreateSession is on the session that step returned.
+pub fn handshake(
+    bus: &mut impl Bus,
+    private: bool,
+    remote: bool,
+) -> Result<(OwnedObjectPath, Stream, OwnedFd), String> {
+    let token = bus.token();
+    let session_token = bus.token();
+    let results = bus.call(&Step::CreateSession {
+        iface: if remote { RD } else { SC },
+        token,
+        session_token,
+    })?;
+    let session = session_handle(&results)?;
+    let handle = ObjectPath::from(&session);
+    if remote {
+        let token = bus.token();
+        bus.call(&Step::SelectDevices {
+            iface: RD,
+            handle: handle.to_string(),
+            token,
+            types: portal::DEVICE_KEYBOARD | portal::DEVICE_POINTER,
+        })?;
+    }
+    let token = bus.token();
+    let select = Step::SelectSources {
+        iface: SC,
+        handle: handle.to_string(),
+        token,
+        types: portal::source_type(private),
+        cursor: true,
+    };
+    if bus.call(&select).is_err() {
+        // Some backends do not offer an embedded cursor: ask without it.
+        let token = bus.token();
+        bus.call(&Step::SelectSources {
+            iface: SC,
+            handle: handle.to_string(),
+            token,
+            types: portal::source_type(private),
+            cursor: false,
+        })?;
+    }
+    let token = bus.token();
+    let results = bus.call(&Step::Start {
+        iface: if remote { RD } else { SC },
+        handle: handle.to_string(),
+        token,
+    })?;
+    let streams = results.get("streams").map(|v| parse_streams(v)).unwrap_or_default();
+    let stream = streams.into_iter().next().ok_or("the portal started no stream")?;
+    if private && stream.source_type.is_some_and(|t| t != portal::SOURCE_WINDOW) {
+        return Err("Private mode needs a window, and a whole screen was picked".into());
+    }
+    let fd = bus.open_remote(&handle)?;
+    Ok((session, stream, fd))
+}
+
+/// The session bus, as the handshake sees it.
+struct LiveBus {
+    conn: Connection,
+    tokens: u32,
+}
+
+impl Bus for LiveBus {
+    fn token(&mut self) -> String {
+        self.tokens += 1;
+        format!("freefall_{}_{}", std::process::id(), self.tokens)
+    }
+
+    fn call(&mut self, step: &Step) -> Result<HashMap<String, OwnedValue>, String> {
+        match step {
+            Step::CreateSession {
+                iface,
+                token,
+                session_token,
+            } => {
+                let mut o = Options::new();
+                o.insert("handle_token", Value::from(token.as_str()));
+                o.insert("session_handle_token", Value::from(session_token.as_str()));
+                request(&self.conn, iface, "CreateSession", token, &(o,))
+            }
+            Step::SelectDevices {
+                iface,
+                handle,
+                token,
+                types,
+            } => {
+                let path = ObjectPath::try_from(handle.as_str()).map_err(e)?;
+                let mut o = Options::new();
+                o.insert("handle_token", Value::from(token.as_str()));
+                o.insert("types", Value::from(*types));
+                request(&self.conn, iface, "SelectDevices", token, &(&path, o))
+            }
+            Step::SelectSources {
+                iface,
+                handle,
+                token,
+                types,
+                cursor,
+            } => {
+                let path = ObjectPath::try_from(handle.as_str()).map_err(e)?;
+                let mut o = Options::new();
+                o.insert("handle_token", Value::from(token.as_str()));
+                o.insert("types", Value::from(*types));
+                o.insert("multiple", Value::from(false));
+                if *cursor {
+                    o.insert("cursor_mode", Value::from(portal::CURSOR_EMBEDDED));
+                }
+                request(&self.conn, iface, "SelectSources", token, &(&path, o))
+            }
+            Step::Start { iface, handle, token } => {
+                let path = ObjectPath::try_from(handle.as_str()).map_err(e)?;
+                let mut o = Options::new();
+                o.insert("handle_token", Value::from(token.as_str()));
+                request(&self.conn, iface, "Start", token, &(&path, "", o))
+            }
         }
-        let token = self.token();
-        let mut o = Options::new();
-        o.insert("handle_token", Value::from(token.as_str()));
-        let results = self.request(if remote { RD } else { SC }, "Start", &token, &(&handle, "", o))?;
-        let streams = results.get("streams").map(|v| parse_streams(v)).unwrap_or_default();
-        let stream = streams.into_iter().next().ok_or("the portal started no stream")?;
-        if private && stream.source_type.is_some_and(|t| t != portal::SOURCE_WINDOW) {
-            return Err("Private mode needs a window, and a whole screen was picked".into());
-        }
-        let fd: OwnedFd = self
-            .conn
+    }
+
+    fn open_remote(&mut self, handle: &ObjectPath) -> Result<OwnedFd, String> {
+        self.conn
             .call_method(
                 Some(DESTINATION),
                 OBJECT,
                 Some(SC),
                 "OpenPipeWireRemote",
-                &(&handle, Options::new()),
+                &(handle, Options::new()),
             )
             .map_err(e)?
             .body()
             .deserialize()
-            .map_err(e)?;
-        Ok(PortalSession {
-            conn: self.conn,
-            handle: session,
-            stream,
-            fd: Some(fd),
-        })
+            .map_err(e)
     }
 }
 
@@ -527,4 +676,242 @@ pub fn start_shortcut_monitor(tx: Sender<monitor::Signal>) -> Result<(), String>
         })
         .map_err(|err| format!("shortcut thread: {err}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zbus::zvariant::Structure;
+
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/1_1/freefall_1_1";
+
+    /// A bus that answers the four calls and records them, so the order, the
+    /// tokens and the options are read back rather than assumed.
+    struct Fake {
+        steps: Vec<Step>,
+        tokens: u32,
+        /// Whether SelectSources with an embedded cursor is refused, the way a
+        /// backend without cursor support refuses it.
+        refuse_cursor: bool,
+        /// The source_type the compositor reports for the stream it started.
+        stream_type: u32,
+        opened: Vec<String>,
+        fd: Option<OwnedFd>,
+    }
+
+    impl Fake {
+        fn new() -> Fake {
+            let (reader, _writer) = std::io::pipe().expect("a pipe for the remote");
+            Fake {
+                steps: Vec::new(),
+                tokens: 0,
+                refuse_cursor: false,
+                stream_type: portal::SOURCE_MONITOR,
+                opened: Vec::new(),
+                fd: Some(OwnedFd::from(std::os::fd::OwnedFd::from(reader))),
+            }
+        }
+
+        fn names(&self) -> Vec<&'static str> {
+            self.steps
+                .iter()
+                .map(|s| match s {
+                    Step::CreateSession { .. } => "CreateSession",
+                    Step::SelectDevices { .. } => "SelectDevices",
+                    Step::SelectSources { .. } => "SelectSources",
+                    Step::Start { .. } => "Start",
+                })
+                .collect()
+        }
+    }
+
+    impl Bus for Fake {
+        fn token(&mut self) -> String {
+            self.tokens += 1;
+            format!("freefall_4242_{}", self.tokens)
+        }
+
+        fn call(&mut self, step: &Step) -> Result<HashMap<String, OwnedValue>, String> {
+            self.steps.push(step.clone());
+            let mut out = HashMap::new();
+            match step {
+                Step::CreateSession { .. } => {
+                    let value = Value::from(SESSION);
+                    out.insert("session_handle".into(), OwnedValue::try_from(value).map_err(e)?);
+                }
+                Step::SelectSources { cursor, .. } if *cursor && self.refuse_cursor => {
+                    return Err("portal: cursor_mode is not supported".into());
+                }
+                Step::Start { .. } => {
+                    out.insert("streams".into(), streams(self.stream_type));
+                }
+                _ => {}
+            }
+            Ok(out)
+        }
+
+        fn open_remote(&mut self, handle: &ObjectPath) -> Result<OwnedFd, String> {
+            self.opened.push(handle.to_string());
+            self.fd.take().ok_or("the remote was asked for twice".into())
+        }
+    }
+
+    /// The `streams` result as the portal sends it: `a(ua{sv})`, a plain string
+    /// key and a variant value - which is why the reader unwraps the value.
+    fn streams(source_type: u32) -> OwnedValue {
+        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        props.insert(
+            "source_type".into(),
+            OwnedValue::try_from(Value::from(source_type)).expect("a source type"),
+        );
+        props.insert(
+            "size".into(),
+            OwnedValue::try_from(Value::from(Structure::from((1920i32, 1080i32)))).expect("a size"),
+        );
+        let item = Value::from(Structure::from((7u32, props)));
+        OwnedValue::try_from(Value::from(vec![item])).expect("a streams value")
+    }
+
+    #[test]
+    fn the_handshake_asks_in_the_order_the_portal_requires() {
+        let mut bus = Fake::new();
+        let (session, stream, _fd) = handshake(&mut bus, false, false).expect("a session");
+        assert_eq!(bus.names(), ["CreateSession", "SelectSources", "Start"]);
+        assert_eq!(session.as_str(), SESSION);
+        assert_eq!(stream.node, 7);
+        assert_eq!(bus.opened, [SESSION], "the remote is opened once, on the session");
+        assert_eq!(bus.tokens, 4, "two tokens for the session, one per call after it");
+    }
+
+    #[test]
+    fn every_call_carries_its_own_handle_token() {
+        let mut bus = Fake::new();
+        handshake(&mut bus, false, false).expect("a session");
+        let tokens: Vec<&str> = bus
+            .steps
+            .iter()
+            .map(|s| match s {
+                Step::CreateSession { token, .. } | Step::SelectSources { token, .. } => token.as_str(),
+                Step::SelectDevices { token, .. } | Step::Start { token, .. } => token.as_str(),
+            })
+            .collect();
+        let mut unique = tokens.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), tokens.len(), "a repeated token would collide: {tokens:?}");
+        assert!(
+            tokens.iter().all(|t| t.starts_with("freefall_4242_")),
+            "every token names the program: {tokens:?}"
+        );
+    }
+
+    #[test]
+    fn drive_mode_selects_devices_before_sources_and_starts_on_remote_desktop() {
+        let mut bus = Fake::new();
+        handshake(&mut bus, false, true).expect("a session");
+        assert_eq!(
+            bus.names(),
+            ["CreateSession", "SelectDevices", "SelectSources", "Start"]
+        );
+        match &bus.steps[0] {
+            Step::CreateSession { iface, .. } => assert_eq!(*iface, RD),
+            other => panic!("first call was {other:?}"),
+        }
+        match &bus.steps[1] {
+            Step::SelectDevices { types, .. } => {
+                assert_eq!(*types, portal::DEVICE_KEYBOARD | portal::DEVICE_POINTER);
+            }
+            other => panic!("second call was {other:?}"),
+        }
+        match &bus.steps[2] {
+            Step::SelectSources { iface, .. } => assert_eq!(*iface, SC, "sources are ScreenCast's"),
+            other => panic!("third call was {other:?}"),
+        }
+        match &bus.steps[3] {
+            Step::Start { iface, .. } => assert_eq!(*iface, RD, "drive mode starts RemoteDesktop"),
+            other => panic!("fourth call was {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_backend_without_an_embedded_cursor_is_asked_again_without_it() {
+        let mut bus = Fake::new();
+        bus.refuse_cursor = true;
+        handshake(&mut bus, false, false).expect("a session");
+        assert_eq!(
+            bus.names(),
+            ["CreateSession", "SelectSources", "SelectSources", "Start"]
+        );
+        match (&bus.steps[1], &bus.steps[2]) {
+            (
+                Step::SelectSources {
+                    cursor: first,
+                    types: a,
+                    ..
+                },
+                Step::SelectSources {
+                    cursor: second,
+                    types: b,
+                    ..
+                },
+            ) => {
+                assert!(*first, "the first ask wants the cursor");
+                assert!(!*second, "the second ask does without it");
+                assert_eq!(a, b, "only the cursor changed");
+            }
+            other => panic!("expected two SelectSources calls, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn private_mode_refuses_a_whole_screen() {
+        let mut bus = Fake::new();
+        bus.stream_type = portal::SOURCE_MONITOR;
+        let err = handshake(&mut bus, true, false).expect_err("a monitor is not private");
+        assert!(err.contains("Private mode"), "{err}");
+        assert!(
+            bus.opened.is_empty(),
+            "a refused session must not open a PipeWire remote"
+        );
+        match &bus.steps[1] {
+            Step::SelectSources { types, .. } => {
+                assert_eq!(*types, portal::SOURCE_WINDOW, "Private mode asks for a window");
+            }
+            other => panic!("second call was {other:?}"),
+        }
+    }
+
+    #[test]
+    fn private_mode_accepts_a_window() {
+        let mut bus = Fake::new();
+        bus.stream_type = portal::SOURCE_WINDOW;
+        let (_, stream, _fd) = handshake(&mut bus, true, false).expect("a window");
+        assert_eq!(stream.source_type, Some(portal::SOURCE_WINDOW));
+        assert_eq!(bus.opened, [SESSION]);
+    }
+
+    #[test]
+    fn a_session_that_started_no_stream_is_an_error() {
+        let mut bus = Fake::new();
+        bus.stream_type = portal::SOURCE_MONITOR;
+        // A Start that answers with an empty map is a portal that started nothing.
+        struct Silent(Fake);
+        impl Bus for Silent {
+            fn token(&mut self) -> String {
+                self.0.token()
+            }
+            fn call(&mut self, step: &Step) -> Result<HashMap<String, OwnedValue>, String> {
+                if matches!(step, Step::Start { .. }) {
+                    self.0.steps.push(step.clone());
+                    return Ok(HashMap::new());
+                }
+                self.0.call(step)
+            }
+            fn open_remote(&mut self, handle: &ObjectPath) -> Result<OwnedFd, String> {
+                self.0.open_remote(handle)
+            }
+        }
+        let err = handshake(&mut Silent(bus), false, false).expect_err("no stream");
+        assert!(err.contains("no stream"), "{err}");
+    }
 }
