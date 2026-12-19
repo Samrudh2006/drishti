@@ -115,3 +115,60 @@ def test_a_frame_the_gate_dropped_is_reported_once_per_turn() -> None:
 
 def _unused(_value: Any) -> None:  # keeps the Frame import meaningful for a future edit
     return None
+
+
+def test_our_engines_planner_call_asks_the_gate_too() -> None:
+    """The same question, on the engine this build runs by default.
+
+    Measured on a real llama-server serving Qwen3-0.6B-Instruct Q4_K_M: the vendored
+    loop dropped the frame, our engine passed it, and every turn came back HTTP 500
+    "image input is not supported" - four retries, no plan, and a task that stopped
+    with "the model server kept failing" while the model itself was answering in
+    0.26 s. The gate existed and this call site did not ask it.
+    """
+    from drishti.engine.adapter import OurBrain
+
+    seen: list[list[Frame]] = []
+
+    class Budget:
+        def stream(self, provider: Any, messages: Any, images: Any, max_tokens: int) -> Any:
+            seen.append(list(images))
+            return iter(())
+
+    class Ring:
+        def latest(self, count: int) -> list[Frame]:
+            return [frame()]
+
+    class Config:
+        max_tokens = 100
+
+    for name, expect in (("llamacpp:local", 0), ("llamacpp:qwen2.5-vl-7b", 1)):
+        brain = object.__new__(OurBrain)
+        brain.provider = Fake(name)
+        brain.ring = Ring()
+        brain.cfg = Config()
+        brain._output_budget = Budget()
+        list(brain._planner_call([]))
+        assert len(seen[-1]) == expect, f"{name} was handed {len(seen[-1])} frame(s)"
+
+
+def test_an_openai_compatible_server_on_this_machine_is_a_local_model() -> None:
+    """`openai-compatible:` pointed at loopback is the same model as `llamacpp:`.
+
+    The vendor name alone said "hosted", so a text-only GGUF served by llama-server
+    through the compatible path was handed the screenshot and answered HTTP 500 on
+    every turn. A compatible URL that is not loopback keeps its own declaration: that
+    one may be somebody else's server, and its model may well see.
+    """
+
+    class Served(Fake):
+        def __init__(self, name: str, base_url: str) -> None:
+            super().__init__(name)
+            self.base_url = base_url
+
+    local = Served("openai-compatible:local", "http://127.0.0.1:8099/v1")
+    assert sees_images(local) is False
+    assert images_for(local, [frame()]) == []
+    assert sees_images(Served("openai-compatible:qwen2.5-vl-7b", "http://127.0.0.1:8099/v1")) is True
+    hosted = Served("openai-compatible:local", "https://api.example.com/v1")
+    assert sees_images(hosted) is True, "a hosted compatible endpoint keeps its own declaration"

@@ -50,6 +50,12 @@ EXIT_PRACTICE_UNFINISHED = 11
 # not a miss (the name is on screen) and it is not a click: a tie is a question, and a
 # check that clicked the first of them would be reporting a guess as a pass.
 EXIT_AMBIGUOUS = 12
+# The brain answered with a sentence instead of a task, and the check had nothing else
+# to report. Measured on a real provider: screen consent was not approved, the brain
+# said "I did not start ...: screen access was not approved", and the check printed
+# only "transcript: (none)" with exit 7 - the one sentence that said what to do was on
+# the wire and never on the screen.
+EXIT_REFUSED = 13
 
 STATUS = {
     "missing": EXIT_NO_BRAIN,

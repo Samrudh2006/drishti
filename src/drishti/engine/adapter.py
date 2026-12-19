@@ -45,7 +45,7 @@ from .provenance import Source, untrusted_text
 from .frameage import staleness, verified_s
 from .journal import Journal
 from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
-from .provider.base import ProviderError
+from .provider.base import ProviderError, images_for
 from .provider.errors import ending
 from .textcheck import normalise
 from .undo import typing_evidence
@@ -791,7 +791,12 @@ class OurBrain:
         return self._output_budget.stream(
             self.provider,
             list(messages),
-            images=self.ring.latest(1),
+            # The same gate the vendored loop uses (`images_for`): a text-only model
+            # handed a screenshot does not ignore it, it fails. Measured on a real
+            # llama-server with Qwen3-0.6B-Instruct Q4_K_M: every turn came back
+            # HTTP 500 "image input is not supported", four retries, no plan - while
+            # the model's own name said it could not see.
+            images=images_for(self.provider, self.ring.latest(1)),
             max_tokens=int(getattr(self.cfg, "max_tokens", 600)),
         )
 

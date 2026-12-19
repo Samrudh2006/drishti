@@ -183,3 +183,40 @@ def test_the_pass_line_says_what_was_measured() -> None:
         "the pass line still claims more than the check measured"
     )
     assert '"check: pass"' not in source, "the bare pass line is still there"
+
+
+def test_a_refusal_the_brain_named_is_printed_and_is_its_own_status(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The sentence the brain sent is the answer, and it must not be thrown away.
+
+    Measured with a real provider on a real GTK window: the session started, frames
+    arrived, the brain asked for screen consent, the headless check could not show the
+    question, and the brain answered with "I did not start ...: screen access was not
+    approved". The check printed only "transcript: (none)" and exit 7, so the one
+    sentence that said what to do never reached the person - and the same shape hid a
+    missing key and a busy model.
+    """
+    refusal = (
+        '{"type": "error", "data": {"code": "consent_needed", '
+        '"message": "I did not start \\"type the check line\\": screen access was not approved."}}'
+    )
+    # A brain that refuses still publishes a state; the check reads both, and the
+    # refusal is what it must say.
+    code, out = run_check(monkeypatch, capsys, [CREATED, refusal, updated("done")])
+    assert code == trouble.EXIT_REFUSED == 13, out
+    assert "error: consent_needed: I did not start" in out
+    assert "screen access was not approved" in out
+    assert "the brain refused the instruction" in out
+
+
+def test_an_error_beside_a_transcript_is_printed_and_does_not_change_the_verdict(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A run that said something and also errored keeps its own statuses; the error is
+    still printed, because a person reading the check needs both facts."""
+    said = '{"type": "say", "data": {"text": "typed the line"}}'
+    refusal = '{"type": "error", "data": {"code": "stuck", "message": "the model did not answer in time"}}'
+    code, out = run_check(monkeypatch, capsys, [CREATED, said, refusal, updated("done", elements=26)])
+    assert code == trouble.EXIT_OK, out
+    assert "error: stuck: the model did not answer in time" in out

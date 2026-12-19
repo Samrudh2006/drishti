@@ -119,6 +119,32 @@ TEXT_ONLY_NAMES: tuple[str, ...] = ("gemma3:1b", "gemma-3-1b")
 # Vendors that serve a model this machine runs, where the name decides.
 LOCAL_MODEL_VENDORS: tuple[str, ...] = ("ollama", "llamacpp")
 
+# Vendors that serve either a model on this machine or somebody else's, where the
+# base URL decides. `openai-compatible:` pointed at a loopback llama-server is the
+# same local model as `llamacpp:`, and it was being handed the screenshot because
+# only the vendor name was read: the server answered HTTP 500 "image input is not
+# supported" on every turn. `offline.LOOPBACK_VENDORS` is the same list for the same
+# reason, and this one cannot import it: `offline` reads a Config.
+LOOPBACK_MODEL_VENDORS: tuple[str, ...] = ("openai-compatible", "lmstudio", "vllm")
+
+
+def _serves_this_machine(provider: object) -> bool:
+    """Whether this provider's base URL is loopback: a model on this machine."""
+    from urllib.parse import urlsplit
+
+    try:
+        host = urlsplit(str(getattr(provider, "base_url", "") or "")).hostname or ""
+    except ValueError:
+        return False
+    if host == "localhost":
+        return True
+    import ipaddress
+
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
 
 def model_sees(model: str) -> bool:
     """Whether a model name is one of the families that can read a picture."""
@@ -147,9 +173,14 @@ def sees_images(provider: object) -> bool:
     if " then " in name:
         return True
     vendor, _, model = name.partition(":")
-    if vendor.strip().lower() not in LOCAL_MODEL_VENDORS:
-        return True
-    return model_sees(model)
+    vendor = vendor.strip().lower()
+    if vendor in LOCAL_MODEL_VENDORS:
+        return model_sees(model)
+    if vendor in LOOPBACK_MODEL_VENDORS:
+        # The same server reached by its compatible name is the same local model, and
+        # the name is the only honest answer to whether it can see.
+        return model_sees(model) if _serves_this_machine(provider) else True
+    return True
 
 
 def images_for(provider: object, frames: Sequence[Frame], extra: Sequence[Frame] = ()) -> list[Frame]:

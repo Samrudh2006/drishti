@@ -923,6 +923,17 @@ def check_instruction(args: argparse.Namespace) -> int:
     else:
         print("click: none", flush=True)
 
+    # What the brain said when it refused, before anything is judged. A session that
+    # starts no task answers with a sentence naming the reason (consent not approved, a
+    # missing key, a busy model); printing only "no transcript" throws that sentence
+    # away and leaves the person with an integer.
+    for err in report.errors:
+        print(f"error: {err.get('code') or 'error'}: {err.get('message') or '(no sentence)'}", flush=True)
+
+    if not report.said and report.errors:
+        said = "; ".join(str(err.get("message") or err.get("code") or "") for err in report.errors)
+        print(f"check: fail, the brain refused the instruction: {said}", flush=True)
+        return trouble.EXIT_REFUSED
     if not report.said:
         print("check: fail, the brain returned no transcript", flush=True)
         return trouble.EXIT_NO_TRANSCRIPT
