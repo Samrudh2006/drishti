@@ -726,7 +726,11 @@ class EngineLoop:
             if _same_app(named, front):
                 left = end - time.monotonic()
                 if left <= 0:
-                    break
+                    # The app came up as the window ran out. That is the wait succeeding,
+                    # not expiring, and saying it expired is a complaint about the thing
+                    # that happened. A macOS runner caught this: the app was in front
+                    # after 0.2s and the log still said `app wait expired`.
+                    return self.capture.newest()
                 settled = settle(
                     self.capture.newest,
                     also=self._read_tree,

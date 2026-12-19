@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from typing import Any
 
 from drishti.engine.decide import parse
@@ -791,3 +793,28 @@ def test_a_link_is_not_waited_for() -> None:
     run = engine.run("open the site")
     assert run.finished, run.stopped
     assert logged == []
+
+
+def test_an_app_that_arrives_as_the_window_runs_out_is_not_a_complaint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The macOS runner's failure: the app was in front and the log still said expired.
+
+    `_wait_for_app` breaks out of its loop when the app is the one in front but the
+    window has run out, and the code after the loop is the expiry log - so a wait that
+    succeeded exactly at the boundary was reported as a wait that failed. The clock is
+    faked so the boundary is hit every time rather than one run in many: the first two
+    readings are before the window, the third is after it.
+    """
+    readings = {"n": 0}
+
+    def clock() -> float:
+        readings["n"] += 1
+        return 0.0 if readings["n"] <= 2 else 1.0
+
+    monkeypatch.setattr("drishti.engine.loop.time.monotonic", clock)
+    front = iter(["", "Untitled - Notepad", "Untitled - Notepad"])
+    engine, logged, seen = loop_with_frontmost(lambda: next(front, "Untitled - Notepad"))
+    run = engine.run("open notepad and type the list")
+    assert run.finished, run.stopped
+    assert not [line for line in logged if "app wait expired" in line], logged
