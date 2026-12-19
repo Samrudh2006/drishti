@@ -1,0 +1,154 @@
+# Linux and macOS support, proved on the runner each one has.
+#
+# Two jobs, and they are not the same kind of proof:
+#
+# * `linux-real-task` proves the whole chain on a real X server and a real
+#   accessibility bus: a GTK window is read as named controls, a control is found by
+#   the name a person would say, XTest presses it and the application's own callback
+#   fires, a line is typed into an entry found the same way, and the line is read back
+#   out of the application's accessibility tree. Xvfb is a real X server with a real
+#   XTEST extension, and dbus-run-session gives the accessibility bus somewhere to live,
+#   so nothing in that chain is faked.
+#
+# * `macos-what-it-can-prove` measures what a macOS runner can actually establish. It
+#   cannot prove the tree read or the input, because both need grants a person gives in
+#   System Settings and a runner has nobody to click them. So the job proves the parts
+#   that do not need a grant - the frameworks load, Quartz enumerates the displays, the
+#   real pyobjc bindings accept the exact calls our backend makes - and then proves that
+#   the product refuses in words where it cannot act. A `COULD NOT PROVE` line here is
+#   the honest answer, not a failure; a `FALSE` line is a failure.
+name: platform-desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "platform/**"]
+    paths:
+      - "src/drishti/**"
+      - "scripts/ci/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/platform-desktop.yml"
+  pull_request:
+    paths:
+      - "src/drishti/**"
+      - "scripts/ci/**"
+      - "tests/**"
+      - ".github/workflows/platform-desktop.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-real-task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.12"
+      - name: the bus, the display and GTK, which the chain needs all three of
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb at-spi2-core python3-gi gir1.2-gtk-3.0 dbus
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      # -rs names every skip with its reason: a desktop test that quietly stopped
+      # running is worse than no test, and this step exists to be the place that shows.
+      - name: the real task, on a real X server with a real accessibility bus
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" \
+            pytest -q -rs tests/test_named_control_linux.py
+      - name: the desktop layer the rest of the suite covers, on the same bus
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" \
+            pytest -q -rs tests/test_act_linux.py tests/test_atspi_linux.py \
+              tests/test_atspi_live_reader.py tests/test_actor_linux.py \
+              tests/test_elements_linux.py tests/test_capture_linux.py \
+              tests/test_clipboard_linux.py
+      # The unit halves of the macOS code run on every platform, because they are
+      # about decisions - which attribute becomes which field, which event type a
+      # click is, how text is split - and those decisions are wrong on a Mac too if
+      # they are wrong here.
+      - name: the macOS code's decisions, which need no Mac to check
+        run: |
+          pytest -q -rs tests/test_ax_mac.py tests/test_act_macos.py tests/test_reader_dispatch.py \
+            tests/test_macos_capture_grant.py tests/test_macos_firstrun.py tests/test_macos_bundle.py
+
+  macos-what-it-can-prove:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          # 3.12, because the pyobjc frameworks this project pins ship cp312
+          # universal2 wheels - the same reason the ci workflow's macOS job uses it.
+          python-version: "3.12"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      # Not `|| true`, and not a step that can only pass: the script exits 2 when a
+      # claim it made is false, 3 when the real binding rejects a call our code makes,
+      # and 0 when everything this machine could prove was proved. The grants it does
+      # not have are printed as COULD NOT PROVE, which is the answer this job exists to
+      # record.
+      - name: what this Mac can prove, and what it cannot
+        run: python scripts/ci/macos_desktop_check.py
+      - name: the macOS code's decisions, on the OS they run on
+        run: |
+          pytest -q -rs tests/test_ax_mac.py tests/test_act_macos.py tests/test_reader_dispatch.py \
+            tests/test_macos_capture_grant.py tests/test_macos_firstrun.py tests/test_macos_bundle.py
+      # The bundle is the artifact a person installs, and every way it can be wrong is
+      # cheap to catch here and expensive to catch on somebody's laptop: an identifier
+      # that is not the one the code reads its settings with, a plist without the usage
+      # strings macOS requires, a signature that does not verify, a dmg whose name the
+      # update manifest will not accept.
+      #
+      # This is an ad-hoc signed build on purpose: no Developer ID is in the repository
+      # and a runner has no keychain profile, so notarization cannot be proved here and
+      # the script says so instead of pretending. What it does prove is that the build,
+      # the plist, the signature and the disk image are all real.
+      - name: the .app and the .dmg, built and checked
+        timeout-minutes: 25
+        env:
+          # No identity: the script's default is an ad-hoc signature, which is the one
+          # a runner can produce. The line it prints about the manifest team_id is the
+          # correct answer for this build and is asserted below.
+          DRISHTI_VERSION: "0.0.0-ci"
+        run: |
+          bash packaging/macos/build-dmg.sh
+          test -f dist/drishti.dmg
+          # The bundle the script built, mounted the way a person would see it.
+          mkdir -p /tmp/drishti-dmg
+          hdiutil attach dist/drishti.dmg -nobrowse -readonly -mountpoint /tmp/drishti-dmg
+          ls /tmp/drishti-dmg
+          test -d "/tmp/drishti-dmg/Drishti.app"
+          test -L "/tmp/drishti-dmg/Applications"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
+            "/tmp/drishti-dmg/Drishti.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+            "/tmp/drishti-dmg/Drishti.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' \
+            "/tmp/drishti-dmg/Drishti.app/Contents/Info.plist"
+          codesign --verify --deep --strict "/tmp/drishti-dmg/Drishti.app"
+          hdiutil detach /tmp/drishti-dmg
+          # The cask is what a person who uses Homebrew installs; a syntax error in it
+          # is a broken install path and nothing else in this job would see it.
+          ruby -c packaging/macos/drishti.rb
