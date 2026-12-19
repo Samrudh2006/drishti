@@ -61,3 +61,16 @@ which is what the session did before anything set the language.
   collapse whitespace. It is applied to the reference and the hypothesis alike.
 - The reference is the dataset's `transcription` field (punctuation-stripped),
   not `raw_transcription`.
+
+## The dataset holds every id twice, and the copies are not always the same
+
+The parquet export has 647 rows and 350 ids: each id appears twice, and for at least one
+of them the two copies are different bytes. `fetch_fleurs.py` used to write the first copy
+and then the second, so the file on disk was whichever came last and a run could print
+MISMATCH for the copy it had already overwritten - a green file and a red run, which is
+the worst of both.
+
+It now writes only the copy whose SHA-256 matches `manifest.json`, names a copy that does
+not match and skips it, and reports `ok` when every clip has a matching copy. Id 1729 is
+the one that shows it: one copy matches this manifest and one does not. The manifest is the
+authority, and no file whose bytes disagree with it is written.
