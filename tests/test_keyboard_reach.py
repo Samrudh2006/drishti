@@ -93,20 +93,15 @@ def test_every_control_on_the_first_run_page_is_reachable_with_the_keyboard(
         tab.close()
 
 
-def test_the_practice_page_reaches_every_control_and_one_of_them_is_dead_to_the_keyboard(
+def test_every_control_on_the_practice_page_is_reachable_with_the_keyboard(
     browser: Chrome, served: tuple[setup.SetupServer, str]
 ) -> None:
-    """The measured state of the practice page, pinned exactly.
+    """The practice page, which used to be one control short of this.
 
-    This is a characterization, and the practice page does not pass it as a product
-    should: every control is reached, and the checkbox cannot be operated once it is.
-    The page cancels every Space keydown at window level, to keep the chord from
-    scrolling the page, and a checkbox is toggled with Space - so the one control a
-    person has to tick in the practice cannot be ticked without a pointer.
-
-    It is written as the exact state rather than as a bare assert so that either
-    change is loud: fix the page and this fails with the defect gone, break another
-    control and it fails with that control named.
+    It was measured as 5 of 6 first: the checkbox could be reached and not toggled,
+    because the page cancelled every Space keydown at window level to keep the chord
+    from scrolling. The page now lets a control take its own Space, and this is the
+    measurement that says so. It is a real assertion, not a marker to delete.
     """
     _, url = served
     tab = open_page(browser, url + "practice")
@@ -120,29 +115,58 @@ def test_the_practice_page_reaches_every_control_and_one_of_them_is_dead_to_the_
             f"the practice page drew {len(result['controls'])} controls, fewer than it had"
         )
         assert result["unreachable"] == [], keyboard.describe(result, "the practice page")
+        assert result["unoperated"] == [], keyboard.describe(result, "the practice page")
         assert result["pointers"] == 0, keyboard.describe(result, "the practice page")
-        assert [bad["label"] for bad in result["unoperated"]] == ["practice-done"], (
-            "the practice page's keyboard state changed: " + keyboard.describe(result, "the practice page")
-        )
+        assert result["visited"] == result["controls"], keyboard.describe(result, "the practice page")
     finally:
         tab.close()
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="the practice page cancels every Space keydown at window level, so its checkbox cannot be "
-    "toggled from the keyboard; see docs/SCORECARD.md F2. When this passes, the row moves and the "
-    "characterization above has to be updated with it",
-)
-def test_the_practice_checkbox_can_be_toggled_from_the_keyboard(
-    browser: Chrome, served: tuple[setup.SetupServer, str]
-) -> None:
-    """What the row asks for, stated as the thing that would make it true."""
+def test_space_still_cannot_scroll_the_page(browser: Chrome, served: tuple[setup.SetupServer, str]) -> None:
+    """The half of the old behaviour that has to survive the fix.
+
+    The Space keydown is cancelled on the page so the chord does not scroll it. That
+    was right; cancelling it everywhere was what broke the keyboard. This holds the
+    first half down, so a later change that simply drops the cancellation is caught
+    here rather than by somebody watching the page jump under the chord.
+    """
     _, url = served
     tab = open_page(browser, url + "practice")
     try:
-        result = keyboard.reach(tab)
-        assert result["unoperated"] == [], keyboard.describe(result, "the practice page")
+        tab.evaluate(
+            """(() => {
+              window.__space = null;
+              window.addEventListener('keydown', (event) => {
+                if (event.key === ' ') window.__space = event.defaultPrevented;
+              });
+              document.body.focus();
+              return true;
+            })()"""
+        )
+        keyboard.press(tab, "Space")
+        assert tab.evaluate("window.__space") is True, "a Space on the page body is no longer cancelled"
+    finally:
+        tab.close()
+
+
+def test_a_space_can_be_typed_into_the_practice_sentence_box(
+    browser: Chrome, served: tuple[setup.SetupServer, str]
+) -> None:
+    """The same defect from the other side: a sentence with a space in it.
+
+    The cancellation also ate the space bar in the box a person types their sentence
+    into, which no existing test could see because the practice test types with
+    `Input.insertText` rather than with keys. This types two words the way a person
+    does and reads them back.
+    """
+    _, url = served
+    tab = open_page(browser, url + "practice")
+    try:
+        tab.evaluate("document.getElementById('ask').focus()")
+        tab.send("Input.insertText", {"text": "tick"})
+        keyboard.press(tab, "Space")
+        tab.send("Input.insertText", {"text": "practice"})
+        assert tab.evaluate("document.getElementById('ask').value") == "tick practice"
     finally:
         tab.close()
 

@@ -316,7 +316,16 @@ function report(heldMs, released) {
 
 window.addEventListener("keydown", (event) => {
   if (event.key === "Control" || event.key === "Alt" || event.key === " ") {
-    if (event.key === " ") event.preventDefault();
+    // Space is the chord's third key, and it is also how a checkbox is ticked, how
+    // a button is pressed and how a space gets into a sentence. Cancelling it
+    // everywhere keeps the page from scrolling while the chord is held, and it also
+    // kills the keyboard for every control on the page: the practice's own checkbox
+    // could not be ticked and the box a person types into could not take a space.
+    // So the scroll is suppressed everywhere except on a control that takes Space
+    // for itself.
+    const takesSpace = event.target && event.target.closest
+      && event.target.closest("input, textarea, select, button, [contenteditable='true']");
+    if (event.key === " " && !takesSpace) event.preventDefault();
     if (event.key === "Control" || event.key === "Alt") event.preventDefault();
     if (!chordDown()) down.add(event.key === " " ? "Space" : event.key);
     if (chordDown() && !heldFrom) { heldFrom = performance.now(); $("lit").className = "lit on"; }
