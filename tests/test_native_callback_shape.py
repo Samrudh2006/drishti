@@ -52,9 +52,10 @@ REQUIRED = frozenset(
         # The wake that tells the pump there is something to drain. It answers FALSE for
         # a thread that has gone, which is the answer, not a fault.
         "PostThreadMessageW",
-        # The same two, held on the object rather than looked up per message.
+        # The same calls, held on the object rather than looked up per key or per message.
         "_def_proc",
         "_post_wake",
+        "_next_hook",
         # Reading the struct native code handed us, which is valid only inside the call.
         "from_address",
         "cast",
@@ -237,7 +238,6 @@ CALLBACKS: tuple[dict[str, str], ...] = (
 # test below fails if a line is left behind for a site that has been fixed: the list is
 # the work, not a permission.
 KNOWN_OPEN: tuple[tuple[str, str, str], ...] = (
-    ("src/drishti/client/hotkey.py", "_callback", "KeyboardHook"),
     ("src/drishti/act/interrupt.py", "callback", "_run_quartz"),
     ("src/drishti/pill/win.py", "_default_proc", "PillWindow"),
     ("src/drishti/clickmark.py", "_proc", "MarkWindow"),

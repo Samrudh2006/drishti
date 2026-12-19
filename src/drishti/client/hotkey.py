@@ -21,6 +21,13 @@ Two parts, and the split matters:
 
 The hook never swallows a key: the user's Ctrl, Alt and Space still reach
 whatever has focus. It only observes.
+
+The procedure itself does nothing with what it sees. A low-level hook runs inside the
+system's input path, on every key on the machine: a fault in there takes the process
+down, and a slow callback stalls input for every application. So the procedure copies the
+fields out of the struct, appends them, posts a thread message to wake the pump, and
+returns the pass-through. The chord is decided and the panel opened by the pump's drain,
+after Windows has the machine back.
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ from __future__ import annotations
 import ctypes
 import sys
 import threading
+from collections import deque
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -41,6 +49,10 @@ VK_SHIFT = 0x10
 
 WH_KEYBOARD_LL = 13
 WM_QUIT = 0x0012
+
+# Our own thread message: the wake that brings the pump out of GetMessageW so it can
+# drain what the hook procedure collected. Nothing Windows interprets.
+WM_DRAIN = 0x8000
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
@@ -162,6 +174,14 @@ class KeyboardHook:
         self._hook: Any = None
         self._proc: Any = None
         self.calls: list[str] = []
+        # What the hook procedure saw, and nothing else: it appends here and returns, and
+        # `drain` turns them into key events off the input path.
+        self._pending: deque[tuple[int, bool, bool, bool]] = deque()
+        self._thread_id = 0
+        # Held on the object rather than looked up per key: a hook procedure calls two
+        # functions and both are these.
+        self._next_hook: Any = None
+        self._post_wake: Any = None
 
     def install(self) -> bool:
         if self._dlls is _dll and not _on_windows():
@@ -171,6 +191,13 @@ class KeyboardHook:
         prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
         HOOKPROC = prototype(ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t, ctypes.c_size_t)
         self._proc = HOOKPROC(self._callback)
+        # The thread the pump runs on is the thread a hook is delivered to, so it is the
+        # thread the wake goes to. Recorded here, at install time, because the procedure
+        # cannot ask for it.
+        self._thread_id = int(getattr(kernel32, "GetCurrentThreadId", lambda: 0)() or 0)
+        self._next_hook = user32.CallNextHookEx
+        wake = getattr(user32, "PostThreadMessageW", None)
+        self._post_wake = wake if wake is not None else _no_wake
         self._hook = user32.SetWindowsHookExW(
             WH_KEYBOARD_LL, self._proc, int(kernel32.GetModuleHandleW(None) or 0), 0
         )
@@ -178,24 +205,44 @@ class KeyboardHook:
         return bool(self._hook)
 
     def _callback(self, code: int, wparam: int, lparam: int) -> int:
-        try:
-            if code >= 0:
+        """The hook procedure: copy the event out and return, nothing else.
+
+        Every question about the event is answered by `drain` on the pump thread. The
+        fields are copied here because the struct native code handed over is only valid
+        inside this call.
+        """
+        if code >= 0:
+            try:
                 info = ctypes.cast(lparam, ctypes.POINTER(HOTKEYINPUT)).contents
-                # Our own injections carry OUR_TAG, which is the precise mark. The
-                # LLKHF_INJECTED flag is the blunt one: it is set for any program's
-                # injected keys, including every key that arrives over Remote Desktop.
-                # Both are ignored here, and `foreign` counts the second kind so a
-                # hotkey that does nothing in an RDP or remapped-key setup can be seen
-                # in the counters instead of being guessed at.
-                ours = int(info.dwExtraInfo) == OUR_TAG
-                injected = ours or bool(info.flags & 0x10)  # LLKHF_INJECTED
-                down = wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)
                 if wparam in (WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP):
-                    self.state.handle(int(info.vkCode), down, injected=injected, ours=ours)
-        except Exception:
-            pass
+                    # Our own injections carry OUR_TAG, which is the precise mark. The
+                    # LLKHF_INJECTED flag is the blunt one: it is set for any program's
+                    # injected keys, including every key that arrives over Remote Desktop.
+                    # Both are kept, so `foreign` can count the second kind and a hotkey
+                    # that does nothing in an RDP or remapped-key setup can be seen in the
+                    # counters instead of being guessed at.
+                    ours = int(info.dwExtraInfo) == OUR_TAG
+                    injected = ours or bool(info.flags & 0x10)  # LLKHF_INJECTED
+                    down = wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)
+                    self._pending.append((int(info.vkCode), down, injected, ours))
+                    self._post_wake(self._thread_id, WM_DRAIN, 0, 0)
+            except Exception:
+                pass
         # Always pass the key on: the user's Ctrl, Alt and Space keep working.
-        return int(self._dlls("user32").CallNextHookEx(self._hook, code, wparam, lparam) or 0)
+        return int(self._next_hook(self._hook, code, wparam, lparam) or 0)
+
+    def drain(self) -> int:
+        """Turn everything the hook procedure collected into key events.
+
+        Called on the pump thread, off the input path. The order is the order the keys
+        arrived, so a chord is still a chord and a key held down still repeats.
+        """
+        delivered = 0
+        while self._pending:
+            vk, down, injected, ours = self._pending.popleft()
+            delivered += 1
+            self.state.handle(vk, down, injected=injected, ours=ours)
+        return delivered
 
     def uninstall(self) -> None:
         if self._hook:
@@ -204,6 +251,11 @@ class KeyboardHook:
             finally:
                 self._hook = None
                 self.calls.append("uninstall")
+
+
+def _no_wake(*_args: Any) -> int:
+    """A backend with no PostThreadMessageW: the events still queue, nothing wakes."""
+    return 0
 
 
 def make_hotkey(
@@ -291,6 +343,9 @@ class HotkeyHook:
             self._ready.set()
             while True:
                 got = int(user32.GetMessageW(ctypes.byref(msg), None, 0, 0))
+                # Everything the hook collected since the last turn, including what came
+                # with the quit: the chord that closed the panel was still a chord.
+                self._hook.drain()
                 if got in (0, -1):  # WM_QUIT, or the queue failed
                     return
                 user32.TranslateMessage(ctypes.byref(msg))

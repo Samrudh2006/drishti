@@ -151,7 +151,32 @@ def test_the_callback_passes_every_key_on() -> None:
 
     info = HOTKEYINPUT(vkCode=VK_SPACE, scanCode=0, flags=0, time=0, dwExtraInfo=0)
     hook._callback(0, 0x0100, ctypes.addressof(info))
+    hook.drain()
     assert "next" in user32.calls
+
+
+def test_the_hook_procedure_alone_changes_nothing() -> None:
+    """The chord is decided by the pump's drain, not inside the hook procedure.
+
+    A low-level hook runs inside the system's input path on every key on the machine, so
+    nothing that follows from a key may happen there. The procedure appends and returns;
+    `drain` is what turns the append into a press.
+    """
+    import ctypes
+
+    from drishti.client.hotkey import HOTKEYINPUT
+
+    hot, rec = state()
+    user32 = FakeUser32()
+    hook = KeyboardHook(hot, dlls=lambda name: user32)
+    hook.install()
+    for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
+        info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0, time=0, dwExtraInfo=0)
+        hook._callback(0, 0x0100, ctypes.addressof(info))
+    assert rec.events == [], "the hook procedure pressed the chord inside the input path"
+    assert hot.keys == set()
+    assert hook.drain() == 3
+    assert rec.events == ["start"], rec.events
 
 
 def test_the_callback_ignores_our_own_injected_keys() -> None:
@@ -167,6 +192,8 @@ def test_the_callback_ignores_our_own_injected_keys() -> None:
     for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
         info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0, time=0, dwExtraInfo=OUR_TAG)
         hook._callback(0, 0x0100, ctypes.addressof(info))
+        hook.drain()
+    hook.drain()
     assert rec.events == []
     assert hot.ignored == 3
 
@@ -190,6 +217,8 @@ def test_a_key_injected_by_another_program_is_ignored_and_counted() -> None:
     for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
         info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0x10, time=0, dwExtraInfo=0)
         hook._callback(0, 0x0100, ctypes.addressof(info))
+        hook.drain()
+    hook.drain()
     assert rec.events == []
     assert hot.ignored == 3
     assert hot.foreign == 3, (
@@ -211,6 +240,8 @@ def test_a_physical_key_is_not_counted_as_foreign() -> None:
     for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
         info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0, time=0, dwExtraInfo=0)
         hook._callback(0, 0x0100, ctypes.addressof(info))
+        hook.drain()
+    hook.drain()
     assert rec.events == ["start"]
     assert hot.foreign == 0
     assert hot.ignored == 0
@@ -230,6 +261,8 @@ def test_our_own_injected_key_is_ignored_even_with_the_injected_flag() -> None:
     for vk in (VK_CONTROL, VK_MENU, VK_SPACE):
         info = HOTKEYINPUT(vkCode=vk, scanCode=0, flags=0x10, time=0, dwExtraInfo=OUR_TAG)
         hook._callback(0, 0x0100, ctypes.addressof(info))
+        hook.drain()
+    hook.drain()
     assert rec.events == []
     assert hot.ignored == 3
     assert hot.foreign == 0
