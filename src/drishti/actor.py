@@ -27,6 +27,7 @@ from ctypes import wintypes
 from typing import Any, Callable
 
 from drishti import opening, readback
+from drishti.engine import focusfield
 from drishti.act.pacing import type_paced
 from drishti._win32 import OUR_TAG
 
@@ -352,6 +353,11 @@ class DesktopActor:
         # press, move, move, release, and the middle of it is not a line.
         self.held_button: str = ""
         self.held_keys: list[str] = []
+        # The control a verified write landed in, by handle. A second line of typing
+        # in the same reply keeps the caret there instead of clicking inside the
+        # window again: the click is what dismisses an autocomplete list and lands the
+        # rest of the line in whatever the click selected.
+        self.field: int = 0
         # The person taking the keyboard back, as the client knows it. Typing asks
         # this between pieces, so a long line can be stopped in the middle.
         self.interrupted: Callable[[], bool] = lambda: False
@@ -552,9 +558,12 @@ class DesktopActor:
         looked typed. The pieces also give the person somewhere to interrupt that is
         not "before it starts". Returns how many characters went out.
         """
-        if self.window and not preserve_focus:
+        if self.window and not preserve_focus and not self.field_keeps_focus():
             self._focus(self.window)
             self._click_inside(self.window)
+            # The click put the caret wherever it landed, which is no longer the field
+            # we knew.
+            self.field = 0
 
         def send(piece: str) -> None:
             records = []
@@ -574,7 +583,22 @@ class DesktopActor:
         # here, for what was actually sent: an interrupted line never shows the rest.
         if preserve_focus and typed:
             self._wait_until_shown(text[:typed])
+            self.field = focusfield.focused_control() or 0
         return typed
+
+    def field_keeps_focus(self) -> bool:
+        """Whether the field a verified write landed in still has the caret.
+
+        True only when this window is in front and the control that has keyboard
+        focus is the one we typed into. That is the whole test: a field that still
+        has the caret does not need clicking, and clicking it is what loses the
+        suggestion list the next line was meant to pick from.
+        """
+        if not self.field or not self.window:
+            return False
+        if int(self._user32().GetForegroundWindow() or 0) != int(self.window):
+            return False
+        return focusfield.focused_control() == self.field
 
     def _press(self, key: str) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 

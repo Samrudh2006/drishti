@@ -31,6 +31,21 @@ WM_GETTEXTLENGTH = 0x000E
 EM_GETSEL = 0x00B0
 
 
+def focused_control() -> int | None:
+    """The control that has keyboard focus in the foreground window, or None.
+
+    The handle, not its text: this is what tells a second line of typing that the
+    field the first one landed in still has the caret, so typing into it again does
+    not need to click and lose whatever the field was showing.
+    """
+    if sys.platform != "win32":
+        return None
+    try:
+        return _focused_control()
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
 def read() -> Field | None:
     """The focused field, or None when nothing here can read one."""
     if sys.platform != "win32":
@@ -43,7 +58,13 @@ def read() -> Field | None:
         return None
 
 
-def _windows() -> Field | None:  # pragma: no cover - needs a Windows desktop to answer
+def _thread_info():  # pragma: no cover - needs a Windows desktop to answer
+    """The foreground thread's focus info and the pieces needed to read a field.
+
+    One struct, two callers: the field's text and caret for undo, and the focused
+    control's handle for telling a second line of typing that the field is still
+    the one it typed into.
+    """
     import ctypes
     from ctypes import wintypes
 
@@ -74,6 +95,20 @@ def _windows() -> Field | None:  # pragma: no cover - needs a Windows desktop to
     info = GUITHREADINFO()
     info.cbSize = ctypes.sizeof(GUITHREADINFO)
     if not user32.GetGUIThreadInfo(0, ctypes.byref(info)) or not info.hwndFocus:
+        return None, user32, ctypes
+    return info, user32, ctypes
+
+
+def _focused_control() -> int | None:  # pragma: no cover - needs a Windows desktop to answer
+    info, _user32, _ctypes = _thread_info()
+    if info is None:
+        return None
+    return int(info.hwndFocus or 0) or None
+
+
+def _windows() -> Field | None:  # pragma: no cover - needs a Windows desktop to answer
+    info, user32, ctypes = _thread_info()
+    if info is None:
         return None
     focus = info.hwndFocus
 
