@@ -36,7 +36,29 @@ class Task:
         return f"[{self.kind}] {self.name}: {self.command}" + (f"  ({self.why})" if self.why else "")
 
 
+# The packages behind the two extras, so an installed copy can be given the one it is
+# missing. `pip install -e .[voice]` is right in a checkout and wrong everywhere else:
+# an installed copy has no `.` to install from, so the first-run line told a person who
+# had installed the tarball to run a command that could only fail.
+EXTRA_PACKAGES = {
+    "voice": ("sounddevice==0.5.6",),
+    "uia": ("uiautomation==2.0.29",),
+}
+
+
+def _installed() -> bool:
+    """Whether this package is installed (site-packages) rather than run from a checkout."""
+    try:
+        import drishti
+
+        return "site-packages" in str(drishti.__file__) or "dist-packages" in str(drishti.__file__)
+    except Exception:
+        return False
+
+
 def _pip_argv(extra: str) -> Argv:
+    if _installed():
+        return (sys.executable, "-m", "pip", "install", *EXTRA_PACKAGES[extra])
     return (sys.executable, "-m", "pip", "install", "-e", f".[{extra}]")
 
 
@@ -58,8 +80,18 @@ def tasks(found: list[Piece] | None = None) -> list[Task]:
             out.append(_pip_extra(piece.name, "uia", "reading native windows"))
         elif "faster-whisper" in detail or "recogniser" in detail:
             out.append(Task(piece.name, "manual", "install faster-whisper, or set a command backend", "speech recognition"))
+        elif "apt install" in detail:
+            # A system package is not something pip can install, and pretending
+            # otherwise sends the person to the wrong tool. The command in the detail
+            # is the one that fixes it.
+            command = "sudo " + detail[detail.index("apt install") : detail.index(")", detail.index("apt install"))]
+            out.append(Task(piece.name, "manual", command, "a package this desktop needs"))
         elif "Windows" in detail:
             out.append(Task(piece.name, "manual", "run this on Windows", "the Windows APIs do not exist here"))
+        elif "does not open" in detail:
+            # A part of the voice loop this build does not open on this desktop yet.
+            # Saying "install this" would be a promise nothing can keep.
+            out.append(Task(piece.name, "manual", "nothing to install: this build does not open it here yet", ""))
         else:
             out.append(Task(piece.name, "manual", detail, ""))
     return out

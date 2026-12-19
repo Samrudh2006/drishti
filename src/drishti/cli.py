@@ -179,6 +179,23 @@ def _perm_checks() -> list[tuple[str, str, str]]:
         rows.append(("Input injection", "ok", "live injection (XTest)"))
     else:
         rows.append(("Input injection", "unavailable", "live injection needs an X server with XTest"))
+    # Reading the tree and reading a text field back are two more questions a Linux
+    # session has, and both need the accessibility bus rather than a permission pane.
+    # A doctor that named only the display left a person with a client that captured
+    # and clicked but could never name a control, and nothing said why.
+    has_gdbus = shutil.which("gdbus") is not None
+    has_bus = bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS"))
+    if has_gdbus and has_bus:
+        rows.append(("Element tree", "ok", "AT-SPI over gdbus"))
+        rows.append(("Text read-back", "ok", "AT-SPI over gdbus"))
+    else:
+        missing = []
+        if not has_gdbus:
+            missing.append("gdbus (apt install libglib2.0-bin)")
+        if not has_bus:
+            missing.append("a session bus (start the client inside the desktop session)")
+        rows.append(("Element tree", "unavailable", "; ".join(missing)))
+        rows.append(("Text read-back", "unavailable", "; ".join(missing)))
     return rows
 
 

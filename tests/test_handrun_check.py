@@ -32,7 +32,7 @@ def test_the_windows_pieces_are_never_reported_as_proved_on_this_box() -> None:
         return
     checks, _verdict = module.run({"OPENROUTER_API_KEY": "k", "OPENAI_API_KEY": "k"})
     windows_pieces = [
-        check for check in checks if check.name in {"screen capture", "element tree (UIA)", "listening pill"}
+        check for check in checks if check.name in {"screen capture", "element tree", "listening pill"}
     ]
     assert windows_pieces, checks
     assert all(check.state == module.ASSUMED for check in windows_pieces), windows_pieces

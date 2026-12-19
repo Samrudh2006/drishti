@@ -57,3 +57,36 @@ def test_a_missing_installer_is_reported_not_raised() -> None:
     result = run(fix=True, installer=lambda command: (False, "no network"))
     for _command, ok, detail in result["installed"]:
         assert ok is False and detail == "no network"
+
+
+def test_an_installed_copy_is_told_to_install_the_package_not_the_checkout() -> None:
+    """`pip install -e .[voice]` cannot work outside a checkout.
+
+    The tarball's first run printed that command, so a person who had installed the
+    artifact was told to run something that could only fail. An installed copy is
+    told the package name the extra needs.
+    """
+    from drishti import firstrun
+
+    original = firstrun._installed
+    try:
+        firstrun._installed = lambda: True
+        found = firstrun.tasks([Piece("microphone", False, "install the 'voice' extra (sounddevice)")])
+        assert found[0].kind == "install"
+        assert "sounddevice" in found[0].command
+        assert "-e" not in found[0].command.split(), found[0].command
+    finally:
+        firstrun._installed = original
+
+
+def test_a_checkout_is_still_told_to_install_the_extra_in_place() -> None:
+    from drishti import firstrun
+
+    original = firstrun._installed
+    try:
+        firstrun._installed = lambda: False
+        found = firstrun.tasks([Piece("microphone", False, "install the 'voice' extra (sounddevice)")])
+        assert "-e" in found[0].command.split(), found[0].command
+        assert ".[voice]" in found[0].command
+    finally:
+        firstrun._installed = original
