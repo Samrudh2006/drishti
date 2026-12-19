@@ -25,8 +25,23 @@ from typing import Any
 
 
 def scale_for(frame: Any, display: Any) -> tuple[float, float] | None:
-    """Screen pixels per frame pixel, per axis, or None when there is nothing to scale."""
-    if frame is None or display is None:
+    """Screen pixels per frame pixel, per axis, or None when there is nothing to scale.
+
+    When the display record is missing, the frame's own `meta["scale"]` is used: the
+    capture knows what it downscaled by, and it is the only thing that knows. Returning
+    None here is what made a 960x540 capture of a 1920x1080 desktop look like a 1:1
+    frame: every element within a pixel of the right or bottom edge was then "outside
+    the frame" and dropped, and a pointer was given frame numbers as though they were
+    screen numbers, so its strokes landed at half distance. Three symptoms, one cause,
+    found on a Windows runner on 19 December.
+    """
+    if frame is None:
+        return None
+    if display is None:
+        meta = getattr(frame, "meta", None)
+        own = meta.get("scale") if isinstance(meta, dict) else None
+        if isinstance(own, (int, float)) and not isinstance(own, bool) and float(own) > 0:
+            return float(own), float(own)
         return None
     frame_w = getattr(frame, "width", 0) or 0
     frame_h = getattr(frame, "height", 0) or 0

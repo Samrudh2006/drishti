@@ -154,6 +154,11 @@ def frame_and_element_report(elements: Iterable[Any], *, frame: Any, display: An
         f"the display is {display_w}x{display_h}",
         f"the scale is {scale_x:.3f}x{scale_y:.3f}",
     ]
+    if display is None:
+        # Never silent: the condition is worth more than its consequence. A missing
+        # display record is why the scale fell back to the frame's own meta, and it is
+        # the fact the next reader needs before they read the drop count.
+        parts.append("the display record is missing, so the scale is the frame's own meta['scale']")
     for element in elements:
         if _drop_reason(element, frame=frame, display=display) != "outside the frame":
             continue

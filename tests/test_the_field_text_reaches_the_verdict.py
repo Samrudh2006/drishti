@@ -106,3 +106,34 @@ def test_the_report_names_the_numbers_behind_an_outside_the_frame_drop() -> None
     assert "the scale is 1.500x1.500" in report
     assert "screen box at 4000,4000" in report
     assert "outside 1280x720" in report
+
+
+def test_a_missing_display_record_does_not_drop_an_element_at_the_edge() -> None:
+    """The fault the runner found: a 2x downscale read as 1:1 drops every edge element.
+
+    On 19 December a 960x540 capture of a 1920x1080 desktop had no display record, so
+    the scale fell back to 1.0 and a button at screen x=938 width 46 had its centre at
+    961 - one pixel outside a 960-wide frame - and was dropped, along with fifteen
+    others. The frame's own meta carries the scale the capture used, so the element
+    belongs at 469 in frame space and its centre is well inside.
+    """
+    from drishti.client.ax import frame_and_element_report, numbered
+    from drishti.engine.framespace import scale_for
+
+    frame = Frame(width=960, height=540, t=0.0, meta={"scale": 2.0})
+    edge = SimpleNamespace(role="button", title="edge", value="", x=938, y=38, w=46, h=40)
+
+    assert scale_for(frame, None) == (2.0, 2.0)
+    assert numbered([edge], frame=frame, display=None) == [edge]
+
+    report = frame_and_element_report([edge], frame=frame, display=None)
+    assert "the display record is missing" in report
+
+
+def test_an_element_genuinely_outside_the_frame_is_still_dropped() -> None:
+    """The fallback must not turn the frame check off: only the scale changes."""
+    from drishti.client.ax import numbered
+
+    frame = Frame(width=960, height=540, t=0.0, meta={"scale": 2.0})
+    far = SimpleNamespace(role="button", title="far", value="", x=5000, y=5000, w=10, h=10)
+    assert numbered([far], frame=frame, display=None) == []
