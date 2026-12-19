@@ -147,12 +147,16 @@ jobs:
         run: cargo clippy --manifest-path clients/Cargo.toml --workspace --all-targets --locked -- -D warnings
       # Check, not build: it type-checks the Windows crate without a linker, which is
       # what the lanes already claim in their reports, so this verifies the claim.
-      # freefall-linux is excluded: its X11 dependencies are declared for the Linux
-      # target only, so it has no Windows target to check, and the step below tests it
-      # on the host. Everything else stays in, so a crate added later that cannot
-      # type-check for Windows fails here loudly instead of going unchecked.
+      # The manifests are listed rather than taken from the workspace: the Linux crate
+      # declares its X11 dependencies for the Linux target only, so it has no Windows
+      # target to check, and the step below tests it on the host. This list must grow
+      # with any new crate that has to type-check for Windows, and the sweep lane
+      # checks it when it sweeps.
       - name: the Windows crate type-checks for its own target
-        run: cargo check --manifest-path clients/Cargo.toml --workspace --exclude freefall-linux --target x86_64-pc-windows-msvc --locked
+        run: |
+          for crate in windows core protocol; do
+            cargo check --manifest-path "clients/$crate/Cargo.toml" --target x86_64-pc-windows-msvc --locked
+          done
       # By path, not by -p name: two of these crates carry the upstream name in their
       # package name, and tests/test_no_upstream_name.py refuses that name anywhere
       # outside clients/. A manifest path names the same crate without writing it.
