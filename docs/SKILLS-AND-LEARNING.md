@@ -9,10 +9,27 @@ lives, and what has actually been run.
 ## Skills
 
 A skill is a folder with a `SKILL.md`: a name, the phrases that select it, and the
-steps to run. The format is in [SKILL-FORMAT.md](SKILL-FORMAT.md), and nine skills ship
-in `skills/` - `make-a-deck`, `daily-report`, `inbox-on-autopilot`, `instant-expert`,
-`read-a-form`, `read-a-label`, `draw-while-talking`, `video-editor`,
-`fix-its-mistakes`.
+steps to run. The format is in [SKILL-FORMAT.md](SKILL-FORMAT.md), and twenty-five skills
+ship in `skills/`. **This list is what is proved, not what is imagined:** every skill here
+was written against the verbs this build actually has, every one names the case it refuses,
+and the jobs that could not be built are named at the bottom of this page rather than
+shipped half-working.
+
+- **Work**: `apply-to-a-job`, `upload-my-work`, `tidy-a-folder`, `find-in-files`,
+  `find-large-files`, `daily-report`
+- **Reading**: `mail-brief`, `draft-a-reply`, `draft-a-message`, `catch-up-on-chat`,
+  `read-a-long-document`, `summarise-a-spreadsheet`, `compare-two-documents`,
+  `read-the-error`, `translate-the-screen`, `check-my-repo`
+- **The desk**: `focus-session`, `quiz-me`, `instant-expert`, `draw-while-talking`,
+  `fix-its-mistakes`, `make-a-deck`, `video-editor`, `read-a-form`, `read-a-label`
+
+`inbox-on-autopilot` was retired in this series. It declared `needs: gmail` and called
+`drishti.inbox.triage`, but nothing in this build feeds a mailbox: `capabilities.PROVIDERS`
+is empty and `open "mail"` opens Gmail in the browser. A shipped skill that cannot work is
+worse than no skill, because the docs claim a capability the product does not have. Its job
+is `mail-brief`, which reads the inbox on screen. `daily-report` was rewritten for the same
+reason: "write a report about today" has no source of truth, so it now reads `git log` in
+the repository he names.
 
 **Where they are read from**, most specific first (`intelligence.roots()`):
 
@@ -31,8 +48,9 @@ in front of the plan as the order to follow:
 
 ```
 A skill on this machine covers this task: make-a-deck. Follow its steps in order:
-1) make a presentation about {topic}; 2) open the file. If a step cannot be done, say
-which one and stop; do not improvise around it.
+1) make a presentation about {topic}; 2) say the outline in three lines before the file is
+built; 3) open the file; 4) say where the file is, in one line. If a step cannot be done,
+say which one and stop; do not improvise around it.
 ```
 
 The gate is deliberately stricter than `skills.match()`: a trigger phrase has to be in
@@ -46,6 +64,24 @@ A skill with a recording (`replay.json`) still replays exactly, through `skillru
 `drishti do` matches it. The live planner is given the steps, not the clicks: replaying
 recorded clicks under a request that only resembles the one they were recorded for is
 how a script types into the wrong window.
+
+## What a skill cannot do yet
+
+Four jobs the product looks like it can do and cannot. Each was found by trying to write
+the skill, and each is written down here rather than papered over with a step that quietly
+fails.
+
+| the job | why it cannot be a skill | what would close it |
+|---|---|---|
+| **Screenshot the window and save it as a file** | `copy X Y W H` crops the frame the brain looked at into a PNG and puts it on the clipboard (`server/dispatch.py`, `crop_png`); no verb writes an image to a path. The only route is `run` plus PowerShell, which captures the physical screen rather than the frame the brain saw, and asks for a shell confirmation on a read-only action | a **capture-to-file** verb |
+| **Collect receipts and invoices into one folder** | saving an attachment has no verb, the file lands under a name nobody chose, and moving it is `run`; "did it collect the right ones" cannot be verified, so the skill would claim work it cannot check | an attachment-save path, then the same move verb |
+| **A study timer that comes back at the end** | `wait` is capped at ten seconds (10,000 ms, `MAX_WAIT_MS` in `engine/commands.py`) and a task has no way to be scheduled for later | a scheduled wake for a task, or a `wait until` |
+| **Add a line to my notes** | `write "path" "text"` replaces the file, and `doc append` / `sheet append` parse but nothing executes them (`capabilities.PROVIDERS` is empty) | an **append mode** for `write` |
+
+**The two capabilities this library needs next**, because each closes a gap a person would
+hit in a week of use: a **capture-to-file** verb, so a screenshot is a file with a name
+rather than a clipboard picture; and an **append mode** for `write`, so a note can be added
+without replacing the file it is added to.
 
 ## Lessons
 

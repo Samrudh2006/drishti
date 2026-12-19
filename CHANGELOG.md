@@ -38,6 +38,30 @@ Newest first. Versions follow the tags in this repository.
   names the run: repeating drives a screen, so it is the window's command. Driven end to end by the real `SessionOurBrain` in the suite; not yet run against a
   live Windows desktop.
 >>>>>>> ebdf0ee (docs: the memory, its retention rule, and the sentence about typing)
+  written down.** A skill is a folder with a `SKILL.md`: a name, the phrases that select
+  it, and the steps the planner follows, so a class of task costs a file rather than an
+  engine change. Thirteen new ones ship, each written against the verbs this build
+  actually has and each with a `Does not handle` section that refuses in a sentence
+  instead of guessing: `apply-to-a-job` (fills only what is in a facts file he owns, leaves
+  every unknown field empty and names it, stops before Submit), `mail-brief`,
+  `draft-a-reply`, `draft-a-message`, `check-my-repo`, `read-a-long-document`,
+  `summarise-a-spreadsheet`, `compare-two-documents`, `read-the-error`,
+  `translate-the-screen`, `tidy-a-folder`, `find-in-files`, `find-large-files`,
+  `focus-session`, `quiz-me`, `catch-up-on-chat`, `upload-my-work`. Two of the old
+  nine are not what they claimed: `inbox-on-autopilot` declared `needs: gmail` and called
+  `drishti.inbox.triage`, but nothing in this build feeds a mailbox - `capabilities.PROVIDERS`
+  is empty and `open "mail"` opens Gmail in the browser - so it is retired and its job is
+  `mail-brief`, which reads the inbox on screen; `daily-report` said "write a report about
+  today" with no source of truth, and now reads `git log` in the repository he names. The
+  page in `docs/SKILLS-AND-LEARNING.md` names the four jobs the product looks like it can
+  do and cannot - screenshot to a file, collecting receipts, a timer that comes back, and
+  appending to a note - with the two capabilities the library needs next (a capture-to-file
+  verb and an append mode for `write`). `tests/test_skill_library.py` holds every skill to
+  the four bars: a real job, steps that parse, a refusal section, and a stop before
+  anything that commits the person. The library has not been driven on a real desktop; what
+  is proven here is that each skill loads, that each trigger phrase selects its own skill
+  and no other, and that every step written as a command is a command the grammar accepts.
+>>>>>>> 0e40fbb (skills: the four bars as tests, and a capability claim checked against the product)
 
 - **Background mode really posts to the app, and says what it did.** The mode was
   offered to anyone who named an app, and the shipped Python client carried every line

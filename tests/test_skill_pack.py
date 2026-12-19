@@ -1,4 +1,4 @@
-"""The skill pack: the six jobs, how they are found, and how an outside skill comes in."""
+"""The skill pack: the jobs it ships, how they are found, and how an outside skill comes in."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def pack() -> list:
 def test_every_job_from_the_use_case_list_is_a_skill() -> None:
     names = {skill.name for skill in pack()}
     assert {
-        "inbox-on-autopilot",
+        "mail-brief",
         "instant-expert",
         "draw-while-talking",
         "video-editor",
@@ -71,14 +71,24 @@ def test_every_declared_need_is_a_capability_this_build_has() -> None:
 # -- the hard rules, checked on the files themselves -----------------------
 
 
-def test_the_inbox_skill_never_sends() -> None:
-    """Drafting only. A 'send' step in this skill would be the rule broken on disk."""
-    skill = next(skill for skill in pack() if skill.name == "inbox-on-autopilot")
-    text = (skill.path / "SKILL.md").read_text(encoding="utf-8").lower()
-    for step in skill.steps:
-        assert not step.lower().startswith(("tool: gmail.send", "shell: sendmail")), step
-    assert "never send" in text or "drafting only" in text
-    assert "ask before sending" in " ".join(skill.steps).lower() or "ask before" in text
+def test_the_mail_skills_read_and_draft_but_never_send() -> None:
+    """Reading and drafting only. A 'send' step in either would be the rule broken on disk.
+
+    `mail-brief` reads the inbox and stops at opening the most urgent one; `draft-a-reply`
+    types a draft and stops before Send. Neither has a step that sends, and both say so.
+    """
+    brief = next(skill for skill in pack() if skill.name == "mail-brief")
+    brief_text = (brief.path / "SKILL.md").read_text(encoding="utf-8").lower()
+    assert "no reply" in brief_text or "never send" in brief_text
+    assert any("stop" in step.lower() for step in brief.steps)
+
+    reply = next(skill for skill in pack() if skill.name == "draft-a-reply")
+    assert reply.steps[-1].lower().startswith("show him the draft and stop before send")
+    assert "gate's question" in (reply.path / "SKILL.md").read_text(encoding="utf-8").lower()
+
+    for skill in (brief, reply):
+        for step in skill.steps:
+            assert not step.lower().startswith(("tool: gmail.send", "shell: sendmail")), step
 
 
 def test_the_camera_skill_asks_before_opening_the_lens() -> None:

@@ -332,23 +332,71 @@
  "skills": [
   {
    "text": "check my inbox",
-   "skill": "inbox-on-autopilot"
+   "skill": "mail-brief"
   },
   {
    "text": "any important emails?",
-   "skill": "inbox-on-autopilot"
+   "skill": "mail-brief"
   },
   {
    "text": "naa mail chudu, reply kavalsinavi cheppu",
-   "skill": "inbox-on-autopilot"
+   "skill": "mail-brief"
   },
   {
    "text": "draft a reply to Priya",
-   "skill": "inbox-on-autopilot"
+   "skill": "draft-a-reply"
+  },
+  {
+   "text": "apply to this job",
+   "skill": "apply-to-a-job"
+  },
+  {
+   "text": "is my build passing",
+   "skill": "check-my-repo"
+  },
+  {
+   "text": "read this pdf and answer",
+   "skill": "read-a-long-document"
+  },
+  {
+   "text": "summarise this spreadsheet",
+   "skill": "summarise-a-spreadsheet"
+  },
+  {
+   "text": "compare these two documents",
+   "skill": "compare-two-documents"
+  },
+  {
+   "text": "translate this page to telugu",
+   "skill": "translate-the-screen"
+  },
+  {
+   "text": "organise my downloads",
+   "skill": "tidy-a-folder"
+  },
+  {
+   "text": "find duplicate files",
+   "skill": "find-large-files"
+  },
+  {
+   "text": "draft a message to Ravi",
+   "skill": "draft-a-message"
+  },
+  {
+   "text": "start a focus session",
+   "skill": "focus-session"
+  },
+  {
+   "text": "what did i do today",
+   "skill": "daily-report"
+  },
+  {
+   "text": "read this error",
+   "skill": "read-the-error"
   },
   {
    "text": "what is this error",
-   "skill": "instant-expert"
+   "skill": "read-the-error"
   },
   {
    "text": "what does this window mean",
@@ -405,6 +453,22 @@
   {
    "text": "idi tappu, correct chey",
    "skill": "fix-its-mistakes"
+  },
+  {
+   "text": "find a file by what is inside it",
+   "skill": "find-in-files"
+  },
+  {
+   "text": "quiz me on this page",
+   "skill": "quiz-me"
+  },
+  {
+   "text": "catch up on chats",
+   "skill": "catch-up-on-chat"
+  },
+  {
+   "text": "upload my assignment",
+   "skill": "upload-my-work"
   },
   {
    "text": "make me a deck about tea",
