@@ -7,17 +7,18 @@ import os
 import ssl
 from dataclasses import asdict
 from typing import Any, AsyncIterator, Sequence, cast
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import certifi
 from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI
 
 from drishti.config import ws_proxy
 
 from drishti.engine.types import Frame, Message, ToolSpec
 
 from .base import ProviderError, StreamTiming
-from .errors import CONFIG, SERVER, own_failure
+from .errors import CONFIG, SERVER, own_failure, socket_failure
 from .openai_responses import image_part
 
 
@@ -51,16 +52,21 @@ class OpenAIRealtime:
         key = self.api_key or os.environ.get("OPENAI_API_KEY")
         if not key:
             said = "no OpenAI API key (set OPENAI_API_KEY)"
-            raise ProviderError(
-                said, failure=own_failure(CONFIG, said, provider="openai-realtime", model=self.model)
-            )
+            raise ProviderError(said, failure=own_failure(CONFIG, said, provider="openai-realtime", model=self.model))
         url = self.base_url.replace("https://", "wss://", 1) + "/realtime?" + urlencode({"model": self.model})
-        async with connect(
-            url,
-            ssl=ssl.create_default_context(cafile=certifi.where()),
-            additional_headers={"Authorization": f"Bearer {key}"},
-            proxy=cast(Any, ws_proxy(url)),
-        ) as ws:
+        try:
+            self._ws_cm = connect(
+                url,
+                ssl=ssl.create_default_context(cafile=certifi.where()),
+                additional_headers={"Authorization": f"Bearer {key}"},
+                proxy=cast(Any, ws_proxy(url)),
+            )
+            ws = await self._ws_cm.__aenter__()
+        except (OSError, TimeoutError, asyncio.TimeoutError, ConnectionClosed, InvalidHandshake, InvalidURI) as exc:
+            # A handshake that never opened used to leave as a bare OSError, so the
+            # failure reached a person with no adapter named and nothing about a retry.
+            raise self._socket_failed(exc, connecting=True) from exc
+        try:
             self.timing.mark_headers()
 
             async def send(kind: str, **fields: Any) -> None:
@@ -117,7 +123,16 @@ class OpenAIRealtime:
                 await send("input_audio_buffer.commit")
             await send("response.create")
             while True:
-                event = json.loads(await asyncio.wait_for(ws.recv(), timeout=60))
+                try:
+                    raw = await asyncio.wait_for(ws.recv(), timeout=60)
+                except (TimeoutError, asyncio.TimeoutError) as exc:
+                    # The exact case this adapter was reported for: a socket that went
+                    # quiet used to raise a bare TimeoutError, so a stall read as "a
+                    # timeout" with no model named and no answer about a retry.
+                    raise self._socket_failed(exc, connecting=False) from exc
+                except ConnectionClosed as exc:
+                    raise self._socket_failed(exc, connecting=False) from exc
+                event = json.loads(raw)
                 if event["type"] == "response.output_text.delta":
                     self.timing.mark_token()
                     yield event["delta"]
@@ -135,6 +150,14 @@ class OpenAIRealtime:
                             said, failure=own_failure(SERVER, said, provider="openai-realtime", model=self.model)
                         )
                     return
+        finally:
+            await self._ws_cm.__aexit__(None, None, None)
+
+    def _socket_failed(self, exc: BaseException, *, connecting: bool) -> ProviderError:
+        """A socket failure of this adapter, named for it, with the retry answer."""
+        host = urlparse(self.base_url).netloc or "the OpenAI Realtime server"
+        failure = socket_failure(exc, where=host, provider="openai-realtime", model=self.model, connecting=connecting)
+        return ProviderError(failure.detail, failure=failure)
 
 
 def create(model: str, config: Any) -> OpenAIRealtime:
