@@ -23,6 +23,15 @@ impl PixelFormat {
         blue_mask: 0x0000_00ff,
         lsb_first: true,
     };
+    /// A 16-bit TrueColor screen (X11 depth 16, RGB565): two bytes a pixel,
+    /// five red bits, six green, five blue.
+    pub const RGB565: PixelFormat = PixelFormat {
+        bits_per_pixel: 16,
+        red_mask: 0xf800,
+        green_mask: 0x07e0,
+        blue_mask: 0x001f,
+        lsb_first: true,
+    };
     /// PipeWire `RGBx` / `RGBA` (bytes R, G, B, X).
     pub const RGBX: PixelFormat = PixelFormat {
         bits_per_pixel: 32,
@@ -49,9 +58,12 @@ fn channel(pixel: u32, mask: u32) -> u8 {
 
 /// Rows of `stride` bytes to tightly packed RGB.
 pub fn to_rgb(data: &[u8], width: u32, height: u32, stride: usize, f: PixelFormat) -> Result<Vec<u8>, String> {
+    // 16 is a depth-16 X11 screen or an RGB565 PipeWire buffer; the masks say
+    // which layout, so a server that packs its own bits still converts.
     let bytes = match f.bits_per_pixel {
         32 => 4,
         24 => 3,
+        16 => 2,
         other => return Err(format!("unsupported pixel size: {other} bits")),
     };
     let (w, h) = (width as usize, height as usize);
@@ -212,6 +224,33 @@ mod tests {
     }
 
     #[test]
+    fn a_sixteen_bit_row_converts_through_its_masks() {
+        // RGB565 little-endian bytes: green, red, blue, white, then two bytes
+        // of row padding. Before this, a depth-16 screen produced no frame at
+        // all - the server's own layout was rejected as unsupported.
+        let data = [0xe0, 0x07, 0x00, 0xf8, 0x1f, 0x00, 0xff, 0xff, 9, 9];
+        assert_eq!(
+            to_rgb(&data, 4, 1, 10, PixelFormat::RGB565).unwrap(),
+            [0, 255, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255]
+        );
+        // A short row is still refused, and the stride is the server's.
+        assert!(to_rgb(&data, 4, 1, 6, PixelFormat::RGB565).is_err());
+        assert_eq!(x11_stride(4, 16, 32), 8);
+        assert_eq!(x11_stride(3, 16, 32), 8);
+    }
+
+    #[test]
+    fn five_and_six_bit_channels_scale_to_full_range() {
+        // 1/31 of red is 8, and the top of each field is exactly full.
+        let one = 0x0821u16; // red = 1, green = 1, blue = 1
+        assert_eq!(to_rgb(&one.to_le_bytes(), 1, 1, 2, PixelFormat::RGB565).unwrap(), [8, 4, 8]);
+        let full = 0xffffu16;
+        assert_eq!(to_rgb(&full.to_le_bytes(), 1, 1, 2, PixelFormat::RGB565).unwrap(), [255, 255, 255]);
+        let zero = 0u16;
+        assert_eq!(to_rgb(&zero.to_le_bytes(), 1, 1, 2, PixelFormat::RGB565).unwrap(), [0, 0, 0]);
+    }
+
+    #[test]
     fn packed_bgr_keeps_its_three_byte_pixels() {
         let bgr = PixelFormat {
             bits_per_pixel: 24,
@@ -251,6 +290,9 @@ mod tests {
             "row longer than the stride"
         );
         assert!(to_rgb(&data, 3, 2, 12, PixelFormat::BGRX).is_err(), "short image");
+        // A size the client cannot read is still refused. This used 16 as its
+        // example until 16 became a real layout (RGB565); 8 is the smallest
+        // size no X11 visual or PipeWire format hands over here.
         assert!(
             to_rgb(
                 &data,
@@ -258,7 +300,7 @@ mod tests {
                 1,
                 4,
                 PixelFormat {
-                    bits_per_pixel: 16,
+                    bits_per_pixel: 8,
                     ..PixelFormat::BGRX
                 }
             )
