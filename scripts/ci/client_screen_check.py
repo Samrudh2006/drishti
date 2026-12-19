@@ -4,10 +4,20 @@ Three things are checked, and none of them is a unit test:
 
 1. The exe opens Notepad, types a known string, and the string is in the live UI
    tree afterwards - read back through the element reader, not from our own log.
-2. A click the brain writes in FRAME coordinates lands on the SCREEN point that
-   frame corresponds to. The expected point is computed from the desktop size
-   this run actually has, so a runner at a different resolution still checks the
-   right arithmetic.
+2. A click the brain writes in FRAME coordinates is POSTED to the app the session
+   names, and the pointer does not move while it happens. Background mode's whole
+   claim is that the person keeps their pointer, so the assertion is the opposite of
+   the one this check used to make: the pointer must still be exactly where it was
+   before the run, the client's own log must say the line was posted rather than
+   sent, and the typed line must be in Notepad's own edit control afterwards, read
+   back from the live window. That last one is the one that carries the weight: a
+   client that posted nothing at all also leaves the pointer where it was, and the
+   log note is the client describing its own answer, so neither of them can tell
+   "posted the click" from "posted nothing". The window can. The frame-to-screen
+   arithmetic is still printed, and it is proven by the unit suite
+   (`tests/test_coordinates_windows.py`, `tests/test_aim*.py`) and by
+   `tests/test_background_windows.py`, which posts a click into a window that is not
+   in front and reads the app's own count back.
 3. The element reader returns a NON-EMPTY table. That number is the only thing
    that can prove the model is offered names at all: a table that reads empty
    means the prompt has no elements in it, whatever the code says.
@@ -75,6 +85,78 @@ def expected_screen(frame: tuple[int, int], screen: tuple[int, int]) -> tuple[in
     x = round(FRAME_CENTRE[0] * (screen[0] / frame[0]))
     y = round(FRAME_CENTRE[1] * (screen[1] / frame[1]))
     return min(max(x, 0), screen[0] - 1), min(max(y, 0), screen[1] - 1)
+
+
+def window_rect(title: str) -> tuple[int, int, int, int] | None:
+    """The first visible window whose title contains `title`, and its screen rectangle.
+
+    Used to say whether the frame point the plan clicks is inside the app the session
+    is limited to. A point outside it is not a failure of the product - background mode
+    refuses a point that is not over the target - so this only reports where the app was.
+    """
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def visit(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        if title.lower() in buffer.value.lower():
+            found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(callback_type(visit), 0)
+    if not found:
+        return None
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+    rect = RECT()
+    user32.GetWindowRect(found[0], ctypes.byref(rect))
+    return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+
+
+def window_text(title: str) -> str | None:
+    """What the edit control of the first window titled `title` holds, read from Windows.
+
+    The same three classes the actor reads back through (`Edit`, `RichEditD2DPT`,
+    `RichEdit20W`), because Notepad on Windows 11 is the third of them and the older
+    class name finds nothing there. None means the window or its edit could not be
+    read at all, which is not the same answer as an empty control.
+    """
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def visit(hwnd: int, _param: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        if title.lower() in buffer.value.lower():
+            found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(callback_type(visit), 0)
+    if not found:
+        return None
+    WM_GETTEXT = 0x000D
+    for klass in ("Edit", "RichEditD2DPT", "RichEdit20W"):
+        control = user32.FindWindowExW(found[0], None, klass, None)
+        if control:
+            text = ctypes.create_unicode_buffer(4096)
+            user32.SendMessageW(control, WM_GETTEXT, 4096, text)
+            return str(text.value)
+    return None
 
 
 def grab(path: Path) -> Path | None:
@@ -227,11 +309,52 @@ def main(argv: list[str] | None = None) -> int:
         if shot is None:
             print("no screenshot: the client drew no window we could capture", flush=True)
 
+        # The mode's promise, measured: the pointer is where it was before the run.
         landed = cursor()
-        ok = landed == want
-        print(("PASS" if ok else "FAIL") + f": the click landed at {landed}, expected {want} (pointer was {before} before)", flush=True)
-        if not ok:
-            problems.append(f"the click landed at {landed} instead of {want}")
+        still = landed == before
+        print(
+            ("PASS" if still else "FAIL")
+            + f": the pointer never moved (was {before} before the run, is {landed} after; "
+            f"the frame point maps to {want})",
+            flush=True,
+        )
+        if not still:
+            problems.append(f"the pointer moved from {before} to {landed} in background mode")
+
+        rect = window_rect("Notepad")
+        inside = rect is not None and rect[0] <= want[0] <= rect[2] and rect[1] <= want[1] <= rect[3]
+        print(
+            f"the frame point {want} is {'inside' if inside else 'outside'} the Notepad window "
+            f"{rect if rect is not None else '(no window found)'}",
+            flush=True,
+        )
+
+        # The window itself, read back: the one answer a client that posted nothing
+        # cannot give. This is the assertion the other two rest on.
+        # Polled for a few seconds: Notepad applies the characters on its own thread,
+        # and a read that lands a moment early would fail a run that worked.
+        shown = window_text("Notepad")
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and not (shown is not None and TYPED in shown):
+            time.sleep(0.1)
+            shown = window_text("Notepad")
+        read_back = shown is not None and TYPED in shown
+        print(
+            ("PASS" if read_back else "FAIL")
+            + f": Notepad's edit holds the typed line read back from the window "
+            f"({len(shown) if shown is not None else 'unreadable'} characters)",
+            flush=True,
+        )
+        if not read_back:
+            problems.append("Notepad's edit does not hold the typed line when read from the window itself")
+
+        # The client's own log, which is where the mode says how the line reached the app.
+        log_path = folder / "client.log"
+        log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        said = "no pointer moved" in log_text
+        print(("PASS" if said else "FAIL") + ": the client's log says the line was posted, not sent", flush=True)
+        if not said:
+            problems.append("the client's log does not say the pointer stayed put")
     finally:
         try:
             brain.terminate()

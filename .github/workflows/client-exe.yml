@@ -292,20 +292,23 @@ jobs:
             bare-start/
           if-no-files-found: warn
 
-      - name: the exe types into Notepad and its click lands where the frame said
+      - name: the exe types into Notepad and its click is posted without moving the pointer
         # Bounded: on the first attempt the client never exited and the step ran
         # until the job's own twenty-minute limit. A check that cannot finish
         # should say so in five minutes, not hang.
         timeout-minutes: 5
         shell: pwsh
         run: |
-          # A green suite proves the conversion against a fixture frame. This
-          # proves it through the built binary on a real desktop: the client
-          # opens Notepad and types a line, then clicks frame (640,360), and the
-          # pointer must be at the screen point that frame corresponds to.
+          # A green suite proves the conversion against a fixture frame. This proves
+          # the mode through the built binary on a real desktop: the client opens
+          # Notepad, types a line that is read back from the live UI tree, and clicks
+          # frame (640,360) - and the pointer must still be exactly where the check
+          # left it, because the session is in background mode and posting is what it
+          # does. The client's own log has to say so as well; a pointer that did not
+          # move by accident is not the same claim as a line that was posted.
           $env:PYTHONUNBUFFERED = "1"
           python -u scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-screen.log
-          if ($LASTEXITCODE -ne 0) { throw "the packaged client did not type and click where the frame said" }
+          if ($LASTEXITCODE -ne 0) { throw "the packaged client did not type into Notepad, or moved the pointer in background mode" }
       - name: a control is clicked by its name, and a name that is not there clicks nothing
         # The claim the product rests on, carried out on a real desktop. A window whose
         # controls are known by name goes up first; then the exe runs three times.
