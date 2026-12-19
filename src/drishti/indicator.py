@@ -310,6 +310,9 @@ class PillIndicator:
     # A sleeping clock is woken by the next state change rather than by a timer, so
     # this only bounds the wait for a blink.
     SLEEP_MAX = 3600.0
+    # How long a stopped clock gets to finish the frame it is in before `close()` decides
+    # not to close the window underneath it. A frame is one paint, so this is generous.
+    CLOCK_JOIN_SECONDS = 2.0
 
     def __init__(self) -> None:
         self._window: Any = None
@@ -511,6 +514,8 @@ class PillIndicator:
             due = self._next_frame(model, now)
             if due is None:
                 return
+            if self._window is None:
+                return
             if due > now:
                 self._wake.wait(min(due - now, self.SLEEP_MAX))
                 continue
@@ -526,12 +531,26 @@ class PillIndicator:
         self._clock = threading.Thread(target=self._animate, args=(stop,), name="pill-clock", daemon=True)
         self._clock.start()
 
-    def _stop_clock(self) -> None:  # pragma: no cover - needs a window
+    def _stop_clock(self) -> bool:  # pragma: no cover - needs a window
+        """Stop the clock and wait for it. True when it has ended.
+
+        Setting the flag tells the thread to stop; it does not mean it has. It can be
+        mid-frame, inside a paint to the window, and a `show()` on an HWND that `close()`
+        has already destroyed is a Win32 assertion - a native breakpoint in a thread that
+        is entering or leaving, with no Python error to read. So the clock is joined
+        before its reference is dropped, and the caller is told whether it ended.
+        """
         stop, self._stop_event = self._stop_event, None
+        thread, self._clock = self._clock, None
         if stop is not None:
             stop.set()
         self._wake.set()
-        self._clock = None
+        if thread is None:
+            return True
+        if thread is threading.current_thread():
+            return False
+        thread.join(self.CLOCK_JOIN_SECONDS)
+        return not thread.is_alive()
 
     def show(self, state: IndicatorState) -> None:  # pragma: no cover - needs Windows
         """Repaint for one engine state: the pill, or the log line when headless."""
@@ -582,8 +601,22 @@ class PillIndicator:
             self._paint()
 
     def close(self) -> None:  # pragma: no cover - needs Windows
-        self._stop_clock()
-        if self._window is not None:
+        ended = self._stop_clock()
+        # The window is closed under the paint lock, so a frame that is being drawn
+        # finishes first. If the clock outlived its join the window is left open and the
+        # line says so: a live painter on a destroyed HWND is the crash, and a window
+        # that outlives the process by a moment costs nothing.
+        with self._lock:
+            if self._window is None:
+                return
+            if not ended:
+                print(
+                    "[drishti] the pill's clock did not stop; leaving its window open rather than "
+                    "closing it under a live paint",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return
             self._window.close()
             self._window = None
 
