@@ -2,10 +2,13 @@
 
 Every row is measured against the live repository at github.com/Samrudh2006/drishti,
 and each row that depends on a commit names the commit and the date it was read at.
-The first pass was measured at 9aef418 on 2026-12-17; rows re-measured since say so
-in the cell, so a stale number can be spotted without re-deriving anything. The evidence column names the
-command, the file or the run. A row that says **unmeasured** is not a pass: it
-means nothing in this box could produce the number, and the reason is given.
+This pass read the tree at **4777288** (0.1.9) on **2026-12-19**; rows re-measured
+since say so in the cell, so a stale number can be spotted without re-deriving anything.
+Where a number was produced elsewhere and could not be re-derived from this box, the
+cell says whose read it is and at which commit, and the row keeps that number rather
+than a fresher-looking one nobody measured. The evidence column names the command, the
+file or the run. A row that says **unmeasured** is not a pass: it means nothing in this
+box could produce the number, and the reason is given.
 
 Legend: **pass** met, **fail** not met, **part** partly met, **unmeasured** no
 number.
@@ -14,112 +17,122 @@ number.
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| A1 | GitHub community profile health | **pass**, 100% | `GET /community/profile` -> `health_percentage: 100`; files license, readme, contributing, code_of_conduct and pull_request_template all true. `issue_template` still reports false although `.github/ISSUE_TEMPLATE/` holds three files, so GitHub's flag lags the folder |
-| A2 | Licence and notice | **pass** | `LICENSE` MIT, API `license.spdx_id: MIT`, `NOTICE` 1831 B, `pyproject.toml` `license = {file = "LICENSE"}`; the release has four assets - the exe, the zip and a `.sha256` beside each - and `LICENSE` and `NOTICE` travel inside the zip at its root (`drishti-windows-x64/LICENSE`, `drishti-windows-x64/NOTICE`), not as release assets. `docs/ATTRIBUTION.md` is in neither the release nor the zip: it lives in the repository |
+| A1 | GitHub community profile health | **pass**, 100% | `GET /community/profile` -> `health_percentage: 100` at 9aef418, with license, readme, contributing, code_of_conduct and pull_request_template all true; that call is not readable from this box, so the 100 is that read rather than a fresh one. Every file that profile counts is in the tree at 4777288: `LICENSE`, `README.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/PULL_REQUEST_TEMPLATE.md` and three files under `.github/ISSUE_TEMPLATE/` |
+| A2 | Licence and notice | **pass** | `LICENSE` MIT, `NOTICE` 1831 B, `pyproject.toml` `license = {file = "LICENSE"}`. The newest published release, v0.1.4, carries **two** assets - `Drishti-0.1.4-setup.exe` and its `.sha256` - and no portable zip: the tag before it published a zip, this one publishes the installer alone. `LICENSE` and `NOTICE` reach a person inside the installer's payload folder, which `packaging/drishti-installer.iss` names on its first line, not as release assets. `docs/ATTRIBUTION.md` is in neither: it lives in the repository |
 | A3 | Contribution rules | **pass** | `CONTRIBUTING.md` on main, naming the gate and what a patch has to carry |
-| A4 | Issue and PR templates | **pass**, 4 files | `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, `config.yml` and `.github/PULL_REQUEST_TEMPLATE.md` |
-| A5 | Branch protection on main | **fail** | `GET /branches/main` -> `"protected": false`; needs repo admin, so it is reported, not fixed |
-| A6 | OpenSSF Scorecard | **part**, 5 of 10, measured | first run 50139184051 at 48663e9 **success**, and `api.securityscorecards.dev/projects/github.com/Samrudh2006/drishti` now serves a score: **5**, read at 2026-12-17T19:35:13Z against 4f4b30d, scorecard v5.7.0. The checks below 5, and whether each is a real gap: `CI-Tests` -1 (no pull request found, not applicable to a one-author repository), `Packaging` -1 (no packaging workflow detected, a real gap), `Code-Review` 0 (0 of 30 approved changesets, inherent to one author), `Maintained` 0 (created within 90 days, resolves with age), `CII-Best-Practices` 0 (no OpenSSF badge, a real gap), `Signed-Releases` 0 (no signatures or provenance, a real gap), `Fuzzing` 0 (not fuzzed, a real gap), `Branch-Protection` 0 (the same fact as A5, needs repo admin), `Pinned-Dependencies` 1 (actions pinned by tag, not SHA, a real gap), `Contributors` 3 (one organisation, inherent), `Security-Policy` 4 (policy file found, partial), `Vulnerabilities` 7 (3 advisories, reconciled in C6) |
+| A4 | Issue and PR templates | **pass**, 4 files | `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, `config.yml` and `.github/PULL_REQUEST_TEMPLATE.md`, all present at 4777288 |
+| A5 | Branch protection on main | **fail** | `GET /branches/main` -> `"protected": false` at 4f4b30d; it needs repo admin, so it is reported, not fixed. Nothing since has changed it, and nothing in the tree can |
+| A6 | OpenSSF Scorecard | **part**, 5.3, measured | `api.securityscorecards.dev/projects/github.com/Samrudh2006/drishti` read 2026-12-19T02:04:22Z against **4777288**: score **5.3**, scorecard v5.7.0. The checks below 5, and whether each is a real gap: `Code-Review` 0 (0 of 30 approved changesets, inherent to one author), `Maintained` 0 (created within 90 days, resolves with age), `CII-Best-Practices` 0 (no OpenSSF badge, a real gap), `Signed-Releases` 0 (no signatures or provenance, a real gap), `Fuzzing` 0 (not fuzzed, a real gap), `Pinned-Dependencies` 0 (actions pinned by tag, not SHA, a real gap, and it fell from 1), `Security-Policy` 4 (policy file found, partial), `Contributors` 3 (one organisation, inherent), `Vulnerabilities` 7 (3 advisories, reconciled in C6). `CI-Tests` -1 (no pull request found) and `Packaging` -1 (no packaging workflow detected) are not scored, and `Branch-Protection` now returns -1 with an internal error rather than a 0, so the same fact as A5 is no longer counted against the score |
 
 ## CI and quality gates
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| B1 | Coverage floor, with an empty-report guard | **pass** | `.github/workflows/ci.yml`: `--cov-fail-under=80` plus a step that fails when `coverage.xml` is missing or `lines-valid < 1000` |
-| B2 | Measured coverage | **pass**, 82.52% | on 5a217dd, from the `ci` log of run 50117975875 as read by the release engineer: 14 failed, 5586 passed, 25 skipped in 561.51 s, coverage 82.52 percent against a floor of 80, so the floor is not what failed that run. My own full-suite coverage run does not fit the per-command window here (160 of 323 test files did not finish in 106 s on 1 vCPU), so this number is theirs and is attributed rather than re-derived |
-| B3 | mypy strict | **pass**, 0 errors in 222 files | `mypy --strict src/drishti` -> `Success: no issues found in 222 source files` at 96b00bb, where `src/drishti` held 222 `.py` files; it holds 237 at 3ca80b4, and the row is the earlier commit's run |
-| B4 | ruff check | **pass** | `ruff check src/drishti tests` -> `All checks passed!` |
-| B5 | Latest CI conclusion on main | **part** | the Windows gate is green at 4f4b30d: client-exe run 50139759526 **success**, every step, including "the exe types into Notepad and its click lands where the frame said" and "a control is clicked by its name, and a name that is not there clicks nothing", on a real Windows runner. The `ci` workflow at the same head (50139759351) was still running when this was written, and every earlier `ci` run on main since the fix was cancelled by the next push, so the linux floor and the windows-marked tests have not both finished on one commit yet. Before that, `windows` failed outright at the windows-marked pytest step on 34ec392 and cb73ae4 and three times on 9aef418, and 50117975875 on 5a217dd failed at the linux coverage-floor step with 14 test failures, now fixed |
-| B6 | Workflow minutes per push | **part**, 41.8 min | Actions API, median of completed push runs: ci 15.2, windows-session 10.3, windows-engine 9.4, client-exe 4.1, brain-exe 2.3, pages 0.5. CodeQL adds 3.6 min per push (run 50106433233) |
-| B7 | ruff format | **fail**, 172 files would be reformatted | `ruff format --check src/drishti tests` at 96b00bb -> `172 files would be reformatted, 371 files already formatted`; nothing in CI checks it |
+| B1 | Coverage floor, with an empty-report guard | **pass** | `.github/workflows/ci.yml`: `--cov-fail-under=80` on the linux job plus a step that fails when `coverage.xml` is missing or `lines-valid < 1000` |
+| B2 | Measured coverage | **pass**, 82.52% | on 5a217dd, from the `ci` log of run 50117975875 as read by the release engineer: 14 failed, 5586 passed, 25 skipped in 561.51 s, coverage 82.52 percent against a floor of 80. Not re-derived at 4777288: a full coverage run of 7296 tests does not fit one command window here. The floor and the guard it passes through are unchanged in `ci.yml`, so the number stands as that read at that commit and is the oldest number in this file |
+| B3 | mypy strict | **pass**, 0 errors in 286 files | `mypy --strict src/drishti` at 4777288 -> `Success: no issues found in 286 source files`, run in this pass on Python 3.12. It was 222 files at 96b00bb and 237 at 3ca80b4 |
+| B4 | ruff check | **pass** | `ruff check src/drishti tests` at 4777288 -> `All checks passed!` |
+| B5 | Latest CI conclusion on main | **fail** | `ci` on main is red, and red for five heads running: run 861 at 7bd4092 **failed** after 35m 0s (the Windows job's cap), 859 at c80efd9 failed in 34m 1s, 857 at 8f76be6, 854 at 3b85430 and 851 at 6e6065c all failed. The run for the current head, 864 at 4777288, was still in progress when this was read, and 863 on the release branch failed in 17m 25s. The Windows half is the part that is green in isolation: `client-exe` is green at the head. This row was part until this pass; a green `ci` on main is what moves it |
+| B6 | Workflow minutes per push | **part**, 16 to 35 min for ci | Actions run list at 4777288: `ci` runs on main now take 16.0, 16.3, 17.2, 18.9, 19.1, 32.1, 34.0 and 35.0 min, where the median was 15.2 when this row was first written; three of the last eight hit the 35-minute cap. `codeql` 3.4 to 5.1 min per push (run 140 at 4777288: 4m 42s), `latency` 5.4 min and dispatch-only, `client-exe` 2.9 min. The cost went up with the suite, and the cap is now being reached rather than approached |
+| B7 | ruff format | **fail**, 263 files would be reformatted | `ruff format --check src/drishti tests` at 4777288 -> `263 files would be reformatted, 484 files already formatted`, up from 172 at 96b00bb; nothing in CI checks it |
 
 ## Security
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| C1 | Safety-gate tests | **pass**, 35 test files | `grep -rl safety tests/*.py` at 4f4b30d gives 35 files, up from 31, including `test_capture_gate.py` and `test_capture_gate_characterization.py` |
-| C2 | Committed secrets | **pass**, 0 hits | regex scan of all 932 tracked files for `sk-`, `AKIA`, `ghp_`, PEM private keys -> 0 |
-| C3 | Fail-closed capture | **pass**, 10 `test_capture_*` files | `tests/test_capture_gate.py`, `test_capture_mask.py`, `test_capture_gate_characterization.py` and seven more at 4f4b30d |
-| C4 | Disclosure completeness | **part**, 1 test file | `tests/test_disclosure.py` plus commit 9aef418 "disclosure: every service that receives a screen, a word or a voice"; one file for the whole disclosure surface is thin |
-| C5 | SAST and dependency updates | **pass** | `.github/workflows/codeql.yml` scans python and rust in `build-mode: none`; run 50106433233 on 77db09b **success** in 3.6 min. `.github/dependabot.yml` is alerts-only on purpose, because a Dependabot pull request would put a bot on the Contributors page, and `tests/test_dependabot.py` asserts the file. The alerts and malware-alert toggles are repository settings and are not readable from this box without a token |
-| C6 | Dependency advisories | **pass**, 0 in what ships, 3 in reference-only code | re-resolved from `pyproject.toml` on 3e3464a at 2026-12-18 00:37 IST with `uv pip compile --python-version 3.12`, then `pip-audit --path`: 41 packages, 0 known vulnerabilities. The OpenSSF Scorecard Vulnerabilities check scores 7 because the repository dependency graph holds 3 advisories; traced them, and they are `zbus_names` 4.3.1 (RUSTSEC-2026-0371), `zvariant` 5.9.2 (RUSTSEC-2026-0370) and `zvariant_derive` 5.9.2 (RUSTSEC-2026-0372) in `clients/Cargo.lock`, which `docs/ENGINE-MAP.md` describes as kept for reference and neither built, imported nor shipped. So the shipped set is clean and the advisory count is real for the tree: the macOS-only pyobjc pins, the Windows-only `uia` extra and the Rust clients are outside the audited set, and the row says so |
+| C1 | Safety-gate tests | **pass**, 45 test files | `grep -rl safety tests/*.py` at 4777288 gives 45 files, up from 35 at 4f4b30d. The tiers patch is in that rise: `tests/test_engine_tiers.py` and `tests/test_engine_app_permissions.py` are safety files by this grep, and so are `tests/test_provenance_authorisation.py` and `tests/test_done_needs_a_change.py` |
+| C2 | Committed secrets | **pass**, 0 hits | regex scan of all 1335 tracked files for `sk-`, `AKIA`, `ghp_` and PEM private keys -> 0 |
+| C3 | Fail-closed capture | **pass**, 13 `test_capture_*` files | 13 files at 4777288, up from 10: `test_capture_gate.py`, `test_capture_mask.py`, `test_capture_gate_characterization.py`, `test_capture_ladder.py`, `test_capture_coverage.py`, `test_capture_diagnosis.py`, `test_capture_area_average.py`, `test_capture_mss_session.py`, `test_capture_notes.py`, `test_capture_probe.py`, `test_capture_backends_contract.py`, `test_capture_displays_contract.py`, `test_capture_linux.py` |
+| C4 | Disclosure completeness | **part**, 11 tests in 1 file | `tests/test_disclosure.py` at 4777288 is 88 lines and 11 tests, up from one thin file: it compares `uncovered()` against the protected fields, makes a new field without a role fail on purpose, checks the five default roles, that a local endpoint is not named as a company, and that the words name the microphone, the screen and the password field. One file still carries the whole disclosure surface, which is why this is part and not pass |
+| C5 | SAST and dependency updates | **pass** | `.github/workflows/codeql.yml` scans python and rust in `build-mode: none`; run 140 at 4777288 **success** in 4m 42s, and every run on main since 134 green. `.github/dependabot.yml` is alerts-only on purpose, because a Dependabot pull request would put a bot on the Contributors page, and `tests/test_dependabot.py` asserts the file. The alerts and malware-alert toggles are repository settings and are not readable from this box without a token |
+| C6 | Dependency advisories | **pass**, 0 in what ships, 3 in reference-only code | the set `pyproject.toml` resolves, installed at 4777288 and audited with `pip-audit --path` over 91 distributions (dev extras included): **no known vulnerabilities**. The OpenSSF Scorecard Vulnerabilities check scores 7 because the repository dependency graph holds 3 advisories; they are still `zbus_names` 4.3.1, `zvariant` 5.9.2 and `zvariant_derive` 5.9.2 in `clients/Cargo.lock`, which `docs/ENGINE-MAP.md` describes as kept for reference and neither built, imported nor shipped. So the shipped set is clean and the advisory count is real for the tree: the macOS-only pyobjc pins, the Windows-only `uia` extra and the Rust clients are outside the audited set, and the row says so |
 
 ## Testing
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| D1 | Test count | **pass**, 5635 tests in 323 files | `pytest --collect-only -q`, summed per file, at 4f4b30d |
-| D2 | Suite runtime | **unmeasured** | single-process run reached 38% in 113 s on 1 vCPU; `-n 8` reached 90% in 105 s; the full number needs more than one command window. The CI `ci` run takes 15.2 min wall including install |
-| D3 | Flaky tests | **unmeasured** | needs two full runs of a suite that does not fit one window |
-| D4 | Tests that fail when the fix is removed | **unmeasured** | not attempted here; the repo's own convention asks for it in every patch |
-| D5 | Platform coverage | **pass** | `pytest.mark.windows` in 3 files and a ci.yml matrix of linux 3.11, linux 3.12, windows-latest, a clean-venv wheel job and a PyInstaller package job. At 4f4b30d the packaged client also ran on a real Windows runner end to end: client-exe run 50139759526, 17 steps green, including typing into Notepad with the click landing where the frame said |
+| D1 | Test count | **pass**, 7296 tests in 451 files | `pytest --collect-only -q`, summed per file, at 4777288. It was 5635 in 323 files at 4f4b30d, so the night added 1661 tests and 128 files |
+| D2 | Suite runtime | **unmeasured** | 7296 tests do not fit one command window on this box: a single call is bounded at 120 s and a detached run is killed when the call returns, so there is no way to time the suite here without stitching a number together from chunks, and a stitched number is not a runtime. The nearest published figure is the `ci` job's wall time, 16 to 35 min including install (B6), which measures the job and not the suite. What would measure it: one green `ci` log quoting pytest's own "passed in N s", or `nightly-suite.yml` publishing that line |
+| D3 | Flaky tests | **unmeasured** | needs two full runs of the same 7296 tests and a comparison; same window problem as D2. What would measure it: two `nightly-suite.yml` runs on the same sha with the per-test outcome recorded and diffed, which is a small script on top of a runner that can run the suite twice |
+| D4 | Tests that fail when the fix is removed | **unmeasured** | nothing in the tree measures it: no mutation pass, no script that reverts a patch and re-runs the test that names it. The repo's own convention asks for the check in every patch, and asking is not measuring. What would measure it: a script that, for a sample of merged patches, reverts the source hunk, runs the named tests and records that they went red |
+| D5 | Platform coverage | **pass** | 6 test files carry `pytest.mark.windows` at 4777288, up from 3. `ci.yml` runs linux on 3.11, 3.12 and 3.13, a gating `windows` job on 3.11.9 with the `uia` extra, `windows-312` and `windows-313` as tracking jobs, `macos` on 3.12, and a wheel job. The packaged client also runs on a real Windows runner end to end (`client-exe`, green at the head). The coverage is real; whether the gate is green is B5, and it is not |
 
 ## Docs
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| E1 | Referenced paths that exist | **pass**: nothing unexplained | `python3 scripts/ci/doc_refs_check.py` resolves every path named in the documents or explains it in its own `ALLOWED` list with the reason beside it, and the checker runs in ci.yml so a document naming a file the tree does not contain fails a job. The row states the outcome and not a total on purpose: the total counts the document this row is written in, so quoting it makes the row wrong every time anyone edits the row |
-| E2 | Install path accuracy | **pass** | `install.bat` downloads `releases/latest/download/drishti-windows-x64.zip` and its published `.sha256`, refuses the zip unless the two agree, and unpacks `drishti-client.exe` from it. The release is named by "latest" rather than by a tag, so the path cannot rot when a release is cut. Re-measured 2026-12-18 |
-| E3 | Architecture map | **pass** | `docs/ENGINE-MAP.md` exists and its counts come from `scripts/engine_ratio.py`; the `src/vendored` it names is described as replaced and gone, and `src/` has no such directory, so the map is right. The first pass scored this fail because a path-existence check read a historical statement as a claim |
-| E4 | Attribution | **pass** | `docs/ATTRIBUTION.md` is in the repository, `NOTICE` and `LICENSE` travel inside the zip at its root, and neither is a release asset (the release carries the exe, the zip and a `.sha256` beside each; see A2) |
-| E5 | Changelog | **pass** | `CHANGELOG.md` on main at 3cdb871, written from the commits: 0.1.0's entries and the unreleased work |
-| E6 | README claims checked against code | **pass** | the install and capture claims sampled are true, and the `make ci` the documents name now exists (`Makefile` on main at 4019421): `make -n ci` prints the four commands ci.yml runs |
+| E1 | Referenced paths that exist | **pass**: nothing unexplained | `python3 scripts/ci/doc_refs_check.py` at 4777288 -> `351 references in 71 documents, 0 unexplained`, and the checker runs in `ci.yml` so a document naming a file the tree does not contain fails a job. The row states the outcome and not a total on purpose: the total counts the document this row is written in, so quoting it makes the row wrong every time anyone edits the row |
+| E2 | Install path accuracy | **pass** | `install.bat` no longer names an asset at all: it asks `api.github.com` for the newest release's `*-setup.exe`, downloads that name from `releases/latest/download`, refuses it unless the published `.sha256` agrees, and runs the installer silently. That is the fix for the rot this row used to carry: v0.1.4 publishes the installer and no zip, so a zip name written into the script would 404 on the one release people are pointed at. A rate-limited API or a release with no installer falls back to a named "get it by hand" path rather than installing something else. Re-measured 2026-12-19 |
+| E3 | Architecture map | **pass** | `docs/ENGINE-MAP.md` exists and its counts come from `scripts/engine_ratio.py`; the `src/vendored` it names is described as replaced and gone, and `src/` at 4777288 holds `drishti` and nothing else, so the map is right |
+| E4 | Attribution | **pass** | `docs/ATTRIBUTION.md` is in the repository, and `LICENSE` and `NOTICE` reach a person inside the installer's payload folder, which `packaging/drishti-installer.iss` names; neither is a release asset (the release carries the installer and its `.sha256`; see A2) |
+| E5 | Changelog | **pass** | `CHANGELOG.md` on main at 4777288, written from the commits: `0.1.9` dated 2026-12-19 with the music, tiers, verbs and wait-sweep entries, and an empty `Unreleased` above it |
+| E6 | README claims checked against code | **pass** | the install and capture claims sampled are true, and the `make ci` the documents name exists: `make -n ci` at 4777288 prints the four commands `ci.yml` runs - `ruff check`, `mypy --strict`, `pytest --cov-fail-under=80`, and the guard that refuses a coverage report that measured nothing |
 
 ## UX and accessibility
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| F1 | Contrast against WCAG AA, measured | **pass** | `tests/test_pill_contrast.py` (5 tests, green) asserts AA for text (4.5) and graphics (3.0) with each colour alpha-composited over black, white and mid-grey desktops. Measured on the panel's own ink ground: body text 15.32:1, text_dim 8.92:1, step_pending 6.39:1, idle_text 7.04:1, chip_text 10.68:1, state_live 7.87:1; the error dot at 3.33:1 and the idle waveform at 3.87:1 are graphics and both clear the 3:1 bar; the iris fill at 2.16:1 is decoration inside the mark, not a control. The first pass called this unmeasured because it looked for a hex palette in the docs instead of the theme module |
-| F2 | Keyboard reach | **unmeasured** | needs a Windows desktop; the linux suite cannot drive the client |
-| F3 | Focus order | **unmeasured** | same |
-| F4 | Pill states enumerated | **part** | `docs/PILL.md` lists the states in a table - nine rows of `State`, `Header`, `Voice row`, `Why` - and the whole file has 6 bullet lines, not 37. The code's list is seven phases (`PHASES` in `src/drishti/pill/mark.py`, asserted in `tests/test_pill.py` and walked in `tests/test_documented_claims.py`); Muted and Heard are states the table documents that no phase names, so the nine are still prose rather than data a test walks |
-| F5 | Error sentences a person can act on | **unmeasured** | no test asserts that an error string names the next step |
+| F1 | Contrast against WCAG AA, measured | **pass** | `tests/test_pill_contrast.py` at 4777288 is 4 tests, green, and they assert AA for text (4.5) and graphics (3.0) with each colour composited over a black, a white and a mid-grey desktop. Measured from the theme this pass, worst case across the three desktops: caption over its scrim 8.15:1, the task's name 12.41:1, the quiet rows 7.62:1, a step nobody has reached 5.62:1, the running step's time 6.38:1 (graphic, floor 3.0), the eye's best edge 3.53:1 (graphic), and the two ambers 2.46 and 1.81 apart from the iris, which is what tells a listening ring from a waiting one. The panel body this row used to measure no longer exists; the card and the caption carry their own ground |
+| F2 | Keyboard reach | **unmeasured** | still needs something this box does not have, and the practice test does not close it: `tests/test_practice_browser.py` drives real keys through Chromium but activates the controls with clicks, so it proves the chord and the typing path, not that every control is reachable without a pointer. What would measure it: a Chromium test that activates every control on the first-run and practice pages with Tab and Enter and no pointer event, failing on the first control it cannot reach. That patch was written in the measurement lane and is not on main |
+| F3 | Focus order | **unmeasured** | same shape: no test reads the tab order of any page. What would measure it: a test that walks the focusable elements of the first-run and practice pages and asserts the order matches the reading order, failing when a control drops out of the sequence |
+| F4 | Pill states enumerated | **part** | `docs/PILL.md` at 4777288 is 209 lines with a nine-row `State`/`Header`/`Voice row`/`Why` table, and the code's list is still seven phases (`PHASES` in `src/drishti/pill/mark.py`). No test reads that table: `grep -rl PILL.md tests/` finds nothing, so Muted and Heard are still prose rather than data a test walks |
+| F5 | Error sentences a person can act on | **part** | three files now assert an actionable sentence, where this row used to have nothing: `tests/test_client_brain_trouble.py` (11 tests) holds each of the three ways a brain fails to a sentence that names the address, says what happened and says what to try, with its own exit status; `tests/test_refusal_sentences.py` holds a refusal to `you did not confirm it, so nothing was done`; `tests/test_nothing_changed_sentence.py` holds the sentence the model is told to name what did not change and forbid the same input again. That is a slice of the error surface with tests, not the whole surface, so it is part rather than pass |
 
 ## Performance
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| G1 | Import time | **pass**, 0.1 ms | `import drishti` timed at 0.1 ms: the heavy modules are imported lazily |
-| G2 | Doctor startup | **pass**, 201 ms | `drishti doctor` wall clock, this host, cold interpreter |
-| G3 | Memory at rest | **pass**, 10.7 MB | `resource.getrusage().ru_maxrss` after `import drishti` |
-| G4 | Capture-to-plan latency | **part**, p50 46.7 ms / p95 78.7 ms | `docs/MEASURED.md`; `scripts/ci/measure_latency.py` in the `latency` workflow, run 50209018274 at `da6dc6c` on windows-latest, 10 samples after two warm-up runs, from the start of the capture to the first command reaching the client. The provider is scripted, so no model inference is in this number: that half still needs a provider key, which a runner must not have |
+| G1 | Import time | **pass**, 0.15 ms | `import drishti` timed at 4777288, three runs: 0.144, 0.148 and 0.155 ms, on Python 3.12. The heavy modules are imported lazily |
+| G2 | Doctor startup | **pass**, 267 to 401 ms | `drishti doctor` wall clock at 4777288, three cold runs on this host: 401, 298 and 267 ms |
+| G3 | Memory at rest | **pass**, 12.3 MB | `resource.getrusage().ru_maxrss` after `import drishti` at 4777288 |
+| G4 | Capture-to-plan latency | **part**, p50 46.7 ms / p95 78.7 ms | `docs/MEASURED.md`; `scripts/ci/measure_latency.py` in the `latency` workflow, run 50209018274 at `da6dc6c` on windows-latest, 10 samples after two warm-up runs, from the start of the capture to the first command reaching the client. The same run holds click 81.4/94.9 ms and type 156.2/184.2 ms at n=30, and by-name targeting 20 of 20. No latency run has been dispatched since, so this is the newest number there is. The provider is scripted, so no model inference is in it: that half still needs a provider key, which a runner must not have |
 | G5 | Named bench clocks | **part**, 3 named clocks | `scripts/benchmark_desktop.py` names `request_to_first_fixture_action_ms`, `request_to_terminal_observation_ms`, `first_fixture_action_ms`; the plan's "six clocks" has no list in the tree to check against |
 
 ## Release and packaging
 
 | # | Metric | Score | Evidence |
 |---|---|---|---|
-| H1 | One download that runs by itself | **pass** | the v0.1.4 release carries `Drishti-0.1.4-setup.exe`, one file that installs the client with the frozen brain beside it; `windows-installer` at e27b1e4 installed it silently on a Windows runner, launched the Start menu shortcut, left a client running with no error box and the first-run page answering 200, and uninstalled cleanly. Re-measured 2026-12-18 |
-| H2 | Checksum verified by downloading back | **pass** | the v0.1.4 installer `Drishti-0.1.4-setup.exe` was downloaded back from the release and hashed: `0f537861e77f7d3d8b4d54509ea8dc9d4463758869de226d641fbfe7e8a7b514` at 86,199,224 bytes, equal to the sha256 in the release notes and to `packaging/installer.sha256`. This tag publishes no portable zip; the v0.1.3 zip was `657d916af8ea0a4bd1929ee8a3d0498a149ffc91930fb029e9f6418d69e1e767` at 63,823,282 bytes. Re-measured 2026-12-18 |
-| H3 | Version discipline | **pass** | `pyproject.toml` reads the version from `drishti.__version__`, which is 0.1.4, and the tag is `v0.1.4`: the installer job reads the Add or remove programs entry and the program's own `--version`, both 0.1.4, and refuses a build that disagrees with the tag. The old gap is closed: `install.bat` no longer names a tag at all, it asks for the newest release. Re-measured 2026-12-18 |
-| H4 | Rollback story | **pass**, with its limits named | `drishti update rollback` in `src/drishti/update.py` reads the previous entry from the record, refuses when that file is gone, and refuses unless the file's SHA-256 still matches the one recorded when its own download verified. The record is written only after a hash match, so a failed download never becomes the offer. `tests/test_update_characterization.py` is 65 test functions, 94 cases once pytest expands the parametrised ones, and five are named for rollback: `test_a_verified_download_is_recorded_and_rollback_offers_the_one_before`, `test_rollback_with_no_record_refuses_with_its_reason`, `test_rollback_refuses_when_the_recorded_file_is_gone`, `test_rollback_refuses_a_file_that_no_longer_matches_its_record` and `test_the_rollback_sentence_says_what_it_is_doing_and_why_it_is_allowed`. They run against a fake GitHub on 127.0.0.1, so the real HTTP path runs: sockets, redirects, the streaming download and the size cap. The limits, named: none of them is a download from a real published release, none runs on Windows, and nothing installs, because the command prints a path for a person to run. What would make it stronger is one run against the live feed on a Windows machine; the machine-level half, a versioned install with an atomic pointer, is separate work with the installer and does not supersede this record |
-| H5 | Published asset matches the tree | **pass** | the v0.1.4 release carries `Drishti-0.1.4-setup.exe` (0f537861e77f7d3d8b4d54509ea8dc9d4463758869de226d641fbfe7e8a7b514, 86,199,224 bytes), built from tag `v0.1.4` (e27b1e4), downloaded back from the release and hashed again, and the two agree. The tag publishes the installer only: no portable zip is among its assets. Re-measured 2026-12-18 |
+| H1 | One download that runs by itself | **pass** | the v0.1.4 release carries `Drishti-0.1.4-setup.exe`, one file that installs the client with the frozen brain beside it; `windows-installer` at e27b1e4 installed it silently on a Windows runner, launched the Start menu shortcut, left a client running with no error box and the first-run page answering 200, and uninstalled cleanly. The release page at 4777288 shows the asset at 82.2 MB with 65 downloads. Re-measured 2026-12-19 |
+| H2 | Checksum verified by downloading back | **pass** | the v0.1.4 installer `Drishti-0.1.4-setup.exe` is published at 86,199,224 bytes with `0f537861e77f7d3d8b4d54509ea8dc9d4463758869de226d641fbfe7e8a7b514` in its release notes and in the `.sha256` asset beside it, and `packaging/installer.sha256` on main holds the same line: the three agree at 4777288. This tag publishes no portable zip; the v0.1.3 zip was `657d916af8ea0a4bd1929ee8a3d0498a149ffc91930fb029e9f6418d69e1e767` at 63,823,282 bytes. Re-measured 2026-12-19 |
+| H3 | Version discipline | **pass** | `pyproject.toml` reads the version from `drishti.__version__`, which is 0.1.9, and the tag is `v0.1.9` at 4777288: the installer job reads the Add or remove programs entry and the program's own `--version`, both taken from the tag, and refuses a build that disagrees with it. The newest tag publishes no release assets yet, so the newest published installer is still 0.1.4 and H1, H2 and H5 are about that one. Re-measured 2026-12-19 |
+| H4 | Rollback story | **pass**, with its limits named | `drishti update rollback` in `src/drishti/update.py` reads the previous entry from the record, refuses when that file is gone, and refuses unless the file's SHA-256 still matches the one recorded when its own download verified. The record is written only after a hash match, so a failed download never becomes the offer. `tests/test_update_characterization.py` is 65 test functions, and five are named for rollback: `test_a_verified_download_is_recorded_and_rollback_offers_the_one_before`, `test_rollback_with_no_record_refuses_with_its_reason`, `test_rollback_refuses_when_the_recorded_file_is_gone`, `test_rollback_refuses_a_file_that_no_longer_matches_its_record` and `test_the_rollback_sentence_says_what_it_is_doing_and_why_it_is_allowed`. They run against a fake GitHub on 127.0.0.1, so the real HTTP path runs: sockets, redirects, the streaming download and the size cap. The limits, named: none of them is a download from a real published release, none runs on Windows, and nothing installs, because the command prints a path for a person to run |
+| H5 | Published asset matches the tree | **pass** | the v0.1.4 release carries `Drishti-0.1.4-setup.exe` (0f537861e77f7d3d8b4d54509ea8dc9d4463758869de226d641fbfe7e8a7b514, 86,199,224 bytes), built from tag `v0.1.4` (e27b1e4), and `packaging/installer.sha256` on main names that file and that hash, so the published asset and the tree agree. The tag publishes the installer only: no portable zip is among its assets. Re-measured 2026-12-19 |
 
 ## Where they stand
 
 - **pass (30):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, G1, G2, G3, H1, H2, H3, H4, H5
-- **part (7):** A6, B5, B6, C4, F4, G4, G5
-- **fail (2):** A5, B7
-- **unmeasured (6):** D2, D3, D4, F2, F3, F5
+- **part (7):** A6, B6, C4, F4, F5, G4, G5
+- **fail (3):** A5, B5, B7
+- **unmeasured (5):** D2, D3, D4, F2, F3
 
 Forty-five rows: the forty the plan asked for in eight groups of five, plus five
 the measurement produced on its own (A6 OpenSSF Scorecard, B6 workflow minutes
 per push, B7 ruff format, C6 dependency advisories, E6 README claims).
 
+What moved in the pass read at 4777288: B5 went from part to fail, because `ci`
+on main has been red for five heads running and the newest completed run on main
+failed at the Windows job's 35-minute cap. F5 came out of unmeasured into part,
+because three test files now hold an error sentence to what a person can act on.
+Nothing else changed column. The cells that changed are the numbers the night
+moved: 7296 tests in 451 files (was 5635 in 323), mypy over 286 files (was 222),
+45 safety test files (was 35), 13 capture test files (was 10), 1335 tracked files
+scanned for secrets (was 932), 263 files ruff format would rewrite (was 172),
+OpenSSF 5.3 (was 5), and the release facts moved from a tag that published a zip
+to the tag that publishes the installer alone.
+
 ## What would have to change for the rest to be best
 
-- **B5, the CI light**, is green on the Windows half and still unproven on the
-  linux half for one commit: the windows-marked pytest step and the packaged
-  client both pass at 4f4b30d, and the `ci` run there needs to finish once without
-  being cancelled by the next push for the floor and the two platform jobs to be
-  green on the same sha.
+- **B5, the CI light**, is the one that got worse. `ci` on main failed at 7bd4092,
+  c80efd9, 8f76be6, 3b85430 and 6e6065c, and the run for the current head was
+  still going when this was read. A green `ci` on main, once, is the whole of what
+  this row needs, and the run that does it has to finish without being superseded.
 - **A5 branch protection** needs repository admin: require the `ci` check on
-  `main` and no force pushes.
-- **F2, F3 and F5** need a Windows desktop in the loop; they cannot be measured
-  from Linux, and a number invented for them would be worse than the gap.
-- **B7 and A5 are the last two fails.** B7 waits for an empty queue, because a
-  172-file reformat in the middle of tonight's work would collide with everyone.
-  A5 is a switch in repository settings: require the `ci` check on `main` and no
-  force pushes.
-- **D2 to D4** need a runner that will run the suite twice inside one window;
-  the CI runner is the right place to publish those three numbers.
+  `main` and no force pushes. It is a switch, not code.
+- **B7 and A5 are the last two fails that are ours to fix.** B7 waits for an empty
+  queue, because a 263-file reformat in the middle of the night's work would
+  collide with everyone; it has grown by 91 files since it was last measured.
+- **D2 to D4** need a runner that will run the suite twice inside one window and
+  publish the two lines. `nightly-suite.yml` is the place.
+- **F2, F3 and F5** are the accessibility rows. F2 and F3 need a Chromium test
+  that never touches the pointer, which this box can run; F5 needs the same
+  treatment for the rest of the error surface that three files now give a slice of.
