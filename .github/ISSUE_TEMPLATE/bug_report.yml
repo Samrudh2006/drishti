@@ -9,7 +9,9 @@ body:
         Before you paste anything: remove API keys, tokens and anything on screen you would not publish.
         Run logs contain the text you typed. Redact first.
 
-        The most useful report here is a small one: what you said, what it did, and the line that shows it.
+        The most useful report here is a small one: which machine, which build, what you said, what it did,
+        and the line that shows it. A report with a platform and a log line can be acted on; one without
+        either usually cannot.
   - type: textarea
     id: happened
     attributes:
@@ -27,12 +29,36 @@ body:
       description: What should have happened, and how you would know it happened.
     validations:
       required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Which platform
+      description: |
+        Windows is the platform this build ships for. Linux runs the suite and has a tarball but no release
+        build. macOS has no input backend, so a run there is expected to refuse - say so rather than
+        reporting it as a bug. `docs/PLATFORMS.md` says what each column is proved to do.
+      options:
+        - Windows
+        - Linux (X11)
+        - Linux (Wayland)
+        - macOS
+        - not sure
+    validations:
+      required: true
+  - type: input
+    id: os_version
+    attributes:
+      label: Which version of that platform
+      description: For example Windows 11 24H2, Windows Server 2025 on a CI runner, Ubuntu 24.04 with X11, or macOS 15.4.
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Which build
       description: The release tag, or the commit (`git rev-parse --short HEAD`) if you run from a checkout.
-      placeholder: v0.1.0, or 8d119dd
+      placeholder: v0.1.9, or 8d119dd
     validations:
       required: true
   - type: dropdown
@@ -55,14 +81,6 @@ body:
         - drishti serve, started by me
         - run.bat
         - not sure
-    validations:
-      required: true
-  - type: input
-    id: windows
-    attributes:
-      label: Windows version
-      description: For example Windows 11 24H2, or Windows Server 2025 on a CI runner.
-      placeholder: Windows 11 24H2
     validations:
       required: true
   - type: dropdown
@@ -90,10 +108,13 @@ body:
     id: log
     attributes:
       label: The log, redacted
-      description: Run with `--log FILE` and paste the lines around the failure. Remove keys and personal text first.
+      description: |
+        Run with `--log FILE` and paste the lines around the failure - what the log said, not a summary of
+        it. Remove keys and personal text first. If the run ended with a refusal, paste the refusal sentence
+        exactly as it was printed; those sentences are the product's own vocabulary and are greppable.
       render: text
     validations:
-      required: false
+      required: true
   - type: checkboxes
     id: checks
     attributes:
