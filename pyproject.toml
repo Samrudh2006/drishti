@@ -139,6 +139,7 @@ vendored = ["tested_models.json", "update_keys.json"]
 
 [tool.pytest.ini_options]
 markers = [
+    "network: reaches the internet; skipped rather than failed when there is none",
     "windows: needs a Windows machine",
     "linux: needs a Linux machine, or an X server for the X11 path",
     "macos: needs a macOS machine",
