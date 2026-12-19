@@ -165,6 +165,17 @@ def test_the_plan_pill_is_taller_than_the_others() -> None:
 def test_muted_and_unmuted_draw_differently() -> None:
     loud = draw.render(PillModel())
     muted = draw.render(PillModel().set_muted(True))
+    # Two blank surfaces are equal, and on the Windows 3.11 lane at b2fc746 that is what
+    # this reported: the assertion failed with both sides all zeros, which says "the two
+    # drawings match" about two pictures that drew nothing at all. Say which it is, so the
+    # red names its cause instead of hiding it - the same rule as the practice test
+    # printing what the child said.
+    loud_ink = loud.getchannel("A").getextrema()[1]
+    muted_ink = muted.getchannel("A").getextrema()[1]
+    assert loud_ink and muted_ink, (
+        f"the pill drew nothing: the loud surface is {loud.width}x{loud.height} with a top "
+        f"alpha of {loud_ink}, the muted one {muted.width}x{muted.height} with {muted_ink}"
+    )
     assert loud.tobytes() != muted.tobytes()
 
 
