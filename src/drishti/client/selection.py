@@ -17,6 +17,7 @@ believes a replacement happened when it did not is worse than one that knows it 
 
 from __future__ import annotations
 
+import importlib.util
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -154,8 +155,19 @@ class WindowsSelection:
         return auto
 
     def can_read(self) -> bool:
-        """Whether the accessibility reader is installed, which is what a read needs."""
-        return self._uia() is not None
+        """Whether the accessibility reader is installed, which is what a read needs.
+
+        Answered from the import system, not by importing. `uiautomation` sits on
+        `comtypes`, and `comtypes` initialises COM on whichever thread imports it - so
+        asking this question on the event loop used to open an apartment on the loop
+        thread, which nothing tears down. `capabilities()` asks it there, on the loop.
+        `find_spec` answers the same question without the side effect, and the import
+        itself happens on the desktop worker, which owns an apartment and closes it.
+        """
+        try:
+            return importlib.util.find_spec("uiautomation") is not None
+        except (ImportError, ValueError):
+            return False
 
     def read(self) -> tuple[str, str, str] | None:
         auto = self._uia()

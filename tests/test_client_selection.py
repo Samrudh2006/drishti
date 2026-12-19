@@ -112,14 +112,24 @@ def test_a_source_that_cannot_read_is_not_readable() -> None:
         def can_read(self) -> bool:
             return False
 
-    class Reading(selection.WindowsSelection):
-        def _uia(self) -> object:
-            return object()  # the accessibility reader imports
-
     assert selection.readable(None) is False
     assert selection.readable(Blind()) is False
-    assert selection.readable(Reading()) is True
     assert selection.readable(Fake()) is True, "a source with no answer is taken at its word"
+
+
+def test_installed_is_a_spec_and_not_an_import(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The capability question is answered without importing the COM library.
+
+    `uiautomation` sits on `comtypes`, which initialises COM on whichever thread imports
+    it, and nothing uninitialises it on the event loop - so `capabilities()`, which asks
+    this on the loop, must not be the thing that imports it. Installed is a spec; usable
+    is a call made on the desktop worker, which owns an apartment and closes it.
+    """
+    reader = selection.WindowsSelection()
+    monkeypatch.setattr(selection.importlib.util, "find_spec", lambda name: object())
+    assert reader.can_read() is True
+    monkeypatch.setattr(selection.importlib.util, "find_spec", lambda name: None)
+    assert reader.can_read() is False
 
 
 def test_a_request_this_client_does_not_know_is_left_alone() -> None:
