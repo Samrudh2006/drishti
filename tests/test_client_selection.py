@@ -8,6 +8,8 @@ instead of claiming a replacement it did not make.
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from drishti.client import selection
@@ -141,3 +143,19 @@ def test_a_very_long_selection_is_cut_to_what_the_wire_accepts() -> None:
     name, payload = selection.answer(selectionwire.READ, {"query_id": "sel_1"}, Fake(text=long_text))
     assert name == selectionwire.RESULT
     assert len(payload["text"]) == selection.MAX_SELECTION
+
+
+def test_the_first_importer_of_comtypes_is_recorded() -> None:
+    """The question is which thread opened the apartment, and it is answered by a name.
+
+    `comtypes` opens the apartment on the importing thread and closes it from `atexit` on
+    the main thread, so the two being different is the imbalance behind the Windows abort.
+    A finder records the name and declines the import, so the recording costs nothing and
+    changes nothing about what gets imported.
+    """
+    from drishti.client import comthread
+
+    comthread.FIRST.clear()
+    comthread.watch()
+    assert comthread._Watch().find_spec("comtypes") is None, "the watcher must not handle the import"
+    assert comthread.FIRST["thread"] == threading.current_thread().name

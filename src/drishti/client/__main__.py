@@ -1046,10 +1046,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     # apartment, so the model is ours rather than whatever a plugin left behind.
     if sys.platform == "win32":
         sys.coinit_flags = 0  # COINIT_APARTMENTTHREADED
+        # Which thread opens the apartment is the fact this whole question turns on, and it
+        # is not visible from a stack. The watcher records it and the process says so at
+        # exit; a job that aborts and one that does not can then be compared by thread name.
+        from drishti.client import comthread
+
+        comthread.watch()
         try:
             import comtypes  # noqa: F401 - imported for the side effect, on this thread
-        except Exception:
+        except ImportError:
             # No `uia` extra: the client still runs, and `readiness` says what is missing.
+            # Any other failure is not a missing package, and is the defect being hunted -
+            # so it propagates rather than being swallowed by the code that works around it.
             pass
 
     # The element helper, before the lock and before anything else: a frozen client has
