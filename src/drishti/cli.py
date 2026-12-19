@@ -36,7 +36,7 @@ from typing import Any, TextIO, cast
 
 from . import APP_NAME, __version__
 from .config import Config, ConfigError, ensure_config_dir, load_config, split_spec
-from .deliver import build, route
+from .deliver import Refusal, build, route
 from .free_models import FREE_VISION_MODELS, config_block
 from .tasks import TaskOutcome, split_tasks, summarize
 
@@ -1257,7 +1257,9 @@ def cmd_undo(args: argparse.Namespace) -> int:
     if broken is not None:
         # The chain is what says which line is the last one. Without it the wrong action
         # could be reversed, so this is the one case that must not guess.
-        print(f"the journal does not follow at line {broken}, so I cannot tell which action was last. Nothing was touched.")
+        print(
+            f"the journal does not follow at line {broken}, so I cannot tell which action was last. Nothing was touched."
+        )
         return 2
     if not [entry for entry in entries(records(path)) if entry.verb not in SILENT]:
         print("nothing to take back: the journal holds no action yet")
@@ -1736,7 +1738,17 @@ def cmd_permissions(args: argparse.Namespace) -> int:
     except ConfigError as exc:
         if not getattr(args, "json", False):
             raise
-        print(json.dumps({"ok": False, "error": f"The brain's config file has an error, so permissions cannot be read or changed until it is fixed: {exc}", "app": None, "apps": {}, "levels": list(LEVELS)}))
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": f"The brain's config file has an error, so permissions cannot be read or changed until it is fixed: {exc}",
+                    "app": None,
+                    "apps": {},
+                    "levels": list(LEVELS),
+                }
+            )
+        )
         return 2
     store = AppPermissions.in_data_dir(cfg.data_dir)
     out: dict[str, Any] = {"ok": True, "error": None, "app": None, "apps": {}, "levels": list(LEVELS)}
@@ -1766,8 +1778,10 @@ def cmd_permissions(args: argparse.Namespace) -> int:
     elif args.permissions_cmd == "clear-all":
         print("every app is back to the default: confirm")
     if not out["apps"]:
-        print('no app has a level of its own: every app is at the default (confirm). '
-              'Set one with: drishti permissions set <App> read_only|confirm|free')
+        print(
+            "no app has a level of its own: every app is at the default (confirm). "
+            "Set one with: drishti permissions set <App> read_only|confirm|free"
+        )
     for app, level in sorted(out["apps"].items()):
         print(f"  {app}: {level}")
     print(f"(stored in {store.path}; an app nobody has set asks before it changes anything)")
@@ -1968,6 +1982,7 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
         except PointerError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+
     def say_listening() -> None:
         # Called by `serve()` once the port is bound. Printed before that, the line
         # claimed a port nothing was listening on yet, and a client that read it and
@@ -2304,9 +2319,26 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _artifact_config(args: argparse.Namespace) -> Config | None:
+    """The config an artifact build reads, or None when it cannot be read.
+
+    Only a picture needs one - the address its words may go to - and a config that
+    cannot be read is not a reason for `make` or `do` to fail before they start. None
+    there means the picture lane refuses in its own words, which is the honest answer.
+    """
+    try:
+        return _config_from_args(args)
+    except Exception:
+        return None
+
+
 def _cmd_make(args: argparse.Namespace) -> int:
     try:
-        artifact = build(args.instruction, args.out, kind=args.format)
+        artifact = build(args.instruction, args.out, kind=args.format, config=_artifact_config(args))
+    except Refusal as exc:
+        # The lane will not answer this one wrongly, and its sentence is the answer.
+        print(exc.said)
+        return 1
     except Exception as exc:
         print(f"could not build the file: {exc}")
         return 1
@@ -2440,7 +2472,9 @@ def _cmd_do(args: argparse.Namespace) -> int:
             }
         if route(goal) == "artifact":
             try:
-                artifact = build(goal, args.out)
+                artifact = build(goal, args.out, config=_artifact_config(args))
+            except Refusal as exc:
+                return {"ok": False, "summary": exc.said, "steps": 0, "reason": "refused"}
             except Exception as exc:
                 return {"ok": False, "summary": f"{type(exc).__name__}: {exc}", "steps": 0, "reason": str(exc)}
             return {"ok": True, "summary": f"{artifact.kind}: {artifact.path}", "steps": 1, "reason": ""}
@@ -3055,21 +3089,20 @@ def _open_selftest(go: bool) -> int:
         closed_force = bool(command.force) if command is not None else False
         good = found is not None and found.name.lower() == name.lower() and closed_force == force
         passed += good
-        where = (
-            f"{found.kind}: {found.name}" if found is not None else (resolved.said if resolved else "not a close")
-        )
+        where = f"{found.kind}: {found.name}" if found is not None else (resolved.said if resolved else "not a close")
         verb = "force close" if force else "close"
         rows.append(f"{'ok  ' if good else 'FAIL'}  {phrase!r:44} {verb:11} {where}")
-    print("\n".join(rows[-len(closing.SPOKEN_CLOSE_SET):]))
+    print("\n".join(rows[-len(closing.SPOKEN_CLOSE_SET) :]))
     total = len(opening.SPOKEN_OPEN_SET) + len(closing.SPOKEN_CLOSE_SET)
-    print(f"\n{passed}/{total} resolved to the thing he meant, "
-          f"against {len(apps)} installed apps")
+    print(f"\n{passed}/{total} resolved to the thing he meant, against {len(apps)} installed apps")
     if sys.platform != "win32":
         # The built-in table names Windows programs, so on another machine some rows
         # are answered by it rather than by anything installed. Say so: a number that
         # reads like a Windows result and is not one is worse than no number.
-        print("this machine is not Windows: the built-in Windows entries answer some rows, "
-              "so this checks the tables rather than an installed-app scan")
+        print(
+            "this machine is not Windows: the built-in Windows entries answer some rows, "
+            "so this checks the tables rather than an installed-app scan"
+        )
     return 0 if passed == total else 1
 
 
@@ -3403,10 +3436,14 @@ def build_parser() -> argparse.ArgumentParser:
     rp.set_defaults(func=cmd_replay)
 
     jr = sub.add_parser("journal", help="read the action journal back in order; sends nothing, runs nothing")
-    jr.add_argument("journal_path", nargs="?", default="", metavar="JOURNAL", help="journal.jsonl (default: the runs dir's)")
+    jr.add_argument(
+        "journal_path", nargs="?", default="", metavar="JOURNAL", help="journal.jsonl (default: the runs dir's)"
+    )
     jr.add_argument("--html", metavar="OUT", default="", help="write a self-contained page instead of printing")
     jr.add_argument("--last", type=int, default=None, metavar="N", help="only the most recent N actions")
-    jr.add_argument("--since", default="", metavar="TIME", help="only actions at or after this local time (2026-12-18T07:12)")
+    jr.add_argument(
+        "--since", default="", metavar="TIME", help="only actions at or after this local time (2026-12-18T07:12)"
+    )
     jr.add_argument("--until", default="", metavar="TIME", help="only actions at or before this local time")
     jr.add_argument("--json", action="store_true", help="one JSON object, for a caller that wants the fields")
     jr.add_argument("--config", help="TOML config path")
@@ -3456,7 +3493,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument(
-        "--no-confirm", action="store_true", help="skip prompts for an explicitly fixed fake: script in a declared background app on loopback"
+        "--no-confirm",
+        action="store_true",
+        help="skip prompts for an explicitly fixed fake: script in a declared background app on loopback",
     )
     for key in ("provider", "decider", "stt", "config", "pointer"):
         serve.add_argument("--" + key)
@@ -3544,7 +3583,9 @@ def build_parser() -> argparse.ArgumentParser:
     make = sub.add_parser("make", help="build a document, deck, image or video file")
     make.add_argument("instruction")
     make.add_argument("--out", default=".")
-    make.add_argument("--format", default=None, choices=["pptx", "docx", "png", "gif", "mp4", "md", "txt", "csv"])
+    make.add_argument(
+        "--format", default=None, choices=["pptx", "docx", "png", "image", "gif", "mp4", "md", "txt", "csv"]
+    )
     make.set_defaults(func=_cmd_make)
 
     do = sub.add_parser("do", help="carry out one or several instructions in order")
@@ -3660,7 +3701,9 @@ def build_parser() -> argparse.ArgumentParser:
     op.add_argument("name", nargs="?", default="", help='what to open, e.g. "crome" or "bluetooth settings"')
     op.add_argument("--go", action="store_true", help="actually open it")
     op.add_argument("--selftest", action="store_true", help="resolve the fixed set of real phrasings")
-    op.add_argument("--refresh", action="store_true", help="rescan the installed apps instead of using the day-old list")
+    op.add_argument(
+        "--refresh", action="store_true", help="rescan the installed apps instead of using the day-old list"
+    )
     op.set_defaults(func=_cmd_open)
 
     media = sub.add_parser("media", help="what is playing, and the keys that change it")

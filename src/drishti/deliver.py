@@ -23,6 +23,7 @@ ARTIFACT_EXTENSIONS = {
     "pptx": ".pptx",
     "docx": ".docx",
     "png": ".png",
+    "image": ".png",
     "gif": ".gif",
     "mp4": ".mp4",
     "md": ".md",
@@ -35,7 +36,13 @@ ARTIFACT_EXTENSIONS = {
 _ARTIFACT_WORDS = {
     "pptx": ("ppt", "pptx", "slide", "slides", "deck", "presentation", "powerpoint"),
     "docx": ("doc", "docx", "document", "report", "letter", "resume", "cv", "word file", "writeup"),
-    "png": ("image", "poster", "picture", "graphic", "banner", "cover", "card", "wallpaper"),
+    # A poster is a card of words laid out, and it is what this build can draw on its
+    # own. "image", "picture" and "graphic" are not: those ask for a drawing, and a text
+    # card under a .png name reported as "I made it" is the wrong answer this lane will
+    # not give. They go to the picture provider instead, which draws one or says why it
+    # could not.
+    "png": ("poster", "banner", "cover", "card", "wallpaper"),
+    "image": ("image", "picture", "graphic"),
     "mp4": ("video", "clip", "reel", "animation", "movie"),
     "md": ("markdown", "readme", "notes"),
     # "sheet" means a real workbook; CSV is only produced when it is asked for
@@ -46,8 +53,24 @@ _ARTIFACT_WORDS = {
 }
 _MAKE_VERBS = ("make", "create", "generate", "build", "write", "draft", "prepare", "design", "produce", "compose")
 _SCREEN_HINTS = (
-    "click", "open ", "close ", "type ", "scroll", "settings", "browser", "chrome", "app",
-    "window", "tab", "button", "menu", "install", "log in", "login", "sign in", "download",
+    "click",
+    "open ",
+    "close ",
+    "type ",
+    "scroll",
+    "settings",
+    "browser",
+    "chrome",
+    "app",
+    "window",
+    "tab",
+    "button",
+    "menu",
+    "install",
+    "log in",
+    "login",
+    "sign in",
+    "download",
 )
 
 
@@ -66,6 +89,9 @@ class Artifact:
     bytes: int
     title: str
     notes: list[str] = field(default_factory=list)
+    # What to tell the person, when this lane has a truer sentence than "I made it".
+    # A picture carries the address its words went to; the writers have nothing to add.
+    said: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -75,7 +101,21 @@ class Artifact:
             "bytes": self.bytes,
             "title": self.title,
             "notes": self.notes,
+            "said": self.said,
         }
+
+
+class Refusal(RuntimeError):
+    """A request this lane will not answer wrongly, and the one sentence that says why.
+
+    It is not a build failure: nothing went wrong in here. The request asked for
+    something this build cannot produce honestly - a picture with no image service set,
+    say - and `said` is the sentence the person hears instead of a file.
+    """
+
+    def __init__(self, said: str) -> None:
+        super().__init__(said)
+        self.said = said
 
 
 def detect_kind(instruction: str) -> str | None:
@@ -94,7 +134,7 @@ def detect_kind(instruction: str) -> str | None:
 # file. Independent testers all said the same thing: driving a browser to make a
 # document is the wrong route, so a capability beats any screen word in the
 # sentence - "write a report in google docs" is a document, not a browser trip.
-_CAPABILITY_KINDS = frozenset({"docx", "pptx", "csv", "xlsx", "py", "md", "txt"})
+_CAPABILITY_KINDS = frozenset({"docx", "pptx", "csv", "xlsx", "py", "md", "txt", "image"})
 
 
 # Nouns that name a file type on their own ("a report", "a spreadsheet").
@@ -109,8 +149,18 @@ _CODE_WORDS = ("function", "script", "program", "code", "snippet", "class")
 # open, and building a fresh one leaves the original untouched while reporting done.
 _EXISTING_OBJECT_VERBS = ("rename", "move", "delete", "remove", "duplicate", "trash", "copy", "cut", "paste")
 _DEFINITE_OBJECTS = (
-    "the selected", "this file", "this document", "this folder", "this deck", "this sheet",
-    "that file", "that document", "that folder", "the file", "the document", "the folder",
+    "the selected",
+    "this file",
+    "this document",
+    "this folder",
+    "this deck",
+    "this sheet",
+    "that file",
+    "that document",
+    "that folder",
+    "the file",
+    "the document",
+    "the folder",
 )
 
 
@@ -209,6 +259,11 @@ def route(instruction: str) -> str:
     if kind == "py":
         # "the code" is not a request to write code; only a making verb makes it one.
         return "artifact" if makes else "screen"
+    if kind == "image":
+        # A picture is drawn by a service, which costs a request and sends the words
+        # somewhere. "Show me an image of a donkey" while a photo is on screen is not
+        # that request; "generate an image of a donkey" is.
+        return "artifact" if makes else "screen"
     if kind and (makes or not screeny):
         return "artifact"
     return "screen"
@@ -225,24 +280,27 @@ def plan(instruction: str, out_dir: str | Path = ".", kind: str | None = None) -
         raise ValueError(f"cannot build {chosen!r}; pick one of {', '.join(ARTIFACT_EXTENSIONS)}")
     title = re.sub(
         r"^\s*(please\s+)?(make|create|generate|build|write|draft|prepare|design|produce|compose)\s+"
-        r"(me\s+)?(a|an|the)?\s*",
+        r"(me\s+)?(?:(?:an|a|the)\s+)?",
         "",
         instruction.strip(),
         flags=re.IGNORECASE,
     ).strip(" .")
     title = re.sub(
-        r"^(presentation|ppt|pptx|slide deck|deck|document|docx|report|poster|image|video|notes|markdown)"
+        r"^(presentation|ppt|pptx|slide deck|deck|document|docx|report|poster|image|picture|graphic|video|notes|markdown)"
         r"\s+(about|on|for|of)\s+",
         "",
         title,
         flags=re.IGNORECASE,
     ).strip(" .")
-    title = re.sub(
-        r"\s*(as\s+)?(a\s+)?(ppt|pptx|presentation|slide deck|deck|document|docx|doc|report|image|poster|video)\s*$",
-        "",
-        title,
-        flags=re.IGNORECASE,
-    ).strip(" .") or "Untitled"
+    title = (
+        re.sub(
+            r"\s*(as\s+)?(a\s+)?(ppt|pptx|presentation|slide deck|deck|document|docx|doc|report|image|picture|graphic|poster|video)\s*$",
+            "",
+            title,
+            flags=re.IGNORECASE,
+        ).strip(" .")
+        or "Untitled"
+    )
     title = title[:1].upper() + title[1:]
     filename = f"{_slug(title)}{ARTIFACT_EXTENSIONS[chosen]}"
     return ArtifactPlan(kind=chosen, title=title, instruction=instruction.strip(), filename=filename)
@@ -262,6 +320,7 @@ def outline(instruction: str, title: str | None = None, *, points: int = 4) -> l
 
 
 # ------------------------------------------------------------------ writers
+
 
 def write_xlsx(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str]]]) -> Path:
     """A real workbook: a title row, a heading per section, a row per line."""
@@ -419,8 +478,23 @@ def write_mp4(path: Path, title: str, sections: Sequence[tuple[str, Sequence[str
             encoding="utf-8",
         )
         completed = subprocess.run(
-            [ffmpeg, "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
-             "-vf", "format=yuv420p", "-r", "25", str(path)],
+            [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(listing),
+                "-vf",
+                "format=yuv420p",
+                "-r",
+                "25",
+                str(path),
+            ],
             capture_output=True,
             text=True,
         )
@@ -442,12 +516,35 @@ _WRITERS = {
 }
 
 
+def _picture(instruction: str, path: Path, title: str, config: Any) -> Artifact:
+    """The picture the instruction describes, drawn by the image service and verified.
+
+    `config` carries the address the words may go to. With no config there is no
+    address, and the answer is the provider's refusal rather than a guess: a bare
+    `build()` call must never reach the network on its own.
+    """
+    from .providers.image import generate
+
+    route = str(getattr(config, "image_route", "") or "") if config is not None else ""
+    answer = generate(instruction, path, route=route)
+    if not answer.ok:
+        raise Refusal(answer.said)
+    size = int(answer.data.get("bytes") or path.stat().st_size)
+    notes = [
+        f"{answer.data.get('width')}x{answer.data.get('height')} pixels",
+        f"drawn by {answer.data.get('drawn_by')}",
+        "the words went to that service to be drawn",
+    ]
+    return Artifact(path=path, kind="image", bytes=size, title=title, notes=notes, said=answer.said)
+
+
 def build(
     instruction: str,
     out_dir: str | Path = ".",
     *,
     kind: str | None = None,
     sections: Sequence[tuple[str, Sequence[str]]] | None = None,
+    config: Any = None,
 ) -> Artifact:
     """Write a real file and return where it is."""
     target = plan(instruction, out_dir, kind)
@@ -458,6 +555,10 @@ def build(
     if private_file(path):
         raise ValueError("Drishti cannot write artifacts to its own configuration and key files")
     folder.mkdir(parents=True, exist_ok=True)
+    if target.kind == "image":
+        # Not a writer: nothing in this build can draw what a picture request asks for,
+        # so the picture comes from a service or it does not come at all.
+        return _picture(instruction, path, target.title, config)
     body = list(sections) if sections else outline(instruction, target.title)
     writer = _WRITERS.get(target.kind)
     if writer is None:

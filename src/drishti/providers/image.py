@@ -1,0 +1,261 @@
+"""A picture from a service that draws, checked before it is saved.
+
+`deliver.write_png` is not this. It lays the words of a request out on a card, which is
+the right answer to "make a poster" and a lie to "generate an image of a donkey": a
+text card named `.png` that the product then reports as a picture. So a picture comes
+from something that draws one, and this module is the one place that asks for it.
+
+The rules are `base.py`'s, applied to bytes:
+
+* it verifies, or it refuses. The reply is decoded and measured before anything is
+  written: a format this build can name, and at least `MIN_SIDE` pixels each way. An
+  HTML error page, an empty body, a 1x1 tracker and a JSON error all get the same
+  answer, a refusal that says which one it was;
+* it names what failed, in one sentence, with the thing it could not find.
+
+Nothing is written until the picture has been decoded, and what is written is what was
+decoded: a PNG is saved as the bytes that arrived, and anything else is re-encoded once
+as PNG so the file's own name is true.
+
+Where the words go is the address in `config.image_route`, and that field is in the
+disclosure for the reason every other address is: it receives something a person typed.
+The sentence that comes back with a picture says so, every time, rather than only on a
+settings page.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+from PIL import Image
+
+from .base import Answer
+
+NAME = "image-gen"
+
+# The picture this build accepts. A reply in a format Pillow can open but a person
+# cannot paste into a document is not a picture this product made; a reply smaller than
+# this is a tracker, a favicon or an error placeholder, and calling it the picture that
+# was asked for is the same lie as the text card.
+FORMATS = ("PNG", "JPEG", "WEBP")
+MIN_SIDE = 64
+
+# A reply larger than this is not a picture this build will hold in memory or save.
+MAX_BYTES = 16 * 1024 * 1024
+
+# The words a picture is drawn from: long enough for a real description, short enough
+# to stay a URL.
+MAX_PROMPT = 800
+
+TIMEOUT_S = 120.0
+
+USER_AGENT = "drishti-image/1.0"
+
+# The request's own words, taken off the front so the service is asked for the subject
+# and not for the instruction. "generate an image of a donkey" asks for "a donkey".
+_LEAD = re.compile(
+    r"^\s*(?:please\s+)?(?:can\s+you\s+|could\s+you\s+)?"
+    r"(?:make|create|generate|draw|paint|produce|design|give|show|get)\s+"
+    r"(?:me\s+)?(?:(?:an|a|the|some)\s+)?"
+    r"(?:new\s+|real\s+|high[- ]quality\s+|detailed\s+)?"
+    r"(?:image|images|picture|pictures|graphic|graphics|photo|photos|illustration|illustrations|drawing|artwork|art)?"
+    r"\s*(?:of|showing|with|for|about)?\s*",
+    re.IGNORECASE,
+)
+_TAIL = re.compile(
+    r"\s*(?:,?\s*(?:as|in)\s+(?:a\s+|an\s+)?(?:png|jpe?g|image|picture|file|format)\b.*"
+    r"|,?\s*please)\s*$",
+    re.IGNORECASE,
+)
+
+_WIDE = re.compile(r"\b(wide|landscape|horizontal|banner|panorama)\b", re.IGNORECASE)
+_TALL = re.compile(r"\b(tall|portrait|vertical|upright)\b", re.IGNORECASE)
+
+
+class NotAPicture(ValueError):
+    """What came back cannot be shown as a picture. The message is the reason."""
+
+
+def prompt_from(instruction: str) -> str:
+    """The subject of a picture request, with the request's own words taken off."""
+    text = str(instruction or "").strip()
+    text = _LEAD.sub("", text)
+    text = _TAIL.sub("", text)
+    text = text.strip(" \t\"'.")
+    return text[:MAX_PROMPT].strip()
+
+
+def size_for(instruction: str, default: tuple[int, int] = (1024, 1024)) -> tuple[int, int]:
+    """The shape a request asked for, when it named one."""
+    text = str(instruction or "")
+    if _WIDE.search(text):
+        return (1280, 720)
+    if _TALL.search(text):
+        return (720, 1280)
+    return default
+
+
+def verify(data: bytes) -> tuple[str, int, int]:
+    """The picture's format and size, or `NotAPicture` naming why it is not one."""
+    if not data:
+        raise NotAPicture("the reply was empty")
+    if len(data) > MAX_BYTES:
+        raise NotAPicture(f"the reply was {len(data)} bytes, larger than this build will save")
+    try:
+        with Image.open(io.BytesIO(data)) as probe:
+            fmt = (probe.format or "").upper()
+            width, height = probe.size
+            probe.load()  # a truncated file opens and then fails here, which is the point
+    except Exception as exc:  # a reply that is not an image at all lands here
+        raise NotAPicture(f"the reply is not an image file ({exc})") from exc
+    if fmt not in FORMATS:
+        raise NotAPicture(f"the reply is {fmt or 'an unnamed format'}, which is not a picture this build shows")
+    if width < MIN_SIDE or height < MIN_SIDE:
+        raise NotAPicture(f"the reply is {width}x{height}, too small to be the picture that was asked for")
+    return fmt, width, height
+
+
+def _save(data: bytes, fmt: str, out: Path) -> int:
+    """Write the picture where it was asked for, and answer how many bytes landed.
+
+    A PNG is written as it arrived. Anything else is re-encoded once as PNG, because
+    the file the artifact lane names ends in `.png` and a JPEG's bytes under a PNG name
+    is the kind of small lie this whole module exists to stop.
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if fmt == "PNG":
+        payload = data
+    else:
+        with Image.open(io.BytesIO(data)) as picture:
+            buffer = io.BytesIO()
+            picture.convert("RGBA" if picture.mode in ("P", "LA", "RGBA") else "RGB").save(buffer, "PNG")
+            payload = buffer.getvalue()
+    temporary = out.with_name(out.name + ".part")
+    try:
+        temporary.write_bytes(payload)
+        os.replace(temporary, out)
+    finally:
+        # A save that failed half way leaves nothing behind, least of all a `.part`
+        # beside the picture that a person would have to work out for themselves.
+        temporary.unlink(missing_ok=True)
+    return len(payload)
+
+
+def _refusal_for_status(status: int, host: str) -> str:
+    """One sentence for a service that answered with a status instead of a picture."""
+    if status == 429:
+        return (
+            "the free image service is rate limited right now (HTTP 429), so nothing was drawn; try again in a minute"
+        )
+    if status in (401, 402, 403):
+        return (
+            f"the image service at {host} wants an account or a paid plan (HTTP {status}), and this build "
+            "does not sign up or spend, so nothing was drawn"
+        )
+    return f"the image service at {host} answered HTTP {status} instead of a picture, so nothing was drawn"
+
+
+def generate(
+    instruction: str,
+    out: str | Path,
+    *,
+    route: str = "",
+    size: tuple[int, int] | None = None,
+    transport: Any = None,
+    timeout_s: float = TIMEOUT_S,
+) -> Answer:
+    """Ask the image service for the picture the instruction describes, and verify it.
+
+    `route` is `config.image_route`: a URL with `{prompt}`, and optionally `{width}` and
+    `{height}`, which this fills in. An empty route is not an error to work around - it
+    means nobody has said where the words may go, and the answer says that.
+    """
+    prompt = prompt_from(instruction)
+    if not prompt:
+        return Answer.refused("there was nothing in that request to draw a picture of")
+    if not str(route).strip():
+        return Answer.refused(
+            "I cannot make a picture: no image service is set on this machine, and drawing one here "
+            "would only lay the words out on a poster, not draw what you asked for"
+        )
+
+    width, height = size or size_for(instruction)
+    url = (
+        str(route)
+        .replace("{prompt}", quote(prompt, safe=""))
+        .replace("{width}", str(width))
+        .replace("{height}", str(height))
+    )
+    from ..config import check_base_url
+
+    try:
+        check_base_url("image", str(route))
+    except ValueError as exc:
+        return Answer.refused(f"the image service address is not one this build will send words to: {exc}")
+    host = urlsplit(url).hostname or "the image service"
+
+    import httpx
+
+    try:
+        with httpx.Client(
+            timeout=httpx.Timeout(timeout_s),
+            transport=transport,
+            # A redirect is a different host, and the words are in the address that
+            # would be re-sent to it. The service configured is the service asked.
+            follow_redirects=False,
+            trust_env=False,
+            headers={"user-agent": USER_AGENT, "accept": "image/*"},
+        ) as client:
+            response = client.get(url)
+    except Exception as exc:  # a service that will not answer is a sentence, not a crash
+        return Answer.refused(f"the image service at {host} could not be reached ({exc}), so nothing was drawn")
+
+    if response.status_code != 200:
+        return Answer.refused(_refusal_for_status(response.status_code, host))
+
+    data = response.content
+    try:
+        fmt, drawn_w, drawn_h = verify(data)
+    except NotAPicture as exc:
+        return Answer.refused(f"the image service at {host} sent back something that is not a picture: {exc}")
+
+    path = Path(out)
+    written = _save(data, fmt, path)
+    return Answer(
+        True,
+        f'made {drawn_w}x{drawn_h} picture at {path}, drawn by the image service at {host} from the words "{prompt}"',
+        {
+            "path": str(path),
+            "bytes": written,
+            "width": drawn_w,
+            "height": drawn_h,
+            "format": "PNG",
+            "drawn_by": host,
+            "prompt": prompt,
+        },
+    )
+
+
+@dataclass
+class ImageGen:
+    """The provider shape, for a caller that routes through `providers.base.Provider`."""
+
+    route: str = ""
+    name: str = NAME
+    timeout_s: float = TIMEOUT_S
+
+    def serve(self, request: dict[str, Any]) -> Answer:
+        return generate(
+            str(request.get("instruction") or request.get("prompt") or ""),
+            Path(str(request.get("out") or "")),
+            route=str(request.get("route", self.route) or ""),
+            size=request.get("size"),
+            transport=request.get("transport"),
+            timeout_s=self.timeout_s,
+        )

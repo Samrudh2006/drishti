@@ -43,7 +43,7 @@ def test_a_field_claimed_by_two_surfaces_is_reported(monkeypatch) -> None:  # ty
     assert "stt: claimed twice" in disclosure.unassigned()
 
 
-def test_the_surfaces_are_the_seven_that_receive_and_the_two_that_do_not() -> None:
+def test_the_surfaces_are_the_ones_that_receive_and_the_two_that_do_not() -> None:
     assert set(SURFACES) == {
         "capture",
         "planner",
@@ -51,6 +51,7 @@ def test_the_surfaces_are_the_seven_that_receive_and_the_two_that_do_not() -> No
         "duplex model",
         "speech",
         "pointer",
+        "image service",
         "phone tunnel",
         "this machine",
         "every hosted service",

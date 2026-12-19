@@ -152,6 +152,9 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # Which display is captured, and the frame guard's allowed box.
         "display",
         "pointer_guard_box",
+        # The address a picture's words go to. A cloned repo must not be able to point
+        # what a person typed at a host it controls.
+        "image_route",
         # Per-app notes go into the planner prompt: a user who turned them off
         # keeps them off whatever a cloned repo says.
         "app_notes",
@@ -277,6 +280,13 @@ class Config:
     # Where a built file goes. Empty: ~/Documents, or DRISHTI_ARTIFACTS when that
     # is set. Also read by the engine as a field nothing carried.
     artifact_dir: str = ""
+    # Where a picture comes from. A picture is not a poster: nothing in this build can
+    # draw what "an image of a donkey" asks for, so the words go to a service that
+    # draws. This is the address they go to, with {prompt}, {width} and {height} filled
+    # in. The default is free and needs no account, key or card. "" turns pictures off,
+    # and the answer is then one sentence saying so rather than a poster under a .png
+    # name - the wrong answer this field exists to end.
+    image_route: str = "https://image.pollinations.ai/prompt/{prompt}?width={width}&height={height}"
     # One utterance can carry several instructions: split them into queued tasks.
     # The guard that read this was reading a field on neither config class, so the
     # setting did nothing and splitting was always on. DRISHTI_QUEUE_SPLIT sets it.

@@ -42,6 +42,10 @@ ROLES: dict[str, tuple[str, str]] = {
     "confirmations": ("you", ""),
     "dry_run": ("you", ""),
     "pointer": ("pointer", "where to look for a target on the screen"),
+    # A picture's words go to a service that draws, and that service is a destination
+    # like any other: it receives what the person typed, and the sentence that comes
+    # back with the picture says which address drew it.
+    "image_route": ("image generator", "the words you asked to be turned into a picture"),
     "dexter_url": ("pointer", "the same data, at the address you chose"),
     "dexter_allow_cleartext": ("pointer", ""),
     "codex_bin": ("this machine", ""),
@@ -72,7 +76,7 @@ ROLES: dict[str, tuple[str, str]] = {
 # The fields whose value is an address, so the only ones that can be a destination.
 # The rest of `ROLES` are settings about those services, listed so that every
 # protected field has a role, and they never become a line of their own.
-ADDRESS_FIELDS = ("provider", "decider", "live_provider", "grounder", "stt", "status_tts", "dexter_url")
+ADDRESS_FIELDS = ("provider", "decider", "live_provider", "grounder", "stt", "status_tts", "dexter_url", "image_route")
 
 # Which surface is responsible for each protected field. A role says what a field is
 # for; this says which test file owns it, so a field that loses its role fails in the
@@ -96,6 +100,7 @@ SURFACES: dict[str, tuple[str, ...]] = {
     "duplex model": ("live_provider",),
     "speech": ("stt", "status_tts"),
     "pointer": ("grounder", "pointer", "dexter_url", "dexter_allow_cleartext", "pointer_guard_box"),
+    "image service": ("image_route",),
     "phone tunnel": ("tunnel_brain_port", "tunnel_consent_port", "tunnel_origin_port"),
     "this machine": ("codex_bin", "data_dir", "runs_dir", "log_sessions"),
     "every hosted service": ("base_urls", "keys", "key_envs"),
@@ -122,6 +127,7 @@ def unassigned() -> list[str]:
     claimed = [field for fields in SURFACES.values() for field in fields]
     twice = sorted({field for field in claimed if claimed.count(field) > 1})
     return sorted(set(CWD_CONFIG_UNTRUSTED) - set(claimed)) + [f"{field}: claimed twice" for field in twice]
+
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "0.0.0.0")
 

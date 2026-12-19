@@ -439,16 +439,23 @@ class SessionOurBrain(OurBrain):
             kind = deliver.capability(task)
             if kind is None:
                 return None
-            artifact = deliver.build(task, out_dir=self.artifact_dir(), kind=kind)
+            artifact = deliver.build(task, out_dir=self.artifact_dir(), kind=kind, config=self.config)
+        except deliver.Refusal as exc:
+            # Not a failure: this lane will not answer the request wrongly, and the
+            # sentence it wrote is the whole answer. "I made it" over a text card named
+            # .png was the wrong answer; this is the honest one.
+            if not await self._say_line(exc.said):
+                return self._undelivered(exc.said, what="the request was refused")
+            return Result("error", error=f"refused: {exc.said}", summary=exc.said)
         except Exception as exc:  # a failed build is a failed task, not a crash
             said = f"could not build that file: {exc}"
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
-        said = f"I made {artifact.path.name}."
+        said = artifact.said or f"I made {artifact.path.name}."
         front = self.frontmost_app()
         if front:
             said += f" If you meant to type it into {front}, say 'type it into {front}'."
-        summary = f"{said} at {artifact.path}"
+        summary = said if artifact.said else f"{said} at {artifact.path}"
         if not await self._say_line(said):
             return self._undelivered(summary, what="the file was built")
         return Result("done", summary=summary, turns=0, commands=0)
@@ -546,8 +553,11 @@ class SessionOurBrain(OurBrain):
             x = command.args.get("x2", command.args.get("x"))
             y = command.args.get("y2", command.args.get("y"))
             if table is not None and isinstance(x, (int, float)) and isinstance(y, (int, float)):
-                targets = [row for row in table.elements.values()
-                           if row["x"] <= x < row["x"] + row["w"] and row["y"] <= y < row["y"] + row["h"]]
+                targets = [
+                    row
+                    for row in table.elements.values()
+                    if row["x"] <= x < row["x"] + row["w"] and row["y"] <= y < row["y"] + row["h"]
+                ]
         if self._gate_takes_evidence():
             verdict = _await_sync(lambda: check(command, frame, targets=targets))
         else:
@@ -770,8 +780,7 @@ class SessionOurBrain(OurBrain):
             # diagnostic one above stays for the trace.
             self.change_human = str(getattr(answer, "human", "") or "")
             _adapter._trace(
-                f"task ended: {self.task!r} lane=direct moved={moved!r} "
-                f"state={getattr(answer, 'state', None)!r}"
+                f"task ended: {self.task!r} lane=direct moved={moved!r} state={getattr(answer, 'state', None)!r}"
             )
 
     # -- the run ------------------------------------------------------------

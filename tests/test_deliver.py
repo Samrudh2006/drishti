@@ -127,3 +127,56 @@ def test_making_a_document_is_still_building_a_file() -> None:
         "create a document summarising the meeting",
     ):
         assert route(instruction) == "artifact", instruction
+
+
+def test_a_picture_request_is_not_a_poster() -> None:
+    """The bug this change is about: "an image of a donkey" answered with a text card.
+
+    A poster is words laid out, and it is the right answer to "make a poster". A
+    picture is drawn by something that draws, so the request goes to the picture lane,
+    and a build with no image service refuses in one sentence instead of handing back a
+    .png full of words.
+    """
+    from drishti.deliver import capability, detect_kind
+
+    for instruction in (
+        "generate an image of a donkey",
+        "make me a picture of a cat",
+        "create a graphic for the launch",
+    ):
+        assert detect_kind(instruction) == "image", instruction
+        assert capability(instruction) == "image", instruction
+        assert route(instruction) == "artifact", instruction
+
+
+def test_a_picture_with_no_service_is_a_refusal_not_a_card(tmp_path: Path) -> None:
+    from drishti.deliver import Refusal, build
+
+    with pytest.raises(Refusal) as refused:
+        build("generate an image of a donkey", tmp_path)
+    assert "no image service" in refused.value.said
+    assert list(tmp_path.iterdir()) == [], "a refused picture writes no file at all"
+
+
+def test_the_poster_still_answers_for_the_things_it_is_right_for(tmp_path: Path) -> None:
+    """Poster, banner and cover keep working; image, picture and graphic do not."""
+    from PIL import Image
+
+    from drishti.deliver import detect_kind
+
+    for instruction in (
+        "create a poster for the launch",
+        "design a banner for the site",
+        "make a cover for the album",
+    ):
+        assert detect_kind(instruction) == "png", instruction
+        artifact = build(instruction, tmp_path)
+        assert artifact.kind == "png", instruction
+        with Image.open(artifact.path) as drawn:
+            assert drawn.size == (1600, 900)
+
+
+def test_showing_a_picture_is_not_asking_for_one() -> None:
+    """ "Show me an image of a donkey" while a photo is open is a screen task."""
+    for instruction in ("show me an image of a donkey", "open the picture in the folder"):
+        assert route(instruction) == "screen", instruction
