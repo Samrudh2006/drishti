@@ -12,6 +12,14 @@ script prints, and the same tables are in the run's job summary.
 | capture to plan | 46.7 ms | 78.7 ms | 10 |
 | by-name targeting | 20 of 20 | - | 20 |
 
+The typing row above is the record of run #5 and is not a claim about this
+commit. Run #5 measured it on a build whose two fixed waits had become polls;
+`type_text()` in `src/drishti/client/win_input.py` now types the line and sleeps
+a fixed interval, so the 156.2 ms figure describes a build nobody can check
+out. The README prints the row as not measured on this build until the latency
+job is re-run against HEAD, and `scripts/readme_charts.py` leaves it out of the
+chart for the same reason.
+
 The same four, in their parts. Each part is measured on its own call, not
 subtracted from the total:
 

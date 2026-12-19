@@ -58,7 +58,7 @@ def test_the_download_hash_in_the_readme_is_the_published_installer_hash() -> No
 
 def test_the_readme_still_points_at_the_asset_that_exists() -> None:
     """README: the download line names the release asset, not a page to hunt in."""
-    assert "releases/download/v0.1.4/Drishti-0.1.4-setup.exe" in README
+    assert "releases/download/v0.1.9/Drishti-0.1.9-setup.exe" in README
     size = re.search(r"[.]exe\), ([\d,]+) bytes", README)
     assert size, "the README no longer states the download size"
     assert int(size.group(1).replace(",", "")) > 1_000_000
@@ -163,9 +163,11 @@ def test_the_exe_carries_the_on_device_recogniser_and_the_readme_says_so() -> No
     assert "186 MB" in README, "the README no longer says the weights are fetched rather than bundled"
     # The drift this test exists to stop: a sentence about the tree read as a sentence
     # about the file on the releases page. v0.1.3 was built at bc1f3aa on Python 3.11 and
-    # does not carry the recogniser; v0.1.4, at e27b1e4, does, so the README has to name
-    # the build in the same breath as the capability.
-    assert "v0.1.4's brain is Python 3.13" in README, (
+    # does not carry the recogniser; v0.1.4 at e27b1e4 and v0.1.9 now both do, so the
+    # README has to name the build in the same breath as the capability. The anchor moved
+    # from v0.1.4 to v0.1.9 with the download line, because the file on the releases page
+    # is what a reader is being told about.
+    assert "v0.1.9's brain is Python 3.13" in README, (
         "the README claims the recogniser without naming the build that carries it"
     )
     print(f"the exe is built on Python {build} with the local-stt extra; the weights download on first use")

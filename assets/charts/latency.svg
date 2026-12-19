@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="274" viewBox="0 0 900 274" role="img" aria-label="What a person waits, on a real Windows desktop">
+<title>What a person waits, on a real Windows desktop</title>
+<rect width="900" height="274" fill="#ffffff"/>
+<text x="0" y="26" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#151b2b">What a person waits, on a real Windows desktop</text>
+<text x="0" y="48" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#5b6472">Milliseconds from the call to the screen answering. Measured by scripts/ci/measure_latency.py on a windows-latest runner.</text>
+<line x1="210.0" y1="94" x2="210.0" y2="228" stroke="#dfe3e8" stroke-width="1"/>
+<text x="210.0" y="88" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472" text-anchor="middle">0 ms</text>
+<line x1="365.0" y1="94" x2="365.0" y2="228" stroke="#dfe3e8" stroke-width="1"/>
+<text x="365.0" y="88" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472" text-anchor="middle">50 ms</text>
+<line x1="520.0" y1="94" x2="520.0" y2="228" stroke="#dfe3e8" stroke-width="1"/>
+<text x="520.0" y="88" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472" text-anchor="middle">100 ms</text>
+<line x1="675.0" y1="94" x2="675.0" y2="228" stroke="#dfe3e8" stroke-width="1"/>
+<text x="675.0" y="88" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472" text-anchor="middle">150 ms</text>
+<line x1="830.0" y1="94" x2="830.0" y2="228" stroke="#dfe3e8" stroke-width="1"/>
+<text x="830.0" y="88" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472" text-anchor="middle">200 ms</text>
+<text x="0" y="126" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#151b2b">click</text>
+<text x="0" y="142" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472">n=30</text>
+<rect x="210" y="112" width="294.2" height="22" rx="3" fill="#9fd0c9"/>
+<text x="512.2" y="128" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#5b6472">94.9 ms p95</text>
+<rect x="210" y="138" width="252.3" height="12" rx="2" fill="#0f6b62"/>
+<text x="470.3" y="149" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#151b2b">81.4 ms p50</text>
+<text x="0" y="180" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#151b2b">capture to plan</text>
+<text x="0" y="196" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472">n=10</text>
+<rect x="210" y="166" width="244.0" height="22" rx="3" fill="#9fd0c9"/>
+<text x="462.0" y="182" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#5b6472">78.7 ms p95</text>
+<rect x="210" y="192" width="144.8" height="12" rx="2" fill="#0f6b62"/>
+<text x="362.8" y="203" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#151b2b">46.7 ms p50</text>
+<text x="0" y="260" font-family="DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5b6472">Source: docs/MEASURED.md, run latency #5 (50209018274) at da6dc6c, 1024x768, 100% scaling. Scripted provider: no model time is in these numbers.</text>
+</svg>

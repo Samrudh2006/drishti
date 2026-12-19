@@ -17,7 +17,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=594b77b8">
 <link rel="preload" href="assets/fonts/public-sans.woff2?v=4967b22a" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/bricolage.woff2?v=caed2b5c" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=39c48137">
+<link rel="stylesheet" href="assets/site.css?v=af57858d">
 <link rel="canonical" href="https://drishti-windows.pages.dev/">
 <meta property="og:url" content="https://drishti-windows.pages.dev/">
 <meta property="og:type" content="website">
@@ -80,7 +80,7 @@
     </nav>
     <div class="masthead__end">
       <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-ink.svg?v=8542dc67" alt="" width="16" height="16" decoding="async"><span class="star__t" data-stars>Star</span></a>
-      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.4/Drishti-0.1.4-setup.exe" download="Drishti-0.1.4-setup.exe"><span class="btn__lbl">Download<span class="btn__long"> for Windows</span></span></a>
+      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.9/Drishti-0.1.9-setup.exe" download="Drishti-0.1.9-setup.exe"><span class="btn__lbl">Download<span class="btn__long"> for Windows</span></span></a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
         <span aria-hidden="true"></span>
       </button>
@@ -91,13 +91,6 @@
 <main id="top">
 
   <!-- ============ hero ============ -->
-  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
-    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 12.7 9.7 17.8 19.4 6.8"/></symbol>
-    <symbol id="i-screen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="4.6" width="18.4" height="12.4" rx="1.6"/><path d="M9 20.4h6M12 17v3.4"/></symbol>
-    <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9.2" y="2.8" width="5.6" height="10.4" rx="2.8"/><path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6v3.6M8.6 21.2h6.8"/></symbol>
-    <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.4 12.4 20.6a2 2 0 0 1-2.8 0L3.4 14.4V3.4h11l6.2 6.2a2 2 0 0 1 0 2.8Z"/><circle cx="7.7" cy="7.7" r="1.5"/></symbol>
-    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.7 2.6 14.5 0 17.2M12 3.4c-2.6 2.7-2.6 14.5 0 17.2"/></symbol>
-  </svg>
 
   <section class="hero hero--stage">
     <div class="wrap">
@@ -112,13 +105,13 @@
           <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
           <p class="hero__lede">Hold three keys and say what you want. It reads the window in front of you and clicks the control by <b>name</b>.</p>
           <div class="actions hero__actions">
-            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.4/Drishti-0.1.4-setup.exe" download="Drishti-0.1.4-setup.exe">Download for Windows</a>
+            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.9/Drishti-0.1.9-setup.exe" download="Drishti-0.1.9-setup.exe">Download for Windows</a>
             <a class="btn btn--ghost" href="#limits">Read the limits</a>
           </div>
           <p class="hero__get">One installer, uninstalled the usual way: no autostart, no background service, and it needs a model key before it can answer. <a href="#download">What it needs</a></p>
           <ul class="hero__checks hero__proof" aria-label="Current status">
-            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Open Source (MIT)</li>
-            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Windows desktop</li>
+            <li><span class="hero__dot" aria-hidden="true"></span>Open Source (MIT)</li>
+            <li><span class="hero__dot" aria-hidden="true"></span>Windows desktop</li>
             <li><span class="hero__dot" aria-hidden="true"></span>Voice is built; it has not met a microphone yet</li>
           </ul>
         </div>
@@ -138,28 +131,28 @@
               </div>
             </div>
           </div>
-          <figcaption><b>The packaged client on a real Windows CI runner.</b> The pill is our own indicator window, showing a plan in flight. This is a real capture from that runner's desktop, not a mock-up, and the screen is the runner's, not a laptop's.</figcaption>
+          <figcaption><b>The desktop is a real Windows CI runner. The panel in it is our own drawing.</b> Notepad, the taskbar and the four lines are that runner's own screen, captured on it. The pill is drawn by the panel's own code and placed into the capture, because no Windows machine has yet put the pill window on a screen. The screen is the runner's, not a laptop's.</figcaption>
         </figure>
       </div>
 
       <ul class="feats">
         <li class="feat">
-          <svg class="feat__mark" aria-hidden="true"><use href="#i-screen"/></svg>
+          <img class="feat__mark" src="assets/brand/state-hold.png?v=3f491a89" alt="" width="40" height="40" decoding="async">
           <b>Windows Native</b>
           <span>A desktop client, not a browser tab.</span>
         </li>
         <li class="feat">
-          <svg class="feat__mark" aria-hidden="true"><use href="#i-mic"/></svg>
+          <img class="feat__mark" src="assets/brand/state-listen.png?v=d720f01b" alt="" width="40" height="40" decoding="async">
           <b>Voice First</b>
           <span>Hold Ctrl + Alt + Space, say one sentence.</span>
         </li>
         <li class="feat">
-          <svg class="feat__mark" aria-hidden="true"><use href="#i-tag"/></svg>
+          <img class="feat__mark" src="assets/brand/state-confirm.png?v=19587316" alt="" width="40" height="40" decoding="async">
           <b>Named Controls</b>
           <span>It clicks the control by its name, not its pixels.</span>
         </li>
         <li class="feat">
-          <svg class="feat__mark" aria-hidden="true"><use href="#i-globe"/></svg>
+          <img class="feat__mark" src="assets/brand/state-say.png?v=986985fd" alt="" width="40" height="40" decoding="async">
           <b>Speech</b>
           <span>Built and tested. It has not met a real microphone yet.</span>
         </li>
@@ -209,14 +202,14 @@
         <p class="sechead__lede">One .exe, published from this repository, with the hash of that exact file beside it. Double-click it and Drishti is installed for this Windows account, with a Start menu entry and an uninstaller in Add or remove programs. It starts its own brain, and nothing phones home.</p>
       </div>
       <div class="dl__row">
-        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.4/Drishti-0.1.4-setup.exe" download="Drishti-0.1.4-setup.exe">Download Drishti-0.1.4-setup.exe</a>
-        <p class="dl__meta">Windows &middot; 86,199,224 bytes &middot; the click starts the download, it does not open a page.</p>
+        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.1.9/Drishti-0.1.9-setup.exe" download="Drishti-0.1.9-setup.exe">Download Drishti-0.1.9-setup.exe</a>
+        <p class="dl__meta">Windows &middot; 93,707,517 bytes &middot; the click starts the download, it does not open a page.</p>
       </div>
 
       <ol class="dl__steps">
         <li>Run it. It installs for this account under <code>%LOCALAPPDATA%\Programs\Drishti</code>, adds a Start menu entry, and registers an uninstaller in Add or remove programs. It adds nothing that starts by itself: no autostart entry, no scheduled task, no service, and no model. Uninstalling removes what it added and leaves your tasks and settings alone unless you tick the box that says otherwise.</li>
         <li>Windows will warn, because the file is not code-signed: <b>Windows protected your PC</b> appears, and the way past is <b>More info</b>, then <b>Run anyway</b>. If Explorer blocked the download instead, right-click the file, choose <b>Properties</b>, tick <b>Unblock</b>, then <b>OK</b>.</li>
-        <li>Check the download first if you want to: its SHA-256 is <code class="dl__hash">0f537861e77f7d3d8b4d54509ea8dc9d4463758869de226d641fbfe7e8a7b514</code>, and <code>certutil -hashfile Drishti-0.1.4-setup.exe SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.4" rel="noopener">The release notes</a> record what was measured on a Windows runner for this build: the install, the Add or remove programs entry, the installed program starting, and an uninstall that leaves a planted data file in place.</li>
+        <li>Check the download first if you want to: its SHA-256 is <code class="dl__hash">521a73f9a541f4950ac845b7e86f17ac4c0aaf38818d4f9500bb93e10719f199</code>, and <code>certutil -hashfile Drishti-0.1.9-setup.exe SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.1.9" rel="noopener">The release notes</a> record what was measured on a Windows runner for this build: the install, the Add or remove programs entry, the installed program starting, and an uninstall that leaves a planted data file in place.</li>
       </ol>
 
       <p class="dl__or">It cannot answer a request until a model key is set. The brain says so itself, in these words:</p>
@@ -264,7 +257,7 @@
         <div class="fig__row fig__row--sub"><span class="fig__lab">4,650 passed</span><span class="fig__val">25 skipped</span></div>
         <figcaption id="fig-tests-cap">pytest on Linux at <code>6c76536</code>: 4,650 passed, 25 skipped, 0 failed, 0 errors, with <code>src/vendored</code> absent from the tree, so nothing can import it. Coverage is 81.89% (statement and branch over <code>src/drishti</code>), measured on the same run. The suite runs on every push; the skips are environment-dependent and the CI log names them.</figcaption>
       </figure>
-      <p class="statrow__note">The Telugu recogniser has been measured on real Telugu audio, on read FLEURS sentences and on telephone-band conversation, and it is on by default; both numbers and the conditions behind them are below. The published v0.1.4 installer carries it: its brain is built on Python 3.13 with the speech extra, and the release records the frozen exe hearing a Telugu clip. The weights are fetched on first use rather than shipped inside it. v0.1.3 predated the move, and its brain was Python 3.11, so it sent speech to the hosted recogniser. The client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
+      <p class="statrow__note">The Telugu recogniser has been measured on real Telugu audio, on read FLEURS sentences and on telephone-band conversation, and it is on by default; both numbers and the conditions behind them are below. The published v0.1.9 installer carries it: its brain is built on Python 3.13 with the speech extra, and the release records the frozen exe hearing a Telugu clip. The weights are fetched on first use rather than shipped inside it. v0.1.3 predated the move, and its brain was Python 3.11, so it sent speech to the hosted recogniser. The client has not been driven on a real machine by hand, which is what <a href="#limits">the limits</a> are about.</p>
     </div>
   </section>
 
@@ -464,6 +457,7 @@
       </div>
 
       <h3 class="limits__h">What it will not do</h3>
+      <p class="limits__legend">A filled marker is something this build will not do at all. A hollow one is something it does partly, or has not measured yet.</p>
       <dl class="limits">
         <div>
           <dt><span class="dot dot--no"></span> Windows only</dt>
@@ -471,11 +465,23 @@
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Telugu speech</dt>
-          <dd>English is the one it hears best, and even there the word is not exact: 6.8% word error rate over 30 FLEURS sentences, on the model we ship. Telugu and Hindi now come out in their own script, from a second on-device model that is on by default in a source install. Telugu speech has been measured on three kinds of audio. On read 16 kHz sentences from FLEURS, 30 clips, the shipped on-device model gives 11.39% word error rate and CER 0.0663, from the committed wrapper <code>evals/stt/swanada.py</code>: onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature normalisation, greedy argmax over the model's own logits, blank index 0, one thread, onnxruntime 1.23.2, on the 30 clips pinned by SHA-256 in <code>evals/stt/manifest.json</code>. On spontaneous 8 kHz telephone-band conversation from the open CoSTA Telugu-English set, 405 clips and 1.77 hours, the same model gives 42.68% script-normalised, after English spellings are transliterated into the script the model writes, and 55.05% if English words are scored as written in the reference. Both are corpus-level: one aggregation over the same 405 clips and 27,923 reference words, scored two ways, so what differs is the scoring, not the statistic. On the clips in that set with almost no English the script-normalised figure is 32.10%. The difference between 11.39% and 32% is the condition, not the model: 8 kHz telephone audio and spontaneous speech are a harder test than read sentences, and the 11.39% figure should never be quoted without that sentence next to it. Commands are a fourth condition and are not measured yet; a 120-clip Tenglish command set is being recorded for that rung. The 30 FLEURS clips behind the first of those numbers: 0.1139 in Telugu script at RTF 0.08, against 87% and 96% on the two sentences the old model finished at all, at a fortieth of the time (7-8). Hindi, 30 sentences: 6.9% for the new model against 37.6% for the old one on the same 30, which answered some of them in Korean and Tamil script. Same harness, same machine, 30 clips each: English 6.8%, Hindi 6.9%, Telugu 11.39% on the FLEURS read sentences, so English is the best of the three and none of them is exact. The limits that remain are written rather than hidden: the model is 186 MB per language, fetched on first use, it has been measured on read sentences and not on commands, and romanised Telugu (Tenglish) has been measured on telephone-band conversation, not on commands either; an earlier version of this page said no open corpus of it existed, which was wrong. It is Telugu first because English already works everywhere and a Telugu sentence did not, and that was the gap worth closing.</dd>
+          <dd><p><b>English.</b> English is the one it hears best, and even there the word is not exact: 7.69% word error rate over 30 pinned FLEURS sentences, scored on whisper-small because there is no Swanada English model and the chain routes English to whisper.</p><p><b>Telugu, read sentences.</b> Telugu and Hindi now come out in their own script, from a second on-device model that is on by default in a source install. On read 16 kHz sentences from FLEURS, 30 clips, the shipped on-device model gives 11.39% word error rate and CER 0.0663, from the committed wrapper <code>evals/stt/swanada.py</code>: onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature normalisation, greedy argmax over the model's own logits, blank index 0, one thread, onnxruntime 1.23.2, on the 30 clips pinned by SHA-256 in <code>evals/stt/manifest.json</code>. The 30 FLEURS clips behind that number: 0.1139 in Telugu script at RTF 0.08, against 87% and 96% on the two sentences the old model finished at all, at a fortieth of the time (7-8).</p><p><b>Telugu, a phone line.</b> On spontaneous 8 kHz telephone-band conversation from the open CoSTA Telugu-English set, 405 clips and 1.77 hours, the same model gives 42.68% script-normalised, after English spellings are transliterated into the script the model writes, and 55.05% if English words are scored as written in the reference. Both are corpus-level: one aggregation over the same 405 clips and 27,923 reference words, scored two ways, so what differs is the scoring, not the statistic. On the clips in that set with almost no English the script-normalised figure is 32.10%. The difference between 11.39% and 32% is the condition, not the model: 8 kHz telephone audio and spontaneous speech are a harder test than read sentences, and the 11.39% figure should never be quoted without that sentence next to it.</p><p><b>Hindi.</b> 30 pinned sentences: 9.51% for the on-device model against 40.62% for whisper-small on the same 30. The pair this page used to quote here, 6.9% and 37.6%, came from clips the tree did not hold and are withdrawn in <code>evals/stt/RESULTS.md</code>.</p><p><b>Commands, not yet.</b> Commands are a fourth condition and are not measured yet; a 120-clip Tenglish command set is being recorded for that rung.</p><p><b>The three together.</b> Same harness, same machine, 30 pinned clips each: English 7.69%, Hindi 9.51%, Telugu 11.39% on the FLEURS read sentences, so English is the best of the three and none of them is exact. On thirty clips a figure near ten percent carries a wide interval, so read these as the same order of number rather than a ranking.</p><p><b>The limits that remain.</b> They are written rather than hidden: the model is 186 MB per language, fetched on first use, it has been measured on read sentences and not on commands, and romanised Telugu (Tenglish) has been measured on telephone-band conversation, not on commands either; an earlier version of this page said no open corpus of it existed, which was wrong. It is Telugu first because English already works everywhere and a Telugu sentence did not, and that was the gap worth closing.</p></dd>
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Offline speech</dt>
-          <dd>Speech runs on your machine once the model is downloaded, including the Telugu and Hindi models, which are on by default and need no key. The published v0.1.4 installer carries that runtime, with the weights fetched on first use rather than shipped inside it; v0.1.3 predated it and sent speech to the hosted recogniser. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
+          <dd>Speech runs on your machine once the model is downloaded, including the Telugu and Hindi models, which are on by default and need no key. The published v0.1.9 installer carries that runtime, with the weights fetched on first use rather than shipped inside it; v0.1.3 predated it and sent speech to the hosted recogniser. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> Sheets and documents</dt>
+          <dd>A row appended to a sheet and a section appended to a document are carried out inside the brain, not by clicking, and they are proved against a page with the same shape rather than against Google's own markup. The next test is a live document and a live sheet.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> The wait a spoken request costs</dt>
+          <dd>The instrument that times it exists, in six segments from the end of speech to the first line carried out, and the row has <b>no number</b> yet. It is written down as a hole with a method rather than left blank or filled with a figure from a different span.</dd>
+        </div>
+        <div>
+          <dt><span class="dot dot--wait"></span> The 40-task harness</dt>
+          <dd>The harness has not yet run against a model, so there is no baseline and no score to quote. A number invented for it would be worse than the gap.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Some windows cannot be read</dt>
@@ -639,7 +645,7 @@
         </thead>
         <tbody>
           <tr><td>A hosted model<br><span style="font-weight:400;color:var(--ink-55)">the default</span></td><td>What that model is sent: screen frames, the voice audio while you hold the keys, and the element text of the window it is acting on. The default provider is <code>openrouter:google/gemini-3.1-flash-lite</code>.</td></tr>
-          <tr><td>A local model<br><span style="font-weight:400;color:var(--ink-55)">optional</span></td><td>Nothing. Screen frames, audio and the element text all stay on your disk. This is the setting to choose if nothing should leave the machine. <!-- Same marker: delete "and it needs the next build" below once a build carries dea6f74. -->It needs the next build, though: the installed v0.1.4 cannot find Ollama, so a pull fails even when Ollama is installed and running.</td></tr>
+          <tr><td>A local model<br><span style="font-weight:400;color:var(--ink-55)">optional</span></td><td>Nothing. Screen frames, audio and the element text all stay on your disk. This is the setting to choose if nothing should leave the machine. It is behind the key route, though: a pull can fail to find Ollama, and 0.1.8 only just started naming which Ollama it tried (<code>dea6f74</code>).</td></tr>
           <tr><td>A free OpenRouter model<br><span style="font-weight:400;color:var(--ink-55)">optional, needs your key</span></td><td>Screen frames, the voice audio while you hold the keys, and the element text of the window it is acting on. Nothing else, and only to that provider.</td></tr>
           <tr><td>Your own <code>command</code> backend</td><td>Whatever your program does with the audio file it is handed. That part is yours to read.</td></tr>
         </tbody>
@@ -665,7 +671,7 @@
             <h3><span class="step__panel"><img src="assets/brand/ollama-mark.png?v=5c552850" alt="" width="17" height="24" decoding="async"></span>Ollama</h3>
             <p>Optional, and the way to keep everything on your machine: point the config at a local model. It is not the default.</p>
             <!-- Stale the moment a build carries dea6f74: the client then names the Ollama path it tried, or says there is no Ollama on PATH. Delete "and the message it prints does not say where it looked" and "Local models need the next build" from this paragraph then. -->
-            <p><b>Not in this build.</b> The installed v0.1.4 client cannot find Ollama, so a pull fails even when Ollama is installed and running, and the message it prints does not say where it looked. Local models need the next build; the key route works today.</p>
+            <p><b>Partly in this build.</b> The v0.1.4 client could not find Ollama, so a pull failed even when Ollama was installed and running, and the message did not say where it looked. 0.1.8 fixes the second half: a pull that cannot start now says which Ollama it tried (<code>dea6f74</code>). The local-model path still lags the key route, which works today.</p>
             <div class="cmd"><code>winget install -e --id Ollama.Ollama</code><button class="copy" type="button" aria-label="Copy the Ollama install command">Copy</button></div>
           </div>
         </li>
