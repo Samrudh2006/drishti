@@ -301,11 +301,21 @@ impl WinInput {
         }
         self.window = name_of(under);
         let (screen, layout) = screen_and_layout();
+        // A held key the desktop says is up ends the hold: `drive` refuses by
+        // name rather than typing without the modifier.
+        let still_down = |name: &str| match keys::virtual_key(name) {
+            // SAFETY: GetAsyncKeyState only reads key state.
+            Ok(keys::Vk::Code(vk)) => (unsafe { GetAsyncKeyState(vk as i32) }) < 0,
+            // A key whose code depends on the layout cannot be asked about; it
+            // is not reported as lost on a guess.
+            _ => true,
+        };
         keys::drive(
             events,
             screen,
             &layout_fn(layout),
             &mut self.held,
+            &still_down,
             &mut send,
             &mut |ms| std::thread::sleep(Duration::from_millis(ms)),
         )?;

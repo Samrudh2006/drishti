@@ -175,6 +175,16 @@ impl Held {
         self.buttons.clear();
         self.pressed_at = None;
     }
+    /// The keys this believes it holds and the desktop says are up, by name.
+    ///
+    /// A hold can end without the agent knowing: the user presses the key the
+    /// agent is holding, or a keyboard layout switch drops it. Every later
+    /// keystroke then goes out without its modifier - `ctrl+s` becomes `s` -
+    /// which is the wrong thing typed rather than an error, so a caller asks
+    /// this before it posts and refuses by name when the answer is not empty.
+    pub fn lost(&self, is_down: &dyn Fn(&str) -> bool) -> Vec<String> {
+        self.keys.iter().filter(|k| !is_down(k)).cloned().collect()
+    }
 }
 
 /// What a line plans: input events to post, or the reason it posts none here.
@@ -357,6 +367,70 @@ mod tests {
         assert_eq!(h.keys(), ["shift"]);
         h.clear();
         assert!(h.is_empty() && h.release_events().is_empty());
+    }
+
+    /// The four states a held key can be in, as properties: held and down,
+    /// held and let go outside Freefall, a modifier released between the down
+    /// and the up of the key it modifies, and two holds released out of order.
+    #[test]
+    fn a_held_key_that_the_desktop_says_is_up_is_named() {
+        let mut h = Held::default();
+        for e in events("hold control") {
+            h.apply(&e);
+        }
+        assert!(h.lost(&|_| true).is_empty(), "held and down: nothing lost");
+        assert_eq!(h.lost(&|k| k != "control"), ["control"]);
+        // Two holds, one lost: only the lost one is named.
+        for e in events("hold shift") {
+            h.apply(&e);
+        }
+        assert_eq!(h.lost(&|k| k != "shift"), ["shift"], "only the one that is up");
+    }
+
+    #[test]
+    fn a_modifier_released_between_the_down_and_up_of_its_key_is_a_lost_hold() {
+        // hold control, press s, then the user lets go of control: the next
+        // keystroke would be a plain s, which is the wrong command typed.
+        let mut h = Held::default();
+        for line in ["hold control", "press s"] {
+            for e in events(line) {
+                h.apply(&e);
+            }
+        }
+        assert!(h.keys().contains(&"control".to_string()), "the agent still holds it");
+        assert_eq!(
+            h.lost(&|k| k != "control"),
+            ["control"],
+            "the desktop says control is up while the agent believes it holds it"
+        );
+    }
+
+    #[test]
+    fn holds_released_out_of_order_still_go_up_in_reverse() {
+        // Pressed control then shift; released shift then control. The up
+        // records are the reverse of the down order whatever the plan says,
+        // so a chord never leaves a modifier stuck behind the key it modified.
+        let mut h = Held::default();
+        for line in ["hold control", "hold shift"] {
+            for e in events(line) {
+                h.apply(&e);
+            }
+        }
+        assert_eq!(
+            h.release_events(),
+            [
+                PlannedEvent::KeyUp { key: "shift".into() },
+                PlannedEvent::KeyUp { key: "control".into() }
+            ]
+        );
+        let mut h = Held::default();
+        for line in ["hold control", "hold shift", "release shift", "release control"] {
+            for e in events(line) {
+                h.apply(&e);
+            }
+        }
+        assert!(h.is_empty(), "released in the same order it was pressed: nothing held");
+        assert!(h.release_events().is_empty());
     }
 
     /// Every line kind either plans input or says where it went instead.

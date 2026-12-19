@@ -229,9 +229,22 @@ pub fn drive(
     screen: VirtualScreen,
     layout: &dyn Fn(char) -> Option<i16>,
     held: &mut Held,
+    still_down: &dyn Fn(&str) -> bool,
     send: &mut dyn FnMut(&[Record]) -> usize,
     sleep: &mut dyn FnMut(u64),
 ) -> Result<(), String> {
+    // A key the agent believes it holds and the desktop says is up was let go
+    // outside Freefall. Every record from here would go out without that
+    // modifier - `ctrl+s` becomes `s` - which is a different command typed
+    // silently, so the batch is refused by name instead.
+    let lost = held.lost(still_down);
+    if !lost.is_empty() {
+        return Err(format!(
+            "bad_command: {} went up outside Freefall; hold {} again",
+            lost.join(", "),
+            if lost.len() == 1 { "it" } else { "them" }
+        ));
+    }
     let per_event: Vec<Vec<Record>> = events
         .iter()
         .map(|e| records_with(std::slice::from_ref(e), screen, layout))
@@ -610,6 +623,49 @@ mod tests {
         None
     }
 
+    /// A hold that ended outside Freefall is refused by name, before anything
+    /// is sent: the alternative is `ctrl+s` going out as `s`.
+    #[test]
+    fn a_hold_that_ended_outside_freefall_refuses_the_batch_by_name() {
+        let mut held = Held::default();
+        held.apply(&PlannedEvent::KeyDown { key: "control".into() });
+        let mut calls = 0;
+        let r = drive(
+            &[PlannedEvent::KeyDown { key: "s".into() }],
+            SCREEN,
+            &no_layout,
+            &mut held,
+            &|k| k != "control",
+            &mut |_| {
+                calls += 1;
+                0
+            },
+            &mut |_| {},
+        );
+        let e = r.unwrap_err();
+        assert!(e.contains("control"), "{e}");
+        assert!(e.contains("hold it again"), "{e}");
+        assert_eq!(calls, 0, "nothing is sent when a hold was lost");
+        // Nothing lost: the same batch goes out.
+        let mut calls = 0;
+        assert!(
+            drive(
+                &[PlannedEvent::KeyDown { key: "s".into() }],
+                SCREEN,
+                &no_layout,
+                &mut held,
+                &|_| true,
+                &mut |_| {
+                    calls += 1;
+                    1
+                },
+                &mut |_| {},
+            )
+            .is_ok()
+        );
+        assert_eq!(calls, 1);
+    }
+
     #[test]
     fn drive_tracks_holds_and_sleeps_between_batches() {
         let mut held = Held::default();
@@ -626,6 +682,7 @@ mod tests {
             SCREEN,
             &no_layout,
             &mut held,
+            &|_| true,
             &mut |b| {
                 sent.push(b.to_vec());
                 b.len()
@@ -672,6 +729,7 @@ mod tests {
             SCREEN,
             &no_layout,
             &mut held,
+            &|_| true,
             &mut |b| {
                 sent.push(b.to_vec());
                 if std::mem::take(&mut first) { 2 } else { b.len() }
@@ -710,6 +768,7 @@ mod tests {
                 SCREEN,
                 &no_layout,
                 &mut held,
+                &|_| true,
                 &mut |_| {
                     calls += 1;
                     0
