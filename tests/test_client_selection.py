@@ -195,3 +195,20 @@ def test_the_suite_installs_the_watcher_before_the_first_test_module_loads() -> 
         "tests/conftest.py must call comthread.watch() at import"
     )
     assert any(isinstance(finder, comthread._Watch) for finder in sys.meta_path)
+
+
+def test_the_apartment_state_is_asked_on_the_thread_that_asks() -> None:
+    """The apartment answer is per thread and initializes nothing, so it is safe to ask.
+
+    Off Windows there is no answer to give and saying so is the answer: the line this feeds
+    must never be the thing that fails.
+    """
+    from drishti.client import comthread
+
+    state = comthread.apartment_state()
+
+    if sys.platform == "win32":
+        assert state in {"none", "STA", "MTA"} or state.startswith("unknown"), state
+    else:
+        assert state == "n/a (not Windows)", state
+    assert comthread.os_thread_id() is None or isinstance(comthread.os_thread_id(), int)
