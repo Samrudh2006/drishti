@@ -37,7 +37,9 @@ a = Analysis(
         # a brain with no skills at all, and the nine folders in the repo are read only
         # by a source checkout.
         (str(ROOT / "skills" / "*" / "SKILL.md"), "skills"),
-        (str(ROOT / "skills" / "*" / "replay.json"), "skills"),
+        # A skill's recorded run, when it has one: a glob that matches nothing is an error
+        # to PyInstaller, and no skill in the tree carries one today.
+        *[(str(path), "skills") for path in sorted((ROOT / "skills").glob("*/replay.json"))],
     ],
     hiddenimports=[
         # the brain the child process runs
