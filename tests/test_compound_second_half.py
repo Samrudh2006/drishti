@@ -12,6 +12,22 @@ the person's second ask never happened. A separate run produced `press #5` for
 YouTube's Save-to-playlist button: read as a keystroke, it sent a literal "#5"
 key, was acknowledged, and was counted as a verified step although no button
 was pressed.
+
+What each removal turns red, one defect at a time, so the proof is written down
+rather than assumed. Both were run on this tree, with the fix taken out and these
+tests kept:
+
+* the element line sent without the table id (the `table=self._table_id()` argument in
+  `engine/adapter.py`) - 2 failed, 4 passed: the compound request's second half ends
+  `stuck` with "no element table", and the press never reaches the client with a table.
+* `press #N` read as a keystroke again (the `combo.startswith("#")` block in
+  `engine/decide.py`) - 3 failed, 3 passed: the parse is a key press, the line reaches
+  the client as `press` instead of `el_press`, and a `#N` that is not in the table is
+  no longer refused. That last one is the false success: a keystroke is acknowledged,
+  so the loop counts a step that pressed nothing.
+
+Both go red, so neither half of this file is a test that would pass with the defect
+back in the tree.
 """
 
 from __future__ import annotations
