@@ -175,20 +175,54 @@ def test_a_dump_is_json_another_box_can_render(tmp_path: Path) -> None:
     assert '[2] button "Save" (click)' in Snapshot(elements).render()
 
 
-def test_the_window_can_be_picked_by_title() -> None:
-    class Auto:
-        def __init__(self) -> None:
-            self.windows = [FakeControl("WindowControl", "Calculator"), FakeControl("WindowControl", "Notepad")]
+class FakeWindow:
+    """One entry of the user32 window list: a handle and a title."""
 
-        def GetRootControl(self) -> Any:
-            return FakeControl("PaneControl", "Desktop", children=tuple(self.windows))
+    def __init__(self, hwnd: int, title: str) -> None:
+        self.hwnd = hwnd
+        self.title = title
 
-        def GetForegroundControl(self) -> Any:
-            return self.windows[0]
 
-    auto = Auto()
+class HandleAuto:
+    """UI Automation, answering by handle the way ControlFromHandle does."""
+
+    def __init__(self) -> None:
+        self.by_handle = {
+            11: FakeControl("WindowControl", "Calculator"),
+            22: FakeControl("WindowControl", "Notepad"),
+        }
+        self.asked: list[int] = []
+        self.foreground = self.by_handle[11]
+
+    def ControlFromHandle(self, handle: int) -> Any:
+        self.asked.append(handle)
+        return self.by_handle[handle]
+
+    def GetForegroundControl(self) -> Any:
+        return self.foreground
+
+    def GetRootControl(self) -> Any:  # must never be used to find a window
+        raise AssertionError("the root's children were walked to find a window")
+
+
+def test_the_window_can_be_picked_by_title(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The handle comes from user32, and UI Automation is asked for that handle.
+
+    Walking the root's children to match a Name crashed the Windows lane with an access
+    violation inside uiautomation's GetNextSiblingControl. The list of windows is a call
+    we already make, and ControlFromHandle is what GetForegroundControl uses.
+    """
+    from drishti.structure import win_windows
+
+    auto = HandleAuto()
+    monkeypatch.setattr(
+        win_windows,
+        "list_windows",
+        lambda: [FakeWindow(11, "Calculator"), FakeWindow(22, "Notepad")],
+    )
     reader = UiaReader(auto)
     assert reader.window("notepad").Name == "Notepad"
+    assert auto.asked == [22], "the handle that was asked for was not the matched window's"
     assert reader.window().Name == "Calculator"
     with pytest.raises(UiaUnavailable, match="no window title contains"):
         reader.window("Excel")
@@ -242,11 +276,21 @@ def test_a_named_window_is_read_when_no_automation_object_was_passed(monkeypatch
     the runner's hosted agent - so it asserted about a window it had not made. The title was
     only honoured in the branch where an `auto` was passed in.
     """
+    from drishti.structure import win_windows
+
     wanted = FakeControl("WindowControl", "drishti-element-probe", children=(FakeControl("ButtonControl", "Save"),))
     other = FakeControl("WindowControl", "the window in front", children=(FakeControl("ButtonControl", "Cancel"),))
-    root = FakeControl("PaneControl", "root", children=(other, wanted))
-    monkeypatch.setattr(UiaReader, "auto", lambda self: FakeAutomation(root, other))
+    auto = HandleAuto()
+    auto.by_handle = {11: other, 33: wanted}
+    auto.foreground = other
+    monkeypatch.setattr(UiaReader, "auto", lambda self: auto)
+    monkeypatch.setattr(
+        win_windows,
+        "list_windows",
+        lambda: [FakeWindow(11, "the window in front"), FakeWindow(33, "drishti-element-probe")],
+    )
 
     names = [element.name for element in read_elements(title_contains="probe")]
     assert "Save" in names, names
     assert "Cancel" not in names, f"read the window in front instead of the named one: {names}"
+    assert auto.asked == [33], f"the handle came from somewhere other than the window list: {auto.asked}"

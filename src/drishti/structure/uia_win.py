@@ -146,13 +146,23 @@ class UiaReader:
         auto = self.auto()
         if not title_contains:
             return auto.GetForegroundControl()
-        for window in auto.GetRootControl().GetChildren():
+        # The handle comes from user32, then UI Automation is asked for that window.
+        # This used to walk `GetRootControl().GetChildren()` and match on Name, and that
+        # walk is what crashed the Windows lane with an access violation - the dump's
+        # current thread sits in uiautomation.GetNextSiblingControl inside GetChildren,
+        # called from this function, while a window was being created. A native fault is
+        # not an exception and no `except` catches it, so the fix is not to make the call:
+        # EnumWindows already lists the top-level windows with their titles and handles,
+        # it is behind the desktop lock, and `ControlFromHandle` is the same call
+        # `GetForegroundControl` makes rather than a new hazard. It is also cheaper: no
+        # tree walk to find a window we already know.
+        from .win_windows import list_windows
+
+        for found in list_windows():
+            if title_contains.lower() not in found.title.lower():
+                continue
             try:
-                if title_contains.lower() not in str(window.Name).lower():
-                    continue
-                if _cloaked(window):
-                    continue
-                return window
+                return auto.ControlFromHandle(found.hwnd)
             except Exception:
                 continue
         raise UiaUnavailable(f"no window title contains {title_contains!r}")

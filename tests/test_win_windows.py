@@ -12,6 +12,7 @@ import ctypes
 from typing import Any
 
 import pytest
+from types import SimpleNamespace
 
 from drishti.structure.win_windows import (
     DWMWA_CLOAKED,
@@ -159,13 +160,20 @@ def test_the_reader_skips_a_cloaked_window_by_title(monkeypatch: pytest.MonkeyPa
             self.NativeWindowHandle = hwnd
 
     class Auto:
-        def GetRootControl(self) -> Any:
-            class Root:
-                def GetChildren(self) -> list[Any]:
-                    return [Control("Notes - hidden", 10), Control("Notes - open", 11)]
+        def __init__(self) -> None:
+            self.asked: list[int] = []
 
-            return Root()
+        def ControlFromHandle(self, hwnd: int) -> Any:
+            self.asked.append(hwnd)
+            return Control("Notes - open", hwnd)
 
-    monkeypatch.setattr(uia_win, "_cloaked", lambda window: int(window.NativeWindowHandle) == 10)
-    reader = uia_win.UiaReader(Auto())
+    # The skip lives in the enumeration now: list_windows drops a cloaked window, and the
+    # reader asks for a handle from that list instead of walking the desktop's children.
+    # The cloaked one is not in the list, so it cannot be the window that is read.
+    from drishti.structure import win_windows
+
+    monkeypatch.setattr(win_windows, "list_windows", lambda: [SimpleNamespace(hwnd=11, title="Notes - open")])
+    auto = Auto()
+    reader = uia_win.UiaReader(auto)
     assert reader.window("notes").NativeWindowHandle == 11
+    assert auto.asked == [11], "the reader did not ask for the window the list offered"
