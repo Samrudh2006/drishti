@@ -91,3 +91,16 @@ It would not prove: that it behaves across other apps, monitors, DPIs or window 
 that the recogniser hears Telugu or Tenglish well - that needs several recorded
 sentences and a comparison, not one run; that a long session stays correct; that it is
 safe to leave running unattended; or anything about performance under load.
+
+## Three settings a check needs on this machine
+
+A hand-run on a desktop is the only thing that measures the parts the suite can only
+shape. Three settings decided whether the last measurement lane could measure at all, and
+they are written here so the next one does not spend an hour finding them:
+
+- `DRISHTI_CONSENT=yes`, because a check has no panel in which to answer the screen-consent
+  question. Without it a real provider is refused before the first frame, and the run looks
+  like a silent brain rather than a refusal.
+- `DRISHTI_LLAMACPP_BASE_URL` when the local server is not on port 8080.
+- `model_first_token_s` raised for a local model on one vCPU: the default bound is shorter
+  than a first token takes there, so the run times out before the model answers.
