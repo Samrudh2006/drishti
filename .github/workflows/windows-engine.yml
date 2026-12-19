@@ -113,7 +113,14 @@ jobs:
           } catch {
             Write-Host "runner internet: FAILED - $($_.Exception.Message)"
           }
+      # The brain is a process the harness starts, and its stderr is what this job
+      # keeps. DRISHTI_FAULT_DUMP makes it write every thread's stack 30 seconds in,
+      # repeating, so a run where the loop stops answering says what it is doing
+      # instead of only that it stopped.
       - name: our engine, one task, a real desktop (${{ matrix.scenario }})
+        env:
+          DRISHTI_FAULT_DUMP: "1"
+        run: python scripts/ci/windows_engine_session.py --scenario ${{ matrix.scenario }} --report windows-engine-${{ matrix.scenario }}.txt
         run: python scripts/ci/windows_engine_session.py --scenario ${{ matrix.scenario }} --report windows-engine-${{ matrix.scenario }}.txt
       - name: keep the report
         if: always()
