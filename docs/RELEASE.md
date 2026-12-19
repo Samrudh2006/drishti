@@ -86,6 +86,11 @@ sha256sum Drishti-windows-x64-setup.exe
 - Install it once on a Windows machine and run one task. **An installer nobody installed
   is a candidate, not a release.** If no Windows machine is to hand, say so in the release
   notes rather than implying it was installed.
+- The one-line installer, run once on a Windows runner before the docs point at the new
+  release: `gh workflow run windows-session.yml` and read the `install-line` job. It
+  installs the published release through `scripts/install/install.ps1`, and it fails
+  unless the digest was checked and the entry in Add or remove programs carries the new
+  version. `install.ps1` is not executed anywhere else.
 
 ## What has gone wrong before, so it does not again
 
