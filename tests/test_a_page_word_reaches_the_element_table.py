@@ -77,6 +77,10 @@ def _reads(title: str, waits: tuple[float, ...], *, max_depth: int | None = None
     seen: list[tuple[float, list[Element]]] = []
     for wait in waits:
         time.sleep(wait)
+        # Before the read, not after: three Windows jobs died with an illegal instruction
+        # (0xc000001d) and printed nothing, which cannot tell a crash inside the read from a
+        # crash before it. This line says the read is starting, so the log shows which one.
+        print(f"page probe: starting a read after {wait:.0f}s", file=sys.__stdout__, flush=True)
         seen.append((wait, read_the_screen(title_contains=title, max_depth=max_depth)))
     return seen
 
@@ -110,6 +114,7 @@ def test_a_page_s_own_word_reaches_the_element_table(tmp_path: Path) -> None:
     )
     found: list[str] = []
 
+    print("page probe: launching Chrome", file=sys.__stdout__, flush=True)
     plain = _launch(page, force_accessibility=False, profile=tmp_path / "profile-plain")
     try:
         for wait, elements in _reads(PAGE_TITLE, (2.0, 8.0)):
