@@ -56,11 +56,23 @@ def list_displays() -> list[DisplayGeometry]:
     ensure_dpi_aware()
     found: list[DisplayGeometry] = []
 
+    monitors: list[Any] = []
+
     def collect(hmonitor: Any, _hdc: Any, _rect: Any, _lparam: Any) -> bool:
+        # The handle, and nothing else: GetMonitorInfoW and the geometry are built below,
+        # after the enumeration, so nothing in here can fault the process.
+        monitors.append(hmonitor)
+        return True
+
+    # Keep a reference to the callback for the duration of the call.
+    callback = _MONITORENUMPROC(collect)
+    if not user32.EnumDisplayMonitors(None, None, callback, 0):
+        raise OSError(ctypes.get_last_error(), "EnumDisplayMonitors failed")  # type: ignore[attr-defined]
+    for hmonitor in monitors:
         info = _MONITORINFOEXW()
         info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
         if not user32.GetMonitorInfoW(hmonitor, ctypes.byref(info)):
-            return True
+            continue
         rect = info.rcMonitor
         found.append(
             DisplayGeometry(
@@ -73,12 +85,6 @@ def list_displays() -> list[DisplayGeometry]:
                 is_main=bool(info.dwFlags & MONITORINFOF_PRIMARY),
             )
         )
-        return True
-
-    # Keep a reference to the callback for the duration of the call.
-    callback = _MONITORENUMPROC(collect)
-    if not user32.EnumDisplayMonitors(None, None, callback, 0):
-        raise OSError(ctypes.get_last_error(), "EnumDisplayMonitors failed")  # type: ignore[attr-defined]
     found.sort(key=lambda d: (not d.is_main, d.x, d.y))
     return found
 
