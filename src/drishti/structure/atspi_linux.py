@@ -37,6 +37,8 @@ ACCESSIBLE = "org.a11y.atspi.Accessible"
 COMPONENT = "org.a11y.atspi.Component"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 NULL_PATH = "/org/a11y/atspi/null"
+# What AT-SPI answers for an element that is not on screen.
+NO_EXTENTS = -2147483648
 
 MAX_NODES = 120
 MAX_DEPTH = 6
@@ -106,17 +108,135 @@ def _actions_for(role: str) -> list[str]:
     return actions
 
 
+MAX_APPLICATIONS = 64
+MAX_WINDOWS = 16
+
+
+def applications(address: str) -> list[tuple[str, str]]:
+    """Every application the accessibility bus knows, in the order it registered."""
+    out: list[tuple[str, str]] = []
+    for index in range(MAX_APPLICATIONS):
+        child = _child(address, reader.REGISTRY, reader.REGISTRY_ROOT, index)
+        if child is None:
+            break
+        out.append(child)
+    return out
+
+
+def active_window() -> tuple[int, str]:
+    """The desktop's focused window and its title, or (0, "") when it cannot say.
+
+    `_NET_ACTIVE_WINDOW` is what a window manager publishes and it names the client
+    window, so its title is the application's own. A session with no window manager
+    sets nothing, and the X input focus is the window itself there; under a window
+    manager the input focus can be the frame, whose title is the same title.
+    """
+    try:
+        from drishti._x11 import X11Error, open_display
+    except Exception:
+        return 0, ""
+    try:
+        display = open_display()
+    except X11Error:
+        return 0, ""
+    try:
+        candidates: list[int] = []
+        published = display.prop_cardinals(display.root, "_NET_ACTIVE_WINDOW")
+        if published:
+            candidates.append(int(published[0]))
+        candidates.append(int(display.focused()))
+        for window in candidates:
+            if not window:
+                continue
+            title = display.title(window)
+            if title:
+                return window, title
+        return 0, ""
+    except Exception:
+        return 0, ""
+    finally:
+        display.close()
+
+
+def _window_titles(address: str, app: tuple[str, str]) -> list[str]:
+    """The names of an application's top-level windows, as the bus reports them."""
+    titles: list[str] = []
+    for index in range(MAX_WINDOWS):
+        child = _child(address, app[0], app[1], index)
+        if child is None:
+            break
+        name = _property(address, child[0], child[1], "Name")
+        if isinstance(name, str) and name:
+            titles.append(name)
+    return titles
+
+
+def _match(address: str, apps: list[tuple[str, str]], title: str) -> tuple[str, str] | None:
+    """The application with a window of this title, when exactly one has one."""
+    if not title:
+        return None
+    matches = [app for app in apps if title in _window_titles(address, app)]
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
+
+def focused_application_exact() -> tuple[str, str] | None:
+    """The focused application, or None when the desktop cannot say which it is.
+
+    Nothing is guessed here: no match means None, so a caller that must not act on
+    the wrong application can ask this and stop.
+    """
+    address = reader._address()
+    if address is None:
+        return None
+    apps = applications(address)
+    if not apps:
+        return None
+    _, title = active_window()
+    return _match(address, apps, title)
+
+
 def focused_application() -> tuple[str, str] | None:
     """The application the desktop has focused, as (bus name, path).
 
     This is the key a session's cache is held against: the bus name changes with the
     application, so a window that changed is a different key, and a cache cannot go on
     serving the previous application's tree under the new one's name.
+
+    The focused application used to be child 0 of the registry root - the first
+    application that registered, not the one in front. With one application on the
+    desktop those are the same, which is why every test passed; with a window manager
+    and a second application they are not, and a client that reads and clicks the first
+    application's controls while the person looks at another is worse than one that
+    does nothing at all. So the active window's title is matched against each
+    application's own window titles (`ProcessId` is not served by every AT-SPI
+    version, and this one does not serve it), and only when nothing matches does this
+    answer at all when there is more than one application and no title matches: with
+    one application the answer is not a choice, and with several it would be a guess,
+    and a guess here reads and clicks another program's controls.
     """
     address = reader._address()
     if address is None:
         return None
-    return _child(address, reader.REGISTRY, reader.REGISTRY_ROOT, 0)
+    apps = applications(address)
+    if not apps:
+        return None
+    _, title = active_window()
+    found = _match(address, apps, title)
+    if found is not None:
+        return found
+    if len(apps) == 1:
+        # One application on the desktop is not a choice, so answering it is not a
+        # guess. This is the bare-session case: Xvfb, a minimal desktop, or a window
+        # manager that publishes no active window.
+        return apps[0]
+    # More than one application and no window whose title matches any of them. The
+    # first registered application would be a guess, and a guess here reads and clicks
+    # another program's controls - the confident-wrong-application failure this
+    # function exists to end. No answer is the honest one: the caller says it cannot
+    # tell which application is in front instead of acting on the wrong one.
+    return None
 
 
 def elements(limit: int = MAX_NODES, root: tuple[str, str] | None = None) -> list[dict[str, Any]]:
@@ -133,6 +253,20 @@ def elements(limit: int = MAX_NODES, root: tuple[str, str] | None = None) -> lis
     if root is None:
         root = focused_application()
     if root is None:
+        known = applications(address)
+        if known:
+            # The bus has applications and none of them is the one in front: more than
+            # one is open and no window title matched. Saying so is the point - a person
+            # who reads "I cannot tell which application you mean" learns something, and
+            # a person whose click lands in another program learns to stop trusting the
+            # product. This is a deliberate refusal, not a failure to read.
+            from .reader import ReaderUnavailable
+
+            raise ReaderUnavailable(
+                "cannot tell which application is in front: the accessibility bus lists "
+                f"{len(known)} applications and none of their windows carries the active "
+                "window's title, so nothing was read and nothing will be clicked"
+            )
         return []
 
     out: list[dict[str, Any]] = []
@@ -155,9 +289,16 @@ def elements(limit: int = MAX_NODES, root: tuple[str, str] | None = None) -> lis
         extents = reader._call(address, dest, path, f"{COMPONENT}.GetExtents", "0")
         if isinstance(extents, tuple) and extents and isinstance(extents[0], tuple) and len(extents[0]) == 4:
             try:
-                entry["rect"] = [int(value) for value in extents[0]]
+                box = [int(value) for value in extents[0]]
             except (TypeError, ValueError):
-                pass
+                box = []
+            # A control that is not on screen has no box, and AT-SPI says so with
+            # INT_MIN coordinates - a hidden copy of a toolbar's buttons carries the
+            # same name as the visible one, and handing both to the resolver turned
+            # "press Save" into "two controls are called Save, which one?". No box
+            # means not on screen, so it is not a candidate to press.
+            if box and NO_EXTENTS not in box[:2] and box[2] > 0 and box[3] > 0:
+                entry["rect"] = box
         out.append(entry)
         if depth >= MAX_DEPTH:
             continue
