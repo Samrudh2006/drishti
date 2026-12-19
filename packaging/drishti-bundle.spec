@@ -19,6 +19,8 @@
 
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files
+
 ROOT = Path(SPECPATH).parent
 
 a = Analysis(
@@ -26,6 +28,9 @@ a = Analysis(
     pathex=[str(ROOT / "src")],
     binaries=[],
     datas=[
+        # The Windows reader's own two DLLs, as in drishti.spec: the module arrives
+        # through PyInstaller's analysis, the files under uiautomation/bin do not.
+        *collect_data_files("uiautomation"),
         (str(ROOT / "src" / "drishti" / "pill" / "assets" / "*.png"), "drishti/pill/assets"),
         (str(ROOT / "src" / "drishti" / "pill" / "assets" / "sky.jpg"), "drishti/pill/assets"),
         # The update checker's trust anchor. A frozen build has no source tree to

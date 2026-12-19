@@ -246,3 +246,81 @@ def test_a_step_that_accepts_an_exit_status_ends_the_step_itself() -> None:
                 "so the check's status decides the run instead of the verdict"
             )
     assert checked, "no workflow treats exit 2 as its own answer any more"
+
+
+def _jobs(path: Path) -> dict[str, str]:
+    """The workflow's jobs, as name to text, without a YAML parser.
+
+    A job starts at a two-space-indented key under `jobs:` and runs to the next one.
+    Good enough for the questions below, which are about what a job's steps contain.
+    """
+    body = path.read_text(encoding="utf-8")
+    if "\njobs:\n" not in body:
+        return {}
+    tail = body.split("\njobs:\n", 1)[1]
+    found: dict[str, str] = {}
+    name: str | None = None
+    lines: list[str] = []
+    for line in tail.splitlines():
+        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            if name:
+                found[name] = "\n".join(lines)
+            name, lines = match.group(1), [line]
+        elif name:
+            lines.append(line)
+    if name:
+        found[name] = "\n".join(lines)
+    return found
+
+
+def _dev_extra_carries_the_reader_on_windows() -> bool:
+    body = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    # The array ends at the first line that is just the bracket: the comment inside it
+    # quotes ".[dev]", and a split on any bracket would stop there.
+    dev = body.split("\ndev = [", 1)[-1].split("\n]", 1)[0]
+    return "uiautomation==" in dev and "sys_platform == 'win32'" in dev
+
+
+def test_the_dev_extra_carries_the_windows_reader_on_windows() -> None:
+    """`.[dev]` on a Windows runner has to be able to read a window.
+
+    For sixty ci runs the Windows lanes installed `.[dev]`, which did not carry the
+    `uia` extra, so `uiautomation` was absent and the product's own element reader
+    could not run in the one place Windows behaviour is tested. windows-engine's
+    brain log said so in one line - "the reader could not run (UiaUnavailable:
+    uiautomation is not available here)" - and nothing else did. A lane whose whole
+    purpose is to prove the engine drives a real desktop was doing it with the
+    element reader switched off.
+    """
+    assert _dev_extra_carries_the_reader_on_windows(), (
+        "the dev extra does not carry uiautomation on Windows, so every Windows job that "
+        "installs .[dev] runs with the element reader unavailable"
+    )
+
+
+def test_every_windows_job_that_runs_pytest_can_read_a_window() -> None:
+    """A Windows job that tests the product has to have the product's reader.
+
+    The install line is what decides it: `.[dev,uia]` names the extra, `.[dev]` relies
+    on the extra carrying it (asserted above), and a bare `pip install -e .` has
+    neither. This is the guard for that class of mistake - a dependency the product
+    needs at runtime, missing from the job that judges it, reported as a red lane
+    rather than as a missing module.
+    """
+    relied_on_dev = _dev_extra_carries_the_reader_on_windows()
+    offenders: list[str] = []
+    for path in WORKFLOWS:
+        for name, job in _jobs(path).items():
+            if "windows-latest" not in job and "windows-2022" not in job:
+                continue
+            if "pytest" not in job:
+                continue
+            names_the_extra = "uiautomation" in job or re.search(r"\.\[[^\]]*uia[^\]]*\]", job)
+            if names_the_extra or relied_on_dev:
+                continue
+            offenders.append(f"{path.name}:{name}")
+    assert not offenders, (
+        "these Windows jobs run pytest without the element reader installed: "
+        + ", ".join(offenders)
+    )

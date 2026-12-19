@@ -29,6 +29,15 @@ a = Analysis(
     # from (update.py opens it next to itself), and a missing file answers no_key
     # forever without failing loudly. Paths here are relative to this spec's folder.
     datas=[
+        # uiautomation ships UIAutomationClient_VC140_X64.dll and the X86 one under its
+        # own bin/ folder, loads them at import of its _DllClient, and prints "Can not
+        # load dll. Functionalities related to Bitmap are not available" when they are
+        # missing. hiddenimports puts the module in the bundle but not the two files
+        # beside it, so the 0.1.9 build printed exactly that warning twice and quietly
+        # shipped a reader without its bitmap helpers. A build that warns about a
+        # missing library and loses a capability is the shape of defect this tree keeps
+        # finding, so the folder is collected rather than left to a warning.
+        *collect_data_files("uiautomation"),
         *collect_data_files("onnx_asr"),
         # runtime_available() does not import anything: it asks importlib.metadata for each
         # distribution's INSTALLER file, which is the .dist-info folder beside the package.
