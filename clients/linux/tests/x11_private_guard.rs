@@ -83,9 +83,13 @@ fn a_target_that_exited_before_the_capture_is_refused() {
         start_time: start_time_of(pid),
     };
     // Exited and not yet reaped: /proc still has the entry, and a probe that
-    // only read the start time would call this process live.
-    std::thread::sleep(std::time::Duration::from_millis(600));
-    assert_eq!(ProcProbe.liveness(pid), Liveness::Exited);
+    // only read the start time would call this process live. Polled with a
+    // deadline rather than slept for a fixed time.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while ProcProbe.liveness(pid) != Liveness::Exited {
+        assert!(std::time::Instant::now() < deadline, "the child never exited");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
 
     let mut capture = X11Capture::new(X11::connect().expect("a connection"), Some(binding))
         .expect("private mode on this server");

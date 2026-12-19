@@ -43,6 +43,21 @@ fn pack(conn: &x11rb::rust_connection::RustConnection, rgb: u32) -> u32 {
     field(rgb >> 16, visual.red_mask) | field(rgb >> 8, visual.green_mask) | field(rgb, visual.blue_mask)
 }
 
+/// Poll until `f` answers, with a deadline, rather than sleeping a fixed time
+/// and hoping the server had caught up. Waiting for a fact is deterministic;
+/// waiting for a duration is a test that fails on a slower machine for a
+/// reason nobody can reproduce.
+fn until<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if let Some(v) = f() {
+            return v;
+        }
+        assert!(std::time::Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 fn place(conn: &x11rb::rust_connection::RustConnection, root: u32, x: i16, y: i16, w: u16, h: u16, pixel: u32) -> u32 {
     let win = conn.generate_id().unwrap();
     conn.create_window(
@@ -194,10 +209,14 @@ fn private_mode_reads_the_window_itself_and_says_so() {
     let target = TargetBinding { pid: 1, start_time: 0 };
     let green = place(&conn, root, 40, 30, 200, 150, pack(&conn, GREEN));
     conn.sync().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(120));
 
     let mut capture = PrivateCapture::new(target, vec![green]).unwrap();
-    let got = capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap();
+    let got = until("the window's own pixels", || {
+        capture
+            .capture([0.0, 0.0, 400.0, 300.0])
+            .ok()
+            .filter(|g| g.seen == Seen::WindowContents && pixel_at(&g.image, 60, 60) == [0, 255, 0])
+    });
     assert_eq!(got.seen, Seen::WindowContents, "these are the window's pixels");
     assert_eq!((got.image.width, got.image.height), (400, 300));
     // The window is at (40,30), so (60,60) in the frame is inside it.
@@ -208,8 +227,14 @@ fn private_mode_reads_the_window_itself_and_says_so() {
     // the screen shows, which is why the frame is labelled.
     let cover = place(&conn, root, 0, 0, 400, 300, pack(&conn, RED));
     conn.sync().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(120));
-    let covered = capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap();
+    // The cover is a different window; the target's own pixmap still holds its
+    // own pixels, which is the point.
+    let covered = until("the covered window's own pixels", || {
+        capture
+            .capture([0.0, 0.0, 400.0, 300.0])
+            .ok()
+            .filter(|g| g.seen == Seen::WindowContents && pixel_at(&g.image, 60, 60) == [0, 255, 0])
+    });
     assert_eq!(covered.seen, Seen::WindowContents);
     assert_eq!(
         pixel_at(&covered.image, 60, 60),
@@ -220,13 +245,22 @@ fn private_mode_reads_the_window_itself_and_says_so() {
     // Unmapped: a named refusal, not a black frame.
     conn.unmap_window(green).unwrap();
     conn.sync().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(120));
-    assert_eq!(capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap_err(), Refusal::NoWindow);
+    assert_eq!(
+        until("the unmapped refusal", || {
+            capture.capture([0.0, 0.0, 400.0, 300.0]).err().filter(|e| *e == Refusal::NoWindow)
+        }),
+        Refusal::NoWindow
+    );
 
     // Destroyed between the redirect and the read: the other named refusal.
     conn.destroy_window(green).unwrap();
     conn.sync().unwrap();
-    assert_eq!(capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap_err(), Refusal::Vanished);
+    assert_eq!(
+        until("the destroyed refusal", || {
+            capture.capture([0.0, 0.0, 400.0, 300.0]).err().filter(|e| *e == Refusal::Vanished)
+        }),
+        Refusal::Vanished
+    );
     conn.destroy_window(cover).unwrap();
     conn.sync().unwrap();
 }
