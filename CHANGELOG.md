@@ -18,6 +18,26 @@ Newest first. Versions follow the tags in this repository.
   `tests/test_install_scripts.py` proves the shell script's refusal by putting a `curl`
   of its own first on PATH; the PowerShell script has never run on Windows, and the test
   says so rather than implying otherwise.
+  matches.** A run that finishes is written down - the words that asked for it, the app,
+  the window, every step that reached the screen, how it ended - in
+  `~/.drishti/work-memory.jsonl`, one JSON object per line, owner-only, bounded to the
+  last 200 records and 30 days with the newest ten always kept. A step is a command that
+  means the same thing tomorrow or a control named by its role and its name; a coordinate
+  is never stored, so there is nothing to replay at a stale pixel, and **what was typed is
+  never stored either** - only the control it went into and how many characters, because
+  a memory that kept keystrokes would be a keystroke log of everything typed into Drishti.
+  A run that typed is still repeatable: the typing step is a gap the repeat asks for, and
+  the person supplies the words.
+  "do that again" resolves to the newest run that finished in the app in front (or the
+  newest anywhere, named with its time and app), re-finds every control through the
+  recovery ladder, and refuses with the step that stopped it rather than planning
+  something fresh that would look like the same work. A run the person stops is recorded
+  as a correction, and the next task in that app is told to do that step differently.
+  `drishti memory` lists, shows, finds, forgets (loudly: how many, and which apps) and
+  takes a correction in the person's own words. `drishti again` refuses in one sentence and
+  names the run: repeating drives a screen, so it is the window's command. Driven end to end by the real `SessionOurBrain` in the suite; not yet run against a
+  live Windows desktop.
+>>>>>>> ebdf0ee (docs: the memory, its retention rule, and the sentence about typing)
 
 - **Background mode really posts to the app, and says what it did.** The mode was
   offered to anyone who named an app, and the shipped Python client carried every line
