@@ -143,8 +143,18 @@ def _safe_error_text(body: bytes, limit: int = 400) -> str:
 
 
 async def _sse_data(resp: httpx.Response) -> AsyncIterator[str | None]:
-    """The `data:` payload of each line, with None at every event boundary."""
+    """The `data:` payload of each line, with None at every event boundary.
+
+    A UTF-8 byte-order mark in front of the first line is stripped. Some servers write
+    one, and it makes the line start with something other than "data:", so the first
+    event of the turn was read as a line nobody wanted and thrown away - a silent loss
+    of the beginning of the answer rather than an error anyone could see.
+    """
+    first = True
     async for line in resp.aiter_lines():
+        if first:
+            line = line.lstrip("\ufeff")
+            first = False
         if not line:
             yield None
         elif line.startswith("data:"):
