@@ -41,7 +41,7 @@ answer, and the caller that falls back says so.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol, Sequence
 
 from .events import SCROLL_PX_PER_LINE
@@ -339,6 +339,24 @@ class Poster:
             return 0, f"{self.target.name} has no window open that takes keys"
         return handle, ""
 
+    def _client_point(self, handle: int, msg: Msg) -> Msg:
+        """The same message with the point in the posted window's own coordinates.
+
+        A mouse message carries its point in the *window's* client space, not the
+        screen's: Windows unpacks the lparam as a client point, and every control
+        hit-tests with it. This module carried the screen point in `x`/`y` and left
+        the lparam at zero, so a posted click landed at the posted window's own
+        origin - in a window with anything packed above the target, a different
+        control, or nothing at all. Tk is the plain example: its window procedure
+        reads the point straight out of the message
+        (`Tk_PointerEvent(hwnd, LOWORD(lParam), HIWORD(lParam))`), so the wrong point
+        is a click on the wrong thing and no way to tell from the report.
+        """
+        x = float(msg.x or 0.0)
+        y = float(msg.y or 0.0)
+        client_x, client_y = self.desk.to_client(handle, x, y)
+        return replace(msg, lparam=point_lparam(client_x, client_y))
+
     def _post_all(self, handle: int, messages: Sequence[Msg]) -> str:
         """Post every message to one window; return why it stopped, or "".
 
@@ -353,6 +371,8 @@ class Poster:
 
                     time.sleep(msg.ms / 1000.0)
                 continue
+            if msg.kind in ("mouse", "wheel"):
+                msg = self._client_point(handle, msg)
             why = self.desk.post(handle, msg)
             if why:
                 return why

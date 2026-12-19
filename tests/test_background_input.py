@@ -45,6 +45,7 @@ class FakeDesk:
         self.keys_window = keys_window
         self.under = under if under is not None else {(10, 20): WINDOW}
         self.moved: list[tuple[float, float]] = []
+        self.converted: list[tuple[int, float, float]] = []
 
     def window_at(self, x: float, y: float) -> int:
         return self.under.get((int(x), int(y)), 0)
@@ -64,6 +65,7 @@ class FakeDesk:
         return ""
 
     def to_client(self, handle: int, x: float, y: float) -> tuple[int, int]:
+        self.converted.append((handle, x, y))
         return (int(x) - 100, int(y) - 100)
 
     def keys_to(self, target: Target) -> int:
@@ -103,6 +105,38 @@ def test_a_click_is_a_button_down_and_up_at_the_planned_point() -> None:
     assert all(handle == WINDOW for handle, _m in desk.posted), "a message went to another window"
     # The point travels in screen space; the window is found from it and converts.
     assert desk.posted[0][1].x == 10 and desk.posted[0][1].y == 20
+
+
+def test_a_click_says_where_it_is_in_the_posted_windows_own_coordinates() -> None:
+    """A mouse message carries a *client* point, and lparam 0 is a click at the origin.
+
+    This is the bug the mode shipped with: `mouse_msg` kept the screen point in
+    `x`/`y` and left `lparam` at zero, so every posted click landed at the posted
+    window's (0, 0) - in a window with anything above the target, a different control
+    or nothing at all - while the report said the messages went to the app. Tk reads
+    the point straight out of the message (`Tk_PointerEvent(hwnd, LOWORD(lParam),
+    HIWORD(lParam))`), so this is the whole difference between a click on the button
+    and a click on the corner.
+    """
+    line, desk = poster(FakeDesk(under={(110, 120): WINDOW}))
+    line.click(110, 120)
+    down = desk.posted[0][1]
+    assert down.lparam == background.point_lparam(10, 20), (
+        f"the click carries {down.lparam:#x}, which Windows reads as the window's own point "
+        f"{down.lparam & 0xFFFF},{(down.lparam >> 16) & 0xFFFF}, not the client point (10, 20)"
+    )
+    assert [handle for handle, _x, _y in desk.converted] == [WINDOW, WINDOW], (
+        "the point was not converted for the window the messages were posted to"
+    )
+    assert (desk.converted[0][1], desk.converted[0][2]) == (110.0, 120.0)
+
+
+def test_a_wheel_says_where_it_is_in_the_posted_windows_own_coordinates() -> None:
+    """The wheel is hit-tested at its point too, and it is the same conversion."""
+    line, desk = poster(FakeDesk(under={(110, 120): WINDOW}))
+    line.scroll(110, 120, 0, 80)
+    wheel = desk.posted[0][1]
+    assert wheel.lparam == background.point_lparam(10, 20), f"the wheel carries {wheel.lparam:#x}"
 
 
 def test_text_is_one_character_message_per_utf16_unit() -> None:
