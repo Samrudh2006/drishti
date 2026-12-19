@@ -64,6 +64,11 @@ class Planned(Session):
         self.pill = PillFeed()
         # And the paint hook it installs, which the stand-in has no client for.
         self.on_paint: Any = None
+        # The mode `plan()` reads before it offers a saved skill: a stand-in that skipped
+        # `__init__` has to carry it too, or the wiring under test trips over the stub.
+        self.mode = "act"
+        # Skills already shown this session; empty here, so a saved skill would be shown.
+        self.skills_previewed: set[str] = set()
 
     async def publish_tasks(self, *_a: Any, **_k: Any) -> None:
         self.order.append("publish")

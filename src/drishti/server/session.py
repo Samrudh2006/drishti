@@ -611,13 +611,24 @@ class Session:
             existing._on_line = self._stream_say  # noqa: SLF001 - the run owns one stream
             return existing
         stream = SaidStream(existing or [], self._stream_say)
-        b.said = stream
+        try:
+            b.said = stream
+        except AttributeError:
+            # Streaming a line as it lands is how the words reach a person sooner; it is
+            # not a reason for a run to fail. An object that cannot carry the attribute
+            # keeps the plain list it had, and the run says everything at the end as it
+            # did before.
+            return existing if existing is not None else []
         return stream
 
     def _stream_say(self, line: str) -> bool:
-        """Send one line now. False when there is no client to send it to."""
-        if self.ws is None:
-            return False
+        """Send one line now. False when nothing could take it.
+
+        A session with no websocket still has `emit` - a test, or any session whose lines
+        are read rather than pushed - so the line is emitted there instead of being
+        dropped. Returning False is reserved for the case where there is no event loop to
+        schedule on, which is the only one where the line has nowhere to go at all.
+        """
         try:
             asyncio.get_running_loop().create_task(self.emit("say", text=line))
         except RuntimeError:
