@@ -60,9 +60,26 @@ def _rows(items: Sequence[Element]) -> list[ladder.Row]:
                 name=element.label(),
                 rect=(rect.x, rect.y, rect.width, rect.height) if rect is not None else None,
                 enabled=element.enabled,
+                # A row a picture produced says so in its own id. The ladder uses it to
+                # let a word in a picture be pressed as text, which is the one thing the
+                # role table refuses on purpose: a tree's static label is not a control.
+                ocr=str(getattr(element, "eid", "") or "").startswith("ocr:"),
             )
         )
     return out
+
+
+def _picture_roles(items: Sequence[Element]) -> frozenset[str]:
+    """The roles a picture's own rows can be pressed as, taken from the rows.
+
+    Only a row that came from a picture contributes one, so this cannot turn a
+    labelled button into a two-control question on a screen that has a tree.
+    """
+    return frozenset(
+        str(element.role or "").strip().lower()
+        for element in items
+        if str(getattr(element, "eid", "") or "").startswith("ocr:")
+    )
 
 
 def find(elements: Sequence[Element] | Iterable[Element], name: str) -> Found:
@@ -75,7 +92,7 @@ def find(elements: Sequence[Element] | Iterable[Element], name: str) -> Found:
     """
     items = [element for element in elements]
     found = Found(name=name, total=len(items))
-    answer = ladder.resolve(_rows(items), name, roles=CLICKABLE)
+    answer = ladder.resolve(_rows(items), name, roles=CLICKABLE | _picture_roles(items))
     found.state, found.rung, found.question = answer.state, answer.rung, answer.question
     # How many elements carry the name on screen, whatever their role: the trace prints
     # this, and a static label that carries the same word is part of the answer a person

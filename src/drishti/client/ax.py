@@ -269,6 +269,13 @@ def table_payload(
         value = str(getattr(element, "value", "") or "").strip()
         if value:
             item["value"] = value[:120]
+        # A row read from a picture says so on the row itself. `subrole` is a field the
+        # brain has always accepted (elements.TEXT_KEYS); what is new is a client
+        # filling it in for text a person can press. It travels because the brain needs
+        # it to price and to speak the line: `text "Save"` is a word in a picture and
+        # `button "Save"` is a control the app named, and they are not the same claim.
+        if str(getattr(element, "eid", "") or "").startswith("ocr:"):
+            item["subrole"] = "ocr"
         dialog = str(getattr(element, "dialog", "") or "").strip()
         if dialog:
             item["dialog"] = dialog[:120]

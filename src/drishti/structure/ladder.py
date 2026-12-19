@@ -148,6 +148,12 @@ class Row:
     enabled: bool = True
     ancestor: str = ""
     dialog: str = ""
+    # Read from a picture rather than from the app's tree (`structure/ocr.py`). The row
+    # has a role of `text` because a word in a picture has no other role, and the
+    # vocabulary deliberately does not let `text` be pressed - so this flag is what
+    # makes a word in a picture recoverable by name without making a label in a tree
+    # pressable.
+    ocr: bool = False
 
     def describe(self) -> str:
         """`button "Save changes"`, for a sentence a person reads."""
@@ -223,6 +229,7 @@ def rows_of(table: Any) -> list[Row]:
                 enabled=el.get("enabled") is not False,
                 ancestor=ancestor.strip() if isinstance(ancestor, str) else "",
                 dialog=dialog.strip() if isinstance(dialog, str) else "",
+                ocr=str(el.get("subrole") or "").strip().lower() == "ocr",
             )
         )
     return out
@@ -273,8 +280,15 @@ def _role_ok(row: Row, roles: frozenset[str] | None) -> bool:
     to carry the name is not a control, and letting it be a candidate would turn every
     labelled button into a two-control question. A caller that needs a narrower set - a
     routine replaying the role it recorded - passes it.
+
+    A row read from a picture is the exception, and it is the whole reason the flag
+    exists: its role is ``text`` because that is all a picture can say, and without this
+    a word in a canvas could be found by no recovery at all - on exactly the screens
+    where recovery is the only way to find anything.
     """
     if roles is None:
+        if row.ocr and role_name(row.role) == "text":
+            return True
         return _actionable_role(row.role)
     return role_name(row.role) in roles
 
