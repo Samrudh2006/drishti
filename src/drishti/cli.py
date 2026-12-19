@@ -3544,7 +3544,7 @@ def build_parser() -> argparse.ArgumentParser:
             "allow Groq only after confirming this key belongs to a Free org and approving cloud "
             "input. Groq is the fast path and never the serving path: Free is 100 requests a day and "
             "8,000 tokens a minute, about two vision turns a minute, so a limit hit at lunchtime is "
-            "the quota and not a broken app",
+            "the quota and not a broken app"
         ),
     )
     serve.add_argument(
