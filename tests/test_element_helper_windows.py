@@ -64,9 +64,13 @@ def test_the_real_walk_comes_back_through_the_helper(probe_window) -> None:
         )
     from drishti.structure.reader import close_shared, read_elements
     from drishti.structure.reader_process import ProcessReader
+    from drishti.structure.uia_win import UiaUnavailable
 
     try:
-        found = read_elements(title_contains=TITLE)
+        try:
+            found = read_elements(title_contains=TITLE)
+        except UiaUnavailable as missing:
+            pytest.skip(f"no UI Automation here: {missing}")
         assert found, "the probe window produced no elements through the helper"
         assert any(element.name == "Save" for element in found), [e.name for e in found]
         assert all(element.rect is not None for element in found if element.role == "button")
@@ -99,6 +103,7 @@ def test_a_fault_in_the_real_helper_is_survived_with_its_exit_code(probe_window)
             "half is proved on this machine by tests/test_element_helper.py"
         )
     from drishti.structure.reader_process import ProcessReader, ReaderDied
+    from drishti.structure.uia_win import UiaUnavailable
     from drishti.structure.win_helper import FAULT_ENV
 
     import subprocess
@@ -117,7 +122,10 @@ def test_a_fault_in_the_real_helper_is_survived_with_its_exit_code(probe_window)
 
     reader = ProcessReader(on_death=deaths.append, spawn=spawn)
     try:
-        found = reader.read(reader.window(TITLE))
+        try:
+            found = reader.read(reader.window(TITLE))
+        except UiaUnavailable as missing:
+            pytest.skip(f"no UI Automation here: {missing}")
         assert found, "the probe window produced no elements before the fault"
 
         # Only a new subprocess can inherit the fault setting. Deliberately

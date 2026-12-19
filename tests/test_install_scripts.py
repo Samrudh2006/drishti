@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,10 @@ PS1 = ROOT / "scripts" / "install" / "install.ps1"
 # have no `sh` on PATH, and a skip there is honest rather than a pass.
 HAS_SH = shutil.which("sh") is not None
 shell_only = pytest.mark.skipif(not HAS_SH, reason="no sh on this machine")
+linux_tarball_only = pytest.mark.skipif(
+    sys.platform != "linux",
+    reason="the artifact under test is a Linux tarball and its installer is meaningless on another platform",
+)
 
 ASSET = "drishti-0.1.9-linux-x86_64.tar.gz"
 BASE = "https://github.com/Samrudh2006/drishti/releases/download/v0.1.9"
@@ -158,6 +163,7 @@ def test_the_shell_script_parses() -> None:
 
 
 @shell_only
+@linux_tarball_only
 def test_a_tarball_that_does_not_match_the_published_digest_is_refused(tmp_path: Path) -> None:
     """The whole point of the digest is that this run installs nothing and runs nothing."""
     harness = Harness(tmp_path)
@@ -169,6 +175,7 @@ def test_a_tarball_that_does_not_match_the_published_digest_is_refused(tmp_path:
 
 
 @shell_only
+@linux_tarball_only
 def test_a_tarball_that_matches_reaches_the_installer_it_carries(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
     result = harness.run(digest=harness.digest)
@@ -178,7 +185,7 @@ def test_a_tarball_that_matches_reaches_the_installer_it_carries(tmp_path: Path)
 
 
 @shell_only
-@shell_only
+@linux_tarball_only
 def test_a_release_with_no_linux_tarball_is_refused(tmp_path: Path) -> None:
     """Today's real state: the newest release carries the Windows installer only."""
     harness = Harness(tmp_path)

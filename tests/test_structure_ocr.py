@@ -240,7 +240,7 @@ def test_no_binary_is_a_sentence_with_the_command_that_installs_it(monkeypatch: 
         ocr.words_in(b"not a picture")
 
     assert "tesseract" in raised.value.sentence
-    assert ocr.install_command("linux") in raised.value.sentence
+    assert ocr.install_command() in raised.value.sentence
 
 
 @pytest.mark.parametrize(
