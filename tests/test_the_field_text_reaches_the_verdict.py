@@ -62,3 +62,25 @@ def test_the_same_table_without_the_value_still_refuses_the_claim() -> None:
     before = {1: {"role": "edit", "title": ""}}
     after = {1: {"role": "edit", "title": "", "n": 1}}
     assert deterministic_verdict(before, after, "type hello into Notepad", "typed hello") is False
+
+
+def test_the_drop_count_says_where_the_missing_elements_went() -> None:
+    """`the table carries 19 of 35` left sixteen unexplained; this names them.
+
+    The reader found 35 and the table carried 19 on a real desktop, and the log
+    said so without saying why. `numbered` and `dropped` now share one decision,
+    so the count cannot drift from the drop.
+    """
+    from drishti.client.ax import dropped, numbered
+
+    frame = Frame(width=1280, height=720, t=0.0)
+    elements = [
+        field(value="", x=100, y=100),
+        SimpleNamespace(role="", title="no role", x=10, y=10, w=5, h=5),
+        SimpleNamespace(role="button", title="no box"),
+        SimpleNamespace(role="button", title="zero", x=10, y=10, w=0, h=10),
+        SimpleNamespace(role="button", title="far away", x=5000, y=5000, w=10, h=10),
+    ]
+    counts = dropped(elements, frame=frame, display=None)
+    assert counts == {"no role": 1, "no box": 1, "empty box": 1, "outside the frame": 1}
+    assert len(numbered(elements, frame=frame, display=None)) == 1

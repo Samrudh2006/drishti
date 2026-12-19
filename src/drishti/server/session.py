@@ -3056,6 +3056,7 @@ class Session:
             log("elements: not read (no frame yet)")
             return
         try:
+            from drishti.client import ax as ax_module
             from drishti.client.ax import actionable, table_payload
 
             found = self._elements_read(force=force)
@@ -3079,6 +3080,13 @@ class Session:
         # is the same disagreement as before in a new place: every element can be
         # dropped here and the read still looks like a success.
         log(f"elements: the table carries {len(payload.get('elements') or [])} of {len(found)}")
+        # And why the rest went, counted by the same function that dropped them.
+        dropped = ax_module.dropped(found, frame=frame, display=display)
+        if any(dropped.values()):
+            log(
+                "elements: dropped "
+                + ", ".join(f"{count} {reason}" for reason, count in dropped.items() if count)
+            )
         if found and not payload.get("elements"):
             # Every element was dropped, so the two numbers agree on zero and nothing
             # has been read. Say why, with the numbers the drop compares.

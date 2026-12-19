@@ -90,32 +90,61 @@ def numbered(
     screenshot (a wait) needs: the drops that remain are the ones that are facts
     about the element itself.
     """
-    from drishti.engine.framespace import scale_for
-
-    scale_x, scale_y = (scale_for(frame, display) or (1.0, 1.0)) if frame is not None else (1.0, 1.0)
-    frame_w = int(getattr(frame, "width", 0) or 0)
-    frame_h = int(getattr(frame, "height", 0) or 0)
     kept: list[Any] = []
     for element in elements:
-        role = str(getattr(element, "role", "") or "").strip().lower()
-        box = _box(element)
-        if not role or box is None:
+        if _drop_reason(element, frame=frame, display=display) is not None:
             continue
-        x, y, w, h = box
-        if w <= 0 or h <= 0:
-            continue
-        if frame is not None:
-            # The box in the frame the model is looking at, so the brain's own check
-            # ("the centre is inside the frame") means what it says.
-            fx, fy = round(x / scale_x), round(y / scale_y)
-            fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
-            cx, cy = fx + fw // 2, fy + fh // 2
-            if not (0 <= cx < frame_w and 0 <= cy < frame_h):
-                continue
         kept.append(element)
         if len(kept) >= max(1, limit):
             break
     return kept
+
+
+def _drop_reason(element: Any, *, frame: Any = None, display: Any = None) -> str | None:
+    """Why `numbered` does not send this element, or None when it does.
+
+    One function decides, so the reason a count reports and the reason a drop
+    happens can never disagree. The four are the only drops that exist: the wire
+    limit is applied separately, after this.
+    """
+    from drishti.engine.framespace import scale_for
+
+    role = str(getattr(element, "role", "") or "").strip().lower()
+    if not role:
+        return "no role"
+    box = _box(element)
+    if box is None:
+        return "no box"
+    x, y, w, h = box
+    if w <= 0 or h <= 0:
+        return "empty box"
+    if frame is not None:
+        scale_x, scale_y = scale_for(frame, display) or (1.0, 1.0)
+        frame_w = int(getattr(frame, "width", 0) or 0)
+        frame_h = int(getattr(frame, "height", 0) or 0)
+        # The box in the frame the model is looking at, so the brain's own check
+        # ("the centre is inside the frame") means what it says.
+        fx, fy = round(x / scale_x), round(y / scale_y)
+        fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
+        cx, cy = fx + fw // 2, fy + fh // 2
+        if not (0 <= cx < frame_w and 0 <= cy < frame_h):
+            return "outside the frame"
+    return None
+
+
+def dropped(elements: Iterable[Any], *, frame: Any = None, display: Any = None) -> dict[str, int]:
+    """How many elements each drop reason removed, in the order they are checked.
+
+    `the reader found 35` and `the table carries 19 of 35` say sixteen went
+    somewhere. This says where, because a number nobody can act on is how the
+    sixteen stayed unexplained.
+    """
+    counts = {"no role": 0, "no box": 0, "empty box": 0, "outside the frame": 0}
+    for element in elements:
+        reason = _drop_reason(element, frame=frame, display=display)
+        if reason is not None:
+            counts[reason] += 1
+    return counts
 
 
 def table_payload(
