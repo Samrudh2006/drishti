@@ -15,6 +15,11 @@ Three jobs, and none of them installs anything:
   instead of failing quietly or stalling. When there is no usable provider behind
   it - no key for the hosted vendor, and nothing local to fall back to - the local
   model is used as it is, with no budget at all.
+- `choose()` also names a model the person did not: the one this machine can run
+  when the named provider has no key (`local_when_no_key`) and when the machine is
+  offline with `local_llm` empty. Both are the cases where the alternative is no
+  answer at all, both say which model and why in one sentence, and `local_llm`
+  overrides either. A provider that can answer is never replaced.
 
 No model is downloaded here, and none is bundled in the exe: a local model is
 something the person installs and starts, and this module only reads what is
@@ -265,6 +270,34 @@ class Choice:
     sentence: str
 
 
+def _hosted_key(config: Config, spec: str) -> bool:
+    """Whether a spec's vendor has a key, or needs none. A local spec needs none."""
+    vendor, _model = split_spec(spec)
+    if vendor in LOCAL_VENDORS or vendor not in config.key_envs:
+        return True
+    return bool(config.api_key(vendor))
+
+
+def model_on_machine(config: Config, state: LocalState, spec: str = "") -> str:
+    """The model a running server has that can see a screen, named as a spec.
+
+    The suggestion is tried first, because it is the size class this machine's GPU
+    was measured for. When it is not pulled, the first pulled model that can read a
+    picture is used instead: a person who already downloaded `qwen3-vl:8b` should not
+    be told to pull the 2b as well. A text-only model is never chosen - the product
+    acts on a screen, and a model that cannot see one would be guessing.
+    """
+    from drishti.engine.provider.base import model_sees
+
+    vendor, model = split_spec(spec or suggest(config).spec)
+    if model and state.has(model) and model_sees(model):
+        return f"{vendor}:{model}"
+    for name in state.models:
+        if model_sees(name):
+            return f"{vendor}:{name}"
+    return ""
+
+
 def choose(
     config: Config | None = None,
     *,
@@ -272,10 +305,37 @@ def choose(
     first_token_s: float | None = None,
     hosted: str = "",
 ) -> Choice:
-    """Local when it is there and quick enough, hosted otherwise, with the reason in words."""
+    """Local when it is there and quick enough, hosted otherwise, with the reason in words.
+
+    Three things put a local model in front of the hosted one, in this order: the
+    person named it (`local_llm`), the machine is set to offline (`offline = true`,
+    where the local model is the only provider and no fallback exists), or the named
+    provider has no key and a vision model is already running here
+    (`local_when_no_key`). The last one is the first-run case: the model is on the
+    machine, the person has done the right thing, and the run used to end on a
+    missing key instead.
+    """
+    from drishti import offline
+
     config = config or Config()
     hosted = hosted or config.provider
     spec = str(getattr(config, "local_llm", "") or "").strip()
+    if not spec and offline.on(config):
+        spec = offline.spec_for(config)[0]
+    if not spec and getattr(config, "local_when_no_key", True) and not _hosted_key(config, hosted):
+        # A local server is only asked when the named provider cannot answer: this
+        # never overrides a provider that has a key.
+        suggested = suggest(config)
+        found = state if state is not None else probe(suggested.spec, config)
+        if found.server == "ready":
+            picked = model_on_machine(config, found, suggested.spec)
+            if picked:
+                vendor, model = split_spec(picked)
+                sentence = (
+                    f"No key for {split_spec(hosted)[0]}, and {model} is on this machine; using it. "
+                    "Set local_llm to make that choice yours."
+                )
+                return Choice(picked, True, "no_key", sentence)
     if not spec:
         return Choice(hosted, False, "not configured", "")
     vendor, model = split_spec(spec)
@@ -353,6 +413,55 @@ def _timing_of(provider: Provider, fallback: StreamTiming) -> StreamTiming:
     """The answering provider's own timing marks, or ours when it keeps none."""
     timing = getattr(provider, "timing", None)
     return timing if isinstance(timing, StreamTiming) else fallback
+
+
+class Announced:
+    """A provider that says one sentence, once, before its first turn.
+
+    The sentence for a model chosen for the person ("no key for openrouter, and
+    qwen3-vl:2b is on this machine") has to reach them before the work starts, and
+    `pair()` is not async: this is the one place a sentence can be said from inside
+    the stream the brain already awaits.
+    """
+
+    def __init__(self, provider: Provider, sentence: str, tell: Callable[[str], Awaitable[None]]) -> None:
+        self.provider = provider
+        self.sentence = sentence
+        self.tell = tell
+        self.name = provider.name
+        self.supports_images = bool(getattr(provider, "supports_images", False))
+        self.supports_audio_in = bool(getattr(provider, "supports_audio_in", False))
+        self._said = False
+
+    @property
+    def timing(self) -> StreamTiming:
+        return _timing_of(self.provider, StreamTiming())
+
+    async def _say(self) -> None:
+        if not self._said:
+            self._said = True
+            await self.tell(self.sentence)
+
+    async def stream(
+        self,
+        messages: list[Message],
+        *,
+        images: Sequence[Frame] = (),
+        tools: Sequence[ToolSpec] = (),
+        max_tokens: int = 800,
+    ) -> AsyncIterator[str]:
+        await self._say()
+        async for text in self.provider.stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+            yield text
+
+    async def stream_budgeted(
+        self, messages: list[Message], *, images: Sequence[Frame], max_tokens: int, output_budget: TaskOutputBudget,
+    ) -> AsyncIterator[str]:
+        await self._say()
+        async for text in output_budget.backend_stream(
+            self.provider, messages, images=images, tools=(), max_tokens=max_tokens,
+        ):
+            yield text
 
 
 class LocalFirst:
@@ -488,10 +597,20 @@ def pair(
     if not choice.local:
         return hosted
     local = get_provider(choice.spec, config)
-    if not hosted_usable(config, hosted):
-        return local
-    budget = float(getattr(config, "local_first_token_s", 4.0) or 4.0)
-    return LocalFirst(local, hosted, budget=budget, tell=tell)
+    from drishti import offline
+
+    if offline.on(config) or not hosted_usable(config, hosted):
+        # Offline means offline: no provider behind the local one, so there is
+        # nothing for a slow or missing local model to hand the turn to. And a
+        # hosted provider with no key is not a fallback - it raises at the first
+        # call - so the local model stands alone there too.
+        chosen: Provider = local
+    else:
+        budget = float(getattr(config, "local_first_token_s", 4.0) or 4.0)
+        chosen = LocalFirst(local, hosted, budget=budget, tell=tell)
+    if choice.sentence and tell is not None:
+        return Announced(chosen, choice.sentence, tell)
+    return chosen
 
 
 def report(
@@ -510,7 +629,18 @@ def report(
             state = probe(suggestion.spec, config)
         except ValueError:
             state = LocalState("not a local backend", ())
-    lines = [f"GPU: {measured.line}", f"suggests: {suggestion.line()}"]
+    from drishti import offline
+
+    lines = []
+    if offline.on(config):
+        # Said first, because it decides what every line after it means: the hosted
+        # provider named in config is not called, and neither is anything else off
+        # this machine.
+        lines.append(
+            "Offline: on (offline = true). Hosted providers and network features are refused; "
+            "the model below answers, and nothing leaves this machine."
+        )
+    lines += [f"GPU: {measured.line}", f"suggests: {suggestion.line()}"]
     try:
         where = config.base_url(vendor)
     except ValueError as exc:

@@ -92,8 +92,18 @@ DEFAULT_MODELS: dict[str, str] = {
 
 
 def get_provider(spec: str, config: Config | None = None) -> Provider:
-    """The adapter for `spec`. Raises for a vendor we do not serve, by name."""
+    """The adapter for `spec`. Raises for a vendor we do not serve, by name.
+
+    Offline is enforced here rather than in each caller, because this is the one
+    place a spec becomes a provider: a planning brain, a screen question, a
+    decider and an artifact lane all arrive through this door, and none of them
+    can hand a frame or a sentence to a hosted vendor while `offline` is on.
+    """
     config = config or Config()
+    from drishti import offline
+
+    if offline.on(config) and not offline.is_local(spec, config):
+        raise ValueError(offline.refused(spec))
     vendor, model = split_spec(spec)
     mod_name = VENDORS.get(vendor)
     if mod_name is None:

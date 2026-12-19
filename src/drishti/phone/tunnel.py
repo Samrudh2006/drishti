@@ -223,6 +223,11 @@ def _check_edge(url: str) -> None:
 
 
 def run(cfg: Config, origin_only: str | None = None) -> int:
+    from drishti import offline
+
+    if offline.on(cfg):
+        print(f"error: {offline.feature_refused('the phone tunnel', 'Cloudflare')}", file=sys.stderr)
+        return 2
     brain_port = cfg.tunnel_brain_port
     if not 1 <= brain_port <= 65535 or not all(
         0 <= port <= 65535 for port in (cfg.tunnel_consent_port, cfg.tunnel_origin_port)

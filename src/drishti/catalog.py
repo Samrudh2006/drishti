@@ -308,6 +308,13 @@ def load(
     path = cache_path(cfg, vendor)
     cached = _read_cache(path)
     t = now()
+    from drishti import offline
+
+    if offline.on(cfg) and not (_is_fresh(cached, t) and not refresh):
+        # A cached list is this machine's own file and is still served; a fetch is
+        # not, and the sentence names the catalog and the reason rather than
+        # reporting a network failure after the fact.
+        raise CatalogError(offline.feature_refused(f"the {vendor} model catalog", "the network"))
     if _is_fresh(cached, t) and not refresh:
         cat = Catalog(vendor, cached[1], cached[0], "cache")
     else:

@@ -753,6 +753,27 @@ def cmd_update(args: Any) -> int:
     """
     as_json = getattr(args, "json", False)
     current = args.current or _own_version()
+    from drishti import offline
+
+    try:
+        from drishti.config import load_config
+
+        is_offline = offline.on(load_config())
+    except Exception:
+        is_offline = False
+    if is_offline and args.update_cmd != "rollback":
+        # A rollback reads a file this machine already has; a check or a download
+        # asks GitHub. The refusal names which one was refused.
+        out = {
+            "status": "error",
+            "current": current,
+            "error": offline.feature_refused(
+                "the update check" if args.update_cmd == "check" else "the update download", "GitHub"
+            ),
+            "releases_url": Feed().releases_page,
+        }
+        print(json.dumps(out, sort_keys=True) if as_json else out["error"])
+        return 1
     try:
         if args.update_cmd == "check":
             out = check(current, args.platform)
