@@ -322,34 +322,41 @@ class WindowsWindows:
         wanted = (opening.norm(app), opening.norm(exe.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]))
         found: list[Window] = []
 
+        handles: list[int] = []
+
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def visit(hwnd: int, _param: int) -> bool:
+        def collect(hwnd: int, _param: int) -> bool:
+            handles.append(int(hwnd))
+            return True
+
+        user32.EnumWindows(collect, 0)
+        # Everything below used to run inside the enumeration: a title read, a process
+        # lookup and a CloseHandle per window. A window that dies between being listed and
+        # being asked about faults the process from in there, where no `except` sees it.
+        for hwnd in handles:
             if not user32.IsWindowVisible(hwnd):
-                return True
+                continue
             length = user32.GetWindowTextLengthW(hwnd)
             if length == 0:
-                return True
+                continue
             title = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, title, length + 1)
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             handle = kernel32.OpenProcess(0x1000, False, pid)
             if not handle:
-                return True
+                continue
             try:
                 buffer = ctypes.create_unicode_buffer(1024)
                 size = wintypes.DWORD(1024)
                 if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
-                    return True
+                    continue
             finally:
                 kernel32.CloseHandle(handle)
             process = buffer.value.rsplit("\\", 1)[-1]
             stem = process.rsplit(".", 1)[0]
             if opening.norm(stem) in wanted or opening.norm(process) in wanted:
                 found.append(Window(int(hwnd), title.value, stem))
-            return True
-
-        user32.EnumWindows(visit, 0)
         return found
 
     def close(self, window: Window) -> None:  # pragma: no cover - Win32

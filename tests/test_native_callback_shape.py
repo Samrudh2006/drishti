@@ -218,7 +218,7 @@ CALLBACKS: tuple[dict[str, str], ...] = (
     {
         "file": "src/drishti/closing.py",
         "in": "windows",
-        "name": "visit",
+        "name": "collect",
         "native": "EnumWindows",
         "shape": "collect",
     },
@@ -242,7 +242,6 @@ CALLBACKS: tuple[dict[str, str], ...] = (
 # test below fails if a line is left behind for a site that has been fixed: the list is
 # the work, not a permission.
 KNOWN_OPEN: tuple[tuple[str, str, str], ...] = (
-    ("src/drishti/closing.py", "visit", "windows"),
 )
 
 
