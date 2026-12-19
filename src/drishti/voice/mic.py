@@ -127,7 +127,7 @@ class SoundDeviceSource:
 def check_runtime() -> tuple[str, bool]:
     """Prove the Python module and native library load, without recording."""
     try:
-        import sounddevice  # type: ignore[import-not-found,import-untyped]
+        import sounddevice
 
         _, version = sounddevice.get_portaudio_version()
     except (ImportError, OSError) as exc:
