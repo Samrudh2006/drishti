@@ -320,7 +320,11 @@ async def _events(resp: httpx.Response) -> AsyncIterator[dict[str, Any]]:
                 pending.append(data)
                 held += len(data)
                 if held > MAX_EVENT_CHARS:
-                    raise ProviderError(BROKEN_EVENT)
+                    # The ValueError is how the event failed to parse, not why the
+                    # stream is broken: the sentence is the whole answer, so it is
+                    # raised from None rather than chained to a library exception
+                    # that names nothing a person can act on.
+                    raise ProviderError(BROKEN_EVENT) from None
             continue
         except ValueError as exc:
             # json raises ValueError for more than malformed text: a number with more
