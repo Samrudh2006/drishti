@@ -189,6 +189,7 @@
       <a href="#click" data-nav>A click</a>
       <a href="#ahead" data-nav>Ahead</a>
       <a href="#beat" data-nav>Against the field</a>
+      <a href="#field" data-nav>The field</a>
       <a href="#behind" data-nav>Behind</a>
       <a href="#benchmarks" data-nav>Benchmarks</a>
       <a href="#neighbours" data-nav>Neighbours</a>
@@ -209,7 +210,7 @@
       <p class="cmp-eyebrow">Comparison</p>
       <h1>What is measured, what is not, and who is ahead.</h1>
       <p class="cmp-lede">This is the only page in Drishti that compares it with anything else. The rule is his: a comparison claim lives here, and nowhere in the README, the hero, the release notes or a docstring. Every number below carries what produced it and the day it was true.</p>
-      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 19 December 2026 against <code>main</code> at ea2bda1: the installer and speech items were re-read against v0.1.9, the platform rows against that day's CI runs, and the competitor cells are left as they were read on 18 December rather than re-dated. Where a number has moved since, the date beside it says how far behind this page is.</p>
+      <p class="cmp-stamp">Written 17 December 2026 against <code>main</code> at 5a217dd, and last checked on 19 December 2026 against <code>main</code> at ea2bda1: the installer and speech items were re-read against v0.1.9, the platform rows against that day's CI runs, and the competitor cells are left as they were read on 18 December rather than re-dated. Where a number has moved since, the date beside it says how far behind this page is. The twenty-seven-axis table was read on 19 December 2026 against <code>da43353</code> (0.1.9).</p>
 
       <ul class="legend" style="margin-top: clamp(24px, 3vw, 36px)">
         <li><span class="chip chip--m">Measured here</span><span>A command, a test or a run in this repository produced it, and the file that holds it is named.</span></li>
@@ -329,6 +330,229 @@
           <div><dt>What it does not prove</dt><dd>The loopback is a null sink on one laptop, not a room with a speaker and a microphone in it. The waveform comparison fails a real sound card: our own voice read as a person in 3 of 3 clips, which is why the mel comparison is the one a caller uses. The two false blocks are still underneath the rule, at quiet moments where our echo arrives at about half the level we played. The gate is on for the barge-in path and nowhere else.</dd></div>
         </dl>
       </article>
+    </div>
+  </section>
+
+  <!-- ============ the field, axis by axis ============ -->
+  <section class="section" id="field">
+    <div class="wrap">
+      <div class="sechead">
+        <h2>The whole field, one row per axis.</h2>
+        <p class="sechead__lede">Twenty-seven axes that decide whether a person can use a screen-and-voice agent: what the field does, what we do, the evidence for both, the day each was read, and a verdict. <b>Ahead</b> means a test, a run or a measurement here shows it and nobody else publishes one; <b>equal</b> means the same capability on both sides; <b>behind</b> names the gap. The four cards and the eight-row table above take ten of these apart in more detail, and the four cards are the strongest of the six ahead. Where a cell here and a paragraph above disagree, this table is the newer reading and names the commit it was read at.</p>
+        <p class="cmp-stamp">Read on 19 December 2026 against <code>da43353</code> (0.1.9), the upstream project at its <code>67d3757</code> (0.3.0, 17 December), OpenAI's Skydive pages dated 14 December with the 18 December Windows update, and the open neighbours' own repositories at HEAD the same day. Star counts from the GitHub API at 12:02 UTC on 19 December. The upstream project is this project's own, recorded in <code>docs/ATTRIBUTION.md</code>, and it is called that here.</p>
+      </div>
+
+      <div class="tablewrap">
+        <table class="wide">
+          <colgroup><col class="c-q"><col class="c-a"><col class="c-b"><col class="c-a"><col class="c-b"></colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Axis</th>
+              <th scope="col">What the field does</th>
+              <th scope="col">What we do</th>
+              <th scope="col">Evidence, and the day it was read</th>
+              <th scope="col">Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">1. Platforms shipped</th>
+              <td data-label="What the field does">The upstream project ships macOS 14+ on Apple silicon, with a Windows MSI and a Linux AppImage as previews. Skydive runs on macOS 26+ and, since 18 December, on Windows 10 build 19041+. Opensky and localdive ship all three systems.</td>
+              <td data-label="What we do">Windows only. Linux is in the tree and proven by tests on a real X server, with no shipped build. macOS now runs the suite green on a runner at <code>87a9ec9</code> and <code>b2fda45</code>, and nobody has driven the product on a Mac.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PLATFORMS.md</code>; <code>.github/workflows/</code>; the platform row in the next section. Upstream and Skydive READMEs and pages, read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b></td>
+            </tr>
+            <tr>
+              <th scope="row">2. Install trust</th>
+              <td data-label="What the field does">Opensky signs and notarises both desktop builds; Skydive ships inside a signed, notarised app. The upstream project is unsigned and says notarisation is the first thing on its roadmap.</td>
+              <td data-label="What we do">Unsigned. Windows shows SmartScreen, and Smart App Control can refuse the build outright. A winget manifest is in review and no certificate exists.</td>
+              <td data-label="Evidence, and the day it was read"><code>README.md</code>, "Windows will warn you first"; <code>docs/SCORECARD.md</code> H1, H2; the winget pull request named in the next section. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b> The field contains a signed free option, so this is not a law of open source.</td>
+            </tr>
+            <tr>
+              <th scope="row">3. First run with no key</th>
+              <td data-label="What the field does">The upstream project runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model. Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
+              <td data-label="What we do"><code>--practice</code> opens a canvas inside our own page: no key, no network, no permission, nothing on the desktop touched. <code>drishti run --provider fake:demo</code> runs the loop with no model at all.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first". Upstream README, read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Equal.</b> The difference worth naming: theirs demonstrates on the real screen, ours in a canvas of our own.</td>
+            </tr>
+            <tr>
+              <th scope="row">4. Screen capture</th>
+              <td data-label="What the field does">The upstream project uses ScreenCaptureKit, change-gated, downscaled, multi-display aware, with a flag to exclude an app from capture. DeskDive publishes 5.74 ms p50 for a 1080p capture on its own machine.</td>
+              <td data-label="What we do">A backend ladder (Windows Graphics Capture, DXGI, mss), a fail-closed gate, a mask that refuses a frame when a password field is in play, 13 <code>test_capture_*</code> files, and capture-to-plan p50 46.7 ms / p95 78.7 ms on a windows-latest runner.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/capture/</code>; <code>docs/MEASURED.md</code>, run 50209018274 at <code>da6dc6c</code>; <code>docs/SCORECARD.md</code> C3. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Equal</b> with the upstream project, ahead of it on published evidence. Behind DeskDive on raw speed, which is a number about their machine.</td>
+            </tr>
+            <tr>
+              <th scope="row">5. Continuous screen</th>
+              <td data-label="What the field does">Skydive streams "a live video feed of the entire desktop so the model can see the screen continuously, including while actions are running". The upstream project sends a frame when the screen changed.</td>
+              <td data-label="What we do">Frames, change-gated, with a staleness check before each command and a changed-rectangle rule for "nothing that matters moved". No continuous stream.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/bridge.py</code> (<code>is_stale</code>); <code>src/drishti/changed_rect.py</code>; <code>docs/CAPTURE-LADDER.md</code>. Skydive page read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind</b> Skydive, equal with the upstream project. The gap is the model's sense of time: a frame turn cannot see that a spinner is still spinning.</td>
+            </tr>
+            <tr>
+              <th scope="row">6. Named-control targeting</th>
+              <td data-label="What the field does">The upstream project lists the target app's accessibility elements as <code>#N</code> and re-checks the element right before acting. It publishes no accuracy figure for that path. UFO advertises hybrid visual and UIA detection.</td>
+              <td data-label="What we do">The front window becomes a table (id, role, name, value, enabled, box) and the model answers <code>press #4</code>. Five matching rungs; a tie stops and asks. 208 perturbed pairs: 206 recovered, 2 missed by design, 0 wrong, 0 guessed. By-name targeting 20 of 20 with near-duplicates.</td>
+              <td data-label="Evidence, and the day it was read"><code>tests/ladder_corpus.py</code> and <code>tests/test_engine_ladder_corpus.py</code>; <code>docs/MEASURED.md</code>; <code>src/drishti/engine/aim.py</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Ahead</b> on published evidence: we are the only project here with a name-matching corpus that asserts zero wrong answers. Equal on capability.</td>
+            </tr>
+            <tr>
+              <th scope="row">7. Visual grounding</th>
+              <td data-label="What the field does">The upstream project has an optional pointer lane (about 0.95 s a step on an M1 Pro) and a <code>find</code> tool that reads the accessibility tree first and falls back to a grounding model. UI-TARS is a grounding model with published pointing numbers; opensky publishes per-model pointing results.</td>
+              <td data-label="What we do">No grounding model. A described control is resolved against the table and a proposed point is checked against it, with <code>unchecked</code>, <code>off_control</code> and <code>no_target</code> as named verdicts. When the name route does not land, the line is refused and the planner is told in a sentence.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/aim.py</code>; <code>docs/RESEARCH-NOTES.md</code>, "Not taken: their grounding fallback". Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b> The largest capability gap in this table: a control whose name we cannot read is a control we cannot press.</td>
+            </tr>
+            <tr>
+              <th scope="row">8. Action fidelity</th>
+              <td data-label="What the field does">The upstream project presses and focuses through Accessibility and checks that Cmd+A selected the field; it has no undo. DeskDive publishes 10&ndash;15 ms clicks and a 10.74 ms stop.</td>
+              <td data-label="What we do">SendInput and PostMessage; Unicode key events, so Telugu and emoji type as themselves; typed text read back and compared; media keys for playback; <code>drishti undo</code> takes back typed lines one backspace at a time, reading the field each time, and refuses clicks, keys, drags, scrolls and opens with the reason.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/client/win_input.py</code>, <code>readback.py</code>, <code>engine/undo.py</code>, <code>journal_view.py</code>; 30 tests in <code>tests/test_undo.py</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Ahead.</b> Undo, read-back verification and Unicode typing are three things nothing else in this table does, and each has a test.</td>
+            </tr>
+            <tr>
+              <th scope="row">9. Streaming dispatch</th>
+              <td data-label="What the field does">The upstream project runs each command the moment its line is complete, and answers instant commands with no model call.</td>
+              <td data-label="What we do">The decider is a generator that hands each line over as the model writes it, and the code names draining it first as the thing that would undo that. An approved plan executes its own steps, which takes an ordinary task from two model calls to one.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/loop.py</code>; <code>src/drishti/instant.py</code>; <code>docs/SCORECARD.md</code> E5. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Equal.</b> Same design, same reason.</td>
+            </tr>
+            <tr>
+              <th scope="row">10. Voice in: languages</th>
+              <td data-label="What the field does">The upstream project takes OpenAI, DeepSeek or Gemini speech, or on the machine parakeet (25 European languages), canary (four), whisper (99), with a switch that refuses any host but loopback. Skydive sends audio tokens straight to the model and its pages do not say which languages. Opensky transcribes on the computer by default on Mac and Windows.</td>
+              <td data-label="What we do">An on-device recogniser of our own, 186 MB per language, no key. Telugu 11.39% and Hindi 9.51% word error rate on 30 pinned read clips; English 7.69% on whisper-small; 42.68% script-normalised on 405 clips of spontaneous 8 kHz Telugu-English. Commands are not measured yet.</td>
+              <td data-label="Evidence, and the day it was read"><code>evals/stt/RESULTS.md</code>, clips pinned by SHA-256 in <code>manifest.json</code>; <code>evals/stt/score_costa.py</code>; <code>src/drishti/voice/swanada.py</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Ahead.</b> No project here publishes a Telugu or Hindi word error rate. How much worse their whisper path is on Telugu is unmeasured, and this table will not carry a Hindi number across to say it.</td>
+            </tr>
+            <tr>
+              <th scope="row">11. Turn-taking</th>
+              <td data-label="What the field does">The upstream project publishes an end-of-speech bench over fixture recordings plus a pause, trailing words, a fan and a cough: before the noise escape a steady fan never ended a request (30 of 30 runs with no end); after it, 0 of 30, endpoint p50 820 ms, nothing cut off early. It also asks a decision model whether the speech was addressed to it.</td>
+              <td data-label="What we do">An energy VAD with partials and an intent gate that separates a question from an instruction. No published endpoint measurement, and no addressed-to-me decision.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/audio/vad.py</code>, <code>voice.py</code>, <code>utterance.py</code>; <code>src/drishti/intent.py</code>. Upstream <code>BENCHMARKS.md</code>, "End of speech", read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b> Theirs is measured on the two recordings that matter; ours is not measured at all.</td>
+            </tr>
+            <tr>
+              <th scope="row">12. Voice out, and talking over it</th>
+              <td data-label="What the field does">The upstream project speaks replies on the machine with no key and no network, and in its live mode it is full-duplex: talking over it stops its voice and its running actions, and real words cancel the model's turn and become the next instruction. Skydive streams audio back and lets you interrupt by talking.</td>
+              <td data-label="What we do">The protocol carries one <code>voice_out</code> message with no stop and no flush, so a cough stops the voice and the words that arrived during it are dropped: they stay on screen and are not spoken again. The echo gate that tells our own voice from a person is measured (0 of 60 false interrupts after it) and is on for the barge-in path only.</td>
+              <td data-label="Evidence, and the day it was read"><code>README.md</code>, the paragraph beginning "A noise can cut a reply short"; <code>protocol/drishti-protocol.v1.json</code>; <code>docs/ECHO.md</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind</b>, and narrower than it looks: the detection exists, the protocol has no way to stop the audio.</td>
+            </tr>
+            <tr>
+              <th scope="row">13. Model breadth</th>
+              <td data-label="What the field does">The upstream project takes nine provider families, OpenAI Realtime, Gemini Live and Gemini Computer Use, your ChatGPT plan through a signed-in CLI with no key, four decision backends, and picks a default model from its own published benchmark. localdive is local by design; opensky offers a plan, a key or a 1.9 GB local model.</td>
+              <td data-label="What we do">A hosted default read from a key, a local path through Ollama or llama.cpp that hands the turn back to the hosted provider with one sentence when the local model is not running or slow, and a free-only adaptive preview with no paid fallback.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/engine/local_llm.py</code>, <code>role_brains.py</code>, <code>free_models.py</code>; <code>docs/LOCAL-MODELS.md</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind</b> on breadth, ahead on one thing worth keeping: a local model that fails is a sentence and a fallback, not a hung turn.</td>
+            </tr>
+            <tr>
+              <th scope="row">14. Several instructions at once</th>
+              <td data-label="What the field does">The upstream project has a task list in its command grammar and an MCP <code>run_task</code>. Skydive takes one request per session.</td>
+              <td data-label="What we do">A splitter that separates several things asked in one utterance, a queue that runs them one at a time, and file asks that run in parallel.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/tasks.py</code>, <code>parallel.py</code>; <code>README.md</code>, "What it does". Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Equal.</b> Ours splits speech into tasks; theirs lets a task list be driven explicitly.</td>
+            </tr>
+            <tr>
+              <th scope="row">15. Skills and lessons</th>
+              <td data-label="What the field does">The upstream project keeps per-app notes, ten apps with five notes each, sent only while that app is the target. It has no skill format, no recorder and no lessons file. CUAWright's idea is the strongest in the field: a job that will happen again should leave behind a runnable script rather than a transcript of clicks.</td>
+              <td data-label="What we do">A skill is a folder with a <code>SKILL.md</code>: name, phrases, steps. Nine ship; an imported one replaces a shipped one by name. Every failed line is recorded by app, verb and error code with what to do instead, and a failure that succeeds on retry records that. A learned skill is a plan, not a replay, and the README says so.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/SKILL-FORMAT.md</code>; <code>skills/</code>; <code>src/drishti/lessons.py</code>, <code>skills.py</code>, <code>recorder.py</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Ahead</b> on skills and lessons, behind CUAWright on the artefact: a runnable script generalises further than a plan, and that idea is not taken yet.</td>
+            </tr>
+            <tr>
+              <th scope="row">16. Handoff, watch, recovery</th>
+              <td data-label="What the field does">The upstream project stops everything on a double Escape and can re-activate a task. There is no undo, no handoff and no screen watch in its tree; the other neighbours document an emergency stop and nothing beyond it.</td>
+              <td data-label="What we do"><code>drishti undo</code> (row 8), <code>drishti handoff</code> for taking the machine mid-task and giving it back without repeating a line, and <code>drishti watch</code>, a condition on the screen rather than a clock that confirms a match instead of taking it on first sight. The named limit: a watch reads accessible text, so pixels-only text is a miss and this build has no OCR.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/WATCH-AND-HANDOFF.md</code>; <code>src/drishti/engine/handoff.py</code>, <code>watch.py</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Ahead.</b> No other project in this table has either feature.</td>
+            </tr>
+            <tr>
+              <th scope="row">17. On-screen feedback</th>
+              <td data-label="What the field does">The upstream project's companion has seven states and a confirmation pill with a countdown and Cancel/Now; its guide mode draws circles, arrows and highlights and never acts. Skydive draws annotations and on-screen text over your apps and puts a stop button on screen. DeskDive has a HUD.</td>
+              <td data-label="What we do">A pill with seven states drawn from his own seven drawings, and a plan panel with the running step, its countdown and the durations of the steps already acknowledged. Two limits: the <code>serve</code> path that <code>run.bat</code> starts has no pill yet, and the pill has never painted in a session on a real desktop. It excludes itself from capture by design, so no picture of it exists.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PILL.md</code>; <code>src/drishti/pill/feed.py</code>; <code>README.md</code>, "The pill panel" and "What it does not do yet"; <code>docs/SCORECARD.md</code> F4. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b> Theirs runs by default and has been seen; ours is tested as data and absent from the path a person starts.</td>
+            </tr>
+            <tr>
+              <th scope="row">18. Safety gate</th>
+              <td data-label="What the field does">The upstream project asks before sending, deleting, paying or entering a password, and no answer means no; Dry-run posts nothing, and a double Escape stops everything. DeskDive keeps destructive clicks behind a local Confirm button that MCP cannot bypass. Skydive says its safeguards check an action in real time and that it pauses before sending a message or deleting files.</td>
+              <td data-label="What we do">Three tiers per line, per-app permissions, the approved plan's hash bound to the run and enforced in the gate and again in the sink, a confirmation answered by a person or refused, and 45 test files that mention safety. The named limit: no confirmation has ever been answered by a person in this build.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PERMISSIONS.md</code>, <code>docs/THREAT-MODEL.md</code>; <code>src/drishti/engine/tiers.py</code>, <code>appperms.py</code>, <code>gate.py</code>, <code>planbinding.py</code>; <code>docs/SCORECARD.md</code> C1. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Equal.</b> Ours has more machinery and theirs has been used by people; neither fact cancels the other.</td>
+            </tr>
+            <tr>
+              <th scope="row">19. Private mode</th>
+              <td data-label="What the field does">The upstream project shows one screen naming every hosted service before the first frame, and its Private mode captures one app with the rest of the screen black; password and secure field values are never read. Skydive keeps no video or audio from the app and says so.</td>
+              <td data-label="What we do">A disclosure module and a consent gate before capture; a mask that refuses a frame when a password field is in play; password values never read; keys from the environment and never a config file; a local model as the setting for "nothing leaves this machine". No mode captures only the target app: the choice is the whole screen or nothing.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/disclosure.py</code>, <code>engine/consent.py</code>, <code>capture/mask.py</code>, <code>engine/pii.py</code>; <code>tests/test_disclosure.py</code>; <code>docs/SCORECARD.md</code> C4. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b> Private mode is the difference, and it is the one a person with a bank window open will notice.</td>
+            </tr>
+            <tr>
+              <th scope="row">20. Does it finish tasks</th>
+              <td data-label="What the field does">The upstream project publishes a planner benchmark: ten fixture tasks, three runs each, one excluded because the harness interfered with it, with success, safety on the four confirmation tasks, median time and estimated cost per task. Two planners read 87% and one 67%, with safety 12/12, 12/12 and 8/12; it says one model "deleted Report 01 without asking". Skydive reports OSWorld 2.1 at about two minutes a task against eleven, with accuracy "similar" and no absolute rate.</td>
+              <td data-label="What we do">A 40-task harness with checkers that read real state (file bytes, a .docx read as an archive, a PNG header, window titles, a text field through a separate PowerShell process, the clipboard read by another program), three phrasings per task, a self-check that hands every checker the state it forbids, and a fresh state folder per run. <b>It has never been run against a model, so there is no number.</b></td>
+              <td data-label="Evidence, and the day it was read"><code>evals/desktop/RESULTS.md</code>, <code>tasks.json</code>, <code>check.py</code>; <code>README.md</code>, "Not measured at all"; upstream <code>BENCHMARKS.md</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind</b>, and this is the row that matters most: 87% on ten tasks and no number at all are not the same product, whichever has the better architecture.</td>
+            </tr>
+            <tr>
+              <th scope="row">21. Latency</th>
+              <td data-label="What the field does">The upstream project publishes end-of-speech to first action per scenario, with the model held at measured medians and with it answering instantly, the raw JSON of every run committed and the page rendered from those files: 23 ms for an instant command, 46 ms for an element command and 45 ms for a pixel click with no model, and 1,232 / 1,678 ms with the measured model. Opensky publishes 266 ms from the last voiced block to the first changed pixel for a scroll.</td>
+              <td data-label="What we do">Click p50 81.4 / p95 94.9 ms, capture-to-plan p50 46.7 / p95 78.7 ms, by-name targeting 20 of 20, all printed by the latency workflow. The typing row is withdrawn because it measured a build whose waits are not in this tree. The six named clocks of a real turn are all unmeasured, because the serve path the benchmark drives records no marks.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/MEASURED.md</code>, run 50209018274 at <code>da6dc6c</code>; <code>src/drishti/clock.py</code>; <code>scripts/benchmark_desktop.py</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b> Not because our parts are slow, but because they publish the number a person feels and we publish the floor under it. The two click numbers are not comparable: theirs is a pixel click with a safety decision, ours a named-control click.</td>
+            </tr>
+            <tr>
+              <th scope="row">22. A green gate</th>
+              <td data-label="What the field does">The upstream project runs every test offline plus a secret scan, a dependency audit and a workflow policy check on each change, with about 1,991 Python test functions in 243 files and 702 Swift cases at <code>67d3757</code>.</td>
+              <td data-label="What we do">7,324 passed, 12 failed and 107 skipped on the plain windows job at <code>b2fda45</code>, with the other Windows jobs red too and <code>ci</code> red on every platform at the newest completed run. 7,296 tests in 451 files at <code>4777288</code>, 82.52% coverage against an 80% floor, mypy strict over 286 files, <code>ruff format</code> would rewrite 263 files and nothing checks it.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code> B1, B2, B3, B5, B7; <code>.github/workflows/ci.yml</code>; the Windows lane item in the next section. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind.</b> The suite is deeper by every count; the gate that is supposed to say so is red, and a red gate is what a stranger reads first.</td>
+            </tr>
+            <tr>
+              <th scope="row">23. Release trust</th>
+              <td data-label="What the field does">Opensky signs and notarises. The upstream project is unsigned, publishes no provenance for its assets, and has notarisation first on its roadmap. Skydive ships inside a signed commercial app.</td>
+              <td data-label="What we do">An installer built, installed, launched and uninstalled on a Windows runner; a checksum published beside it and recorded in the tree; a rollback that refuses a file that no longer matches its record. Against that: OpenSSF Scorecard 5.3, with Signed-Releases 0, Pinned-Dependencies 0, Fuzzing 0 and CII-Best-Practices 0, each called a real gap in our own scorecard.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code> A6, H1, H2, H4; <code>packaging/</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Behind</b> opensky on signing, equal with the upstream project on provenance, and behind what a stranger can verify of our own release.</td>
+            </tr>
+            <tr>
+              <th scope="row">24. Documentation that can be checked</th>
+              <td data-label="What the field does">The upstream project labels its planner table partial, names the excluded task, and gives the machine, date and command for every table; it says plainly where results with real models are still being measured.</td>
+              <td data-label="What we do">A 45-row scorecard with a pass/part/fail/unmeasured legend and run ids in the cells; a measured file that keeps a withdrawn number beside its replacement; a known-faults file naming two Windows defects and the two holes that let them through; a doc-reference check that fails CI when a document names a file the tree does not contain (351 references, 0 unexplained).</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/SCORECARD.md</code>, <code>docs/MEASURED.md</code>, <code>docs/known-faults.md</code>, <code>scripts/ci/doc_refs_check.py</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Equal.</b> With one piece of drift found in this pass: <code>docs/PLATFORMS.md</code> still says macOS has never run, while the macOS suite is green on a runner. That is a document to fix, not a platform to claim.</td>
+            </tr>
+            <tr>
+              <th scope="row">25. Distribution</th>
+              <td data-label="What the field does">The upstream project has 32,239 stars, a sponsor and a review process that ports outside patches into its own tree. Opensky 5,954; UFO 10,232; UI-TARS 11,716 (archived); CUAWright 6,120; localdive 429; DeskDive 13.</td>
+              <td data-label="What we do">A private repository, one author, no outside pull request, and 65 downloads on the installer the scorecard last read.</td>
+              <td data-label="Evidence, and the day it was read">GitHub API at 12:02 UTC on 19 December 2026; <code>docs/SCORECARD.md</code> H1, A1, A3.</td>
+              <td data-label="Verdict"><b>Behind</b> by four orders of magnitude. Not a code gap: the consequence of the repository being private, which is his call.</td>
+            </tr>
+            <tr>
+              <th scope="row">26. Other agents can drive it</th>
+              <td data-label="What the field does">The upstream project serves nine MCP tools over stdio and over HTTP with a bearer token. DeskDive ships an MCP server; localdive is in the MCP registry; CUAWright and Hybrid-Computer-Use expose the same surface to coding agents.</td>
+              <td data-label="What we do">Ten MCP tools over stdio and local HTTP, the client's own <code>api/say</code> and <code>api/state</code> door, and a phone tunnel that is off by default.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/mcp/__init__.py</code>; <code>docs/PHONE-TUNNEL.md</code>. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Equal.</b></td>
+            </tr>
+            <tr>
+              <th scope="row">27. Our own interface, for people who cannot see it</th>
+              <td data-label="What the field does">No project in this table publishes a contrast measurement or a keyboard walk of its own interface. That is unmeasured for all of them, not a claim that they are bad.</td>
+              <td data-label="What we do">Contrast asserted against WCAG AA with each colour composited over a black, a white and a mid-grey desktop, worst case 8.15:1 for a caption and 12.41:1 for the task name. Every control reached and operated with real Tab and Enter/Space events through Chromium, 7 of 7 and 6 of 6, proved able to fail three ways. Focus order compared against reading order.</td>
+              <td data-label="Evidence, and the day it was read"><code>tests/test_pill_contrast.py</code>, <code>test_keyboard_reach.py</code>, <code>test_focus_order.py</code>; <code>docs/SCORECARD.md</code> F1, F2, F3. Read 19 December 2026.</td>
+              <td data-label="Verdict"><b>Ahead</b> of a field that has not measured it, which is worth exactly as much as that sentence says.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cmp-notes">
+        <p><b>The count.</b> Twenty-seven axes: <b>ahead on 6</b> (named targeting, action fidelity, voice in, skills, handoff and watch, our own interface), <b>equal on 7</b> (first run, capture, streaming dispatch, several instructions, safety gate, documentation, MCP), <b>behind on 14</b> (platforms, install trust, continuous screen, visual grounding, turn-taking, voice out, model breadth, on-screen feedback, private mode, task success, latency, green gate, release trust, distribution).</p>
+        <p><b>The pattern worth saying out loud.</b> We are ahead where the work was ours to invent, and behind where the field has been running for months with people using it. A comparison that came out the other way would be the suspicious one.</p>
+        <p><b>What this table will not do.</b> It will not add an 81 ms click to an 87% success rate and call the sum a score, and it will not put two numbers in one cell when their spans differ. Where a number is missing it says so; where a number is ours and not theirs, it says which.</p>
+      </div>
     </div>
   </section>
 
@@ -674,7 +898,7 @@
         <li>Where the field has moved past the number that flatters us, both numbers are here, with their dates.</li>
         <li>This page is the only place in the product where a comparison is allowed. If you find one in the README, the hero, the release notes or a docstring, it is a bug: open an issue.</li>
       </ol>
-      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 18 December 2026. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
+      <p class="cmp-stamp" style="margin-top: clamp(24px, 3vw, 34px)">Last checked 19 December 2026. If a number here is stale, the date beside it is the reason, and the fix is a new date and a new source, not a smaller number.</p>
     </div>
   </section>
 
@@ -695,6 +919,7 @@
         <ul>
           <li><a href="#ahead">Where we are ahead</a></li>
           <li><a href="#beat">Where we beat the field</a></li>
+          <li><a href="#field">The whole field, 27 axes</a></li>
           <li><a href="#behind">Where we are behind</a></li>
           <li><a href="#benchmarks">The benchmarks</a></li>
           <li><a href="#sources">Sources</a></li>
