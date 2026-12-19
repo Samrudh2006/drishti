@@ -1533,6 +1533,7 @@ class DesktopActor:
         for klass in win_text.EDIT_CLASSES:
             control = find(self.window, None, klass, None)
             if control:
+                # A read that did not happen is None, never "" (a confirmed empty field).
                 return win_text.read_edit_text(user32, control)
         return None
 
