@@ -119,6 +119,7 @@ def _say() -> None:
             f"comtypes-first-importer: {FIRST['thread']} "
             f"(os thread {FIRST.get('os_thread', 'unknown')}, "
             f"apartment before import: {FIRST.get('apartment_before_import', 'unknown')}, "
+            f"apartment as the body exits: {FIRST.get('apartment_as_the_body_exits', 'unknown')}, "
             f"apartment at exit on this thread: {at_exit})",
             flush=True,
         )

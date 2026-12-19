@@ -68,12 +68,21 @@ class _Probe:
         return None
 
 
+def _tell_the_line(fact: str, state: object) -> None:
+    """Feed the product-side atexit line, so the three samples print as one sentence."""
+    from drishti.client import comthread
+
+    comthread.FIRST.setdefault(fact, str(state))
+
+
 def _run(thread: threading.Thread) -> None:
     try:
         _previous_run(thread)
     finally:
         if _owner is not None and _owner() is thread:
-            _record("owner_run_exit", **_thread_facts(thread), module_loaded="comtypes" in sys.modules, apartment_at_run_exit=_apartment())
+            sample = _apartment()
+            _tell_the_line("apartment_as_the_body_exits", sample.get("state"))
+            _record("owner_run_exit", **_thread_facts(thread), module_loaded="comtypes" in sys.modules, apartment_at_run_exit=sample)
 
 
 def install(stage: str) -> None:
