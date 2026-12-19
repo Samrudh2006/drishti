@@ -19,7 +19,7 @@ sentence instead of doing nothing.
 | | Windows | Linux | macOS |
 |---|---|---|---|
 | List displays, cursor position | yes | yes, XRandR | code (Quartz), never run |
-| Capture the screen | yes | yes, mss; proven under Xvfb | code (ScreenCaptureKit, mss), never run |
+| Capture the screen | yes | yes, mss; proven under Xvfb. The Python client a Linux package installs captures it live, once a second, and a typed instruction is planned from that frame - `tests/test_client_captures_the_screen_linux.py` runs the real client and the real brain against a real GTK window and asserts the plan is written in the frame's own coordinates | code (ScreenCaptureKit, mss), never run |
 | Move the pointer, click, wheel | yes, SendInput | yes, XTest; a click fires a real control's own callback in a test | **no backend** |
 | Press named keys | yes | yes, XTest | **no backend** |
 | Type ASCII text | yes | yes, XTest | **no backend** |
@@ -107,8 +107,9 @@ output, so the display list is coarse under Wayland and the capture is the
 compositor's, not a monitor's.
 
 Windows is what a release ships: v0.1.9, published 19 December 2026, carries `Drishti-0.1.9-setup.exe` and its `.sha256`. The Linux column is code that runs, is packaged and is installed in a throwaway home, but no release carries a Linux build yet. The Linux column is what the tests in
-`tests/test_act_linux.py`, `tests/test_actor_linux.py`, `tests/test_capture_linux.py`
-and `tests/test_atspi_linux.py` prove under Xvfb with a session bus, plus
+`tests/test_act_linux.py`, `tests/test_actor_linux.py`, `tests/test_capture_linux.py`,
+`tests/test_atspi_linux.py` and `tests/test_client_captures_the_screen_linux.py` prove
+under Xvfb with a session bus, plus
 `drishti make` from the installed wheel. Read-back needs `gdbus` and an
 accessibility bus; without either it returns nothing and the acknowledgement says
 so instead of claiming the text landed. A password field is never read. Pasting
