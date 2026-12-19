@@ -153,8 +153,12 @@ class Puller:
     pull that ends without one is reported as finished, not as 100 percent of anything.
     """
 
-    def __init__(self, spawn: Callable[[list[str]], Any] | None = None) -> None:
+    def __init__(self, spawn: Callable[[list[str]], Any] | None = None, *, offline: bool = False) -> None:
         self._spawn = spawn or self._popen
+        # Offline: the pull is a download, so it is refused before a process starts.
+        # The sentence names the download and the reason, and the person can turn
+        # offline off on the same page.
+        self._offline = offline
         self._process: Any = None
         self._thread: threading.Thread | None = None
         self.model = ""
@@ -172,6 +176,12 @@ class Puller:
     def begin(self, model: str) -> bool:
         """Start the pull. False when one is already running or nothing can start it."""
         if self.state == "running":
+            return False
+        if self._offline:
+            from .. import offline
+
+            self.state = "failed"
+            self.error = offline.feature_refused("the model download", "the network")
             return False
         name = model.split(":", 1)[-1] if ":" in model else model
         self.model = name
@@ -835,8 +845,11 @@ class SetupServer:
         # was closed without a request that worked comes back next launch.
         self.closed = False
         # The model download, when the page starts one. Its own object so a test can
-        # watch it without a process anywhere.
-        self.puller = Puller()
+        # watch it without a process anywhere. Offline is read from the config this
+        # launch was given, so the download refuses before a process starts.
+        from .. import offline as offline_module
+
+        self.puller = Puller(offline=offline_module.on(cfg or config_module.load_config()))
         self._local: dict[str, Any] | None = None
 
     # -- the reading the page shows

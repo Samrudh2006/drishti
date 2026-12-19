@@ -530,6 +530,10 @@ def _picture(instruction: str, path: Path, title: str, config: Any) -> Artifact:
     from .providers.image import generate
 
     route = str(getattr(config, "image_route", "") or "") if config is not None else ""
+    from . import offline
+
+    if route and config is not None and offline.on(config):
+        raise Refusal(offline.feature_refused("a generated picture", f"the image service at {route}"))
     answer = generate(instruction, path, route=route)
     if not answer.ok:
         raise Refusal(answer.said)

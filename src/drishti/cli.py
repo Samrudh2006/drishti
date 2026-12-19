@@ -402,6 +402,18 @@ def app_selection(run: Any = _run_quiet) -> tuple[str | None, bool | None]:
 def selected_key_report(cfg: Config, app_provider: str | None, app_key_saved: bool | None) -> list[str]:
     """Plain words: the selected model, and whether its key is available. Never a key value."""
     lines = []
+    from drishti import offline
+
+    if offline.on(cfg):
+        # Offline: the key of the hosted spec in the config is not the thing that
+        # answers, so a FAIL on it would send a person to set a key for a model
+        # this machine will not call.
+        spec, _sentence = offline.spec_for(cfg)
+        lines.append(
+            f"Offline: on (offline = true). The model on this machine answers: {spec}. "
+            "Hosted providers and network features are refused, and nothing leaves this machine."
+        )
+        return lines
     key_vendor = _key_vendor(cfg.provider)
     if key_vendor is None:
         lines.append(f"Selected model: {cfg.provider} (needs no key)")
@@ -875,13 +887,20 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     # named provider has no key and a vision model is already running here. It used
     # to build the hosted provider directly, so `drishti run` with a local model in
     # config and no key failed on the key while the app's session worked.
+    from drishti import offline
     from drishti.engine.local_llm import pair
 
     async def tell(sentence: str) -> None:
         out(sentence)
 
     try:
-        provider = pair(cfg, get_provider(cfg.provider, cfg), tell=tell)
+        if offline.on(cfg):
+            spec, sentence = offline.spec_for(cfg)
+            provider = get_provider(spec, cfg)
+            if sentence:
+                out(sentence)
+        else:
+            provider = pair(cfg, get_provider(cfg.provider, cfg), tell=tell)
     except ValueError as exc:
         out(f"provider: {exc}")
         tele.close()
@@ -1885,6 +1904,12 @@ def serve_notes(cfg: Config) -> list[str]:
         # voice never goes to a company the app did not name.
         notes.append(f"speech-to-text {cfg.stt} has no key, using deepseek:asr")
         cfg.stt = "deepseek:asr"
+    from drishti import offline
+
+    if offline.on(cfg):
+        spec, _sentence = offline.spec_for(cfg)
+        notes.append(f"offline is on: {spec} answers on this machine, and hosted providers and network features are refused")
+        return notes
     from_app = os.environ.get(APP_KEYS_ENV)
     key_vendor = _key_vendor(cfg.provider)
     if not _vendor_has_key(cfg, cfg.provider):
@@ -2128,6 +2153,15 @@ def cmd_speech_model(args: argparse.Namespace) -> int:
         for language in indic.WEIGHTS:
             print(f"swanada:{language}", "ready" if indic.installed(language) else "missing", flush=True)
         return 0
+    from drishti import offline
+
+    try:
+        speech_cfg = load_config(getattr(args, "config", None))
+    except Exception:
+        speech_cfg = Config()
+    if offline.on(speech_cfg):
+        print(f"error {offline.feature_refused('the on-device speech download', 'the network')}", flush=True)
+        return 1
     # Cancel in the app is a SIGTERM: exit through the cleanup, which deletes
     # the partial file.
     if threading.current_thread() is threading.main_thread():

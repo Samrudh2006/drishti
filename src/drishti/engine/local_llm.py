@@ -302,15 +302,21 @@ def choose(
 ) -> Choice:
     """Local when it is there and quick enough, hosted otherwise, with the reason in words.
 
-    Two things put a local model in front of the hosted one, in this order: the
-    person named it (`local_llm`), or the named provider has no key and a vision
-    model is already running here (`local_when_no_key`). The second one is the
-    first-run case: the model is on the machine, the person has done the right
-    thing, and the run used to end on a missing key instead.
+    Three things put a local model in front of the hosted one, in this order: the
+    person named it (`local_llm`), the machine is set to offline (`offline = true`,
+    where the local model is the only provider and no fallback exists), or the named
+    provider has no key and a vision model is already running here
+    (`local_when_no_key`). The last one is the first-run case: the model is on the
+    machine, the person has done the right thing, and the run used to end on a
+    missing key instead.
     """
+    from drishti import offline
+
     config = config or Config()
     hosted = hosted or config.provider
     spec = str(getattr(config, "local_llm", "") or "").strip()
+    if not spec and offline.on(config):
+        spec = offline.spec_for(config)[0]
     if not spec and getattr(config, "local_when_no_key", True) and not _hosted_key(config, hosted):
         # A local server is only asked when the named provider cannot answer: this
         # never overrides a provider that has a key.
@@ -586,9 +592,13 @@ def pair(
     if not choice.local:
         return hosted
     local = get_provider(choice.spec, config)
-    if not hosted_usable(config, hosted):
-        # A hosted provider with no key is not a fallback - it raises at the first
-        # call - so the local model stands alone there.
+    from drishti import offline
+
+    if offline.on(config) or not hosted_usable(config, hosted):
+        # Offline means offline: no provider behind the local one, so there is
+        # nothing for a slow or missing local model to hand the turn to. And a
+        # hosted provider with no key is not a fallback - it raises at the first
+        # call - so the local model stands alone there too.
         chosen: Provider = local
     else:
         budget = float(getattr(config, "local_first_token_s", 4.0) or 4.0)
@@ -614,7 +624,18 @@ def report(
             state = probe(suggestion.spec, config)
         except ValueError:
             state = LocalState("not a local backend", ())
-    lines = [f"GPU: {measured.line}", f"suggests: {suggestion.line()}"]
+    from drishti import offline
+
+    lines = []
+    if offline.on(config):
+        # Said first, because it decides what every line after it means: the hosted
+        # provider named in config is not called, and neither is anything else off
+        # this machine.
+        lines.append(
+            "Offline: on (offline = true). Hosted providers and network features are refused; "
+            "the model below answers, and nothing leaves this machine."
+        )
+    lines += [f"GPU: {measured.line}", f"suggests: {suggestion.line()}"]
     try:
         where = config.base_url(vendor)
     except ValueError as exc:

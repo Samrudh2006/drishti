@@ -781,11 +781,16 @@ class Session:
         self.platform = platform
         if data.get("app_notes") is False:
             self.app_notes = False
+        from drishti import offline as offline_module
+
         await self.emit(
             "session.created",
             session=self.id,
             brain="drishti/0.2",
-            provider=self.cfg.provider,
+            # Offline, the model that answers is the one on this machine, not the
+            # hosted spec the config still names: the app reads this line to say
+            # where the screen goes, so it has to be the model that gets it.
+            provider=offline_module.spec_for(self.cfg)[0] if offline_module.on(self.cfg) else self.cfg.provider,
             decider=self.cfg.decider,
             # Speech-to-text runs on this Mac (whisper-local): the app says
             # "your voice stays on this Mac" only when its brain reports this.
@@ -793,7 +798,11 @@ class Session:
             **({"routines": True} if "routines" in self.capabilities else {}),
         )
         await self.emit("computer.label.updated", label=self.status)
-        if self.warming is None and split_spec(self.cfg.provider)[0] in WARM_VENDORS:
+        if (
+            self.warming is None
+            and split_spec(self.cfg.provider)[0] in WARM_VENDORS
+            and not offline_module.on(self.cfg)
+        ):
             self.warming = asyncio.create_task(self.warm_provider())
 
     async def warm_provider(self) -> Any:
@@ -1343,17 +1352,36 @@ class Session:
         # key and no network, so the pipeline can be seen working before anything is
         # configured. It is the whole provider - nothing is handed on to a hosted model -
         # and its name says what it is in every line the run prints.
-        if getattr(cfg, "demo", False) and not provider:
-            from drishti.engine.provider.fake import DEMO_SPEC
-
-            hosted = get_provider(DEMO_SPEC, cfg)
-        else:
-            hosted = get_provider(provider or cfg.provider, cfg)
         # Only a planning brain is worth a local probe. An instant command builds a
         # brain per command (`brain().raw(...)`) and must never wait on a local
         # server that may be down: that lane is the fastest thing in the app.
         wanted = bool(planning) and not provider and not model
-        chosen = model or (pair(cfg, hosted, tell=say) if wanted else hosted)
+        from drishti import offline as offline_module
+
+        if model is not None:
+            chosen = model
+        elif wanted and offline_module.on(cfg):
+            # Offline: the model on this machine is the only provider this brain may
+            # have. It is named before a hosted spec becomes an adapter that would
+            # refuse it, and one sentence says which model and why.
+            spec, sentence = offline_module.spec_for(cfg)
+            if sentence:
+                # `brain()` is not async: the sentence is scheduled on the loop the
+                # session already runs on, so it reaches the person before the first
+                # model turn finishes rather than after the task.
+                try:
+                    asyncio.get_running_loop().create_task(say(sentence))
+                except RuntimeError:  # no loop: a caller that only builds a brain
+                    pass
+            chosen = get_provider(spec, cfg)
+        else:
+            if getattr(cfg, "demo", False) and not provider:
+                from drishti.engine.provider.fake import DEMO_SPEC
+
+                hosted = get_provider(DEMO_SPEC, cfg)
+            else:
+                hosted = get_provider(provider or cfg.provider, cfg)
+            chosen = pair(cfg, hosted, tell=say) if wanted else hosted
         # The client's capture, when this brain runs next to one: asked for a fresh
         # look before a coordinate line goes out, so the picture the coordinates
         # came from is checked against the screen at the moment of the action. Only
@@ -2542,9 +2570,15 @@ class Session:
     def media_router(self) -> Any:
         """The media router for this session: keys, the session reader, the shell."""
         if self._media is None:
-            from drishti import media
+            from drishti import media, offline
 
-            self._media = media.router_for()
+            # Offline: a song title is not looked up on YouTube. Media keys still work
+            # (they reach whatever is playing, and nothing leaves the machine), and a
+            # title opens the search page in the person's own browser instead of this
+            # process fetching a video id.
+            self._media = (
+                media.router_for(resolver=media.NoResolver()) if offline.on(self.cfg) else media.router_for()
+            )
         return self._media
 
     def start_media(self, text: str, command: Any, mode: Any = None, user: Any = False) -> Any:

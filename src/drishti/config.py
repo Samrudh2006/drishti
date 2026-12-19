@@ -140,8 +140,9 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # A local model is a provider too, so a cloned repo may not point the
         # screen at one it started.
         "local_llm",
-        # Whether a local model may answer when the named one has no key: it
-        # decides where the screen goes.
+        # Whether anything may leave the machine, and whether a local model may
+        # answer when the named one has no key: both decide where the screen goes.
+        "offline",
         "local_when_no_key",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
@@ -369,6 +370,14 @@ class Config:
     # too slow to be useful, and the turn goes to the hosted provider with one
     # sentence saying so.
     local_first_token_s: float = 4.0
+    # Offline: nothing this process runs sends a byte off this machine. A hosted
+    # provider is refused where it would be built (engine/provider/__init__.py), the
+    # planning brain uses the local model with no fallback behind it, the safety
+    # checker is the keyless one, and every feature that is only a call to someone
+    # else's server answers with a sentence naming it (src/drishti/offline.py).
+    # False is the default: a hosted model is the default, and turning it off is a
+    # choice a person makes.
+    offline: bool = False
     # A machine with a vision model already running on it and no key for the named
     # provider used to fail every task on "no OpenRouter API key" with the model
     # sitting right there. True: when the named provider has no key and a local
@@ -647,6 +656,11 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
                 raise ConfigError(f"{name} {exc}") from exc
     if overrides:
         _apply(cfg, {k: v for k, v in overrides.items() if v is not None})
+    if cfg.offline:
+        # The safety checker is a model too. The keyless one is the only checker
+        # that can answer with nothing leaving the machine, and it is what the
+        # session already falls back to when a key is missing.
+        cfg.decider = "local"
     # Path("") is the current directory. Only store notes, tasks or logs
     # there if the user chose it explicitly (e.g. ".").
     if not cfg.data_dir.strip():
