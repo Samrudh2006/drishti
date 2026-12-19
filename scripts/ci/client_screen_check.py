@@ -255,6 +255,12 @@ $button.Add_Click({
     $button.Text = "pressed $script:count"
     Set-Content -Path "$state.count" -Value $script:count
 })
+$button.Add_MouseDown({
+    Add-Content -Path "$state.events" -Value ("down " + (Get-Date -Format "HH:mm:ss.fff"))
+})
+$button.Add_MouseUp({
+    Add-Content -Path "$state.events" -Value ("up " + (Get-Date -Format "HH:mm:ss.fff"))
+})
 $form.Controls.Add($button)
 
 $timer = New-Object System.Windows.Forms.Timer
@@ -291,7 +297,7 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
     probe = folder / "click-probe.ps1"
     probe.write_text(CLICK_APP, encoding="utf-8")
     state = folder / "click-probe"
-    for stale in (state.with_suffix(".rect"), state.with_suffix(".count")):
+    for stale in (state.with_suffix(".rect"), state.with_suffix(".count"), state.with_suffix(".events")):
         stale.unlink(missing_ok=True)
     # Windows PowerShell and WinForms, not Tk: a WinForms button is a real child window
     # with the standard window procedure, which is the kind of control this mode is for,
@@ -364,8 +370,27 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
                 + f": the clicked button counted its own press ({pressed} press(es) recorded by the window)",
                 flush=True,
             )
+            # What the button itself saw. Three answers, three different faults: nothing
+            # means the messages never reached this window (a wrong window or a point
+            # outside it, or a toolkit that ignores posted input); a down with no up means
+            # the press never completed; both with no click means the button got the
+            # messages and WinForms did not read them as a press.
+            events_path = state.with_suffix(".events")
+            seen = [
+                line.split()[0]
+                for line in (events_path.read_text(encoding="utf-8", errors="replace").splitlines() if events_path.exists() else [])
+                if line.strip()
+            ]
+            print(f"the button's own mouse events: {seen or 'none'}", flush=True)
             if not ok:
-                problems.append("the button the plan clicked never recorded a press, so the click did not land")
+                if not seen:
+                    problems.append(
+                        "the button received neither a mouse down nor an up, so the posted messages never reached it"
+                    )
+                elif "down" in seen and "up" not in seen:
+                    problems.append("the button received the down and not the up, so the press never completed")
+                else:
+                    problems.append("the button received both messages and still raised no click")
                 # Where the click went, in the window's own coordinates, and which window
                 # took the messages: the two things that tell a wrong point from a wrong
                 # window, and neither is visible from the count alone.
