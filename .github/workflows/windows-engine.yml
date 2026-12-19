@@ -74,7 +74,7 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,uia]"
       # A hero capture needs pixels: the runner's default desktop is small, and a
       # small frame cannot be made crisp by stretching it.
       - name: a bigger desktop to photograph
@@ -225,7 +225,7 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,uia]"
       # A bigger desktop than the default: the page has to be big enough that the
       # figure is drawn at a size a person would call a drawing rather than a doodle.
       - name: a bigger desktop to draw on
