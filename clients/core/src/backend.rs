@@ -65,6 +65,13 @@ pub trait Input {
     fn observe(&mut self, _target: Option<TargetBinding>) -> Option<Observed> {
         None
     }
+    /// The window this backend's last post resolved to, for the result: an
+    /// action that acts where the pointer is has to say which window that was,
+    /// or it is a guess with a receipt. `None` when the backend does not name
+    /// one.
+    fn resolved_window(&self) -> Option<String> {
+        None
+    }
     /// Keys and buttons the agent holds down now (`plan::Held::names`). A
     /// backend that posts system input tracks them, leaves them out of its
     /// "user holds a modifier" check, and lets go of them in `release_all`.

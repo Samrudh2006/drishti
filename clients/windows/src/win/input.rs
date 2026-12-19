@@ -34,6 +34,25 @@ use crate::winlist;
 #[derive(Default)]
 pub struct WinInput {
     held: Held,
+    /// The window the last post resolved to, named for the result.
+    window: Option<String>,
+}
+
+/// A readable name for a window: the process's image name and its pid, which is
+/// what a person recognises in a log ("notepad.exe (pid 4242)"). A window whose
+/// process cannot be named is named by pid alone rather than left blank.
+fn name_of(h: HWND) -> Option<String> {
+    let pid = probe::pid_of(h);
+    if pid == 0 {
+        return None;
+    }
+    let exe = probe::image_path(pid)
+        .and_then(|p| p.rsplit(['\\', '/']).next().map(str::to_string))
+        .filter(|n| !n.is_empty());
+    Some(match exe {
+        Some(name) => format!("{name} (pid {pid})"),
+        None => format!("pid {pid}"),
+    })
 }
 
 fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
@@ -82,9 +101,10 @@ fn post(h: HWND, msg: u32, wparam: usize, lparam: isize) -> Result<(), String> {
     unsafe { PostMessageW(Some(h), msg, WPARAM(wparam), LPARAM(lparam)) }.map_err(err("post"))
 }
 
-fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static str, String> {
+fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<(&'static str, Option<String>), String> {
     let msgs = background::messages(events)?;
     let mut focus: Option<HWND> = None;
+    let mut posted_to: Option<HWND> = None;
     for m in msgs {
         match m {
             Msg::Mouse { msg, x, y, wparam } => {
@@ -103,6 +123,7 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
                     let _ = ScreenToClient(h, &mut client);
                 }
                 post(h, msg, wparam, background::point_lparam(client.x, client.y))?;
+                posted_to = Some(h);
             }
             Msg::Wheel { msg, x, y, delta } => {
                 let screen = POINT {
@@ -120,6 +141,7 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
                     ((delta as u16) as usize) << 16,
                     background::point_lparam(screen.x, screen.y),
                 )?;
+                posted_to = Some(h);
             }
             Msg::Key { msg, vk } => {
                 let h = match focus {
@@ -130,6 +152,7 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
                 let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) };
                 let extended = keys::EXTENDED_VKS.contains(&vk);
                 post(h, msg, vk as usize, background::key_lparam(msg, scan, extended))?;
+                posted_to = Some(h);
             }
             Msg::Char { unit } => {
                 let h = match focus {
@@ -137,11 +160,29 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
                     None => *focus.insert(focus_window(target)?),
                 };
                 post(h, background::WM_CHAR, unit as usize, 1)?;
+                posted_to = Some(h);
             }
             Msg::Sleep { ms } => std::thread::sleep(Duration::from_millis(ms)),
         }
     }
-    Ok("pid-events")
+    Ok(("pid-events", posted_to.and_then(name_of)))
+}
+
+/// The point this batch will act on: the last place it moves to, else where the
+/// pointer already is. A batch that only types acts where the pointer is.
+fn action_point(events: &[PlannedEvent]) -> (f64, f64) {
+    if let Some((x, y)) = events.iter().rev().find_map(|e| match e {
+        PlannedEvent::MouseMove { x, y } => Some((*x, *y)),
+        _ => None,
+    }) {
+        return (x, y);
+    }
+    let mut p = POINT::default();
+    // SAFETY: a plain read of the cursor position.
+    unsafe {
+        let _ = GetCursorPos(&mut p);
+    }
+    (p.x as f64, p.y as f64)
 }
 
 fn input(r: &Record) -> Option<INPUT> {
@@ -243,6 +284,22 @@ impl WinInput {
                 owned_by(front, target),
             )?;
         }
+        // Drive mode acts where the pointer is. That is the mode, but it is not
+        // a guess: the window under the action's point is resolved before
+        // anything is sent, named in the result, and refused when there is no
+        // window there at all.
+        let (ax, ay) = action_point(events);
+        // SAFETY: a plain query; the result is checked before use.
+        let under = unsafe {
+            WindowFromPoint(POINT {
+                x: ax.floor() as i32,
+                y: ay.floor() as i32,
+            })
+        };
+        if under.0.is_null() {
+            return Err("off_target_window".into());
+        }
+        self.window = name_of(under);
         let (screen, layout) = screen_and_layout();
         keys::drive(
             events,
@@ -310,10 +367,18 @@ impl Input for WinInput {
         target: Option<TargetBinding>,
     ) -> Result<&'static str, String> {
         match mode {
-            Mode::Background => background(events, target.ok_or("no_target_app")?),
+            Mode::Background => {
+                let (via, window) = background(events, target.ok_or("no_target_app")?)?;
+                self.window = window;
+                Ok(via)
+            }
             Mode::Drive => self.drive(events, target),
             Mode::DryRun | Mode::Guide => Err("bad_command: nothing is posted in this mode".into()),
         }
+    }
+
+    fn resolved_window(&self) -> Option<String> {
+        self.window.clone()
     }
 
     fn held(&self) -> Vec<String> {

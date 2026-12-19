@@ -219,6 +219,9 @@ pub fn run_with_output(
     if !released.is_empty() {
         output(format!("released: {}", released.join(", ")));
     }
+    // What this run tried to do and how much of it it saw, in one line, so a
+    // person does not have to ask whether the clicks landed.
+    output(c.tally().line());
     outcome
 }
 

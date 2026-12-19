@@ -124,6 +124,12 @@ impl Input for FakeInput {
         "fake"
     }
 
+    /// The window a fake post resolved to, named as the Windows backend names
+    /// one, so a test can assert the result carries it.
+    fn resolved_window(&self) -> Option<String> {
+        Some("fake app (pid 1)".into())
+    }
+
     /// What a fake desktop shows: how many events have been posted. A test that
     /// posts something therefore sees the effect, and a test that posts nothing
     /// sees none.

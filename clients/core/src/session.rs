@@ -501,7 +501,19 @@ impl<T: Transport> Client<T> {
             return Ok(json!({ "via": "noop" }));
         }
         let target = self.binding();
-        safety::check_mode(self.cfg.mode, c.mode, self.cfg.drive_consent, target.is_some())?;
+        // A line that wants to post is attempted from here on, and refused if it
+        // never gets as far as a post: "attempted" is not "reached the call".
+        // A mode that posts nothing attempts nothing.
+        let counts = !self.cfg.mode.posts_nothing();
+        if counts {
+            self.tally.attempted += 1;
+        }
+        if let Err(e) = safety::check_mode(self.cfg.mode, c.mode, self.cfg.drive_consent, target.is_some()) {
+            if counts {
+                self.tally.refused += 1;
+            }
+            return Err(e);
+        }
         if line.is_element() {
             return self.run_element(c, &line);
         }
@@ -516,14 +528,27 @@ impl<T: Transport> Client<T> {
         if let Line::Open { target } = &line {
             return self.open(target);
         }
-        let seq = c.frame_seq.or(c.seq).ok_or("no_frame_mapping")?;
-        let mapping = self
-            .frames
-            .iter()
-            .find(|(s, _)| *s == seq)
-            .map(|(_, m)| *m)
-            .ok_or("no_frame_mapping")?;
-        let events = plan::plan(&line, &mapping)?;
+        let Some(seq) = c.frame_seq.or(c.seq) else {
+            if counts {
+                self.tally.refused += 1;
+            }
+            return Err("no_frame_mapping".into());
+        };
+        let Some(mapping) = self.frames.iter().find(|(s, _)| *s == seq).map(|(_, m)| *m) else {
+            if counts {
+                self.tally.refused += 1;
+            }
+            return Err("no_frame_mapping".into());
+        };
+        let events = match plan::plan(&line, &mapping) {
+            Ok(events) => events,
+            Err(e) => {
+                if counts {
+                    self.tally.refused += 1;
+                }
+                return Err(e);
+            }
+        };
         if self.cfg.mode == Mode::DryRun {
             let planned: Vec<String> = events.iter().map(ToString::to_string).collect();
             return Ok(json!({ "via": "dry-run", "planned": planned }));
@@ -531,7 +556,6 @@ impl<T: Transport> Client<T> {
         // The reading before the post, so the result can say what changed
         // rather than only that a call returned.
         let before = self.b.input.observe(target);
-        self.tally.attempted += 1;
         match self.b.input.post(&events, self.cfg.mode, target) {
             Ok(via) => {
                 self.tally.posted += 1;
@@ -540,11 +564,17 @@ impl<T: Transport> Client<T> {
                     _ => effect::Effect::Unobservable("this backend cannot read the target"),
                 };
                 self.tally.record(&effect);
-                Ok(json!({
+                let mut observed = json!({
                     "via": via,
                     "effect": effect.as_str(),
                     "effect_why": effect.why()
-                }))
+                });
+                // An action that acted where the pointer was says which window
+                // that turned out to be.
+                if let Some(window) = self.b.input.resolved_window() {
+                    observed["window"] = json!(window);
+                }
+                Ok(observed)
             }
             Err(e) => {
                 self.tally.refused += 1;

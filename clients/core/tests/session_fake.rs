@@ -928,3 +928,45 @@ fn dry_run_and_guide_attempt_nothing_at_all() {
         assert_eq!((tally.attempted, tally.posted, tally.refused), (0, 0, 0), "{mode:?}");
     }
 }
+
+/// The result names the window the action resolved to.
+///
+/// A mode that acts where the pointer is has to say which window that turned out
+/// to be; an action with no window named is a guess with a receipt.
+#[test]
+fn a_posted_line_names_the_window_it_acted_on() {
+    let (mut c, mut brain, _h) = session(Mode::Background, true);
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect("media.frame.meta");
+    brain.expect("ax.elements");
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "p", "line": "click 10 10", "frame_seq": 1, "mode": "background"}]),
+    );
+    assert_eq!(r[0]["observed"]["window"], json!("fake app (pid 1)"));
+}
+
+/// A line refused before it is posted is counted as refused, not as attempted
+/// and posted: "attempted" is not "reached the call".
+#[test]
+fn a_refused_line_is_counted_as_refused() {
+    let (mut c, mut brain, h) = session(Mode::Background, true);
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect("media.frame.meta");
+    brain.expect("ax.elements");
+    // A click with no frame to map it to: refused with no_frame_mapping.
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "p", "line": "click 10 10", "mode": "background"}]),
+    );
+    assert_eq!(r[0]["ok"], json!(false));
+    assert_eq!(r[0]["error"], json!("no_frame_mapping"));
+    assert!(h.posted.borrow().is_empty(), "nothing was posted");
+    let tally = c.tally();
+    assert_eq!((tally.attempted, tally.posted, tally.refused), (1, 0, 1));
+    assert_eq!((tally.changed, tally.unchanged, tally.unobservable), (0, 0, 0));
+}
