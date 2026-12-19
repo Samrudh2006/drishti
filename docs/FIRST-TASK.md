@@ -13,11 +13,11 @@ it keeps so the number means something.
 | the part | how it is taken | where it lands |
 | --- | --- | --- |
 | the install | the silent install of the built installer, timed by the step that runs it and handed over as `DRISHTI_INSTALL_SECONDS` | `install_s` |
-| the launch | the installed client started the way the Start menu starts it, no arguments, until its first-run page answers | `phases.launch_to_page_s` |
-| the model | the page's own button (`api/pull`), timed until the page says the download finished | `phases.model_download_s` |
-| the first task | one instruction through the page's own box (`api/say`), timed until the session's record holds a task that ended `done` or `planned` | `phases.first_task_s` |
+| the launch | the installed client started with `--setup` in a clean profile without keys, until its setup page answers HTTP | `phases.launch_to_page_s` |
+| the model | find the preinstalled tag, choose Use this model, quit and reopen with the saved local model | `phases.model_setup_s` |
+| the first task | one instruction through the page's own box (`api/say`), timed until the matching task is `done` and a separate Windows UI Automation read finds `hello` in a new Notepad process | `phases.first_task_s` |
 | **install to first task** | `install_s` + `launch_to_first_task_s` | `phases.install_to_first_task_s` |
-| the memory | the client's working set after the page, during the model, and with the task done; the brain's with the task done | `ram_mb.after_page`, `ram_mb.during_pull`, `ram_mb.after_first_task`, `ram_mb.brain` |
+| the memory | the client's working set after the page, after connecting to the page, and with the task done; the brain's with the task done | `ram_mb.after_page`, `ram_mb.after_first_task`, `ram_mb.brain` |
 
 Every record carries `"where": "windows-latest runner"` and a note saying it is not a
 person's laptop, and every phase that did not finish is `null` with the reason beside
@@ -25,11 +25,12 @@ it - never a zero, never an estimate.
 
 ## The model download is not part of the timed path any more
 
-Two runs of this step failed on the download rather than on the app, the last of them
-1.96 GB in, on a runner's network. The weights do not change between runs, so:
+Earlier runs failed while fetching the model. The v0.1.9 runner also could not find Ollama from the
+installed client’s PATH, despite the Ollama server running. The check now uses an already-downloaded model
+and records that prerequisite separately:
 
-- the model tag is read from the page's own code (`LOCAL_PULL`), so the cache key cannot
-  drift from what the page offers;
+- the model tag for the cache is read from the setup code (`LOCAL_PULL`); the check fails instead
+  of timing a different model if setup offers another tag;
 - `actions/cache/restore` puts the weights back before anything is timed, and
   `actions/cache/save` keeps them with `if: always()`, so a measurement that fails after
   the download does not make the next run pay for it again;
@@ -55,9 +56,9 @@ So there are two honest sentences, and the page should carry the one it means:
 - **Not the model a person would choose.** The page's free local model is what the flow
   downloads, because the flow is the page's. A person on a hosted key would see a
   different first task.
-- **Not a person's hands.** Every step is driven through the page's own HTTP endpoints -
-  the same ones its buttons call - rather than by a mouse. The click a person makes
-  between the steps is not in the number.
+- **Not a person's hands.** The harness uses the page's HTTP endpoints, not a mouse.
+  It answers only the runner's own screen permission prompt. It does not prove the pill
+  opens the panel, what WebView2 painted, or microphone setup.
 - **Not repeatable to the second.** Runner CPU and disk are shared. The number to quote
   is the one the run published, with the date and the commit, and a second run's number
   may differ by seconds.
@@ -71,8 +72,7 @@ builds the brain a second time. After the commit that adds the cache is on `main
 Actions -> windows-installer -> Run workflow (any branch)
 ```
 
-The first run downloads the weights and fills the cache; every run after it restores
-them. The numbers are in the run's `first-task-numbers` artifact as `first-task/numbers.json`,
+A run with no cache downloads the weights before the measurement; a cache hit reuses them. The numbers are in the run's `first-task-numbers` artifact as `first-task/numbers.json`,
 in the job log as the script's own summary, and as three screenshots - the page, the
 model, and the task finished.
 

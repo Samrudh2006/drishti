@@ -35,35 +35,34 @@ def test_a_log_without_a_page_names_nothing_rather_than_guessing() -> None:
     assert measure_mod.page_url_from_log("no page here\n") == ""
 
 
-def test_the_pull_state_is_read_from_either_shape_of_answer() -> None:
-    assert measure_mod.pulled({"state": {"pull": {"state": "done"}}}) == "done"
-    assert measure_mod.pulled({"pull": {"state": "running"}}) == "running"
-    assert measure_mod.pulled({}) == "idle"
+def test_only_the_requested_task_done_counts() -> None:
+    def state(title: str, status: str) -> dict[str, Any]:
+        return {"task": {"tasks": [{"title": title, "state": status}]}}
 
-
-def test_a_task_counts_only_when_the_record_says_done_or_planned() -> None:
-    assert measure_mod.task_done({"task": {"tasks": [{"state": "active"}]}}) is False
-    assert measure_mod.task_done({"task": {"tasks": [{"state": "done"}]}}) is True
-    assert measure_mod.task_done({"state": {"task": {"tasks": [{"state": "planned"}]}}}) is True
-    assert measure_mod.task_done({}) is False
+    instruction = measure_mod.INSTRUCTION
+    assert not measure_mod.task_done(state(instruction, "active"))
+    assert not measure_mod.task_done(state(instruction, "planned"))
+    assert not measure_mod.task_done(state("open Calculator", "done"))
+    assert measure_mod.task_done({"state": state(instruction, "done")})
+    assert not measure_mod.task_done({})
 
 
 def test_waiting_returns_the_seconds_it_took() -> None:
     clock = {"now": 0.0}
-    answers = [{"pull": {"state": "running"}}, {"pull": {"state": "running"}}, {"pull": {"state": "done"}}]
+    answers = [{"phase": "running"}, {"phase": "running"}, {"phase": "done"}]
 
     def ask() -> dict[str, Any]:
         return answers.pop(0)
 
     state, took = measure_mod.wait_until(
         ask,
-        lambda s: measure_mod.pulled(s) == "done",
+        lambda s: s.get("phase") == "done",
         deadline_s=100.0,
         every_s=1.0,
         clock=lambda: clock["now"],
         sleep=lambda seconds: clock.__setitem__("now", clock["now"] + seconds),
     )
-    assert measure_mod.pulled(state) == "done"
+    assert state["phase"] == "done"
     assert took == 2.0, took
 
 
@@ -71,11 +70,11 @@ def test_a_phase_that_never_finished_is_none_and_not_a_number() -> None:
     clock = {"now": 0.0}
 
     def ask() -> dict[str, Any]:
-        return {"pull": {"state": "running"}}
+        return {"phase": "running"}
 
     _, took = measure_mod.wait_until(
         ask,
-        lambda s: measure_mod.pulled(s) == "done",
+        lambda s: s.get("phase") == "done",
         deadline_s=5.0,
         every_s=1.0,
         clock=lambda: clock["now"],
@@ -106,147 +105,152 @@ def test_the_summary_says_not_measured_instead_of_zero() -> None:
     assert "runner" in text
 
 
-def test_a_run_without_a_page_writes_the_reason_and_no_durations(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_run_without_a_page_records_the_reason_but_no_success_times(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The client exits instead of serving a page: one sentence, and nothing invented."""
     exe = tmp_path / "drishti-client.exe"
     exe.write_bytes(b"MZ")
 
-    class Dead:
-        returncode = 1
+    def refused(*args: Any) -> Any:
+        raise RuntimeError("the client exited 1 before setup answered")
+
+    monkeypatch.setattr(measure_mod, "start_page", refused)
+    record = measure_mod.measure(tmp_path, measure_mod.INSTRUCTION, exe=exe)
+    assert "exited 1" in record["error"]
+    assert not record["complete"] and all(value is None for value in record["phases"].values())
+
+
+@pytest.fixture
+def fresh_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, Any]]:
+    exe = tmp_path / "drishti-client.exe"
+    exe.write_bytes(b"MZ")
+    tag = "qwen3-vl:2b"
+    offer = f"ollama:{tag}"
+    monkeypatch.setenv("DRISHTI_MODEL_TAG", tag)
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    monkeypatch.setenv("DRISHTI_LOCAL_LLM", "preexisting-value")
+    monkeypatch.delenv("DRISHTI_INSTALL_SECONDS", raising=False)
+    script: dict[str, Any] = {"calls": [], "reported": "done", "verify": True}
+    script["before"] = {774}
+    instruction = measure_mod.INSTRUCTION
+
+    class Client:
+        returncode = 0
 
         def poll(self) -> int:
-            return 1
+            return 0
 
-    monkeypatch.setattr(measure_mod.subprocess, "Popen", lambda argv, **kwargs: Dead())
-    monkeypatch.setattr(measure_mod.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0})())
-    record = measure_mod.measure(tmp_path, "open Notepad", exe=exe, page_timeout=1.0)
-    assert "exited 1" in record["error"]
-    assert record["phases"] == {}, "a phase that never started was given a duration"
+        def wait(self, timeout: int) -> None:
+            script["calls"].append("wait")
 
+    def start(executable: Path, log: Path, env: dict[str, str], timeout: float) -> tuple[Client, str]:
+        assert executable == exe
+        assert "OPENAI_API_KEY" not in env and "DRISHTI_LOCAL_LLM" not in env
+        script["calls"].append(log.name)
+        script.setdefault("profile", env["DRISHTI_HOME"])
+        assert script["profile"] == env["DRISHTI_HOME"]
+        return Client(), log.stem
 
-def test_the_happy_path_records_three_phases_and_three_screenshots(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    exe = tmp_path / "drishti-client.exe"
-    exe.write_bytes(b"MZ")
-    url = "http://127.0.0.1:9/s/tok/"
+    def get(url: str) -> dict[str, Any]:
+        assert url == "client-after-model"
+        if "api/say" not in script["calls"]:
+            return {"model": {"ready": True, "kind": "local", "source": offer}, "mode": "drive"}
+        if "api/consent" not in script["calls"]:
+            return {"consent": {"needed": True, "consent_id": "this-run"}}
+        return {"task": {"status": "available", "tasks": [{"title": instruction, "state": script["reported"]}]}}
 
-    class Alive:
-        returncode = None
+    def post(url: str, endpoint: str, body: dict[str, Any]) -> dict[str, Any]:
+        script["calls"].append(endpoint)
+        if endpoint == "api/check":
+            return {"state": {"model": {"ready": False, "offer": offer}}}
+        if endpoint == "api/use-local":
+            assert body == {"spec": offer}
+            return {"saved": True}
+        if endpoint == "api/say":
+            assert url == "client-after-model" and body == {"text": instruction}
+        if endpoint == "api/consent":
+            assert body == {"approved": True}
+            return {"answered": True}
+        return {"accepted": True}
 
-        def poll(self) -> None:
-            return None
+    def read_notepad(before: set[int]) -> bool:
+        assert before == script["before"]
+        script["calls"].append("read-notepad")
+        return bool(script["verify"])
 
-    state = {"n": 0}
-    states = [
-        {"pull": {"state": "running"}, "task": {"tasks": []}},
-        {"pull": {"state": "done"}, "task": {"tasks": []}},
-        {"pull": {"state": "done"}, "task": {"tasks": [{"state": "done"}]}, "complete": True},
-    ]
-
-    def fake_get(_url: str) -> dict[str, Any]:
-        state["n"] += 1
-        return states[min(state["n"], len(states) - 1)]
-
-    log_written = {"done": False}
-
-    def fake_popen(argv: list[str]) -> Alive:
-        # The client is handed a log path; the real one writes its page line into it.
-        target = Path(argv[argv.index("--log") + 1])
-        target.write_text(f"first-run page: {url}\n", encoding="utf-8")
-        log_written["done"] = True
-        return Alive()
-
-    monkeypatch.setattr(measure_mod.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(measure_mod.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0})())
-    monkeypatch.setattr(measure_mod, "get", fake_get)
-    monkeypatch.setattr(measure_mod, "post", lambda url, path, body: {"state": fake_get(url)})
+    monkeypatch.setattr(measure_mod, "start_page", start)
+    monkeypatch.setattr(measure_mod, "post", post)
+    monkeypatch.setattr(measure_mod, "get", get)
     monkeypatch.setattr(measure_mod, "grab", lambda path: path.write_bytes(b"png"))
     monkeypatch.setattr(measure_mod, "working_set_mb", lambda pid: 200.0 if pid else None)
     monkeypatch.setattr(measure_mod, "pids", lambda: {"drishti-client.exe": "1234", "drishti.exe": "1235"})
     monkeypatch.setattr(measure_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(measure_mod, "notepad_pids", lambda: script["before"])
+    monkeypatch.setattr(measure_mod, "notepad_has_hello", read_notepad)
+    return exe, script
 
-    record = measure_mod.measure(
-        tmp_path, "open Notepad", exe=exe, page_timeout=5.0, pull_timeout=5.0, task_timeout=5.0
-    )
+
+def test_model_is_saved_then_reopened_before_the_task_and_read_back(
+    tmp_path: Path,
+    fresh_runner: tuple[Path, dict[str, Any]],
+) -> None:
+    exe, script = fresh_runner
+    record = measure_mod.measure(tmp_path, measure_mod.INSTRUCTION, exe=exe, install_s=41.0)
     assert "error" not in record, record.get("error")
+    assert script["calls"] == [
+        "client.log",
+        "api/check",
+        "api/use-local",
+        "api/quit",
+        "wait",
+        "client-after-model.log",
+        "api/say",
+        "api/consent",
+        "read-notepad",
+    ]
     assert set(record["phases"]) == {
         "launch_to_page_s",
-        "model_download_s",
+        "model_setup_s",
         "first_task_s",
         "launch_to_first_task_s",
         "install_to_first_task_s",
     }
     assert len(record["screenshots"]) == 3
     assert record["ram_mb"]["after_page"] == 200.0
-    assert record["complete"] is True
+    assert record["complete"] is True and record["notepad_verified"] is True
+    assert record["phases"]["install_to_first_task_s"] == round(41.0 + record["phases"]["launch_to_first_task_s"], 1)
     assert json.loads(json.dumps(record))["where"] == "windows-latest runner"
 
 
-def test_the_install_time_is_added_to_the_launch_time_and_never_confused_with_it() -> None:
-    """The number a person waits is install + launch; the two parts stay visible."""
-    phases = {
-        "launch_to_page_s": 3.0,
-        "model_download_s": 0.2,
-        "first_task_s": 9.0,
-        "launch_to_first_task_s": 12.5,
-        "install_to_first_task_s": None,
-    }
-    install = 41.0
-    phases["install_to_first_task_s"] = round(install + phases["launch_to_first_task_s"], 1)
-    assert phases["install_to_first_task_s"] == 53.5
-    assert phases["install_to_first_task_s"] != phases["launch_to_first_task_s"], (
-        "the install number equals the launch number, which is how the first version of this "
-        "file reported a launch-to-task span as install-to-task"
-    )
-
-
-def test_without_the_install_time_the_install_number_is_null_and_says_why(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("reported,verify", [("done", False), ("planned", True), ("failed", True)])
+def test_no_durations_without_action_and_independent_readback(
+    tmp_path: Path,
+    fresh_runner: tuple[Path, dict[str, Any]],
+    reported: str,
+    verify: bool,
 ) -> None:
-    exe = tmp_path / "drishti-client.exe"
-    exe.write_bytes(b"MZ")
+    exe, script = fresh_runner
+    script.update(reported=reported, verify=verify)
+    record = measure_mod.measure(tmp_path, measure_mod.INSTRUCTION, exe=exe, install_s=41.0)
+    assert record["error"] and not record["complete"]
+    assert record["phases"]["first_task_s"] is None
+    assert record["phases"]["install_to_first_task_s"] is None
+    assert record["phases"]["launch_to_first_task_s"] is None
+    if reported != "done":
+        assert "read-notepad" not in script["calls"]
 
-    class Alive:
-        returncode = None
 
-        def poll(self) -> None:
-            return None
-
-    url = "http://127.0.0.1:9/s/tok/"
-    states = [
-        {"pull": {"state": "done"}, "task": {"tasks": []}},
-        {"pull": {"state": "done"}, "task": {"tasks": [{"state": "done"}]}, "complete": True},
-    ]
-    seen = {"n": 0}
-
-    def fake_get(_url: str) -> dict[str, Any]:
-        seen["n"] += 1
-        return states[min(seen["n"], len(states) - 1)]
-
-    def fake_popen(argv: list[str]) -> Alive:
-        Path(argv[argv.index("--log") + 1]).write_text(f"first-run page: {url}\n", encoding="utf-8")
-        return Alive()
-
-    monkeypatch.delenv("DRISHTI_INSTALL_SECONDS", raising=False)
-    monkeypatch.setattr(measure_mod.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(measure_mod.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0})())
-    monkeypatch.setattr(measure_mod, "get", fake_get)
-    monkeypatch.setattr(measure_mod, "post", lambda url, path, body: {"state": fake_get(url)})
-    monkeypatch.setattr(measure_mod, "grab", lambda path: path.write_bytes(b"png"))
-    monkeypatch.setattr(measure_mod, "working_set_mb", lambda pid: None)
-    monkeypatch.setattr(measure_mod, "pids", lambda: {})
-    monkeypatch.setattr(measure_mod.time, "sleep", lambda s: None)
-
-    record = measure_mod.measure(
-        tmp_path, "open Notepad", exe=exe, page_timeout=5.0, pull_timeout=5.0, task_timeout=5.0
-    )
-    assert record["phases"]["install_to_first_task_s"] is None, record["phases"]
-    assert record["install_s"] is None
-    assert "not handed over" in record["install_from"]
+def test_without_the_install_time_only_the_launch_to_task_time_is_available(
+    tmp_path: Path,
+    fresh_runner: tuple[Path, dict[str, Any]],
+) -> None:
+    exe, _ = fresh_runner
+    record = measure_mod.measure(tmp_path, measure_mod.INSTRUCTION, exe=exe)
+    assert record["complete"] and record["install_s"] is None
+    assert record["phases"]["install_to_first_task_s"] is None
     assert record["phases"]["launch_to_first_task_s"] is not None
+    assert "not handed over" in record["install_from"]
 
 
 def test_a_duration_that_was_not_measured_is_none_and_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,31 +7,17 @@ can be told to do that from here is the windows-installer runner, so this measur
 and every line it writes says so. A runner is not his laptop, and a number that quietly
 read as his machine would be worse than no number.
 
-What it does, in the order a person meets it:
+It opens the installed setup panel, uses the same endpoints as its controls, and
+starts with a fresh Drishti profile and no API keys. Ollama is already running and
+the model is already downloaded. The check finds it, chooses Use this model, quits,
+and starts the installed client again. It sends one real task through the setup
+page and answers only the screen-consent prompt in this isolated test session. A
+plan is not an action, so a run only counts when the task says done and Windows
+UI Automation independently reads the requested text in a new Notepad window.
 
-* launch the installed client the way the Start menu does - no arguments - and time it
-  until the first-run page answers;
-* download the model through the page's own endpoint (`api/pull`), which is the button a
-  person presses, and time it until the page says the download finished;
-* send one instruction through the page's own box (`api/say`) - the "Run it" button, not
-  a second process - and time it until the session's record holds a task that ended
-  `done` or `planned`;
-* sample the client's working set at each of those three points, and keep a screenshot
-  at each of them.
-
-The install itself is timed by the step that runs the installer and handed in as
-`DRISHTI_INSTALL_SECONDS`, because it happens before this script starts. With it, the
-record carries `install_to_first_task_s` - what a person actually waits, install
-included - and `launch_to_first_task_s` beside it, so a reader can see the split. Without
-it, the install number is null with the reason, never a launch number wearing its name:
-the first version of this file called the launch-to-task span `install_to_first_task_s`
-and that was wrong by however long the installer took.
-
-The model is the other half of the wait. A run where the weights are already on disk
-presses the page's own button and it finishes in a fraction of a second, which is a true
-number and a different fact from a download: `model_present_before` says whether the
-weights were restored from the cache or pulled on this run, and `pre_pull` carries the
-download that filled the cache, with the network it ran on.
+The installer step hands over its own duration in DRISHTI_INSTALL_SECONDS. Only
+successful timings include it. Model acquisition time, if known, is separate.
+This does not test the physical click on the pill or prove the panel pixels.
 
 The numbers go to `numbers.json` with `"where": "windows-latest runner"` on every
 record, and the same table is printed so a log alone is enough. A step that did not
@@ -44,17 +30,20 @@ Windows only: the install, the process sampling and the screen grab are Windows.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import subprocess
 import sys
 import time
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Any, Callable
+from urllib.error import URLError
 
 CLIENT = "drishti-client.exe"
 BRAIN = "drishti.exe"
-PAGE_MARKER = "Ctrl"
+INSTRUCTION = "open Notepad and type hello"
 WHERE = "windows-latest runner"
 
 
@@ -72,16 +61,31 @@ def state_of(payload: dict[str, Any]) -> dict[str, Any]:
     return inner if isinstance(inner, dict) else payload
 
 
-def pulled(state: dict[str, Any]) -> str:
-    """`idle`, `running`, `done` or `failed` for the model download."""
-    pull = state_of(state).get("pull") or {}
-    return str(pull.get("state") or "idle")
-
-
-def task_done(state: dict[str, Any]) -> bool:
-    """Whether the session's record holds a task that ended done or planned."""
+def matching_task(state: dict[str, Any], instruction: str = INSTRUCTION) -> dict[str, Any]:
     tasks = (state_of(state).get("task") or {}).get("tasks") or []
-    return any(str(task.get("state")) in ("done", "planned") for task in tasks if isinstance(task, dict))
+    for task in reversed(tasks):
+        if isinstance(task, dict) and str(task.get("title", "")).strip().casefold() == instruction.casefold():
+            return task
+    return {}
+
+
+def task_done(state: dict[str, Any], instruction: str = INSTRUCTION) -> bool:
+    """A plan, or an unrelated completed task, is not the requested action."""
+    return matching_task(state, instruction).get("state") == "done"
+
+
+def task_failure(state: dict[str, Any], instruction: str) -> str:
+    report = state_of(state).get("task") or {}
+    errors = report.get("errors") or []
+    if errors:
+        return str(errors[-1])
+    if report.get("status") == "unread":
+        return "the setup page could not read the client's task report"
+    status = matching_task(state, instruction).get("state")
+    if status in ("failed", "stopped", "error", "planned"):
+        said = report.get("said") or []
+        return f"the task ended {status}" + (f": {said[-1]}" if said else "")
+    return ""
 
 
 def wait_until(
@@ -180,18 +184,117 @@ def seconds_from_env(name: str) -> float | None:
     return round(value, 1) if value >= 0 else None
 
 
+def start_page(exe: Path, log: Path, env: dict[str, str], timeout: float) -> tuple[Any, str]:
+    """Open the installed panel and wait for HTTP, not merely a line in a log."""
+    client = subprocess.Popen([str(exe), "--setup", "--log", str(log)], env=env)
+    deadline = time.monotonic() + timeout
+    url = ""
+    try:
+        while time.monotonic() < deadline:
+            if client.poll() is not None:
+                raise RuntimeError(f"the client exited {client.returncode} before setup answered")
+            if log.is_file() and not url:
+                url = page_url_from_log(log.read_text(encoding="utf-8", errors="replace"))
+            if url:
+                try:
+                    get(url)
+                    return client, url
+                except (URLError, TimeoutError):
+                    pass
+            time.sleep(0.5)
+        raise RuntimeError(f"no first-run page answered within {timeout:.0f} s")
+    except BaseException:
+        cleanup(client)
+        raise
+
+
+def cleanup(client: Any) -> None:
+    if client is not None and client.poll() is None:
+        subprocess.run(["taskkill", "/PID", str(client.pid), "/T", "/F"], capture_output=True, timeout=15)
+        client.wait(timeout=15)
+
+
+def fresh_env(profile: Path) -> dict[str, str]:
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().endswith(("_API_KEY", "_API_TOKEN")) and not key.upper().startswith("DRISHTI_")
+    }
+    env.update(DRISHTI_HOME=str(profile / "config"), DRISHTI_STATE_DIR=str(profile / "state"))
+    return env
+
+
+def notepad_pids() -> set[int]:
+    result = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq notepad.exe", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=8,
+    )
+    return {
+        int(row[1])
+        for row in csv.reader(result.stdout.splitlines())
+        if len(row) >= 2 and row[0].lower() == "notepad.exe" and row[1].isdigit()
+    }
+
+
+def notepad_has_hello(before: set[int]) -> bool:
+    """Independent read-back, with its own deadline if Windows accessibility hangs."""
+    try:
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), "--read-notepad", ",".join(map(str, sorted(before)))],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        return result.returncode == 0 and result.stdout.strip() == "Notepad contains hello"
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def _read_notepad(before: set[int]) -> bool:
+    import uiautomation as auto
+
+    fresh = notepad_pids() - before
+    if not fresh:
+        return False
+
+    def contains(control: Any, depth: int = 0) -> bool:
+        if depth > 8:
+            return False
+        if control.ControlTypeName in ("EditControl", "DocumentControl"):
+            try:
+                if str(control.GetValuePattern().Value).strip() == "hello":
+                    return True
+            except Exception:
+                pass
+            try:
+                if str(control.GetTextPattern().DocumentRange.GetText(24)).strip() == "hello":
+                    return True
+            except Exception:
+                pass
+        return any(contains(child, depth + 1) for child in control.GetChildren())
+
+    for window in auto.GetRootControl().GetChildren():
+        try:
+            if window.ProcessId in fresh and contains(window):
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def measure(
     out: Path,
     instruction: str,
     *,
     exe: Path | None = None,
     page_timeout: float = 60.0,
-    pull_timeout: float = 3600.0,
     task_timeout: float = 600.0,
     install_s: float | None = None,
-    pull_attempts: int = 3,
 ) -> dict[str, Any]:
-    """The three phases, timed and sampled. Returns the record it wrote."""
+    """Measure the preinstalled-model path. Failure never publishes a task duration."""
     if exe is None:
         exe = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Drishti" / CLIENT
     out.mkdir(parents=True, exist_ok=True)
@@ -200,11 +303,10 @@ def measure(
         "note": "measured on a GitHub windows-latest runner, not on a person's laptop",
         "client": str(exe),
         "instruction": instruction,
-        "phases": {},
+        "phases": {"first_task_s": None, "launch_to_first_task_s": None, "install_to_first_task_s": None},
         "ram_mb": {},
         "screenshots": [],
-        # Which machine, which network, and whether the weights were already here. The
-        # first-task number is meaningless without all three.
+        "complete": False,
         "install_s": install_s,
         "install_from": "the installer step, DRISHTI_INSTALL_SECONDS" if install_s is not None else "not handed over",
         "model_present_before": (os.environ.get("DRISHTI_MODEL_PRESENT") or "unknown").strip(),
@@ -214,96 +316,137 @@ def measure(
             "network": (os.environ.get("DRISHTI_PRE_PULL_NETWORK") or "").strip(),
         },
     }
+
+    def fail(reason: str) -> dict[str, Any]:
+        record["error"] = reason
+        return record
+
+    def shot(name: str) -> None:
+        path = out / name
+        try:
+            grab(path)
+        except Exception as exc:
+            record.setdefault("capture_errors", []).append(f"{name}: {type(exc).__name__}: {exc}")
+        else:
+            record["screenshots"].append(str(path))
+
     if not exe.is_file():
-        record["error"] = f"the installed client is not at {exe}"
-        return record
+        return fail(f"the installed client is not at {exe}")
+    if instruction != INSTRUCTION:
+        return fail(f"only the independently verified first task can be timed: {INSTRUCTION}")
+    expected = (os.environ.get("DRISHTI_MODEL_TAG") or "").strip()
+    with TemporaryDirectory(prefix="drishti-first-task-") as work:
+        env = fresh_env(Path(work))
+        started = time.monotonic()
+        stage = "open setup"
+        client = None
+        try:
+            log = out / "client.log"
+            log.unlink(missing_ok=True)
+            client, url = start_page(exe, log, env, page_timeout)
+            record["phases"]["launch_to_page_s"] = round(time.monotonic() - started, 1)
+            record["ram_mb"]["after_page"] = working_set_mb(pids().get(CLIENT, ""))
+            shot("1-page.png")
 
-    log = out / "client.log"
-    log.unlink(missing_ok=True)
-    started = time.monotonic()
-    client = subprocess.Popen([str(exe), "--log", str(log), "--seconds", "3600"])  # no arguments: a double-click
-    try:
+            stage = "find and select the downloaded model"
+            model_started = time.monotonic()
+            model = state_of(post(url, "api/check", {})).get("model") or {}
+            offer = str(model.get("offer") or "")
+            if model.get("ready") or not offer.startswith("ollama:") or (expected and offer != f"ollama:{expected}"):
+                return fail(f"fresh setup did not offer the expected Ollama model (offer: {offer or 'none'})")
+            record["model"] = offer
+            choice = post(url, "api/use-local", {"spec": offer})
+            if not choice.get("saved"):
+                return fail(f"setup could not save the model: {choice.get('error') or 'no reason returned'}")
+            for _ in range(20):
+                if post(url, "api/quit", {}).get("accepted"):
+                    break
+                time.sleep(0.5)
+            else:
+                return fail("setup did not accept Quit Drishti")
+            client.wait(timeout=30)
+            if client.returncode != 0:
+                return fail(f"the installed client exited {client.returncode} instead of quitting cleanly")
+            client = None
+            stage = "reopen Drishti with the saved model"
+            log = out / "client-after-model.log"
+            log.unlink(missing_ok=True)
+            client, url = start_page(exe, log, env, page_timeout)
+            state = state_of(get(url))
+            model = state.get("model") or {}
+            if (
+                not model.get("ready")
+                or model.get("kind") != "local"
+                or model.get("source") != offer
+                or state.get("mode") != "drive"
+            ):
+                return fail("the reopened app was not in Drive with the saved local model")
+            record["phases"]["model_setup_s"] = round(time.monotonic() - model_started, 1)
+            shot("2-model.png")
 
-        def read_state() -> dict[str, Any]:
-            return state_of(get(url)) if url else {}
+            stage = "send the task"
+            before = notepad_pids()
+            task_started = time.monotonic()
+            for _ in range(10):
+                sent = post(url, "api/say", {"text": instruction})
+                if sent.get("accepted"):
+                    break
+                if "not open yet" not in str(sent.get("error")):
+                    break
+                time.sleep(1)
+            if not sent.get("accepted"):
+                return fail(f"setup did not send the task: {sent.get('error') or 'no reason returned'}")
 
-        def find_url() -> str:
-            return page_url_from_log(log.read_text(encoding="utf-8", errors="replace")) if log.is_file() else ""
+            stage = "wait for the task and its screen permission prompt"
+            answered: set[str] = set()
 
-        url = ""
-        deadline = time.monotonic() + page_timeout
-        while time.monotonic() < deadline and not url:
-            url = find_url()
-            if url:
-                break
-            if client.poll() is not None:
-                record["error"] = f"the client exited {client.returncode} before it served a page"
-                return record
-            time.sleep(1.0)
-        if not url:
-            record["error"] = f"no first-run page answered within {page_timeout:.0f} s"
-            return record
-        record["phases"]["launch_to_page_s"] = round(time.monotonic() - started, 1)
-        record["ram_mb"]["after_page"] = working_set_mb(pids().get(CLIENT, ""))
-        grab(out / "1-page.png")
-        record["screenshots"].append(str(out / "1-page.png"))
+            def read_state() -> dict[str, Any]:
+                current = state_of(get(url))
+                consent = current.get("consent") or {}
+                question = str(consent.get("consent_id") or "")
+                if consent.get("needed") and question and question not in answered:
+                    if not post(url, "api/consent", {"approved": True}).get("answered"):
+                        raise RuntimeError("setup did not accept the screen permission answer")
+                    answered.add(question)
+                return current
 
-        # The model, through the page's own button. When the weights are already on disk
-        # this finishes in a fraction of a second, and that is the number a person with
-        # the model already downloaded sees - which is why the record says whether they
-        # were here. A pull that fails is tried again: Ollama skips the blobs it already
-        # has, so a second attempt resumes rather than starting over.
-        downloaded = 0.0
-        state: dict[str, Any] = {}
-        attempts = 0
-        for attempt in range(max(1, pull_attempts)):
-            attempts = attempt + 1
-            post(url, "api/pull", {})
-            state, took = wait_until(read_state, lambda s: pulled(s) in ("done", "failed"), deadline_s=pull_timeout)
-            if took is not None:
-                downloaded += took
-            if pulled(state) == "done":
-                break
-            if pulled(state) != "failed":
-                break  # a timeout: another attempt would wait out the same deadline
-            if attempt + 1 < max(1, pull_attempts):
-                time.sleep(5.0)
-        record["ram_mb"]["during_pull"] = working_set_mb(pids().get(CLIENT, ""))
-        grab(out / "2-model.png")
-        record["screenshots"].append(str(out / "2-model.png"))
-        record["phases"]["model_download_s"] = round(downloaded, 1) if pulled(state) == "done" else None
-        record["pull"] = (state.get("pull") or {}) if isinstance(state, dict) else {}
-        record["pull_attempts"] = attempts
-        if pulled(state) != "done":
-            record["error"] = (
-                f"the model download did not finish ({pulled(state) or 'no state'}) after {attempts} attempt(s)"
+            state, _ = wait_until(
+                read_state,
+                lambda s: bool(task_failure(s, instruction)) or task_done(s, instruction),
+                deadline_s=task_timeout,
             )
+            record["task"] = state.get("task") or {}
+            record["screen_consent_answered"] = bool(answered)
+            if reason := task_failure(state, instruction):
+                shot("3-task.png")
+                return fail(reason)
+            if not task_done(state, instruction):
+                shot("3-task.png")
+                return fail(f"no matching task finished within {task_timeout:.0f} s")
+            stage = "verify the result in Notepad"
+            if not notepad_has_hello(before):
+                shot("3-task.png")
+                return fail(
+                    "Drishti reported done, but Windows did not independently show hello in a new Notepad window"
+                )
+            finished = time.monotonic()
+            shot("3-task.png")
+            record["complete"] = True
+            record["notepad_verified"] = True
+            record["phases"]["first_task_s"] = round(finished - task_started, 1)
+            elapsed = round(finished - started, 1)
+            record["phases"]["launch_to_first_task_s"] = elapsed
+            record["phases"]["install_to_first_task_s"] = None if install_s is None else round(install_s + elapsed, 1)
+            record["ram_mb"]["after_first_task"] = working_set_mb(pids().get(CLIENT, ""))
+            record["ram_mb"]["brain"] = working_set_mb(pids().get(BRAIN, ""))
             return record
-
-        # One task, through the page's own box.
-        post(url, "api/say", {"text": instruction})
-        state, took = wait_until(read_state, task_done, deadline_s=task_timeout, every_s=3.0)
-        record["phases"]["first_task_s"] = None if took is None else round(took, 1)
-        record["ram_mb"]["after_first_task"] = working_set_mb(pids().get(CLIENT, ""))
-        record["ram_mb"]["brain"] = working_set_mb(pids().get(BRAIN, ""))
-        grab(out / "3-task.png")
-        record["screenshots"].append(str(out / "3-task.png"))
-        record["task"] = (state.get("task") or {}) if isinstance(state, dict) else {}
-        record["complete"] = bool(state.get("complete")) if isinstance(state, dict) else False
-        if not task_done(state):
-            record["error"] = f"no task finished within {task_timeout:.0f} s"
-        # Two numbers, and they are different: from the client starting, and from the
-        # install. The second exists only when the installer's own duration was handed
-        # over - a launch number wearing the install's name is what this file did first.
-        launch_to_task = round(time.monotonic() - started, 1)
-        record["phases"]["launch_to_first_task_s"] = launch_to_task
-        record["phases"]["install_to_first_task_s"] = (
-            None if install_s is None else round(install_s + launch_to_task, 1)
-        )
-        return record
-    finally:
-        for image in (CLIENT, BRAIN):
-            subprocess.run(["taskkill", "/IM", image, "/T", "/F"], capture_output=True, timeout=60)
+        except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as exc:
+            return fail(f"{stage}: {exc}")
+        finally:
+            try:
+                cleanup(client)
+            except (OSError, subprocess.SubprocessError) as exc:
+                record["cleanup_error"] = str(exc)
 
 
 def summary(record: dict[str, Any]) -> str:
@@ -332,18 +475,17 @@ def summary(record: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    given = list(sys.argv[1:] if argv is None else argv)
+    if len(given) == 2 and given[0] == "--read-notepad":
+        if _read_notepad({int(pid) for pid in given[1].split(",") if pid}):
+            print("Notepad contains hello")
+            return 0
+        return 1
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="first-task", help="folder for numbers.json and the screenshots")
     parser.add_argument("--exe", default="", help="the client to measure; the installed one by default")
-    parser.add_argument("--instruction", default="open Notepad and type hello", help="the first task")
+    parser.add_argument("--instruction", default=INSTRUCTION, help="the first task")
     parser.add_argument("--page-timeout", type=float, default=60.0)
-    parser.add_argument("--pull-timeout", type=float, default=3600.0)
-    parser.add_argument(
-        "--pull-attempts",
-        type=int,
-        default=3,
-        help="how many times to press the page's button when the download fails (it resumes)",
-    )
     parser.add_argument(
         "--install-seconds",
         type=float,
@@ -351,7 +493,7 @@ def main(argv: list[str] | None = None) -> int:
         help="the installer's own duration; DRISHTI_INSTALL_SECONDS by default",
     )
     parser.add_argument("--task-timeout", type=float, default=600.0)
-    args = parser.parse_args(argv)
+    args = parser.parse_args(given)
     if sys.platform != "win32":
         print("SKIP: the install, the process sampling and the screen grab are Windows")
         return 0
@@ -361,12 +503,10 @@ def main(argv: list[str] | None = None) -> int:
         args.instruction,
         exe=Path(args.exe) if args.exe else None,
         page_timeout=args.page_timeout,
-        pull_timeout=args.pull_timeout,
         task_timeout=args.task_timeout,
         install_s=args.install_seconds
         if args.install_seconds is not None
         else seconds_from_env("DRISHTI_INSTALL_SECONDS"),
-        pull_attempts=args.pull_attempts,
     )
     out.mkdir(parents=True, exist_ok=True)
     (out / "numbers.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
