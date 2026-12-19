@@ -1337,6 +1337,34 @@ def cmd_watch(args: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------- handoff
+# A desktop read is a call into another program's window tree, and a program that has
+# stopped pumping its message queue will never answer. Ten seconds is longer than any
+# healthy read and shorter than a person's patience.
+HANDOFF_SCREEN_TIMEOUT_S = 10.0
+
+
+def _screen_within(desk: Any, seconds: float) -> Any | None:
+    """The desk's reading, or None if it did not answer inside `seconds`.
+
+    The work runs on a daemon thread so a read that never returns cannot hold the
+    command open: the thread is abandoned, the process still exits, and the caller says
+    what it could not find out. Without this, `drishti handoff` on the Windows runner
+    never printed anything at all.
+    """
+    answer: list[Any] = []
+
+    def read() -> None:
+        try:
+            answer.append(desk.screen())
+        except Exception:
+            answer.append(None)
+
+    worker = threading.Thread(target=read, name="handoff-screen", daemon=True)
+    worker.start()
+    worker.join(seconds)
+    return answer[0] if answer else None
+
+
 def cmd_handoff(args: argparse.Namespace) -> int:
     """Show the task that was stopped part-way, and what changed since.
 
@@ -1366,8 +1394,19 @@ def cmd_handoff(args: argparse.Namespace) -> int:
         # windows closed" about a desktop nothing could read would be a lie.
         print("since then: I cannot read this machine's windows, so I cannot say what changed")
     else:
-        moved = drift(checkpoint.screen, WindowsDesk().screen())
-        print("since then: " + ("; ".join(moved.sentences()) or "nothing moved"))
+        now = _screen_within(WindowsDesk(), HANDOFF_SCREEN_TIMEOUT_S)
+        if now is None:
+            # A read-only command must not wait forever for a desktop that will not
+            # answer. The Windows lane proved it does: `drishti handoff` on a runner sat
+            # in this line until a thirty-minute step timeout ended the run, so the
+            # checkpoint a person asked to see was never printed either.
+            print(
+                "since then: the windows could not be read within "
+                f"{HANDOFF_SCREEN_TIMEOUT_S:.0f}s, so I cannot say what changed"
+            )
+        else:
+            moved = drift(checkpoint.screen, now)
+            print("since then: " + ("; ".join(moved.sentences()) or "nothing moved"))
     print('say "continue" to hand it back')
     return 0
 
