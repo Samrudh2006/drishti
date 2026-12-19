@@ -29,7 +29,6 @@
 
 pub mod atspi;
 pub mod display;
-pub mod grab_x11;
 pub mod input;
 pub mod keysyms;
 pub mod monitor;
@@ -40,6 +39,10 @@ pub mod target;
 pub mod tree_atspi;
 pub mod windows;
 
+// X11 capture needs the x11rb crate, which this manifest only pulls in for a
+// Linux target: declared with the other X11 modules, not with the pure ones.
+#[cfg(target_os = "linux")]
+pub mod grab_x11;
 #[cfg(target_os = "linux")]
 pub mod atspi_dbus;
 #[cfg(target_os = "linux")]
