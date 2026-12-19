@@ -21,6 +21,7 @@ backspace over a selection deletes the selection and not the character before it
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 from .undo import Field
 
@@ -58,7 +59,7 @@ def read() -> Field | None:
         return None
 
 
-def _thread_info():  # pragma: no cover - needs a Windows desktop to answer
+def _thread_info() -> tuple[Any, Any, Any]:  # pragma: no cover - needs a Windows desktop to answer
     """The foreground thread's focus info and the pieces needed to read a field.
 
     One struct, two callers: the field's text and caret for undo, and the focused
