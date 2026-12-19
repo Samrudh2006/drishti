@@ -1,6 +1,6 @@
 """The demo: a first minute that shows the thing working, not a page saying it cannot.
 
-freefall's onboarding runs a dry run with no model, no key and no permission, so a
+The upstream app's onboarding runs a dry run with no model, no key and no permission, so a
 stranger sees the pipeline work before configuring anything. Ours said "nothing can run
 yet", which is honest and is the worst possible first minute.
 

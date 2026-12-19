@@ -152,7 +152,7 @@ PAGE = """<!doctype html>
 </div>
 
 <!-- The panel is a list of rows, each showing what it is set to. opensky's bar is this
-     list and freefall puts its settings inside the same panel; both learned the same
+     list and the upstream app puts its settings inside the same panel; both learned the same
      things, which is why the rows are here and the detail is behind them: a person asks
      "what is it set to" far more often than "change it", and nothing important may live
      behind a hover. -->

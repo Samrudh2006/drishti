@@ -791,7 +791,7 @@ def namespace(**overrides: Any) -> Any:
 def test_the_parser_takes_check_and_download() -> None:
     import argparse
 
-    parser = argparse.ArgumentParser(prog="freefall")
+    parser = argparse.ArgumentParser(prog="drishti")
     subs = parser.add_subparsers(dest="cmd", required=True)
     update.add_parser(subs)
     check = parser.parse_args(["update", "check", "--json", "--current", "1.0.0", "--platform", "linux-x86_64"])

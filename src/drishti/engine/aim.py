@@ -3,9 +3,10 @@
 Two neighbours do one thing this tree did not, and this module is both of them in
 our shape.
 
-freefall's `find` "resolves a described target from the target app's accessibility
-tree first and falls back to a grounding model" (its README, read 18 December
-2026). Our `point "..."` line went straight to the pointer lane, so an instruction
+The upstream app's `find` "resolves a described target from the target app's
+accessibility tree first and falls back to a grounding model" (its README, read
+18 December 2026; docs/ATTRIBUTION.md names the project). Our `point "..."` line
+went straight to the pointer lane, so an instruction
 that named a control we could already read still cost a model call and came back
 as a pixel nothing checked.
 

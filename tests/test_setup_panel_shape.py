@@ -1,6 +1,6 @@
 """The panel's shape: rows that answer "what is it set to", and three ways out.
 
-opensky's whole floating bar is a list of rows and freefall puts its settings inside the
+opensky's whole floating bar is a list of rows and the upstream app puts its settings inside the
 same panel; both learned the same two lessons, and both are held here. A row shows its
 current value, so the panel answers the common question without being opened further. And
 nothing important is behind a hover: opensky's own bug was that listening started "only if
