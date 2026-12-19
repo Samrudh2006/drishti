@@ -511,7 +511,16 @@ impl X11Capture {
             written += canvas.paste(&rgb, cw as u32, ch as u32, dx, dy, clip);
         }
         if written == 0 {
-            return Err("no target pixels".into());
+            // Say what it is waiting for: a frame with nothing in it because
+            // the app has not drawn yet is not the same as one with no window.
+            let waiting = self.paint.borrow().waiting().len();
+            return Err(if waiting > 0 {
+                format!(
+                    "no target pixels: {waiting} of the target's window(s) have not drawn themselves since capture started"
+                )
+            } else {
+                "no target pixels".into()
+            });
         }
         Ok(canvas)
     }

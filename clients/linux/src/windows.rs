@@ -99,7 +99,7 @@ pub fn private_sources(
         let found = mine
             .iter()
             .find(|o| clip(o.win.rect.map(|v| v as f64), display).is_some_and(|r| r == *k))
-            .ok_or("a planned window is no longer the target's")?;
+            .ok_or_else(|| mismatch(mine.iter().map(|o| (o.win.id, o.win.rect)).collect(), *k, display))?;
         if !out.iter().any(|w| w.id == found.win.id) {
             out.push(found.win.clone());
         }
@@ -110,6 +110,32 @@ pub fn private_sources(
     // Keep the stacking order of the listing (bottom first).
     out.sort_by_key(|w| owned.iter().position(|o| o.win.id == w.id));
     Ok(out)
+}
+
+/// The refusal when a planned rect matches none of the target's windows, with
+/// what was wanted and what is closest.
+///
+/// "A planned window is no longer the target's" is true of a window that has
+/// gone and false of one that moved by a rounding error, and the two need
+/// different things from whoever reads it. The closest rect and its distance
+/// say which it is.
+fn mismatch(candidates: Vec<(u32, [i32; 4])>, want: [f64; 4], display: [f64; 4]) -> String {
+    let mut best: Option<(u32, [f64; 4], f64)> = None;
+    for (id, rect) in candidates {
+        let Some(r) = clip(rect.map(|v| v as f64), display) else { continue };
+        let d = (0..4).map(|i| (r[i] - want[i]).abs()).fold(0.0, f64::max);
+        if best.is_none_or(|(_, _, b)| d < b) {
+            best = Some((id, r, d));
+        }
+    }
+    match best {
+        Some((id, r, d)) if d > 0.0 => format!(
+            "a planned window is no longer the target's: wanted [{}, {}, {}, {}], closest is window {id:#x} at [{}, {}, {}, {}] (off by {d})",
+            want[0], want[1], want[2], want[3], r[0], r[1], r[2], r[3]
+        ),
+        Some(_) => "a planned window is no longer the target's".to_string(),
+        None => "a planned window is no longer the target's: none of the target's windows is on this display".to_string(),
+    }
 }
 
 /// Whether each redirected top-level frame holds only its app's own pixels.
@@ -223,6 +249,21 @@ impl PaintTracker {
         self.frames.get(&frame).is_some_and(|p| p.painted)
     }
 
+    /// Frames being tracked that have not drawn themselves since their pixmap
+    /// was made, oldest id first. A frame in here is one the client is waiting
+    /// on, so an empty frame can say how many windows it is waiting for
+    /// instead of reporting that there were no pixels.
+    pub fn waiting(&self) -> Vec<u32> {
+        let mut waiting: Vec<u32> = self
+            .frames
+            .iter()
+            .filter(|(_, p)| !p.painted)
+            .map(|(f, _)| *f)
+            .collect();
+        waiting.sort_unstable();
+        waiting
+    }
+
     /// Pixels read per frame, kept only for frames still painted. Called after
     /// the events that arrived during the read are applied: a resize or remap
     /// between the check and the read means the read may hold a seed copy.
@@ -268,6 +309,37 @@ mod tests {
         assert!(!t.painted(7), "client area changed");
         t.forget(7);
         assert!(!t.tracked(7));
+    }
+
+    #[test]
+    fn a_planned_rect_off_by_a_rounding_error_says_so() {
+        let probe = Probe(HashMap::from([(10, 100)]));
+        let one = owned(&[win(1, Some(10), [100, 100, 400, 300])], &probe);
+        let target = TargetBinding {
+            pid: 10,
+            start_time: 100,
+        };
+        let display = [0.0, 0.0, 1920.0, 1080.0];
+        let err = private_sources(&one, target, &[[100.4, 100.0, 400.0, 300.0]], display).unwrap_err();
+        assert!(err.contains("off by 0.4"), "the difference is named: {err}");
+        assert!(err.contains("0x1"), "and the window it nearly matched: {err}");
+        // Nothing of the target's on this display at all: the refusal says
+        // that instead of blaming the planned rect.
+        let gone = owned(&[win(1, Some(10), [-500, -500, 100, 100])], &probe);
+        let err = private_sources(&gone, target, &[[0.0, 0.0, 50.0, 50.0]], display).unwrap_err();
+        assert!(err.contains("none of the target's windows is on this display"), "{err}");
+    }
+
+    #[test]
+    fn waiting_names_the_frames_that_have_not_drawn_yet() {
+        let mut t = PaintTracker::default();
+        t.track(9, [0, 0, 10, 10], [10, 10]);
+        t.track(4, [0, 0, 10, 10], [10, 10]);
+        assert_eq!(t.waiting(), vec![4, 9], "both waiting, in id order");
+        t.on_damage(4, [0, 0, 10, 10]);
+        assert_eq!(t.waiting(), vec![9], "only the one that has not drawn");
+        t.forget(9);
+        assert!(t.waiting().is_empty());
     }
 
     #[test]
@@ -377,8 +449,12 @@ mod tests {
         let keep = [[100.0, 100.0, 400.0, 300.0], [1800.0, 0.0, 120.0, 300.0]];
         let src = private_sources(&owned, target, &keep, display).unwrap();
         assert_eq!(src.iter().map(|w| w.id).collect::<Vec<_>>(), vec![1, 6]);
-        // A rect that is no longer the target's: no frame.
-        assert!(private_sources(&owned, target, &[[0.0, 0.0, 50.0, 50.0]], display).is_err());
+        // A rect that is no longer the target's: no frame, and the refusal
+        // says how far off the nearest of the target's windows is.
+        let err = private_sources(&owned, target, &[[0.0, 0.0, 50.0, 50.0]], display).unwrap_err();
+        assert!(err.starts_with("a planned window is no longer the target's"), "{err}");
+        assert!(err.contains("closest is window"), "it names a candidate: {err}");
+        assert!(err.contains("off by"), "and how far off it is: {err}");
         // A reused pid is another app instance.
         let reused = TargetBinding {
             pid: 10,
