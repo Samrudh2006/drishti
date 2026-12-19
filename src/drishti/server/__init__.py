@@ -152,13 +152,18 @@ class Hub:
                     # the person already sent: one that the transport accepted either
                     # becomes a task or comes back with a sentence. Each one waiting is
                     # admitted here as a queued task - not started, because the person
-                    # stopped - and anything that is not an instruction goes back on the
-                    # queue to be handled after the stop.
+                    # stopped - and anything that is not an instruction, or that could
+                    # not be admitted, goes back on the queue to be handled after the
+                    # stop. Nothing leaves this loop unaccounted for, whatever it raises.
                     held: list[str | bytes] = []
                     while not waiting.empty():
                         held.append(waiting.get_nowait())
                     for pending in held:
-                        if not await self._admit(s, pending):
+                        try:
+                            taken = await self._admit(s, pending)
+                        except Exception:  # a message that cannot be taken is not one to lose
+                            taken = False
+                        if not taken:
                             waiting.put_nowait(pending)
                 if priority:
                     await self._answer(s, msg)
@@ -202,7 +207,7 @@ class Hub:
                 return False
             await s.hold(text)
             return True
-        except (ValueError, KeyError, TypeError):
+        except Exception:  # a message that cannot be taken is not a message to lose
             return False
 
     async def _answer(self, s: Session, msg: str | bytes) -> None:

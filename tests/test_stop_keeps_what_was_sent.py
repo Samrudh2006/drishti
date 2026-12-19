@@ -38,6 +38,10 @@ class Wire:
         if self._messages:
             return self._messages.pop(0)
         await self._finished.wait()
+        # A real connection stays open after a stop, so the worker gets to answer
+        # whatever went back on the queue. Closing the moment the stop is seen would
+        # cancel that work and make this fake stricter than the product.
+        await asyncio.sleep(0.15)
         raise StopAsyncIteration
 
     async def close(self, *_args: Any) -> None:
@@ -53,6 +57,9 @@ class FakeSession:
         self.stops = 0
         self.finished = asyncio.Event()
         self._busy_for = busy_for
+        # A store that refuses to take a task: the reader must not lose the message
+        # because the attempt failed.
+        self.hold_raises = False
 
     async def receive(self, msg: str | bytes) -> None:
         event = json.loads(msg)
@@ -75,6 +82,8 @@ class FakeSession:
                 await asyncio.sleep(self._busy_for)
 
     async def hold(self, text: str) -> None:
+        if self.hold_raises:
+            raise RuntimeError("the store would not take it")
         self.held.append(text)
 
     async def emit(self, *_args: Any, **_kwargs: Any) -> None:
@@ -139,3 +148,17 @@ def test_a_burst_of_instructions_and_stops_accounts_for_every_one() -> None:
         f"missing {sorted(set(sent) - set(accounted))}"
     )
     assert session.stops == 5, session.stops
+
+
+def test_an_instruction_that_cannot_be_held_is_still_not_lost() -> None:
+    """A refusal to queue is not a licence to drop: the message goes back and runs.
+
+    The one path that could lose an instruction without a sentence is an exception
+    while taking it. The reader puts the message back on the queue instead, so the
+    worker answers it after the stop and the person's sentence becomes a task.
+    """
+    session = FakeSession(busy_for=0.02)
+    session.hold_raises = True
+    drive([text("open Notepad"), text("type hello"), stop()], session)
+    accounted = [*session.started, *session.held]
+    assert "type hello" in accounted, accounted
