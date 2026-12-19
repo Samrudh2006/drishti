@@ -21,35 +21,78 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 65 of the 76 files are byte for byte; eleven carry our changes, and each is
-  named here with the commit that changed it:
-    clients/Cargo.lock                 the vendored gate crate's four packages
-                                       removed, and nothing else (8e2210d)
+  MIT). 60 of the 84 files are byte for byte; twenty-four carry our changes, and each is
+  named here with the commit that changed it. Three were changed before today and are
+  unchanged since; the other twenty-one are the protocol phase of 2026-12-19, in which
+  the wire contract became ours. That phase is named by its subject and date rather than
+  by a hash, because a patch cannot know the hash it will land under: its first commit
+  is `protocol: the crate is ours, and every payload in the document has a type`.
+    clients/Cargo.lock                 the gate crate's four packages removed (8e2210d),
+                                       then the protocol crate's new name (the protocol phase)
     clients/Cargo.toml                 rust-version 1.88, which the crate needs
-                                       (80e4075), and the gate crate's workspace
-                                       entry and its two regex dependencies gone
-                                       (8e2210d)
+                                       (80e4075), the gate crate's workspace entry and
+                                       its two regex dependencies gone (8e2210d), then
+                                       the protocol crate's new name (the protocol phase)
     clients/MONOREPO.md                the protocol file's new name (caa786a)
     clients/README.md                  the Linux e2e script's path (60547cc)
+    clients/core/Cargo.toml            the protocol crate's new name (the protocol phase)
+    clients/core/src/lib.rs            the protocol crate's new name, in the re-export
+                                       (the protocol phase)
     clients/core/src/lines.rs          the protocol file's new name, in a comment
                                        (caa786a)
+    clients/core/src/media.rs          the media header moved into the protocol crate;
+                                       this file re-exports it (the protocol phase)
+    clients/core/src/privacy.rs        the element table carries help, ancestor and
+                                       dialog, which the type had dropped (the protocol phase)
     clients/core/src/session.rs        "Model busy" joins the labels that end a task
                                        (2802952), then "Needs a model" and
-                                       "Allowance used up" (62f040b); the four
-                                       selection events, and the answer a client
-                                       gives when it cannot serve one (ca5ca1a)
-    clients/core/tests/session_fake.rs a test per ending label (62f040b), and for
-                                       the selection answers (ca5ca1a)
-    clients/core/tests/spec.rs         the protocol file's new name (caa786a) and
-                                       the selection events (ca5ca1a)
-    clients/protocol/src/brain.rs      the selection payloads (ca5ca1a)
-    clients/protocol/src/lib.rs        the protocol file's new name and the
-                                       selection event names (caa786a, ca5ca1a)
-    clients/protocol/tests/spec.rs     the protocol file's new name (caa786a) and
-                                       the selection events (ca5ca1a)
-  Nothing in this product builds, imports or ships them; they are kept to read,
-  and scripts/engine_ratio.py counts them separately from product code for that
-  reason.
+                                       "Allowance used up" (62f040b), the four selection
+                                       events (ca5ca1a), and every field the contract
+                                       defines (the protocol phase)
+    clients/core/tests/session_fake.rs a test per ending label (62f040b), for the
+                                       selection answers (ca5ca1a), and for the fields
+                                       the client now carries (the protocol phase)
+    clients/core/tests/spec.rs         the protocol file's new name (caa786a), the
+                                       selection events (ca5ca1a), and the payloads the
+                                       client sends (the protocol phase)
+    clients/protocol/Cargo.toml        the package is drishti-protocol (the protocol phase)
+    clients/protocol/src/brain.rs      the selection payloads (ca5ca1a); rewritten, one
+                                       type per brain payload (the protocol phase)
+    clients/protocol/src/client.rs     new: one type per client payload, used by both
+                                       ends (the protocol phase)
+    clients/protocol/src/common.rs     new: the shared enumerations and shapes
+                                       (the protocol phase)
+    clients/protocol/src/envelope.rs   new: the frame's JSON, its size limit and the two
+                                       dispatchers (the protocol phase)
+    clients/protocol/src/error.rs      new: the closed set of refusal codes, and the
+                                       document's ten client error codes as a type
+                                       (the protocol phase)
+    clients/protocol/src/event.rs      new: the registry of 40 event names and their
+                                       directions (the protocol phase)
+    clients/protocol/src/frame.rs      new: the media header, the frame limits and their
+                                       refusals (the protocol phase)
+    clients/protocol/src/handshake.rs  new: what may be said before a session exists
+                                       (the protocol phase)
+    clients/protocol/src/lib.rs        the protocol file's new name and the selection
+                                       event names (caa786a, ca5ca1a); rewritten as the
+                                       crate's modules and its one table (the protocol phase)
+    clients/protocol/src/version.rs    new: the version, the endpoint and the
+                                       negotiation (the protocol phase)
+    clients/protocol/tests/spec.rs     the protocol file's new name (caa786a), the
+                                       selection events (ca5ca1a); rewritten as the
+                                       document and the crate held together (the protocol phase)
+  The protocol phase is the one place the vendored tree was rewritten rather than read:
+  the crate is ours now, one type per payload of protocol/drishti-protocol.v1.json, and
+  `clients/protocol/tests/spec.rs` holds the two together - 44 payload definitions, 182
+  properties, 50 examples, 40 events, and a field the document does not define refused on
+  every payload. The three client crates stay reference.
+  Nothing in this product builds, imports or ships the three client crates; they are
+  kept to read, and scripts/engine_ratio.py counts clients/ separately from product
+  code for that reason. clients/protocol is the exception: it is ours, and it is the
+  Rust side of the contract, so `scripts/engine_ratio.py`'s "reference" line now counts
+  our code as reference until the script learns the difference. It has no workflow
+  either: the cargo job that would build and test it is not in ci.yml yet, so its tests
+  run when someone runs them.
 
   Removed from this tree on 2026-12-19: clients/brain/gate (crate freefall-gate,
   eight files, 1,231 lines). It was upstream's first Rust brain part, a port of
@@ -63,7 +106,7 @@ Kept as reference, not built: the Rust clients in clients/
   The deleted crate's src/pyclass.rs had been regenerated in 820c1b6 without
   being added to the list above, so before this removal the record counted ten
   changed files when eleven did. Deleting that file made the count honest again,
-  and removing its packages from Cargo.lock made the lock ours, so the list is
+  and removing its packages from Cargo.lock made the lock ours, so the list was
   eleven again - the ten that were already there, and the lock.
 
 Idea only, no code: mouse takeover

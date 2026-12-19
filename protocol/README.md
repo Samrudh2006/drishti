@@ -4,7 +4,8 @@
 (draft 2020-12). One WebSocket per session at `ws://127.0.0.1:8765/v1/session`.
 Each text frame is one JSON envelope `{type, id, session, ts, data}` and
 validates against the schema; binary frames carry media with a 13-byte header
-(`x-media`).
+(`x-media`). The version is the path's: two ends settle on the lower minor, and
+nothing but `session.create` and `session.created` is accepted before it.
 
 ## What the file holds
 
@@ -29,15 +30,18 @@ on one side and not here fails the tests.
 | Python brain | `tests/test_protocol_name.py` and `tests/test_selection_protocol.py` load this file as `SCHEMA`; `tests/test_live_barge.py` reads `x-media` from it. The brain's own use of the schema is in `src/drishti/harness.py` |
 | Swift client | the macOS app is not in this repository. The `x-swift` key on each `$defs` entry is the Swift type that entry decodes into, and that app's `ProtocolSpecTests.swift` is where the decode is checked |
 | Rust clients | `clients/core/tests/spec.rs`: events, media header, modes, client payload keys, brain examples parse |
-| Rust brain | `clients/protocol/tests/spec.rs`: every client example decodes for each of its events, every payload accepts all of its schema's properties and rejects unknown ones |
+| Rust contract crate | `clients/protocol/tests/spec.rs`: every payload here has a type there, every property survives a decode and an encode, a property this file does not define is refused on every payload, and the registry's 40 events are this file's. Its unit tests cover the framing and its limits, the endpoint and the version, the handshake and the refusal codes |
 
 `make test-protocol` runs all four.
 
 ## Changing the protocol
 
 1. Edit the schema first, with an example for any new payload.
-2. Update the brain, the Swift client and `clients/protocol/src/` (`lib.rs`
-   for the clients, `brain.rs` for what the brain receives).
+2. Update the brain, the Swift client and `clients/protocol/src/`: `client.rs`
+   and `brain.rs` hold one type per payload, the same type on both ends;
+   `event.rs` is the registry, `common.rs` the shapes they share. A property
+   added here fails `clients/protocol/tests/spec.rs` there until a type carries
+   it, which is the point.
 3. `make test-protocol`. A new optional field keeps v1; removing or renaming a
    field, or changing what a field means, needs v2 at a new path.
 
