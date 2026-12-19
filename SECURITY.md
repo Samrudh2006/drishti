@@ -20,8 +20,11 @@ provider you had configured, and the smallest thing that reproduces it. Redact
 keys and anything on screen you would not publish.
 
 This is a pre-alpha project maintained by one person. There is no service-level
-promise and no bug bounty. A report is read and answered as soon as the
-maintainer can, and a fix lands with a test that fails without it.
+promise and no bug bounty. **A report gets a first response within 14 days** - a first
+response, not a fix: what the fix needs depends on the defect, and promising a deadline
+for one would be a promise this project cannot keep. **Release notes name any publicly
+known, CVE-assigned vulnerability a release fixes**, with the identifier, so a person
+upgrading can see what changed and why. A fix lands with a test that fails without it.
 
 ## What the code already guarantees
 
