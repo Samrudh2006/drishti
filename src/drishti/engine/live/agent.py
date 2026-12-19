@@ -460,12 +460,18 @@ class LiveAgent:
 
     async def close(self) -> None:
         self.closed = True
-        self.cancel_tools()
+        # The tools are waited for, not only cancelled. `cancel_tools` hands them back
+        # "so a caller can wait until they have let go", and this caller never did: a tool
+        # mid-write outlived the close, so the session said stopped while work was still
+        # going. A cancelled coroutine has only been *asked* to stop; it is done when its
+        # finally blocks have run, which is exactly when a half-written file is finished
+        # or abandoned.
+        cancelled = self.cancel_tools()
         # A provider disconnect initiates shutdown from the event loop task itself.
         others = [t for t in self.loops if t is not asyncio.current_task()]
         for t in others:
             t.cancel()
-        await asyncio.gather(*others, return_exceptions=True)
+        await asyncio.gather(*cancelled, *others, return_exceptions=True)
         await self.backend.close()
 
     def cancel_tools(self) -> list[asyncio.Task[Any]]:
