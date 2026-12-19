@@ -61,9 +61,35 @@ def uia_is_here() -> bool:
     """
     try:
         import uiautomation  # type: ignore[import-not-found]  # noqa: F401
-    except Exception:
+    except ImportError:
         return False
     return True
+
+
+def test_an_import_that_fails_for_another_reason_is_not_a_missing_package(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A package that is absent and one that raises on import are different conditions.
+
+    On the `windows` job, where `.[dev,uia]` is installed, `find_spec` found the package and
+    `uia_is_here()` said no - so the import raised something other than ImportError and the
+    old `except Exception: return False` reported an installed-and-broken package as absent.
+    The likely cause is COM: `comtypes` initialises an STA, and a thread already in an MTA
+    gets `RPC_E_CHANGED_MODE`. Swallowing that hides the one fact that would explain why the
+    library imports inside the helper process and not inside pytest.
+    """
+    import builtins
+
+    real = builtins.__import__
+
+    def fake(name: str, *args: object, **kwargs: object) -> object:
+        if name == "uiautomation":
+            raise OSError("[WinError -2147417850] RPC_E_CHANGED_MODE")
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake)
+    with pytest.raises(OSError, match="RPC_E_CHANGED_MODE"):
+        uia_is_here()
 
 
 def test_the_uia_probe_asks_about_the_package_not_the_platform() -> None:
