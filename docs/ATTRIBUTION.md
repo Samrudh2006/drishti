@@ -21,12 +21,13 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 44 of the 89 files are byte for byte; the other forty-five are named here, and each
-  is named here with the commit that changed it. Three were changed before today and
-  are unchanged since; the other twenty-five are the protocol phase of 2026-12-19, in
-  which the wire contract became ours. That phase is named by its subject and date rather than
-  by a hash, because a patch cannot know the hash it will land under: its first commit
-  is `protocol: the crate is ours, and every payload in the document has a type`.
+  MIT). 37 of the 91 files are byte for byte; the other fifty-four are named here, and each
+  is named here with the commit or the phase that changed it. Three were changed before
+  today and are unchanged since, twenty-five are the protocol phase of 2026-12-19, in
+  which the wire contract became ours, and the rest are the input and capture phases
+  that followed it. A phase is named by its subject and date rather than by a hash,
+  because a patch cannot know the hash it will land under: the protocol phase's first
+  commit is `protocol: the crate is ours, and every payload in the document has a type`.
     clients/Cargo.lock                 the gate crate's four packages removed (8e2210d),
                                        then the protocol crate's new name (the protocol phase)
     clients/Cargo.toml                 rust-version 1.88, which the crate needs
@@ -128,6 +129,30 @@ Kept as reference, not built: the Rust clients in clients/
     clients/windows/src/win/wic.rs      ours, new: the WIC encoder around
                                         screen::to_bgr24
     clients/windows/tests/e2e_windows.rs the tree's node and tree::table
+    clients/core/src/effect.rs         new: what changed after a line was posted, and the
+                                       tally that keeps "posted" apart from "seen" (the input phase)
+    clients/core/src/plan.rs           a line plans input events or a named reason it posts
+                                       none, so a line that posts nothing cannot pass for a
+                                       post that did nothing (the input phase)
+    clients/core/src/runner.rs         the run's last line is the tally: attempted, posted,
+                                       refused, and how much of it was seen (the input phase)
+    clients/core/src/safety.rs         the mode gate is a table of named gates, and a refusal
+                                       carries the brain's code and the reason a person reads
+                                       (the input phase)
+    clients/core/src/transport.rs      the websocket layer carries the protocol's own size
+                                       ceiling, a send has a deadline, and the address that
+                                       connects is the address that was checked (the input phase)
+    clients/protocol/tests/one_definition.rs
+                                       new: a payload type is defined once in the crate, and a
+                                       test reads the source to say so (the protocol phase)
+    clients/windows/src/hooks.rs       an auto-repeat is not a press: a held Esc interrupts
+                                       once instead of stopping the session (the input phase)
+    clients/windows/src/win/input.rs   `WinInput::observe`: the element's value or name read
+                                       before and after an action, so an element line's result
+                                       says what changed (the input phase)
+    clients/windows/src/win/monitor.rs the monitor asks the hook thread what is held, and
+                                       drops a mouse move once 512 events are waiting
+                                       (the input phase)
   Nothing in this product builds, imports or ships the three client crates; they are
   kept to read, and scripts/engine_ratio.py counts clients/ separately from product
   code for that reason. clients/protocol is the exception: it is ours, and it is the
