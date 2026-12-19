@@ -4,6 +4,11 @@ Newest first. Versions follow the tags in this repository.
 
 ## 0.2.0
 
+**Not published.** `0.2.0` is the number in the tree (`src/drishti/__init__.py`), and the
+tree is ahead of the last tag. What a person can install today is
+[v0.1.9](https://github.com/Samrudh2006/drishti/releases/tag/v0.1.9), which is the last tag
+and the only release. Nothing in this section has shipped yet.
+
 - **One line installs it, on Windows today and on Linux as soon as a release carries the
   tarball.** `scripts/install/install.ps1` resolves the newest release from the GitHub
   API, downloads the installer with the `.sha256` published beside it, refuses the

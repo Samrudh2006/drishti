@@ -18,6 +18,19 @@ The gate for a release is the Windows check, not the Linux one:
 - `windows-installer` green **on that head** (step 2 below). Its two historical successes
   were on `f132c4a` and on `4777288`, the v0.1.9 head, which is the head we shipped.
 
+### What this gate does not check
+
+The installer job's own checks are: it installs silently, the Add or Remove entry is there
+with its uninstall command, the installed version matches the tag, the program comes up to
+the first-run page, pressing the icon opens no browser tab, and the chord reaches the client
+from another application's focus. **None of them types anything.** Typing is proved in
+`client-exe.yml` ("the exe types into Notepad, and its click is counted by the button it
+clicks"), which is not part of this gate and does not have to be green to tag. So a green
+`windows-installer` run is a build that installs and opens; it is not a build whose typing
+works. Until typing is one of the installer's own checks, or `client-exe` is part of this
+gate, read a green installer as an installable build and prove typing separately before
+publishing.
+
 ## 1. Decide the number
 
 `src/drishti/__init__.py` holds `__version__`, and the installer job fails when the
@@ -79,11 +92,21 @@ If it is red: **nothing has been published**, so fix and dispatch again. Do not 
 hope - the tag is what makes the asset public, and a tag with no good asset is worse than
 a late release.
 
+One step in that job cannot pass as it stands, and it is worth knowing before the first
+dispatch: `the packaged brain can read a window's elements` looks for the lines
+`element tree (UIA)` and `element actions (UIA patterns)`, and `drishti live --check` prints
+`ok  element tree: uiautomation` and `ok  element actions: Invoke, SetValue, Select: the
+pointer stays put` (`src/drishti/readiness.py`, `Piece.line()`). The match never fires, so
+the step throws "the packaged brain did not report the element tree at all" on any build,
+before the installer is made. Fix the two patterns to `element tree` and `element actions`
+first, and note that the check then proves the module is in the bundle and not that a window
+was read.
+
 ## 3. Tag
 
 ```
-git tag -a v0.1.10 -m "Drishti 0.1.10"
-git push origin v0.1.10
+git tag -a v0.2.0 -m "Drishti 0.2.0"
+git push origin v0.2.0
 ```
 
 The tag push triggers `windows-installer` again for the release copy. Wait for it before
@@ -95,21 +118,24 @@ The publish step is manual - no workflow creates the release, so these commands 
 release:
 
 ```
-gh release create v0.1.10 \
-  --title "Drishti 0.1.10" \
-  --notes-file docs/release-notes/v0.1.10.md \
-  "Drishti-windows-x64-setup.exe#Drishti 0.1.10 (Windows x64 installer)"
+gh release create v0.2.0 \
+  --title "Drishti 0.2.0" \
+  --notes-file docs/release-notes/v0.2.0.md \
+  "Drishti-0.2.0-setup.exe#Drishti 0.2.0 (Windows x64 installer)"
 ```
 
-The asset is `Drishti-windows-x64-setup.exe` from the `windows-installer` artefact of the
-tag run. Release notes live in `docs/release-notes/<tag>.md` and are written from the
-commits that landed since the previous tag, in the order a person meets them.
+The asset is `packaging/Output/Drishti-<version>-setup.exe` from the `windows-installer`
+artefact of the tag run, under the name the release publishes it as. The artefact also
+carries a copy named `Drishti-windows-x64-setup.exe`, and that is not the name to publish:
+v0.1.9's asset is `Drishti-0.1.9-setup.exe`, and `docs/release-notes/v0.2.0.md` names the
+same shape for this one. Release notes live in `docs/release-notes/<tag>.md` and are written
+from the commits that landed since the previous tag, in the order a person meets them.
 
 ## 5. Verify what a person will actually download
 
 ```
-gh release view v0.1.10 --json assets --jq '.assets[] | {name, size, url}'
-sha256sum Drishti-windows-x64-setup.exe
+gh release view v0.2.0 --json assets --jq '.assets[] | {name, size, url}'
+sha256sum Drishti-0.2.0-setup.exe
 ```
 
 - The published size and sha256 must match the file the job produced. If they do not, the

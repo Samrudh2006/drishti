@@ -106,7 +106,15 @@ input is refused in words there. XWayland reports one monitor for the whole
 output, so the display list is coarse under Wayland and the capture is the
 compositor's, not a monitor's.
 
-Windows is what a release ships: v0.1.9, published 19 December 2026, carries `Drishti-0.1.9-setup.exe` and its `.sha256`. The Linux column is code that runs, is packaged and is installed in a throwaway home, but no release carries a Linux build yet. The Linux column is what the tests in
+Windows is what a release ships, and what is shipped is **v0.1.9**: the tag `v0.1.9`, published
+19 December 2026, carrying `Drishti-0.1.9-setup.exe` (93,707,517 bytes) and its `.sha256`
+beside it. That digest is
+`521a73f9a541f4950ac845b7e86f17ac4c0aaf38818d4f9500bb93e10719f199`, the release publishes it,
+and the downloaded file hashes to it. **Nothing newer is published**: no tag and no release
+carries a later number. The tree is **0.2.0**, which is `__version__` in
+`src/drishti/__init__.py`, and 0.2.0 is unpublished work rather than a version anyone can
+download. The Linux column is code that runs, is packaged and is installed in a throwaway
+home, but no release carries a Linux build yet. The Linux column is what the tests in
 `tests/test_act_linux.py`, `tests/test_actor_linux.py`, `tests/test_capture_linux.py`,
 `tests/test_atspi_linux.py` and `tests/test_client_captures_the_screen_linux.py` prove
 under Xvfb with a session bus, plus
@@ -125,7 +133,9 @@ paths. `scripts/ci/linux_package.py` builds it and
 real application with it. The `linux-artifact` job that would run both on every push is
 written and not landed: `.github/workflows/ci.yml` has no such job on main, because a
 workflow file needs a scope this token does not carry. Until it lands, the tarball is built
-and checked by hand, which is how the staged 0.2.0 artifact was proved. `docs/LINUX.md` is the install page and names what is not there
+and checked by hand. The staged package that was proved that way has no tag and no published
+digest, so 0.2.0 there names the tree it was built from rather than a version anyone can
+download. `docs/LINUX.md` is the install page and names what is not there
 yet: the voice loop is not wired into the client on Linux, and input is refused on
 Wayland.
 

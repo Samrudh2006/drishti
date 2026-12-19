@@ -11,17 +11,22 @@ with the click count read at the test window's own Save and Cancel callbacks and
 the screen read by a separate process. The comparison page carries the full
 table; `docs/compare.html` is the page.
 
-This build: the staged 0.1.10 package, its digest checked before it started. The
-page names it that way in all four of its rows.
+This build: a staged package with no tag, built by hand from the tree and checked against
+its own digest before it started. The page calls it "Drishti 0.1.10, the staged package" in
+all four of its rows, and 0.1.10 there is a name the page uses rather than a version: there
+is no `v0.1.10` tag and no release carries that number.
 
 ### What this record does not have
 
 The tree holds no tag, no digest and no build record for that staged package.
-Tags stop at `v0.1.9`. `docs/PLATFORMS.md` calls a later staged artifact
-"0.2.0". The four numbers below exist only on the page. So a reader can see what
-was measured and cannot yet check which artifact was measured, and that is a gap
-in the record rather than a smaller claim. Until the digest and the build date
-are written here, the build named on the page rests on the run's own note.
+Tags stop at `v0.1.9`, which is the last tag and the only published release, and
+`docs/PLATFORMS.md` records the same gap for the later staged artifact: no tag,
+no published digest, and 0.2.0 as the number in the tree rather than a version a
+release carries. The four numbers below exist only on the page. So a reader can
+see what was measured and cannot yet check which artifact was measured, and that
+is a gap in the record rather than a smaller claim. Until the digest and the
+build date are written here, the build named on the page rests on the run's own
+note.
 
 ### The four rows, as the page carries them
 
