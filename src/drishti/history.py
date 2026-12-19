@@ -67,7 +67,7 @@ _SENTENCES: dict[str, dict[str, str]] = {
         "unknown": "That is not a question the action journal can answer.",
         "chain_broken": "The journal's chain is broken at line {line}, so the lines above it cannot be placed.",
         "read_as": "Read as: {parse}",
-        "source": "Source: {path} ({chain})",
+        "source": "The action journal, {chain}",
         "unreadable": "The journal has a line it cannot read at {line}, and it is not used here.",
     },
     "tenglish": {
@@ -86,7 +86,7 @@ _SENTENCES: dict[str, dict[str, str]] = {
         "unknown": "Adi action journal answer cheyagala prashna kadu.",
         "chain_broken": "Journal chain line {line} daggara tegindi, daani meeda unna lines ni cheppalenu.",
         "read_as": "Ila artham chesukunna: {parse}",
-        "source": "Source: {path} ({chain})",
+        "source": "Action journal, {chain}",
         "unreadable": "Journal lo {line} line chadavalenu, adi ikkada vadaledu.",
     },
     "te": {
@@ -105,7 +105,7 @@ _SENTENCES: dict[str, dict[str, str]] = {
         "unknown": "అది యాక్షన్ జర్నల్‌కు సమాధానం చెప్పగల ప్రశ్న కాదు.",
         "chain_broken": "జర్నల్ గొలుసు {line} లైన్ దగ్గర తెగింది, దాని మీద లైన్లను చెప్పలేను.",
         "read_as": "ఇలా అర్థం చేసుకున్నాను: {parse}",
-        "source": "మూలం: {path} ({chain})",
+        "source": "యాక్షన్ జర్నల్, {chain}",
         "unreadable": "జర్నల్‌లో {line} లైన్ చదవలేను, అది ఇక్కడ వాడలేదు.",
     },
     "hi": {
@@ -124,7 +124,7 @@ _SENTENCES: dict[str, dict[str, str]] = {
         "unknown": "यह सवाल जर्नल का जवाब नहीं है।",
         "chain_broken": "जर्नल की श्रृंखला पंक्ति {line} पर टूटी है, उसके ऊपर की पंक्तियाँ पक्की नहीं हैं।",
         "read_as": "मैंने इसे ऐसे समझा: {parse}",
-        "source": "स्रोत: {path} ({chain})",
+        "source": "एक्शन जर्नल, {chain}",
         "unreadable": "जर्नल में पंक्ति {line} पढ़ी नहीं जा सकती, वह यहाँ नहीं वापरी गई।",
     },
 }
@@ -887,9 +887,12 @@ def render(answer: Answer) -> str:
     parts = [answer.headline, *answer.lines]
     if answer.question.understood:
         parts.append(_sentence(answer.question.language, "read_as").format(parse=answer.question.understood))
-    parts.append(
-        _sentence(answer.question.language, "source").format(path=answer.journal, chain=answer.chain or "not read")
-    )
+    # What was read, not where it lives. The journal's path is the machine's
+    # business: a person asking where a file went does not need to be told the
+    # folder this product keeps its own record in, and printing it answers a
+    # question nobody asked. The line count stays, because it is the half of
+    # this sentence that says the answer is not empty.
+    parts.append(_sentence(answer.question.language, "source").format(chain=answer.chain or "not read"))
     return "\n".join(parts)
 
 

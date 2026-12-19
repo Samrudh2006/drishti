@@ -90,7 +90,11 @@ def test_where_a_file_went_is_answered_from_the_open_line(tmp_path: Path) -> Non
     assert INVOICE in found.headline or INVOICE in " ".join(found.lines)
     assert found.findings[0].path == INVOICE
     assert found.findings[0].state == "exists"
-    assert str(found.journal) in history.render(found)
+    # The answer names the record, not where the machine keeps it: a path here
+    # told the person more about this box than about their own file.
+    rendered = history.render(found)
+    assert "The action journal" in rendered
+    assert str(found.journal) not in rendered
 
 
 def test_a_file_that_is_gone_is_printed_as_gone(tmp_path: Path) -> None:
@@ -267,8 +271,11 @@ def test_the_answer_is_in_the_language_the_question_was_asked_in(tmp_path: Path)
     english = history.render(history.answer("what did I do yesterday", path, now=NOW, exists=on_disk))
     telugu = history.render(history.answer("నిన్న ఏం చేశావ్", path, now=NOW, exists=on_disk))
     tenglish = history.render(history.answer("ninna em chesanu", path, now=NOW, exists=on_disk))
-    assert "Read as:" in english and "Source:" in english
-    assert "ఇలా అర్థం చేసుకున్నాను" in telugu and "మూలం" in telugu
+    assert "Read as:" in english and "The action journal" in english
+    assert "ఇలా అర్థం చేసుకున్నాను" in telugu and "యాక్షన్ జర్నల్" in telugu
+    # The record's location never appears, in any language.
+    for text in (english, telugu, tenglish):
+        assert str(path) not in text
     assert "Ila artham chesukunna" in tenglish
     # The evidence is the record's own words in every language.
     for text in (english, telugu, tenglish):
