@@ -4,7 +4,25 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
-- Nothing yet.
+- **A Windows shell command is refused however it was launched.** The deny check read a
+  command only where it looked like one: the start of the text, after a separator, or
+  right after `cmd`, `powershell` or `pwsh`. `%COMSPEC% /c del x`, `$env:ComSpec /c rd
+  /s /q x`, `cmd /e:on /c del x`, `cmd,/c del x`, `powershell -w hidden -enc AAAA`,
+  `powershell -w hidden -Command Remove-Item x`, `set x=del&& call %x% x`, `d^el x`,
+  `d"e"l x` and `& ("Remove"+"-Item") x` were each typed into the gate and allowed.
+  `engine/windows_shell.py` adds the two things every one of them needs and nothing
+  else: the readings a shell would actually run (a caret or a backtick dropped, quotes
+  inside a word taken out, a built name put back together, a variable inside a word
+  taken out) and the command positions the pattern does not know about (after a shell
+  word or `call`/`do`/`then`/`else`/`start`, past the switches that carry a value, and
+  after a `set` assignment). Each position is handed back to the same pattern as a line
+  that begins `cmd /c `, so the list of what is dangerous stays in one place, and every
+  reading is an addition: the raw text is still read, so nothing refused before is
+  allowed now. The pattern's word end also takes `&`, `|` and `,`, which cmd splits
+  words at, so `del&&x` is read as `del`. The twelve cases in
+  `tests/test_windows_shell_deny.py` fail on the tree before this change. The Rust gate
+  mirrors the Python pattern and has the same word end; the launch scan itself is not
+  ported, so `clients/brain/gate` still reads only the pattern.
 
 ## 0.1.9 - 2026-12-19
 

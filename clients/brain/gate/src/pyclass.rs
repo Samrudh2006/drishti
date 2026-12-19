@@ -23,7 +23,7 @@ pub const WINDOWS_DENY_TEXT: &str = r#"(?:^|[;&|({'\r\n"]|\b(?:cmd|powershell|pw
             (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher\s+/w|
                remove-item|ri|rm|clear-disk|initialize-disk|format-volume|remove-partition|
                remove-volume|stop-computer|restart-computer|stop-process|invoke-expression|iex)
-               (?:\.exe)?(?=[\s/;"']|$)
+               (?:\.exe)?(?=[\s/;"'&|,]|$)
           | format(?:\.com|\.exe)?\s+(?:[a-z]:|/)
           | sc(?:\.exe)?\s+delete\b
           | reg(?:\.exe)?\s+(?:delete|import|restore)\b

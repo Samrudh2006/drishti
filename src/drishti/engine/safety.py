@@ -41,7 +41,7 @@ from drishti.decide.base import Answer, Decider, MalformedDecision
 from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
 from drishti.platforms import resolve_platform
 
-from . import appperms, committing, gate_rules as rules, tiers
+from . import appperms, committing, gate_rules as rules, tiers, windows_shell
 from .commands import (
     Command,
     command_element,
@@ -461,10 +461,11 @@ class SafetyGate:
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
-            # The Windows check reads the raw text: normalize_for_deny drops
-            # backslashes, and on Windows those are path separators.
+            # The Windows check reads the raw text and the readings a Windows shell
+            # would run: normalize_for_deny drops backslashes, and on Windows those
+            # are path separators, so `windows_shell` keeps its own readings.
             if rules.DENY_TEXT.search(normalize_for_deny(text)) or (
-                self.platform == "windows" and rules.WINDOWS_DENY_TEXT.search(text)
+                self.platform == "windows" and windows_shell.denies(text)
             ):
                 return Verdict(
                     "deny", "that text would run commands in a shell, which could damage the machine, so it was refused"
