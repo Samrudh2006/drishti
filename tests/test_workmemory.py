@@ -363,3 +363,16 @@ def test_a_run_with_no_app_is_not_repeatable() -> None:
     run = a_run(app="")
     assert not run.replayable
     assert "which app" in run.why_not_replayable()
+
+
+def test_a_window_that_publishes_no_names_says_so_instead_of_not_on_screen() -> None:
+    """The control is not missing; the window has no words for it.
+
+    Every Tk 8.6 widget is in the element table with a correct box and no name, so a
+    recorded "press Save" cannot match, and "no control named Save is on this screen"
+    tells the person something untrue about their own window.
+    """
+    got = wm.plan(a_run(), table({"role": "AXButton", "title": ""}), front_app="Notepad")
+    assert not got.ok
+    assert "none of them has a name" in got.reason, got.reason
+    assert "no control named" not in got.reason, got.reason

@@ -166,6 +166,10 @@ def _read(request: dict[str, Any]) -> dict[str, Any]:
         "elements": payload["elements"],
         "skipped": int(reader.skipped),
         "errors": int(reader.errors),
+        # How many of those elements carry no words at all. A window whose toolkit
+        # publishes no names (Tk 8.6 is the plain case) is a table of boxes, and the
+        # parent needs the number to say that rather than call the control absent.
+        "unnamed": int(reader.unnamed),
         "cached": bool(reader.cached_read),
     }
 

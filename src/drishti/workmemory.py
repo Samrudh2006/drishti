@@ -881,7 +881,7 @@ def plan(run: Run, table: Any, *, front_app: str = "") -> Plan:
         roles = frozenset({ladder.role_name(step.role)}) if step.role else None
         answer = ladder.resolve(rows, step.label, roles=roles)
         if answer.state != ladder.FOUND or answer.row is None:
-            return Plan(refused_at=index, reason=_refusal(index, step, answer.state, answer.question))
+            return Plan(refused_at=index, reason=_refusal(index, step, answer.state, answer.question, rows))
         if step.action == TYPE_CONTROL:
             # The control is found; only the words are missing, and they are the one
             # thing this file never holds. A gap, not a refusal.
@@ -891,8 +891,16 @@ def plan(run: Run, table: Any, *, front_app: str = "") -> Plan:
     return Plan(parts=tuple(parts))
 
 
-def _refusal(index: int, step: Step, state: str, question: str) -> str:
+def _refusal(index: int, step: Step, state: str, question: str, rows: list[Any] | None = None) -> str:
     named = f'{step.role or "control"} "{step.label}"'
     if state == "ask":
         return f"step {index}: {question or f'{named} is a question on this screen, not one control'}"
+    if rows and not any(row.name for row in rows):
+        # The control is not missing; the window publishes no words. Tk 8.6 is the plain
+        # case: every widget is in the table with a correct box and no name, id or help
+        # text, so no name can match and saying "not on this screen" would be untrue.
+        return (
+            f"step {index}: the window in front publishes {len(rows)} controls and none of them has a name, "
+            f"so there is no {named} to find by name here; reading the screen by picture is the only route"
+        )
     return f"step {index}: no control named {named} is on this screen, and I will not guess at one"

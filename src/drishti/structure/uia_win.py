@@ -67,6 +67,19 @@ def role_for(control_type_name: str) -> str:
     return _ROLE_FIXUPS.get(key, key or "pane")
 
 
+# Where a control's words can be, in the order a person's own words are likely to be
+# there. `Name` is the label; `HelpText` is the tooltip or the label bound to the
+# control, which some frameworks (Java, Qt, older WinForms) fill when `Name` is empty;
+# `AutomationId` is a developer's handle, the last resort because it is rarely what the
+# person said. Tk 8.6 fills none of the three, and that is a fact about the toolkit
+# rather than about this reader: its widgets are in the tree with correct boxes and no
+# words at all (win/tkWinX.c has no WM_GETOBJECT and no IAccessible).
+NAME_PROPERTIES = (
+    ("Name", "CachedName"),
+    ("HelpText", "CachedHelpText"),
+    ("AutomationId", "CachedAutomationId"),
+)
+
 CACHED_PROPERTIES = (
     "CachedName",
     "CachedControlTypeName",
@@ -118,6 +131,10 @@ class UiaReader:
         self.max_elements = max(1, int(max_elements))
         self.skipped = 0
         self.errors = 0
+        # How many elements the walk kept that have no words at all. A window can publish
+        # structure and no names (every Tk 8.6 widget), and the caller needs the number to
+        # say that instead of guessing the control is absent.
+        self.unnamed = 0
         self.cache = cache
         self.timeout_s = timeout_s
         self.cached_read = False
@@ -182,6 +199,7 @@ class UiaReader:
     def read(self, root: Any = None) -> list[Element]:
         self.skipped = 0
         self.errors = 0
+        self.unnamed = 0
         self.timed_out = False
         self.cached_read = False
         if self.timeout_s is None:
@@ -290,12 +308,33 @@ class UiaReader:
                 return list(cached() or [])
         return list(control.GetChildren() or [])
 
+    def _name(self, control: Any) -> str:
+        """The control's words, from the first property that carries any.
+
+        Empty is a real answer, and a window can publish nothing but empty answers:
+        every Tk 8.6 widget is in the tree with a correct box and no name, no automation
+        id and no help text, so "click Save" cannot resolve in such a window for any
+        client. What this reader can do is say so - `unnamed` counts the elements left
+        with no words - so the caller says "this window publishes no names" instead of
+        "the control you named is not on the screen", which is a different and untrue
+        sentence.
+        """
+        for live, cached in NAME_PROPERTIES:
+            try:
+                value = str(_prop(control, live, cached, "", use_cache=self.cached_read) or "").strip()
+            except Exception:
+                # One property a provider refuses is not the whole element.
+                continue
+            if value:
+                return value
+        return ""
+
     def _element(self, control: Any, depth: int) -> Element | None:
         try:
             role = role_for(
                 str(_prop(control, "ControlTypeName", "CachedControlTypeName", "", use_cache=self.cached_read) or "")
             )
-            name = str(_prop(control, "Name", "CachedName", "", use_cache=self.cached_read) or "")
+            name = self._name(control)
             eid = str(_prop(control, "AutomationId", "CachedAutomationId", "", use_cache=self.cached_read) or "")
             enabled = bool(_prop(control, "IsEnabled", "CachedIsEnabled", True, use_cache=self.cached_read))
             offscreen = bool(_prop(control, "IsOffscreen", "CachedIsOffscreen", False, use_cache=self.cached_read))
@@ -315,6 +354,8 @@ class UiaReader:
             # A nameless, unusable, empty node is noise in the prompt.
             self.skipped += 1
             return None
+        if not name:
+            self.unnamed += 1
         return Element(
             eid=eid or f"{role}:{name}",
             role=role,
@@ -343,9 +384,16 @@ class UiaReader:
         payload: dict[str, object] = json.loads(dump(elements))
         payload["skipped"] = self.skipped
         payload["errors"] = self.errors
+        payload["unnamed"] = self.unnamed
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, indent=2)
-        return {"elements": len(elements), "skipped": self.skipped, "errors": self.errors, "path": path}
+        return {
+            "elements": len(elements),
+            "skipped": self.skipped,
+            "errors": self.errors,
+            "unnamed": self.unnamed,
+            "path": path,
+        }
 
 
 def _cloaked(window: Any) -> bool:
