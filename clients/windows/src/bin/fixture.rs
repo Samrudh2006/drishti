@@ -9,7 +9,7 @@
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("freefall-fixture is a Win32 app; it runs on Windows only");
+    eprintln!("drishti-fixture is a Win32 app; it runs on Windows only");
     std::process::exit(2);
 }
 
@@ -143,7 +143,7 @@ mod app {
     /// The window itself: borderless, so the accessibility tree starts with the
     /// controls instead of a title bar and a system menu.
     fn frame(instance: windows::Win32::Foundation::HINSTANCE) -> windows::core::Result<HWND> {
-        let class = w!("FreefallFixture");
+        let class = w!("DrishtiFixture");
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
             hInstance: instance,
@@ -159,7 +159,7 @@ mod app {
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 class,
-                w!("Freefall Fixture"),
+                w!("Drishti Fixture"),
                 WS_POPUP | WS_BORDER | WS_VISIBLE,
                 120,
                 120,
@@ -212,8 +212,8 @@ mod app {
             let mut msg = MSG::default();
             // 0 is WM_QUIT and -1 an error: both end the loop, so a dead window
             // is never spun on.
-            while freefall_windows::hooks::pumped(GetMessageW(&mut msg, None, 0, 0).0)
-                == freefall_windows::hooks::Pumped::Message
+            while drishti_windows::hooks::pumped(GetMessageW(&mut msg, None, 0, 0).0)
+                == drishti_windows::hooks::Pumped::Message
             {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);

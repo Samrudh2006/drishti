@@ -10,7 +10,7 @@
 use std::io::Write;
 
 use freefall_client_core::screen::{self, Image, Rung};
-use freefall_linux::grab_x11::{RootCapture, ladder};
+use drishti_linux::grab_x11::{RootCapture, ladder};
 use x11rb::connection::Connection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
@@ -203,7 +203,7 @@ fn private_mode_reads_the_window_itself_and_says_so() {
     }
     use freefall_client_core::backend::Seen;
     use freefall_client_core::privacy::TargetBinding;
-    use freefall_linux::grab_x11::{PrivateCapture, Refusal};
+    use drishti_linux::grab_x11::{PrivateCapture, Refusal};
 
     let (conn, _) = x11rb::connect(None).unwrap();
     let root = conn.setup().roots[0].root;

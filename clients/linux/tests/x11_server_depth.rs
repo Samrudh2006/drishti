@@ -9,8 +9,8 @@
 
 use freefall_client_core::backend::Capture;
 use freefall_client_core::privacy::CapturePlan;
-use freefall_linux::pixels::to_rgb;
-use freefall_linux::x11::{X11, X11Capture};
+use drishti_linux::pixels::to_rgb;
+use drishti_linux::x11::{X11, X11Capture};
 use x11rb::connection::Connection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, ImageFormat, WindowClass};
@@ -124,7 +124,7 @@ fn every_depth_the_server_offers_converts_to_the_same_rgb() {
     // One row as the server would hand it over: the same three colours packed
     // in the server's own layout, then the server's own stride padding.
     let width = 4u32;
-    let stride = freefall_linux::pixels::x11_stride(width, pf.bits_per_pixel, pf.scanline_pad);
+    let stride = drishti_linux::pixels::x11_stride(width, pf.bits_per_pixel, pf.scanline_pad);
     let colours = [GREEN, RED, [0, 0, 255], [255, 255, 255]];
     let mut row = vec![0u8; stride];
     let bytes = pf.bits_per_pixel as usize / 8;
@@ -134,7 +134,7 @@ fn every_depth_the_server_offers_converts_to_the_same_rgb() {
             row[i * bytes + b] = ((pixel >> (8 * b)) & 0xff) as u8;
         }
     }
-    let fmt = freefall_linux::pixels::PixelFormat {
+    let fmt = drishti_linux::pixels::PixelFormat {
         bits_per_pixel: pf.bits_per_pixel,
         red_mask: visual.red_mask,
         green_mask: visual.green_mask,
@@ -155,5 +155,5 @@ fn every_depth_the_server_offers_converts_to_the_same_rgb() {
         .reply()
         .unwrap();
     assert_eq!(img.depth, depth);
-    assert!(to_rgb(&img.data, 4, 1, freefall_linux::pixels::x11_stride(4, pf.bits_per_pixel, pf.scanline_pad), fmt).is_ok());
+    assert!(to_rgb(&img.data, 4, 1, drishti_linux::pixels::x11_stride(4, pf.bits_per_pixel, pf.scanline_pad), fmt).is_ok());
 }

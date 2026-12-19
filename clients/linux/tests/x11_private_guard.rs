@@ -9,8 +9,8 @@
 #![cfg(target_os = "linux")]
 
 use freefall_client_core::privacy::{CapturePlan, Liveness, ProcessProbe, TargetBinding};
-use freefall_linux::proc::{start_time_from_stat, ProcProbe};
-use freefall_linux::x11::{X11, X11Capture};
+use drishti_linux::proc::{start_time_from_stat, ProcProbe};
+use drishti_linux::x11::{X11, X11Capture};
 
 fn start_time_of(pid: u32) -> u64 {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("the pid's stat");

@@ -94,7 +94,7 @@ fn listening_port(child: &mut Child) -> String {
 fn the_brain_plans_ctrl_for_the_windows_client() {
     let Some(brain) = FakeBrain::start() else { return };
     let (backends, h) = fakes::backends(None);
-    let cfg = ClientConfig::new(freefall_windows::CLIENT_NAME);
+    let cfg = ClientConfig::new(drishti_windows::CLIENT_NAME);
     assert_eq!(
         cfg.platform.as_deref(),
         Some("windows"),
