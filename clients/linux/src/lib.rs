@@ -174,7 +174,8 @@ mod linux {
     }
 
     pub fn build(mode: Mode, private: Option<&str>) -> Result<Real, String> {
-        let server = display::detect(&|k| std::env::var(k).ok());
+        let session = display::Session::read(&|k| std::env::var(k).ok());
+        let server = session.server;
         let probe = ProcProbe;
         let (monitor, tx) = ChannelMonitor::new();
         // AT-SPI only in Private mode: full screen reads no app's tree, so it
@@ -187,7 +188,9 @@ mod linux {
             None => None,
         };
         match server {
-            DisplayServer::None => Err("no graphical session (DISPLAY or WAYLAND_DISPLAY is not set)".into()),
+            // The refusal names the variables that decided it rather than
+            // repeating a fixed sentence.
+            DisplayServer::None => Err(session.describe()),
             DisplayServer::X11 => {
                 let x = x11::X11::connect()?;
                 let target = match (private, atspi.as_mut()) {
