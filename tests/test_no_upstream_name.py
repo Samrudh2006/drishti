@@ -41,6 +41,7 @@ ALLOWED = {
     ("src/drishti/engine/select.py", f'# "{UPSTREAM}" and "vendored" still name the old loop,'): "documents a legacy config alias",
     ("src/drishti/engine/select.py", f'if text in ("{UPSTREAM}", "vendored"):'): "reads the same legacy config alias",
     ("tests/test_engine_context.py", f'assert "{UPSTREAM.title()}" not in mod.system_prompt()'): "checks the main prompt's current name",
+    ("tests/test_notice_upstream.py", f'raw.githubusercontent.com/walidboulanouar/{UPSTREAM}/'): "fetches the pinned commit's licence to check the notice against it",
     ("tests/test_engine_context.py", f'assert "{UPSTREAM.title()}" not in mod.system_prompt(guide=True, elements=True, pointer=True)'): "checks the guide prompt's current name",
     ("tests/test_engine_context.py", f'assert "{UPSTREAM.title()}" not in mod.build_context(**a_session(app_notes=("Finder", ["sort by date"])))'): "checks the context's current name",
     ("tests/test_licence.py", f'assert "Copyright (c) 2026 {UPSTREAM.title()} contributors" not in text'): "keeps the attribution out of LICENSE",
