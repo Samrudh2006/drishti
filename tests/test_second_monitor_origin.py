@@ -72,3 +72,14 @@ def test_a_downscaled_second_monitor_divides_the_origin_too() -> None:
 def test_a_point_is_clamped_to_its_own_monitor_before_the_origin_is_added() -> None:
     """A frame point past the monitor's edge is pulled in, not pushed onto the next one."""
     assert framespace.to_screen(5000, 300, frame(1280, 480), WIDE_SECOND) == (640 + 1919, 450)
+
+
+BELOW = DisplayGeometry(2, 0.0, 400.0, 1280.0, 720.0, 1.0)
+
+
+def test_a_monitor_below_the_first_has_its_own_origin() -> None:
+    """Measured with the second output under the first: extents (240, 560, 160, 80)."""
+    payload = ax.table_payload([element(240, 560)], frame=frame(1280, 720), display=BELOW, frame_seq=0, table_id="t")
+    row = payload["elements"][0]
+    assert (row["x"], row["y"]) == (240, 160), row
+    assert framespace.to_screen(320, 200, frame(1280, 720), BELOW) == (320, 600)
