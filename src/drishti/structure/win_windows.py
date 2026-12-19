@@ -165,12 +165,33 @@ def list_windows(
     return found
 
 
+# The largest title Windows will give: the shell's own limit, so one call always fits.
+_TITLE_MAX = 1024
+
+
 def _title(api: Any, hwnd: int) -> str:
-    length = int(api.GetWindowTextLengthW(ctypes.c_void_p(hwnd)) or 0)
-    if length <= 0:
+    """The window's title, in one call.
+
+    It used to ask for the length first and then read the text, which touched a handle
+    twice - and a window that dies between those two calls takes the process with it,
+    because an access violation is not an exception and no `except` in Python sees it.
+    The Windows lane crashed there four times on 9e5d2ce and again on 8e97aa5 with the
+    IsWindow guards in place, on a runner whose own tests open and close windows while
+    the enumeration is walking the desktop. One call into a fixed buffer removes the
+    window between the two calls; it cannot remove the handle dying inside the call.
+
+    The position if it still faults, decided rather than discovered at 2am: a window
+    title is best-effort and the element tree is not. A window that dies mid-enumeration
+    is ordinary on Windows and no guard inside our process can prevent it, so the
+    fallback is a defensive read that carries on - and the product's real dependency,
+    the accessibility tree, must never be taken down by a title read.
+    """
+    buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
+    try:
+        api.GetWindowTextW(ctypes.c_void_p(hwnd), buffer, _TITLE_MAX)
+    except Exception:
+        # A backend that refuses the read is a window with no title, not a dead run.
         return ""
-    buffer = ctypes.create_unicode_buffer(length + 1)
-    api.GetWindowTextW(ctypes.c_void_p(hwnd), buffer, length + 1)
     return str(buffer.value or "")
 
 

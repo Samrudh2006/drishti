@@ -197,3 +197,28 @@ def test_a_window_that_died_after_being_listed_is_skipped(monkeypatch: pytest.Mo
     api = User32([{"hwnd": 1, "title": "Gone", "gone": True}, {"hwnd": 2, "title": "Here"}])
     listed = win_windows.list_windows(user32=api, dwm=None, cloak=lambda h: False, rect_of=lambda h: (0, 0, 1, 1))
     assert [w.title for w in listed] == ["Here"], [w.title for w in listed]
+
+
+def test_a_title_is_read_in_one_call_not_two() -> None:
+    """A handle can die between two calls on it, so there is only one.
+
+    The lane crashed inside GetWindowTextW after GetWindowTextLengthW had already
+    succeeded: the window died between the two touches. An API that offers no length
+    method at all proves the read is single - if `_title` asked for a length first, this
+    would fail with AttributeError rather than return a title.
+    """
+
+    class OneCall:
+        def __init__(self) -> None:
+            self.reads = 0
+
+        def GetWindowTextW(self, hwnd: object, buffer: object, size: int) -> int:
+            self.reads += 1
+            buffer.value = "Save"  # type: ignore[attr-defined]
+            return len("Save")
+
+    api = OneCall()
+    from drishti.structure import win_windows
+
+    assert win_windows._title(api, 1) == "Save"
+    assert api.reads == 1, "one call, so there is no window between two"
