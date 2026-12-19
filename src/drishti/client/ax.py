@@ -107,7 +107,7 @@ def _drop_reason(element: Any, *, frame: Any = None, display: Any = None) -> str
     happens can never disagree. The four are the only drops that exist: the wire
     limit is applied separately, after this.
     """
-    from drishti.engine.framespace import scale_for
+    from drishti.engine.framespace import FRAME, SCREEN, convert, scale_for
 
     role = str(getattr(element, "role", "") or "").strip().lower()
     if not role:
@@ -123,8 +123,10 @@ def _drop_reason(element: Any, *, frame: Any = None, display: Any = None) -> str
         frame_w = int(getattr(frame, "width", 0) or 0)
         frame_h = int(getattr(frame, "height", 0) or 0)
         # The box in the frame the model is looking at, so the brain's own check
-        # ("the centre is inside the frame") means what it says.
-        fx, fy = round(x / scale_x), round(y / scale_y)
+        # ("the centre is inside the frame") means what it says. The conversion is
+        # `framespace.convert`'s, the same one the pointer path uses - the numbers
+        # here are screen space and the check is in frame space.
+        fx, fy = convert(x, y, space_from=SCREEN, space_to=FRAME, frame=frame, display=display)
         fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
         cx, cy = fx + fw // 2, fy + fh // 2
         if not (0 <= cx < frame_w and 0 <= cy < frame_h):
@@ -298,9 +300,7 @@ def why_empty(elements: Iterable[Any], *, frame: Any, display: Any) -> str:
             f"box=({x},{y},{w},{h}) in screen pixels, centre=({cx},{cy}) in frame pixels"
         )
         break
-    return (
-        f"frame={frame_w}x{frame_h} scale={scale_x:.3f}x{scale_y:.3f} {display_note}{first}"
-    )
+    return f"frame={frame_w}x{frame_h} scale={scale_x:.3f}x{scale_y:.3f} {display_note}{first}"
 
 
 def actionable(elements: Iterable[Any]) -> list[Any]:

@@ -24,6 +24,45 @@ from __future__ import annotations
 from typing import Any
 
 
+# The two spaces, named. A number means nothing without one, and two paths that
+# each work out which space they are in is how a 960x540 capture of a 1920x1080
+# desktop ended up with the pointer and the element table disagreeing about the
+# same pixels: one multiplied, the other dropped.
+FRAME = "frame"
+SCREEN = "screen"
+
+
+def convert(
+    x: Any,
+    y: Any,
+    *,
+    space_from: str,
+    space_to: str,
+    frame: Any,
+    display: Any,
+) -> tuple[int, int]:
+    """One point from one space to the other. The only conversion there is.
+
+    Both directions live here so the two cannot drift: a caller says which space
+    its numbers are in, and the arithmetic is in one place with one test. A
+    conversion with nothing to scale by (no display record and no scale on the
+    frame) is the identity, which is the honest answer rather than a guess.
+    """
+    if space_from == space_to:
+        return int(x), int(y)
+    scale = scale_for(frame, display)
+    if scale is None:
+        return int(x), int(y)
+    scale_x, scale_y = scale
+    if space_from == FRAME and space_to == SCREEN:
+        return round(float(x) * scale_x), round(float(y) * scale_y)
+    if space_from == SCREEN and space_to == FRAME:
+        if scale_x <= 0 or scale_y <= 0:
+            return int(x), int(y)
+        return round(float(x) / scale_x), round(float(y) / scale_y)
+    raise ValueError(f"no conversion from {space_from!r} to {space_to!r}")
+
+
 def scale_for(frame: Any, display: Any) -> tuple[float, float] | None:
     """Screen pixels per frame pixel, per axis, or None when there is nothing to scale.
 
@@ -53,18 +92,17 @@ def scale_for(frame: Any, display: Any) -> tuple[float, float] | None:
 
 
 def to_screen(x: Any, y: Any, frame: Any, display: Any) -> tuple[int, int]:
-    """One point in frame space as a point in screen space."""
-    scale = scale_for(frame, display)
-    if scale is None:
-        return int(x), int(y)
-    scale_x, scale_y = scale
-    if scale_x == 1.0 and scale_y == 1.0:
-        # No downscale: the numbers are already screen pixels and stay untouched.
-        return int(x), int(y)
+    """One point in frame space as a point in screen space.
+
+    The conversion is `convert`'s; the clamping is this function's, because a point
+    outside the screen cannot be clicked and a caller that wants the raw number
+    asks `convert` directly.
+    """
+    screen_x, screen_y = convert(x, y, space_from=FRAME, space_to=SCREEN, frame=frame, display=display)
+    if display is None or scale_for(frame, display) is None:
+        return screen_x, screen_y
     display_w = int(display.width_pt)
     display_h = int(display.height_pt)
-    screen_x = round(float(x) * scale_x)
-    screen_y = round(float(y) * scale_y)
     return min(max(screen_x, 0), display_w - 1), min(max(screen_y, 0), display_h - 1)
 
 
