@@ -21,13 +21,14 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 5 of the 95 files are byte for byte; the other ninety are named here, and each
-  is named here with the commit or the phase that changed it. Three were changed before
-  today and are unchanged since, twenty-five are the protocol phase of 2026-12-19, in
-  which the wire contract became ours, thirty-nine are the input and capture phases that
-  followed it, and twenty-three are the clean-room phase of 2026-12-19, in which
-  the last client code that was still upstream's was rewritten as ours and the crates,
-  the binaries and the two launchers took our name. A phase is named by its subject and
+  MIT). Every file that is not byte for byte is named below with the commit or the phase
+  that changed it, and a file that is not named here is byte for byte - the list is
+  exhaustive, so this paragraph carries no count that could go stale. The phases, in
+  order: the few files changed before today, the protocol phase of 2026-12-19 in which the
+  wire contract became ours, the input and capture phases that followed it, and the
+  clean-room phase of 2026-12-19 in which the last client code that was still upstream's
+  was rewritten as ours and the crates, the binaries and the two launchers took our name.
+  A phase is named by its subject and
   date rather than by a hash,
   because a patch cannot know the hash it will land under: the protocol phase's first
   commit is `protocol: the crate is ours, and every payload in the document has a type`.
@@ -123,6 +124,10 @@ Kept as reference, not built: the Rust clients in clients/
     clients/linux/tests/x11_server_depth.rs
                                         ours, new: a 16-bit screen keeps its colours
                                         through the pixel path
+    clients/linux/tests/x11_two_monitors.rs
+                                        ours, new: a window 100px inside the second
+                                        monitor is 100px inside in that monitor's own
+                                        frame, and absent from the first one's
     clients/linux/src/windows.rs        a refusal says what it was waiting for
     clients/linux/src/x11.rs            a refusal says what it was waiting for
     clients/linux/tests/xvfb_e2e.rs     tree::table

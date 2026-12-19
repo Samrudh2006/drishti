@@ -308,11 +308,18 @@ def _upstream_checkout() -> Path | None:
 def test_the_upstream_comparison_in_the_record_is_still_true() -> None:
     """docs/ATTRIBUTION.md: how much of clients/ is still the pinned upstream's.
 
-    The record says 65 of the 76 files are byte for byte and names the eleven that
-    are not. Both halves are checked here against a checkout of the pinned commit,
-    so the next change to a Rust client fails this test instead of quietly making
-    the record false - which is how "byte for byte in all 84 files" survived six
-    commits that changed them.
+    The record names every file under clients/ that is not byte for byte, and says that a
+    file it does not name is byte for byte. Both halves are checked here against a checkout
+    of the pinned commit, so the next change to a Rust client fails this test instead of
+    quietly making the record false - which is how "byte for byte in all 84 files" survived
+    six commits that changed them.
+
+    The record deliberately carries no count. It used to say "5 of the 95 files are byte for
+    byte; the other ninety are named", and on 19 December `44f25fd0` added a file to
+    `clients/` without regenerating the number, so the document was one behind from that
+    commit until this test caught it. A number maintained by hand in a document is a number
+    that goes stale on the next commit that does not think about it; the list is derived from
+    the tree, so the list is what is asserted.
     """
     upstream = _upstream_checkout()
     if upstream is None:
@@ -333,25 +340,21 @@ def test_the_upstream_comparison_in_the_record_is_still_true() -> None:
     )
     total = sum(1 for path in ours.rglob("*") if path.is_file())
 
-    text = _flat(ATTRIBUTION)
-    identical, stated_total = _numbers(
-        text,
-        r"(\d+) of the (\d+) files are byte for byte",
-        "docs/ATTRIBUTION.md",
-    )
-    assert total == int(stated_total), (
-        f"docs/ATTRIBUTION.md says clients/ holds {stated_total} files; it holds {total}"
-    )
-    assert int(identical) == total - len(differing), (
-        f"docs/ATTRIBUTION.md says {identical} of {total} files are byte for byte; "
-        f"{total - len(differing)} are. Differing: {', '.join(differing)}"
+    assert total >= len(differing)
+    flat = _flat(ATTRIBUTION)
+    assert " files are byte for byte" not in flat, (
+        "docs/ATTRIBUTION.md carries a hand-counted total again. The list is derived from "
+        "the tree, so it is the list that is checked; a number in the prose goes stale on the "
+        "next commit that adds a file to clients/."
     )
 
     named = set(
         re.findall(r"^\s{4,}(clients/[A-Za-z0-9_./-]+)\s", _text(ATTRIBUTION), re.MULTILINE)
     )
     assert named == set(differing), (
-        "the files docs/ATTRIBUTION.md names are not the files that differ. "
+        "the files docs/ATTRIBUTION.md names are not the files that differ, and the record "
+        "says a file it does not name is byte for byte. Fix it by adding or removing the line "
+        "in docs/ATTRIBUTION.md under 'Kept as reference, not built' - no count to update. "
         f"Named but identical: {sorted(named - set(differing))}. "
         f"Differing but not named: {sorted(set(differing) - named)}"
     )
