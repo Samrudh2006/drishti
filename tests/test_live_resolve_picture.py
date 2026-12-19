@@ -20,11 +20,13 @@ from drishti.structure import ocr
 
 
 def picture() -> bytes:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
+
+    from tests._fonts import ui_font
 
     image = Image.new("RGB", (640, 240), (250, 250, 252))
     draw = ImageDraw.Draw(image)
-    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 20)
+    font = ui_font(20)
     draw.rectangle([400, 40, 560, 90], outline=(120, 120, 130), width=2)
     draw.text((420, 55), "Export", font=font, fill=(20, 20, 25))
     buffer = io.BytesIO()

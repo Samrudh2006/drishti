@@ -47,11 +47,13 @@ def tsv(*rows: str) -> str:
 
 def picture() -> bytes:
     """A small PNG with two labels and one sentence, drawn at known boxes."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
+
+    from tests._fonts import ui_font
 
     image = Image.new("RGB", (640, 240), (250, 250, 252))
     draw = ImageDraw.Draw(image)
-    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 20)
+    font = ui_font(20)
     draw.rectangle([20, 20, 140, 60], outline=(120, 120, 130), width=2)
     draw.text((30, 28), "Save", font=font, fill=(20, 20, 25))
     draw.rectangle([170, 20, 300, 60], outline=(120, 120, 130), width=2)
