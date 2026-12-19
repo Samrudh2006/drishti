@@ -138,7 +138,11 @@ drishti = ["py.typed", "update_keys.json", "tested_models.json"]
 vendored = ["tested_models.json", "update_keys.json"]
 
 [tool.pytest.ini_options]
-markers = ["windows: needs a Windows machine"]
+markers = [
+    "windows: needs a Windows machine",
+    "linux: needs a Linux machine, or an X server for the X11 path",
+    "macos: needs a macOS machine",
+]
 testpaths = ["tests"]
 addopts = "-q"
 # Import from the source tree, so a clean checkout runs the suite without an

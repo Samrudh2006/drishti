@@ -19,9 +19,12 @@ import pytest
 
 from drishti.act.events import OSEvent
 
-pytestmark = pytest.mark.skipif(
-    not sys.platform.startswith("linux"), reason="this is the Linux input backend"
-)
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not sys.platform.startswith("linux"), reason="this is the Linux input backend"
+    ),
+]
 
 
 def _backend():

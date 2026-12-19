@@ -15,9 +15,12 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    not sys.platform.startswith("linux"), reason="this is the Linux actor"
-)
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not sys.platform.startswith("linux"), reason="this is the Linux actor"
+    ),
+]
 
 
 def _actor():

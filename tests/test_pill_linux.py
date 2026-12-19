@@ -15,10 +15,13 @@ import shutil
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    not os.environ.get("DISPLAY") or shutil.which("Xvfb") is None,
-    reason="no X display to float a pill on",
-)
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not os.environ.get("DISPLAY") or shutil.which("Xvfb") is None,
+        reason="no X display to float a pill on",
+    ),
+]
 
 
 def test_the_pill_is_undecorated_and_shows_its_buffer() -> None:

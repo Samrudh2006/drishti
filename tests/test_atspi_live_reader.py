@@ -21,7 +21,12 @@ import pytest
 from drishti.structure import atspi_linux
 from drishti.structure import reader as reader_mod
 
-pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="this is the Linux AT-SPI reader")
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not sys.platform.startswith("linux"), reason="this is the Linux AT-SPI reader"
+    ),
+]
 
 
 class FakeBus:

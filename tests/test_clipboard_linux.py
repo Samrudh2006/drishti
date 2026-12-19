@@ -21,9 +21,12 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    not sys.platform.startswith("linux"), reason="this is the Linux clipboard path"
-)
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not sys.platform.startswith("linux"), reason="this is the Linux clipboard path"
+    ),
+]
 
 APP = """
 import gi

@@ -22,10 +22,13 @@ import pytest
 
 from drishti.browser.cdp import Chrome, Page, find_browser
 
-pytestmark = pytest.mark.skipif(
-    not (shutil.which("Xvfb") and shutil.which("xdotool") and find_browser()),
-    reason="needs Xvfb, xdotool and Chromium",
-)
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not (shutil.which("Xvfb") and shutil.which("xdotool") and find_browser()),
+        reason="needs Xvfb, xdotool and Chromium",
+    ),
+]
 
 DISPLAY = ":97"
 # How long to give a window or a focus change before calling it a failure. A skip

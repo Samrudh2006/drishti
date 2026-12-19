@@ -22,9 +22,12 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    not sys.platform.startswith("linux"), reason="this is the Linux AT-SPI reader"
-)
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not sys.platform.startswith("linux"), reason="this is the Linux AT-SPI reader"
+    ),
+]
 
 APP = """
 import gi

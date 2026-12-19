@@ -16,10 +16,13 @@ import shutil
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    not os.environ.get("DISPLAY") or shutil.which("Xvfb") is None,
-    reason="no X display to grab on",
-)
+pytestmark = [
+    pytest.mark.linux,
+    pytest.mark.skipif(
+        not os.environ.get("DISPLAY") or shutil.which("Xvfb") is None,
+        reason="no X display to grab on",
+    ),
+]
 
 
 def _display():
