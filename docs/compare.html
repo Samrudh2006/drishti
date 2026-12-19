@@ -516,7 +516,7 @@
               <th scope="row">1. Platforms shipped</th>
               <td data-label="What the field does">The Mac-only agent ships macOS 14+ on Apple silicon, with a Windows MSI and a Linux AppImage as previews. Skydive runs on macOS 26+ and, since 18 December, on Windows 10 build 19041+. Opensky and localdive ship all three systems.</td>
               <td data-label="What we do">Windows only, as a release: v0.1.9 carries a Windows installer and its digest and nothing else. A Linux tarball is built and proved on Ubuntu 24.04, installed into a throwaway home, launched, and driven to click a real control and save a real document in gedit, and it is staged for the next release rather than published. macOS ran the suite green on a runner at <code>87a9ec9</code> and <code>b2fda45</code> on 19 December 2026; four heads since then failed, and nobody has driven the product on a Mac.</td>
-              <td data-label="Evidence, and the day it was read"><code>docs/PLATFORMS.md</code>; <code>.github/workflows/</code>; the v0.1.9 release page, whose asset list is a Windows installer and its <code>.sha256</code> (read 20 December 2026). Upstream and Skydive READMEs and pages, read 19 December 2026.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PLATFORMS.md</code>; <code>.github/workflows/</code>; the v0.1.9 release page, whose asset list is a Windows installer and its <code>.sha256</code> (read 20 December 2026). The Mac-only agent's and Skydive's READMEs and pages, read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b></td>
               <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
@@ -532,7 +532,7 @@
               <th scope="row">3. First run with no key</th>
               <td data-label="What the field does">The Mac-only agent runs "scroll down" as a dry run on the real screen with no model, no key and no permission, and ships a scripted demo model; the run below confirms the dry run (five simulated acknowledgements, zero actions). Valen Open Skydive acts with no key from its own examples (Chrome Find, 1/1, with two approvals from a person), and Opensky acts with no key from its own commands (a new tab, an overlaid label). Skydive needs a paid plan and two permissions. localdive is fully local after one download.</td>
               <td data-label="What we do"><code>--practice</code> opens a canvas inside our own page: no key, no network, no permission, nothing on the desktop touched. <code>drishti run --provider fake:demo</code> runs the loop with no model at all. No-key acting on a real window is a named command (<code>--click-name Save</code>, 1/0 in 0.201 s); no sentence has been run with no key on this build yet.</td>
-              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the three-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). Upstream README, read 19 December 2026.</td>
+              <td data-label="Evidence, and the day it was read"><code>docs/PRACTICE.md</code>; <code>README.md</code>, "Read this first"; the three-product run above, rows 2, 4, 7 and 8 (run 19 to 20 December 2026). The Mac-only agent's README, read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind</b> on the sentence, equal on the mode: two neighbours act on their own examples with no key, and our no-key acting is a command, not an instruction.</td>
               <td class="num" data-label="Read">20 Dec 2026</td>
             </tr>
@@ -596,7 +596,7 @@
               <th scope="row">11. Turn-taking</th>
               <td data-label="What the field does">The Mac-only agent publishes an end-of-speech bench over fixture recordings plus a pause, trailing words, a fan and a cough: before the noise escape a steady fan never ended a request (30 of 30 runs with no end); after it, 0 of 30, endpoint p50 820 ms, nothing cut off early. It also asks a decision model whether the speech was addressed to it.</td>
               <td data-label="What we do">An energy VAD with partials and an intent gate that separates a question from an instruction. No published endpoint measurement, and no addressed-to-me decision.</td>
-              <td data-label="Evidence, and the day it was read"><code>src/drishti/audio/vad.py</code>, <code>voice.py</code>, <code>utterance.py</code>; <code>src/drishti/intent.py</code>. Upstream <code>BENCHMARKS.md</code>, "End of speech", read 19 December 2026.</td>
+              <td data-label="Evidence, and the day it was read"><code>src/drishti/audio/vad.py</code>, <code>voice.py</code>, <code>utterance.py</code>; <code>src/drishti/intent.py</code>. The Mac-only agent's <code>BENCHMARKS.md</code>, "End of speech", read 19 December 2026.</td>
               <td data-label="Verdict"><b>Behind.</b> Theirs is measured on the two recordings that matter; ours is not measured at all.</td>
               <td class="num" data-label="Read">19 Dec 2026</td>
             </tr>
