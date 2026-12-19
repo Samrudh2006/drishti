@@ -3130,7 +3130,6 @@ class Session:
             "consent.request",
             consent.ANSWER_S,
             consent_id="consent:" + key,
-            key=key,
             lines=list(consent.lines(self.cfg)),
         )
         if not isinstance(asked, dict) or asked.get("approved") is not True:

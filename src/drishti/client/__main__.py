@@ -251,9 +251,12 @@ def _answer_consent(box: dict[str, Any], approved: bool) -> dict[str, Any]:
     if client is None or loop is None:
         return {"answered": False, "error": "the session is not open yet"}
     try:
-        return asyncio.run_coroutine_threadsafe(client.answer_consent(approved), loop).result(timeout=10.0)
+        answer: object = asyncio.run_coroutine_threadsafe(client.answer_consent(approved), loop).result(timeout=10.0)
     except Exception as exc:
         return {"answered": False, "error": f"the session did not take it ({type(exc).__name__}: {exc})"}
+    if isinstance(answer, dict):
+        return {str(name): value for name, value in answer.items()}
+    return {"answered": False, "error": "the session answered with something that is not an answer"}
 
 
 def _show_consent(setup_page: Any) -> bool:
