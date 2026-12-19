@@ -309,6 +309,10 @@ class Client:
         # every second. A client that cannot act on elements never fills these in: the
         # brain would only be shown names it cannot press.
         self._elements_reader: Any = None
+        # The picture the last frame() sent. The element push reads it when the tree
+        # cannot answer, so the boxes describe the picture the model was shown rather
+        # than one captured a moment later.
+        self._last_frame_jpeg = b""
         self._elements_at = 0.0
         self._elements_signature = ""
         self._elements_table = ""
@@ -592,12 +596,47 @@ class Client:
         # screen and building a file from it. Reported when it changes, not with
         # every frame: the brain treats a client.state as a fresh focus report, and
         # one per frame would keep telling it the focus had just moved.
+        self._last_frame_jpeg = jpeg
         await self.elements(width, height)
         await self.state()
         self.report.frames += 1
 
     ELEMENTS_INTERVAL = 1.0
     ELEMENTS_READ_S = 1.0
+
+    def _read_elements(self, reader: Any, width: int, height: int) -> tuple[list[Any], str]:
+        """This frame's rows, and which readers made them. Runs off the event loop.
+
+        The tree is read first and the picture only when the tree cannot answer -
+        `structure/ocr_read.py` holds that rule and the reason for it. What this adds
+        is the frame: the picture the model was just shown, and the display geometry
+        the boxes have to be converted with, because a box in frame pixels and a click
+        in screen pixels is the mistake this product has already paid for once.
+
+        A reader that cannot run is a sentence, not an empty table: the caller sends
+        the tree alone and the note goes to the client's log, where a person can find
+        the command that installs the reader.
+        """
+        from types import SimpleNamespace
+
+        from drishti.structure import ocr_read
+
+        frame = SimpleNamespace(
+            jpeg=self._last_frame_jpeg,
+            width=width,
+            height=height,
+            meta={"display": 1},
+        )
+        display = SimpleNamespace(width_pt=self.display[0], height_pt=self.display[1])
+        read = ocr_read.read_screen(reader, frame, display=display, platform=sys.platform)
+        if read.note:
+            try:
+                from . import applog
+
+                applog.write(f"elements: {read.note}")
+            except Exception:
+                pass
+        return read.elements, read.source or "tree"
 
     async def elements(self, width: int, height: int) -> None:
         """Send the target app's element table beside this frame, when we can act on one.
@@ -644,7 +683,7 @@ class Client:
                 return
             self._elements_reader = reader
         try:
-            found = await asyncio.to_thread(reader.read)
+            found, source = await asyncio.to_thread(self._read_elements, reader, width, height)
         except Exception:
             return
         if not found:
@@ -672,7 +711,10 @@ class Client:
             )
             return
         self._elements_serial += 1
-        self._elements_table = f"c{self._elements_serial}"
+        # The id names the readers that made this table, the way the brain's own ids do
+        # (`uia-42`, `atspi-42`): "it clicked the wrong Save" has a different answer
+        # depending on whether the table came from the app's tree or from a picture.
+        self._elements_table = f"c{self._elements_serial}-{source}"
         self._elements_signature = signature
         payload["table"] = self._elements_table
         payload["frame"] = [width, height]

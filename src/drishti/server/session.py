@@ -3590,17 +3590,38 @@ class Session:
             return
         if not found:
             log("elements: the reader ran and found nothing")
+        display = (self.displays or {}).get(frame.meta.get("display", 0))
+        # The reader that made this table, named. A screen with no tree at all - a
+        # canvas, a game, a remote desktop, an Electron window that publishes nothing -
+        # is the case a picture answers, and the id says which readers answered.
+        tag = "uia" if platform == "windows" else "atspi"
+        tree_rows = list(found)
+        from drishti.structure import ocr_read
+
+        if ocr_read.needs_ocr(tree_rows):
+            text_rows, note = self._read_picture(frame, display)
+            if note:
+                log(f"elements: {note}")
+            if text_rows:
+                found = ocr_read.merge(tree_rows, text_rows) if tree_rows else text_rows
+                tag = f"{tag}+ocr" if tree_rows else "ocr"
+                log(
+                    f"elements: {tag}: {len(tree_rows)} from the tree, "
+                    f"{len(found) - len(tree_rows)} from the picture"
+                )
+        if not found:
+            log("elements: nothing on this screen could be read")
             return
         log(f"elements: the reader found {len(found)}")
-        display = (self.displays or {}).get(frame.meta.get("display", 0))
         payload = table_payload(
             actionable(found),
             frame=frame,
             display=display,
             frame_seq=getattr(frame, "seq", 0),
             # The id names the reader that made it, so a table from AT-SPI and a table
-            # from UIA cannot be mistaken for each other in a log or by a client.
-            table_id=f"{'uia' if platform == 'windows' else 'atspi'}-{getattr(frame, 'seq', 0)}",
+            # from UIA cannot be mistaken for each other in a log or by a client - and a
+            # table with text read out of a picture says so with `+ocr`.
+            table_id=f"{tag}-{getattr(frame, 'seq', 0)}",
         )
         # What the table carries after the frame's bounds and the wire limit have had
         # their say, said out loud. `the reader found 35` next to a client that counts 0
@@ -3635,6 +3656,27 @@ class Session:
             log(f"elements: the table was refused ({exc})")
             return
         log(f"elements: the store now holds {self.elements.count}")
+
+    def _read_picture(self, frame: Any, display: Any) -> tuple[list[Any], str]:
+        """The frame's text, for a screen whose tree said nothing, and the sentence if not.
+
+        Read here rather than in the client because this is the session that owns the
+        frame ring and the display geometry, and because a brain on the same machine is
+        the only reader some clients ever get. A reader that is not installed is a
+        sentence naming the command that installs it - never an empty list, which would
+        read as a screen with no text on it.
+        """
+        from drishti.structure import ocr
+
+        image = getattr(frame, "jpeg", b"") or b""
+        if not image:
+            return [], ""
+        try:
+            return list(ocr.read_frame(image, frame=frame, display=display)), ""
+        except ocr.OcrUnavailable as exc:
+            return [], exc.sentence
+        except Exception as exc:  # a picture that could not be read is not a blank screen
+            return [], f"the picture could not be read ({type(exc).__name__}: {exc})"
 
     def consent_given(self) -> bool:
         """Whether this session may look at the screen without asking again.

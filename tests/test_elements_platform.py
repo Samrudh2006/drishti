@@ -192,7 +192,11 @@ def test_the_client_pushes_the_table_it_reads() -> None:
     sent = built._ws.sent
     assert [message["type"] for message in sent] == ["ax.elements"], sent
     data = sent[0]["data"]
-    assert data["table"] == "c1"
+    # The id names the readers that made the table, the way the brain's own ids do
+    # (`uia-42`, `atspi-42`): a table read from a picture says so, and a log line about
+    # a wrong press can say which reader it came from.
+    assert data["table"].startswith("c1-")
+    assert data["table"].split("-", 1)[1] in {"uia", "atspi", "ocr", "tree"}
     assert [element["title"] for element in data["elements"]] == ["Save", "Cancel"]
     assert data["frame"] == [1280, 720]
 
@@ -204,7 +208,7 @@ def test_an_unchanged_tree_costs_one_small_message() -> None:
     built._elements_at = 0.0  # past the 1 Hz bound without sleeping
     asyncio.run(built.elements(1280, 720))
     second = built._ws.sent[-1]["data"]
-    assert second == {"table": "c1", "frame_seq": built._seq, "frame": [1280, 720], "unchanged": True}
+    assert second == {"table": built._elements_table, "frame_seq": built._seq, "frame": [1280, 720], "unchanged": True}
 
 
 def test_a_client_that_cannot_act_on_elements_sends_no_table() -> None:
