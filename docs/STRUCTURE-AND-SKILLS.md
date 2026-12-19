@@ -6,14 +6,22 @@ click.
 
 ## 1. Resolve the target through structure, not pixels
 
-A target is a name, not a point. One interface, four resolvers, tried in order:
+A target is a name, not a point. One interface, five resolvers, tried in order:
 
 | Order | Resolver | What it gives | Fails when |
 |---|---|---|---|
 | 1 | App HTTP surface (opt-in adapter) | the exact object, no screen at all | the target app has no API |
 | 2 | DOM over CDP, for Chromium browsers and Electron apps | selector, box, and a click that never touches the pointer | not a browser window |
-| 3 | UIA, for native windows | name, role, patterns, box | canvas apps that publish no tree |
+| 3 | UIA or AT-SPI, for native windows | name, role, patterns, box | canvas apps that publish no tree |
+| 3b | The frame read as text (tesseract, offline) | a label and a box, for windows that publish nothing | text under about 8 px, or no tesseract installed |
 | 4 | Pixel point from the vision model | something, at least | always, eventually |
+
+3b is a reader, not a second table: `structure/ocr.py` turns a frame into the same
+`Element` rows the tree readers make, with role `text` and a click action on the row
+itself, and `structure/ocr_read.py` reads a picture only when the tree has nothing a
+person can press - or when a name the person used is nowhere in the tree. A row read from
+a picture carries `subrole: "ocr"` on the wire, so the recovery ladder can find it by name
+while a tree's static label stays unpressed, and the table id says which readers answered.
 
 Two things make this worth more than the pixel path:
 

@@ -239,6 +239,14 @@ accessibility tree has nothing to say, with its own sentence when the model is n
 
 **Done when** a watch finds text in an image fixture and says which route found it.
 
+**In progress.** The reader is written and wired into the element table, not into the
+watch: `structure/ocr.py` (tesseract over stdin, a box per word, a row per label),
+`structure/ocr_read.py` (the tree first, the picture only when the tree has nothing a
+person can press), and the client and a local session both feed it the frame they
+already hold. A word box is clickable down to about 8 px of glyph height, measured; below
+that the frame is enlarged and read once more. What remains is the watch itself, and the
+language packs beyond English.
+
 ### C6. Nobody knows it exists — his call
 
 The repository is private, the count of people who have used it is zero, and that is a

@@ -47,9 +47,15 @@ screen.
 
 The text comes from what a window reports through accessibility (UI Automation on
 Windows). Text that exists only as pixels - a drawing on a canvas, a video frame, a
-scanned page, a PDF an app renders itself - is not readable this way, and this build
-has no OCR. A phrase in such a window is a miss. That is stated here because a watch
-that quietly cannot see half the screen is worse than one that says which half.
+scanned page, a PDF an app renders itself - is not readable this way, and a watch does
+not read a picture: a phrase in such a window is a miss. That is stated here because a
+watch that quietly cannot see half the screen is worse than one that says which half.
+
+What did change is the element table a task is planned from. `structure/ocr.py` reads a
+frame as text with a box per label, offline, through tesseract, and
+`structure/ocr_read.py` uses it only when the tree has nothing a person can press - so
+a canvas, a game or a remote desktop is no longer a screen with no controls on it. The
+watch is untouched: it asks `structure.reader.read_elements`, which is still the tree.
 
 ### It never takes the screen
 
