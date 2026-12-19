@@ -510,15 +510,18 @@ def main(argv: list[str] | None = None) -> int:
         while time.monotonic() < deadline and not (shown is not None and TYPED in shown):
             time.sleep(0.1)
             shown = window_text("Notepad")
-        read_back = shown is not None and TYPED in shown
+        # A substring check accepted the original regression: two consecutive copies
+        # still contain the line. Count in the actual edit, not in the tree dump/log.
+        copies = shown.count(TYPED) if shown is not None else None
+        read_back = copies == 1
         print(
             ("PASS" if read_back else "FAIL")
-            + f": Notepad's edit holds the typed line read back from the window "
-            f"({len(shown) if shown is not None else 'unreadable'} characters)",
+            + f": Notepad's edit holds exactly one copy of the typed line "
+            f"(read back {copies if copies is not None else 'unreadable'})",
             flush=True,
         )
         if not read_back:
-            problems.append("Notepad's edit does not hold the typed line when read from the window itself")
+            problems.append("Notepad's edit did not confirm exactly one copy of the typed line")
 
         # The client's own log, which is where the mode says how the line reached the app.
         log_path = folder / "client.log"
