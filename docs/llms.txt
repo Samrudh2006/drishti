@@ -1,6 +1,6 @@
 # Drishti
 
-> A voice and screen agent for Windows, built Telugu first. Hold Ctrl+Alt+Space, say what you want in Telugu, Hindi or English, and it works the window in front of you: it reads the screen as a list of named controls and clicks or types the one you named. Free, MIT licensed, and local by default.
+> A voice and screen agent, built Telugu first. Windows ships as an installer; Linux runs from the repository. Hold Ctrl+Alt+Space, say what you want in Telugu, Hindi or English, and it works the window in front of you: it reads the screen as a list of named controls and clicks or types the one you named. Free, MIT licensed, with the upstream notice in `NOTICE`, and local by default.
 
 Status: pre-alpha. The brain runs and is tested; the Windows application has not had its first real run on a Windows desktop.
 
@@ -15,7 +15,7 @@ Status: pre-alpha. The brain runs and is tested; the Windows application has not
 
 ## Limits
 
-- Windows only. The brain runs on Linux; there is no macOS or Linux application.
+- Windows is the only platform a release carries. The newest release, v0.1.9 (19 December 2026), has two assets: `Drishti-0.1.9-setup.exe` and `Drishti-0.1.9-setup.exe.sha256`. Linux has an application in the repository - `src/drishti/client/`, installed by `scripts/install/install.sh` - and `scripts/ci/linux_package.py` builds its tarball, but no release carries a Linux build yet. macOS has code a CI job runs (the `macos` job in `.github/workflows/ci.yml`); nothing on a Mac has been driven by hand, because reading its accessibility tree and posting input both need grants a person gives in System Settings. Which parts run where, row by row, is `docs/PLATFORMS.md`.
 - Telugu and Hindi speech are on by default, from an on-device model. Telugu speech has been measured on three kinds of audio. On read 16 kHz sentences from FLEURS, 30 clips, the shipped on-device model gives 11.39% word error rate and CER 0.0663, from the committed wrapper `evals/stt/swanada.py`: onnx-asr NeMo preprocessor at 80 mel bins, preemphasis 0.97, per-feature normalisation, greedy argmax over the model's own logits, blank index 0, one thread, onnxruntime 1.23.2, on the 30 clips pinned by SHA-256 in `evals/stt/manifest.json`. On spontaneous 8 kHz telephone-band conversation from the open CoSTA Telugu-English set, 405 clips and 1.77 hours, the same model gives 42.68% script-normalised, after English spellings are transliterated into the script the model writes, and 55.05% if English words are scored as written in the reference. Both are corpus-level: one aggregation over the same 405 clips and 27,923 reference words, scored two ways, so what differs is the scoring, not the statistic. On the clips in that set with almost no English the script-normalised figure is 32.10%. The difference between 11.39% and 32% is the condition, not the model: 8 kHz telephone audio and spontaneous speech are a harder test than read sentences, and the 11.39% figure should never be quoted without that sentence next to it. Commands are a fourth condition and are not measured yet; a 120-clip Tenglish command set is being recorded for that rung. Against whisper on the same read sentences: 87% and 96% on the two clips it finished. Hindi 6.9% over 30 sentences, against 37.6% for whisper on the same 30. English 6.8% over 30 sentences on whisper, which still takes it, and the best of the three at the same sample size. The model is 186 MB per language, fetched on first use, separately per language. Romanised Telugu (Tenglish) is measured on CoSTA at the conditions above; this file used to say no open corpus of it existed, which was wrong.
 - Native Windows keystrokes, capture and the pill have run on the CI runner only. Nobody has driven them by hand on a real machine yet.
 - The published build carries the on-device recogniser. The v0.1.4 installer's brain is Python 3.13 with the speech extra, and the release records the frozen exe hearing a Telugu clip at b73ed6a; v0.1.3's brain was Python 3.11 and sent speech to the hosted recogniser. Model weights are not in it: 186 MB per language, fetched and hash-checked on first use (`drishti speech-model install swanada:te`). The vendored client in the repository is another project's release, pinned by SHA-256.
@@ -23,7 +23,7 @@ Status: pre-alpha. The brain runs and is tested; the Windows application has not
 
 ## Running it from the repository
 
-There is nothing to download yet: the Windows client is being rebuilt in-house. The steps below are what the repository supports today.
+Windows: download `Drishti-0.1.9-setup.exe` from https://github.com/Samrudh2006/drishti/releases/latest and check it against the `Drishti-0.1.9-setup.exe.sha256` beside it. The steps below are what running from a checkout needs.
 
 ```
 winget install -e --id Python.Python.3.12
@@ -41,3 +41,4 @@ Then run `install.bat`, then `run.bat`, which starts in dry run. To let it act i
 - Default model: `ollama:qwen3-vl:8b`, local. An optional free OpenRouter tier accepts only models priced at zero; there is no paid fallback.
 - Tests: the counts are in the repository README, which is regenerated with each change.
 - No testimonials, user counts or benchmarks exist yet, so none are claimed.
+- Compared with other tools: `docs/compare.html` is the only page in the project that compares it with anything else - where it is ahead with the measurement that proves it, where it is behind, and the three benchmarks it has not run, each with a source and a date. It is published at https://samrudh2006.github.io/drishti/compare.html.
