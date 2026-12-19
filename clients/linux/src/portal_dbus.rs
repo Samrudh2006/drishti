@@ -90,7 +90,7 @@ impl Portal {
         let mut responses = proxy.receive_signal("Response").map_err(e)?;
         let (answer, answered) = std::sync::mpsc::channel();
         std::thread::Builder::new()
-            .name("freefall-portal-response".into())
+            .name("drishti-portal-response".into())
             .spawn(move || {
                 let _ = answer.send(responses.next());
             })
