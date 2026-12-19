@@ -1,10 +1,10 @@
-"""The client's side of a reply: it takes the audio, it can be stopped, it resumes.
+"""The client's side of a reply: it takes the audio, it can be paused, it resumes.
 
-The brain has streamed a reply to the client as media kind 3 all along and the
-client threw every media frame away, so there was nothing to stop and the stop had
-nowhere to land. These tests are the queue and the two words about it, without a
-speaker: what arrives before a stop is played, what is in flight at the stop is
-dropped, and the next reply plays again.
+The brain has streamed a reply to the client as media kind 3 all along and the client
+threw every media frame away, so there was nothing to hold and the stop had nowhere to
+land. A stop is a pause here: what the client already holds is played when the next
+reply starts, and what it never received was never synthesized, which these tests do
+not pretend otherwise.
 """
 
 from __future__ import annotations
@@ -26,38 +26,46 @@ def test_a_reply_reaches_the_sink_in_order() -> None:
     voice.receive(VOICE_KIND, block(10))
     voice.receive(VOICE_KIND, block(20))
     assert [len(b) for b in sink.blocks] == [10, 20]
-    assert voice.received == 30 and voice.dropped == 0
+    assert voice.received == 30 and voice.lost == 0
 
 
-def test_a_stop_drops_what_is_in_flight_and_tells_the_sink_to_stop() -> None:
+def test_a_stop_pauses_the_sink_and_holds_what_arrives() -> None:
     sink = RecordingSink()
     voice = VoiceOut(sink)
     voice.receive(VOICE_START, b"")
     voice.receive(VOICE_KIND, block(10))
     voice.receive(VOICE_STOP, b"")
-    assert sink.stops == 1, "the sink was not told to stop"
+    assert sink.pauses == 1, "the sink was not told to pause"
     voice.receive(VOICE_KIND, block(30))
-    assert len(sink.blocks) == 1, "audio arrived after the stop and was played anyway"
-    assert voice.dropped == 30
+    assert len(sink.blocks) == 1, "audio arrived during the pause and was played anyway"
+    assert voice.held_bytes == 30, "the block that arrived during the pause was not held"
 
 
-def test_the_next_reply_plays_again_after_a_stop() -> None:
+def test_the_next_start_plays_what_was_held_before_the_new_audio() -> None:
     sink = RecordingSink()
     voice = VoiceOut(sink)
-    voice.receive(VOICE_STOP, b"")
     voice.receive(VOICE_KIND, block(10))
-    assert sink.blocks == [], "a stopped client played a block before the brain restarted"
-    voice.receive(VOICE_START, b"")
+    voice.receive(VOICE_STOP, b"")
     voice.receive(VOICE_KIND, block(20))
-    assert [len(b) for b in sink.blocks] == [20]
+    voice.receive(VOICE_KIND, block(30))
+    voice.receive(VOICE_START, b"")
+    voice.receive(VOICE_KIND, block(40))
+    assert [len(b) for b in sink.blocks] == [10, 20, 30, 40]
+    assert sink.resumes == 1
+    assert voice.resumed_blocks == 2
+    assert voice.held_bytes == 0
 
 
-def test_a_block_longer_than_the_bound_is_cut_not_queued_whole() -> None:
+def test_the_held_queue_is_bounded_and_says_what_it_lost() -> None:
     sink = RecordingSink()
-    voice = VoiceOut(sink, max_block=64)
-    voice.receive(VOICE_KIND, block(200))
-    assert len(sink.blocks[0]) == 64
-    assert voice.received == 200
+    voice = VoiceOut(sink, max_held=64)
+    voice.receive(VOICE_STOP, b"")
+    voice.receive(VOICE_KIND, block(50))
+    voice.receive(VOICE_KIND, block(50))
+    assert voice.held_bytes == 64
+    assert voice.lost == 36, "the part that did not fit was not counted"
+    voice.receive(VOICE_START, b"")
+    assert sum(len(b) for b in sink.blocks) == 64, "what was held did not come back whole"
 
 
 def test_the_client_routes_a_media_frame_by_its_kind() -> None:
@@ -68,11 +76,13 @@ def test_the_client_routes_a_media_frame_by_its_kind() -> None:
 
     frame = struct.pack(FRAME_HEADER, VOICE_STOP, 1.0, 7)
     Client._voice_frame(Bare(), frame)
-    assert Bare.voice.stopped is True
+    assert Bare.voice.paused is True
 
     frame = struct.pack(FRAME_HEADER, VOICE_KIND, 2.0, 8) + block(12)
-    Bare.voice.receive(VOICE_START, b"")
     Client._voice_frame(Bare(), frame)
+    assert Bare.voice.held_bytes == 12, "a paused client played a block instead of holding it"
+
+    Client._voice_frame(Bare(), struct.pack(FRAME_HEADER, VOICE_START, 3.0, 9))
     assert [len(b) for b in Bare.voice.sink.blocks] == [12]
 
     Client._voice_frame(Bare(), b"not a frame")  # must not raise on rubbish

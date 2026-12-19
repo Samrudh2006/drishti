@@ -48,13 +48,19 @@ already measured and already decides barge-in.
 
 **What landed.** The wire carries `voice_stop` and `voice_start` beside `voice_out`, the
 brain sends the stop when it stops speaking and the start when a reply begins, and the
-client keeps the reply in a bounded queue, drops what is queued on a stop and plays again on
-the next start. The sink that plays is behind the voice extra; the queue and the stop are
-what the tests cover, so they are the same on a runner as on a laptop.
+client holds the reply in a bounded queue: a stop pauses it, what arrives during the pause
+is held rather than played, and the next start plays it back in order. The sink that plays
+is behind the voice extra and is the only difference between a runner and a laptop.
 
-**What remains.** The part of a reply that was cut off is not spoken again: the brain
-cancels its speech and cannot resume from the middle of a sentence. That needs the speech
-backend to say where it stopped, and it is the next piece of this row.
+**What a resume recovers, said plainly.** Only the audio that was already generated, which
+is a fraction of the reply. The brain cancels its speech on a stop, so the rest was never
+synthesized and there is nothing to play; those words stay on screen as text. A reply is not
+spoken whole again, and this row is not closed by the pause.
+
+**What remains, and needs a decision rather than code.** Speaking a reply again from the
+sentence it stopped in means either our own voice for replies (a product decision about what
+he hears) or the model's voice for the first pass and ours for the tail (an audible seam
+mid-reply). Neither is built.
 
 **Done when** an interrupted reply resumes after the interruption instead of losing the
 words, and the protocol document, the brain and the client all carry the same two events.
