@@ -5,7 +5,7 @@ a tarball whose own `install.sh` puts it in your home directory, and `docs/LINUX
 is the install page. The Linux column is proved on a real X server with a real
 accessibility bus, and the artifact is installed into a throwaway home and driven
 there before a release is published. macOS has code that a Mac has run: the `macos` job in `ci`
-executes the parts of it that need no grant, and it passed at `7028e21`. What no
+executes the parts of it that need no grant; it passed at `7028e21` and has been red since `c94b2f5`, where a test hook that reads `session.config` met a stand-in session with no `config`. That is a harness bug, not a macOS one, and it is what patch 0004 in the queue fixes. What no
 runner has done is drive a real Mac's accessibility tree or post input to it,
 because both need grants a person gives in System Settings and a runner has
 nobody to click them - so nothing below about reading or acting on a Mac is a
@@ -88,7 +88,7 @@ input is refused in words there. XWayland reports one monitor for the whole
 output, so the display list is coarse under Wayland and the capture is the
 compositor's, not a monitor's.
 
-The Windows and Linux columns are what ship. The Linux column is what the tests in
+Windows is what a release ships: v0.1.9, published 19 December 2026, carries `Drishti-0.1.9-setup.exe` and its `.sha256`. The Linux column is code that runs, is packaged and is installed in a throwaway home, but no release carries a Linux build yet. The Linux column is what the tests in
 `tests/test_act_linux.py`, `tests/test_actor_linux.py`, `tests/test_capture_linux.py`
 and `tests/test_atspi_linux.py` prove under Xvfb with a session bus, plus
 `drishti make` from the installed wheel. Read-back needs `gdbus` and an
@@ -103,10 +103,13 @@ private environment in `~/.local/share/drishti`, launchers in `~/.local/bin`, an
 desktop entry and icon in `~/.local/share`, with no root and nothing outside XDG
 paths. `scripts/ci/linux_package.py` builds it and
 `scripts/ci/linux_artifact_check.py` installs it into a throwaway home and drives a
-real application with it; the `linux-artifact` job in `.github/workflows/ci.yml` runs
-both on every push. `docs/LINUX.md` is the install page and names what is not there
+real application with it. The `linux-artifact` job that would run both on every push is
+written and not landed: `.github/workflows/ci.yml` has no such job on main, because a
+workflow file needs a scope this token does not carry. Until it lands, the tarball is built
+and checked by hand, which is how the staged 0.2.0 artifact was proved. `docs/LINUX.md` is the install page and names what is not there
 yet: the voice loop is not wired into the client on Linux, and input is refused on
 Wayland.
 
-The macOS column is code that has never been executed by a runner, and it is
-written that way on purpose.
+The macOS column is code a runner executes in the parts that need no grant - the `macos`
+job in `ci` - and code no runner has executed in the parts that need accessibility or input
+grants, which are given in System Settings. It is written that way on purpose.
