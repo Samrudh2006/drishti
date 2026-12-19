@@ -18,8 +18,10 @@ do - which is why the path comes from the same place the log does.
 from __future__ import annotations
 
 import os
+import threading
+import time
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Callable
 
 _held: list[BinaryIO] = []
 _held_path: Path | None = None
@@ -39,6 +41,50 @@ def _state_dir() -> Path:
 
 def lock_path() -> Path:
     return _state_dir() / "client.lock"
+
+
+def setup_request() -> Path:
+    return _state_dir() / "show-setup.request"
+
+
+def request_setup() -> bool:
+    """A second Start launch asks the running client to show its own panel."""
+    path = setup_request()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        return True
+    except OSError:
+        return False
+
+
+def take_setup_request(*, now: Callable[[], float] = time.time) -> bool:
+    path = setup_request()
+    try:
+        age = now() - path.stat().st_mtime
+        path.unlink()
+    except OSError:
+        return False
+    # An app that crashed between the request and the open must not surprise the
+    # user's next sign-in with a window left over from yesterday's Start press.
+    return 0 <= age <= 60
+
+
+def watch_setup_requests(show: Callable[[], object]) -> Callable[[], None]:
+    stop = threading.Event()
+
+    def watch() -> None:
+        while not stop.wait(0.25):
+            if take_setup_request():
+                try:
+                    show()
+                except Exception as exc:
+                    from drishti.client import applog
+
+                    applog.write(f"setup: Start request failed ({type(exc).__name__})")
+
+    threading.Thread(target=watch, name="drishti-start-menu", daemon=True).start()
+    return stop.set
 
 
 def acquire() -> bool:

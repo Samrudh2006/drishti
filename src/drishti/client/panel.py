@@ -1,32 +1,23 @@
 """The setup panel: our own window, with the page inside it, instead of a tab.
 
-He asked for the app's face to be a floating icon with everything reachable from it, and
-the first thing a press does on a fresh install is open setup. A browser tab is what he
-photographed and said no to, so setup gets a window of ours: WebView2 through `pywebview`,
-loading the loopback page the client already serves. The page is not re-implemented and
-the server does not change - only the container does.
-
-Two rules, both about failing well:
-
-* **The fallback is a fallback.** A machine without the WebView2 runtime, or a build where
-  `pywebview` did not make it in, opens the page the way it did before. The caller decides
-  from the return value, so a missing panel is a tab and not a dead press.
-* **A panel that cannot start is not a crash.** Importing `webview` runs a COM setup on
-  Windows, and a machine can have the module and no runtime. Both failures come back as
-  None with a sentence, and the press still opens something.
-
-Everything that opens a window is injected, so the decisions are tested on a box that
-cannot draw one. What is written but unexecuted here is the `webview` call itself: the
-runner step (`scripts/ci/icon_entry_check.py`) is what proves a window appears.
+The Windows Start entry opens WebView2 over the client's own loopback page.
+WebView2 must start on a main thread, so the installed client opens a render-only
+child and waits for it to load the page. If the native window cannot start, the
+caller can offer the same local page in the default browser instead. A running
+child, or just having created a webview object, does not count as a loaded panel.
 """
 
 from __future__ import annotations
 
+import re
+import subprocess
 import sys
 import threading
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 TITLE = "Drishti: first run"
+WINDOW_FLAG = "--internal-setup-window"
 
 
 class Panel:
@@ -95,6 +86,124 @@ class Panel:
             pass
 
 
+def setup_url(url: str) -> str | None:
+    """The rendering process may open only this product's loopback setup page."""
+    try:
+        parts = urlsplit(url)
+        if parts.scheme != "http" or not 0 < (parts.port or 0) <= 65535:
+            return None
+        if parts.netloc != f"127.0.0.1:{parts.port}" or parts.query or parts.fragment:
+            return None
+        if not re.fullmatch(r"/s/[A-Za-z0-9_-]+/", parts.path):
+            return None
+        return url
+    except ValueError:
+        return None
+
+
+def run_window(url: str, *, webview: Any = None) -> int:
+    """Run the native GUI on this process's main thread, without a session or a lock."""
+    valid = setup_url(url)
+    if valid is None:
+        return 2
+    try:
+        # The parameter carries an injected module for tests; the import gets its own
+        # name so the two are not the same symbol, which mypy --strict rejects as a
+        # redefinition of the argument.
+        module: Any = webview
+        if module is None:
+            import importlib
+
+            module = importlib.import_module("webview")
+
+        class Controls:
+            def close_setup_window(self) -> None:
+                window.destroy()
+
+        window = module.create_window(TITLE, valid, width=720, height=640, js_api=Controls())
+        if not window:
+            return 1
+
+        def loaded() -> None:
+            from urllib.request import ProxyHandler, Request, build_opener
+
+            request = Request(valid + "api/native-panel-loaded", data=b"{}", headers={"Content-Type": "application/json"})
+            try:
+                with build_opener(ProxyHandler({})).open(request, timeout=3):
+                    pass
+            except OSError:
+                pass  # owner already exited or cannot hear the window
+
+        window.events.loaded += loaded
+        module.start(gui="edgechromium" if sys.platform == "win32" else None)
+    except Exception as exc:
+        from drishti.client import applog
+
+        applog.write(f"setup: native window did not start ({type(exc).__name__})")
+        return 1
+    return 0
+
+
+class ProcessPanel:
+    """A GUI loop cannot live on the client's worker thread. Use a render-only child."""
+
+    def __init__(self, loaded: threading.Event) -> None:
+        self._loaded = loaded
+        self._process: subprocess.Popen[bytes] | None = None
+        self.error = ""
+
+    def open(self, url: str) -> bool:
+        if setup_url(url) is None:
+            self.error = "setup did not supply a local panel URL"
+            return False
+        argv = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "drishti.client"]
+        self._loaded.clear()
+        try:
+            self._process = subprocess.Popen([*argv, WINDOW_FLAG, url],
+                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                             stderr=subprocess.DEVNULL)
+            for _ in range(80):
+                if self._loaded.wait(0.1) and self.open_:
+                    return True
+                if not self.open_:
+                    break
+            self.error = "the native window did not finish loading"
+            self.close()
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.error = f"the native window could not start ({type(exc).__name__})"
+        return False
+
+    @property
+    def open_(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def close(self) -> None:
+        process, self._process = self._process, None
+        if process is not None and process.poll() is None:
+            # Give an already-requested native close a beat to release WebView's
+            # renderer processes normally before forcing the helper down.
+            try:
+                process.wait(timeout=0.75)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+            process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=2)
+
+
+class BrowserPanel:
+    """A browser accepted the loopback URL. It does not expose tab lifetime to us."""
+
+    open_ = False
+
+    def close(self) -> None:
+        pass
+
+
 def _why(error: str) -> str:
     """Which of the three it was, named, so the next reader does not have to trace it.
 
@@ -112,13 +221,15 @@ def _why(error: str) -> str:
     return error
 
 
-def open_panel(url: str, *, panel: Panel | None = None) -> Panel | None:
+def open_panel(
+    url: str, *, panel: Panel | None = None, loaded: threading.Event | None = None
+) -> Panel | ProcessPanel | None:
     """A panel showing `url`, or None when this machine cannot show one.
 
     None is the whole contract: the caller falls back to the page, so a machine without
     the runtime gets a tab and never a press that does nothing.
     """
-    made = panel or Panel()
+    made = panel if panel is not None else (ProcessPanel(loaded) if loaded is not None else Panel())
     if made.open(url):
         return made
     # The reason goes to stderr rather than only into `error`, because the caller falls back

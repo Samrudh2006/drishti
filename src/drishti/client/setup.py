@@ -965,6 +965,7 @@ class SetupServer:
         self._speech_exe = speech_exe
         self._speech: dict[str, str] | None = None
         self._speech_lock = threading.Lock()
+        self.native_panel_loaded = threading.Event()
         self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
         # The readiness report, injected so a test does not read the machine it runs on.
         self._pieces = pieces
@@ -1344,6 +1345,10 @@ class SetupServer:
                         HTTPStatus.OK,
                         {"saved": saved is not None, "path": str(saved or ""), "state": setup.state()},
                     )
+                    return
+                if rest == "api/native-panel-loaded":
+                    setup.native_panel_loaded.set()
+                    self._json(HTTPStatus.OK, {"accepted": True})
                     return
                 if rest == "api/quit":
                     accepted = setup._quit_client is not None and setup._quit_client()

@@ -21,7 +21,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Sequence, cast
+from typing import TYPE_CHECKING, Any, Callable, Sequence, cast
 
 if TYPE_CHECKING:
     from drishti.client.app import ClientReport
@@ -286,7 +286,7 @@ def _answer_consent(box: dict[str, Any], approved: bool, consent_id: str) -> dic
     return {"answered": False, "error": "the session answered with something that is not an answer"}
 
 
-def _show_consent(setup_page: Any) -> bool:
+def _show_consent(setup_page: Any, open_panel: Callable[[], bool]) -> bool:
     """Open the panel on the screen question. Nothing is answered here.
 
     The question is the disclosure, line by line, and a page is the only surface this
@@ -297,11 +297,10 @@ def _show_consent(setup_page: Any) -> bool:
         print("[drishti] the brain asked to look at the screen and this run has no panel to ask in", flush=True)
         return False
     try:
-        _open_setup_surface(setup_page)
+        return open_panel()
     except Exception as exc:  # a panel that cannot open must not take the session with it
         print(f"[drishti] could not open the panel for the screen question ({type(exc).__name__})", flush=True)
         return False
-    return True
 
 
 async def _run_with_setup(client: Any, box: dict[str, Any]) -> "ClientReport":
@@ -353,8 +352,7 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
 def _open_setup_surface(setup_page: Any) -> Any:
     """Setup, in our own window when one can start, in the page when it cannot.
 
-    The panel is the primary path: pressing the icon shows a window of ours with the page
-    inside it, and nothing is handed to the shell. A machine without the WebView2 runtime
+    Start opens a native window with the setup page. A machine without a working WebView2 runtime
     gets the page in a tab, which is what it did before the icon existed - a fallback, and
     the return value says which one happened.
     """
@@ -363,10 +361,15 @@ def _open_setup_surface(setup_page: Any) -> Any:
     from drishti.client import panel as panel_module, setup as setupmod
 
     url = setup_page.url()
-    made = panel_module.open_panel(url)
+    made = panel_module.open_panel(url, loaded=setup_page.native_panel_loaded)
+    from drishti.client import applog
+
     if made is not None:
+        applog.write("setup: native window loaded")
         return made
-    setupmod.open_page(url)
+    if setupmod.open_page(url):
+        applog.write("setup: the default browser accepted the local setup page")
+        return panel_module.BrowserPanel()
     return None
 
 
@@ -1034,6 +1037,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     from drishti.structure.win_helper import main as _element_helper
 
     given = list(sys.argv[1:] if argv is None else argv)
+    from drishti.client.panel import WINDOW_FLAG
+
+    if len(given) == 2 and given[0] == WINDOW_FLAG:
+        from drishti.client.panel import run_window
+
+        return run_window(given[1])
     if _ELEMENT_HELPER_FLAG in given:
         return _element_helper()
     try:
@@ -1073,6 +1082,13 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
             print(line, flush=True)
         return 0 if ok else 1
     if _already_running():
+        if args.setup and not args.no_setup:
+            from drishti.client import instance, trouble
+
+            if instance.request_setup():
+                return 0
+            trouble.say("Drishti is already running, but couldn't reopen Setup. Quit Drishti and open it from Start again.")
+            return 1
         # A second client would make a second pill, a second chord and a second session
         # against one brain - and its dismissal would stop a brain the first is using.
         # Saying so and stopping is the whole guard: a launch that starts nothing must
@@ -1174,24 +1190,42 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         # Only into a log file: a console run prints the sentences a person reads, and a
         # check that holds the entry point to one sentence must not be handed a second.
         print("[drishti] the Ctrl Alt Space chord is not installed on this machine", flush=True)
-    # The page is built on every installed run, and shown only when asked for: it is the
-    # panel's content, the icon opens it, and the screen question needs somewhere to be
-    # read. Building it is a loopback server; nothing opens by itself, which is what the
-    # `--setup` route below is for.
+    # The installer and the Start shortcut explicitly request Setup. Sign-in
+    # autostart doesn't. Another Start press asks this client rather than opening
+    # a second session, and the first screen permission question uses the same panel.
+    setup_lock = threading.Lock()
+    stop_setup_watcher: Callable[[], None] | None = None
+    setup_closing = threading.Event()
+
+    def open_setup() -> bool:
+        nonlocal setup_surface
+        with setup_lock:
+            if setup_closing.is_set():
+                return False
+            if setup_surface is not None and getattr(setup_surface, "open_", False):
+                return True
+            setup_surface = _open_setup_surface(setup_page)
+            return setup_surface is not None
+
+    def close_setup() -> None:
+        setup_closing.set()
+        if stop_setup_watcher is not None:
+            stop_setup_watcher()
+        with setup_lock:
+            if setup_surface is not None:
+                setup_surface.close()
+
     if not args.no_setup and (args.setup or _is_installed()):
+        from drishti.client import instance
+
         setup_page = _open_setup(args, setup_box)
         if setup_page is not None:
             _register_stopper(setup_page.stop)
-        # The pill is what a first run shows; setup is what the pill offers. Opening the
-        # surface here as well made the first thing a person saw after installing a
-        # desktop agent a page - the complaint that started the icon work: he installed an
-        # app and got a web page, and concluded the app was broken. The route below is the
-        # whole surface: a press on the eye opens the panel with the page inside it, or the
-        # page itself when no panel can start. Nothing opens by itself, and `--setup` is
-        # how a caller asks for the page now.
-        icon.route(open_setup=lambda: _open_setup_surface(setup_page))
-        if args.setup:
-            setup_surface = _open_setup_surface(setup_page)
+            _register_stopper(close_setup)
+            stop_setup_watcher = instance.watch_setup_requests(open_setup)
+        icon.route(open_setup=open_setup)
+        if args.setup and not open_setup():
+            trouble.say("Drishti couldn't open Setup. Check that Windows has a default browser, then open Drishti again.")
 
     hosted: brainhost.HostedBrain | None = None
     if not args.no_spawn:
@@ -1208,6 +1242,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
             if setup_page is not None:
                 # The page reports on a session that will never open. Leaving it
                 # listening would be a page whose every press says "not yet".
+                close_setup()
                 setup_page.stop()
             return trouble.EXIT_NO_BRAIN
 
@@ -1222,7 +1257,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         report_windows_focus=True,
         frames=args.frames or None,
         target_app=args.target_app,
-        on_consent=lambda asked: _show_consent(setup_page),  # False: no surface, so say so
+        on_consent=lambda asked: _show_consent(setup_page, open_setup),  # False: no surface, so say so
     )
     setup_box["client"] = client
     # The panel's mode tab and the session are now one path: the press asks the session,
@@ -1293,8 +1328,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         if setup_page is not None:
             setup_page.stop()
         icon.close()
-        if setup_surface is not None:
-            setup_surface.close()
+        close_setup()
     if setup_page is not None and report.done_titles:
         # A first task that finished is the first run succeeding, which is what the
         # page exists to get to. Nothing else is inferred from it: a session that

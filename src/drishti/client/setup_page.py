@@ -257,7 +257,7 @@ PAGE = """<!doctype html>
 </details>
 
 <footer>
-  <span class="grow">Setup runs on this PC.</span>
+  <span class="grow" id="closetext" role="status">Setup runs on this PC.</span>
   <button class="ghost small" id="done">Close for now</button>
 </footer>
 
@@ -342,9 +342,13 @@ document.querySelectorAll("button[data-detail]").forEach((row) => {
 });
 
 function closePanel() {
-  // The panel is a window in the app now, so closing means asking the page to close.
-  try { window.close(); } catch (e) { /* a tab that refuses is still dismissable */ }
-  document.body.classList.add("hidden");
+  const native = window.pywebview?.api;
+  if (native?.close_setup_window) {
+    native.close_setup_window().catch(() => text("closetext", "Use the window’s close button."));
+    return;
+  }
+  try { window.close(); } catch (e) { /* browser tabs need their own close button */ }
+  text("closetext", "You can close this browser tab.");
 }
 
 $("panelclose").onclick = closePanel;
@@ -659,6 +663,7 @@ $("quit").onclick = async () => {
   const data = await post("/api/quit");
   if (data.accepted) {
     text("firstnext", "Drishti is quitting. Open it again from Start when you're ready.");
+    closePanel();
     return;
   }
   text("firstnext", data.error || "Drishti isn't ready to quit yet. Wait a moment and try again.");
@@ -667,12 +672,8 @@ $("quit").onclick = async () => {
 
 $("done").onclick = async () => {
   const data = await post("/api/done");
-  $("done").disabled = true;
-  if (data.done) { $("done").textContent = "Closed"; return; }
-  $("done").textContent = "Closed for now";
-  const note = $("machine");
-  note.textContent = "Not finished yet: " + (data.blocked_by || "a request that worked") +
-    ". This page opens again next time, at that step.";
+  if (data.error) { text("closetext", data.error); return; }
+  closePanel();
 };
 
 load();

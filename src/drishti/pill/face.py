@@ -52,9 +52,8 @@ COLORS: dict[str, str] = {
     STOPPED: "#8b3a3a",
 }
 
-# The one line a person gets when they press the icon and there is no model. It names
-# what pressing again will do, so the press is never a surprise.
-NO_MODEL_LINE = "No model yet. Press this to set one up."
+# The eye is a drag handle on Windows, not a setup button.
+NO_MODEL_LINE = "No model yet. Open Drishti from Start to set one up."
 
 MARGIN = 24
 
