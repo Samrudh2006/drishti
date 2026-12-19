@@ -66,3 +66,21 @@ Geometry is relevant, but of 36 Telugu missing proposals, 27 were menu targets e
 The held-out generated Tk index is **48 icon queries**. The real Linux index is **8 icon queries**. They are not interchangeable. On the real eight, main `2df1eb8` with shipped English OCR measured through `d747c81` hit 0/8; `d747c81` contour + cropped OCR hit 0/8; actual `b6683bc` Unicode + eng+hin+tel full-frame OCR hit 0/8. The original generated Tk 0/48 shipped result remains a generated result only. No real Indic icon result was measured here.
 
 Packaging choices and the English regression are in [INDIC-PACKAGING.md](INDIC-PACKAGING.md).
+
+## Real applications: first validation, and it does not transfer
+
+Four screens from **two** real applications in their real partial-translation state, hand-labelled by visual inspection before any detector ran: Mozilla Firefox ESR 128.14 (Telugu settings, Hindi search) and LibreOffice Writer 7.3.7 (Telugu, Hindi), official builds in isolated offline profiles with their own official Telugu and Hindi localization. Both are genuinely partly translated: Indic chrome with real English strings left inside it (Styles, Table, Form, Default Paragraph St, Import Data). 40 positive targets, 5 negatives, frozen manifest `7072e13241e62a957b85c09a90c914ab1aad8dc7e2448a65f0afdfe898e17858`. Frames stay out of the repository; provenance and licences are in the capture `DATA-LICENSES.md` recorded with the freeze.
+
+| Route at `fe571fa` | Safe center | Strict | Wrong positive | Disabled wrong | Refused |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shipped English-only OCR (`ocr`) | 0/40 | 0/40 | 0/40 | 0/1 | 40/40 |
+| All-pack full-frame Unicode (`ocr-unicode`) | 8/40 | 2/40 | 17/40 | 1/1 | 15/40 |
+| Guarded Indic crop (`indic-crop-safe`) | 2/40 | 0/40 | 1/40 | 1/1 | 37/40 |
+
+Indic-name subset of the guarded route: 0/15 Telugu, 2/15 Hindi. The generated 83/243 and 65/243 do not carry over. The accurate-looking full-frame route is the unsafe one here: 17 of 40 real positives got a wrong selection.
+
+**The guard is not validated on real frames.** It selected the one genuinely disabled control present (1/1), against 0/9 on generated. The 8:1 luminance cutoff was frozen from the generated palette family, and real Firefox and LibreOffice chrome does not share that palette. Generated separation is not a general disabled-state detector, and this is the measurement that shows it.
+
+**English inside Indic chrome routed correctly and found nothing.** All 11 English-name queries on those screens took the English route; none entered the crop route. Neither route found any of the 10 English positives, so the routing rule is clean and the accuracy is not.
+
+Real misses are dominated by geometry and reading: of the guarded crop's misses, 21 were missing control proposals and 6 were empty readings. Forty positives across four screens is small and hand-marked: enough to falsify the generated numbers, not to estimate real accuracy. Nothing was tuned on these frames.
